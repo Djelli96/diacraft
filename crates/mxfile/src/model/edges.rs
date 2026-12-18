@@ -880,12 +880,12 @@ impl Builder {
         let label_rotation = turn.unwrap_or(0.0);
         let (at, offset) = ways.place(&g, child.is_some(), true);
         let height = if child.is_some() { g.height } else { 0.0 };
-        page.label_box(at, g.width, height, label_rotation);
+        // `horizontal=0` turns the block a quarter anticlockwise on the page, draw.io's -90 degrees,
+        // as the vertex path turns a shape's own block. The page holds it as it is turned.
+        let quarter = if style.flag(Key::Horizontal) { 0.0 } else { 90.0 };
+        page.label_box(at, g.width, height, label_rotation + quarter);
         // The text transform includes the connector's Angle. Cancel it as the endpoints move,
         // keeping the label child's clockwise rotation and compensating for the enclosing group.
-        // `horizontal=0` turns the block a quarter anticlockwise on the page, draw.io's -90 degrees,
-        // as the vertex path turns a shape's own block.
-        let quarter = if style.flag(Key::Horizontal) { 0.0 } else { 90.0 };
         let rotation = ex.space.group.map_or(0.0, |g| g.rotation) - label_rotation + quarter;
         let text_angle = format!("IF(FlipX=FlipY,1,-1)*({rotation} deg-Angle)");
         let (lx, ly) = line.to_frame(ex.space.map(at));

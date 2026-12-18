@@ -1885,7 +1885,8 @@ fn the_files_fill_and_line_reach_the_parts_of_a_bpmn_shape_and_its_end_ring_stay
         assert_eq!(reads(doc, body.id, "LineColor"), NOTATION_PAINT.1, "shape {}", shape.id);
     }
     let weight = |id: u32| reads(doc, id, "LineWeight").parse::<f64>().unwrap();
-    let ring = all[0].children.get(0).expect("the ring");
+    // An event holds a thin ring, the thick one of an end and an inner ring, in this order.
+    let ring = all[0].children.get(1).expect("the thick ring");
     close(weight(ring.id), 3.0 / 72.0, "the end ring is the thick one");
     close(weight(all[1].children.get(0).expect("the body").id), weight(all[1].id), "the task's body has the file's line");
 }

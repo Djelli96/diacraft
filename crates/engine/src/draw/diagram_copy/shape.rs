@@ -261,7 +261,8 @@ impl<'a, 'd> Mapper<'a, 'd> {
         let turned = if one_d || tied.is_some() { None } else { self.turned_node(node, &sheet, shape) };
         let node = turned.as_ref().unwrap_or(node);
         // A label cell's text is placed as a connector's: its box does not hold it as a shape's does.
-        let label = text::label(reader, node, &props, one_d || tied.is_some(), &mut self.written);
+        let hidden = self.is_hidden(&sheet);
+        let label = text::label(reader, node, &props, one_d || tied.is_some(), &mut self.written, hidden);
         self.count_losses(&sheet, shape);
         if way == Some(edge::GroupWay::Line) {
             self.count("drawio_write_group_as_line", shape);
@@ -643,7 +644,7 @@ fn opacity(mapper: &Mapper<'_, '_>, sheet: &SheetRef, cell: &str, key: &'static 
 }
 
 /// The colours of the gradient's stops, in the order of their positions.
-fn gradient_stops(reader: &Reader<'_>, sheet: &SheetRef) -> Vec<String> {
+pub(super) fn gradient_stops(reader: &Reader<'_>, sheet: &SheetRef) -> Vec<String> {
     let Some(Ok(rows)) = reader.resolver().effective_rows_within(sheet, &SectionKey::new("FillGradient", None), 100) else { return Vec::new() };
     let mut stops: Vec<(f64, String)> = rows
         .iter()
@@ -679,7 +680,7 @@ impl<'d> Mapper<'_, 'd> {
         let kind = Kind::Vertex { x: centre.0 - width / 2.0, y: centre.1 - height / 2.0, width, height };
         let (head, tail) = label.style.split_at(usize::from(label.html));
         let mut style: Vec<(&'static str, String)> = head.to_vec();
-        let (sections, cut) = outline::shown(reader, &sheet, self.rows);
+        let (sections, cut) = outline::shown_for(reader, &sheet, self.rows, self.is_hidden(&sheet));
         let has_members = shape.kind == ShapeType::Group && reader.resolver().effective_members(node.at()).is_some_and(|m| !m.is_empty());
         let size = Size::new(w, h);
         let mut group = false;
@@ -776,7 +777,7 @@ impl<'d> Mapper<'_, 'd> {
 
     /// Whether the outline of a shape with no master is still the box it was read as, or none: a save then writes the shape by its name (see [`Mapper::outline`]).
     fn is_still_the_box(&self, sheet: &SheetRef) -> bool {
-        let (sections, cut) = outline::shown(self.reader, sheet, self.rows);
+        let (sections, cut) = outline::shown_for(self.reader, sheet, self.rows, self.is_hidden(sheet));
         let size = Size::new(self.n(sheet, "Width"), self.n(sheet, "Height"));
         let walked = outline::walk_all(&sections, size);
         let named = match (sections.as_slice(), walked.as_slice()) {
@@ -943,7 +944,7 @@ pub(super) fn keeps_library_name(reader: &Reader<'_>, sheet: &SheetRef) -> bool 
 }
 
 /// The text of the `User` row `name` of a shape, if it holds one.
-fn user_text(reader: &Reader<'_>, sheet: &SheetRef, name: &str) -> Option<String> {
+pub(super) fn user_text(reader: &Reader<'_>, sheet: &SheetRef, name: &str) -> Option<String> {
     let addr = CellAddr::in_row("User", None, RowKey::name(name), "Value");
     let found = reader.resolver().resolve(sheet, &addr)?;
     reader.worked().text_of(sheet, &addr, &found).filter(|t| !t.is_empty())

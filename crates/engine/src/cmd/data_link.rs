@@ -39,7 +39,9 @@ const RENAME_STEP: &str = "Rename Data Set";
 const REMOVE_STEP: &str = "Remove Data Set";
 const REPLACE_RULE_STEP: &str = "Data Properties";
 const COLUMN_STEP: &str = "Column Settings";
-const IMPORT_STEP: &str = "Import Data";
+const IMPORT_STEP: &str = "Link Data to Shapes";
+/// The one step of an import that linked a shape: the import, the links, the fields and the graphics.
+const QUICK_STEP: &str = "Quick Link";
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
@@ -52,14 +54,20 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              path: text, optional, the file to read, at most 16 MiB, or with `bytes` the file's name; \
              bytes: text, optional, the file's bytes in base64, read instead of a file; \
              selection: text, optional, a workbook's worksheet, named range or range such as Sheet1!A1:D20 (default the first worksheet); \
+             named_range: true or false, optional, whether the selection is a named range, which a worksheet of the same name does not stand for (default false, needs a selection); \
              headers: true or false, optional, whether the first row holds the headings (default true); \
              delimiter: text, optional, a text file's, one character or comma, semicolon or tab (default told from the file); \
              encoding: text, optional, a text file's, utf-8, utf-16 or windows-1252 (default told from the file); \
              columns: array of texts, optional, the headings of the columns to keep (default all); \
              filter: array of whole numbers, optional, the data rows to keep, counted from 1 (default all); \
              key: text or array of texts, optional, row_order, or the headings of the columns that together tell the rows apart (default the first column whose values are all there and all different, else row order); \
-             name: text, optional, the data set's name (default the file's name without its extension, and the sheet or range when it is not the first worksheet), numbered when another data set has it. \
-             Give `path` or `bytes`. One undo step called Import Data, and the new data set's tab comes to the front. Answers {changed, set, sets, blank_formulas, notes}: set is the new data set's id",
+             name: text, optional, the data set's name (default the file's name without its extension, and the sheet or range when it is not the first worksheet), numbered when another data set has it; \
+             quick_link: true or false, optional, whether to link rows to the shapes of the page whose text is a value of the data, by the first column from the left in which a value is the text of a shape, \
+             the way Quick Import does, and give the shapes their data graphic (default false); \
+             page: whole number, optional, the id of the page quick_link looks at (default: the first page that is not a background), only with quick_link. \
+             Give `path` or `bytes`. One undo step called Link Data to Shapes, and the new data set's tab comes to the front. With quick_link and a shape linked the step is called Quick Link and holds \
+             the import, the links, the fields and the graphics. Answers {changed, set, sets, blank_formulas, notes}: set is the new data set's id, and with quick_link quick, {page, column, linked, graphics}, \
+             where column is the heading of the column the rows were linked by (null for none) and refused says why a link that was refused left the import as it was",
             has_document,
             import
         ),
@@ -72,6 +80,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              path: text, optional, the file to read, at most 16 MiB, or with `bytes` the file's name; \
              bytes: text, optional, the file's bytes in base64, read instead of a file; \
              selection: text, optional, a workbook's worksheet, named range or range (default the first worksheet); \
+             named_range: true or false, optional, whether the selection is a named range, which a worksheet of the same name does not stand for (default false, needs a selection); \
              headers: true or false, optional, whether the first row holds the headings (default true); \
              delimiter: text, optional, a text file's, one character or comma, semicolon or tab (default told from the file); \
              encoding: text, optional, a text file's, utf-8, utf-16 or windows-1252 (default told from the file); \
@@ -316,10 +325,16 @@ pub(super) fn file_request<'a>(p: &'a Value, cmd: &str) -> Result<Request<'a>> {
     if kind == SourceKind::Xlsx && (delimiter.is_some() || encoding.is_some()) {
         return Err(bad(cmd, "`delimiter` and `encoding` are for a text file"));
     }
+    let selection = optional_text(p, "selection", cmd)?;
+    let named_range = optional_bool(p, "named_range", cmd)?.unwrap_or(false);
+    if named_range && (selection.is_none() || kind != SourceKind::Xlsx) {
+        return Err(bad(cmd, "`named_range` says that the `selection` of a workbook is a named range: give both"));
+    }
     Ok(Request {
         kind,
         input,
-        selection: optional_text(p, "selection", cmd)?,
+        selection,
+        named_range,
         headers: optional_bool(p, "headers", cmd)?.unwrap_or(true),
         delimiter,
         encoding,
@@ -409,23 +424,51 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
     // A file the person picked may be read again for the rest of the session without asking. Bytes in the call name no file.
     let picked = matches!(request.input, Input::Path(_)).then(|| file.path.clone());
     let new = read.into_data_set(&request, &file, &source, name, s.now().and_then(time_text));
-    let id = s.edit(IMPORT_STEP, |doc| {
-        let sets = Arc::make_mut(&mut doc.data_sets);
-        let id = sets.add(new).map_err(|e| refused(ID, &e))?;
-        // The new data set's tab is the last, and comes to the front.
-        let mut window = sets.window().clone();
-        window.active = Some(id);
-        sets.set_window(window);
-        Ok(id)
-    })?;
+    let page = quick_page(s, p, ID)?;
+    let above = page.map_or(0, |page| s.id_floor(page));
+    let (id, quick) = s.edit_named(
+        IMPORT_STEP,
+        |doc| {
+            let sets = Arc::make_mut(&mut doc.data_sets);
+            let id = sets.add(new).map_err(|e| refused(ID, &e))?;
+            // The new data set's tab is the last, and comes to the front.
+            let mut window = sets.window().clone();
+            window.active = Some(id);
+            sets.set_window(window);
+            // The import stands whatever comes of the link.
+            let quick = page.map(|page| data_linking::quick_link(doc, page, id, above).map_err(|e| e.into_engine(ID))).transpose()?;
+            Ok(((id, quick), true))
+        },
+        |_, (_, quick)| quick.as_ref().filter(|quick| quick.linked_any()).map(|_| QUICK_STEP),
+    )?;
+    if let (Some(page), Some(highest)) = (page, quick.as_ref().and_then(data_linking::Quick::highest)) {
+        s.note_id(page, highest);
+    }
     if let Some(path) = picked {
         s.data_files_mut().trust(&path);
     }
     let doc = the_document(s, ID)?;
     let set = data_set(&doc.data_sets, id, ID)?;
-    Ok(
-        json!({"changed": true, "set": id, "sets": [set_answer(&doc.data_sets, set)], "blank_formulas": blank_formulas, "notes": notes(blank_formulas)}),
-    )
+    let mut answer = json!({"changed": true, "set": id, "sets": [set_answer(&doc.data_sets, set)], "blank_formulas": blank_formulas, "notes": notes(blank_formulas)});
+    if let (Some(page), Some(quick)) = (page, &quick) {
+        answer["quick"] = super::data_linking::quick_answer(doc, id, page, quick);
+    }
+    Ok(answer)
+}
+
+/// The page `quick_link` looks at: the one named, else the first that is not a background. None without `quick_link`, which `page` does not go without.
+fn quick_page(s: &Session, p: &Value, cmd: &str) -> Result<Option<u32>> {
+    let asked = optional_bool(p, "quick_link", cmd)?.unwrap_or(false);
+    let page = optional_whole(p, "page", cmd)?;
+    if !asked {
+        return page.map_or(Ok(None), |_| Err(bad(cmd, "`page` goes with `quick_link`")));
+    }
+    let doc = the_document(s, cmd)?;
+    match page {
+        Some(page) if doc.page(page).is_some() => Ok(Some(page)),
+        Some(page) => Err(bad(cmd, format!("there is no page {page}"))),
+        None => doc.first_foreground_page().map(|first| Some(first.id)).ok_or_else(|| bad(cmd, "the document has no pages")),
+    }
 }
 
 /// The tables the file holds, as a preview lists them.

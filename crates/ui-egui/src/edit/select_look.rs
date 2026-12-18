@@ -5,7 +5,9 @@
 //! the first movement and goes at the release, and nothing is marked on a shape under it. **One shape** selected has a thin grey box on its own box, eight
 //! round handles and the rotation handle, which is a circular arrow above the top middle on a stem. **Several shapes** have a dark blue frame on each
 //! shape's box (twice as thick on the primary, the one selected first), a connector's own path drawn again in the frame colour, and one thin grey box round them all with
-//! the same handles. **A group** is one shape. **One connector** has marks at its two ends: a green disc where it is glued, a square where it is free.
+//! the same handles. **A group** is one shape. **One connector** has marks at its two ends: a green disc where it is glued, a square where it is free
+//! **A shape's cells turn marks off**: `NoAlignBox` leaves out the thin line round the shape, `NoObjHandles` its sizing, rotation
+//! and end handles.
 //!
 //! Every colour is a theme token (`theme::Tokens`) and every size is in `theme::select`, in screen points: the marks keep their size whatever the zoom. **The handles of
 //! several shapes work**: a press on one of the eight starts stretching them as one (`Mode::ResizeSet`, `shape.resize` with `ids`) and a press on the rotation
@@ -54,6 +56,11 @@ pub(super) fn combined_box(items: &[&Item], margin: f64) -> Option<(P, P)> {
     [lo.0, lo.1, hi.0, hi.1].iter().all(|v| v.is_finite()).then_some((lo, hi))
 }
 
+/// Where the rotation handle's glyph of a combined box `lo`, `hi` is on the page: above the middle of its top.
+pub(super) fn glyph_of(lo: P, hi: P, cx: &Cx) -> P {
+    ((lo.0 + hi.0) / 2.0, hi.1 + cx.reach(select::ROTATE_CENTRE))
+}
+
 /// Where the marks of a combined box are on the page: the box, its handles that are shown (`geom::visible_handles` at the handle size) and where the rotation handle's
 /// glyph is, above the top middle (`None`, and no rotation handle, when every shape of the set is locked against turning). `joint` is the
 /// joint box inside it, which the handles stand `margin` inches off.
@@ -71,8 +78,13 @@ impl Combined {
         let margin = cx.reach(select::BOX_MARGIN);
         let joint = joint_box(items)?;
         let (lo, hi) = combined_box(items, margin)?;
-        let handles = geom::visible_handles(lo, hi, cx.view.scale(), f64::from(select::HANDLE)).into_iter().map(|h| (h, h.at(lo, hi))).collect();
-        let glyph = items.iter().any(|item| !item.rotate_locked).then(|| ((lo.0 + hi.0) / 2.0, hi.1 + cx.reach(select::ROTATE_CENTRE)));
+        // With `NoObjHandles` set on every shape of the set, the box round them has no handles either.
+        let handles = if items.iter().all(|item| item.no_obj_handles) {
+            Vec::new()
+        } else {
+            geom::visible_handles(lo, hi, cx.view.scale(), f64::from(select::HANDLE)).into_iter().map(|h| (h, h.at(lo, hi))).collect()
+        };
+        let glyph = items.iter().any(|item| !item.rotate_locked && !item.no_obj_handles).then(|| glyph_of(lo, hi, cx));
         Some(Combined { lo, hi, joint, margin, handles, glyph })
     }
 
@@ -164,15 +176,17 @@ pub(super) fn paint_selection(painter: &Painter, t: &Tokens, cx: &Cx, items: &[&
 /// One shape: no frame and no primary mark; the box on its own box, the eight handles and the rotation handle. A connector has its two ends.
 fn paint_single(painter: &Painter, t: &Tokens, cx: &Cx, item: &Item, handles: bool) {
     if item.kind == Kind::Connector {
-        if handles {
+        if handles && !item.no_obj_handles {
             paint_ends(painter, t, cx, item);
         }
         return;
     }
     let Some(corners) = screen_corners(cx, item) else { return };
-    paint_outline(painter, corners, Stroke::new(select::BOX_LINE, t.select_box));
+    if !item.no_align_box {
+        paint_outline(painter, corners, Stroke::new(select::BOX_LINE, t.select_box));
+    }
     // The sizing handles go by `resizable`: a shape locked against turning keeps them and loses the rotation handle alone.
-    if !handles || !item.resizable() {
+    if !handles || !item.resizable() || item.no_obj_handles {
         return;
     }
     // The eight handles sit on the shape's own box where its turn and its flips carry it (gap U9).
@@ -227,7 +241,7 @@ fn paint_member(painter: &Painter, t: &Tokens, cx: &Cx, item: &Item, width: f32)
         }
         return;
     }
-    if let Some(corners) = screen_corners(cx, item) {
+    if let Some(corners) = screen_corners(cx, item).filter(|_| !item.no_align_box) {
         paint_outline(painter, corners, stroke);
     }
 }
@@ -324,7 +338,11 @@ impl DiacraftApp {
         let ids: Vec<u32> = items.iter().map(|item| item.id).collect();
         match (handle, glyph) {
             (Some(handle), _) => OnBox::Start(Mode::ResizeSet { ids, handle, basis: combined.basis(), margin: combined.margin }),
-            (None, Some(grab)) => OnBox::Start(Mode::RotateSet { ids, pin: ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0), grab }),
+            (None, Some(grab)) => {
+                // The pin of the set is the middle of its joint box until it is dragged (`pin.rs`).
+                let pin = self.pin_of_set().unwrap_or(((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0));
+                OnBox::Start(Mode::RotateSet { ids, pin, grab })
+            }
             (None, None) => OnBox::Off,
         }
     }
@@ -346,7 +364,7 @@ impl DiacraftApp {
 }
 
 /// The least a side of a joint box may be, in inches, for its handles to work: under a millionth there is nothing to stretch from.
-const MIN_JOINT: f64 = 1.0e-6;
+pub(super) const MIN_JOINT: f64 = 1.0e-6;
 
 #[cfg(test)]
 mod tests {
@@ -365,9 +383,13 @@ mod tests {
             in_turned_group: false,
             rotate_locked: false,
             size_locks: Default::default(),
+            no_obj_handles: false,
+            no_align_box: false,
             pin: ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0),
             parent: None,
             select_mode: 1,
+            holds_members: false,
+            snap_members: true,
             degrees: 0.0,
             outline: Vec::new(),
             painted: Vec::new(),

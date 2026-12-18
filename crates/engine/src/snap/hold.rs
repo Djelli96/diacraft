@@ -94,7 +94,8 @@ const ON_LINE: f64 = 1.0e-6;
 /// The most shapes one placing holds (the commands send at most 512 with `snap`, 4,096 for `shape.place`).
 pub const MAX_HELD: usize = 4_096;
 
-/// A guide a placing was pulled to, and so is held to: on which axis, which part of the box it pulled (an edge or the middle), and where it is.
+/// A guide a placing was pulled to, and so is held to: on which axis, which part of the box it pulled (an edge or the middle, or [`Anchor::Point`] for a connection point
+/// of the shape's own), and where it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hold {
     /// The guide's `ID`.
@@ -107,9 +108,14 @@ pub struct Hold {
 }
 
 impl Hold {
-    /// The alignment cell it glues; `None` for a hold of a point, which no shape has.
+    /// The alignment cell it glues. A hold by a connection point is carried by the left cell of an upright guide and the bottom cell of a level one, whose formula takes
+    /// the point's place off the guide's line ([`Form::One`]).
     pub fn cell(&self) -> Option<&'static str> {
-        cell_for(self.axis, self.anchor)
+        match (self.axis, self.anchor) {
+            (Axis::X, Anchor::Point) => Some("AlignLeft"),
+            (Axis::Y, Anchor::Point) => Some("AlignBottom"),
+            (axis, anchor) => cell_for(axis, anchor),
+        }
     }
 }
 
@@ -184,6 +190,11 @@ fn to_point(function: &str, guide: u32) -> String {
     format!("{function}(Sheet.{guide}!PinX,Sheet.{guide}!PinY,Sheet.{guide}!Angle+90 deg,{})", guide_args(guide))
 }
 
+/// The term that takes a connection point's place off the line a cell holds the shape to: the cell is where the shape's edge goes for the point to be on the line.
+fn off_point(axis: Axis, via: Option<u32>) -> String {
+    via.map_or_else(String::new, |n| format!("-Connections.{}{n}", if axis == Axis::X { 'X' } else { 'Y' }))
+}
+
 fn row(from: u32, cell: &'static str, guide: u32) -> Connect {
     Connect {
         from_sheet: from,
@@ -234,36 +245,51 @@ fn plan(reader: &Reader<'_>, at: &ShapeRef, id: u32, k: f64, x: Option<Hold>, y:
     if ![w, h, x0, y0, k].iter().all(|v| v.is_finite()) || k <= 0.0 {
         return None;
     }
-    let on = |hold: Option<Hold>, low: f64, size: f64| {
-        hold.filter(|hold| {
-            let edge = match hold.anchor {
-                Anchor::Low => low,
-                Anchor::Middle => low + size / 2.0,
-                Anchor::High => low + size,
-                Anchor::Point => return false,
-            };
-            (edge / k - hold.line).abs() <= ON_LINE
-        })
+    // A hold by a connection point finds the point of the shape that is on the line, the first of them (its number from 1, as `Connections.X<n>` names it).
+    let points = if [x, y].iter().flatten().any(|hold| hold.anchor == Anchor::Point) {
+        reader.connection_points_within(at, super::MAX_CONNECTION_ROWS).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let on = |hold: Option<Hold>, low: f64, size: f64| -> Option<(Hold, Option<u32>)> {
+        let hold = hold?;
+        let edge = match hold.anchor {
+            Anchor::Low => low,
+            Anchor::Middle => low + size / 2.0,
+            Anchor::High => low + size,
+            Anchor::Point => {
+                let at_line = |p: &crate::draw::ConnectionPoint| ((if hold.axis == Axis::X { p.x } else { p.y }) / k - hold.line).abs() <= ON_LINE;
+                return points.iter().find(|p| at_line(p)).map(|p| (hold, Some(p.index.saturating_add(1))));
+            }
+        };
+        ((edge / k - hold.line).abs() <= ON_LINE).then_some((hold, None))
     };
     let (hx, hy) = (on(x, x0, w), on(y, y0, h));
+    // What the glued cell holds: where the line is when an edge is on it, and the edge's own place when a point is.
+    let held = |hold: Hold, via: Option<u32>, low: f64| if via.is_some() { low } else { hold.line * k };
     let place = (x0 + w / 2.0, y0 + h / 2.0);
     // Two holds of one guide are a guide point's (a line lies along one axis): it holds a shape on both axes or not at all.
     let point = matches!((x, y), (Some(a), Some(b)) if a.guide == b.guide);
     let form = match (hx, hy) {
-        (Some(hx), Some(hy)) if point => Form::Point { guide: hx.guide, x: (hx.cell()?, hx.line * k), y: (hy.cell()?, hy.line * k) },
+        (Some((hx, _)), Some((hy, _))) if point => Form::Point { guide: hx.guide, x: (hx.cell()?, hx.line * k), y: (hy.cell()?, hy.line * k) },
         _ if point => return None,
-        (Some(hx), Some(hy)) => Form::Crossing { x: (hx.cell()?, hx.guide, hx.line * k), y: (hy.cell()?, hy.guide, hy.line * k) },
-        (Some(h), None) | (None, Some(h)) => Form::One { glued: h.cell()?, guide: h.guide, value: h.line * k },
+        (Some((hx, vx)), Some((hy, vy))) => {
+            Form::Crossing { x: (hx.cell()?, hx.guide, held(hx, vx, x0)), y: (hy.cell()?, hy.guide, held(hy, vy, y0)), via: [vx, vy] }
+        }
+        (Some((h, via)), None) => Form::One { glued: h.cell()?, guide: h.guide, value: held(h, via, x0), via },
+        (None, Some((h, via))) => Form::One { glued: h.cell()?, guide: h.guide, value: held(h, via, y0), via },
         (None, None) => return None,
     };
     Some(compose(id, sheet, &form, place, pose.pin))
 }
 
 /// The form of a hold: to one guide by a glued cell (with the value the cell holds), at the crossing of an upright and a level guide by a cell of
-/// each axis (the first two forms), or to a guide point by a cell of each axis.
+/// each axis (the first two forms), or to a guide point by a cell of each axis. A cell glued by a connection point of the shape's own holds the line
+/// less the point's place in the shape's frame, `-Connections.X<n>` or `-Connections.Y<n>` with `n` the number in `via`: the pin that follows it puts the point on the line,
+/// whatever the shape's size (our form; no specification gives one).
 enum Form {
-    One { glued: &'static str, guide: u32, value: f64 },
-    Crossing { x: (&'static str, u32, f64), y: (&'static str, u32, f64) },
+    One { glued: &'static str, guide: u32, value: f64, via: Option<u32> },
+    Crossing { x: (&'static str, u32, f64), y: (&'static str, u32, f64), via: [Option<u32>; 2] },
     Point { guide: u32, x: (&'static str, f64), y: (&'static str, f64) },
 }
 
@@ -273,9 +299,9 @@ fn compose(id: u32, sheet: SheetRef, form: &Form, place: (f64, f64), pin: (f64, 
     let mut guide_cells: Vec<(&'static str, String, f64)> = Vec::with_capacity(2);
     let mut rows: Vec<Connect> = Vec::with_capacity(2);
     let (x_cell, y_cell) = match form {
-        Form::Crossing { x: (xc, upright, xv), y: (yc, level, yv) } => {
-            guide_cells.push((*xc, to_crossing("INTERSECTX", *upright, *level), *xv));
-            guide_cells.push((*yc, to_crossing("INTERSECTY", *upright, *level), *yv));
+        Form::Crossing { x: (xc, upright, xv), y: (yc, level, yv), via } => {
+            guide_cells.push((*xc, to_crossing("INTERSECTX", *upright, *level) + &off_point(Axis::X, via[0]), *xv));
+            guide_cells.push((*yc, to_crossing("INTERSECTY", *upright, *level) + &off_point(Axis::Y, via[1]), *yv));
             rows.push(row(id, xc, *upright));
             rows.push(row(id, yc, *level));
             (*xc, *yc)
@@ -287,14 +313,14 @@ fn compose(id: u32, sheet: SheetRef, form: &Form, place: (f64, f64), pin: (f64, 
             rows.push(row(id, yc, *guide));
             (*xc, *yc)
         }
-        Form::One { glued, guide, value } if axis_of(glued) == Some(Axis::Y) => {
-            guide_cells.push((*glued, to_one("INTERSECTY", *guide, place), *value));
+        Form::One { glued, guide, value, via } if axis_of(glued) == Some(Axis::Y) => {
+            guide_cells.push((*glued, to_one("INTERSECTY", *guide, place) + &off_point(Axis::Y, *via), *value));
             guide_cells.push(("AlignCenter", to_one("INTERSECTX", *guide, place), place.0));
             rows.push(row(id, glued, *guide));
             ("AlignCenter", *glued)
         }
-        Form::One { glued, guide, value } => {
-            guide_cells.push((*glued, to_one("INTERSECTX", *guide, place), *value));
+        Form::One { glued, guide, value, via } => {
+            guide_cells.push((*glued, to_one("INTERSECTX", *guide, place) + &off_point(Axis::X, *via), *value));
             guide_cells.push(("AlignMiddle", to_one("INTERSECTY", *guide, place), place.1));
             rows.push(row(id, glued, *guide));
             (*glued, "AlignMiddle")
@@ -374,29 +400,52 @@ pub fn hold_shapes(doc: &mut Document, page: u32, ids: &[u32], holds: &[Hold]) -
         return Ok(Holding::default());
     }
     let wanted: HashSet<u32> = ids.iter().copied().take(MAX_HELD).collect();
+    hold_wanted(doc, page, &wanted, &|_| (x, y))
+}
+
+/// Holds each shape of `pairs` to the guide its own pair names: the shapes are where a distribution put them, each with its own edge or middle on its own
+/// guide. One pass over the page and one recalculation, whatever the number of shapes; the first pair of a shape counts, and no more than [`MAX_HELD`] pairs are read.
+pub fn hold_each(doc: &mut Document, page: u32, pairs: &[(u32, Hold)]) -> Result<Holding, Problem> {
+    let mut by: HashMap<u32, (Option<Hold>, Option<Hold>)> = HashMap::new();
+    for (id, hold) in pairs.iter().take(MAX_HELD).filter(|(_, hold)| hold.cell().is_some()) {
+        let (x, y) = by.entry(*id).or_default();
+        let slot = if hold.axis == Axis::X { x } else { y };
+        slot.get_or_insert(*hold);
+    }
+    let wanted: HashSet<u32> = by.keys().copied().collect();
+    hold_wanted(doc, page, &wanted, &|id| by.get(&id).copied().unwrap_or((None, None)))
+}
+
+/// The holds of [`hold_shapes`] and [`hold_each`]: the shapes `wanted`, each held to the guides `holds_for` gives for it, an upright one and a level one.
+fn hold_wanted(
+    doc: &mut Document,
+    page: u32,
+    wanted: &HashSet<u32>,
+    holds_for: &dyn Fn(u32) -> (Option<Hold>, Option<Hold>),
+) -> Result<Holding, Problem> {
     let k = units_per_inch(doc, page);
     let p = doc.page(page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
-    // A guide whose line misses its pin (a file's guide whose local pin is off its line) is held to by nothing, since the formulas name the
-    // pin and would put the shape off the line it snapped to.
-    let (x, y) = {
+    // The place of each guide in the page's list, the first of an `ID` counting.
+    let mut guide_at: HashMap<u32, u32> = HashMap::new();
+    for (i, s) in p.shapes.iter().enumerate().filter(|(_, s)| s.kind == ShapeType::Guide) {
+        if let Ok(i) = u32::try_from(i) {
+            guide_at.entry(s.id).or_insert(i);
+        }
+    }
+    let mut held: Vec<u32> = Vec::new();
+    let plans: Vec<Plan> = {
         let reader = Reader::new(doc);
+        // A guide whose line misses its pin (a file's guide whose local pin is off its line) is held to by nothing, since the formulas name the
+        // pin and would put the shape off the line it snapped to.
         let through_pin = |hold: Option<Hold>| {
             hold.filter(|hold| {
-                p.shapes.iter().position(|s| s.id == hold.guide && s.kind == ShapeType::Guide).and_then(|i| u32::try_from(i).ok()).is_some_and(|i| {
-                    let sheet = SheetRef::Shape(ShapeRef::top(Owner::Page(page), i));
+                guide_at.get(&hold.guide).is_some_and(|i| {
+                    let sheet = SheetRef::Shape(ShapeRef::top(Owner::Page(page), *i));
                     let pin = if hold.axis == Axis::X { reader.number(&sheet, "PinX") } else { reader.number(&sheet, "PinY") };
                     (pin / k - hold.line).abs() <= ON_LINE
                 })
             })
         };
-        (through_pin(x), through_pin(y))
-    };
-    if x.is_none() && y.is_none() {
-        return Ok(Holding::default());
-    }
-    let mut held: Vec<u32> = Vec::new();
-    let plans: Vec<Plan> = {
-        let reader = Reader::new(doc);
         let mut plans: Vec<(Plan, &Shape)> = Vec::new();
         for (i, shape) in p.shapes.iter().enumerate() {
             #[cfg(test)]
@@ -405,6 +454,11 @@ pub fn hold_shapes(doc: &mut Document, page: u32, ids: &[u32], holds: &[Hold]) -
                 continue;
             }
             let Ok(position) = u32::try_from(i) else { break };
+            let (x, y) = holds_for(shape.id);
+            let (x, y) = (through_pin(x), through_pin(y));
+            if x.is_none() && y.is_none() {
+                continue;
+            }
             if let Some(plan) = plan(&reader, &ShapeRef::top(Owner::Page(page), position), shape.id, k, x, y) {
                 plans.push((plan, shape.as_ref()));
             }
@@ -449,13 +503,16 @@ pub fn hold_shapes(doc: &mut Document, page: u32, ids: &[u32], holds: &[Hold]) -
 /// more is not read past them, and each row read is looked for among the page's guides once.
 pub fn holds_of(doc: &Document, page: u32, id: u32) -> Vec<Hold> {
     let Some(p) = doc.page(page) else { return Vec::new() };
+    let shape = p.shapes.iter().find(|s| s.id == id);
     let rows: Vec<(Axis, Anchor, u32)> = p
         .connects
         .iter()
         .filter(|c| c.from_sheet == id)
         .filter_map(|c| {
             let (axis, anchor) = place_of(c.from_cell.as_deref()?)?;
-            Some((axis, anchor, c.to_sheet))
+            // A cell that takes a connection point's place off the line holds the shape by that point.
+            let by_point = shape.zip(cell_for(axis, anchor)).is_some_and(|(s, name)| connection_of(s.sheet.cell(name), axis).is_some());
+            Some((axis, if by_point { Anchor::Point } else { anchor }, c.to_sheet))
         })
         .take(ALIGN_CELLS.len())
         .collect();
@@ -476,6 +533,28 @@ pub fn holds_of(doc: &Document, page: u32, id: u32) -> Vec<Hold> {
         .collect()
 }
 
+/// The holds that the rows of the shapes `ids` say on `axis` (what [`holds_of`] says of each shape, for the one axis): a distribution along the other axis keeps them. One pass over
+/// the page's rows and one read of its guides; no more than [`MAX_HELD`] rows are read.
+pub fn holds_across(doc: &Document, page: u32, ids: &HashSet<u32>, axis: Axis) -> Vec<(u32, Hold)> {
+    let Some(p) = doc.page(page) else { return Vec::new() };
+    let rows: Vec<(u32, Anchor, u32)> = p
+        .connects
+        .iter()
+        .filter(|c| ids.contains(&c.from_sheet))
+        .filter_map(|c| {
+            let (on, anchor) = place_of(c.from_cell.as_deref()?)?;
+            (on == axis).then_some((c.from_sheet, anchor, c.to_sheet))
+        })
+        .take(MAX_HELD)
+        .collect();
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    let Some(snap) = SnapPage::read(doc, page) else { return Vec::new() };
+    let lines: HashMap<u32, f64> = snap.guides.iter().filter(|g| g.axis == axis).map(|g| (g.id, g.at)).collect();
+    rows.into_iter().filter_map(|(id, anchor, guide)| Some((id, Hold { guide, axis, anchor, line: *lines.get(&guide)? }))).collect()
+}
+
 // ---- releasing -----------------------------------------------------------------------------------------------------------------------------
 
 /// Whether the cell's own formula names a shape by `Sheet.<id>!`: an alignment cell that does is a **guide cell**, whatever the call round the guide's
@@ -487,13 +566,40 @@ fn names_a_shape(cell: &Cell) -> bool {
 
 /// Whether the formula reads the cell `name` of its own sheet: a reference with no sheet before it and one part, anywhere in the formula.
 fn reads(cell: Option<&Cell>, name: &str) -> bool {
+    any_ref(cell, |r| r.qualifiers.is_empty() && matches!(r.path.as_slice(), [only] if only.index.is_none() && only.name.eq_ignore_ascii_case(name)))
+}
+
+/// The number `n` of the connection point a cell takes off the line: its formula holds a term `Connections.X<n>` (`Connections.Y<n>` for a y cell) with no sheet
+/// before it, and `n` is not 0.
+fn connection_of(cell: Option<&Cell>, axis: Axis) -> Option<u32> {
+    let letter = if axis == Axis::X { 'X' } else { 'Y' };
+    let mut found = None;
+    any_ref(cell, |r| {
+        let [first, second] = r.path.as_slice() else { return false };
+        let number = second.name.strip_prefix(letter).or_else(|| second.name.strip_prefix(letter.to_ascii_lowercase()));
+        let n = number.filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())).and_then(|d| d.parse::<u32>().ok()).filter(|n| *n > 0);
+        let is = r.qualifiers.is_empty()
+            && first.index.is_none()
+            && second.index.is_none()
+            && first.name.eq_ignore_ascii_case("Connections")
+            && n.is_some();
+        if is {
+            found = n;
+        }
+        is
+    });
+    found
+}
+
+/// Whether a reference of the cell's own formula is one `hit` says yes to: anywhere in the formula, in the arguments of its calls and qualifiers too.
+fn any_ref(cell: Option<&Cell>, mut hit: impl FnMut(&diacraft_formula::CellRef) -> bool) -> bool {
     let Some(FormulaSlot::Local(f)) = cell.map(|c| &c.formula) else { return false };
     let Ok(ast) = &f.ast else { return false };
     let mut stack: Vec<&Expr> = vec![ast];
     while let Some(e) = stack.pop() {
         match e {
             Expr::Ref(r) => {
-                if r.qualifiers.is_empty() && matches!(r.path.as_slice(), [only] if only.index.is_none() && only.name.eq_ignore_ascii_case(name)) {
+                if hit(r) {
                     return true;
                 }
                 qualifier_args(&r.qualifiers, &mut stack);
@@ -519,6 +625,12 @@ fn qualifier_args<'a>(qualifiers: &'a [Qualifier], stack: &mut Vec<&'a Expr>) {
             stack.extend(args.iter().flatten());
         }
     }
+}
+
+/// The connection point a guide cell of the shape at `sheet` takes off its line, found as [`connection_of`] reads it in the cell's formula where the shape finds it.
+fn via_of(reader: &Reader<'_>, sheet: &SheetRef, cell: &str) -> Option<u32> {
+    let formula = reader.resolver().resolve(sheet, &CellAddr::direct(cell)).and_then(|found| found.formula.cell);
+    connection_of(formula, axis_of(cell)?)
 }
 
 /// The guide cells of a shape's own (see [`names_a_shape`]).
@@ -648,14 +760,29 @@ fn verdict(reader: &Reader<'_>, sheet: &SheetRef, cells: &[&'static str], rows: 
     let glued_on = |axis: Axis| rows.iter().find(|(cell, _)| axis_of(cell) == Some(axis)).map(|(cell, guide)| (*cell, *guide));
     // The box, unturned, in the parent's frame (the page's), and where on it the glued cell is.
     let (x0, y0) = (pose.pin.0 - pose.loc.0, pose.pin.1 - pose.loc.1);
+    // A cell glued by a connection point is on its line when that point is.
+    let points = match sheet {
+        SheetRef::Shape(at) if rows.keys().any(|cell| via_of(reader, sheet, cell).is_some()) => reader.connection_points(at),
+        _ => Vec::new(),
+    };
     let on_its_line = |cell: &'static str, guide: u32| {
         let Some((axis, anchor)) = place_of(cell) else { return false };
         let (low, size) = if axis == Axis::X { (x0, w) } else { (y0, h) };
-        let edge = match anchor {
-            Anchor::Low => low,
-            Anchor::Middle => low + size / 2.0,
-            Anchor::High => low + size,
-            Anchor::Point => return false,
+        let edge = match (anchor, via_of(reader, sheet, cell)) {
+            (_, Some(n)) => match points.iter().find(|p| p.index.saturating_add(1) == n) {
+                Some(p) => {
+                    if axis == Axis::X {
+                        p.x
+                    } else {
+                        p.y
+                    }
+                }
+                None => return false,
+            },
+            (Anchor::Low, None) => low,
+            (Anchor::Middle, None) => low + size / 2.0,
+            (Anchor::High, None) => low + size,
+            (Anchor::Point, None) => return false,
         };
         line_of(reader, guides, guide, axis).is_some_and(|line| (edge - line).abs() <= ON_LINE * k)
     };
@@ -668,15 +795,25 @@ fn verdict(reader: &Reader<'_>, sheet: &SheetRef, cells: &[&'static str], rows: 
             None => return Verdict::Release,
         }
     }
-    let value = |cell: &str| reader.number(sheet, cell);
+    // The value a renewed cell holds: its own, and for one glued by a point the place of the shape's edge, which is where the point is off the line.
+    let value = |cell: &str| match (via_of(reader, sheet, cell), axis_of(cell)) {
+        (Some(_), Some(Axis::X)) => x0,
+        (Some(_), Some(Axis::Y)) => y0,
+        _ => reader.number(sheet, cell),
+    };
+    let via = |cell: &str| via_of(reader, sheet, cell);
     match (rows.len(), glued_on(Axis::X), glued_on(Axis::Y)) {
-        (1, Some((glued, guide)), None) | (1, None, Some((glued, guide))) => Verdict::Renew(Form::One { glued, guide, value: value(glued) }),
+        (1, Some((glued, guide)), None) | (1, None, Some((glued, guide))) => {
+            Verdict::Renew(Form::One { glued, guide, value: value(glued), via: via(glued) })
+        }
         (2, Some((xc, upright)), Some((yc, level)))
             if upright == level && guides.get(&upright).is_some_and(|at| super::page::is_point(reader, at)) =>
         {
             Verdict::Renew(Form::Point { guide: upright, x: (xc, value(xc)), y: (yc, value(yc)) })
         }
-        (2, Some((xc, upright)), Some((yc, level))) => Verdict::Renew(Form::Crossing { x: (xc, upright, value(xc)), y: (yc, level, value(yc)) }),
+        (2, Some((xc, upright)), Some((yc, level))) => {
+            Verdict::Renew(Form::Crossing { x: (xc, upright, value(xc)), y: (yc, level, value(yc)), via: [via(xc), via(yc)] })
+        }
         _ => Verdict::Release,
     }
 }
@@ -863,7 +1000,38 @@ pub(crate) fn release_holders(doc: &mut Document, page: u32, of: &HashSet<u32>, 
     }
     let targets: Vec<(ShapeRef, u32)> =
         holders(doc, page, of).into_iter().filter(|(_, shape)| !except.contains(&shape.id)).map(|(at, shape)| (at, shape.id)).collect();
-    release_named(doc, page, &targets, &|id| of.contains(&id))
+    let released = release_named(doc, page, &targets, &|id| of.contains(&id))?;
+    Ok(freeze_guide_pins(doc, page, of, except) || released)
+}
+
+/// Freezes the pins of the guides, but those of `of` and `except`, whose formulas name one of the shapes `of`: a guide between the outer two of a distribution follows them, and keeps
+/// the place it has, as a number, when one of them goes. → whether any was.
+fn freeze_guide_pins(doc: &mut Document, page: u32, of: &HashSet<u32>, except: &HashSet<u32>) -> bool {
+    let Some(part) = doc.page(page) else { return false };
+    let followers: Vec<u32> = part
+        .shapes
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.kind == ShapeType::Guide && !of.contains(&s.id) && !except.contains(&s.id))
+        .filter(|(_, s)| PIN_CELLS.iter().any(|name| s.sheet.cell(name).is_some_and(|cell| names_one_of_cell(cell, of))))
+        .filter_map(|(i, _)| u32::try_from(i).ok())
+        .collect();
+    let mut any = false;
+    for position in followers {
+        let Some(shape) = shape_mut(doc, page, &[position]) else { continue };
+        let next = freeze_refs_of(&shape.sheet, &PIN_CELLS, |id| of.contains(&id));
+        any |= PIN_CELLS.iter().any(|name| next.cell(name) != shape.sheet.cell(name));
+        shape.sheet = next;
+    }
+    any
+}
+
+/// The cells of a guide that hold its place across or up and down.
+const PIN_CELLS: [&str; 2] = ["PinX", "PinY"];
+
+/// Whether the cell's own formula names, by `Sheet.<id>!`, one of the shapes `of`.
+fn names_one_of_cell(cell: &Cell, of: &HashSet<u32>) -> bool {
+    cell.formula.text().is_some_and(|source| sheet_refs(source).iter().any(|(_, _, id)| of.contains(id)))
 }
 
 /// Releases the shapes `ids` (a paste's copies, every copy is released, one left where its original is too, as no form of R4 is two guide
@@ -905,7 +1073,41 @@ pub(crate) fn carried_by_guides(doc: &Document, page: u32, changed: &[(SheetRef,
     if moved.is_empty() {
         return Vec::new();
     }
+    let moved = with_following_guides(doc, page, moved);
     holders(doc, page, &moved).into_iter().map(|(_, shape)| shape.id).collect()
+}
+
+/// `moved` and the guides that follow one of them by a formula, and those that follow those: a guide between the outer two of a distribution moves when either does, and so do the
+/// shapes held to it.
+fn with_following_guides(doc: &Document, page: u32, mut moved: HashSet<u32>) -> HashSet<u32> {
+    let Some(part) = doc.page(page) else { return moved };
+    let follows: Vec<(u32, Vec<u32>)> = part
+        .shapes
+        .iter()
+        .filter(|s| s.kind == ShapeType::Guide)
+        .filter_map(|s| {
+            let named: Vec<u32> = [PIN_CELLS[0], PIN_CELLS[1], "Angle"]
+                .iter()
+                .filter_map(|name| s.sheet.cell(name))
+                .filter_map(|cell| cell.formula.text())
+                .flat_map(|source| sheet_refs(source).into_iter().map(|(_, _, id)| id))
+                .collect();
+            (!named.is_empty()).then_some((s.id, named))
+        })
+        .collect();
+    // Each round adds the guides that name one already there; there are no more rounds than guides.
+    for _ in 0..follows.len() {
+        let before = moved.len();
+        for (id, named) in &follows {
+            if named.iter().any(|n| moved.contains(n)) {
+                moved.insert(*id);
+            }
+        }
+        if moved.len() == before {
+            break;
+        }
+    }
+    moved
 }
 
 /// What [`shift_holds`] gives: the `ID`s it left out of the carrying, and the cells it wrote.
@@ -950,7 +1152,8 @@ pub(crate) fn shift_holds(doc: &mut Document, page: u32, by: (f64, f64)) -> Resu
                     if !(place.0.is_finite() && place.1.is_finite()) {
                         continue;
                     }
-                    let form = Form::One { glued, guide: *guide, value: reader.number(&sheet, glued) };
+                    let via = via_of(&reader, &sheet, glued);
+                    let form = Form::One { glued, guide: *guide, value: reader.number(&sheet, glued), via };
                     let _row = plan_writes(compose(shape.id, sheet, &form, place, (pose.pin.0 + by.0, pose.pin.1 + by.1)), &mut writes);
                     kept.insert(shape.id);
                 }

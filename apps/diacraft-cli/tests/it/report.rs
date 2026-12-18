@@ -287,11 +287,11 @@ fn rpt_v21_the_inventory_is_written_from_the_line() {
     let out = dir.path("inv.csv");
     let ran = cli(&["report", s(&drawing), "--report", "inventory", "--out", s(&out)], None);
     assert!(ran.status.success(), "{}", text(&ran.stderr));
-    assert_eq!(file_text(&out), format!("{BOM}Master Name,Quantity\r\nCircle,2\r\nRectangle,3\r\nSquare,1\r\nTriangle,1\r\n,3\r\n"));
+    assert_eq!(file_text(&out), format!("{BOM}Master Name,Quantity\r\nCircle,2\r\nDynamic connector,1\r\nRectangle,3\r\nSquare,1\r\nTriangle,1\r\n"));
     let line = &json_lines(&ran.stdout)[0];
     assert_eq!(
         (line["report"].as_str(), line["pages"].as_u64(), line["matched"].as_u64(), line["rows"].as_u64()),
-        (Some("inventory"), Some(1), Some(10), Some(5))
+        (Some("inventory"), Some(1), Some(8), Some(5))
     );
     let all = dir.path("all.csv");
     let ran = cli(&["report", s(&drawing), "--report", "Inventory", "--all-pages", "--out", s(&all)], None);
@@ -299,9 +299,9 @@ fn rpt_v21_the_inventory_is_written_from_the_line() {
     assert_eq!(
         file_text(&all),
         format!(
-            "{BOM}Page,Master Name,Quantity\r\nPlan,Circle,2\r\nPlan,Rectangle,3\r\nPlan,Square,1\r\nPlan,Triangle,1\r\nPlan,,3\r\nStore,Rectangle,1\r\n"
+            "{BOM}Page,Master Name,Quantity\r\nPlan,Circle,2\r\nPlan,Dynamic connector,1\r\nPlan,Rectangle,3\r\nPlan,Square,1\r\nPlan,Triangle,1\r\nStore,Rectangle,1\r\n"
         )
     );
     let line = &json_lines(&ran.stdout)[0];
-    assert_eq!((line["pages"].as_u64(), line["matched"].as_u64(), line["rows"].as_u64()), (Some(2), Some(11), Some(6)));
+    assert_eq!((line["pages"].as_u64(), line["matched"].as_u64(), line["rows"].as_u64()), (Some(2), Some(9), Some(6)));
 }

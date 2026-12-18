@@ -59,6 +59,7 @@ use crate::eval::{Env, Evaluator};
 use crate::facts::{PATH_FUNCTIONS, TEXT_MEASURES, TextRead, reach};
 use crate::recalc::walk_page;
 use crate::refs::address_of;
+use crate::row_numbers::numbered_form;
 use crate::rules::KEY_BYTES;
 
 /// Where a cell is in its sheet: the section, the row, and the cell's name. The row is left out for a section whose rows may be keyed by name or
@@ -146,7 +147,8 @@ fn calls_any(functions: &[String], names: &[&str]) -> bool {
 }
 
 fn place_of(addr: &CellAddr) -> KeyCell {
-    let either = addr.section.as_ref().is_some_and(|s| matches!(keying(s.name.as_str()), Keying::Either));
+    let either =
+        addr.section.as_ref().is_some_and(|s| matches!(keying(s.name.as_str()), Keying::Either) || matches!(s.name.as_str(), "Control" | "Actions"));
     // A row named in another letter case is the same row, so a reader of `User.tally9` reads the cell of `Tally9`.
     let row = match &addr.row {
         _ if either => None,
@@ -551,6 +553,12 @@ fn build_intra(ev: &mut Evaluator<'_, '_>, sheet: &SheetRef, local_only: bool) -
         let Some(facts) = ev.facts_of(&formula) else { continue };
         let reads_path = calls_any(&facts.functions, &PATH_FUNCTIONS);
         for r in facts.links().filter(|r| r.qualifiers.is_empty()) {
+            if let Some(form) = numbered_form(&r.path) {
+                if !ev.ctx.hold_bytes(KEY_BYTES) {
+                    return map;
+                }
+                map.entry(place_of(&form.any_row())).or_default().push(addr.clone());
+            }
             if let Some(named) = address_of(&r.path) {
                 if !ev.ctx.hold_bytes(KEY_BYTES) {
                     return map;

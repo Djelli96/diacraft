@@ -54,7 +54,21 @@ fn a_repeated_id_gets_a_new_one() {
     assert_eq!(counted(&r, "id_repaired"), 1);
     let mut renamed = second;
     renamed["id"] = json!("another");
-    assert_eq!(r.doc, opened(&[first, renamed]).doc, "the second element is drawn as if it had its own id");
+    let other = opened(&[first, renamed]);
+    // The id an element came with is kept with its shape, and an id the reader made up is not.
+    assert_eq!((kept_ids(&r), kept_ids(&other)), (vec![Some("r".into()), None], vec![Some("r".into()), Some("another".into())]));
+    let drawn = |r: &Read| r.doc.pages.get(0).unwrap().shapes.iter().map(|s| (s.id, s.sheet.cells.clone(), s.children.clone())).collect::<Vec<_>>();
+    assert_eq!(drawn(&r), drawn(&other), "the second element is drawn as if it had its own id");
+}
+
+/// The id of its element that each shape of the first page keeps.
+fn kept_ids(r: &Read) -> Vec<Option<String>> {
+    let id = |s: &diacraft_doc::Shape| {
+        let user = s.sheet.sections.iter().find(|x| x.name.as_str() == "User")?;
+        let row = user.rows.iter().find(|x| x.name.as_deref() == Some("excalidraw_id"))?;
+        Some(row.cells.get("Value")?.value.as_ref()?.text().to_owned())
+    };
+    r.doc.pages.get(0).unwrap().shapes.iter().map(|s| id(s)).collect()
 }
 
 #[test]

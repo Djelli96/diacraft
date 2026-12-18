@@ -130,15 +130,23 @@ pub(crate) fn guide_point_shape(id: u32, at: (f64, f64)) -> Shape {
 
 /// The `ID` of a new guide on `page`, above every `ID` on it and above `above`; refused where the page holds as many guides, or shapes, as it may.
 fn new_guide_id(doc: &Document, page: u32, above: u32) -> Result<u32, Problem> {
+    new_guide_ids(doc, page, above, 1)
+}
+
+/// The `ID` of the first of `n` new guides on `page`, which take `n` whole numbers one after the other above every `ID` on it and above `above`; refused where the page would
+/// hold more guides, or shapes, than it may.
+fn new_guide_ids(doc: &Document, page: u32, above: u32, n: usize) -> Result<u32, Problem> {
     let existing = SnapPage::read(doc, page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
-    if existing.guides.len() + existing.points.len() + existing.guides_left_out >= MAX_GUIDES {
+    if existing.guides.len().saturating_add(existing.points.len()).saturating_add(existing.guides_left_out).saturating_add(n) > MAX_GUIDES {
         return Err(Problem::failed(format!("a page holds at most {MAX_GUIDES} guides")));
     }
     let (highest, count) = crate::draw::page_stats(doc, page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
-    if count >= diacraft_doc::MAX_SHAPES_PER_PAGE {
+    if count.saturating_add(n) > diacraft_doc::MAX_SHAPES_PER_PAGE {
         return Err(Problem::failed(format!("a page holds at most {} shapes", diacraft_doc::MAX_SHAPES_PER_PAGE)));
     }
-    highest.max(above).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))
+    let first = highest.max(above).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
+    let last = u32::try_from(n.saturating_sub(1)).ok().and_then(|more| first.checked_add(more));
+    last.map(|_| first).ok_or_else(|| Problem::failed("no shape ids are left on the page"))
 }
 
 /// Adds a guide along `axis` at `at` paper inches to a page; its `ID` is above every `ID` on the page and above `above`. → the guide.
@@ -150,6 +158,25 @@ pub fn add_guide(doc: &mut Document, page: u32, axis: Axis, at: f64, above: u32)
     let id = new_guide_id(doc, page, above)?;
     page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?.push_shape(Arc::new(guide_shape(id, axis, drawing)));
     Ok(GuideInfo { id, axis, at })
+}
+
+/// Adds a guide along `axis` at each of `ats` paper inches to a page, in one pass over it: the `ID`s are whole numbers one after the other above every `ID` on the page and above
+/// `above`, in the order of `ats`. Nothing is added when the page cannot take them all. → the guides.
+pub fn add_guides(doc: &mut Document, page: u32, axis: Axis, ats: &[f64], above: u32) -> Result<Vec<GuideInfo>, Problem> {
+    require_page(doc, page)?;
+    let k = units_per_inch(doc, page);
+    let mut drawing = Vec::with_capacity(ats.len());
+    for at in ats {
+        drawing.push((checked("at", *at)?, checked("at", at * k)?));
+    }
+    let first = new_guide_ids(doc, page, above, ats.len())?;
+    let shapes = page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?;
+    let mut out = Vec::with_capacity(drawing.len());
+    for (id, (at, units)) in (first..).zip(drawing) {
+        shapes.push_shape(Arc::new(guide_shape(id, axis, units)));
+        out.push(GuideInfo { id, axis, at });
+    }
+    Ok(out)
 }
 
 /// Adds a guide point at (`x`, `y`) paper inches to a page; its `ID` is above every `ID` on the page and above `above`. → the point.

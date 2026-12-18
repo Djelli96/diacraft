@@ -48,6 +48,7 @@ use egui::Context;
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
+use crate::data_file::chooser_closed;
 use crate::export::ExportPicker;
 use crate::print_preview::Preview;
 
@@ -549,6 +550,7 @@ impl DiacraftApp {
     /// offers (`Drawing1.diacraft`), which `&f` and `&e` print ((f)).
     pub fn print_origin(&self) -> PrintOrigin {
         let mut origin = PrintOrigin::from_session(self.session());
+        origin.region = self.print_region();
         if origin.source.is_none() && self.session().document().is_some() {
             origin.unsaved_name = Some(self.suggested_file_name());
         }
@@ -656,7 +658,11 @@ impl DiacraftApp {
                     self.ui.print.pdf_pick = None;
                     self.print_pdf_to(ctx, path);
                 }
-                Ok(None) | Err(TryRecvError::Disconnected) => self.ui.print.pdf_pick = None,
+                Ok(None) => self.ui.print.pdf_pick = None,
+                Err(TryRecvError::Disconnected) => {
+                    self.ui.print.pdf_pick = None;
+                    self.set_notice(chooser_closed());
+                }
                 Err(TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(250)),
             }
         }
@@ -737,9 +743,10 @@ impl DiacraftApp {
         let (tx, rx) = channel();
         let wake = ctx.clone();
         let spawned = std::thread::Builder::new().name("diacraft-print-dialog".into()).spawn(move || {
-            // A dialog that panics is no file chosen.
-            let chosen = guard::catch_panic(|| picker(suggestion)).ok().flatten();
-            let _ = tx.send(chosen);
+            // A chooser that failed answers nothing, so that the window says it closed: an answer of no file would look like Cancel.
+            if let Ok(chosen) = guard::catch_panic(|| picker(suggestion)) {
+                let _ = tx.send(chosen);
+            }
             wake.request_repaint();
         });
         match spawned {

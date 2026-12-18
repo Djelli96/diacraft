@@ -392,12 +392,41 @@ fn a_connector_glued_at_both_ends_to_one_shape_reverses_and_comes_back() {
     let after = doc(&s);
     assert_eq!(glue_of(after, c), (Some((a, 2)), Some((a, 0))));
     same_points(&route(after, c), &reversed(&route_before), "a loop out of one shape and back into it");
-    // The same point at both ends is a connector of no length: it reverses too, and stays put.
-    let z = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 1}, "to": {"id": a, "point": 1}})));
-    let was = ends(doc(&s), z);
-    run(&mut s, ID, json!({"id": z}));
-    assert!(near_p(ends(doc(&s), z).0, was.1) && near_p(ends(doc(&s), z).1, was.0));
-    assert_eq!(glue_of(doc(&s), z), (Some((a, 1)), Some((a, 1))));
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// A drawing of a box (10) with one connection point and a connector (11) of no length, glued at both ends to that point: the command no longer makes one, and a file can hold one.
+fn no_length() -> Vec<u8> {
+    let rectangle = shape(
+        10,
+        r#"<Cell N="PinX" V="3"/><Cell N="PinY" V="3"/><Cell N="Width" V="2"/><Cell N="Height" V="1"/><Cell N="LocPinX" V="1" F="Width*0.5"/><Cell N="LocPinY" V="0.5" F="Height*0.5"/>
+<Section N="Connection"><Row IX="0"><Cell N="X" V="1" F="Width*0.5"/><Cell N="Y" V="0.5" F="Height*0.5"/><Cell N="DirX" V="0"/><Cell N="DirY" V="1"/></Row></Section>"#,
+    );
+    let connector = shape(
+        11,
+        r#"<Cell N="BeginX" V="3"/><Cell N="BeginY" V="3"/><Cell N="EndX" V="3"/><Cell N="EndY" V="3"/><Cell N="PinX" V="3"/><Cell N="PinY" V="3"/><Cell N="Width" V="0"/><Cell N="Height" V="0"/>
+<Cell N="LocPinX" V="0"/><Cell N="LocPinY" V="0"/><Cell N="Angle" V="0"/><Cell N="EndArrow" V="4"/>
+<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/><Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row><Row T="LineTo" IX="2"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row></Section>"#,
+    );
+    let connects = [
+        r#"<Connect FromSheet="11" FromCell="BeginX" FromPart="9" ToSheet="10" ToCell="Connections.X1" ToPart="100"/>"#,
+        r#"<Connect FromSheet="11" FromCell="EndX" FromPart="12" ToSheet="10" ToCell="Connections.X1" ToPart="100"/>"#,
+    ]
+    .join("\n");
+    VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(&format!("{rectangle}{connector}")).connects(&connects)).build()
+}
+
+#[test]
+fn a_connector_of_no_length_that_a_file_holds_at_one_point_reverses_and_stays_put() {
+    let dir = Dir::new();
+    let path = dir.path("no-length.vsdx");
+    std::fs::write(&path, no_length()).unwrap();
+    let mut s = reopened(&path);
+    assert_eq!(glue_of(doc(&s), 11), (Some((10, 0)), Some((10, 0))));
+    let was = ends(doc(&s), 11);
+    run(&mut s, ID, json!({"id": 11}));
+    assert!(near_p(ends(doc(&s), 11).0, was.1) && near_p(ends(doc(&s), 11).1, was.0));
+    assert_eq!(glue_of(doc(&s), 11), (Some((10, 0)), Some((10, 0))));
     assert_eq!(check_session(&s), Ok(()));
 }
 

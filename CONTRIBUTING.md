@@ -3,6 +3,9 @@
 Thank you for helping. [`AGENTS.md`](AGENTS.md) holds the rules every change follows, whether a person or a coding agent makes it:
 where code and behaviour may come from, assets, the never-crash rules, the architecture and the tests. Read it first.
 
+- [`docs/code-conventions.md`](docs/code-conventions.md) says where new code goes and how big it may get.
+- [`docs/writing-style.md`](docs/writing-style.md) says how to write docs, help topics and tooltips.
+
 ## Build
 
 - Rust 1.95 or newer (CI uses 1.100.1), with `rustup target add wasm32-unknown-unknown` for the web build's checks.

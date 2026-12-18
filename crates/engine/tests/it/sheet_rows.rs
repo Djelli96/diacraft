@@ -622,6 +622,45 @@ fn a_connector_follows_its_connection_point_when_points_are_inserted_or_deleted(
     assert_eq!(check_session(&s), Ok(()));
 }
 
+/// A connector glued to the third of three named connection points follows the point by its number when a named point goes in before it or one before it goes.
+#[test]
+fn a_connector_follows_a_named_connection_point_when_points_are_inserted_or_deleted() {
+    let boxed = |id: u32, pin_x: &str, names: [&str; 3]| {
+        let mut shape = ShapeBuilder::new(id)
+            .cell_u("Width", "2", "IN")
+            .cell_u("Height", "1", "IN")
+            .cell_u("PinX", pin_x, "IN")
+            .cell_u("PinY", "4", "IN")
+            .cell_u("LocPinX", "1", "IN")
+            .cell_u("LocPinY", "0.5", "IN");
+        for ((name, x), y) in names.into_iter().zip(["0", "1", "2"]).zip(["0.5", "1", "0.5"]) {
+            shape = shape.row_cell("Connection", None, RowKey::name(name), "X", x).row_cell("Connection", None, RowKey::name(name), "Y", y);
+        }
+        shape
+    };
+    let mut s = session_of(
+        DocBuilder::new().page(1, PageBuilder::new().shape(boxed(20, "3", ["a", "b", "c"])).shape(boxed(21, "9", ["p", "q", "r"]))).build(),
+    );
+    let joined = run(&mut s, "connector.add", json!({"from": {"id": 20, "point": 2}, "to": {"id": 21, "point": 0}}));
+    let connector = u32::try_from(joined["id"].as_u64().unwrap()).unwrap();
+    let begin = |s: &mut Session| run(s, "sheet.cell", json!({"id": connector, "cell": "BeginX"}));
+    assert_eq!(begin(&mut s)["formula"], "PAR(PNT(Sheet.20!Connections.X3,Sheet.20!Connections.Y3))");
+    let at = begin(&mut s)["value"].clone();
+    let answer = add_row(&mut s, "Connections", json!({"id": 20, "name": "inserted", "before": "c"}));
+    assert_eq!(answer["renumbered"]["connects"], 1, "{answer}");
+    assert_eq!(begin(&mut s)["formula"], "PAR(PNT(Sheet.20!Connections.X4,Sheet.20!Connections.Y4))");
+    assert_eq!(begin(&mut s)["value"], at);
+    let connects = |s: &Session| -> Vec<(String, u32)> {
+        doc(s).page(1).unwrap().connects.iter().map(|c| (c.to_cell.as_deref().unwrap_or("").to_owned(), c.to_part.unwrap_or(0))).collect()
+    };
+    assert!(connects(&s).contains(&("Connections.X4".to_owned(), 103)), "{:?}", connects(&s));
+    let gone = run(&mut s, "sheet.delete_row", json!({"id": 20, "section": "Connections", "row": "a"}));
+    assert_eq!(gone["renumbered"]["connects"], 1, "{gone}");
+    assert_eq!(begin(&mut s)["formula"], "PAR(PNT(Sheet.20!Connections.X3,Sheet.20!Connections.Y3))");
+    assert!(connects(&s).contains(&("Connections.X3".to_owned(), 102)), "{:?}", connects(&s));
+    assert_eq!(check_session(&s), Ok(()));
+}
+
 /// Two boxes, 20 and 21, with three connection points each and a connector from point 3 of 20 to point 1 of 21: the session and the connector's `ID`.
 fn glued_pair() -> (Session, u32) {
     let boxed = |id: u32, pin_x: &str| {
@@ -767,6 +806,75 @@ fn a_named_row_that_goes_leaves_the_formulas_that_name_it_to_read_ref() {
     assert_eq!(formula(&mut s, "Height"), "User.Cost.Value+1");
     assert_eq!(cell(&mut s, "Height")["error"], "#REF!");
     assert_eq!((formula(&mut s, "Width"), cell(&mut s, "Width")["error"].clone()), ("User.Size.Value+1".to_owned(), NULL));
+}
+
+/// A formula that names a named row of `Actions` by its number reads the row at that place, so a delete or an insert before it writes the row's new number in the formula; a
+/// formula that names the row by its name is left as it is.
+#[test]
+fn a_numbered_reference_to_a_named_row_follows_a_delete_and_an_insert() {
+    let shape = || {
+        ShapeBuilder::new(10)
+            .row_cell("Actions", None, RowKey::name("One"), "Action", "11")
+            .row_cell("Actions", None, RowKey::name("Two"), "Action", "12")
+            .row_cell("Actions", None, RowKey::name("Three"), "Action", "13")
+            .formula("Probe", "Actions.Action[3]", "13")
+            .formula("ByName", "Actions.Three.Action", "13")
+    };
+    let mut s = one_shape(shape());
+    assert_eq!((formula(&mut s, "Probe"), num(&mut s, "Probe")), ("Actions.Action[3]".to_owned(), 13.0), "before the delete");
+    delete_row(&mut s, "Actions", json!("One"));
+    assert_eq!(keys(&mut s, "Actions"), [json!("Two"), json!("Three")]);
+    assert_eq!(formula(&mut s, "Probe"), "Actions.Action[2]");
+    assert_eq!(num(&mut s, "Probe"), 13.0, "the same row, now row 2");
+    assert_eq!((formula(&mut s, "ByName"), num(&mut s, "ByName")), ("Actions.Three.Action".to_owned(), 13.0));
+
+    add_row(&mut s, "Actions", json!({"name": "Inserted", "before": "Three"}));
+    assert_eq!(keys(&mut s, "Actions"), [json!("Two"), json!("Inserted"), json!("Three")]);
+    assert_eq!(formula(&mut s, "Probe"), "Actions.Action[3]");
+    assert_eq!(num(&mut s, "Probe"), 13.0, "the same row, now row 3");
+    assert_eq!((formula(&mut s, "ByName"), num(&mut s, "ByName")), ("Actions.Three.Action".to_owned(), 13.0));
+
+    let mut s = one_shape(shape());
+    add_row(&mut s, "Actions", json!({"name": "Inserted", "before": "One"}));
+    assert_eq!(formula(&mut s, "Probe"), "Actions.Action[4]");
+    assert_eq!(num(&mut s, "Probe"), 13.0, "the same row, now row 4");
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// A numbered reference to a named row of `Controls` follows the row, a reference that spells a row's name stays, and a numbered reference to a row that goes reads `REF()`.
+#[test]
+fn a_numbered_reference_to_a_named_control_row_follows_and_a_name_stays() {
+    let shape = || {
+        ShapeBuilder::new(10)
+            .row_cell("Control", None, RowKey::name("first"), "X", "1")
+            .row_cell("Control", None, RowKey::name("second"), "X", "2")
+            .formula("Bare", "Controls.X", "1")
+            .formula("Number", "Controls.X2", "2")
+            .formula("ByName", "Controls.second.X", "2")
+    };
+    let mut s = one_shape(shape());
+    add_row(&mut s, "Controls", json!({"name": "inserted", "before": "first"}));
+    assert_eq!(formula(&mut s, "Bare"), "Controls.X2");
+    assert_eq!(num(&mut s, "Bare"), 1.0);
+    assert_eq!(formula(&mut s, "Number"), "Controls.X3");
+    assert_eq!(num(&mut s, "Number"), 2.0);
+    assert_eq!((formula(&mut s, "ByName"), num(&mut s, "ByName")), ("Controls.second.X".to_owned(), 2.0));
+    delete_row(&mut s, "Controls", json!("second"));
+    assert_eq!(formula(&mut s, "Number"), "REF()");
+    assert_eq!(cell(&mut s, "Number")["error"], "#REF!");
+    assert_eq!(formula(&mut s, "ByName"), "Controls.second.X");
+    assert_eq!(cell(&mut s, "ByName")["error"], "#REF!");
+    assert_eq!(check_session(&s), Ok(()));
+
+    let mut s = one_shape(
+        ShapeBuilder::new(10).row_cell("Control", None, RowKey::name("X2"), "X", "1").row_cell("Control", None, RowKey::name("a"), "X", "2").formula(
+            "NamedLikeNumber",
+            "Controls.X2",
+            "1",
+        ),
+    );
+    add_row(&mut s, "Controls", json!({"name": "new", "before": "X2"}));
+    assert_eq!((formula(&mut s, "NamedLikeNumber"), num(&mut s, "NamedLikeNumber")), ("Controls.X2".to_owned(), 1.0));
 }
 
 /// A fixed sequence of inserts and deletes, at the end, before a row and after a row, over rows that formulas point at, each checked against a model: every formula still names the

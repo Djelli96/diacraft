@@ -48,6 +48,8 @@ mod snap;
 mod ties;
 mod trim;
 
+pub(super) use ops::may_cover_area;
+
 pub use apply::{Made, check, run, run_with};
 
 /// The area each of the top-level shapes of a page covers, in the page's coordinates (inches), for the check of overlapping shapes: see [`operand::fill_areas`].
@@ -62,9 +64,9 @@ pub(crate) fn shared_area(a: &kurbo::BezPath, b: &kurbo::BezPath) -> Option<f64>
 }
 pub use operand::MAX_OPERANDS;
 
-/// What the drawing tools (`draw/pen.rs`) share with Combine's writer: a row of any kind in absolute coordinates, written as the shares of a box (`carry::row_of`), and read
+/// What the drawing tools (`draw/pen.rs`) share with Combine's writer: a row of any kind in absolute coordinates, written as the shares of a box (`carry::drawn_row_of`), and read
 /// back from a shape's rows (`carry::carry`).
-pub(crate) use carry::{CRow, NurbsKnots, carry, rel_row_of, row_of};
+pub(crate) use carry::{CRow, NurbsKnots, carry, closing_row_of, drawn_row_of, rel_row_of, tie_to_first};
 pub(crate) use operand::why_not;
 pub(crate) use rows::{Frame, flagged, share_of, share_text};
 

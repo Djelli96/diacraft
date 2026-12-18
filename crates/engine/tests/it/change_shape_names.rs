@@ -180,3 +180,42 @@ fn a_shape_data_formula_that_names_the_shape_by_name_and_id_follows_it_too() {
     assert_eq!(source, Some(format!("Door.{new}!Width")));
     check_session(&s).unwrap();
 }
+
+#[test]
+fn a_name_with_a_point_and_an_id_follows_the_shape_that_takes_a_new_id() {
+    // The segments of a qualifier, joined by points, are the name, so `Big disc.v2.<ID>` is the name "Big disc.v2" and the `ID`, whether it was typed quoted or bare.
+    let mut s = blank_session();
+    let (second, diamond) = two_named(&mut s, "Big disc.v2");
+    set(&mut s, 1, diamond, "Width", &format!("='Big disc.v2.{second}'!Width"));
+    assert_eq!(formula(&s, 1, diamond, "Width"), Some(format!("Big disc.v2.{second}!Width")), "the quotes were not needed");
+    let new = changed(&mut s, second);
+    assert_eq!(formula(&s, 1, diamond, "Width"), Some(format!("Big disc.v2.{new}!Width")));
+    follows(&mut s, diamond, new, 2.5);
+    check_session(&s).unwrap();
+}
+
+#[test]
+fn a_quoted_name_with_a_point_and_an_id_keeps_its_quotes_when_the_shape_takes_a_new_id() {
+    // A name with a character a bare name may not hold keeps its quotes, and the number after the point goes inside them.
+    let mut s = blank_session();
+    let (second, diamond) = two_named(&mut s, "Big-disc.v2");
+    set(&mut s, 1, diamond, "Width", &format!("='Big-disc.v2.{second}'!Width"));
+    let new = changed(&mut s, second);
+    assert_eq!(formula(&s, 1, diamond, "Width"), Some(format!("'Big-disc.v2.{new}'!Width")));
+    follows(&mut s, diamond, new, 2.5);
+    check_session(&s).unwrap();
+}
+
+#[test]
+fn a_name_with_points_that_changes_with_the_shape_is_named_by_its_new_name() {
+    // A name that ends in the shape's own `ID` is the automatic one, which Change Shape gives again. `Big disc.v2.<ID>` is a whole name of three parts here.
+    let mut s = blank_session();
+    let first = drop_shape(&mut s, "rectangle", 2.0, 2.0);
+    let diamond = drop_shape(&mut s, "diamond", 4.0, 6.0);
+    rename(&mut s, first, &format!("Big disc.v2.{first}"));
+    set(&mut s, 1, diamond, "Width", &format!("Big disc.v2.{first}!Width"));
+    let new = changed(&mut s, first);
+    assert_eq!(formula(&s, 1, diamond, "Width"), Some("Ellipse!Width".to_owned()));
+    follows(&mut s, diamond, new, 2.5);
+    check_session(&s).unwrap();
+}

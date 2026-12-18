@@ -46,8 +46,11 @@ pub struct PatternTile {
     pub height: f64,
 }
 
-/// The most tiles a save takes: past it the rest are not written as bitmaps (their fills are carried, as any fill the markup cannot say).
+/// The most distinct tile pictures a save takes: past it the rest are not written as bitmaps (their fills are carried, as any fill the markup cannot say).
 pub const MOST_TILES: usize = 256;
+
+/// The most names a save takes for its tile pictures: a picture may be given under more than one name (a master's `NameU` and its `UniqueID`).
+const MOST_TILE_NAMES: usize = 2 * MOST_TILES;
 
 /// The most bytes one tile's picture may hold: a larger one is not written as a bitmap.
 pub const MOST_TILE_BYTES: usize = 4 * 1024 * 1024;
@@ -103,16 +106,28 @@ impl Drop for InForce {
     }
 }
 
-/// Puts the tiles of `given` in force for the save on this thread: at most [`MOST_TILES`], each with a name of at most [`MOST_TILE_NAME_BYTES`] bytes (CodeRabbit s3-05 #17), a picture of at most
-/// [`MOST_TILE_BYTES`] bytes and a size above 0; a name given twice is the first's.
+/// Puts the tiles of `given` in force for the save on this thread: at most [`MOST_TILES`] distinct pictures (the same picture under a further name is taken too), at most
+/// [`MOST_TILE_NAMES`] names in all, each with a name of at most [`MOST_TILE_NAME_BYTES`] bytes, a picture of at most [`MOST_TILE_BYTES`] bytes and a size above 0; a name given twice is the
+/// first's.
 pub(crate) fn in_force(given: &[PatternTile]) -> InForce {
     let mut now: Vec<Tile> = Vec::new();
-    for t in given.iter().take(MOST_TILES) {
+    let mut pictures = 0usize;
+    for t in given {
+        if now.len() >= MOST_TILE_NAMES {
+            break;
+        }
         let (Some(width), Some(height)) = (mils(t.width), mils(t.height)) else { continue };
         if t.name.len() > MOST_TILE_NAME_BYTES || t.png.is_empty() || t.png.len() > MOST_TILE_BYTES || now.iter().any(|n| n.name == t.name) {
             continue;
         }
-        now.push(Tile { name: t.name.clone(), png: Arc::clone(&t.png), repeat: t.repeat, width, height, hash: hash_of(&t.png) });
+        let hash = hash_of(&t.png);
+        if !now.iter().any(|n| n.hash == hash) {
+            if pictures >= MOST_TILES {
+                continue;
+            }
+            pictures += 1;
+        }
+        now.push(Tile { name: t.name.clone(), png: Arc::clone(&t.png), repeat: t.repeat, width, height, hash });
     }
     let before = TILES.with(|t| t.try_borrow_mut().map(|mut t| std::mem::replace(&mut *t, now)).unwrap_or_default());
     InForce { before }
@@ -184,5 +199,22 @@ mod tests {
             assert!(picture_name(found.hash).starts_with("Pictures/DiaCraft_tile_"));
         }
         assert!(find("Gx1").is_none());
+    }
+
+    /// The engine gives each fill pattern master's tile under two names, its `NameU` and its `UniqueID` (`pattern_tiles` in the engine's `.odg` save), for at most 256 masters, the
+    /// cap it says the writer takes. The cap counts pictures, not names: every one of 200 masters keeps its tile under both names.
+    #[test]
+    fn a_master_given_under_two_names_counts_once_toward_the_most_tiles() {
+        let masters = 200usize;
+        let mut given = Vec::new();
+        for m in 0..masters {
+            let png: Arc<[u8]> = Arc::from(format!("\u{89}PNG {m}").into_bytes());
+            for name in [format!("Pattern {m}"), format!("{{U-{m}}}")] {
+                given.push(PatternTile { name, png: Arc::clone(&png), repeat: TileRepeat::Repeat, width: 0.5, height: 0.5 });
+            }
+        }
+        let _held = in_force(&given);
+        let lost: Vec<usize> = (0..masters).filter(|m| find(&format!("Pattern {m}")).is_none() || find(&format!("{{U-{m}}}")).is_none()).collect();
+        assert!(lost.is_empty(), "{} of {masters} masters have no tile, the first {:?}", lost.len(), lost.first());
     }
 }

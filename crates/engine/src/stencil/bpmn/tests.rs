@@ -15,6 +15,8 @@ use crate::stencil::{MasterSpec, builtin_stencil};
 use crate::{Session, draw};
 
 mod activity;
+mod figures;
+mod menus;
 
 // ---- what the design and the spec list ------------------------------------------------------------------------------------------------
 
@@ -712,15 +714,13 @@ fn the_expanded_sub_process_has_the_same_borders_in_its_own_size() {
     set_data(&mut s, shape, "BpmnBoundaryType", json!("Transaction"));
     let double = picture(&s);
     assert!((0..8).any(|k| is_dark(pixel(&double, (0.0, 1.96 + f64::from(k) * 0.004)))), "a transaction has a second border just inside the first");
-    // Its markers stand in slots of their own along the bottom: loop, ad hoc and compensation.
+    // Its markers, loop, compensation and ad hoc, are centred along the bottom: each alone stands in the middle.
     set_data(&mut s, shape, "BpmnBoundaryType", json!("Default"));
     let none = picture(&s);
-    for (row, value, slot) in
-        [("BpmnLoopType", json!("Standard"), -0.2), ("BpmnAdHoc", json!(true), 0.0), ("BpmnIsForCompensation", json!(true), 0.2)]
-    {
+    for (row, value) in [("BpmnLoopType", json!("Standard")), ("BpmnIsForCompensation", json!(true)), ("BpmnAdHoc", json!(true))] {
         set_data(&mut s, shape, row, value.clone());
         let shown = difference(&none, &picture(&s)).unwrap_or_else(|| panic!("{row} shows a marker"));
-        assert!(within(shown, square(slot, -1.86, 0.16), 0.02), "{row}: its marker is in its slot, {shown:?}");
+        assert!(within(shown, square(0.0, -1.86, 0.16), 0.02), "{row}: its marker is in the middle, {shown:?}");
         set_data(&mut s, shape, row, if value.is_boolean() { json!(false) } else { json!("None") });
     }
 }
@@ -832,11 +832,6 @@ fn a_sub_process_set_to_task_by_its_menu_loses_the_plus_box_and_keeps_its_other_
         let gone = difference(&dropped, &task).unwrap_or_else(|| panic!("{id}: the Task item takes the plus box away"));
         assert!(within(gone, at::bottom_one(), 0.02), "{id}: the plus box was in the middle of the bottom edge: {gone:?}");
         assert!(!(0..80).any(|k| is_dark(pixel(&task, (-0.4 + f64::from(k) * 0.01, -0.235)))), "{id}: nothing is left along the bottom");
-        // The tilde stands alone, centred, with no plus beside it.
-        set_data(&mut s, shape, "BpmnAdHoc", json!(true));
-        let tilde = difference(&task, &picture(&s)).unwrap_or_else(|| panic!("{id}: the ad hoc tilde shows"));
-        assert!(within(tilde, at::bottom_one(), 0.02), "{id}: the tilde alone is centred: {tilde:?}");
-        set_data(&mut s, shape, "BpmnAdHoc", json!(false));
         run(&mut s, "shape.run_action", json!({ "id": shape, "row": "CollapsedSubProcess" }));
         assert_eq!(difference(&dropped, &picture(&s)), None, "{id}: the Collapsed Sub-Process item gives the plus box back");
     }
@@ -1385,16 +1380,25 @@ fn identity_pairs() -> impl Iterator<Item = (&'static str, u16, u16)> {
     BPMN.iter().zip(1_u16..).map(|((id, ..), was)| (*id, was + 19, was))
 }
 
-/// The masters 0.2.7 changed (the four flows and the pool another drop size; the Task, the Sub-Process and the Call Activity a plus box that follows `BpmnActivityType`), with the
-/// ordinal each writes now. A drawing's master under an earlier one stays as that drawing holds it, so none of them keeps an old identity.
-const RESIZED: [(&str, u16); 7] = [
-    ("bpmn.sequence-flow", 39),
-    ("bpmn.message-flow", 40),
-    ("bpmn.association", 41),
+/// The masters changed after their first identity (the pool another drop size; the flows and the message their line, ends and fill, which follow their Shape Data; the Task, the Sub-Process and the Call
+/// Activity the plus box, the order of the bottom markers and the Shape Data rows shown, which follow `BpmnActivityType`; the Expanded Sub-Process the order of its markers) and the five whose menu rows took their sort keys (`meta/renewed.rs`),
+/// with the ordinal each writes. A drawing's master under an earlier one stays as that drawing holds it, so none of them keeps an old identity.
+const RESIZED: [(&str, u16); 15] = [
+    ("bpmn.sequence-flow", 55),
+    ("bpmn.message-flow", 56),
+    ("bpmn.association", 57),
+    ("bpmn.message", 58),
+    ("bpmn.data-association", 59),
     ("bpmn.pool", 42),
-    ("bpmn.task", 43),
-    ("bpmn.sub-process", 44),
-    ("bpmn.call-activity", 45),
+    ("bpmn.task", 46),
+    ("bpmn.sub-process", 47),
+    ("bpmn.call-activity", 48),
+    ("bpmn.expanded-sub-process", 49),
+    ("bpmn.gateway", 50),
+    ("bpmn.start-event", 51),
+    ("bpmn.end-event", 52),
+    ("bpmn.intermediate-event", 53),
+    ("bpmn.text-annotation", 54),
 ];
 
 /// The `BaseID` of ordinal `at` of the stencil's series.
@@ -1405,12 +1409,13 @@ fn base_id(at: u16) -> String {
 #[test]
 fn every_bpmn_master_has_a_new_identity_and_the_one_of_0_2_5_names_no_master() {
     assert_eq!(master("bpmn.task").identity, (15, 20), "The ordinal Task's descriptor declares");
-    assert_eq!(master("bpmn.task").guid(), "{D1AC000F-0000-4000-8000-00000000002B}", "Task's BaseID, (15, 43)");
+    assert_eq!(master("bpmn.task").guid(), "{D1AC000F-0000-4000-8000-00000000002E}", "Task's BaseID, (15, 46)");
     for (id, now, was) in identity_pairs() {
         let spec = crate::stencil::find_master(id).unwrap();
         if let Some((_, at)) = RESIZED.iter().find(|(resized, _)| *resized == id) {
             assert_eq!(spec.guid(), base_id(*at), "{id}: the BaseID a drop writes");
             assert_eq!(spec.identities(), [base_id(*at)], "{id}");
+            assert_eq!(crate::stencil::stencil_of_guid(&base_id(now)), None, "{id}: the identity it wrote before names no master");
             continue;
         }
         let (new, old) = (base_id(now), base_id(was));

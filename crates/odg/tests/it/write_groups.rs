@@ -606,7 +606,7 @@ fn a_group_in_a_group_with_a_name_each_reads_back_with_its_own_data() {
     assert!(said.contains("a group with no name that is unique among the page's groups"), "{said}");
 }
 
-/// The review: a group's own text is never dropped. ORG.GROUPS.ODG: a new group whose text holds characters or a mark is written with its face (one more member that holds
+/// The review: a group's own text is never dropped. A new group whose text holds characters or a mark is written with its face (one more member that holds
 /// the words) and reads back with that text; a text with nothing in it is no text, and the group saves with no face.
 #[test]
 fn the_text_of_a_new_group_is_written_in_its_face_and_a_text_with_nothing_in_it_is_none() {
@@ -1026,7 +1026,7 @@ fn the_note_that_a_groups_frame_is_not_kept_says_which_group_on_which_page_and_w
 }
 
 /// A new group holding a line that is flipped on its own. The markup of a line says no flips (it says its ends), so the flip DiaCraft's data carries for the
-/// member must stand when the file is read back. Red on `task/FIX.ODGFLIP`; the fix is, integrated after it.
+/// member must stand when the file is read back. Red; the fix is, integrated after it.
 #[test]
 fn a_new_group_holding_a_flipped_line_saves_and_reads_back_with_the_line_still_flipped() {
     for flip in ["FlipX", "FlipY"] {

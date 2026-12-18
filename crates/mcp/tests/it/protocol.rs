@@ -168,8 +168,8 @@ fn command_list_narrows_by_filter_enabled_and_brief() {
     let page_commands = ids(&replies[0]);
     assert!(page_commands.starts_with(&["page.add".to_owned(), "page.rename".to_owned()]), "{page_commands:?}");
     // The label counts too: Move off Page Breaks, the Page Breaks box and Move Shapes to Page are named for the page and are not
-    // `page.` commands.
-    let by_label = ["shape.move_off_page_breaks", "page_breaks.settings", "page_breaks.set", "shape.transfer_page"];
+    // `page.` commands, and so is Copy Page as Excalidraw.
+    let by_label = ["shape.move_off_page_breaks", "page_breaks.settings", "page_breaks.set", "shape.transfer_page", "edit.copy_page_excalidraw"];
     assert!(
         page_commands.iter().all(|id| id.starts_with("page.") || by_label.contains(&id.as_str())) && page_commands.contains(&"page.size".to_owned()),
         "{page_commands:?}"

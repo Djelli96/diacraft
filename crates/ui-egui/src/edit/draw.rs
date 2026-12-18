@@ -7,8 +7,8 @@
 //! **The preview is the engine's.** While the button is down the window asks `diacraft_engine::draw::pen::outline` what the release would make, from the same points and settings it
 //! will send, so the outline painted is the shape drawn (a stroke too long to fit at every frame is shown as the stroke itself, and fitted on release). **What a drag reads:**
 //!
-//! * Rectangle, Ellipse, Line and Arc read the press and the pointer: the start is on the grid and the guides as the engine's snap says (`land_place`, as the Text tool's box does), and
-//!   so is the end unless Shift is held (Shift makes a square, a circle or a segment at a step of 45 degrees, which the grid would undo).
+//! * Rectangle, Ellipse, Line and Arc read the press and the pointer: the start is on the grid, the guides and the extension lines of the shapes the pointer came near (`extend.rs`)
+//!   as the engine's snap says (`land_tool`), and so is the end unless Shift is held (Shift makes a square, a circle or a segment at a step of 45 degrees, which the grid would undo).
 //! * Pencil and Freeform read the whole stroke: every place the pointer went through in the frame, at least two screen points from the one before it, at most
 //!   [`MOST_POINTS`] of them. The tolerance of the fit is [`TOLERANCE_POINTS`] screen points, and the Freeform's smoothing is the window's setting (`window.freeformSmoothing`).
 //!
@@ -19,8 +19,10 @@
 //! path, closes or has two or more segments.
 //!
 //! **A path goes on** ("drawing the next segment from that vertex joins them"): with Line, Arc, Freeform or Pencil on and **one shape selected whose open path the engine can
-//! carry on** (`pen::continuable`), a press within reach of its end vertex goes on from it, and a stroke let go within reach of its first vertex closes it and it takes the fill. A
-//! new shape is selected when it is drawn, so the next stroke from its end joins it. The two ends of such a path are marked while one of these tools is on.
+//! carry on** (`pen::continuable`), a press within reach of its end vertex goes on from it, and a stroke let go within reach of its first vertex closes it and it takes the fill. **The
+//! Pencil goes on from the first vertex of a drawn line too**: the new segment comes before the line and a stroke let go over the line's end closes it; a path of two or
+//! more segments keeps its first vertex to edit (`points.rs`). A new shape is selected when it is drawn, so the next stroke from its end joins it. The two ends of such a path are marked
+//! while one of these tools is on.
 
 use diacraft_engine::draw::pen::{self, Settings, Tool as PenTool, Vertices};
 use egui::epaint::PathShape;
@@ -49,6 +51,13 @@ const PREVIEW_FIT_POINTS: usize = 1_500;
 /// The radius of the mark at a vertex, in screen points.
 const VERTEX_RADIUS: f32 = 4.0;
 
+/// The vertex of a path a stroke goes on from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Go {
+    End,
+    Start,
+}
+
 /// What a press that goes on from a path carries on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Onto {
@@ -56,6 +65,24 @@ pub(super) struct Onto {
     pub id: u32,
     /// Where its path ends and began, in paper inches.
     pub vertices: Vertices,
+    /// The vertex the stroke begins on.
+    pub go: Go,
+}
+
+impl Onto {
+    /// The vertex the stroke begins on, and the other one, which a stroke let go over closes the path.
+    fn begin_and_close(self) -> (P, P) {
+        match self.go {
+            Go::End => (self.vertices.end, self.vertices.start),
+            Go::Start => (self.vertices.start, self.vertices.end),
+        }
+    }
+
+    /// The two vertices as the marks have them: the filled mark where the stroke begins, the ring at the one that closes.
+    fn marked(self) -> Vertices {
+        let (end, start) = self.begin_and_close();
+        Vertices { end, start }
+    }
 }
 
 /// The tool a window command names (`tool.rectangle` and the others), if it names one.
@@ -114,20 +141,27 @@ impl DiacraftApp {
         self.ui.freeform_smoothing
     }
 
-    /// The one selected shape a stroke with `tool` goes on from when it is pressed at `p`: its path is open and the press is on its end vertex.
+    /// The one selected shape a stroke with `tool` goes on from when it is pressed at `p`: its path is open and the press is on its end vertex, or, with the Pencil, on the first vertex of
+    /// a drawn line.
     pub(super) fn onto_at(&self, cx: &Cx, p: P, tool: PenTool) -> Option<Onto> {
         if !tool.goes_on() || self.ui.edit.selection_page != Some(cx.page) {
             return None;
         }
         let [id] = self.ui.edit.selection.as_slice() else { return None };
-        let vertices = pen::continuable(self.session.document()?, cx.page, *id)?;
-        (geom::distance(vertices.end, p) <= cx.reach(HANDLE_REACH)).then_some(Onto { id: *id, vertices })
+        let doc = self.session.document()?;
+        let vertices = pen::continuable(doc, cx.page, *id)?;
+        let reach = cx.reach(HANDLE_REACH);
+        if geom::distance(vertices.end, p) <= reach {
+            return Some(Onto { id: *id, vertices, go: Go::End });
+        }
+        let first = tool == PenTool::Pencil && geom::distance(vertices.start, p) <= reach && pen::is_drawn_line(doc, cx.page, *id);
+        first.then_some(Onto { id: *id, vertices, go: Go::Start })
     }
 
-    /// The press of a drawing tool: the stroke begins here, or on the end vertex of the path it goes on from.
+    /// The press of a drawing tool: the stroke begins here, or on the vertex of the path it goes on from.
     pub(super) fn press_with_draw(&self, cx: &Cx, p: P, tool: PenTool) -> Mode {
         let onto = self.onto_at(cx, p, tool);
-        let first = onto.map_or(p, |o| o.vertices.end);
+        let first = onto.map_or(p, |o| o.begin_and_close().0);
         Mode::Draw { tool, stroke: vec![first], onto }
     }
 
@@ -168,14 +202,22 @@ impl DiacraftApp {
             let first = match point_of(out.start) {
                 Some(at) => at,
                 None if onto.is_some() => start,
-                None => self.land_place(cx, start, g.alt, &[], &mut marks),
+                None if g.alt => start,
+                None => self.land_tool(cx, start, true, &mut marks),
             };
+            let of_start = marks.len();
             let second = match point_of(out.end) {
                 Some(at) => at,
-                None if g.shift => g.now,
-                None => self.land_place(cx, g.now, g.alt, &[], &mut marks),
+                None if g.shift || g.alt => g.now,
+                None => self.land_tool(cx, g.now, false, &mut marks),
             };
+            out.on_tangent = glues(tool) && super::extend::on_tangent(marks.get(of_start..).unwrap_or_default());
             out.corners = Some((first, second));
+        } else if !g.shift && onto.is_none() {
+            // The ends of a stroke go to an extension line when they come to no connection point.
+            let ends = (point_of(out.start).unwrap_or(start), point_of(out.end).unwrap_or(g.now));
+            let landed = self.extend_stroke(cx, g, ends, &mut marks);
+            (out.corners, out.on_tangent) = (landed.map(|(ends, _)| ends), landed.is_some_and(|(_, on)| on));
         }
         out.marks = marks;
         out.snap = false;
@@ -203,13 +245,13 @@ impl DiacraftApp {
         } else {
             // The two ends of the drag: the start and the end as the snap landed them, or as the pointer made them while the page is not ready.
             let (first, second) = g.landing.corners.filter(|_| g.landing.worked_out()).unwrap_or((g.origin, g.now));
-            vec![onto.map_or(first, |o| o.vertices.end), second]
+            vec![onto.map_or(first, |o| o.begin_and_close().0), second]
         };
         let (first, last) = (points.first().copied()?, points.last().copied()?);
-        // A stroke let go over the first vertex of the path closes it: the vertex of the path it goes on from, or the start of a stroke that has gone out and come back.
+        // A stroke let go over the other vertex of the path closes it: the vertex of the path it goes on from, or the start of a stroke that has gone out and come back.
         let went = stroke.windows(2).map(|w| geom::distance(w[0], w[1])).sum::<f64>();
         let close = match onto {
-            Some(o) => geom::distance(last, o.vertices.start) <= reach,
+            Some(o) => geom::distance(last, o.begin_and_close().1) <= reach,
             None => matches!(tool, PenTool::Pencil | PenTool::Freeform) && went > 3.0 * reach && geom::distance(last, first) <= reach,
         };
         let tolerance = (TOLERANCE_POINTS / cx.view.scale()).clamp(0.002, 0.5);
@@ -218,12 +260,14 @@ impl DiacraftApp {
         let landed = [g.landing.start, g.landing.end];
         // A stroke too long to fit at every frame is asked whether it is a line only when the button comes up.
         let asked = release || !reads_the_stroke(*tool) || plan.points.len() <= PREVIEW_FIT_POINTS;
-        if onto.is_none() && !close && landed.iter().any(Option::is_some) && asked {
+        // The ends of a stroke that came to an extension line (`extend_stroke`).
+        let lined = g.landing.corners.filter(|_| reads_the_stroke(*tool));
+        if onto.is_none() && !close && (lined.is_some() || landed.iter().any(Option::is_some)) && asked {
             let mut tied = plan.points.clone();
-            if let (Some(at), Some(first)) = (point_of(landed[0]), tied.first_mut()) {
+            if let (Some(at), Some(first)) = (point_of(landed[0]).or(lined.map(|ends| ends.0)), tied.first_mut()) {
                 *first = at;
             }
-            if let (Some(at), Some(last)) = (point_of(landed[1]), tied.last_mut()) {
+            if let (Some(at), Some(last)) = (point_of(landed[1]).or(lined.map(|ends| ends.1)), tied.last_mut()) {
                 *last = at;
             }
             // Only a line has ends to glue: a stroke of two or more segments is drawn as the pointer made it.
@@ -250,6 +294,9 @@ impl DiacraftApp {
         if let Some(map) = params.as_object_mut() {
             if let Some(onto) = onto {
                 map.insert("continue".to_owned(), json!(onto.id));
+                if onto.go == Go::Start {
+                    map.insert("vertex".to_owned(), json!("start"));
+                }
             }
             if plan.close {
                 map.insert("close".to_owned(), json!(true));
@@ -276,7 +323,8 @@ impl DiacraftApp {
         let plan = cx.and_then(|cx| self.plan_of(&cx, g, false));
         let closing = plan.as_ref().is_some_and(|plan| plan.close);
         let [begin, end] = plan.map_or([None, None], |plan| plan.glue).map(|end| end.map_or(Value::Null, Target::param));
-        json!({"tool": tool.name(), "points": stroke.len(), "continuing": onto.map(|o| o.id), "closing": closing, "glued": {"begin": begin, "end": end}})
+        let vertex = onto.map(|o| if o.go == Go::Start { "start" } else { "end" });
+        json!({"tool": tool.name(), "points": stroke.len(), "continuing": onto.map(|o| o.id), "vertex": vertex, "closing": closing, "glued": {"begin": begin, "end": end}})
     }
 
     /// Paints what the drag with a drawing tool would make: the outline the engine says (filled lightly when it closes), the snap's marks, and the vertex it is carried on from.
@@ -298,14 +346,16 @@ impl DiacraftApp {
             painter.add(PathShape::convex_polygon(line.clone(), t.edit_fill, Stroke::NONE));
         }
         if line.len() >= 2 {
-            painter.add(Shape::line(line, Stroke::new(1.75, t.edit_line)));
+            // The line being drawn is red while a tangent holds its end.
+            let colour = if gesture.landing.on_tangent { t.compare_removed } else { t.edit_line };
+            painter.add(Shape::line(line, Stroke::new(1.75, colour)));
         }
         super::paint::paint_marks(painter, t, cx, &gesture.landing.marks);
         for at in plan.glue.into_iter().filter_map(point_of) {
             super::paint::paint_lit_point(painter, t, cx.screen_at(at));
         }
         if let Some(onto) = onto {
-            self.paint_vertices(painter, t, cx, onto.vertices, plan.close);
+            self.paint_vertices(painter, t, cx, onto.marked(), plan.close);
         }
     }
 

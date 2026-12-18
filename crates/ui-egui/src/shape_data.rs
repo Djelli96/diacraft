@@ -3,15 +3,17 @@
 //! Prompt shows when the pointer rests on a field)").
 //!
 //! **The same dialog defines a shape data set**: the Define... button of the Shape Data Sets window opens it on the chosen set's fields, titled with the set's
-//! name, and OK sends one `shapedata.set_define`. The shapes the set was applied to do not change.
+//! name, and OK sends one `shapedata.set_define`. The shapes the set was applied to follow it in the same step; when one of them is protected the engine refuses the change and the window shows the
+//! message of that (`data_set_dialogs.rs`), as Delete does.
 //!
-//! **The dialog works on a draft**, as the Hyperlinks and Layer Properties dialogs do: nothing is sent until OK, and then **one `shapedata.define`** (one undo step, "Define shape data") with the
+//! **The dialog works on a draft**, as the Hyperlinks and Layer Properties dialogs do: nothing is sent until OK, and then **one `shapedata.define`** (one undo step, "Define Shape Data") with the
 //! whole list: a field kept by its row name, a field made here with none, and a field left out taken away. The list on the left holds every field of the one shape selected, **hidden ones too**
 //! (the dialog is where a hidden field is shown again), in the order the Shape Data window lists them; **New** and **Delete** change it. The boxes at the right are the chosen field's, in this order:
 //! **Label**, **Type** (the engine's eight types; a row whose `Type` cell holds another number says **Unknown (n)**), **Language**, **Format** with the **List formats** button beside it (a list's
 //! `Format` is its items, apart at semicolons), **Calendar**, **Value**, **Prompt** and the boxes **Hidden** and **Ask on drop** (the `Verify` cell). A refusal of the engine is said in the
-//! dialog, which stays open. **A box that is not changed sends nothing**, and **a box that is greyed sends nothing**: a type, a value, a language and a calendar the person leaves
-//! are kept as the file wrote them, so a `Type` the dialog does not know or a language a file holds as a number survives an OK.
+//! dialog, which stays open. **A box that is not changed sends nothing**, and **a box that is greyed sends nothing**, save the language of a new field, which is written whatever its
+//! type: a type, a value, a language and a calendar the person leaves are kept as the file wrote them, so a `Type` the dialog does not know or a language a file holds as a number
+//! survives an OK.
 //!
 //! * **Developer mode** (the setting of File, Options, Advanced) shows the **Name** box (the row's name, formulas read it as `Prop.<name>`: typed for a
 //!   field made here, and read-only for one the shape has, since a row is never renamed), the **Sort key** box, the list's **Name** and **Sort Key** columns and the buttons **Move Up** and
@@ -19,7 +21,8 @@
 //! * **What is live for a type** is the engine's answer (`shapedata.types`): a control that does not apply is shown greyed, and a type the dialog does not know has a string's. The
 //!   dialog asks each time it opens, because a number's examples in the List formats menu are in the unit of the shape's page and a date field's Calendar list holds the calendar it has.
 //! * **Language** is a list of every language by its English name; a text a file holds that the list does not (such as 1033) has an
-//!   entry of its own. A field made here shows the drawing's language, and OK writes it when the box is live. **Calendar** is a list of Gregorian and the calendar the field holds.
+//!   entry of its own. A field made here shows the drawing's language, and OK writes it for every new field, whatever its type. **Calendar** is a list of Gregorian and the calendar the field holds
+//!   Only a new date field is given one.
 //! * **Move Up and Move Down** change the order by the sort key ("fields with a SortKey list first in that order... Rows themselves cannot be moved"): the two fields change places
 //!   in the list, and **every field's sort key is written as its place, `0001`, `0002` and so on** (ours: the keys are compared as text, so they are padded to four digits; a list of more than 9,999
 //!   fields cannot be held, and the engine holds at most 512).
@@ -34,11 +37,13 @@ use std::sync::Arc;
 
 use diacraft_engine::doc::lang;
 use diacraft_engine::draw::shapedata::{MAX_FIELDS, MAX_NAME_CHARS, calendar_name};
+use diacraft_engine::draw::shapedata_sets::delete_is_protected;
 use diacraft_engine::{EngineError, Result};
 use egui::{Align2, Context, CornerRadius, Id, Key, Modifiers, RichText, Sense, Stroke, StrokeKind, TextEdit, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
+use crate::edit::keyboard_menu::MenuAgain;
 use crate::help::ScreenTips as _;
 use crate::insert_links::{MAX_CHARS, ROW_H, edit_row, heading, list_row};
 use crate::language_list::{LanguageBox, language_box, languages};
@@ -55,6 +60,8 @@ pub struct DataState {
     pub delete_set: Option<String>,
     /// The message that a shape's Shape Data definitions are protected is up (`data_set_dialogs.rs`): Delete or Apply was refused by `LockCustProp`.
     pub set_protected: bool,
+    /// The Shape Data pane's menu a second right click asked for again.
+    pub(crate) pane_menu: Option<MenuAgain>,
 }
 
 /// A type of the Define dialog's list, as the engine gives it.
@@ -227,7 +234,8 @@ impl Draft {
         map.insert("sort_key".to_owned(), json!(self.sort_key));
         map.insert("invisible".to_owned(), json!(self.invisible));
         map.insert("ask".to_owned(), json!(self.ask));
-        if live.language && self.lang_id != self.was_lang_id {
+        // A new field is given the language the box shows or would show; a field the shape has sends it only when its box is live and it changed.
+        if (new || live.language) && self.lang_id != self.was_lang_id {
             map.insert("lang_id".to_owned(), json!(self.lang_id.trim()));
         }
         if live.calendar
@@ -532,7 +540,17 @@ impl DiacraftApp {
         match sent {
             Ok(_) => self.close_define_shape_data(),
             Err(e) => {
-                if let Some(open) = self.ui.shape_data.define.as_mut() {
+                // A shape the set was applied to whose `LockCustProp` is on refused the whole change: the message of that, as Delete shows it, in place of a line in the dialog.
+                // The engine refuses a field with `BadParams` before it looks at the lock, so only a `Failed` refusal can be the lock's.
+                let protected = matches!(&e, EngineError::Failed { .. })
+                    && match &dialog.of {
+                        Defines::Set(name) => self.session.document().is_some_and(|doc| delete_is_protected(doc, name).unwrap_or(false)),
+                        Defines::Shape(_) => false,
+                    };
+                if protected {
+                    self.close_define_shape_data();
+                    self.ui.shape_data.set_protected = true;
+                } else if let Some(open) = self.ui.shape_data.define.as_mut() {
                     open.error = Some(words(&e));
                 }
             }
@@ -979,6 +997,7 @@ fn field_boxes(ui: &mut Ui, t: &Tokens, draft: &mut Draft, boxes: &Boxes, filter
             chosen: (!draft.lang_id.is_empty()).then_some(draft.lang_id.as_str()),
             enabled: live.language,
             width: ui.available_width() - 8.0,
+            caption: None,
         };
         language_box(ui, &this, filter, seen)
     };
@@ -1146,7 +1165,7 @@ mod kani_proofs {
     //!
     //! **Found:** the last column of a row can end past the row's right edge by rounding, also for a row whose edges are whole or half points (the
     //! three parts, 0.42, 0.34 and 0.24, are each rounded, and so is each sum): a row from x = -61,440 to 3,840 gives a last right edge of 3,840.002. The harness of the
-    //! bound without rounding, `the_columns_of_a_row_at_half_points_end_inside_it`, is on the branch `task/KANI.027.K7-red`. Out of reach: the bound up to rounding (three
+    //! bound without rounding, `the_columns_of_a_row_at_half_points_end_inside_it`, is on the branch. Out of reach: the bound up to rounding (three
     //! cells side by side, contiguous, ending at the row's right edge and bottom within 8 times `f32::EPSILON` of the sum of the sizes of the edge's coordinates), which ran
     //! out of time (600 s) over any finite edges within 10^30 points and again over whole or half points within 1,048,576 points.
     use super::*;

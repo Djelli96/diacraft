@@ -170,10 +170,13 @@ pub(crate) fn ids_of(answer: &Value, key: &str) -> Vec<u32> {
 
 impl DiacraftApp {
     /// Whether the page on view has a shape a copy of the whole page takes, asked by the controls: the window is not changed.
-    pub(crate) fn page_has_shapes(&self) -> bool {
+    pub(crate) fn page_has_shapes(&self, include_backgrounds: bool) -> bool {
         let Some(doc) = self.session.document() else { return false };
         let shown = self.ui.page.filter(|p| doc.page(*p).is_some()).or_else(|| crate::page_tabs::tab_order(doc).first().map(|(id, _)| *id));
-        shown.and_then(|p| doc.page(p)).is_some_and(|p| p.shapes.iter().any(|s| s.kind != ShapeType::Guide && !s.del))
+        let Some(page) = shown.and_then(|p| doc.page(p)) else { return false };
+        let has_shapes = |p: &diacraft_engine::doc::Page| p.shapes.iter().any(|s| s.kind != ShapeType::Guide && !s.del);
+        has_shapes(page)
+            || (include_backgrounds && doc.background_chain(page.id).iter().take(diacraft_render::limits::MAX_BACKGROUNDS).any(|p| has_shapes(p)))
     }
 
     /// `clipboard.copy`: with characters selected in the open text box, those characters, as its Ctrl+C copies them (`edit/text_copy.rs`). Otherwise
@@ -206,12 +209,29 @@ impl DiacraftApp {
                 json!({"ids": ids, "page": page})
             }
         };
-        let answer = self.execute("edit.copy_drawio", &params)?;
+        self.copy_diagram_text("edit.copy_drawio", &params)
+    }
+
+    /// `clipboard.copyExcalidraw`: `edit.copy_excalidraw` of the selection, and the text it answers put on the system clipboard alone. With nothing
+    /// selected it is refused, and never the page instead: `clipboard.copyPageExcalidraw` is the copy of a page.
+    pub(crate) fn clipboard_copy_excalidraw(&mut self) -> Result<()> {
+        let (page, ids) = self.selection_target("clipboard.copyExcalidraw")?;
+        self.copy_diagram_text("edit.copy_excalidraw", &json!({"ids": ids, "page": page}))
+    }
+
+    /// `clipboard.copyPageExcalidraw`: `edit.copy_page_excalidraw` of the page on view, as [`DiacraftApp::clipboard_copy_excalidraw`] copies the selection.
+    pub(crate) fn clipboard_copy_page_excalidraw(&mut self) -> Result<()> {
+        let refused = || EngineError::BadParams { cmd: "clipboard.copyPageExcalidraw".to_owned(), msg: "no document open".to_owned() };
+        let page = self.current_page().ok_or_else(refused)?;
+        self.copy_diagram_text("edit.copy_page_excalidraw", &json!({"page": page}))
+    }
+
+    /// Runs a command that answers a copy for another editor, puts the text on the system clipboard, and says what was not kept.
+    fn copy_diagram_text(&mut self, command: &str, params: &Value) -> Result<()> {
+        let answer = self.execute(command, params)?;
         let text = answer.get("text").and_then(Value::as_str).unwrap_or_default().to_owned();
         let notes: Vec<&str> = answer.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
-        if !notes.is_empty() {
-            self.set_notice(&notes.join("; "));
-        }
+        self.ui.copy_note = (!notes.is_empty()).then(|| notes.join("; "));
         if !text.is_empty() {
             self.ui.system_copy =
                 Some(SystemCopy { labels: text, label: None, shapes: false, serial: self.session.copy_serial(), cut: None, page: None });

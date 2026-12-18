@@ -45,6 +45,6 @@ The same three are on a connector's right-click menu. To set the style for the n
 Right-click a connector for more:
 
 - **Reset Connector** takes away the bends you dragged into it and routes it again.
-- **Reroute** says when DiaCraft may give it a new path: **Reroute Freely**, **Reroute As Needed**, **Never Reroute** or **Reroute on Crossover**. The choice it has is marked.
+- **Reroute** says when DiaCraft may give it a new path: **Reroute Freely**, **Reroute As Needed**, **Never Reroute** or **Reroute on Crossover**. The choice it has is marked. A connector that never reroutes keeps its bends: when a shape it is glued to moves, only its ends and the legs that touch them move. A curved one stays a curve through those points.
 
 To make connectors jump where they cross, see [Connector styles and line jumps](topic:connectors-and-line-jumps#jumps). To give a connector more places to join a shape, see [Choose a tool](topic:choose-a-tool#connection-point).

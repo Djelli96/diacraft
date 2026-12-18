@@ -2230,8 +2230,10 @@ fn cls_r14_a_turn_or_a_flip_written_in_the_shapesheet_turns_the_classifier_about
     let id = placed(&mut s, "uml-class.class", 26.7785);
     let (px, py) = (92.5 * MM, 133.2215 * MM);
     let (w, h) = (65.0 * MM, 26.7785 * MM);
-    let refused = s.execute("shape.rotate", &json!({"ids": [id], "degrees": 90, "page": 1}));
-    assert!(refused.is_err() || at_cell(s.document().unwrap(), id, "Angle") == 0.0, "the Rotate command does not turn it: {refused:?}");
+    let refused = s.execute("shape.rotate", &json!({"ids": [id], "angle": 90, "page": 1}));
+    let words = refused.as_ref().err().map(ToString::to_string).unwrap_or_default();
+    assert!(words.contains("locked against turning") && words.contains("LockRotate"), "the Rotate command does not turn it: {refused:?}");
+    assert_eq!(at_cell(s.document().unwrap(), id, "Angle"), 0.0, "the shape is not turned: {refused:?}");
     run(&mut s, "sheet.set_cell", json!({"id": id, "page": 1, "cell": "Angle", "formula": "90 deg"}));
     let doc = s.document().unwrap();
     assert_mm("the pin stays", &s, id, "PinX", 92.5);

@@ -1,12 +1,12 @@
 //! The picture on the Layout and Routing tab (the preview): two boxes with a third between them, joined by a connector
-//! that **the router routes** (`diacraft-route`, the same crate the engine routes with) with the style, the direction, the appearance and the clearance chosen in the draft, and a
+//! that **the router routes** (`diacraft-route`, the same crate the engine routes with) with the style, the direction, the appearance and the clearance chosen in the draft (Connector to shape, or half of Space between shapes where that is more), and a
 //! second line that crosses it once, where the jump of the draft's style is drawn. No source says what the preview draws, so this is our design call.
 //!
 //! **The scene** is made in the frame of a flow that runs to the right, in paper inches (the boxes are one inch wide, and the clearance and the spacing are the draft's own lengths on
 //! paper), and turned to the flow the style has (top to bottom, right to left...) when it is put on the page. The first box and the last stand a little off each other's line, so
 //! that a straight connector is seen to slant and the third box is in the way of it; the connector leaves the first box to the right, arrives at the last from the left, and goes
 //! round the third (a right angle, network or directional style goes round; a straight connector and a centre-to-centre one are one leg through anything).
-//! **A curved connector** is drawn through the right-angle route's corners (draws it so), and carries no jump.
+//! **A curved connector** is drawn as the page draws it, the cubic of along the right-angle route (the engine's `curved_line`), and carries no jump.
 //!
 //! **The jump** is the one `connector.line_jumps` would make (`jumps.rs`): which of the two lines carries it follows Add line jumps to (1 the flatter, 2 the steeper, 3 and 4 the
 //! line that is later in the drawing order, which is the second line, 5 the one that is earlier), its chord is the spacing between connectors times the size of its direction (the
@@ -15,7 +15,7 @@
 //!
 //! The scene is computed again only when something it shows changes ([`Preview::scene`]), and counted (`computed`, in the window's state) so that a test can tell.
 
-use diacraft_engine::draw::{Flow, RouteStyle};
+use diacraft_engine::draw::{Flow, RouteStyle, curved_line};
 use diacraft_route::{Dir, DirSet, End, Obstacle, Obstacles, Outcome, Point, Rect, Request, Settings, Wires, Work, route};
 use egui::{CornerRadius, Painter, Pos2, Stroke, StrokeKind, pos2};
 use serde_json::{Value, json};
@@ -45,8 +45,6 @@ const LONGEST_GAP: f64 = 1.0;
 /// The cost of a bend, a crossing and a first leg against the flow, in paper inches (item 6), and the work a preview's route may take.
 const WORK: u64 = 200_000;
 const LEAN: f64 = 0.5;
-/// How many times the corners of a curved route are cut.
-const SMOOTHING: usize = 3;
 
 /// The look of a jump (`LineJumpStyle`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,6 +89,8 @@ pub(super) struct Inputs {
     pub curved: bool,
     /// The clearance from a box (Connector to shape) beside upright legs and beside level legs.
     pub clearance: (f64, f64),
+    /// The space between shapes, along x and along y: half of it is the distance the route keeps from a box where Connector to shape is less.
+    pub between: (f64, f64),
     /// The spacing between connectors (Connector to connector), along x and along y.
     pub spacing: (f64, f64),
     /// Add line jumps to, as the cell's code: 0 to 5.
@@ -185,8 +185,10 @@ fn routed(i: &Inputs) -> (Vec<P>, &'static str) {
     let begin = End { at: Point::new(BEGIN.0, BEGIN.1), ways: DirSet::only(Dir::Right), stands_on: Some(1) };
     let end = End { at: Point::new(END.0, END.1), ways: DirSet::only(Dir::Left), stands_on: Some(3) };
     let request = Request { begin, end, exempt: Vec::new(), glued: [Some(1), Some(3)] };
+    let node = (length(i.clearance.0), length(i.clearance.1));
     let settings = Settings {
-        clearance: (length(i.clearance.0), length(i.clearance.1)),
+        clearance: ((length(i.between.0) / 2.0).max(node.0), (length(i.between.1) / 2.0).max(node.1)),
+        stub: node,
         spacing: (length(i.spacing.0), length(i.spacing.1)),
         lean: leans(i.style).then_some((Dir::Right, LEAN)),
         ..Settings::default()
@@ -323,9 +325,9 @@ pub(super) fn build(i: &Inputs) -> Scene {
     Scene { boxes: BOXES.map(|b| place_box(flow, b)), outcome, route, curved: i.curved, wire, crossing: crossing.map(|(_, at)| at), jump }
 }
 
-/// The lines to draw for the connector and for the second line, as polylines on the page: the route's corners cut when it is curved, and each line with its jump.
+/// The lines to draw for the connector and for the second line, as polylines on the page: the curve along the route when it is curved, and each line with its jump.
 pub(super) fn strokes(scene: &Scene) -> (Vec<Vec<P>>, Vec<Vec<P>>) {
-    let route = if scene.curved { smoothed(&scene.route) } else { scene.route.clone() };
+    let route = if scene.curved { curved_line(&scene.route) } else { scene.route.clone() };
     let wire = scene.wire.to_vec();
     let Some(jump) = &scene.jump else { return (vec![route], vec![wire]) };
     // The leg the crossing is on: the one whose two ends have the jump's ends between them.
@@ -360,30 +362,6 @@ fn on_segment(a: P, b: P, entry: P, exit: P) -> bool {
         cross.abs() < 1.0e-6 && along >= -1.0e-9 && along <= ab.0 * ab.0 + ab.1 * ab.1 + 1.0e-9
     };
     near(entry) && near(exit)
-}
-
-/// The corners of a route cut `SMOOTHING` times (Chaikin's cut, the ends kept): the curve a curved connector is drawn as.
-fn smoothed(points: &[P]) -> Vec<P> {
-    let mut line = points.to_vec();
-    for _ in 0..SMOOTHING {
-        if line.len() < 3 {
-            break;
-        }
-        let last = line.len() - 1;
-        let mut next: Vec<P> = Vec::with_capacity(line.len() * 2);
-        next.extend(line.first().copied());
-        for (n, (a, b)) in legs(&line).enumerate() {
-            if n > 0 {
-                next.push((0.75 * a.0 + 0.25 * b.0, 0.75 * a.1 + 0.25 * b.1));
-            }
-            if n + 1 < last {
-                next.push((0.25 * a.0 + 0.75 * b.0, 0.25 * a.1 + 0.75 * b.1));
-            }
-        }
-        next.extend(line.last().copied());
-        line = next;
-    }
-    line
 }
 
 /// What the tab keeps of the picture: the scene for the inputs it was made for, and how many times it was made.
@@ -517,6 +495,7 @@ mod tests {
             style,
             curved: false,
             clearance: (0.125, 0.125),
+            between: (0.375, 0.375),
             spacing: (0.125, 0.125),
             jump_to: 1,
             look: Look::Arc,
@@ -562,12 +541,15 @@ mod tests {
     }
 
     #[test]
-    fn a_curve_keeps_its_ends_and_has_more_points_than_its_corners() {
-        let corners = vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (2.0, 1.0)];
-        let curve = smoothed(&corners);
-        assert!(near(curve[0], corners[0]) && near(*curve.last().unwrap(), corners[3]));
-        assert!(curve.len() > corners.len());
-        assert_eq!(smoothed(&corners[..2]), corners[..2].to_vec(), "one leg stays one leg");
+    fn a_curved_route_is_drawn_as_the_curve_of_the_page_from_end_to_end() {
+        let mut i = inputs(RouteStyle::RightAngle);
+        i.curved = true;
+        let scene = build(&i);
+        let (route, _) = strokes(&scene);
+        assert_eq!(route, [curved_line(&scene.route)], "the cubic a curved connector on the page has");
+        let (first, last) = (route[0][0], *route[0].last().unwrap());
+        assert!(near(first, scene.route[0]) && near(last, *scene.route.last().unwrap()));
+        assert!(route[0].len() > scene.route.len());
     }
 
     #[test]
@@ -600,6 +582,7 @@ mod tests {
         for gap in [f64::NAN, f64::INFINITY, -1.0, 1.0e300] {
             let mut i = inputs(RouteStyle::RightAngle);
             i.clearance = (gap, gap);
+            i.between = (gap, gap);
             i.spacing = (gap, gap);
             i.sizes = (gap, gap);
             let scene = build(&i);

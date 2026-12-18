@@ -29,6 +29,7 @@ use egui::{Align2, Context, CornerRadius, Id, Key, Modifiers, Painter, Pos2, Rec
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
+use crate::data_file::chooser_closed;
 use crate::edit::Cx;
 use crate::export::ExportPicker;
 use crate::file_open::FilePicker;
@@ -401,7 +402,13 @@ impl DiacraftApp {
                     ctx.request_repaint();
                 }
                 Err(TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(250)),
-                Err(TryRecvError::Disconnected) => self.ui.compare.browse = None,
+                Err(TryRecvError::Disconnected) => {
+                    self.ui.compare.browse = None;
+                    if let Some(dialog) = self.ui.compare.dialog.as_mut() {
+                        dialog.message = Some(chooser_closed().to_owned());
+                    }
+                    ctx.request_repaint();
+                }
             }
         }
         if let Some(rx) = &self.ui.compare.save {
@@ -418,7 +425,11 @@ impl DiacraftApp {
                     ctx.request_repaint();
                 }
                 Err(TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(250)),
-                Err(TryRecvError::Disconnected) => self.ui.compare.save = None,
+                Err(TryRecvError::Disconnected) => {
+                    self.ui.compare.save = None;
+                    self.set_notice(chooser_closed());
+                    ctx.request_repaint();
+                }
             }
         }
         if self.ui.compare.job.is_none()
@@ -527,8 +538,10 @@ impl DiacraftApp {
         let (tx, rx) = channel();
         let wake = ctx.clone();
         let spawned = std::thread::Builder::new().name("diacraft-compare-dialog".into()).spawn(move || {
-            let chosen = guard::catch_panic(|| picker()).ok().flatten();
-            let _ = tx.send(chosen);
+            // A chooser that failed answers nothing, so that the dialog says it closed: an answer of no file would look like Cancel.
+            if let Ok(chosen) = guard::catch_panic(|| picker()) {
+                let _ = tx.send(chosen);
+            }
             wake.request_repaint();
         });
         match spawned {
@@ -559,8 +572,10 @@ impl DiacraftApp {
         let (tx, rx) = channel();
         let wake = ctx.clone();
         let spawned = std::thread::Builder::new().name("diacraft-compare-results".into()).spawn(move || {
-            let chosen = guard::catch_panic(|| picker(suggestion)).ok().flatten();
-            let _ = tx.send(chosen);
+            // A chooser that failed answers nothing, so that the window says it closed: an answer of no file would look like Cancel.
+            if let Ok(chosen) = guard::catch_panic(|| picker(suggestion)) {
+                let _ = tx.send(chosen);
+            }
             wake.request_repaint();
         });
         match spawned {

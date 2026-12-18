@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use diacraft_doc::{CustomProp, DocProps, Format, Kept, RawAttrs, RawElement, RawNode};
+use diacraft_opc::dates::{is_date_time, is_w3cdtf};
 use diacraft_opc::xml::{El, Node};
 use diacraft_sheetxml::build::weave;
 
@@ -108,8 +109,9 @@ pub(super) fn new_core(title: Option<&str>, props: &DocProps, created: Option<&s
     field("cp:keywords", props.keywords.as_deref());
     field("dc:description", props.description.as_deref());
     field("cp:lastModifiedBy", props.last_modified_by.as_deref());
-    field("cp:lastPrinted", props.last_printed.as_deref());
-    for (name, time) in [("dcterms:created", created), ("dcterms:modified", modified)] {
+    // A last printing that is no date and time is left out: a text the schema refuses would make the whole part invalid.
+    field("cp:lastPrinted", props.last_printed.as_deref().filter(|date| is_date_time(date)));
+    for (name, time) in [("dcterms:created", created.filter(|date| is_w3cdtf(date))), ("dcterms:modified", modified)] {
         if let Some(t) = time {
             children.push(leaf(name, vec![("xsi:type", "dcterms:W3CDTF")], t));
         }
@@ -239,8 +241,9 @@ pub(super) fn model_core(w: &CoreWrite<'_>) -> Result<Tree, WriteError> {
             "keywords" => p.keywords.as_deref(),
             "description" => p.description.as_deref(),
             "lastModifiedBy" => p.last_modified_by.as_deref(),
-            "lastPrinted" => p.last_printed.as_deref(),
-            "created" => w.created,
+            // A last printing that is no date and time is left out, and a creation date that is no date counts as none: a text the schema refuses would make the part invalid.
+            "lastPrinted" => p.last_printed.as_deref().filter(|date| is_date_time(date)),
+            "created" => w.created.filter(|date| is_w3cdtf(date)),
             "modified" => w.modified,
             "category" => p.category.as_deref(),
             _ => p.language.as_deref(),

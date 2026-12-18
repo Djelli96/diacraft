@@ -6,7 +6,7 @@ use std::sync::Arc;
 use diacraft_calc::{Budget, CellAddress, EvalCtx, EvalOptions, Evaluator};
 use diacraft_doc::{CellAddr, Document, Owner, RowKey, ShapeRef, SheetRef, Theme};
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
-use diacraft_testkit::theme::{ThemeXml, scheme_clr, solid};
+use diacraft_testkit::theme::{ThemeXml, font_props, ln, scheme_clr, solid};
 
 use crate::{E, mismatch, probe_addr};
 
@@ -55,17 +55,22 @@ fn col(hex: &str) -> E {
 /// A drawing with the theme 40, two custom sets (`Harbour`, master 1, set number 0xA0; `Meadow`, master 2, 0xB0) with a part each, and one
 /// page whose sheet holds `scheme` as its colour scheme. The shape reads the page.
 fn drawing(scheme: &str, formula: &str) -> Document {
-    let shape =
-        FIVE.iter().fold(ShapeBuilder::new(1), |s, n| s.cell(n, "65534")).row_formula("User", None, RowKey::name("Probe"), "Value", formula, "0");
+    drawing_from(&ThemeXml::default(), &[], scheme, formula)
+}
+
+/// [`drawing`] with the theme's parts made from `theme`, as a set copies its page's theme part, and the shape holding `cells` too.
+fn drawing_from(theme: &ThemeXml, cells: &[(&str, &str)], scheme: &str, formula: &str) -> Document {
+    let shape = FIVE.iter().fold(ShapeBuilder::new(1), |s, n| s.cell(n, "65534"));
+    let shape = cells.iter().fold(shape, |s, (n, v)| s.cell(n, v)).row_formula("User", None, RowKey::name("Probe"), "Value", formula, "0");
     let page = ["ThemeIndex", "EffectSchemeIndex", "ConnectorSchemeIndex", "FontSchemeIndex"].iter().fold(PageBuilder::new(), |p, n| p.cell(n, "40"));
     let page = page.formula("ColorSchemeIndex", scheme, "65535").shape(shape);
     let mut doc = DocBuilder::new().master(1, master("Harbour", 0xA0)).master(2, master("Meadow", 0xB0)).page(1, page).build();
     for (at, guid) in [HARBOUR, MEADOW].iter().enumerate() {
         std::sync::Arc::make_mut(doc.masters.get_mut(at).unwrap()).unique_id = Some((*guid).into());
     }
-    doc.themes.push(ThemeXml::default().part());
-    doc.themes.push(ThemeXml::default().custom_part(HARBOUR));
-    doc.themes.push(ThemeXml::default().custom_part(MEADOW));
+    doc.themes.push(theme.part());
+    doc.themes.push(theme.custom_part(HARBOUR));
+    doc.themes.push(theme.custom_part(MEADOW));
     doc
 }
 
@@ -144,6 +149,42 @@ fn a_missing_master_leaves_the_themes_own_colours_and_is_counted() {
     let (got, fallbacks) = eval_at(&doc, &shape_probe());
     expect("TV", got, col("214365"));
     assert!(fallbacks > 0);
+}
+
+/// The theme's first line, fill and font entries name `line`, `fill` and `text`; a shape takes entry 1 of each.
+fn the_entries_name(line: &str, fill: &str, text: &str, formula: &str) -> diacraft_calc::Value {
+    let mut theme = ThemeXml::default();
+    theme.lines[0] = ln(9525, "flat", &solid(&scheme_clr(line, &[])), "solid");
+    theme.fills[0] = solid(&scheme_clr(fill, &[]));
+    theme.fonts[0] = font_props(0, &scheme_clr(text, &[]));
+    let cells = [("QuickStyleLineMatrix", "1"), ("QuickStyleFillMatrix", "1"), ("QuickStyleFontMatrix", "1")];
+    eval_at(&drawing_from(&theme, &cells, "USE(\"Harbour\")+65281", formula), &shape_probe()).0
+}
+
+#[test]
+fn an_entry_naming_tx1_or_bg1_takes_the_sets_dark_or_light_as_dk1_and_lt1_do() {
+    let (dark, light) = (col(&colour_of(0xA0, 0)), col(&colour_of(0xA0, 1)));
+    for (line, fill, text) in [("tx1", "bg1", "tx1"), ("dk1", "lt1", "dk1"), ("tx1", "bg1", "bg1")] {
+        let id = format!("{line} {fill} {text}");
+        expect(&format!("{id} line"), the_entries_name(line, fill, text, "THEMEVAL(\"LineColor\")"), dark.clone());
+        expect(&format!("{id} fill"), the_entries_name(line, fill, text, "THEMEVAL(\"FillColor\")"), light.clone());
+        let want = if text == "bg1" { light.clone() } else { dark.clone() };
+        expect(&format!("{id} text"), the_entries_name(line, fill, text, "THEMEVAL(\"TextColor\")"), want);
+    }
+    // The set has no second dark or light: `tx2` and `bg2`, as `dk2` and `lt2`, keep the theme part's own.
+    for (line, fill) in [("tx2", "bg2"), ("dk2", "lt2")] {
+        expect(
+            &format!("{line} line, a set with no second dark or light"),
+            the_entries_name(line, fill, "tx2", "THEMEVAL(\"LineColor\")"),
+            col("202020"),
+        );
+        expect(
+            &format!("{fill} fill, a set with no second dark or light"),
+            the_entries_name(line, fill, "tx2", "THEMEVAL(\"FillColor\")"),
+            col("dddddd"),
+        );
+        expect("tx2 text, a set with no second dark or light", the_entries_name(line, fill, "tx2", "THEMEVAL(\"TextColor\")"), col("202020"));
+    }
 }
 
 #[test]

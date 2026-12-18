@@ -579,13 +579,14 @@ fn digest(text: &str) -> String {
 /// org charts page was reworded on 2026-12-09 (the wizard and the eleven families), after these digests were taken. A guide that is meant to say something else changes its
 /// digest here in the same change; the failure prints what the page says now. The formats guide's changed on 2026-12-14 (the library shapes of a draw.io
 /// diagram, `.drawio` in the Save As cells and a section on scene JSON drawings), and all six again for the notice of the Excalidraw mark that every footer
-/// has since then, and the formats guide's words naming Excalidraw.
+/// has since then, and the formats guide's words naming Excalidraw, and again on 2026-12-15: Save As offers an Excalidraw scene first for a drawing opened from one, Export
+/// writes a page as one, and the link to the topic on opening one has that topic's title.
 const BEFORE: [(&str, &str); 6] = [
     ("index", "e365765463c6687d2bdff9d3e14f81238edaeaef8b97cfe021f386b7d5ae684f"),
     ("getting-started", "32c7e766368a9d80491b8c6b7a50c9ed1bc9173972bce95dbfb21abf047c1370"),
-    ("file-formats", "bc26fda41cb3f0410d7700e0beb4db9988d1947b1d8f90729ed1e1f1f32aeb9a"),
+    ("file-formats", "a8d26b8044aa8eab131d966d4979ca470b7e843a7aa9428c736fe0b257d571b5"),
     ("native-format", "5b300db821d1f5889ddb3ae3a7a83a6068811228708f27d89630e96b8b3e5223"),
-    ("command-line", "3a89996665f348dd3937178141651d5876580be9562411c99b968a0bb838abd4"),
+    ("command-line", "198d5a529fa8a191398915e19eb7652fb3f89516e34f138806cd9d157cd7593b"),
     ("agents", "c0fb6dccf19ee6ad192e67b648ad7c70bb2ec7f66fec722e9db83427cab50462"),
 ];
 

@@ -18,7 +18,7 @@ use super::edit::end_of;
 use crate::draw::connector_split::is_connector;
 use crate::draw::connectors::{Which, frame_cells, set_glue};
 use crate::draw::drop_scale::exact_length;
-use crate::draw::shapeops::{CRow, Frame, rel_row_of, row_of, share_of, share_text};
+use crate::draw::shapeops::{CRow, Frame, drawn_row_of, rel_row_of, share_of, share_text};
 use crate::draw::{Pose, Problem, Reader, checked, shape_mut};
 
 /// The four cells that make a shape one-dimensional.
@@ -163,7 +163,7 @@ impl OneD {
                 exact_length(0.0)
             }
         };
-        let mut row = (*row_of(carried, ix, &frame)).clone();
+        let mut row = (*drawn_row_of(carried, ix, &frame)).clone();
         let to = end_of(carried)?;
         let mut own = vec![("X", x(to.x)), ("Y", y(to.y))];
         if let CRow::EllipticalArc { mid, .. } = carried {

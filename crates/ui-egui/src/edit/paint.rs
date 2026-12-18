@@ -11,7 +11,7 @@ use super::geom::{self, P};
 use super::gesture::{Gesture, Mode, Target, Which};
 use super::scene::{Item, Kind, Scene};
 use super::select_look;
-use super::set_stretch::Stretch;
+use super::set_stretch::{Go, Stretch};
 use super::snapping::Mark;
 use super::{Cx, Tool};
 use crate::app::DiacraftApp;
@@ -21,6 +21,9 @@ use crate::theme::{self, Tokens};
 /// arrowheads that end a gap's arrow.
 const MARK_OVERHANG: f32 = 12.0;
 const MARK_RADIUS: f32 = 5.5;
+/// The space between the dots of an extension line, and the radius of one, in points.
+const DOT_GAP: f32 = 4.0;
+const DOT: f32 = 1.0;
 const TICK: f32 = 5.0;
 const ARROW: f32 = 5.0;
 /// How long the ray of an angle mark is, in points.
@@ -54,7 +57,7 @@ struct Tag {
 /// Paints what a drag snapped to (`snapping.rs`), from the engine's marks, each by its segment: a guide pulled to is lit across the drawing area (a slanted one along its own
 /// direction); every other line (an alignment, a margin, a grid or ruler line, a side of a turned shape's own) is a dashed line from the dragged shape to the nearest shape
 /// on it, a little past each; an equal gap is a double arrow with end ticks and a label of its length, along the row (a turned row's label turned with it); a place is a
-/// ring; a size is the length marked on the side that has it and on the side of the shape it matches, with its label; an angle is a ray from the pin, with its label.
+/// ring; an extension line is dotted, from where it starts on the shape; a size is the length marked on the side that has it and on the side of the shape it matches, with its label; an angle is a ray from the pin, with its label.
 /// Labels are placed so that none overlaps another (`snap::label::place`).
 pub(super) fn paint_marks(painter: &Painter, t: &Tokens, cx: &Cx, marks: &[Mark]) {
     let line = Stroke::new(1.0, t.snap_mark);
@@ -91,6 +94,19 @@ pub(super) fn paint_marks(painter: &Painter, t: &Tokens, cx: &Cx, marks: &[Mark]
                     painter.circle_filled(c, 1.5, t.snap_mark);
                 }
             }
+            Mark::Extension { kind, points, hit, .. } => {
+                let line_of: Vec<Pos2> = points.iter().map(|p| cx.screen_at(*p)).filter(|p| p.x.is_finite() && p.y.is_finite()).collect();
+                match (kind.is_place(), line_of.first()) {
+                    (true, Some(c)) if *hit => {
+                        painter.circle_stroke(*c, MARK_RADIUS, Stroke::new(1.5, t.snap_mark));
+                        painter.circle_filled(*c, 1.5, t.snap_mark);
+                    }
+                    (true, Some(c)) => {
+                        painter.circle_filled(*c, 2.5, t.snap_mark);
+                    }
+                    _ => painter.extend(dotted(cx, &line_of, t)),
+                }
+            }
             Mark::Size { label, side, matched, .. } => {
                 let (a, b) = (cx.screen_at(side.0), cx.screen_at(side.1));
                 if a.x.is_finite() && a.y.is_finite() && b.x.is_finite() && b.y.is_finite() {
@@ -118,6 +134,30 @@ pub(super) fn paint_marks(painter: &Painter, t: &Tokens, cx: &Cx, marks: &[Mark]
         }
     }
     paint_labels(painter, t, tags);
+}
+
+/// The dots of an extension line along `points` on the screen, those that show in the drawing area: a line that runs far past it has no more dots than one across it.
+fn dotted(cx: &Cx, points: &[Pos2], t: &Tokens) -> Vec<Shape> {
+    let shown = cx.area.expand(DOT_GAP);
+    let pieces = points.windows(2).filter_map(|w| if let [a, b] = w { cut_to(shown, *a, *b) } else { None });
+    pieces.flat_map(|(a, b)| Shape::dotted_line(&[a, b], t.snap_mark, DOT_GAP, DOT)).collect()
+}
+
+/// The part of the line from `a` to `b` inside `area`, if it has one.
+fn cut_to(area: egui::Rect, a: Pos2, b: Pos2) -> Option<(Pos2, Pos2)> {
+    let d = b - a;
+    let (mut lo, mut hi) = (0.0_f32, 1.0_f32);
+    for (from, way, least, most) in [(a.x, d.x, area.left(), area.right()), (a.y, d.y, area.top(), area.bottom())] {
+        if way == 0.0 {
+            if from < least || from > most {
+                return None;
+            }
+            continue;
+        }
+        let (s, e) = ((least - from) / way, (most - from) / way);
+        (lo, hi) = (lo.max(s.min(e)), hi.min(s.max(e)));
+    }
+    (lo <= hi).then(|| (a + d * lo, a + d * hi))
 }
 
 /// A length marked on the screen from `a` to `b`: a line with an arrowhead and a tick across it at each end.
@@ -246,6 +286,21 @@ pub(super) fn preview_items<'a>(scene: &'a Scene, ids: &[u32]) -> Vec<&'a Item> 
     out
 }
 
+/// The items a stretch of the set `ids` draws, each with what the stretch does to it: the shapes of the set and the members of their groups, all sharing one allowance of
+/// [`MAX_PREVIEWED`] in all. A shape is drawn by its own `go`; the members of a group go as the group does.
+fn stretched_items<'a>(scene: &'a Scene, ids: &[u32], stretch: &Stretch) -> Vec<(&'a Item, Go)> {
+    let mut out: Vec<(&Item, Go)> = Vec::new();
+    for top in ids.iter().filter_map(|id| scene.get(*id)) {
+        if out.len() >= MAX_PREVIEWED {
+            break;
+        }
+        let go = stretch.go(top);
+        let room = MAX_PREVIEWED - out.len();
+        out.extend(preview_items(scene, &[top.id]).into_iter().take(room).map(|item| (item, go)));
+    }
+    out
+}
+
 fn screen_path(cx: &Cx, path: &[P]) -> Vec<Pos2> {
     path.iter().map(|p| cx.screen_at(*p)).collect()
 }
@@ -279,10 +334,13 @@ fn dashed(painter: &Painter, points: &[Pos2], stroke: Stroke, closed: bool) {
 impl DiacraftApp {
     /// Paints the editing layer of the page `cx.page`, over the picture. The painter is clipped to the drawing area. The net of a drag from empty page is
     /// painted last, over the shapes and every mark; it shows from the first movement.
-    pub(crate) fn paint_edit(&self, painter: &Painter, t: &Tokens, cx: &Cx) {
-        self.paint_edit_marks(painter, t, cx);
-        // AutoConnect's arrows, flyout and the preview of the master under the pointer, over the marks (`autoconnect.rs`).
-        self.paint_auto(painter, t, cx);
+    /// `marks` is false while the page shows what a command would make: the selection's box and handles stand at the old places then.
+    pub(crate) fn paint_edit(&self, painter: &Painter, t: &Tokens, cx: &Cx, marks: bool) {
+        if marks {
+            self.paint_edit_marks(painter, t, cx);
+            // AutoConnect's arrows, flyout and the preview of the master under the pointer, over the marks (`autoconnect.rs`).
+            self.paint_auto(painter, t, cx);
+        }
         // The markers of the comments of the page (`comments_ui.rs`); they are the window's, over the picture, and no part of what a print or an export draws.
         self.paint_comment_markers(painter, t, cx);
         // The outlines of Compare Drawings' changes (`compare_ui.rs`): the window's too, and shown only while the Compare pane is open.
@@ -322,6 +380,8 @@ impl DiacraftApp {
             self.paint_leg_handles(painter, t, cx);
             self.paint_tip_handle(painter, t, cx);
             self.paint_control_handles(painter, t, cx);
+            // The pin, drawn over the handles (`pin.rs`).
+            self.paint_pin(painter, t, cx);
         }
         if edit.tool == Tool::TextBlock {
             self.paint_block(painter, t, cx);
@@ -342,6 +402,8 @@ impl DiacraftApp {
         // The vertices and the middle of each segment of the shape the Pencil is on (`points.rs`), and over them the ends of the path a drawing tool goes on from (`draw.rs`).
         self.paint_vertex_marks(painter, t, cx);
         self.paint_selected_vertices(painter, t, cx);
+        // The extension lines of the shapes a drawing tool comes near, before its press (`extend.rs`).
+        self.paint_extension_marks(painter, t, cx);
         self.paint_pending(painter, t, cx);
     }
 
@@ -419,6 +481,8 @@ impl DiacraftApp {
                 paint_marks(painter, t, cx, &gesture.landing.marks);
                 // Where Members and Separators would join a classifier list (`list_place.rs`).
                 super::list_place::paint_places(painter, t, cx, &gesture.landing.places);
+                // The group that will take the shapes if the button comes up now.
+                self.paint_group_mark(painter, t, cx, gesture.landing.group);
             }
             Mode::Guide { held, .. } | Mode::GuidePoint { held, .. } => {
                 // The guide is drawn where it goes by `paint_guides`; the shapes glued to it go with it.
@@ -472,7 +536,7 @@ impl DiacraftApp {
                 // The pin the shape turns about, and the line from it to the pointer.
                 let (at, pointer) = (cx.screen_at(*pin), cx.screen_at(gesture.now));
                 painter.extend(Shape::dashed_line(&[at, pointer], Stroke::new(1.0, t.edit_line), DASH, GAP));
-                painter.circle(at, 3.5, t.handle_fill, Stroke::new(1.5, t.edit_line));
+                super::pin::paint_mark(painter, t.edit_line, Some(t.handle_fill), at);
                 // The angle another shape has, or the step, that the turn comes to.
                 paint_marks(painter, t, cx, &gesture.landing.marks);
             }
@@ -486,13 +550,13 @@ impl DiacraftApp {
                 for top in ids.iter().filter_map(|id| scene.get(*id)) {
                     let go = stretch.go(top);
                     joint.extend(select_look::joint_points(top).into_iter().map(|p| go.point(&stretch, p)));
-                    for item in preview_items(scene, &[top.id]) {
-                        for path in preview_paths(item) {
-                            let moved: Vec<P> = path.iter().map(|p| go.point(&stretch, *p)).collect();
-                            let points = screen_path(cx, &moved);
-                            fill_path(painter, t, &points);
-                            paint_path(painter, t, points, Stroke::new(1.5, t.edit_line));
-                        }
+                }
+                for (item, go) in stretched_items(scene, ids, &stretch) {
+                    for path in preview_paths(item) {
+                        let moved: Vec<P> = path.iter().map(|p| go.point(&stretch, *p)).collect();
+                        let points = screen_path(cx, &moved);
+                        fill_path(painter, t, &points);
+                        paint_path(painter, t, points, Stroke::new(1.5, t.edit_line));
                     }
                 }
                 // The box the shapes make once they have gone: the box the handle makes when every shape is stretched, else the box that holds them.
@@ -514,7 +578,14 @@ impl DiacraftApp {
                 }
                 let (at, pointer) = (cx.screen_at(*pin), cx.screen_at(gesture.now));
                 painter.extend(Shape::dashed_line(&[at, pointer], Stroke::new(1.0, t.edit_line), DASH, GAP));
-                painter.circle(at, 3.5, t.handle_fill, Stroke::new(1.5, t.edit_line));
+                super::pin::paint_mark(painter, t.edit_line, Some(t.handle_fill), at);
+            }
+            // The pin dragged: where it would land, filled as a handle pointed at is, and what the snap pulled it to. The shape stands still.
+            Mode::Pin { .. } | Mode::PinSet { .. } => {
+                if let Some(landed) = &gesture.landing.pin {
+                    super::pin::paint_mark(painter, t.select_box, Some(t.handle_fill), cx.screen_at(landed.at));
+                }
+                paint_marks(painter, t, cx, &gesture.landing.marks);
             }
             Mode::BlockMove { .. } | Mode::BlockResize { .. } | Mode::BlockRotate { .. } => self.paint_block_gesture(painter, t, cx, gesture),
             Mode::Draw { .. } => self.paint_draw(painter, t, cx, gesture),
@@ -597,5 +668,29 @@ mod tests {
         let mut lengths: Vec<usize> = paths.iter().map(Vec::len).collect();
         lengths.sort_unstable();
         assert_eq!(lengths, [4, 5], "a box has four corners and the diamond's outline comes back to its first: {paths:?}");
+    }
+
+    /// 2,500 shapes stretched as one paint no more previews than a drag draws, 2,000 in all: the shapes share the one allowance.
+    #[test]
+    fn two_thousand_five_hundred_shapes_stretched_as_one_paint_two_thousand_previews_in_all() {
+        let mut session = diacraft_engine::Session::new();
+        session.execute("file.new", &json!({})).unwrap();
+        let page = session.document().unwrap().pages.get(0).unwrap().id;
+        let drops: Vec<serde_json::Value> = (0..2_500_usize)
+            .map(|i| {
+                let (x, y) = (0.4 + (i % 50) as f64 * 0.25, 0.4 + (i / 50) as f64 * 0.25);
+                json!({"command": "shape.drop", "params": {"master": "rectangle", "page": page, "x": x, "y": y}})
+            })
+            .collect();
+        for batch in drops.chunks(250) {
+            session.execute("command.batch", &json!({"commands": batch, "label": "Shapes"})).unwrap();
+        }
+        let doc = session.document().unwrap();
+        let ids: Vec<u32> = doc.pages.get(0).unwrap().shapes.iter().map(|shape| shape.id).collect();
+        assert_eq!(ids.len(), 2_500, "every shape is in the set");
+        let scene = Scene::build_all(doc, page, session.revision()).unwrap();
+        let stretch = Stretch { lo: (0.0, 0.0), nlo: (0.0, 0.0), s: (1.0, 1.0) };
+        let painted: usize = stretched_items(&scene, &ids, &stretch).iter().flat_map(|(item, _)| preview_paths(item)).count();
+        assert_eq!(painted, 2_000, "the shapes of a stretch share the drag's allowance of previews");
     }
 }

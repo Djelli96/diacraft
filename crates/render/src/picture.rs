@@ -228,21 +228,34 @@ fn decode(bytes: &[u8], room: &mut DecodeRoom) -> Decoded {
         return Decoded::Undecodable(format!("a part of {} bytes", bytes.len()));
     }
     let format = sniff(bytes);
+    if matches!(format, Format::Emf | Format::Wmf) {
+        return decode_metafile(bytes, room);
+    }
+    match raster(format, bytes, None) {
+        Ok(raw) => to_pixmap(raw),
+        Err(why) => Decoded::Undecodable(why),
+    }
+}
+
+/// The pixels of a picture that holds pixels, `expect` being the size a caller counted for it ([`agree`]). A bug in a decoder is caught, and is a picture that does not decode.
+fn raster(format: Format, bytes: &[u8], expect: Option<(u32, u32)>) -> Result<Raw, String> {
     let attempt = catch_unwind(AssertUnwindSafe(|| match format {
-        Format::Png => decode_png(bytes, None),
-        Format::Jpeg => decode_jpeg(bytes, None),
-        Format::Bmp => decode_bmp(bytes, None),
-        Format::Emf | Format::Wmf => Err(String::new()),
+        Format::Png => decode_png(bytes, expect),
+        Format::Jpeg => decode_jpeg(bytes, expect),
+        Format::Bmp => decode_bmp(bytes, expect),
+        Format::Emf | Format::Wmf => Err("a metafile, which holds no pixels of its own".to_owned()),
         Format::Gif => Err("a GIF, which is not decoded yet".to_owned()),
         Format::Tiff => Err("a TIFF, which is not decoded yet".to_owned()),
         Format::Unknown => Err("bytes of no picture format".to_owned()),
     }));
-    match (format, attempt) {
-        (Format::Emf | Format::Wmf, _) => decode_metafile(bytes, room),
-        (_, Ok(Ok(raw))) => to_pixmap(raw),
-        (_, Ok(Err(why))) => Decoded::Undecodable(why),
-        (_, Err(_)) => Decoded::Undecodable("a decoder that met a bug".to_owned()),
-    }
+    attempt.unwrap_or_else(|_| Err("a decoder that met a bug".to_owned()))
+}
+
+/// Whether the page would draw the bytes of a picture that holds pixels: a PNG, a JPEG or a BMP within the picture limits that decodes whole. One whose pixels are not of `size`, the width and
+/// height the caller read from its header and counted, is refused before its pixels are decoded.
+#[must_use]
+pub fn pixels_decode(bytes: &[u8], size: (u32, u32)) -> bool {
+    bytes.len() <= MAX_PICTURE_BYTES && raster(sniff(bytes), bytes, Some(size)).is_ok()
 }
 
 /// An EMF or WMF, by the metafile crate's own reading of the bytes, kept with its bitmaps decoded. A header it refuses is

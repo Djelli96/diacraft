@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use diacraft_doc::{Owner, SectionKey};
+use diacraft_doc::{FormulaSlot, Owner, SectionKey};
 use diacraft_engine::Session;
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use diacraft_ui_egui::{DiacraftApp, FileHost, FilePicker};
@@ -341,6 +341,50 @@ fn a_shape_name_gives_page_slash_shape_and_the_picker_reopens_on_it() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
+/// The formula of the `SubAddress` cell of the shape's first link, when the cell holds one of its own.
+fn sub_address_formula(w: &Window, page: u32, id: u32) -> Option<String> {
+    let doc = w.state().session().document().unwrap();
+    let at = doc.find_shape(Owner::Page(page), id).unwrap();
+    let shape = doc.shape(&at).unwrap();
+    let row = shape.sheet.section(&SectionKey::new("Hyperlink", None)).unwrap().rows.iter().next().unwrap();
+    match &row.cells.get("SubAddress").unwrap().formula {
+        FormulaSlot::Local(formula) => Some(formula.source.to_string()),
+        _ => None,
+    }
+}
+
+#[test]
+fn ok_writes_a_reference_to_the_page_and_a_change_of_the_description_keeps_it() {
+    let (mut w, id, _, two) = on_page_two();
+    key(&mut w, Key::K, Modifiers::COMMAND);
+    browse_sub_address(&mut w);
+    choose(&mut w, "page", "Page-2");
+    press(&mut w, "link_target.shape");
+    type_text(&mut w, "Rectangle");
+    press(&mut w, "link_target.ok");
+    w.rest();
+    press(&mut w, "links.ok");
+    w.rest();
+    let reference = "Pages[Page-2]!ThePage!PAGENAME()&\"/Rectangle\"";
+    assert_eq!(sub_address_formula(&w, two, id).as_deref(), Some(reference));
+    run_command(&mut w, "page.rename", json!({"id": two, "name": "Plan"}));
+    w.rest();
+    assert_eq!(links_on(&mut w, two, id)[0]["sub_address"], "Plan/Rectangle");
+    key(&mut w, Key::K, Modifiers::COMMAND);
+    press(&mut w, "links.description");
+    type_text(&mut w, "The plan");
+    press(&mut w, "links.ok");
+    w.rest();
+    let link = links_on(&mut w, two, id).remove(0);
+    assert_eq!(
+        (link["description"].as_str(), link["sub_address"].as_str(), link["kind"].as_str()),
+        (Some("The plan"), Some("Plan/Rectangle"), Some("shape"))
+    );
+    // A rename leaves the universal name the formula holds, so the formula reads as before.
+    assert_eq!(sub_address_formula(&w, two, id).as_deref(), Some(reference), "the formula is still there");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
 #[test]
 fn a_zoom_writes_extra_info_and_a_ctrl_click_shows_that_zoom() {
     let (mut w, id, _, two) = on_page_two();
@@ -520,6 +564,24 @@ fn local_file_puts_the_chosen_path_into_address_and_opens_nothing() {
     let links = links_of(&mut w, id);
     assert_eq!((links.len(), links[0]["address"].as_str()), (1, Some(path)));
     assert!(state(&w)["openedUrl"].is_null());
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A Local File chooser that fails (panics) is said, not taken for Cancel.
+#[test]
+fn a_link_file_chooser_that_fails_is_said_and_does_not_look_like_cancel() {
+    let failing: FilePicker = Arc::new(|| panic!("the dialog could not be started"));
+    let mut w = edit_window_with([1400.0, 900.0], |app| app.with_link_file_picker(failing));
+    let id =
+        w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 6.0})).unwrap()["id"].as_u64().unwrap() as u32;
+    w.state_mut().execute("edit.select", &json!({"ids": [id]})).unwrap();
+    run_command(&mut w, "window.hyperlinks", json!({}));
+    choose_local_file(&mut w);
+    w.rest();
+    assert_eq!(w.state().notice(), Some("The file chooser closed."));
+    assert_eq!(state(&w)["hyperlinks"]["error"], Json::Null);
+    assert_eq!(state(&w)["hyperlinks"]["rows"][0]["address"], "");
+    assert!(!w.state().link_file_dialog_open(), "the chooser is closed");
     assert_eq!(w.state().ui_panics(), 0);
 }
 
@@ -730,6 +792,19 @@ fn a_picture_by_path_needs_no_dialog_and_what_cannot_be_inserted_is_said_in_word
     // With no chooser in the build, the command without a path says so.
     let refused = w.state_mut().execute("window.insertPicture", &json!({})).unwrap_err().to_string();
     assert!(refused.contains("no file dialog"), "{refused}");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A picture chooser that fails (panics) is said, not taken for Cancel.
+#[test]
+fn a_picture_chooser_that_fails_is_said_and_does_not_look_like_cancel() {
+    let failing: FilePicker = Arc::new(|| panic!("the dialog could not be started"));
+    let mut w = edit_window_with([1400.0, 900.0], |app| app.with_picture_picker(failing));
+    run_command(&mut w, "window.insertPicture", json!({}));
+    w.rest();
+    assert_eq!(w.state().notice(), Some("The file chooser closed."));
+    assert_eq!(state(&w)["pictureDialog"], false);
+    assert!(shape_ids(&w).is_empty(), "no picture was inserted");
     assert_eq!(w.state().ui_panics(), 0);
 }
 

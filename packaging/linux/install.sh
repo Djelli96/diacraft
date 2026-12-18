@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs DiaCraft for the current user from the folder this script is in: the two programs in ~/.local/bin, the launcher entry and the icon
 # under ~/.local/share, so that DiaCraft shows in the application menu, the stencil files under ~/.local/share/diacraft/stencils (where a program of ~/.local/bin looks for
-# them: the folder `../share/diacraft/stencils` beside its own), and the licences under ~/.local/share/doc/diacraft. Needs no administrator rights.
+# them: the folder `../share/diacraft/stencils` beside its own), the spelling dictionaries under ~/.local/share/diacraft/language-packs, and the licences under ~/.local/share/doc/diacraft. Needs no administrator rights.
 #
 #   ./install.sh              install
 #   ./install.sh --uninstall  remove what an install put there
@@ -20,6 +20,10 @@ docs=$prefix/share/doc/diacraft
 # takes away the stencil files that are there already before it puts its own in, and the files this folder holds are no other than DiaCraft's.
 stencil_suffix=.diacraft-stencil
 stencils=$prefix/share/diacraft/stencils
+# The spelling dictionaries (`language-packs/` in the folder this script is in), one folder a language. A folder of DiaCraft's own starts its pack.toml with the line below:
+# an install and an uninstall take those away and nothing else.
+packs=$prefix/share/diacraft/language-packs
+pack_marker="# A separate work under its own licence, shipped beside DiaCraft and not linked into it."
 # The licence files of the download: the two licences DiaCraft is offered under, the credits and attributions, and the licences of the crates it is built from.
 licences="LICENSE-MIT LICENSE-APACHE NOTICE ATTRIBUTION.md THIRD-PARTY-LICENSES.txt"
 
@@ -39,6 +43,14 @@ remove_stencils() {
         if [ -e "$f" ]; then
             rm -f "$f"
         fi
+    done
+}
+# Takes away the pack folders of DiaCraft, and nothing else in the packs folder.
+remove_packs() {
+    for d in "$packs"/*/; do
+        [ -f "${d}pack.toml" ] || continue
+        [ "$(head -n 1 "${d}pack.toml")" = "$pack_marker" ] || continue
+        rm -rf "${d%/}"
     done
 }
 refresh_caches() {
@@ -64,9 +76,10 @@ if [ "${1:-}" = "--uninstall" ]; then
         rm -f "$docs/$f"
     done
     remove_stencils
+    remove_packs
     # Only if it is empty: a folder that holds something else stays.
     rmdir "$docs" 2>/dev/null || true
-    rmdir "$stencils" "$prefix/share/diacraft" 2>/dev/null || true
+    rmdir "$stencils" "$packs" "$prefix/share/diacraft" 2>/dev/null || true
     echo "DiaCraft removed from $prefix"
     exit 0
 fi
@@ -94,6 +107,14 @@ for f in "$here/stencils"/*"$stencil_suffix"; do
     fi
 done
 [ -n "$found" ] || { echo "install.sh: $here/stencils holds no stencil file: run this script from the unpacked folder" >&2; exit 1; }
+# The dictionaries: looked at before anything is put in place.
+found=
+for d in "$here/language-packs"/*/; do
+    if [ -f "${d}spelling.dic" ]; then
+        found=yes
+    fi
+done
+[ -n "$found" ] || { echo "install.sh: $here/language-packs holds no dictionary: run this script from the unpacked folder" >&2; exit 1; }
 for f in $(document_paths); do
     install -Dm644 "$here/documents/$f" "$prefix/share/$f"
 done
@@ -104,6 +125,11 @@ chmod 755 "$bin/diacraft" "$bin/diacraft-cli"
 remove_stencils
 cp "$here/stencils"/*"$stencil_suffix" "$stencils/"
 chmod 644 "$stencils"/*"$stencil_suffix"
+mkdir -p "$packs"
+remove_packs
+cp -R "$here/language-packs/." "$packs/"
+find "$packs" -type d -exec chmod 755 {} +
+find "$packs" -type f -exec chmod 644 {} +
 cp "$here/$id.png" "$icon"
 for f in $licences; do
     cp "$here/$f" "$docs/$f"

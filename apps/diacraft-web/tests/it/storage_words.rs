@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use diacraft_browser::my_shapes::MY_SHAPES_BYTES;
 use diacraft_browser::page::{new_app, with_prefs_in_browser};
 use diacraft_browser::prefs::{CONFIG_KEY, StorageHost, WEB_PREFS_BYTES};
 
@@ -38,10 +39,20 @@ const SETTING_COMMANDS: &[(&str, &str, &str)] = &[
     ("window.developerMode", r#"{"on": true}"#, "developer_mode = true"),
     ("window.statusBar", r#"{"item": "zoom", "shown": false}"#, "zoom = false"),
     ("window.externalData", r#"{"dock": "right"}"#, "external_data_dock = \"right\""),
+    ("window.displayLanguage", r#"{"code": "de"}"#, "language = \"de\""),
+    ("window.regionalFormat", r#"{"format": "language"}"#, "region = \"language\""),
 ];
 
-/// The calls that write a word list or another file of the settings. No code of the window, the engine or the web app has one.
+/// The calls that write a word list or another file of the settings.
 const WRITES_OF_OTHER_FILES: &[&str] = &[".add_word(", ".save_change(", ".write_file(", ".update_file("];
+
+/// The places that write a file of the settings, and no other: the spelling check's word lists, which the privacy page names.
+const KNOWN_WRITES_OF_OTHER_FILES: &[&str] = &[
+    // `dictionary.add_word` asks the session, which records the change.
+    "crates/engine/src/cmd/dictionary.rs: .add_word(",
+    // The window saves what the commands changed.
+    "crates/ui-egui/src/prefs_host.rs: .save_change(",
+];
 
 /// How a file of the window reaches the settings to change them.
 const WAYS_TO_CHANGE_SETTINGS: &[&str] = &["prefs_mut(", ".prefs.as_mut()"];
@@ -58,6 +69,8 @@ const FILES_THAT_CHANGE_SETTINGS: &[&str] = &[
     "help/tips.rs",
     // The version last started, so that the status bar says once that DiaCraft was updated. The browser version records it only where settings are stored already.
     "help/update.rs",
+    // File, Options, Language: the display language and how print dates are written.
+    "i18n.rs",
     // File, Options, Advanced: Show New screen on launch.
     "launch.rs",
     // Where the way is made.
@@ -110,15 +123,13 @@ fn name_from(top: &Path, path: &Path) -> String {
     path.strip_prefix(top).unwrap().to_string_lossy().replace('\\', "/")
 }
 
-/// The pages, the help topics, the README and the web app's page of the docs, each as its name and its text. The docs page is read up to its revision history, which tells what was true on a day.
+/// The pages, the help topics, the README and the web app's page of the docs, each as its name and its text.
 fn public_texts() -> Vec<(String, String)> {
     let mut files = files_under(&root().join("site"), "html");
     files.extend(files_under(&root().join("help/topics"), "md"));
     files.push(root().join("README.md"));
     let mut texts: Vec<(String, String)> = files.iter().map(|path| (name_from(&root(), path), text_of(path))).collect();
-    let website = text_of(&root().join("docs/website.md"));
-    let (current, _) = website.split_once("\n## Revision history").expect("docs/website.md has a revision history, which is not read");
-    texts.push(("docs/website.md".to_owned(), current.to_owned()));
+    texts.push(("docs/website.md".to_owned(), text_of(&root().join("docs/website.md"))));
     texts
 }
 
@@ -206,10 +217,10 @@ fn no_code_writes_another_file_of_the_settings() {
             found.extend(WRITES_OF_OTHER_FILES.iter().filter(|call| text.contains(*call)).map(|call| format!("{dir}/{file}: {call}")));
         }
     }
-    assert!(
-        found.is_empty(),
-        "the program now writes word lists or other files of the settings: say so in site/privacy.html (browser-storage), site/browser.html, site/features.html and docs/website.md, and then change this list\n{}",
-        found.join("\n")
+    found.sort();
+    assert_eq!(
+        found, KNOWN_WRITES_OF_OTHER_FILES,
+        "the program writes word lists or other files of the settings in another place: say so in site/privacy.html (browser-storage), site/browser.html, site/features.html and docs/website.md, and then change this list"
     );
 }
 
@@ -253,8 +264,8 @@ fn each_page_about_the_browser_begins_with_where_the_data_is() {
     } else {
         let storage = plain(element_by_id(section, "li", "browser-storage"));
         let host = app_host();
-        let size = size_words(WEB_PREFS_BYTES);
-        let facts = ["local storage", host.as_str(), "no drawing", "no account", size.as_str()];
+        let (size, shapes_size) = (size_words(WEB_PREFS_BYTES), size_words(MY_SHAPES_BYTES));
+        let facts = ["local storage", host.as_str(), "no drawing", "no account", "my shapes", size.as_str(), shapes_size.as_str()];
         wrong.extend(
             facts.iter().filter(|fact| !storage.contains(*fact)).map(|fact| format!("site/privacy.html: browser-storage does not say \"{fact}\"")),
         );
@@ -269,8 +280,10 @@ fn each_page_about_the_browser_begins_with_where_the_data_is() {
     for (page, id, tag) in [("site/browser.html", "on-your-computer", "p"), ("site/features.html", "browser", "li")] {
         let html = text_of(&root().join(page));
         let said = plain(first_element(element_by_id(&html, "section", id), tag));
-        if !(said.starts_with(BEGINNING) && said.contains("local storage")) {
-            wrong.push(format!("{page}: the first <{tag}> of the section {id} does not begin with \"{BEGINNING}\" and name local storage: {said}"));
+        if !(said.starts_with(BEGINNING) && said.contains("local storage") && said.contains("my shapes")) {
+            wrong.push(format!(
+                "{page}: the first <{tag}> of the section {id} does not begin with \"{BEGINNING}\" and name local storage and My Shapes: {said}"
+            ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

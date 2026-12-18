@@ -28,7 +28,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         ["Home", "Shapes"],
         None,
         "masters: array of objects {master, stencil}, the masters to copy, at least one and at most 256: master is the id or name that shape.drop takes, and stencil, \
-         which may be left out, the id of the stencil it is in as shape.drop takes it; \
+         which may be left out, the id of the stencil it is in as shape.drop takes it, `document` for the drawing's own masters; \
          page: whole number, optional, the id of the page the copy is made for, whose scale and theme it takes (default: the first page that is not a background). \
          The session's clipboard holds the shapes a drop of each master would make, for edit.paste, and the drawing is not changed",
         has_document,
@@ -63,7 +63,7 @@ fn wanted(p: &Value) -> Result<Vec<Wanted>> {
         .collect()
 }
 
-fn copy(s: &mut Session, p: &Value) -> Result<Value> {
+pub(super) fn copy(s: &mut Session, p: &Value) -> Result<Value> {
     let masters = wanted(p)?;
     let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
     let page = match optional_whole(p, "page", ID)? {
@@ -72,7 +72,7 @@ fn copy(s: &mut Session, p: &Value) -> Result<Value> {
     };
     // A bundled stencil that is closed is read once for the copy, as a drop of its shape reads it, and not opened.
     for id in masters.iter().filter_map(|one| one.stencil.as_deref()) {
-        if stencil::named_stencil(id).is_none() {
+        if id != stencil::document_stencil::ID && stencil::named_stencil(id).is_none() {
             super::stencils::stencil_for_use(s, id, ID)?;
         }
     }
@@ -118,7 +118,8 @@ fn drop_each(s: &Session, work: &mut Session, page: u32, masters: &[Wanted]) -> 
         let mut params = json!({ "master": one.master, "page": page, "x": x + away, "y": y - away });
         if let Some(id) = &one.stencil {
             // A stencil file or a bundled stencil is shared with the work session and not read again. One that is not open is refused by the drop, in its words.
-            if stencil::named_stencil(id).is_none() && !work.adopt_file(s, id) {
+            // The Document Stencil is the drawing's own masters, which the work session holds already.
+            if id != stencil::document_stencil::ID && stencil::named_stencil(id).is_none() && !work.adopt_file(s, id) {
                 work.adopt_bundled(s, id);
             }
             if let Some(map) = params.as_object_mut() {

@@ -1,0 +1,166 @@
+# The core terms of DiaCraft in Brazilian Portuguese, and the reason for each choice.
+# A row is: the English term, the Portuguese term, the reason, separated by tabs. Two Portuguese terms are divided by a semicolon.
+# The terms were chosen from the meaning of the English text and from common Brazilian usage. No other program's translation was consulted.
+# The style note is in docs/translating.md.
+file	arquivo	The Brazilian word; "ficheiro" is European.
+home (the tab)	início	Where work starts; short enough for the tab row.
+insert	inserir	The everyday verb for putting a thing into a text or a drawing.
+draw	desenhar	The plain verb.
+design	design	The English word is common Brazilian usage for how a thing looks.
+data	dados	The plain noun.
+review	revisão	The noun for reading a work over and correcting it.
+view, display	exibir	What a program does when it puts a thing on the screen; "Modos de exibição" for views.
+show	mostrar	Kept apart from "exibir": it turns a part of the window on.
+hide	ocultar	The usual pair of "mostrar" in a program.
+help	ajuda	The plain noun.
+cut	recortar	The everyday word beside "copiar" and "colar".
+copy	copiar	The plain verb.
+paste	colar	The everyday word for putting in what was copied.
+duplicate	duplicar	Makes a second one in place; kept apart from "copiar".
+delete	excluir	What Brazilian programs say for taking an item away for good.
+remove	remover	Takes a thing out of a set and leaves the thing itself.
+find	localizar	The usual verb of a search box in a program; "pesquisar" is research.
+replace	substituir	The plain verb.
+select	selecionar	The plain verb; "seleção" for the noun.
+edit	editar	The plain verb; "edição" for the noun.
+clipboard	área de transferência	The usual Brazilian name of the place a copy is kept.
+font	fonte	The everyday word for a typeface.
+bold	negrito	The printer's word.
+italic	itálico	The printer's word.
+underline	sublinhado	The printer's word.
+strikethrough	tachado	The printer's word for a line through the letters.
+small caps	versalete	The printer's word for small capitals.
+bullet	marcador	The mark at the start of a list item.
+indent	recuo	The printer's word for the space before a line.
+align	alinhar	The plain verb; "alinhamento" for the noun.
+top, bottom	superior, inferior	Short adjectives a list can hold alone; "parte superior" where a noun is needed.
+middle	meio	Halfway between top and bottom; "centro" is halfway between left and right.
+center	centralizar; centro	"Centralizar" is the command for a text; "centro" is the place between left and right.
+group	agrupar; grupo	The verb for the command, the noun for the thing.
+ungroup	desagrupar	The opposite of "agrupar".
+bring to front	trazer para a frente	The plain words; "avançar um nível" for one step.
+send to back	enviar para trás	The plain words; "recuar um nível" for one step.
+rotate	girar	The everyday verb; "rotação" for the noun.
+flip	espelhar	A mirror image; "inverter" is kept for reversing the ends of a line.
+reverse (ends)	inverter	Swaps the two ends.
+shape	forma	The everyday word for a figure in a drawing program.
+master	mestre	The shape a stencil holds, of which the shapes on the page are copies; a noun, "o mestre".
+stencil	estêncil	The Portuguese spelling of the word; plural "estênceis".
+connector	conector	The plain noun for the line that joins two shapes.
+connection point	ponto de conexão	The place on a shape a connector is fastened to.
+glue	prender	"Colar" is paste, so the fastening of a connector takes the everyday verb for tying one thing to another.
+snap	encaixar	A thing that falls into its place; "encaixe" for the noun.
+grid	grade	The Brazilian word; "grelha" is European.
+ruler	régua	The plain noun.
+guide	guia	The helping line; this is why a tab of the window is "aba".
+tab (of the window)	aba	The everyday Brazilian word, and "guia" is taken by the guide lines.
+ribbon	barra de comandos	A plain description, the bar that holds the commands; not the name another program gave its own.
+Quick Access Toolbar	barra de acesso rápido	Shortened from "barra de ferramentas": the row must fit a menu.
+mini toolbar	minibarra de ferramentas	A small "barra de ferramentas".
+dialog	caixa de diálogo	The usual Brazilian name of a window that asks.
+pane	painel	The usual name of a part of the window at its side.
+window	janela	The plain noun.
+page	página	The plain noun.
+background	plano de fundo	What lies behind the drawing.
+background page	página de fundo	A page that lies behind another; shorter than "página de plano de fundo".
+layer	camada	The everyday word in drawing programs.
+container	contêiner	The Portuguese spelling of the word.
+heading (of a container)	título	The name at the head of the box; "cabeçalho" is the head of a printed page.
+callout	chamada	The drafting word in Brazil for a note tied to a thing ("linha de chamada" is its line). It fits the shapes of the Insert gallery and the plain label a data graphic puts beside a shape; it is no word for a speech bubble.
+legend	legenda	The key of a drawing; this is why a callout is not "legenda".
+theme	tema	The plain noun.
+variant	variante	The plain noun.
+embellishment	ornamentação	How much ornament a theme gives the shapes.
+template	modelo	The Brazilian word for a file a new one starts from.
+drawing	desenho	The file a person works on.
+diagram	diagrama	The plain noun.
+flowchart	fluxograma	The plain noun.
+cross-functional flowchart	fluxograma interfuncional	"Between functions"; "multifuncional" would read as a thing of many uses.
+swimlane, lane	raia	The lane of a swimming pool, as in English.
+separator	separador	The line between two phases.
+org chart	organograma	The plain noun.
+subordinates	subordinados	The people who report to a person.
+position (in an org chart)	cargo	A job, not a place; a place is "posição".
+ShapeSheet	ShapeSheet	A name: it does not change. Feminine, as "planilha".
+Shape Data	dados da forma	The data a shape holds.
+data graphic	gráfico de dados	A picture of a shape's data.
+field	campo	The plain noun.
+row	linha	The same word as a drawn line; the place tells them apart.
+section	seção	The Brazilian spelling.
+formula	fórmula	The plain noun.
+fill	preenchimento	The everyday word in drawing programs.
+line	linha	The plain noun.
+weight, thickness	espessura	How thick a line is.
+dash	traço; tracejado	"Traço" for one mark, "tracejado" for the kind of line.
+dot	ponto	The plain noun.
+pattern	padrão	The everyday word; it is also "default", and the place tells them apart.
+default	padrão	The usual Brazilian word for what is used when nothing is chosen.
+gradient	gradiente	The usual word in drawing programs.
+transparency	transparência	The plain noun.
+shadow	sombra	The plain noun.
+reflection	reflexo	The plain noun.
+glow	brilho	The light round a shape.
+soft edges	bordas suaves	The plain words.
+bevel	bisel	The cut edge of a glass or a frame.
+arrow	seta	The plain noun; a line's two ends are "seta inicial" and "seta final".
+head (of an arrow)	ponta	The plain noun.
+hollow	vazado	The drafting word for a figure that is not filled.
+crossbar	barra	The short line across the end of a line.
+fork	forquilha	A stick that splits in two or three.
+disc	disco	The plain noun.
+diamond	losango	The geometric name.
+layout	layout	The English word is common Brazilian usage; "refazer layout" for laying out again.
+arrange	organizar	The everyday verb for putting things in order.
+route (of a connector)	rota; roteamento	The way a line takes; "recalcular rota" for reroute.
+fit	ajustar	Makes one thing the size of another; kept apart from "encaixar".
+link (to a place)	link; hiperlink	"Link" is common Brazilian usage; "hiperlink" is the Portuguese spelling.
+link (data)	vincular	Ties a shape to a row of data; "vínculo" is not a link to follow.
+refresh	atualizar	The usual verb for reading data again.
+picture	imagem	The everyday word; "figura" and "foto" are narrower.
+icon	ícone	The Portuguese spelling.
+chart	gráfico	The plain noun.
+text box	caixa de texto	The usual name.
+ScreenTip	dica da forma	A plain description: the tip a shape shows under the pointer.
+Format Painter	copiar formatação	A plain description of what the command does.
+pan	panorâmica	"Pan" is short for a panoramic movement, and this is the film word for it.
+comment	comentário	The plain noun; this is why feedback stays "feedback".
+feedback	feedback	The English word is common Brazilian usage, and "comentários" is taken.
+language	idioma	The usual word in programs; "língua" is rarer there.
+proofing	revisão de texto	The reading of a text for mistakes; "ortografia" is spelling alone.
+spelling	ortografia	The plain noun.
+thesaurus	dicionário de sinônimos	Says what the book is.
+dictionary	dicionário	The plain noun, for the list of words a spelling check knows.
+suggestion	sugestão	The plain noun for a word the spelling check offers.
+repeated word	palavra repetida	The plain words for a word written twice in a row.
+ignore all	ignorar todas	"Todas" stands for every place the word is written ("todas as ocorrências"); "tudo" would say every mistake.
+distribute	distribuir	The plain verb for spreading shapes evenly; the noun is "distribuição".
+edge (of a shape)	borda	The side of a shape; "margem" is the page's margin.
+gap	espaço	The room between two shapes; the verb for making gaps even is "espaçar".
+middle (of a shape, in a distribution)	centro	Under the heading of its direction the word "centros" serves both ways; "meios" reads as "means". An alignment keeps "meio", where both commands stand in one menu.
+preferred	preferido	The language that comes first; the short everyday word, so that the row of a language fits its box.
+rule set	conjunto de regras	The plain words.
+issue	problema	What a check finds.
+ink	tinta	What a pen leaves; "traço" for one stroke.
+pen	caneta	The plain noun.
+operation (on shapes)	operação	Unir, combinar, fragmentar, intersectar, subtrair, juntar, aparar.
+offset	deslocamento	The drafting word for an outline at a distance from another.
+macro	macro	The Portuguese word; feminine.
+add-in	extensão	The everyday Brazilian word for a part added to a program; "complemento" for an add-on.
+zoom	zoom	The English word is common Brazilian usage.
+full screen	tela inteira	"Tela" is the Brazilian word for a screen.
+workflow	fluxo de trabalho	The usual Brazilian words.
+reconvert	reconverter	The plain verb: it gives typed text back to the input method, which offers its choices again.
+solid (a line)	contínua	A line with no dashes: "linha contínua". A fill of one colour stays "sólido".
+none (no bullet)	nenhum	Masculine: "marcador".
+none (no line end)	nenhuma	Feminine: "ponta" and "seta".
+custom dictionary	dicionário personalizado	A dictionary the person keeps.
+word list	lista de palavras	The words of one custom dictionary.
+AutoCorrect	correção automática	A plain description of what it does; the name another program gave the feature is not taken.
+array (of shapes)	matriz	Copies of a shape in rows and columns.
+right-click menu	menu de contexto	The usual Brazilian words for the menu a right click opens.
+file chooser	seletor de arquivos	The system's window in which a file is chosen.
+general (a page of Options)	gerais	Agrees with "opções", the dialog's name: the options that fit no other page.
+save (a page of Options)	salvamento	A page is named by a noun: the saving of a drawing. "Salvar" is the command.
+advanced (a page of Options)	avançadas	Agrees with "opções", the dialog's name: the options few people change.
+Customize Ribbon (a page of Options)	barra de comandos	The page is named by the thing it sets: the whole phrase is wider than the list of pages, and it heads the page.
+Trust Center	central de confiança	Word for word: the place where a person says what is trusted.

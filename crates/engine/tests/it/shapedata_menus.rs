@@ -47,14 +47,14 @@ fn a_string_offers_normal_uppercase_and_lowercase() {
 fn number_menu(unit: &str) -> Vec<(String, String)> {
     let with = |words: &str, number: &str| format!("{words} ({number} {unit})");
     [
-        ("0.####", "General".to_owned()),
-        ("0.#### u", "General units".to_owned()),
+        ("#.####", "General".to_owned()),
+        ("#.#### u", "General units".to_owned()),
         ("0", "Whole number (3)".to_owned()),
         ("0 u", with("Whole number w/ units", "3")),
         ("0.00", "Floating pt (2.75)".to_owned()),
         ("0.00 u", with("Floating pt w/ units", "2.75")),
-        ("0 #/#", "Fraction (2 3/4)".to_owned()),
-        ("0 #/# u", with("Fraction w/ units", "2 3/4")),
+        ("# ##/##", "Fraction (2 3/4)".to_owned()),
+        ("# ##/## u", with("Fraction w/ units", "2 3/4")),
     ]
     .into_iter()
     .map(|(picture, label)| (picture.to_owned(), label))
@@ -83,13 +83,24 @@ fn a_number_offers_eight_formats_whose_examples_are_in_the_drawings_unit() {
     assert!(words.contains("999"), "{words}");
 }
 
-/// Picking Floating pt (2.75) writes the picture as it is, and the field shows through it.
+/// Picking Floating pt (2.75) writes the picture as it is, and the field shows through it; General shows 0.5 as `.5` and Fraction shows
+/// 0.15 as `3/20`.
 #[test]
 fn a_picked_number_picture_shows_the_value_through_it() {
     let mut s = blank_session();
     let id = shape(&mut s);
-    define(&mut s, id, json!([{"label": "Size", "name": "Size", "type": "number", "format": "0.00", "value": "3.14159"}]));
+    define(
+        &mut s,
+        id,
+        json!([
+            {"label": "Size", "name": "Size", "type": "number", "format": "0.00", "value": "3.14159"},
+            {"label": "Half", "name": "Half", "type": "number", "format": "#.####", "value": "0.5"},
+            {"label": "Small", "name": "Small", "type": "number", "format": "# ##/##", "value": "0.15"},
+        ]),
+    );
     assert_eq!(shown(&mut s, id, "Size"), "3.14");
+    assert_eq!(shown(&mut s, id, "Half"), ".5");
+    assert_eq!(shown(&mut s, id, "Small"), "3/20");
 }
 
 /// The table: the picture a pick writes and the example Sunday 3 October 1993, 5:00:00 PM shows through it.
@@ -102,7 +113,7 @@ const DATE_MENU: [(&str, &str); 17] = [
     ("{{d-MMM-yy}}", "3-Oct-93"),
     ("{{M.d.yyyy}}", "10.3.1993"),
     ("{{MMM. d, yy}}", "Oct. 3, 93"),
-    ("{{D MMMM yyyy}}", "3 October 1993"),
+    ("{{d MMMM yyyy}}", "3 October 1993"),
     ("{{MMMM yy}}", "October 93"),
     ("{{MMM-yy}}", "Oct-93"),
     ("{{M/d/yyyy h:mm am/pm}}", "10/3/1993 5:00 PM"),
@@ -121,12 +132,13 @@ fn a_date_offers_the_seventeen_pictures_each_shown_on_the_sample_day() {
     assert_eq!(menu(&answer, "date"), pairs(&DATE_MENU));
 }
 
-/// The entries are the field picture codes 200 to 216 in order, spelled out; 201, 213 and 214 differ from the table where the table does not show what the menu shows.
+/// The entries are the field picture codes 200 to 216 in order, spelled out save at 201, 208, 213 and 214, where the menu's picture differs from the
+/// table's.
 #[test]
 fn the_date_entries_show_what_the_field_picture_codes_200_to_216_show() {
     let sample = decode("1993-10-03T17:00:00", Some("DATE"), None);
     for (code, (_, label)) in (200_u32..).zip(DATE_MENU) {
-        if !matches!(code, 201 | 213 | 214) {
+        if !matches!(code, 201 | 208 | 213 | 214) {
             assert_eq!(field_text(&sample, &field_picture(code), None).as_deref(), Some(label), "code {code}");
         }
     }
@@ -141,7 +153,7 @@ fn a_date_picture_between_double_braces_shows_the_value() {
     assert_eq!(shown(&mut s, id, "Due"), "2026-03-04");
 }
 
-/// A project rule until census ask 1: a duration offers seven elapsed pictures by name, and each shows the span.
+/// A duration offers seven elapsed pictures by name, and each shows the span.
 #[test]
 fn a_duration_offers_seven_elapsed_pictures_that_show_the_span() {
     let mut s = blank_session();
@@ -149,25 +161,25 @@ fn a_duration_offers_seven_elapsed_pictures_that_show_the_span() {
     assert_eq!(
         menu(&answer, "duration"),
         pairs(&[
-            ("[w]", "Weeks"),
-            ("[d]", "Days"),
-            ("[h]", "Hours"),
-            ("[m]", "Minutes"),
-            ("[s]", "Seconds"),
-            ("[h]:mm", "Hours and minutes (1:23)"),
-            ("[m]:ss", "Minutes and seconds (0:12)"),
+            ("[w] 'ew.'", "Weeks"),
+            ("[d] 'ed.'", "Days"),
+            ("[h] 'eh.'", "Hours"),
+            ("[m] 'em.'", "Minutes"),
+            ("[s] 'es.'", "Seconds"),
+            ("[h]:[mm]", "Hours and minutes (1:23)"),
+            ("[m]:[ss]", "Minutes and seconds (0:12)"),
         ])
     );
     let id = shape(&mut s);
     // A picture, the value as typed and what it shows.
     let cases = [
-        ("[w]", "3 weeks", "3"),
-        ("[d]", "3 weeks", "21"),
-        ("[h]", "1.5", "36"),
-        ("[m]", "1.5 hours", "90"),
-        ("[s]", "2 min", "120"),
-        ("[h]:mm", "90 min", "1:30"),
-        ("[m]:ss", "90 seconds", "1:30"),
+        ("[w] 'ew.'", "3 weeks", "3 ew."),
+        ("[d] 'ed.'", "3 weeks", "21 ed."),
+        ("[h] 'eh.'", "36 hours", "36 eh."),
+        ("[m] 'em.'", "1.5 hours", "90 em."),
+        ("[s] 'es.'", "2 min", "120 es."),
+        ("[h]:[mm]", "83 min", "1:23"),
+        ("[m]:[ss]", "12 seconds", "0:12"),
     ];
     let list: Vec<Json> = cases
         .iter()

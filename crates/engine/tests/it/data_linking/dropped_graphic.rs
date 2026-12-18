@@ -207,3 +207,87 @@ fn three_hundred_rows_dropped_at_once_all_get_the_data_graphic() {
     assert_eq!(answer["graphics"], answer["ids"]);
     assert_eq!(names(&mut s), ["Data - Many"]);
 }
+
+/// With a text column Maker after Part: the flags go on the last shown column of text, which is Maker.
+#[test]
+fn the_flags_go_on_the_last_shown_column_of_text() {
+    let mut s = blank_session();
+    let columns = [("Part", ColumnType::String), ("Maker", ColumnType::String), ("Qty", ColumnType::Number)];
+    let set = import(&mut s, "Parts", &columns, &[&["Bolt", "Acme", "12"], &["Nut", "Bix", "40"]]);
+    drop_rows(&mut s, set, &[1, 2]);
+    let made = definitions(&mut s).remove(0);
+    let said: Vec<[&str; 3]> =
+        made["items"].as_array().unwrap().iter().map(|i| ["type", "style", "field"].map(|key| i[key].as_str().unwrap())).collect();
+    assert_eq!(said, [["icon_set", "Flags", "{Maker}"], ["data_bar", "Progress bar", "{Qty}"]], "{made}");
+    for (rule, maker) in made["items"][0]["rules"].as_array().unwrap().iter().zip(["Acme", "Bix"]) {
+        assert!(rule["operands"][0].to_string().contains(maker), "{rule} is for {maker}");
+    }
+}
+
+/// The shapes a row is linked to get the data graphic of the data set when no shape of the row shows one and no design was applied on the page: Link Data over Keys, which has
+/// no number, gives its shapes Flags on Owner alone.
+#[test]
+fn link_data_over_a_table_with_no_number_gives_flags_on_the_last_text_alone() {
+    let mut s = blank_session();
+    let rows: [&[&str]; 3] = [&["A-1", "Ann"], &["A-2", "Bo"], &["A-3", "Cy"]];
+    let set = import(&mut s, "Keys", &[("Key", ColumnType::String), ("Owner", ColumnType::String)], &rows);
+    let ids: Vec<u32> = ["A-1", "A-2", "A-3"]
+        .iter()
+        .enumerate()
+        .map(|(n, text)| {
+            let id = rect(&mut s, 2.0 + n as f64 * 3.0);
+            run(&mut s, "shape.set_text", json!({"id": id, "text": text}));
+            id
+        })
+        .collect();
+    let before = steps(&s);
+    let answer = run(&mut s, "data.autolink", json!({"set": set, "rules": [{"column": "Key", "to": "text"}]}));
+    assert_eq!(answer["graphics"], json!(ids), "{answer}");
+    assert_eq!(steps(&s), before + 1);
+    assert!(graphics(&mut s).is_empty(), "no design of DiaCraft's own");
+    assert_eq!(names(&mut s), ["Data - Keys"]);
+    for &id in &ids {
+        assert_eq!(name_on(&mut s, id).as_deref(), Some("Data - Keys"));
+    }
+    let made = definitions(&mut s).remove(0);
+    let said: Vec<[&str; 3]> =
+        made["items"].as_array().unwrap().iter().map(|i| ["type", "style", "field"].map(|key| i[key].as_str().unwrap())).collect();
+    assert_eq!(said, [["icon_set", "Flags", "{Owner}"]], "{made}");
+}
+
+/// A table of numbers alone, linked by hand, gets a Progress bar alone, on its last number column; a table of dates alone gets none.
+#[test]
+fn a_table_of_numbers_alone_gets_a_progress_bar_on_its_last_number_and_dates_get_nothing() {
+    let mut s = blank_session();
+    let set = import(&mut s, "Nums", &[("A", ColumnType::Number), ("B", ColumnType::Number)], &[&["1", "2"], &["3", "4"]]);
+    let held = rect(&mut s, 2.0);
+    let answer = link_row(&mut s, set, 2, &[held]);
+    assert_eq!(answer["graphics"], json!([held]), "{answer}");
+    let made = definitions(&mut s).remove(0);
+    let said: Vec<[&str; 3]> =
+        made["items"].as_array().unwrap().iter().map(|i| ["type", "style", "field"].map(|key| i[key].as_str().unwrap())).collect();
+    assert_eq!(said, [["data_bar", "Progress bar", "{B}"]], "{made}");
+    assert_eq!(ends_of(&made["items"][0]), ("0", "4"));
+
+    let mut s = blank_session();
+    let dates = import(&mut s, "Dates", &[("Due", ColumnType::Date)], &[&["2026-03-01"]]);
+    let held = rect(&mut s, 2.0);
+    let answer = link_row(&mut s, dates, 1, &[held]);
+    assert_eq!((answer["graphics"].clone(), names(&mut s)), (json!([]), vec![]), "a date has no item");
+}
+
+/// With a design applied last on the page, a shape that has the field it follows gets it, as before.
+#[test]
+fn a_design_applied_last_on_the_page_comes_before_the_data_sets_graphic() {
+    let mut s = blank_session();
+    let rows: [&[&str]; 2] = [&["A-1", "Ann"], &["A-2", "Bo"]];
+    let set = import(&mut s, "Keys", &[("Key", ColumnType::String), ("Owner", ColumnType::String)], &rows);
+    let (a, b) = (rect(&mut s, 2.0), rect(&mut s, 5.0));
+    link_row(&mut s, set, 1, &[a]);
+    run(&mut s, "data_graphic.apply", json!({"design": "sail-tag", "ids": [a], "field": "_VisDM_Owner"}));
+    link_row(&mut s, set, 2, &[b]);
+    let tags: Vec<Json> = graphics(&mut s).into_iter().filter(|g| g["shape"] == json!(b)).collect();
+    assert_eq!(tags.len(), 1, "{tags:?}");
+    assert_eq!((tags[0]["design"].clone(), tags[0]["field"].clone()), (json!("sail-tag"), json!("_VisDM_Owner")));
+    assert_eq!(name_on(&mut s, b), None, "and not the data set's graphic");
+}

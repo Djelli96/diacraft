@@ -29,16 +29,16 @@ const FAMILIES: [(&str, &str); 5] = [
     ("ansi_architectural", "ANSI Architectural"),
 ];
 
-fn near(a: f64, b: f64) -> bool {
+pub(crate) fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-3
 }
 
-fn number(v: &Value) -> f64 {
+pub(crate) fn number(v: &Value) -> f64 {
     v.as_f64().unwrap_or_else(|| panic!("{v} is no number"))
 }
 
 /// A new drawing in `units` (`us` or `metric`), on the Design tab.
-fn drawing_in(units: &str) -> Window {
+pub(crate) fn drawing_in(units: &str) -> Window {
     let mut w = edit_window([1280.0, 900.0]);
     run_command(&mut w, "file.new", json!({"units": units}));
     run_command(&mut w, "window.tab", json!({"tab": "Design"}));
@@ -46,12 +46,12 @@ fn drawing_in(units: &str) -> Window {
 }
 
 /// `page.setup` of the page on view (a query).
-fn setup(w: &mut Window) -> Value {
+pub(crate) fn setup(w: &mut Window) -> Value {
     w.state_mut().execute("page.setup", &json!({})).unwrap()
 }
 
 /// What the window reports of the Page Size tab's draft.
-fn size_tab(w: &Window) -> Value {
+pub(crate) fn size_tab(w: &Window) -> Value {
     w.state().window_state()["pageSetupSize"].clone()
 }
 
@@ -60,22 +60,22 @@ fn preview(w: &Window) -> Value {
     w.state().window_state()["pageSetupPreview"].clone()
 }
 
-fn rect_of(w: &Window, name: &str) -> Rect {
+pub(crate) fn rect_of(w: &Window, name: &str) -> Rect {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect
 }
 
-fn is_enabled(w: &Window, name: &str) -> bool {
+pub(crate) fn is_enabled(w: &Window, name: &str) -> bool {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).enabled
 }
 
-fn open_tab(w: &mut Window, tab: &str) {
+pub(crate) fn open_tab(w: &mut Window, tab: &str) {
     run_command(w, "window.pageSetup", json!({"tab": tab}));
     w.rest();
     assert_eq!(w.state().window_state()["pageSetup"], tab);
 }
 
 /// Opens the list `combo` and takes its row `item`.
-fn choose(w: &mut Window, combo: &str, item: &str) {
+pub(crate) fn choose(w: &mut Window, combo: &str, item: &str) {
     press(w, combo);
     w.rest();
     assert!(w.state().element(item).is_some(), "{item} is not in the open list: {:?}", elements_named(w, &format!("{combo}.")));
@@ -83,18 +83,18 @@ fn choose(w: &mut Window, combo: &str, item: &str) {
     w.rest();
 }
 
-fn choose_family(w: &mut Window, slug: &str) {
+pub(crate) fn choose_family(w: &mut Window, slug: &str) {
     choose(w, "pagesetup.size.family", &format!("pagesetup.size.family.{slug}"));
 }
 
-fn ok(w: &mut Window) {
+pub(crate) fn ok(w: &mut Window) {
     press(w, "pagesetup.ok");
     w.rest();
     assert!(w.state().window_state()["pageSetup"].is_null(), "OK closes the dialog: {}", w.state().window_state()["pageSetup"]);
 }
 
 /// The value the box named `label` shows, as assistive technology reads it.
-fn shown(w: &Window, label: &str) -> String {
+pub(crate) fn shown(w: &Window, label: &str) -> String {
     w.get_by_label(label).accesskit_node().value().unwrap_or_else(|| panic!("{label} shows no value"))
 }
 
@@ -111,7 +111,7 @@ fn listed_sizes(w: &mut Window) -> Vec<String> {
 }
 
 /// Chooses the size `id` in the size box.
-fn choose_size(w: &mut Window, id: &str) {
+pub(crate) fn choose_size(w: &mut Window, id: &str) {
     choose(w, "pagesetup.size.preset", &format!("pagesetup.size.{id}"));
 }
 
@@ -156,7 +156,7 @@ fn bring_into_list(w: &mut Window, name: &str, list: &str) {
 }
 
 /// Types `text` into the box named `name`, over what it held.
-fn type_into(w: &mut Window, name: &str, text: &str) {
+pub(crate) fn type_into(w: &mut Window, name: &str, text: &str) {
     let at = rect_of(w, name).center();
     click(w, at);
     key(w, egui::Key::A, crate::saving::ctrl());
@@ -175,7 +175,7 @@ fn print_sheets(w: &mut Window) -> Value {
 
 /// The tab's choices in the order, one under the other, the family box and the size list under Pre-defined size; the family box lists the
 /// families of the table in its order, and the list holds only the family's entries, the DiaCraft-only ones with them (Q6 (b)). Choosing a
-/// family fills the list and chooses no size; choosing a size sets the draft, and OK sends it.
+/// family fills the list and picks the family's smallest listed size; choosing a size sets the draft, and OK sends it.
 #[test]
 fn the_page_size_tab_has_its_choices_in_order_and_a_family_box_over_the_size_list() {
     let mut w = drawing_in("us");
@@ -229,8 +229,8 @@ fn the_page_size_tab_has_its_choices_in_order_and_a_family_box_over_the_size_lis
     assert_eq!(size_tab(&w)["family"], "Metric (ISO)");
     assert_eq!(shown(&w, "Page size family"), "Metric (ISO)");
     assert_eq!(listed_sizes(&mut w), family_sizes("Metric (ISO)"), "choosing a family fills the list with its sizes, A6 with them");
-    assert_eq!(size_tab(&w)["preset"], "letter", "choosing a family chooses no size");
-    assert_eq!(shown(&w, "Pre-defined page size"), "", "the size box shows no size of another family");
+    assert_eq!(size_tab(&w)["preset"], "a5", "choosing a family picks its smallest listed size, not A6");
+    assert_eq!(shown(&w, "Pre-defined page size"), "A5:  148 mm x 210 mm");
     choose_size(&mut w, "a4");
     assert_eq!(size_tab(&w)["preset"], "a4", "choosing a size sets the draft");
     assert_eq!(shown(&w, "Pre-defined page size"), "A4:  210 mm x 297 mm");
@@ -240,9 +240,8 @@ fn the_page_size_tab_has_its_choices_in_order_and_a_family_box_over_the_size_lis
         choose_family(&mut w, slug);
         assert_eq!(listed_sizes(&mut w), family_sizes(words), "{words}");
     }
-    assert_eq!(size_tab(&w)["preset"], "a4");
-    // A family chosen after a size leaves the size box blank and chooses nothing (a_family_chosen_after_a_size_leaves_nothing_chosen_for_ok): the size is
-    // chosen again for OK.
+    assert_eq!(size_tab(&w)["preset"], "b5_jis", "the last family chosen was JIS");
+    // A family chosen after a size picks its own size: a size of the list is chosen again for OK.
     choose_family(&mut w, "metric_iso");
     choose_size(&mut w, "a4");
     let before = setup(&mut w);
@@ -649,7 +648,7 @@ fn the_page_size_boxes_follow_the_scale_and_the_size_chosen() {
     // A length typed is a custom size on the Page Size tab.
     type_into(&mut w, "pagesetup.scale.page_width", "50 ft");
     assert_eq!(size_tab(&w)["choice"], "custom");
-    assert_eq!(size_tab(&w)["custom"], json!({"width": "12.5", "height": "14"}), "50 ft at 1/4 in to the foot is 12.5 in on paper");
+    assert_eq!(size_tab(&w)["custom"], json!({"width": "12.5 in", "height": "14 in"}), "50 ft at 1/4 in to the foot is 12.5 in on paper");
     assert_eq!(tab_scale(&w)["pageSize"]["unit"], "FT");
     press(&mut w, "pagesetup.cancel");
     w.rest();
@@ -658,7 +657,7 @@ fn the_page_size_boxes_follow_the_scale_and_the_size_chosen() {
 }
 
 /// What the window reports of the Drawing Scale tab's draft.
-fn tab_scale(w: &Window) -> Value {
+pub(crate) fn tab_scale(w: &Window) -> Value {
     w.state().window_state()["pageSetupScale"].clone()
 }
 
@@ -670,10 +669,10 @@ fn on_a_page_of_no_named_size() -> Window {
     w
 }
 
-/// CodeRabbit s5-13 #15: on a page with no named size, Pre-defined size opens on the size of the page's units. A family chosen after leaves the size box blank,
-/// and OK sends no size of the family before it: it says so and the dialog stays open.
+/// On a page with no named size, Pre-defined size opens on the size of the page's units. A family chosen after picks the family's smallest listed size, and OK sends
+/// it.
 #[test]
-fn ok_with_a_blank_size_box_sends_no_size_of_the_family_before() {
+fn a_family_chosen_on_a_page_of_no_named_size_picks_a_size_and_ok_sends_it() {
     let mut w = on_a_page_of_no_named_size();
     open_tab(&mut w, "Page Size");
     assert_eq!(size_tab(&w)["choice"], "custom");
@@ -681,40 +680,26 @@ fn ok_with_a_blank_size_box_sends_no_size_of_the_family_before() {
     w.rest();
     assert_eq!(shown(&w, "Pre-defined page size"), "A4:  210 mm x 297 mm");
     choose_family(&mut w, "standard");
-    assert_eq!(shown(&w, "Pre-defined page size"), "", "the size box is blank");
-    let revision = w.state().session().revision();
-    press(&mut w, "pagesetup.ok");
-    w.rest();
-    assert_eq!(w.state().session().revision(), revision, "no size was sent: {}", setup(&mut w));
-    assert_eq!(w.state().window_state()["pageSetup"], "Page Size", "the dialog stays open");
-    w.get_by_label_contains("Choose a size");
-    // A size of the family now chosen is sent.
-    choose_size(&mut w, "letter");
+    assert_eq!(shown(&w, "Pre-defined page size"), "Letter:  8.5 in x 11 in", "the size box holds the family's smallest listed size");
     ok(&mut w);
     assert_eq!(setup(&mut w)["size"]["id"], "letter");
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// CR2UI (CodeRabbit p2-13 #2): a size chosen and then another family leaves the size box blank, and choosing a family chose no size: OK sends no size of
-/// the family before it, says so and stays open.
+/// A size chosen and then another family: the size box holds the new family's size, and OK sends that, not the size of the family before.
 #[test]
-fn a_family_chosen_after_a_size_leaves_nothing_chosen_for_ok() {
+fn a_family_chosen_after_a_size_replaces_the_size_with_its_own() {
     let mut w = drawing_in("us");
     run_command(&mut w, "page.auto_size", json!({"on": false}));
     open_tab(&mut w, "Page Size");
     choose_family(&mut w, "metric_iso");
-    choose_size(&mut w, "a4");
-    assert_eq!(size_tab(&w)["preset"], "a4");
+    choose_size(&mut w, "a3");
+    assert_eq!(size_tab(&w)["preset"], "a3");
     choose_family(&mut w, "standard");
-    assert_eq!(shown(&w, "Pre-defined page size"), "", "the size box is blank");
-    let before = setup(&mut w);
-    let revision = w.state().session().revision();
-    press(&mut w, "pagesetup.ok");
-    w.rest();
-    assert_eq!(w.state().session().revision(), revision, "no size was sent: {}", setup(&mut w));
-    assert_eq!(setup(&mut w), before, "the page keeps its size");
-    assert_eq!(w.state().window_state()["pageSetup"], "Page Size", "the dialog stays open");
-    w.get_by_label_contains("Choose a size");
+    assert_eq!(shown(&w, "Pre-defined page size"), "Letter:  8.5 in x 11 in");
+    assert_eq!(size_tab(&w)["preset"], "letter");
+    ok(&mut w);
+    assert_eq!(setup(&mut w)["size"]["id"], "letter");
     assert_eq!(w.state().ui_panics(), 0);
 }
 
@@ -725,8 +710,6 @@ fn ok_sends_the_size_the_box_shows_when_the_page_had_no_named_size() {
     open_tab(&mut w, "Page Size");
     press(&mut w, "pagesetup.size.predefined");
     w.rest();
-    choose_family(&mut w, "standard");
-    choose_family(&mut w, "metric_iso");
     assert_eq!(shown(&w, "Pre-defined page size"), "A4:  210 mm x 297 mm");
     ok(&mut w);
     assert_eq!(setup(&mut w)["size"]["id"], "a4");
@@ -738,6 +721,8 @@ fn ok_sends_the_size_the_box_shows_when_the_page_had_no_named_size() {
 fn the_preview_does_not_show_a_page_below_the_floor_of_page_size() {
     let mut w = drawing_in("us");
     open_tab(&mut w, "Page Size");
+    press(&mut w, "pagesetup.size.custom");
+    w.rest();
     type_into(&mut w, "pagesetup.size.width", "0.01");
     type_into(&mut w, "pagesetup.size.height", "0.002");
     let page = preview(&w)["page"].clone();
@@ -784,12 +769,12 @@ fn the_fit_preview_follows_the_drawing() {
 // ---- the Custom size boxes read the drawing's units --------------------------------------------------------------------------
 
 /// A number to a millionth, the way the page keeps its inches.
-fn within(a: f64, b: f64) -> bool {
+pub(crate) fn within(a: f64, b: f64) -> bool {
     (a - b).abs() < 1.0e-6
 }
 
 /// The size of the page on view in inches, as `page.setup` answers it.
-fn page_inches(w: &mut Window) -> (f64, f64) {
+pub(crate) fn page_inches(w: &mut Window) -> (f64, f64) {
     let now = setup(w);
     (number(&now["width"]), number(&now["height"]))
 }
@@ -801,7 +786,7 @@ fn a_custom_size_on_a_metric_drawing_is_typed_in_millimetres() {
     let (width, height) = page_inches(&mut w);
     assert!(within(width, 210.0 / 25.4) && within(height, 297.0 / 25.4), "a new metric drawing is A4: {width} by {height}");
     open_tab(&mut w, "Page Size");
-    assert_eq!(size_tab(&w)["custom"], json!({"width": "210", "height": "297"}), "A4 is shown in millimetres");
+    assert_eq!(size_tab(&w)["custom"], json!({"width": "210 mm", "height": "297 mm"}), "A4 is shown in millimetres");
     press(&mut w, "pagesetup.size.custom");
     w.rest();
     type_into(&mut w, "pagesetup.size.width", "250");
@@ -843,7 +828,7 @@ fn a_custom_size_typed_with_a_unit_is_taken_in_that_unit() {
 fn a_custom_size_on_an_inch_drawing_is_typed_in_inches() {
     let mut w = drawing_in("us");
     open_tab(&mut w, "Page Size");
-    assert_eq!(size_tab(&w)["custom"], json!({"width": "8.5", "height": "11"}));
+    assert_eq!(size_tab(&w)["custom"], json!({"width": "8.5 in", "height": "11 in"}));
     press(&mut w, "pagesetup.size.custom");
     w.rest();
     type_into(&mut w, "pagesetup.size.width", "11");
@@ -881,25 +866,25 @@ fn ok_with_the_custom_boxes_as_they_were_shown_changes_nothing() {
 fn a_unit_chosen_on_the_page_properties_tab_shows_the_same_size_in_that_unit() {
     let mut w = drawing_in("metric");
     open_tab(&mut w, "Page Size");
-    assert_eq!(size_tab(&w)["custom"], json!({"width": "210", "height": "297"}));
+    assert_eq!(size_tab(&w)["custom"], json!({"width": "210 mm", "height": "297 mm"}));
     press(&mut w, "pagesetup.tab.Page Properties");
     w.rest();
     choose(&mut w, "pagesetup.units", "pagesetup.units.Centimeters");
     press(&mut w, "pagesetup.tab.Page Size");
     w.rest();
-    assert_eq!(size_tab(&w)["custom"], json!({"width": "21", "height": "29.7"}), "A4 in centimetres");
+    assert_eq!(size_tab(&w)["custom"], json!({"width": "21 cm", "height": "29.7 cm"}), "A4 in centimetres");
     press(&mut w, "pagesetup.tab.Page Properties");
     w.rest();
     choose(&mut w, "pagesetup.units", "pagesetup.units.Feet (decimal)");
     press(&mut w, "pagesetup.tab.Page Size");
     w.rest();
-    assert_eq!(size_tab(&w)["custom"], json!({"width": "8.267717", "height": "11.692913"}), "feet are no paper unit: inches on a page of inches");
+    assert_eq!(size_tab(&w)["custom"], json!({"width": "8.2677 in", "height": "11.6929 in"}), "feet are no paper unit: inches on a page of inches");
     press(&mut w, "pagesetup.tab.Page Properties");
     w.rest();
     choose(&mut w, "pagesetup.units", "pagesetup.units.Millimeters");
     press(&mut w, "pagesetup.tab.Page Size");
     w.rest();
-    assert_eq!(size_tab(&w)["custom"], json!({"width": "210", "height": "297"}), "and back in millimetres it is A4 again");
+    assert_eq!(size_tab(&w)["custom"], json!({"width": "210 mm", "height": "297 mm"}), "and back in millimetres it is A4 again");
     // The size a person typed in one unit is the same size in the next.
     press(&mut w, "pagesetup.size.custom");
     w.rest();
@@ -909,7 +894,7 @@ fn a_unit_chosen_on_the_page_properties_tab_shows_the_same_size_in_that_unit() {
     choose(&mut w, "pagesetup.units", "pagesetup.units.Centimeters");
     press(&mut w, "pagesetup.tab.Page Size");
     w.rest();
-    assert_eq!(size_tab(&w)["custom"], json!({"width": "25", "height": "29.7"}), "250 mm typed is 25 cm after");
+    assert_eq!(size_tab(&w)["custom"], json!({"width": "25 cm", "height": "29.7 cm"}), "250 mm typed is 25 cm after");
     press(&mut w, "pagesetup.cancel");
     w.rest();
     assert_eq!(w.state().ui_panics(), 0);
@@ -923,7 +908,7 @@ fn the_orientation_swaps_the_typed_size_in_millimetres() {
     open_tab(&mut w, "Page Size");
     press(&mut w, "pagesetup.orientation.landscape");
     w.rest();
-    assert_eq!(size_tab(&w)["custom"], json!({"width": "297", "height": "210"}));
+    assert_eq!(size_tab(&w)["custom"], json!({"width": "297 mm", "height": "210 mm"}));
     press(&mut w, "pagesetup.size.custom");
     w.rest();
     ok(&mut w);
@@ -941,7 +926,7 @@ fn a_length_typed_on_the_drawing_scale_tab_shows_on_the_page_size_tab_in_millime
     open_tab(&mut w, "Drawing Scale");
     type_into(&mut w, "pagesetup.scale.page_width", "7425 mm");
     assert_eq!(size_tab(&w)["choice"], "custom");
-    assert_eq!(size_tab(&w)["custom"], json!({"width": "297", "height": "297"}), "7425 mm at 1 : 25 is 297 mm on paper");
+    assert_eq!(size_tab(&w)["custom"], json!({"width": "297 mm", "height": "297 mm"}), "7425 mm at 1 : 25 is 297 mm on paper");
     press(&mut w, "pagesetup.cancel");
     w.rest();
     assert_eq!(w.state().ui_panics(), 0);

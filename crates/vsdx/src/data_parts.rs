@@ -1,4 +1,4 @@
-//! The forms of a package's data parts (FEAT.LINKDATA.VSDX): what a connection says of the file a data set
+//! The forms of a package's data parts: what a connection says of the file a data set
 //! came from, and the ADO rowset that holds its rows. `read/data_sets.rs` reads the parts into [`diacraft_doc::data_sets`], and `write/data_sets.rs` writes them from it.
 //!
 //! **Opening a file never connects to, queries or reads what a connection names, and a connection string is never logged**: everything here reads text of the file and no
@@ -6,8 +6,8 @@
 //!
 //! * **A workbook's connection** is an OLE DB connection whose extended properties say `Excel`; its command selects one worksheet (a name that ends in `$`), range (the sheet, `$` and the
 //!   cells) or named range, in backquotes or brackets. A command of any other form makes the data set read only.
-//! * **A text file's connection** is one whose extended properties say `text`: the data source is the folder and the command's table the file's name. The exact string the reference
-//!   application writes is not read yet (census ask 1), so what DiaCraft writes is a provisional form.
+//! * **A text file's connection** is one whose extended properties say `text`: the data source is the folder and the command's table the file's name, with the last point of the name
+//!   written as `#`. `FileName` names the file only when it is no connection file (`.odc`) and the data source and the table do not say otherwise.
 //! * **The rows** are an ADO persisted rowset: a schema with an `AttributeType` for each column, the first being the row's number (`c0`), and a `z:row` for each row with an attribute for each
 //!   value it has. A blank value is no attribute.
 
@@ -20,6 +20,9 @@ use diacraft_opc::xml::{El, Node};
 use crate::ns::Scope;
 
 const VIS: &str = "http://schemas.microsoft.com/visio/2010/relationships/"; // brand-ok: a URI the format defines
+
+/// The most bytes of one data part that is read, and written: a rowset of 16,384 rows of a hundred short values is under this.
+pub(crate) const MAX_DATA_PART_BYTES: u64 = 64 * 1024 * 1024;
 
 pub(crate) const CT_CONNECTIONS: &str = "application/vnd.ms-visio.connections+xml"; // brand-ok: a content type the format defines
 pub(crate) const CT_RECORDSETS: &str = "application/vnd.ms-visio.recordsets+xml"; // brand-ok: a content type the format defines
@@ -238,6 +241,52 @@ fn split_path(path: &str) -> (String, &str) {
     }
 }
 
+/// The file a table of a text connection names: the provider writes the last point of a file's name as `#`, so a table whose last `#` stands after its last point is that file with the
+/// point put back, and any other table is the file's name as it is.
+fn file_of_table(table: &str) -> String {
+    let Some(hash) = table.rfind('#') else { return table.to_owned() };
+    if table.rfind('.').is_some_and(|dot| dot > hash) {
+        return table.to_owned();
+    }
+    match (table.get(..hash), table.get(hash.saturating_add(1)..)) {
+        (Some(stem), Some(extension)) => format!("{stem}.{extension}"),
+        _ => table.to_owned(),
+    }
+}
+
+/// The table of a text connection that names `file`: the inverse of [`file_of_table`], the last point of the name written as `#`.
+fn table_of_file(file: &str) -> String {
+    let Some(dot) = file.rfind('.') else { return file.to_owned() };
+    match (file.get(..dot), file.get(dot.saturating_add(1)..)) {
+        (Some(stem), Some(extension)) => format!("{stem}#{extension}"),
+        _ => file.to_owned(),
+    }
+}
+
+/// Whether `path` names a connection file (`.odc`), which holds a connection and is no data.
+fn is_connection_file(path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("odc"))
+}
+
+/// A folder and a file name as a path, with the separator the folder uses.
+fn join_path(folder: &str, file: &str) -> String {
+    let separator = if folder.contains('\\') { '\\' } else { '/' };
+    format!("{}{separator}{file}", folder.trim_end_matches(['/', '\\']))
+}
+
+/// The file a text connection names: the folder of the data source and the file of the command's table. `FileName` is the file when the data source and the table name none, and when
+/// it names the file they name, so that the spelling of its path is kept; a connection file in it is never the file.
+fn text_file_path(file_name: &str, data_source: &str, table: Option<&str>) -> Option<String> {
+    let named = Some(file_name).filter(|name| !name.is_empty() && !is_connection_file(name));
+    let found = table.filter(|_| !data_source.is_empty()).map(file_of_table).map(|file| (join_path(data_source, &file), file));
+    match (named, found) {
+        (Some(name), Some(_)) if table.is_some_and(|table| table_of_file(split_path(name).1) == table) => Some(name.to_owned()),
+        (_, Some((path, _))) => Some(path),
+        (Some(name), None) => Some(name.to_owned()),
+        (None, None) => None,
+    }
+}
+
 /// What a connection and a command say of a data set's source, and why DiaCraft cannot refresh from them when it cannot.
 pub(crate) struct Reading {
     pub source: Option<Source>,
@@ -289,14 +338,7 @@ pub(crate) fn source_of(connection: &Connection, command: Option<&str>) -> Readi
             None => Some(','),
         };
         let table = command.and_then(command_table);
-        let path = match (file_name.is_empty(), &table) {
-            (false, _) => file_name.to_owned(),
-            (true, Some(table)) if !data_source.is_empty() => {
-                let separator = if data_source.contains('\\') { '\\' } else { '/' };
-                format!("{}{separator}{table}", data_source.trim_end_matches(['/', '\\']))
-            }
-            _ => return none,
-        };
+        let Some(path) = text_file_path(file_name, data_source, table.as_deref()) else { return none };
         let why = table.is_none().then_some(ReadOnly::Query);
         return Reading { source: Some(source(SourceKind::Csv, &path, None, false, delimiter)), why };
     }
@@ -333,7 +375,7 @@ pub(crate) fn written_connection(source: &Source) -> Written {
                     quoted(&folder)
                 ),
                 file_name: source.path.to_string(),
-                command: select(file),
+                command: select(&table_of_file(file)),
             }
         }
     }
@@ -644,6 +686,44 @@ mod tests {
         assert_eq!(selection_of("Sheet1$$A$1:$D$20"), Some(("Sheet1!$A$1:$D$20".to_owned(), false)));
         assert_eq!(selection_of("Prices"), Some(("Prices".to_owned(), true)));
         assert_eq!(selection_of("a$b"), None);
+    }
+
+    #[test]
+    fn a_table_of_a_text_file_has_the_last_point_of_the_file_as_a_hash() {
+        for (file, table) in
+            [("costs.csv", "costs#csv"), ("a.b.csv", "a.b#csv"), ("a#b.csv", "a#b#csv"), ("x.tar.gz", "x.tar#gz"), ("costs", "costs")]
+        {
+            assert_eq!(table_of_file(file), table, "{file}");
+            assert_eq!(file_of_table(table), file, "{table}");
+        }
+        // A table that keeps its point, which a person may have typed, is the file as it is.
+        assert_eq!(file_of_table("a#b.csv"), "a#b.csv");
+        assert_eq!(file_of_table("costs.csv"), "costs.csv");
+    }
+
+    #[test]
+    fn a_connection_file_is_never_the_text_file() {
+        let (odc, csv) = (r"C:\lda\(Default) ld-a1#csv.odc", r"C:\lda\ld-a1.csv");
+        assert!(is_connection_file(odc) && is_connection_file("a.ODC") && !is_connection_file(csv) && !is_connection_file("odc"));
+        let folder = r"C:\lda\";
+        assert_eq!(text_file_path(odc, folder, Some("ld-a1#csv")).as_deref(), Some(csv));
+        assert_eq!(text_file_path(odc, folder, Some("ld-a1.csv")).as_deref(), Some(csv));
+        assert_eq!(text_file_path(csv, "", Some("ld-a1.csv")).as_deref(), Some(csv));
+        assert_eq!(text_file_path(odc, "", Some("ld-a1#csv")), None);
+        assert_eq!(text_file_path(odc, folder, None), None);
+        // The file name that says the file the folder and the table say keeps the spelling of its path.
+        assert_eq!(text_file_path("c:/lda/ld-a1.csv", folder, Some("ld-a1#csv")).as_deref(), Some("c:/lda/ld-a1.csv"));
+        assert_eq!(text_file_path("ld-a1.csv", ".", Some("ld-a1#csv")).as_deref(), Some("ld-a1.csv"));
+        // The folder and the table are the file when the file name is another file's.
+        assert_eq!(text_file_path(r"D:\other\x.csv", folder, Some("ld-a1#csv")).as_deref(), Some(csv));
+    }
+
+    #[test]
+    fn a_text_file_name_with_a_hash_keeps_its_spelling() {
+        let folder = r"D:\data";
+        assert_eq!(text_file_path(r"D:\data\report#2026", folder, Some("report#2026")).as_deref(), Some(r"D:\data\report#2026"));
+        assert_eq!(text_file_path(r"D:\data\a.b#c", folder, Some("a#b#c")).as_deref(), Some(r"D:\data\a.b#c"));
+        assert_eq!(text_file_path(r"D:\data\list.csv", folder, Some("list#csv")).as_deref(), Some(r"D:\data\list.csv"));
     }
 
     #[test]

@@ -13,6 +13,9 @@ What is in this folder
   stencils/                     the stencils (sets of shapes) that are not built into the program, one file each: the program reads a
                                 file the first time you use a shape of it. Keep the folder beside diacraft (a program that is
                                 moved alone cannot draw those shapes)
+  language-packs/               the spelling dictionaries, one folder a language, each with its licence texts in LICENCES/.
+                                Each is a separate work under its own licence, shipped beside the program and not linked
+                                into it. Keep the folder beside diacraft
   app.diacraft.png     the icon
   LICENSE-MIT, LICENSE-APACHE   the two licences DiaCraft is offered under; you may choose either
   NOTICE, ATTRIBUTION.md        credits, and where the pictures and fonts come from
@@ -38,8 +41,9 @@ Shell completions
 Other forms of this download, on the same release page: a .deb for Debian and Ubuntu (sudo apt install ./the-file.deb), an .rpm for Fedora (sudo dnf install ./the-file.rpm) and an AppImage (make it executable and run it).
 
 Install it
-  ./install.sh            copies the programs to ~/.local/bin, the entry and the icon to ~/.local/share, and the stencils to
-                          ~/.local/share/diacraft/stencils (where a program in ~/.local/bin looks for them)
+  ./install.sh            copies the programs to ~/.local/bin, the entry and the icon to ~/.local/share, the stencils to
+                          ~/.local/share/diacraft/stencils and the dictionaries to ~/.local/share/diacraft/language-packs
+                          (where a program in ~/.local/bin looks for them)
   ./install.sh --uninstall
 
 What it needs

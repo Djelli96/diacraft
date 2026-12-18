@@ -70,6 +70,7 @@ use crate::heirs::{self, Heirs};
 use crate::index::{Graph, ReaderIndex, walk_ord};
 use crate::pages::{CrossMap, Target};
 use crate::refs::address_of;
+use crate::row_numbers::numbered_form;
 use crate::rules::KEY_BYTES;
 
 #[cfg(test)]
@@ -165,7 +166,10 @@ fn calls_any(functions: &[String], names: &[&str]) -> bool {
 }
 
 fn place_of(addr: &CellAddr) -> KeyCell {
-    let either = addr.section.as_ref().is_some_and(|s| matches!(keying(s.name.as_str()), Keying::Either));
+    // The rows of `Controls` and `Actions` may be named by their number as well as their name, which reaches a row whatever its name: they are told apart as the rows of a
+    // section keyed either way are.
+    let either =
+        addr.section.as_ref().is_some_and(|s| matches!(keying(s.name.as_str()), Keying::Either) || matches!(s.name.as_str(), "Control" | "Actions"));
     // A row named in another letter case is the same row, so a reader of `User.tally9` reads the cell of `Tally9`.
     let row = match &addr.row {
         _ if either => None,
@@ -841,6 +845,13 @@ fn build_intra(ev: &mut Evaluator<'_, '_>, sheet: &SheetRef, local_only: bool, f
         let Some(facts) = ev.facts_of(&formula) else { continue };
         let reads_path = calls_any(&facts.functions, &PATH_FUNCTIONS);
         for r in facts.links().filter(|r| r.qualifiers.is_empty()) {
+            // A row named by its number is any row of the section for what changes under it.
+            if let Some(form) = numbered_form(&r.path) {
+                if !ev.ctx.hold_bytes(KEY_BYTES) {
+                    return map;
+                }
+                map.entry(place_of(&form.any_row())).or_default().push(addr.clone());
+            }
             if let Some(named) = address_of(&r.path) {
                 if !ev.ctx.hold_bytes(KEY_BYTES) {
                     return map;

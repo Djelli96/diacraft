@@ -22,15 +22,17 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Cell, CellAddr, CellEdit, CellName, Connect, Connects, Document, Links, Row, RowKey, Rows, Section, SectionKey, Shape, ShapeRef, ShapeType,
-    SheetRef, Value,
+    Cell, CellAddr, CellEdit, CellName, CellWrite, Connect, Connects, Document, Links, Owner, Row, RowKey, Rows, Section, SectionKey, Shape,
+    ShapeRef, ShapeType, SheetRef, Value, WriteOrigin,
 };
+use diacraft_geom::GeomRow;
 
 use super::read::{GluedPoints, Pose, Reader};
-use super::reroute::MAX_CROSSING_POINT_ROWS;
+use super::reroute::{MAX_CROSSING_POINT_ROWS, MAX_CROSSING_ROWS, Reroute, ToRoute};
 use super::route::{Axis, Dir, P, Turn, zleg_end};
 use super::route_clear;
 use super::rows;
+use super::rows::cubic;
 use super::settle::{has_error, settle};
 use super::shapes::page_stats;
 use super::style::{self, PathStyle};
@@ -193,15 +195,15 @@ fn aim(reader: &Reader<'_>, page: u32, other: &End) -> Option<P> {
     (place.0.is_finite() && place.1.is_finite()).then_some(place)
 }
 
-/// The end glued to the whole of shape `id`, which has no connection point: the point of its outline nearest what the end faces (`aim`), or nearest its own
-/// middle when there is nothing to face. This is the place the end is made at; the engine puts it again where the placing rule of its connector says once the connector is
-/// there (`glue::place_new_ends`) and whenever the shape changes. The way a route leaves it is the normal of the side it is on.
+/// The end glued to the whole of shape `id`, which has no connection point: the point of the outline the shape draws nearest what the end faces (`aim`), or
+/// nearest its own middle when there is nothing to face. This is the place the end is made at; the engine puts it again where the placing rule of its connector says once the connector is
+/// there (`glue::place_new_ends`) and whenever the shape changes. The way a route leaves it is the normal of the side of the shape's box that place is nearest.
 fn whole_anchor(reader: &Reader<'_>, id: u32, at: &ShapeRef, aim: Option<P>) -> Result<Anchor, Problem> {
     let corners = reader.corners(at);
     let middle = ((corners[0].0 + corners[2].0) / 2.0, (corners[0].1 + corners[2].1) / 2.0);
     let toward = aim.unwrap_or(middle);
     let no_box = || Problem::failed(format!("shape {id} has no box to glue to"));
-    let (place, out) = super::glue::outline_nearest(reader, at, toward, toward).ok_or_else(no_box)?;
+    let (place, out) = super::glue::whole_place(reader, at, toward).ok_or_else(no_box)?;
     if !(place.0.is_finite() && place.1.is_finite()) {
         return Err(no_box());
     }
@@ -432,6 +434,28 @@ fn connect_row(from: u32, which: Which, glue: EndGlue) -> Connect {
     }
 }
 
+/// An end of a connector an importer makes: what it is glued to, and where it is on the page.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ImportedEnd {
+    pub(crate) glue: EndGlue,
+    pub(crate) at: P,
+}
+
+/// The connector `id` between two glued ends and its two `Connect` rows, as [`add_connector`] makes one, for an importer that makes a whole page at once: nothing is looked up and nothing is
+/// routed. Its `Geometry` section has its flags and no row: the importer writes the path the file has, or a first one for the routing to replace.
+pub(crate) fn imported_connector(id: u32, begin: ImportedEnd, end: ImportedEnd) -> (Shape, [Connect; 2]) {
+    let anchor = |end: ImportedEnd| Anchor { glue: Some(end.glue), at: end.at, side: None, taken: false, new_row: None };
+    let shape = connector_shape(id, &anchor(begin), &anchor(end));
+    (shape, [connect_row(id, Which::Begin, begin.glue), connect_row(id, Which::End, end.glue)])
+}
+
+/// [`imported_connector`] for ends that may be free: an end with no glue stays at its place on the page and has no `Connect` row.
+pub(crate) fn imported_line(id: u32, begin: (Option<EndGlue>, P), end: (Option<EndGlue>, P)) -> (Shape, Vec<Connect>) {
+    let anchor = |(glue, at)| Anchor { glue, at, side: None, taken: false, new_row: None };
+    let rows = [(Which::Begin, begin.0), (Which::End, end.0)].into_iter().filter_map(|(which, glue)| Some(connect_row(id, which, glue?)));
+    (connector_shape(id, &anchor(begin), &anchor(end)), rows.collect())
+}
+
 /// Makes the `Connect` rows of one end of a connector what `glue` says: none for a free end, one for a glued one.
 pub(super) fn set_glue(doc: &mut Document, page: u32, id: u32, which: Which, glue: Option<EndGlue>) -> Result<(), Problem> {
     let p = page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?;
@@ -561,7 +585,58 @@ pub(super) fn reconnect_unsettled(doc: &mut Document, page: u32, id: u32, which:
         let (anchor, _) = nearest_pair(&among, &near).ok_or_else(|| Problem::failed("no connection point to glue to"))?;
         (spread(anchor, &among, is_automatic(target), other), hand_edited)
     };
-    write_end(doc, page, sheet, id, which, &anchor, hand_edited)
+    let was_glued = {
+        let glued = info(doc, page, id);
+        match which {
+            Which::Begin => glued.begin.is_some(),
+            Which::End => glued.end.is_some(),
+        }
+    };
+    write_end(doc, page, sheet, id, which, &anchor, hand_edited)?;
+    // An end that was glued and is let go at a free place changes the other whole-glued end's place as gluing it to a shape does; an end that was free and stays free leaves the other end as the file had it.
+    if anchor.glue.is_some() || was_glued {
+        place_other_whole_end(doc, page, id, which)?;
+    }
+    Ok(())
+}
+
+/// Puts the end of connector `id` that is not `changed` where says, when it is glued to the whole of a shape: `changed` has just been glued, and the place of a
+/// whole-shape end depends on the connector's other end. It was put against the far end that stood when it was glued itself, a dropped line's own, not the shape the connector now ends
+/// on. The place is then the pair of places that `connector.add` makes in one step and that the next change to either shape leaves. An end glued to a point or free stays where it is.
+fn place_other_whole_end(doc: &mut Document, page: u32, id: u32, changed: Which) -> Result<(), Problem> {
+    let glued = info(doc, page, id);
+    let (other, glue) = match changed {
+        Which::Begin => (Which::End, glued.end),
+        Which::End => (Which::Begin, glued.begin),
+    };
+    if matches!(glue, Some(EndGlue::Whole { .. })) {
+        super::glue::place_new_ends(doc, page, id, &[other])?;
+    }
+    Ok(())
+}
+
+/// Glues the end `which` of connector `id` to the whole of shape `shape`, whatever connection points it has: the walking glue formulas, their trigger and the
+/// `Connect` row of an end glued to a shape with none, placed on its box facing the connector's other end. A shape whose layers allow no glue
+/// is refused, and a path edited by hand is undone. The caller settles.
+pub(super) fn glue_whole_unsettled(doc: &mut Document, page: u32, id: u32, which: Which, shape: u32) -> Result<(), Problem> {
+    let sheet = SheetRef::Shape(require_shape(doc, page, id)?);
+    let (anchor, hand_edited) = {
+        let reader = Reader::new(doc);
+        let at = reader.find(page, shape).ok_or_else(|| Problem::bad(format!("page {page} has no shape {shape}")))?;
+        if let Some(layer) = super::layers::glue_barred(reader.worked(), page, &at) {
+            return Err(Problem::bad(super::layers::glue_words(shape, &layer)));
+        }
+        let (x_cell, y_cell) = match which {
+            Which::Begin => ("EndX", "EndY"),
+            Which::End => ("BeginX", "BeginY"),
+        };
+        let other = End::Point { x: reader.number(&sheet, x_cell), y: reader.number(&sheet, y_cell) };
+        let hand_edited = (reader.number(&sheet, "ConFixedCode") - super::hand::HAND_EDITED).abs() < 0.5;
+        (whole_anchor(&reader, shape, &at, aim(&reader, page, &other))?, hand_edited)
+    };
+    write_end(doc, page, sheet, id, which, &anchor, hand_edited)?;
+    place_other_whole_end(doc, page, id, which)?;
+    Ok(())
 }
 
 /// Glues the end `which` of connector `id` as `glue` says, at `at` (drawing units on the page), with the cells and the `Connect` row that [`reconnect_unsettled`] writes for an end glued
@@ -590,7 +665,8 @@ fn write_end(doc: &mut Document, page: u32, sheet: SheetRef, id: u32, which: Whi
     }
     write_cells(doc, writes)?;
     set_glue(doc, page, id, which, anchor.glue)?;
-    // An end glued to the whole of a shape is put where the engine's rule says, as a new connector's is: only this end, the other keeps where it is (ROTATE-1D-1).
+    // An end glued to the whole of a shape is put where the engine's rule says, as a new connector's is: only this end here (a caller that moves one end of a connector puts
+    // the other end after it, `place_other_whole_end`).
     if matches!(anchor.glue, Some(EndGlue::Whole { .. })) {
         super::glue::place_new_ends(doc, page, id, &[which])?;
     }
@@ -904,6 +980,8 @@ pub(super) struct EndFacts {
     pub(super) dir: Option<Dir>,
     pub(super) outline_point: bool,
     pub(super) quad: Option<route_clear::Quad>,
+    /// The end is glued to the whole of its shape (`ToPart` 3): a way past other shapes may leave from the middle of any side of the shape's box (item 5).
+    pub(super) whole: bool,
 }
 
 /// Where the middle leg of a Z of a connector on page `page`, whose ends are `from` and `to`, crosses: only where both
@@ -929,6 +1007,37 @@ pub(crate) struct Planned {
     inherited: Option<Vec<u32>>,
     pub(crate) routed: Routed,
     reset_code: Option<SheetRef>,
+    /// Where the label stands, when the route past other shapes keeps it clear of them.
+    pub(crate) label_at: Option<P>,
+    /// The way past other shapes was given up before it was found: the route is the first one, and the answer says so.
+    pub(crate) given_up: bool,
+    /// A straight connector that bends at its lane: it is set to reroute as needed, so that it keeps the bends when a shape moves.
+    hold: Option<SheetRef>,
+    /// The new ends of a connector whose way past other shapes leaves an end glued to the whole of a shape by another side of it (item 5): its end cells and its frame are
+    /// written for them.
+    frame: Option<(SheetRef, [P; 2])>,
+}
+
+/// The cells a moved frame writes ([`frame_writes`]).
+const FRAME_CELLS: [&str; 9] = ["BeginX", "BeginY", "EndX", "EndY", "PinX", "PinY", "Width", "LocPinX", "Angle"];
+
+impl Planned {
+    /// The cells of the connector's frame that [`write_planned`] writes for new ends: what reads them is worked out after.
+    pub(crate) fn frame_written(&self) -> Vec<(SheetRef, CellAddr)> {
+        self.frame.iter().flat_map(|(sheet, _)| FRAME_CELLS.map(|name| (sheet.clone(), CellAddr::direct(name)))).collect()
+    }
+
+    /// The same plan along `corners` on the page, in place of the route made for it, drawn as the connector's style draws one. Its last row follows the connector's end, as that of a route
+    /// edited by hand does. `None` for corners that do not go through the connector's frame.
+    pub(super) fn along(self, reader: &Reader<'_>, page: u32, corners: Vec<P>) -> Option<Planned> {
+        let local: Vec<P> = corners.iter().map(|p| self.routed.pose.down(*p)).collect();
+        if !local.iter().all(|p| p.0.is_finite() && p.1.is_finite()) {
+            return None;
+        }
+        let curved = style::path_style(reader, page, &SheetRef::Shape(self.at.clone())) == PathStyle::Curved;
+        let rows = rows::rows(&if curved { rows::curve(&local) } else { rows::polyline(&local) }, true);
+        Some(Planned { rows, routed: Routed { points: corners, ..self.routed }, label_at: None, ..self })
+    }
 }
 
 /// Works out the route of connector `id`, at `at`, from where its ends are now: the `Geometry` section 0 rows it is to have (the caller has decided that it is to be
@@ -937,16 +1046,17 @@ pub(crate) struct Planned {
 /// ends, the shapes they are glued to and those shapes' points come from `index` and `located`, read once for the call. An end whose glue did not work out (an `E` on
 /// the cell) is an error for a connector of ours, which the edit that caused it takes back, and leaves a connector of a file alone (`None`), whose saved cells are not
 /// ours to refuse an edit for. A connector of ours that holds `ConFixedCode` 3 is taken back to 0 (a route made again is no longer as a hand edit left it)
-/// unless `keep_setting`: the route was made because a leg crossed a shape it is glued to, which is what 3 as a setting, on crossover, says to do.
-pub(crate) fn plan_route(
+/// unless `next.check`: the route was made because a leg crossed a shape it is glued to, which is what 3 as a setting, on crossover, says to do.
+pub(super) fn plan_route(
     reader: &Reader<'_>,
     page: u32,
-    id: u32,
+    next: &ToRoute,
     at: &ShapeRef,
-    keep_setting: bool,
     index: &mut super::reroute::EndIndex,
     located: &super::scan::Located,
+    detours: Option<&mut super::obstacle_detour::ObstacleRouting<'_>>,
 ) -> Result<Option<Planned>, Problem> {
+    let id = next.id;
     let sheet = SheetRef::Shape(at.clone());
     if ["BeginX", "BeginY", "EndX", "EndY", "PinX", "Width", "Angle"].iter().any(|name| has_error(reader, &sheet, name)) {
         return if reader.is_routed(&sheet) { Err(Problem::failed(format!("the ends of connector {id} could not be worked out"))) } else { Ok(None) };
@@ -955,25 +1065,51 @@ pub(crate) fn plan_route(
     let (begin, end) =
         ((reader.number(&sheet, "BeginX"), reader.number(&sheet, "BeginY")), (reader.number(&sheet, "EndX"), reader.number(&sheet, "EndY")));
     let style = style::path_style(reader, page, &sheet);
+    let ours = reader.is_routed(&sheet);
+    // A connector of ours on the page may take a way past the other shapes; one of a file, or inside a group, takes the first route.
+    let detours = detours.filter(|detours| ours && at.path.len() == 1 && detours.may_turn(id, style));
     // A right-angle route, and the polygon a curve is drawn through, leave each end the way its point faces and go round the shapes the ends are
     // glued to (rule 7); a Z between two points that face no way turns near one of them; a straight one is the two
     // ends joined.
-    let points = match style {
-        PathStyle::Straight | PathStyle::CentreToCentre => vec![begin, end],
-        PathStyle::RightAngle | PathStyle::Curved => {
+    let (points, way, given_up) = match (style, detours) {
+        (PathStyle::CentreToCentre, _) | (PathStyle::Straight, None) => (vec![begin, end], None, false),
+        (_, detours) => {
             let (from, to) = index.end_facts(reader, located, at, id, begin, end);
-            let turn = z_turn(reader, page, &from, &to);
-            route_clear::route_clear(begin, from.dir, end, to.dir, from.quad.as_ref(), to.quad.as_ref(), turn)
+            let first = if style == PathStyle::Straight {
+                vec![begin, end]
+            } else {
+                route_clear::route_clear(begin, from.dir, end, to.dir, from.quad.as_ref(), to.quad.as_ref(), z_turn(reader, page, &from, &to))
+            };
+            let asked = super::obstacle_detour::Asked { id, style, path: &first, ends: [&from, &to], glued: index.targets(id), at };
+            match detours.map(|detours| detours.try_route(reader, page, &asked)) {
+                Some(super::obstacle_detour::Second::Past(way)) => (way.corners.clone(), Some(way), false),
+                // Out of work and refused give the first try, and are said.
+                Some(super::obstacle_detour::Second::GivenUp(_)) => (first, None, true),
+                _ => (first, None, false),
+            }
         }
     };
+    // A way that leaves an end glued to the whole of its shape by another side moves that end there (item 5), and the connector's frame with it.
+    let same = |a: P, b: P| (a.0 - b.0).abs() <= 1.0e-9 && (a.1 - b.1).abs() <= 1.0e-9;
+    let (pose, frame) = match (way.as_ref(), points.first(), points.last()) {
+        (Some(_), Some(&first), Some(&last)) if !same(first, begin) || !same(last, end) => {
+            (pose_between(first, last, &pose), Some((sheet.clone(), [first, last])))
+        }
+        _ => (pose, None),
+    };
     let local: Vec<P> = points.iter().map(|p| pose.down(*p)).collect();
-    if !local.iter().all(|p| p.0.is_finite() && p.1.is_finite()) {
+    let control: Option<Vec<P>> = way.as_ref().and_then(|way| way.control.as_ref()).map(|control| control.iter().map(|p| pose.down(*p)).collect());
+    if !local.iter().chain(control.iter().flatten()).all(|p| p.0.is_finite() && p.1.is_finite()) {
         return Ok(None);
     }
-    let segs = if style == PathStyle::Curved { rows::curve(&local) } else { rows::polyline(&local) };
-    let ours = reader.is_routed(&sheet);
+    let segs = match (style, &control) {
+        (PathStyle::Curved, Some(control)) => rows::curve_through(control),
+        (PathStyle::Curved, None) => rows::curve(&local),
+        _ => rows::polyline(&local),
+    };
     // A connector of ours that a command routes again is no longer as a hand edit left it.
-    let hand_edited = ours && !keep_setting && (reader.number(&sheet, "ConFixedCode") - super::hand::HAND_EDITED).abs() < 0.5;
+    let hand_edited = ours && !next.check && (reader.number(&sheet, "ConFixedCode") - super::hand::HAND_EDITED).abs() < 0.5;
+    let hold = (style == PathStyle::Straight && points.len() > 2).then(|| sheet.clone());
     Ok(Some(Planned {
         id,
         at: at.clone(),
@@ -981,13 +1117,74 @@ pub(crate) fn plan_route(
         inherited: inherited_rows(reader, at),
         routed: Routed { points, pose, ours },
         reset_code: hand_edited.then_some(sheet),
+        hold,
+        label_at: way.and_then(|way| way.label_at),
+        given_up,
+        frame,
     }))
+}
+
+/// The pose of a connector of ours whose ends are at `begin` and `end` on the page ([`frame_cells`]), its height and flips as in `was`.
+fn pose_between(begin: P, end: P, was: &Pose) -> Pose {
+    let width = distance_squared(begin, end).sqrt();
+    let pin = ((begin.0 + end.0) / 2.0, (begin.1 + end.1) / 2.0);
+    Pose { pin, loc: (width / 2.0, was.loc.1), angle: (end.1 - begin.1).atan2(end.0 - begin.0), flip_x: was.flip_x, flip_y: was.flip_y }
+}
+
+/// The cached values of the end cells and the frame of a connector of ours whose ends move to `begin` and `end` ([`frame_cells`]'s formulas stay), as an evaluation writes them.
+fn frame_writes(sheet: &SheetRef, begin: P, end: P) -> Vec<(SheetRef, CellWrite)> {
+    let width = distance_squared(begin, end).sqrt();
+    let values = [
+        begin.0,
+        begin.1,
+        end.0,
+        end.1,
+        (begin.0 + end.0) / 2.0,
+        (begin.1 + end.1) / 2.0,
+        width,
+        width / 2.0,
+        (end.1 - begin.1).atan2(end.0 - begin.0),
+    ];
+    FRAME_CELLS
+        .iter()
+        .zip(values)
+        .map(|(name, value)| {
+            let edit = CellEdit::Cached { value: Value::from_text(&number_text(value)), error: None, unit: None };
+            (sheet.clone(), CellWrite { addr: CellAddr::direct(name), edit, origin: WriteOrigin::Evaluation })
+        })
+        .collect()
+}
+
+/// The corners of a curved connector's route from its `MoveTo` and `NURBSTo` rows, in the frame of its parent: the vertices [`rows::curve`] made the cubic from, read back
+/// through [`cubic::route_of`]. `None` for rows that are not that pair of a degree-3 curve with weight 1, or whose control points are not the cubic of a route.
+pub(super) fn curved_route(reader: &Reader<'_>, sheet: &SheetRef, pose: &Pose) -> Option<Vec<P>> {
+    let section = SectionKey::new("Geometry", Some(0));
+    let effective = reader.resolver().effective_rows_within(sheet, &section, MAX_CROSSING_ROWS).and_then(Result::ok)?;
+    let [first, second] = effective.as_slice() else { return None };
+    if first.row_type.as_deref() != Some("MoveTo") || second.row_type.as_deref() != Some("NURBSTo") {
+        return None;
+    }
+    let (read, _) = reader.worked().geom_rows(sheet, &section, std::slice::from_ref(second));
+    let Some(GeomRow::NurbsTo { x, y, nurbs: Some(nurbs), .. }) = read.first() else { return None };
+    if (nurbs.degree - 3.0).abs() > 1.0e-9 || nurbs.points.iter().any(|p| (p.weight - 1.0).abs() > 1.0e-9) {
+        return None;
+    }
+    let start_row = reader.worked().row(sheet, &section, first);
+    let start = (start_row.number("X")?, start_row.number("Y")?);
+    let (sx, sy) =
+        (if nurbs.x_is_share { reader.number(sheet, "Width") } else { 1.0 }, if nurbs.y_is_share { reader.number(sheet, "Height") } else { 1.0 });
+    let middle = nurbs.points.iter().map(|p| (p.x * sx, p.y * sy));
+    let control: Vec<P> = std::iter::once(start).chain(middle).chain(std::iter::once((*x, *y))).collect();
+    let route = cubic::route_of(&control)?;
+    let points: Vec<P> = route.into_iter().map(|p| pose.up(p)).collect();
+    (points.len() >= 2 && points.iter().all(|p| p.0.is_finite() && p.1.is_finite())).then_some(points)
 }
 
 /// The route of connector `id`, at `at`, **followed square** to its ends: `corners` are the corners on the page that [`super::hand::follow_ends`] made, and the rows
 /// are those corners in the connector's frame as it is now, constants with the last row's `X` as `Width*1` (as writes a route, so that the end of the route stays on the end
-/// of the connector). The setting stays: a route followed is no hand edit undone, so `ConFixedCode` is not written. Written by [`write_planned`] with the routes of the others. `None`
-/// for a connector whose end cells hold an error (a connector of a file whose saved cells are not ours to refuse an edit for) or whose corners do not go through the frame.
+/// of the connector), drawn as the cubic of for a curved connector. The setting stays: a route followed is no hand edit undone, so `ConFixedCode` is not written.
+/// Written by [`write_planned`] with the routes of the others. `None` for a connector whose end cells hold an error (a connector of a file whose saved cells are not ours to refuse an
+/// edit for) or whose corners do not go through the frame.
 pub(crate) fn plan_squared(reader: &Reader<'_>, id: u32, at: &ShapeRef, corners: Vec<P>) -> Option<Planned> {
     let sheet = SheetRef::Shape(at.clone());
     if ["BeginX", "BeginY", "EndX", "EndY", "PinX", "Width", "Angle"].iter().any(|name| has_error(reader, &sheet, name)) {
@@ -998,14 +1195,20 @@ pub(crate) fn plan_squared(reader: &Reader<'_>, id: u32, at: &ShapeRef, corners:
     if !local.iter().all(|p| p.0.is_finite() && p.1.is_finite()) {
         return None;
     }
+    let curved = matches!(at.owner, Owner::Page(page) if style::path_style(reader, page, &sheet) == PathStyle::Curved);
+    let segs = if curved { rows::curve(&local) } else { rows::polyline(&local) };
     let ours = reader.is_routed(&sheet);
     Some(Planned {
         id,
         at: at.clone(),
-        rows: rows::rows(&rows::polyline(&local), true),
+        rows: rows::rows(&segs, true),
         inherited: inherited_rows(reader, at),
         routed: Routed { points: corners, pose, ours },
         reset_code: None,
+        label_at: None,
+        given_up: false,
+        hold: None,
+        frame: None,
     })
 }
 
@@ -1013,13 +1216,24 @@ pub(crate) fn plan_squared(reader: &Reader<'_>, id: u32, at: &ShapeRef, corners:
 /// protects is an error, as for any drag).
 pub(crate) fn write_planned(doc: &mut Document, page: u32, plans: &mut [Planned]) -> Result<(), Problem> {
     let mut resets = Vec::new();
+    let mut framed = Vec::new();
     for plan in plans.iter_mut() {
         write_route(doc, page, &plan.at.path, std::mem::take(&mut plan.rows), &plan.inherited)?;
+        if let Some((sheet, [begin, end])) = plan.frame.take() {
+            framed.extend(frame_writes(&sheet, begin, end));
+        }
         if let Some(sheet) = plan.reset_code.take() {
             resets.push((sheet, CellAddr::direct("ConFixedCode"), CellEdit::Value(Value::from_text("0"))));
         }
+        if let Some(sheet) = plan.hold.take() {
+            let code = Value::from_text(&Reroute::AsNeeded.code().to_string());
+            resets.push((sheet, CellAddr::direct("ConFixedCode"), CellEdit::Value(code)));
+        }
     }
     write_cells(doc, resets)?;
+    if !framed.is_empty() {
+        doc.write_batch(framed)?;
+    }
     Ok(())
 }
 

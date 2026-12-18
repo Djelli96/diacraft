@@ -23,6 +23,7 @@ use crate::format_fx::PaintKind;
 use crate::help::ScreenTips as _;
 use crate::measure::number_text;
 use crate::panes::fields::{Field, LABEL_W, Target, label_column};
+use crate::panes::step_buttons::{room, stepped};
 use crate::ribbon::controls::Cx;
 use crate::ribbon::palette::{WIDTH as PALETTE_WIDTH, colour_menu};
 use crate::ribbon::pickers;
@@ -69,7 +70,7 @@ const COMPOUNDS: [(&str, &str); 5] = [
     ("triple", "Triple (thin, thick, thin)"),
 ];
 /// The size classes of a line end, 0 to 6, and what the pane calls them (very small, small, medium, large, extra large, jumbo, colossal).
-const ARROW_SIZES: [&str; 7] = ["Very small", "Small", "Medium", "Large", "Extra large", "Jumbo", "Colossal"];
+const ARROW_SIZES: [&str; 7] = ["Very Small", "Small", "Medium", "Large", "Extra Large", "Jumbo", "Colossal"];
 /// The layouts of a gradient and the words `shape.gradient` takes for them.
 const KINDS: [(&str, &str); 4] = [("linear", "Linear"), ("radial", "Radial"), ("rectangular", "Rectangular"), ("path", "Path")];
 /// Where a radial gradient starts, and a rectangular one (which has no edge middles).
@@ -82,6 +83,30 @@ const RADIAL_ORIGINS: [(&str, &str); 7] = [
     ("top", "From the top"),
     ("bottom", "From the bottom"),
 ];
+
+/// The eight directions of a linear gradient and the angle each sets, in degrees clockwise from the right.
+const DIRECTIONS: [(&str, u16); 8] = [
+    ("To the right", 0),
+    ("To the bottom right", 45),
+    ("To the bottom", 90),
+    ("To the bottom left", 135),
+    ("To the left", 180),
+    ("To the top left", 225),
+    ("To the top", 270),
+    ("To the top right", 315),
+];
+
+/// The direction a linear gradient at `degrees` runs, or `None` for another angle (the box then says Custom).
+fn direction_of(degrees: f64) -> Option<&'static str> {
+    if !degrees.is_finite() {
+        return None;
+    }
+    let turned = degrees.rem_euclid(360.0);
+    DIRECTIONS
+        .iter()
+        .find(|(_, set)| (turned - f64::from(*set)).abs() < 0.01 || (turned - f64::from(*set) - 360.0).abs() < 0.01)
+        .map(|(text, _)| *text)
+}
 
 /// The names of the shadow presets in the order of [`SHADOW_PRESETS`].
 const PRESET_NAMES: [&str; 10] = [
@@ -159,14 +184,18 @@ impl DiacraftApp {
         ui.add_space(2.0);
     }
 
-    /// The line's cap and compound type, two lists.
-    pub(super) fn line_styles(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool) {
+    /// The line's compound type.
+    pub(super) fn compound_type(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool) {
         let compound = match self.compound_mix() {
             Mix::One(n) => COMPOUNDS.get(usize::from(n)).map(|(_, name)| (*name).to_owned()),
             _ => None,
         };
         let items: Vec<(String, Value)> = COMPOUNDS.iter().map(|(word, name)| ((*name).to_owned(), json!({"compound": word}))).collect();
         self.choice_list(ui, t, "Compound type", "pane.format.line.compound", compound, &items, "format.shape", enabled);
+    }
+
+    /// The line's cap type.
+    pub(super) fn cap_type(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool) {
         let cap = match self.cap_mix() {
             Mix::One(n) => CAPS.get(usize::from(n)).map(|(_, name)| (*name).to_owned()),
             _ => None,
@@ -175,19 +204,19 @@ impl DiacraftApp {
         self.choice_list(ui, t, "Cap type", "pane.format.line.cap", cap, &items, "format.shape", enabled);
     }
 
-    /// Begin Arrow size and End Arrow size: two lists of the size classes of a line end, Medium by default.
-    pub(super) fn arrow_sizes(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool) {
-        for (label, name, mix, key) in [
-            ("Begin arrow size", "pane.format.line.begin_size", self.begin_arrow_size_mix(), "begin_arrow_size"),
-            ("End arrow size", "pane.format.line.end_size", self.end_arrow_size_mix(), "end_arrow_size"),
-        ] {
-            let shown = match mix {
-                Mix::One(n) => ARROW_SIZES.get(usize::try_from(n).unwrap_or(usize::MAX)).map(|name| (*name).to_owned()),
-                _ => None,
-            };
-            let items: Vec<(String, Value)> = ARROW_SIZES.iter().enumerate().map(|(n, name)| ((*name).to_owned(), json!({ key: n }))).collect();
-            self.choice_list(ui, t, label, name, shown, &items, "format.shape", enabled);
-        }
+    /// Begin Arrow size or End Arrow size: a list of the size classes of a line end, Medium by default.
+    pub(super) fn arrow_size(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool, begin: bool) {
+        let (label, name, mix, key) = if begin {
+            ("Begin Arrow size", "pane.format.line.begin_size", self.begin_arrow_size_mix(), "begin_arrow_size")
+        } else {
+            ("End Arrow size", "pane.format.line.end_size", self.end_arrow_size_mix(), "end_arrow_size")
+        };
+        let shown = match mix {
+            Mix::One(n) => ARROW_SIZES.get(usize::try_from(n).unwrap_or(usize::MAX)).map(|name| (*name).to_owned()),
+            _ => None,
+        };
+        let items: Vec<(String, Value)> = ARROW_SIZES.iter().enumerate().map(|(n, name)| ((*name).to_owned(), json!({ key: n }))).collect();
+        self.choice_list(ui, t, label, name, shown, &items, "format.shape", enabled);
     }
 
     // ---------------------------------------------------------------------------------------------------- transparency
@@ -203,6 +232,13 @@ impl DiacraftApp {
         let shapes = self.format_target();
         let target = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
         self.pane_field(ui, t, Field { label, name, shown, enabled, why_not: Some("Nothing is selected"), target });
+        if let Mix::One(hundredths) = mix {
+            let percent = hundredths as f64 / 100.0;
+            let (down, up) = room(percent);
+            if let Some(step) = self.step_buttons(ui, name, (enabled && down, enabled && up), ("Less transparent", "More transparent")) {
+                self.pane_send("format.shape", json!({ key: stepped(percent, step) }));
+            }
+        }
         let mut value = match mix {
             Mix::One(h) => h as f64 / 100.0,
             _ => 0.0,
@@ -419,9 +455,13 @@ impl DiacraftApp {
         self.choice_list(ui, t, "Type", &format!("{name}.type"), shown, &items, "format.gradient", enabled);
         match kind {
             GradientKind::Linear => {
+                let shown = direction_of(held.angle).unwrap_or("Custom").to_owned();
+                let items: Vec<(String, Value)> =
+                    DIRECTIONS.iter().map(|(text, degrees)| ((*text).to_owned(), json!({"target": target_word, "angle": degrees}))).collect();
+                self.choice_list(ui, t, "Direction", &format!("{name}.direction"), Some(shown), &items, "format.gradient", enabled);
                 let shapes = self.format_target();
                 let at = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
-                let angle = Some(format!("{} deg", number_text(held.angle)));
+                let angle = Some(format!("{}\u{b0}", number_text(held.angle)));
                 self.pane_field(ui, t, Field { label: "Angle", name: &format!("{name}.angle"), shown: angle, enabled, why_not: None, target: at });
             }
             GradientKind::Radial | GradientKind::Rectangular => {
@@ -461,18 +501,21 @@ impl DiacraftApp {
         let shapes = self.format_target();
         let at = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
         let position = Some(format!("{}%", number_text(stop.position * 100.0)));
-        self.pane_field(
-            ui,
-            t,
-            Field { label: "Position", name: &format!("{name}.stop.position"), shown: position, enabled, why_not: None, target: at },
-        );
+        let position_name = format!("{name}.stop.position");
+        self.pane_field(ui, t, Field { label: "Position", name: &position_name, shown: position, enabled, why_not: None, target: at });
+        let place = stop.position * 100.0;
+        let (down, up) = room(place);
+        if let Some(step) = self.step_buttons(ui, &position_name, (enabled && down, enabled && up), ("Move the stop back", "Move the stop forward")) {
+            self.pane_send("format.gradient", json!({"target": target_word, "stop_position": stepped(place, step) / 100.0}));
+        }
         let at = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
         let trans = Some(format!("{}%", number_text(stop.transparency)));
-        self.pane_field(
-            ui,
-            t,
-            Field { label: "Transparency", name: &format!("{name}.stop.transparency"), shown: trans, enabled, why_not: None, target: at },
-        );
+        let trans_name = format!("{name}.stop.transparency");
+        self.pane_field(ui, t, Field { label: "Transparency", name: &trans_name, shown: trans, enabled, why_not: None, target: at });
+        let (down, up) = room(stop.transparency);
+        if let Some(step) = self.step_buttons(ui, &trans_name, (enabled && down, enabled && up), ("Less transparent", "More transparent")) {
+            self.pane_send("format.gradient", json!({"target": target_word, "stop_transparency": stepped(stop.transparency, step)}));
+        }
         let mut value = stop.transparency;
         let extra = json!({"target": target_word, "stop": selected}).to_string();
         self.percent_slider(ui, t, &format!("{name}.stop.transparency.slider"), &mut value, enabled, "format.gradient", "stop_transparency", &extra);
@@ -482,10 +525,10 @@ impl DiacraftApp {
                 enabled,
                 egui::Checkbox::new(
                     &mut { on },
-                    egui::RichText::new("Rotate gradient with shape").font(theme::font(size::LABEL)).color(label_colour(t, enabled)),
+                    egui::RichText::new("Rotate with shape").font(theme::font(size::LABEL)).color(label_colour(t, enabled)),
                 ),
             );
-            widgets::name_check(&r, enabled, on, "Rotate gradient with shape");
+            widgets::name_check(&r, enabled, on, "Rotate with shape");
             self.note(format!("{name}.rotate"), r.rect, enabled);
             if r.clicked() && enabled {
                 self.pane_send("format.gradient", json!({"rotate_with_shape": !on}));

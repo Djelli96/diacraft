@@ -14,7 +14,7 @@
 use std::sync::Arc;
 
 use diacraft_mxfile::{Limits, ReadWork, read_counted};
-use diacraft_testkit::door::{Config, Door, engine_door, seeds, sweep};
+use diacraft_testkit::door::{Config, Door, assert_every_class_is_made, engine_door, seeds, sweep};
 
 /// The cases a run makes for the format when the environment says nothing.
 const CASES: usize = 300;
@@ -36,11 +36,46 @@ fn door() -> Door {
     Door { name: "mxfile", seeds: seeds::drawio(), pipeline: Arc::new(pipeline) }
 }
 
-#[test]
-fn mutants_of_the_drawio_seeds_end_as_a_read_or_a_refusal_in_words_and_the_ones_that_get_in_go_through_the_rest_of_the_program() {
+/// The parts the sweep is cut into, each a test of its own that nextest runs side by side: a part makes the cases whose number leaves its number when divided by this count, so that the parts
+/// together make the 300 cases, each once and with the number it has in the whole sweep. The seed of a case is its number modulo the three seeds, so each seed is in two parts.
+const PARTS: usize = 6;
+
+fn sweep_part(part: usize) {
     let door = door();
-    let report = sweep(&door, &Config::from_env(CASES));
+    let report = sweep(&door, &Config::from_env(CASES).of_part(part, PARTS));
     report.assert_clean();
-    report.assert_classes(&door.seeds);
-    report.assert_door(25, 6);
+    // A part holds a sixth of the cases, so it is asked for fewer classes than the whole sweep's six.
+    report.assert_door(25, 3);
+}
+
+macro_rules! door_parts {
+    ($($part:ident => $k:literal),* $(,)?) => {
+        $(
+            mod $part {
+                #[test]
+                fn mutants_of_the_drawio_seeds_end_as_a_read_or_a_refusal_in_words_and_the_ones_that_get_in_go_through_the_rest_of_the_program() {
+                    super::sweep_part($k);
+                }
+            }
+        )*
+
+        /// The parts there is a test for.
+        const TESTED_PARTS: &[usize] = &[$($k),*];
+    };
+}
+
+door_parts! {
+    part_1 => 0,
+    part_2 => 1,
+    part_3 => 2,
+    part_4 => 3,
+    part_5 => 4,
+    part_6 => 5,
+}
+
+#[test]
+fn the_parts_are_every_part_of_the_sweep_and_the_whole_make_a_mutant_of_every_class() {
+    assert_eq!(TESTED_PARTS, (0..PARTS).collect::<Vec<_>>(), "a test for each part of the sweep");
+    let door = door();
+    assert_every_class_is_made(&door, &Config::from_env(CASES));
 }

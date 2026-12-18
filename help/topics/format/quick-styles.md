@@ -16,7 +16,7 @@ A Quick Style is a fill, a line and a shadow that the page's theme defines, in o
 - **Variant Styles**, the four styles of the page's theme variant.
 - **Theme Styles**, six rows of styles from plain to bold, each in the seven colours of the theme.
 
-Each tile shows the first shape you selected in that style, and the style it has now is marked. Click a tile to give it to every shape selected.
+Each tile shows the first shape you selected in that style, and the style it has now is marked. Click a tile to give it to every shape selected. Rest the pointer on a tile to [see it on the page](topic:align-and-space-shapes#preview) first.
 
 Some things to know:
 
@@ -39,8 +39,9 @@ Some things to know:
 **Remove Theme**, under Allow Themes at the foot of the [Quick Styles](ctl:ShapeStylesGallery) menu, takes the theme off the shapes selected. They take the plain look of a drawing with no theme, and the page and its other shapes keep theirs.
 
 - It is one step of Undo, named **Remove Theme**.
-- A line weight that you gave the shapes yourself is taken off too.
-- The theme is not shut out for good: when you choose a theme, a variant or a set of colours for the page, the shapes take it with the others. A line weight that was taken off does not come back.
+- The shapes keep their line weight.
+- The theme is not shut out for good. Choose a theme, a variant, effects or connectors for the page, and the shapes follow the page again.
+- A set of colours does not bring the theme back to them. They stay plain until you choose one of those.
 - To keep shapes as they look while the page changes its theme, clear [Allow Themes](#allow-themes) instead.
 - A shape locked against formatting is left as it is.
 - Remove Theme is greyed when no shape selected has a theme to take off: after you used it, and while Allow Themes is cleared.

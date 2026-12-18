@@ -28,10 +28,10 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_calc::{Budget, reference_name};
+use diacraft_calc::{Budget, CellAddress, reference_name, sheet_can_hold};
 use diacraft_doc::{
-    Cell, CellAddr, CellClass, CellEdit, CellWrite, Document, FormulaSlot, Lookup, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, Resolved, Resolver,
-    RowKey, SectionKey, ShapeList, ShapeRef, SheetKind, SheetRef, Value as Held, ValueKind, WriteOrigin, WriteOutcome, cell_info,
+    Cell, CellAddr, CellEdit, CellWrite, Document, FormulaSlot, Lookup, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, Resolved, Resolver, RowKey,
+    SectionKey, ShapeList, ShapeRef, SheetKind, SheetRef, Value as Held, ValueKind, WriteOrigin, WriteOutcome,
 };
 use diacraft_formula::{Expr, Formula, MAX_NODES, Number, ParseErrorKind, UnaryOp, parse_with_budget};
 use diacraft_units::{Unit, parse_unit};
@@ -311,27 +311,13 @@ fn row_there(res: &Resolver<'_>, sheet: &SheetRef, key: &SectionKey, row: &RowKe
     res.effective_row_keys(sheet, key).is_some_and(|rows| rows.iter().any(|r| &r.key == row))
 }
 
-/// Whether the catalogue lists the cell at this place for this kind of sheet, and the place is there: a direct cell of the page-sheet class on a page or a master's page sheet, a
-/// style flag on a style and the others on any sheet; a cell of a section of a section that is there; a cell of a row that is there.
-fn listed_here(res: &Resolver<'_>, kind: SheetKind, sheet: &SheetRef, addr: &CellAddr) -> bool {
-    match (&addr.section, &addr.row) {
-        (None, _) => match cell_info(None, addr.cell.as_str()).class {
-            CellClass::PageSheet => kind == SheetKind::Page,
-            CellClass::StyleFlag(_) | CellClass::StyleLocal => kind == SheetKind::Style,
-            _ => true,
-        },
-        (Some(section), None) => section_there(res, sheet, section),
-        (Some(section), Some(row)) => row_there(res, sheet, section, row),
-    }
-}
-
 /// The cell, if the sheet holds it, inherits it, or lists it here; else the words that refuse it.
 fn ensure_there<'a>(res: &Resolver<'a>, kind: SheetKind, sheet: &SheetRef, addr: &CellAddr) -> Result<Resolved<'a>, Problem> {
     let label = reference_name(addr).unwrap_or_else(|| addr.cell.as_str().to_owned());
     let Some(found) = res.resolve(sheet, addr) else {
         return Err(Problem::failed(format!("the sheet has no cell {label}: the row or the section it is in is deleted here")));
     };
-    if found.formula.cell.is_some() || found.value.cell.is_some() || (found.listed && listed_here(res, kind, sheet, addr)) {
+    if found.formula.cell.is_some() || found.value.cell.is_some() || (found.listed && sheet_can_hold(res, sheet, addr)) {
         return Ok(found);
     }
     let words = match (&addr.section, &addr.row) {
@@ -738,6 +724,59 @@ pub fn apply_entered(doc: &mut Document, writes: &[Write], batch: bool) -> Resul
     call(doc, writes, batch, true)
 }
 
+/// Works out what the writes `touched`, made already, changed since `before`: the sheets no page holds, then each page the writes reach, whose connectors are routed again. → those pages,
+/// with the shapes of each that were written.
+fn work_out(doc: &mut Document, before: &Document, touched: &[&Planned]) -> Result<BTreeMap<u32, Vec<u32>>, Problem> {
+    // A call that wrote only cells of pages has nothing on the sheets no page works out to compare.
+    if touched.iter().any(|p| !matches!(p.place, Place::Shape { owner: Owner::Page(_), .. } | Place::Page(_))) {
+        let on_no_page: Vec<(SheetRef, CellAddr)> = touched
+            .iter()
+            .filter(|p| !matches!(p.place, Place::Shape { owner: Owner::Page(_), .. } | Place::Page(_)))
+            .map(|p| (p.sheet.clone(), p.addr.clone()))
+            .collect();
+        if touched.iter().any(|p| {
+            matches!(p.place, Place::Shape { owner: Owner::Master(_), .. })
+                && p.make.as_ref().is_some_and(|cell| matches!(cell.formula, FormulaSlot::Absent))
+        }) {
+            let finished =
+                crate::calc_index::ask(|_, budget, options| diacraft_calc::update_master_literal_caches(doc, before, &on_no_page, budget, options))?;
+            if !finished {
+                return Err(Problem::failed(
+                    "the drawing is too large to update inherited master values within the recalculation budget: nothing was changed",
+                ));
+            }
+        }
+        super::unpaged::work_out_written(doc, before, &on_no_page)?;
+    }
+    let pages = pages_of(doc, touched);
+    // A write to the document's sheet or a style works every page out whole, the cells of one that name another included.
+    let _every = touched.iter().any(|p| matches!(p.place, Place::Style(_) | Place::Document)).then(crate::calc_index::EveryPage::enter);
+    for (page, shapes) in &pages {
+        let mut shapes = shapes.clone();
+        shapes.sort_unstable();
+        shapes.dedup();
+        settle(doc, before, *page, &shapes, &[]).map_err(|problem| too_large(problem, *page))?;
+    }
+    Ok(pages)
+}
+
+/// Works out what the writes of the cells `written`, which a caller made itself, changed since `before`, as after a call of [`apply`].
+pub(crate) fn work_out_cells(doc: &mut Document, before: &Document, written: Vec<CellAddress>) -> Result<(), Problem> {
+    let _shared = crate::calc_index::SharedSteps::enter(Budget::DEFAULT_STEPS);
+    let planned: Vec<Planned> = {
+        let res = Resolver::new(doc);
+        let plan = |at: CellAddress| {
+            let make = local_cell(&res, &at.sheet, &at.addr);
+            Some(Planned { place: Place::of(doc, &at.sheet)?, sheet: at.sheet, addr: at.addr, force: true, make })
+        };
+        written.into_iter().filter_map(plan).collect()
+    };
+    if planned.is_empty() {
+        return Ok(());
+    }
+    work_out(doc, before, &planned.iter().collect::<Vec<_>>()).map(|_| ())
+}
+
 fn call(doc: &mut Document, writes: &[Write], batch: bool, entry: bool) -> Result<Done, Problem> {
     // The pages the call works out share one budget of the evaluator's steps.
     let _shared = crate::calc_index::SharedSteps::enter(Budget::DEFAULT_STEPS);
@@ -779,37 +818,7 @@ fn call(doc: &mut Document, writes: &[Write], batch: bool, entry: bool) -> Resul
     let mut recalculated_out = Recalculated::default();
     if net_changed {
         let touched: Vec<&Planned> = planned.iter().filter(|p| p.make.is_some()).collect();
-        // A call that wrote only cells of pages has nothing on the sheets no page works out to compare.
-        if touched.iter().any(|p| !matches!(p.place, Place::Shape { owner: Owner::Page(_), .. } | Place::Page(_))) {
-            let on_no_page: Vec<(SheetRef, CellAddr)> = planned
-                .iter()
-                .filter(|p| p.make.is_some() && !matches!(p.place, Place::Shape { owner: Owner::Page(_), .. } | Place::Page(_)))
-                .map(|p| (p.sheet.clone(), p.addr.clone()))
-                .collect();
-            if touched.iter().any(|p| {
-                matches!(p.place, Place::Shape { owner: Owner::Master(_), .. })
-                    && p.make.as_ref().is_some_and(|cell| matches!(cell.formula, FormulaSlot::Absent))
-            }) {
-                let finished = crate::calc_index::ask(|_, budget, options| {
-                    diacraft_calc::update_master_literal_caches(doc, &before, &on_no_page, budget, options)
-                })?;
-                if !finished {
-                    return Err(Problem::failed(
-                        "the drawing is too large to update inherited master values within the recalculation budget: nothing was changed",
-                    ));
-                }
-            }
-            super::unpaged::work_out_written(doc, &before, &on_no_page)?;
-        }
-        let pages = pages_of(doc, &touched);
-        // A write to the document's sheet or a style works every page out whole, the cells of one that name another included.
-        let _every = touched.iter().any(|p| matches!(p.place, Place::Style(_) | Place::Document)).then(crate::calc_index::EveryPage::enter);
-        for (page, shapes) in &pages {
-            let mut shapes = shapes.clone();
-            shapes.sort_unstable();
-            shapes.dedup();
-            settle(doc, &before, *page, &shapes, &[]).map_err(|problem| too_large(problem, *page))?;
-        }
+        let pages = work_out(doc, &before, &touched)?;
         // The pages the recalculation reached through a formula that names a page (`Pages[..]`) are others than those the call settled: the cells that read what the
         // call wrote were worked out there in the same commit, and are listed with the others. The connectors glued to the shapes of those pages that moved were routed again by the
         // settle step that reached them (`settle::commit`), as they are after any command.

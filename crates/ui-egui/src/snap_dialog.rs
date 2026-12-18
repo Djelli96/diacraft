@@ -9,7 +9,8 @@
 //!   a shape snaps to (the flags of `SnapSettings`: "`SnapSettings` to the boxes under Snap to") and what a connector's end glues
 //!   to (the flags of `GlueSettings`: "those under Glue to");
 //! * **Advanced**: the **snap strength**: six rows, Rulers, Grid, Guides, Points, Geometry and Extensions, each a
-//!   label, a slider and a number box, under "Weak" and "Strong" and "Pixels", and the **shape extension lines** (the thirteen flags of `SnapExtensions`).
+//!   label, a slider and a number box, under "Weak" and "Strong" and "Pixels", and the **shape extension lines** (the thirteen flags of `SnapExtensions`) with the box of the
+//!   **isometric angles**, which takes words only while Isometric angle lines is ticked.
 //!
 //! **Every box starts from `snap.settings`**, read when the dialog opens. The dialog works on a draft (as the Text dialog and Page Setup do): **OK sends one
 //! `snap.set`** with the options and the strengths that were changed (no undo step: a View setting is "unsaved, not undo"), and nothing when none was; Cancel and Escape send nothing. A refusal (an option whose
@@ -20,14 +21,15 @@
 //! **A box that does not say a whole number of pixels from 0 to 999** is marked, and OK is refused in words that name the row (the dialog stays open and sends nothing; the
 //! spec does not say what the reference app's box does with 1000).
 //!
-//! **Left out, and why**: the **isometric angles** (`SnapAngles`, kept empty; the tab says so). The extension lines and Snap to "Shape extensions" are settings,
-//! saved in the file's words, that nothing draws yet: they are drawn working, with a line that says so. The dynamic grid is the Visual Aids group's box, not the
-//! dialog's.
+//! **The isometric angles are a list of at most ten numbers of degrees, apart by commas** (`diacraft_engine::snap::Angles`). An entry that is no such number is marked, and OK is
+//! refused in words that name it, as for a strength. A list that is refused does not keep the dialog from closing once the option is not ticked: the angles are then left as they are.
+//!
+//! **Left out, and why**: the dynamic grid is the Visual Aids group's box, not the dialog's.
 //!
 //! **The captions are ours**, from the words of the specification's tables (no source read gives the dialog's own); the boxes' accessible names say which list a box is
 //! in ("Snap to guides", "Glue to guides").
 
-use diacraft_engine::snap::{OPTIONS, STRENGTH_MAX, STRENGTHS, SnapSettings, StrengthDef, strength_pixels};
+use diacraft_engine::snap::{Angles, OPTIONS, STRENGTH_MAX, STRENGTHS, SnapSettings, StrengthDef, strength_pixels};
 use egui::{Context, CornerRadius, Id, Key, Modifiers, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use serde_json::{Map, Value, json};
 
@@ -59,7 +61,7 @@ impl SnapTab {
     const fn content_max_h(self) -> f32 {
         match self {
             SnapTab::General => 340.0,
-            SnapTab::Advanced => 480.0,
+            SnapTab::Advanced => 500.0,
         }
     }
 }
@@ -131,6 +133,9 @@ fn settings_of(answer: &Value) -> SnapSettings {
             settings.strength.put(index, pixels);
         }
     }
+    let angles: Option<Vec<f64>> =
+        answer.get("isometric_angles").and_then(Value::as_array).map(|list| list.iter().filter_map(Value::as_f64).collect());
+    settings.angles = angles.and_then(|list| Angles::new(&list).ok()).unwrap_or_default();
     settings
 }
 
@@ -148,8 +153,10 @@ pub struct SnapDialog {
     draft: SnapSettings,
     /// What each strength's number box says now, as typed: it is `draft`'s number until the person types, and may then be text that is no number of pixels.
     texts: [String; 6],
+    /// What the box of the isometric angles says now, as typed.
+    angles: String,
     error: Option<String>,
-    /// Whether `error` is OK's refusal of a number box (it goes when the boxes are right again), and not an answer of the engine.
+    /// Whether `error` is OK's refusal of a number box or of the angles (it goes when the boxes are right again), and not an answer of the engine.
     refused_numbers: bool,
 }
 
@@ -157,7 +164,7 @@ impl SnapDialog {
     /// A dialog on `tab` that starts from `start`.
     fn new(tab: SnapTab, start: SnapSettings) -> SnapDialog {
         let texts = std::array::from_fn(|i| start.strength.get(i).to_string());
-        SnapDialog { tab, start, draft: start, texts, error: None, refused_numbers: false }
+        SnapDialog { tab, start, draft: start, texts, angles: start.angles.text(), error: None, refused_numbers: false }
     }
 
     /// The `snap.set` parameters of what was changed: every option and every strength whose box differs from what the dialog opened with.
@@ -172,6 +179,10 @@ impl SnapDialog {
             if self.draft.strength.get(index) != self.start.strength.get(index) {
                 out.insert(def.name.to_owned(), json!(self.draft.strength.get(index)));
             }
+        }
+        // A list that is refused changes nothing.
+        if self.draft.angles != self.start.angles && Angles::parse(&self.angles).is_ok() {
+            out.insert("isometric_angles".to_owned(), json!(self.draft.angles.degrees().collect::<Vec<_>>()));
         }
         out
     }
@@ -190,25 +201,41 @@ impl SnapDialog {
         if let Some(pixels) = self.texts.get(index).and_then(|t| strength_pixels(t)) {
             self.draft.strength.put(index, pixels);
         }
+        self.forget_refusal();
+    }
+
+    /// The box of the angles was typed in: its list is the draft's when the text says one.
+    fn typed_angles(&mut self) {
+        if let Ok(angles) = Angles::parse(&self.angles) {
+            self.draft.angles = angles;
+        }
+        self.forget_refusal();
+    }
+
+    /// Takes OK's refusal back once every box is right.
+    fn forget_refusal(&mut self) {
         if self.refused_numbers && self.refusal().is_none() {
             self.error = None;
             self.refused_numbers = false;
         }
     }
 
-    /// Why OK is refused: the first row whose box does not say a whole number of pixels from 0 to 999.
+    /// Why OK is refused: the first row whose box does not say a whole number of pixels from 0 to 999, then the angles that are no list of angles while their option is ticked.
     fn refusal(&self) -> Option<String> {
-        STRENGTHS
-            .iter()
-            .zip(&self.texts)
-            .find(|(_, text)| strength_pixels(text).is_none())
-            .map(|(def, _)| format!("{} strength: type a whole number of screen pixels from 0 to {STRENGTH_MAX}.", def.label))
+        let strength = STRENGTHS.iter().zip(&self.texts).find(|(_, text)| strength_pixels(text).is_none());
+        let strength = strength.map(|(def, _)| format!("{} strength: type a whole number of screen pixels from 0 to {STRENGTH_MAX}.", def.label));
+        strength.or_else(|| {
+            let why = Angles::parse(&self.angles).err().filter(|_| self.draft.ext_isometric)?.to_string();
+            let mut words = why.chars();
+            Some(format!("{}{}.", words.next().map_or_else(String::new, |c| c.to_uppercase().collect()), words.as_str()))
+        })
     }
 
     fn toggle(&mut self, name: &str) {
         if let Some(index) = SnapSettings::index_of(name) {
             let on = self.draft.get(index);
             self.draft.put(index, !on);
+            self.forget_refusal();
         }
     }
 }
@@ -230,6 +257,11 @@ impl DiacraftApp {
     pub fn snap_dialog_strength(&self, name: &str) -> Option<u16> {
         let dialog = self.ui.snap_dialog.as_ref()?;
         Some(dialog.draft.strength.get(STRENGTHS.iter().position(|d| d.name == name)?))
+    }
+
+    /// What the dialog's box of isometric angles says now (`None`: the dialog is closed). For tests and agents.
+    pub fn snap_dialog_angles(&self) -> Option<&str> {
+        self.ui.snap_dialog.as_ref().map(|d| d.angles.as_str())
     }
 
     /// Why the dialog's OK was refused, while it stays open (`None`: it was not, or the dialog is closed).
@@ -471,7 +503,7 @@ fn general_tab(ui: &mut Ui, t: &Tokens, d: &mut SnapDialog, seen: &mut Vec<(Stri
         }
         if which == 1 {
             // What is saved and not acted on yet (the review's): a connector's end pulled to a handle, a vertex or an outline lands there free, as
-            // glue to them has no cell form yet, and nothing draws shape extensions.
+            // glue to them has no cell form yet.
             ui.add_space(8.0);
             let words = note(ui, t, GENERAL_NOTE);
             seen.push(("snapglue.note".to_owned(), words.rect, true));
@@ -480,8 +512,7 @@ fn general_tab(ui: &mut Ui, t: &Tokens, d: &mut SnapDialog, seen: &mut Vec<(Stri
 }
 
 /// The line under Glue to: the boxes that are saved with the drawing and do not act yet.
-pub const GENERAL_NOTE: &str = "Saved, not acted on yet: a connector's end pulled to a shape handle, vertex or geometry is left there unglued, and Snap to \
-                                shape extensions does nothing.";
+pub const GENERAL_NOTE: &str = "Saved, not acted on yet: a connector's end pulled to a shape handle, vertex or geometry is left there unglued.";
 
 /// The extension lines, then the snap strength sliders: the order of the specification's Advanced tab (shape extension options, then snap strength).
 fn advanced_tab(ui: &mut Ui, t: &Tokens, d: &mut SnapDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
@@ -493,7 +524,10 @@ fn advanced_tab(ui: &mut Ui, t: &Tokens, d: &mut SnapDialog, seen: &mut Vec<(Str
         }
     });
     ui.add_space(6.0);
-    note(ui, t, "Saved with the drawing. DiaCraft draws no extension lines yet, and the angles of the isometric lines have no setting.");
+    angles_row(ui, t, d, seen);
+    ui.add_space(4.0);
+    let words = note(ui, t, EXTENSIONS_NOTE);
+    seen.push(("snapglue.extensions.note".to_owned(), words.rect, true));
     ui.add_space(10.0);
     heading(ui, t, "Snap strength");
     strength_header(ui, t);
@@ -504,6 +538,32 @@ fn advanced_tab(ui: &mut Ui, t: &Tokens, d: &mut SnapDialog, seen: &mut Vec<(Str
     let words = note(ui, t, STRENGTH_NOTE);
     seen.push(("snapglue.strength.note".to_owned(), words.rect, true));
 }
+
+/// The line under the extension lines: when they show, in our words.
+pub const EXTENSIONS_NOTE: &str = "With Shape extensions ticked on the General tab, move a drawing tool over a side or a curve of a shape: dotted lines show where it can go on, \
+                                   and a point near one snaps to it.";
+
+/// The row of the isometric angles: the label, and the box that takes the list while Isometric angle lines is ticked.
+fn angles_row(ui: &mut Ui, t: &Tokens, d: &mut SnapDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
+    let on = d.draft.ext_isometric;
+    ui.horizontal(|ui| {
+        let colour = if on { t.text } else { t.text_disabled };
+        ui.label(RichText::new(ANGLES_LABEL).font(theme::font(size::LABEL)).color(colour));
+        let width = (ui.available_width() - 4.0).clamp(80.0, 240.0);
+        let edit = egui::TextEdit::singleline(&mut d.angles).char_limit(200).font(theme::font(size::LABEL)).hint_text("30, 60, 90");
+        let edit = ui.add_enabled_ui(on, |ui| ui.add_sized([width, ROW_H], edit)).inner.accessible_name(ANGLES_LABEL);
+        if on && Angles::parse(&d.angles).is_err() {
+            ui.painter().rect_stroke(edit.rect, CornerRadius::same(2), Stroke::new(1.5, t.notice_text), StrokeKind::Inside);
+        }
+        seen.push(("snapglue.angles".to_owned(), edit.rect, on));
+        if edit.changed() {
+            d.typed_angles();
+        }
+    });
+}
+
+/// The label of the box of the isometric angles.
+const ANGLES_LABEL: &str = "Isometric angles (deg):";
 
 /// The line under the strength rows: what the numbers are, in our words.
 pub const STRENGTH_NOTE: &str = "Each number is how far, in screen pixels, that kind of target pulls a shape. A low number lets a shape stick to whatever is near. A high \
@@ -662,6 +722,26 @@ mod tests {
         d.typed(1);
         assert_eq!((d.refusal(), d.draft.strength.grid), (None, 0));
         assert_eq!(Value::Object(d.params()), json!({"strength_grid": 0, "strength_points": 37}));
+    }
+
+    #[test]
+    fn the_isometric_angles_are_read_sent_when_they_differ_and_refused_by_the_entry_while_their_option_is_ticked() {
+        let read = settings_of(&json!({"ext_isometric": true, "isometric_angles": [30, 90.5], "words": {}}));
+        assert_eq!(read.angles.text(), "30, 90.5");
+        let mut d = SnapDialog::new(SnapTab::Advanced, read);
+        assert_eq!((d.angles.as_str(), d.params().is_empty()), ("30, 90.5", true));
+        d.angles = "30, 60, 90".to_owned();
+        d.typed_angles();
+        assert_eq!(Value::Object(d.params()), json!({"isometric_angles": [30.0, 60.0, 90.0]}));
+        d.angles = "30, x".to_owned();
+        d.typed_angles();
+        assert_eq!(d.refusal().as_deref(), Some("Isometric angle 2 is `x`, not a number of degrees from -360 to 360."));
+        assert_eq!(d.draft.angles.text(), "30, 60, 90", "the draft keeps the last list that was one");
+        d.toggle("ext_isometric");
+        assert_eq!(d.refusal(), None, "the box takes no words while the option is not ticked");
+        d.angles = "   ".to_owned();
+        d.typed_angles();
+        assert_eq!(d.params()["isometric_angles"], json!([]));
     }
 
     #[test]

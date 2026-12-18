@@ -15,14 +15,14 @@ const MODERN: &str = "/visio/moderncomments.xml"; // brand-ok: a part name for a
 const PERSONS: &str = "/visio/persons.xml"; // brand-ok: a part name for another program's part
 const CT: &str = "application/vnd.ms-visio.comments+xml"; // brand-ok: a content type the format defines
 
-fn comments_xml(body: &str) -> String {
+pub(crate) fn comments_xml(body: &str) -> String {
     format!(r#"<Comments xmlns="{NS_2012}" xmlns:r="{NS_R}" ShowCommentTags="0">{body}</Comments>"#)
 }
 
 const TWO: &str = r#"<AuthorList><AuthorEntry ID="1" Name="Ada Lovelace" Initials="AL" ResolutionID="r1" SMTP="ada@example.org"/><AuthorEntry ID="2" Name="Bob" Initials="B"/></AuthorList><CommentList><CommentEntry AuthorID="1" PageID="1" ShapeID="7" Date="2031-03-07T20:05:09Z" CommentID="1">Check this &amp; that
 second line</CommentEntry><CommentEntry AuthorID="2" PageID="1" Date="2031-03-08T10:00:00Z" EditDate="2031-03-09T10:00:00Z" CommentID="3" Done="1" AutoCommentType="2">On the page</CommentEntry></CommentList>"#;
 
-fn package(comments: Option<&str>) -> Vec<u8> {
+pub(crate) fn package(comments: Option<&str>) -> Vec<u8> {
     let mut extra = Pkg::new();
     if let Some(xml) = comments {
         extra = extra.part("/visio/comments.xml", CT, xml).rel(DOC, "rId91", &format!("{VIS}comments"), "comments.xml");
@@ -30,18 +30,23 @@ fn package(comments: Option<&str>) -> Vec<u8> {
     VsdxBuilder::new().page(PageSpec::new(1, "P")).with(extra).build()
 }
 
-fn part(bytes: &[u8], name: &str) -> Option<Vec<u8>> {
+pub(crate) fn part(bytes: &[u8], name: &str) -> Option<Vec<u8>> {
     let pkg = diacraft_opc::Package::read(bytes, &diacraft_opc::Limits::default()).unwrap();
     pkg.part(name).map(<[u8]>::to_vec)
 }
 
-fn save(doc: &Document, original: &[u8], baseline: &Document) -> Vec<u8> {
+/// The comments part of a package, if it holds one.
+pub(crate) fn comments_part(bytes: &[u8]) -> Option<Vec<u8>> {
+    part(bytes, COMMENTS)
+}
+
+pub(crate) fn save(doc: &Document, original: &[u8], baseline: &Document) -> Vec<u8> {
     write_with(doc, Some(&OriginalBytes { bytes: original, baseline: Some(baseline) }), &WriteOptions::default())
         .unwrap_or_else(|e| panic!("{e}"))
         .bytes
 }
 
-fn new_comment(doc: &Document, text: &str) -> NewComment {
+pub(crate) fn new_comment(doc: &Document, text: &str) -> NewComment {
     let author = doc.comments.authors().next().map_or(1, |a| a.id);
     NewComment { parent: None, page: 1, shape: Some(1), author, text: Arc::from(text), date: Arc::from("2031-04-01T00:00:00Z") }
 }
@@ -776,7 +781,7 @@ fn comments_with_a_hundred_thousand_attributes_of_a_kilobyte_are_not_read_into_t
 // ------------------------------------------------------------------------------------------------------- the part as it was read (the sample-file check of GATE.ea42)
 
 /// The text of the model writer's comments part.
-fn written_part(doc: &Document) -> String {
+pub(crate) fn written_part(doc: &Document) -> String {
     let written = write_with(doc, None, &WriteOptions::default()).unwrap_or_else(|e| panic!("{e}"));
     String::from_utf8(part(&written.bytes, "/visio/comments.xml").expect("a comments part")).unwrap()
 }
@@ -834,4 +839,153 @@ fn the_root_has_xml_space_where_the_file_had_it_and_where_a_text_needs_it() {
     for text in ["two\nlines", "a\ttab", "two  blanks", " leading", "trailing "] {
         assert!(new_with(text).contains("xml:space=\"preserve\""), "{text:?}");
     }
+}
+
+/// The prefixes the attributes of `el` and of every element inside it use that no declaration in scope binds (`xml` is bound by XML itself).
+pub(crate) fn unbound_prefixes(el: &diacraft_opc::xml::El, bound: &[String], out: &mut Vec<String>) {
+    let mut here: Vec<String> = bound.to_vec();
+    here.extend(el.attrs.iter().filter_map(|(k, _)| k.strip_prefix("xmlns:")).map(str::to_owned));
+    for (k, _) in &el.attrs {
+        if let Some((prefix, _)) = k.split_once(':')
+            && prefix != "xml"
+            && prefix != "xmlns"
+            && !here.iter().any(|p| p == prefix)
+        {
+            out.push(k.clone());
+        }
+    }
+    for child in el.elements() {
+        unbound_prefixes(child, &here, out);
+    }
+}
+
+/// An attribute of a comment in a namespace of its own (`xml:lang`, an extension's `x:mark`) is kept by the read, so a save that rewrites the part (a comment added) writes it back.
+#[test]
+fn a_prefixed_attribute_of_a_comment_is_written_back_when_the_part_is_rewritten() {
+    let xml = format!(
+        r#"<Comments xmlns="{NS_2012}" xmlns:r="{NS_R}" xmlns:x="urn:example:x"><AuthorList><AuthorEntry ID="1" Name="Ada" Initials="A"/></AuthorList><CommentList><CommentEntry AuthorID="1" PageID="1" Date="2031-03-07T20:05:09Z" CommentID="1" xml:lang="de-DE" x:mark="m">Hallo</CommentEntry></CommentList></Comments>"#
+    );
+    let original = package(Some(&xml));
+    let (base, _) = read_ok(&original);
+    assert_eq!(base.comments.get(1).unwrap().raw.get("xml:lang"), Some("de-DE"), "the read keeps it");
+    let mut doc = base.clone();
+    doc.comments.add(new_comment(&doc, "one more")).unwrap();
+    let saved = save(&doc, &original, &base);
+    let (back, _) = read_ok(&saved);
+    let first = back.comments.get(1).unwrap();
+    let kept = (first.raw.get("xml:lang"), first.raw.get("x:mark"));
+    assert_eq!(kept, (Some("de-DE"), Some("m")), "the comment's xml:lang and x:mark after the rewrite");
+}
+
+/// An attribute of the root or of an author in a namespace the root declares is written with its namespace declared: the reader keeps the attribute and leaves the declaration out, so a
+/// rewrite must not give the part a prefix that nothing binds (a part that is not namespace-well-formed is refused by other programs).
+#[test]
+fn a_rewritten_comments_part_binds_every_prefix_it_writes() {
+    let xml = format!(
+        r#"<Comments xmlns="{NS_2012}" xmlns:r="{NS_R}" xmlns:x="urn:example:x" x:flag="1"><AuthorList><AuthorEntry ID="1" Name="Ada" Initials="A" x:who="ada"/></AuthorList><CommentList><CommentEntry AuthorID="1" PageID="1" Date="2031-03-07T20:05:09Z" CommentID="1">Hallo</CommentEntry></CommentList></Comments>"#
+    );
+    let original = package(Some(&xml));
+    let (base, _) = read_ok(&original);
+    let mut doc = base.clone();
+    doc.comments.add(new_comment(&doc, "one more")).unwrap();
+    let saved = save(&doc, &original, &base);
+    let bytes = part(&saved, COMMENTS).unwrap();
+    let root = diacraft_opc::xml::parse_with(&bytes, &diacraft_opc::xml::XmlLimits::default()).unwrap();
+    let mut unbound = Vec::new();
+    unbound_prefixes(&root, &[], &mut unbound);
+    assert!(unbound.is_empty(), "attributes whose prefix nothing binds: {unbound:?}\n{}", String::from_utf8_lossy(&bytes));
+}
+
+/// The module's promise (`comments.rs`): an element of the part that is neither list, or a list's child that is neither entry, is not kept, the read says so, **and a save that rewrites the part
+/// says so again**. A comment added and the part rewritten: the save's warnings say that something of the part was left out.
+#[test]
+fn a_save_that_rewrites_the_comments_part_says_what_of_it_was_not_kept() {
+    let xml = comments_xml(&format!(
+        r#"<AuthorList><AuthorEntry ID="1" Name="Ada" Initials="A"/></AuthorList><CommentList><CommentEntry AuthorID="1" PageID="1" Date="2031-03-07T20:05:09Z" CommentID="1">Hallo</CommentEntry><Reply xmlns="{NS_2012}" To="1">kept?</Reply></CommentList>"#
+    ));
+    let original = package(Some(&xml));
+    let (base, report) = read_ok(&original);
+    assert_eq!(report.warning_count("comments_unread_elements"), 1, "the read says it");
+    let mut doc = base.clone();
+    doc.comments.add(new_comment(&doc, "one more")).unwrap();
+    let written = write_with(&doc, Some(&OriginalBytes { bytes: &original, baseline: Some(&base) }), &WriteOptions::default()).unwrap();
+    let rewritten = String::from_utf8(part(&written.bytes, COMMENTS).unwrap()).unwrap();
+    assert!(!rewritten.contains("Reply"), "the element is left out of the part written: {rewritten}");
+    assert!(written.warnings.iter().any(|w| w.contains("comment")), "the save that left the element out says nothing of it: {:?}", written.warnings);
+}
+
+/// Saves a comment added to a package holding the part `xml`, and gives the part written, with every prefix checked to be bound.
+pub(crate) fn rewritten_bound(xml: &str) -> (String, diacraft_opc::xml::El) {
+    let original = package(Some(xml));
+    let (base, _) = read_ok(&original);
+    let mut doc = base.clone();
+    doc.comments.add(new_comment(&doc, "one more")).unwrap();
+    let bytes = part(&save(&doc, &original, &base), COMMENTS).unwrap();
+    let root = diacraft_opc::xml::parse_with(&bytes, &diacraft_opc::xml::XmlLimits::default()).unwrap();
+    let mut unbound = Vec::new();
+    unbound_prefixes(&root, &[], &mut unbound);
+    let text = String::from_utf8(bytes).unwrap();
+    assert!(unbound.is_empty(), "attributes whose prefix nothing binds: {unbound:?}\n{text}");
+    (text, root)
+}
+
+/// A prefix declared on a list (`AuthorList`, `CommentList`) is kept on the entries that use it: the lists are written with no attributes.
+#[test]
+fn a_prefix_declared_on_a_list_is_kept_on_the_entries_that_use_it() {
+    let xml = comments_xml(
+        r#"<AuthorList xmlns:y="urn:example:y"><AuthorEntry ID="1" Name="Ada" Initials="A" y:who="ada"/></AuthorList><CommentList xmlns:z="urn:example:z"><CommentEntry AuthorID="1" PageID="1" Date="2031-03-07T20:05:09Z" CommentID="1" z:mark="m">Hallo</CommentEntry></CommentList>"#,
+    );
+    let (text, _) = rewritten_bound(&xml);
+    for kept in [r#"xmlns:y="urn:example:y""#, r#"y:who="ada""#, r#"xmlns:z="urn:example:z""#, r#"z:mark="m""#] {
+        assert!(text.contains(kept), "{kept} is not in {text}");
+    }
+}
+
+/// `mc:Ignorable` names prefixes by value: the declarations of them are written with the attribute, whether or not an attribute uses them.
+#[test]
+fn the_prefixes_a_markup_compatibility_list_names_keep_their_declarations() {
+    const MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+    let xml = format!(
+        r#"<Comments xmlns="{NS_2012}" xmlns:r="{NS_R}" xmlns:mc="{MC}" xmlns:x="urn:example:x" mc:Ignorable="x"><AuthorList><AuthorEntry ID="1" Name="Ada" Initials="A"/></AuthorList><CommentList xmlns:w="urn:example:w"><CommentEntry AuthorID="1" PageID="1" Date="2031-03-07T20:05:09Z" CommentID="1" mc:Ignorable="w">Hallo</CommentEntry></CommentList></Comments>"#
+    );
+    let (text, _) = rewritten_bound(&xml);
+    for kept in [r#"mc:Ignorable="x""#, r#"xmlns:x="urn:example:x""#, r#"mc:Ignorable="w""#, r#"xmlns:w="urn:example:w""#] {
+        assert!(text.contains(kept), "{kept} is not in {text}");
+    }
+}
+
+/// A prefix nothing in the drawing declares (an `.odg`'s `svg:x`) is not written into a comments part.
+#[test]
+fn an_attribute_whose_prefix_nothing_declares_is_not_written() {
+    let mut raw = RawAttrs::new();
+    raw.push("svg:x", "1in");
+    let author = CommentAuthor { id: 1, name: Arc::from("Ada"), initials: Arc::from("A"), raw: raw.clone() };
+    let comment = Comment {
+        id: 1,
+        parent: None,
+        page: 1,
+        shape: None,
+        author: 1,
+        text: Arc::from("x"),
+        date: Arc::from("2031-04-01T00:00:00Z"),
+        edit_date: None,
+        done: false,
+        raw: raw.clone(),
+    };
+    let mut doc = Document::new_blank();
+    doc.comments = Comments::from_parts(None, raw, vec![author], vec![comment]).unwrap();
+    let written = write_with(&doc, None, &WriteOptions::default()).unwrap_or_else(|e| panic!("{e}"));
+    let text = String::from_utf8(part(&written.bytes, COMMENTS).unwrap()).unwrap();
+    assert!(!text.contains("svg:"), "{text}");
+}
+
+/// A save that rewrites a part with nothing left out says nothing of it, and a second rewrite of the part it wrote neither.
+#[test]
+fn a_rewrite_that_leaves_nothing_out_says_nothing() {
+    let original = package(Some(&comments_xml(TWO)));
+    let (base, _) = read_ok(&original);
+    let mut doc = base.clone();
+    doc.comments.add(new_comment(&doc, "one more")).unwrap();
+    let written = write_with(&doc, Some(&OriginalBytes { bytes: &original, baseline: Some(&base) }), &WriteOptions::default()).unwrap();
+    assert!(!written.warnings.iter().any(|w| w.contains("comments part")), "{:?}", written.warnings);
 }

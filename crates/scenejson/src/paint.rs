@@ -1,5 +1,5 @@
 //! How the source editor paints an element: its CSS colour strings, the width of its stroke and the radius of its rounded corners.
-use crate::{scene::Element, setting::Setting};
+use crate::{scene::Element, setting::Setting, tables::Dash};
 use diacraft_color::Rgba;
 use std::borrow::Cow;
 
@@ -12,7 +12,7 @@ const FRAME_STROKE_PX: f64 = 2.0;
 /// A frame's corners are drawn with this radius, whatever its own roundness field says.
 pub(crate) const FRAME_RADIUS_PX: f64 = 8.0;
 /// A dashed or dotted line is drawn this much wider than its stroke width.
-const DASH_EXTRA_PX: f64 = 0.5;
+pub(crate) const DASH_EXTRA_PX: f64 = 0.5;
 /// A freehand stroke's base diameter, in stroke widths: with pressure, and for `strokeOptions.variability` `constant`.
 const PRESSURE_DIAMETER: f64 = 4.25;
 const CONSTANT_DIAMETER: f64 = 1.4;
@@ -68,6 +68,14 @@ fn rewrite_percent_alpha(text: &str) -> Option<String> {
     Some(format!("{head}{})", share.clamp(0.0, 1.0)))
 }
 
+/// The schemes of the links a drawing keeps as a person's way to somewhere else.
+const FOLLOWED: [&str; 3] = ["http", "https", "mailto"];
+/// Whether a link is a web or an email address, its scheme with its colon, and holds no control character.
+pub(crate) fn is_followed(link: &str) -> bool {
+    link.split_once(':').is_some_and(|(scheme, _)| FOLLOWED.iter().any(|known| scheme.eq_ignore_ascii_case(known)))
+        && !link.chars().any(char::is_control)
+}
+
 /// Whether the element's `backgroundColor` is a colour that shows.
 pub(crate) fn fill_shows(e: &Element) -> bool {
     matches!(&e.background, Setting::Text(s) if parse(s).is_some_and(shows))
@@ -96,7 +104,7 @@ pub(crate) fn line_px(e: &Element) -> f64 {
         return width * if e.constant_width { CONSTANT_DIAMETER } else { PRESSURE_DIAMETER };
     }
     match &e.stroke_style {
-        Setting::Text(style) if matches!(style.as_str(), "dashed" | "dotted") => width + DASH_EXTRA_PX,
+        Setting::Text(style) if Dash::called(style) != Dash::Solid => width + DASH_EXTRA_PX,
         _ => width,
     }
 }

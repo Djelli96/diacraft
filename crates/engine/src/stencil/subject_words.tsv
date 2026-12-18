@@ -1,6 +1,6 @@
 # The subject words of the built-in stencils, one stencil to a line: its id, a tab, its words in lower case with commas between them.
 # Every shape of a stencil is searched by its words as by its own.
-basic	basic, geometry
+basic	basic, geometry, shapes
 flowchart	flowchart, flow, chart, basic
 decorative	decorative, decoration
 gane-sarson	gane, sarson, dfd, data, flow, dataflow
@@ -150,26 +150,26 @@ pe-instruments	instrument, instruments, instrumentation, process, engineering, p
 pe-pipelines	pipeline, pipelines, pipe, piping, process, engineering, p&id, pid
 pe-valves-fittings	valve, valves, fitting, fittings, process, engineering, p&id, pid, piping
 pe-annotations	annotation, annotations, process, engineering, p&id, pid
-ee-fundamental-items	electrical, circuit, wiring, schematic
-ee-fundamental-items-classic	electrical, circuit, wiring, schematic
-ee-semiconductors	semiconductors, semiconductor, electron, tubes, tube, electrical, circuit, wiring, schematic
-ee-semiconductors-classic	semiconductors, semiconductor, electron, tubes, tube, electrical, circuit, wiring, schematic
-ee-switches-relays	switches, switch, relays, relay, electrical, circuit, wiring, schematic
-ee-switches-relays-classic	switches, switch, relays, relay, electrical, circuit, wiring, schematic
+ee-fundamental-items	circuit, wiring, schematic
+ee-fundamental-items-classic	circuit, wiring, schematic
+ee-semiconductors	semiconductors, semiconductor, electron, tubes, tube, circuit, wiring, schematic
+ee-semiconductors-classic	semiconductors, semiconductor, electron, tubes, tube, circuit, wiring, schematic
+ee-switches-relays	switches, switch, relays, relay, circuit, wiring, schematic
+ee-switches-relays-classic	switches, switch, relays, relay, circuit, wiring, schematic
 ee-transmission-paths	transmission, paths, path, electrical, circuit, wiring, schematic
 ee-transmission-paths-classic	transmission, paths, path, electrical, circuit, wiring, schematic
 ee-qualifying-symbols	qualifying, symbols, symbol, electrical, circuit, wiring, schematic
 ee-qualifying-symbols-classic	qualifying, symbols, symbol, electrical, circuit, wiring, schematic
-ee-ic-components	integrated, circuit, ic, component, components, electrical, wiring, schematic
+ee-ic-components	integrated, circuit, ic, component, components, wiring, schematic
 ee-composite-assemblies	composite, assemblies, assembly, electrical, circuit, wiring, schematic
-ee-analog-digital-logic	analog, analogue, digital, logic, gate, electrical, circuit, wiring
-ee-maintenance-symbols	maintenance, symbol, symbols, electrical, wiring
-ee-maps-charts	radio, station, map, chart, electrical
-ee-rotating-mechanical	rotating, equipment, mechanical, electrical, circuit, wiring, schematic
+ee-analog-digital-logic	analog, analogue, digital, logic, gate, circuit, wiring
+ee-maintenance-symbols	maintenance, symbol, symbols, wiring
+ee-maps-charts	radio, station, map, chart
+ee-rotating-mechanical	rotating, equipment, mechanical, circuit, wiring, schematic
 ee-telecom	telecom, telecommunications, switch, peripheral, equipment, electrical
-ee-terminals-connectors	terminals, terminal, connectors, connector, electrical, circuit, wiring, schematic
+ee-terminals-connectors	terminals, terminal, connectors, connector, circuit, wiring, schematic
 ee-transformers-windings	transformers, transformer, windings, winding, electrical, circuit, wiring, schematic
-ee-vhf-uhf-shf	vhf, uhf, shf, radio, microwave, electrical, circuit
+ee-vhf-uhf-shf	vhf, uhf, shf, radio, microwave, circuit
 icons-accessibility	accessibility, icon, icons
 icons-body-parts	body, part, parts, anatomy, icon, icons
 icons-bugs	bug, bugs, insect, insects, icon, icons

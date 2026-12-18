@@ -23,8 +23,8 @@ use crate::draw::Problem;
 pub const MAX_PREVIEW_SHAPES: usize = 5_000;
 
 /// The steps `calc` may take to work the previewed pages out: a tenth of [`Budget::DEFAULT_STEPS`]. A rectangle takes about 180 steps and a page of [`MAX_PREVIEW_SHAPES`] of them 900,000, so a
-/// page of the shapes that have more cells still comes within it; **the copy is made on the window's own thread** at each tile the pointer enters, so the budget is what a person may wait for
-/// (about a fifth of a second for this many steps), and a page past it is refused in words ([`preview`]).
+/// page of the shapes that have more cells still comes within it. The copy is made on a thread of the window's own at each tile the pointer enters, and the page shows nothing new until it is made,
+/// so the budget is what a person may wait for before the preview shows (about a fifth of a second for this many steps); a page past it is refused in words ([`preview`]).
 pub const PREVIEW_STEPS: u64 = Budget::DEFAULT_STEPS / 10;
 
 /// What a preview shows.
@@ -97,7 +97,7 @@ pub struct Preview {
 }
 
 /// The shapes of page `page`, at most `limit + 1` of them counted (a page past the limit stops the walk at once). `None` for a page that is not there.
-fn shapes_up_to(doc: &Document, page: u32, limit: usize) -> Option<usize> {
+pub(crate) fn shapes_up_to(doc: &Document, page: u32, limit: usize) -> Option<usize> {
     let mut stack = vec![&doc.page(page)?.shapes];
     let mut counted = 0_usize;
     while let Some(list) = stack.pop() {
@@ -114,9 +114,8 @@ fn shapes_up_to(doc: &Document, page: u32, limit: usize) -> Option<usize> {
     Some(counted)
 }
 
-/// A copy of `doc` with `choice` applied to `pages`, as `theme.apply`, `theme.variant`, `theme.effects` or `theme.connectors` would apply it, or why not. `base` is what a `Theme` style the drawing lacks is based on
-/// (`apply`'s).
-pub fn preview(doc: &Document, pages: &[u32], choice: PreviewChoice, base: Base) -> Result<Preview, Problem> {
+/// Refuses pages that hold more than [`MAX_PREVIEW_SHAPES`] shapes between them: a page is counted, stopping at the cap, before anything is copied.
+pub(crate) fn within_shapes(doc: &Document, pages: &[u32]) -> Result<(), Problem> {
     let mut held = 0_usize;
     for page in pages {
         let room = MAX_PREVIEW_SHAPES.saturating_sub(held);
@@ -128,6 +127,12 @@ pub fn preview(doc: &Document, pages: &[u32], choice: PreviewChoice, base: Base)
             )));
         }
     }
+    Ok(())
+}
+
+/// A copy of `doc` with `choice` applied to `pages`, within the preview's steps: the work of a preview that costs, which a window runs on a thread of its own ([`within_shapes`] is the
+/// cheap part that comes first).
+pub(crate) fn made(doc: &Document, pages: &[u32], choice: PreviewChoice, base: Base) -> Result<Preview, Problem> {
     let budget = Budget::with_steps(PREVIEW_STEPS);
     let mut document = doc.clone();
     let applied = match choice {
@@ -144,4 +149,11 @@ pub fn preview(doc: &Document, pages: &[u32], choice: PreviewChoice, base: Base)
         }
     })?;
     Ok(Preview { document, applied })
+}
+
+/// A copy of `doc` with `choice` applied to `pages`, as `theme.apply`, `theme.variant`, `theme.effects` or `theme.connectors` would apply it, or why not. `base` is what a `Theme` style the drawing lacks is based on
+/// (`apply`'s).
+pub fn preview(doc: &Document, pages: &[u32], choice: PreviewChoice, base: Base) -> Result<Preview, Problem> {
+    within_shapes(doc, pages)?;
+    made(doc, pages, choice, base)
 }

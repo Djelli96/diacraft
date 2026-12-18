@@ -14,7 +14,7 @@ Select one shape, then choose one of:
 - **Define Shape Data...** in the shape's right-click menu, under **Data**.
 - **Define Shape Data...** in the Shape Data window's right-click menu, or the button at the end of its list.
 
-The same dialog changes the fields of a shape data set, from **Define...** in the Shape Data Sets window: see [Shape data sets](topic:shape-data-sets#change). Its title then names the set, and **OK** changes the set.
+The same dialog changes the fields of a shape data set, from **Define...** in the Shape Data Sets window: see [Shape data sets](topic:shape-data-sets#change). Its title then names the set, and **OK** changes the set and the shapes that have it.
 
 The dialog's title names the shape. Its list, **Fields**, holds every field of the shape, hidden ones too, in the order the Shape Data window lists them. A shape with no data says so: **New** adds a field.
 
@@ -34,9 +34,9 @@ Choose a field in the list to see its boxes at the right:
 | Hidden | Leaves the field out of the Shape Data window |
 | Ask on drop | Asks for the value when the shape is dropped, as described below |
 
-A box that does not apply to the type is greyed. **Language** applies to String, Fixed List, Variable List and Date, and **Calendar** to Date. **List formats** applies to every type but Boolean, Fixed List and Variable List.
+A box that does not apply to the type is greyed. **Language** applies to String, Fixed List, Variable List and Date, and **Calendar** to Date. A new field keeps the language it shows, whatever its type, and only a new Date field gets a calendar. **List formats** applies to every type but Boolean, Fixed List and Variable List.
 
-**List formats** shows each format as an example, and the one you choose goes into the **Format** box: a string as typed, in capitals or in lower case; a number with an example in the drawing's unit, such as Floating pt (2.75); a date such as 1993-10-03; a duration in weeks, days, hours, minutes or seconds.
+**List formats** shows each format as an example, and the one you choose goes into the **Format** box: a string as typed, in capitals or in lower case; a number with an example in the drawing's unit, such as Floating pt (2.75); a date such as 1993-10-03; a duration in weeks, days, hours, minutes or seconds. A duration in hours shows 36 hours as 36 eh., and one in hours and minutes shows 83 minutes as 1:23.
 
 A type the file holds that DiaCraft does not know shows as **Unknown** with its number, and is kept unless you choose another.
 

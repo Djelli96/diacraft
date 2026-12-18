@@ -1,5 +1,7 @@
 //! Bounded admission of property text and formula nodes in the model builder.
 //! The private model module exercises the same preflight and retained tallies as the importer.
+//!
+//! `model/arrows/kani_proofs.rs` holds the proofs of `nearest_end_size`, the size class of a line end.
 use crate::model::charge_proofs;
 use crate::{DrawioError, ErrorKind};
 

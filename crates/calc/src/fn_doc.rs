@@ -367,15 +367,15 @@ fn hascategory(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) ->
     Value::Bool(wanted.split(';').filter(|c| !c.is_empty()).any(|c| have.contains(c)))
 }
 
-/// `LANGUAGE(tag or number)`: the LCID. A number passes through; only the page's two tags are known, and any
-/// other tag is `#VALUE!`.
+/// `LANGUAGE(tag or number)`: the LCID. A number passes through; a tag is compared by the table of LCID numbers (`diacraft_doc::lang`, whose numbers come from ICU's data), in
+/// any case, and a tag with no number there is `#VALUE!`. A tag past the longest a language tag may be is refused before it is read.
 fn language(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Value {
     let Ok(v) = crate::convert::slot(slots, 0) else { return bad() };
     match v {
-        // Compared in place: a tag of a megabyte is not copied to be lower-cased, and differs in length from both.
-        Value::Text(t) if t.eq_ignore_ascii_case("en-us") => Value::num(1033.0),
-        Value::Text(t) if t.eq_ignore_ascii_case("es-es") => Value::num(3082.0),
-        Value::Text(_) => Value::Error(CellError::Value),
+        Value::Text(t) => match diacraft_doc::lang::parse(t).ok().and_then(|tag| diacraft_doc::lang::to_lcid(&tag)) {
+            Some(lcid) => Value::num(f64::from(lcid)),
+            None => Value::Error(CellError::Value),
+        },
         other => match ev.read_double(other, site.env) {
             Ok(q) => Value::Number(diacraft_units::Quantity::new(q.stored, Unit::Unitless)),
             Err(e) => e,

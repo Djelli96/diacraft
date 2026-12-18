@@ -5,8 +5,7 @@ use std::sync::Arc;
 
 use diacraft_calc::{Budget, CellAddress, EvalCtx, Value as Calc};
 use diacraft_doc::{
-    Cell, CellAddr, CellEdit, Document, FormulaSlot, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, Shape, ShapeList, ShapeRef, ShapeType, SheetRef,
-    Value,
+    Cell, CellAddr, CellEdit, Document, FormulaSlot, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Shape, ShapeList, ShapeRef, ShapeType, SheetRef, Value,
 };
 use diacraft_sort::SharedSort as _;
 
@@ -1095,61 +1094,16 @@ pub(super) fn delete_paths_with_callouts(doc: &mut Document, page: u32, paths: V
 
 fn delete_inner(doc: &mut Document, page: u32, mut paths: Vec<Vec<u32>>, gone: &BTreeSet<u32>, callouts: bool) -> Result<(), Problem> {
     let before = doc.clone();
-    let joined: BTreeSet<u32>;
-    let mut gone = gone;
-    if callouts {
-        let extra = super::callouts::delete_extra(doc, page, &paths, gone)?;
-        // A callout on a locked layer is not deleted with the shape it is tied to.
-        let going = extra.paths.iter().filter_map(|path| {
-            let at = ShapeRef { owner: Owner::Page(page), path: path.clone() };
-            doc.shape(&at).map(|s| (s.id, at, &**s))
-        });
-        super::layers::refuse_locked_followers(doc, page, going, "deleted")?;
-        if !extra.paths.is_empty() {
-            joined = gone.iter().copied().chain(extra.gone.iter().copied()).collect();
-            gone = &joined;
-        }
-        paths.extend(extra.paths);
-        if !extra.writes.is_empty() {
-            write_cells(doc, extra.writes)?;
-        }
-    }
-    // The data graphics that show a shape that goes go with it (`data_graphic`), or they would show nothing.
-    let graphics = super::data_graphic::delete_extra(doc, page, gone)?;
-    let with_graphics: BTreeSet<u32>;
-    if !graphics.paths.is_empty() {
-        with_graphics = gone.iter().copied().chain(graphics.gone.iter().copied()).collect();
-        gone = &with_graphics;
-        paths.extend(graphics.paths);
-    }
-    // **A `Connect` row, a glued end and a hold name a shape by its `ID`, and an `ID` finds the first shape that has it** (document order): on a page that
-    // repeats an `ID` (a file may keep a deleted shape beside a live one of its `ID`), an `ID` of the shapes taken out whose first shape stays
-    // names that shape, and what names it is left as it is. One walk of the page.
-    let named = named_by(doc, page, &paths, gone)?;
-    // The comments on the shapes that go go with them, and the replies to those: a drawing with none is not touched.
-    if !doc.comments.is_empty() {
-        doc.comments.remove_shapes(page, &named);
-    }
-    // And their links to data, in this same step.
-    super::data_linking::forget_shapes(doc, page, &named);
-    let unglued = unglue_connectors(doc, page, &named)?;
-    // A shape held to a shape that goes (a guide, or whatever a file's alignment cells name) stays where it is, released, so that no formula names it
-    // Its rows go below.
-    let (named_ids, gone_ids): (HashSet<u32>, HashSet<u32>) = (named.iter().copied().collect(), gone.iter().copied().collect());
-    crate::snap::hold::release_holders(doc, page, &named_ids, &gone_ids)?;
-    if let Some(p) = page_mut(doc, page) {
-        let kept = p.connects.iter().filter(|c| !named.contains(&c.to_sheet) && !named.contains(&c.from_sheet)).cloned().collect();
-        p.connects = diacraft_doc::Connects::from_vec(kept);
-    }
+    let forgotten = super::forget::forget(doc, page, &mut paths, gone, callouts)?;
     // Later siblings and deeper shapes first, so that a removal does not move one still to be removed.
     paths.shared_sort_by(|a, b| b.cmp(a));
     paths.dedup();
     for path in paths {
         remove_at(doc, page, &path);
     }
-    settle(doc, &before, page, &[], &unglued)?;
+    settle(doc, &before, page, &[], &forgotten.unglued)?;
     // A connector that went takes its jumps with it: the connectors it crossed are plain where it was.
-    let removed: Vec<u32> = gone.iter().copied().collect();
+    let removed: Vec<u32> = forgotten.gone.iter().copied().collect();
     jumps::refresh(doc, &before, page, &removed, false)
 }
 
@@ -1212,7 +1166,7 @@ pub(super) fn unglue_connectors(doc: &mut Document, page: u32, gone: &BTreeSet<u
 }
 
 /// The two cells of the end a `Connect` row's `FromCell` names.
-fn end_cells(from_cell: Option<&str>) -> Option<(&'static str, &'static str)> {
+pub(super) fn end_cells(from_cell: Option<&str>) -> Option<(&'static str, &'static str)> {
     match from_cell {
         Some("BeginX") | Some("BeginY") => Some(("BeginX", "BeginY")),
         Some("EndX") | Some("EndY") => Some(("EndX", "EndY")),
@@ -1221,7 +1175,7 @@ fn end_cells(from_cell: Option<&str>) -> Option<(&'static str, &'static str)> {
 }
 
 /// Takes the shape at `path` out of its parent.
-fn remove_at(doc: &mut Document, page: u32, path: &[u32]) {
+pub(super) fn remove_at(doc: &mut Document, page: u32, path: &[u32]) {
     let Some((last, parent)) = path.split_last() else { return };
     let Ok(last) = usize::try_from(*last) else { return };
     if parent.is_empty() {

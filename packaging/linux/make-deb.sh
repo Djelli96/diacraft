@@ -6,7 +6,8 @@
 #   NAME     what goes in the file name: the release's version (0.2.0), or a label for a test build. Letters, digits, `.`, `_` and `-` only. A tag (v0.2.0) is named
 #            as its version, with no `v` in the file name.
 #   OUT_DIR  where the package is written; created when it is not there.
-#   BIN_DIR  a folder holding the release programs `diacraft` and `diacraft-cli`, and `stencils/` beside them.
+#   BIN_DIR  a folder holding the release programs `diacraft` and `diacraft-cli`, `stencils/` and `language-packs/` beside them
+#            (`bash packaging/language-packs.sh fetch BIN_DIR/language-packs` writes the second).
 #
 # Writes OUT_DIR/diacraft-NAME-linux-CPU.deb (CPU is x86_64 or aarch64, read from the programs; the package's own architecture field says amd64 or arm64) and prints
 # its path. The name follows the downloads' (diacraft-<version>-linux-<cpu>), and not Debian's own (diacraft_<version>_<arch>.deb): apt and dpkg read the fields inside,
@@ -19,6 +20,7 @@
 #   /usr/share/diacraft/stencils/   the stencil files of the build, where the programs of /usr/bin read them (`../share/diacraft/stencils` beside their
 #                              own folder). They come from `stencils/` beside the programs in BIN_DIR, which `cargo xtask stencils` writes, and the script stops when that folder is not there or
 #                              holds files that are not the build's (packaging/stencils.sh)
+#   /usr/share/diacraft/language-packs/   the spelling dictionaries of packaging/language-packs.txt, from `language-packs/` beside the programs in BIN_DIR (packaging/packs.sh)
 #   the shell completions of both programs, where bash, zsh and fish look for those of an installed program:
 #     /usr/share/bash-completion/completions/{diacraft-cli,diacraft}
 #     /usr/share/zsh/vendor-completions/{_diacraft-cli,_diacraft}
@@ -164,6 +166,7 @@ install -m 644 "$root/assets/branding/diacraft-icon-256.png" "$pkg/usr/share/ico
 stage_documents "$pkg/usr/share"
 install -d -m 755 "$pkg/usr/share/diacraft"
 add_stencils "$bin/stencils" "$pkg/usr/share/diacraft/stencils"
+add_language_packs "$bin/language-packs" "$pkg/usr/share/diacraft/language-packs"
 add_licences "$docs"
 chmod 644 "$docs"/*
 need_licences "$docs"

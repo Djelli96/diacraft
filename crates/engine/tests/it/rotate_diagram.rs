@@ -173,13 +173,29 @@ fn a_selection_below_a_shape_not_selected_turns_about_it() {
 }
 
 #[test]
-fn one_shape_selected_moves_nothing_and_is_still_one_step() {
+fn one_shape_selected_that_hangs_from_another_turns_about_it() {
+    // C alone selected in a chain A to B to C, Rotate Left: C leaves its place 3 below B for one 4 to the right of it, A and B stay.
     let (mut s, ids) = chain(&[(2.0, 5.0), (5.0, 5.0), (5.0, 2.0)]);
-    for id in ids.clone() {
-        let before = doc(&s).clone();
-        let r = turned_in_one_step(&mut s, "rotate_left", &[id]);
-        assert_eq!((r["moved"].as_u64(), doc(&s) == &before), (Some(0), true), "{id}: {r}");
-    }
+    let r = turned_in_one_step(&mut s, "rotate_left", &[ids[2]]);
+    assert_pins("C turned about B", &s, &ids, &[(2.0, 5.0), (5.0, 5.0), (9.0, 5.0)]);
+    assert_eq!(r["moved"], 1, "{r}");
+}
+
+#[test]
+fn one_shape_selected_in_the_middle_turns_about_its_parent_and_takes_along_what_hangs_from_it() {
+    // B alone selected, Rotate Left: B goes above A with the edges 1 apart, and C keeps its offset, 3 below B's middle.
+    let (mut s, ids) = chain(&[(2.0, 5.0), (5.0, 5.0), (5.0, 2.0)]);
+    turned_in_one_step(&mut s, "rotate_left", &[ids[1]]);
+    assert_pins("B turned about A, C follows", &s, &ids, &[(2.0, 5.0), (2.0, 7.0), (2.0, 4.0)]);
+}
+
+#[test]
+fn one_shape_selected_with_nothing_above_it_moves_nothing_and_is_still_one_step() {
+    // A alone selected, Rotate Left: A is the first of its chain, so it stays and B and C with it, and the call is still one undo step.
+    let (mut s, ids) = chain(&[(2.0, 5.0), (5.0, 5.0), (5.0, 2.0)]);
+    let before = doc(&s).clone();
+    let r = turned_in_one_step(&mut s, "rotate_left", &[ids[0]]);
+    assert_eq!((r["moved"].as_u64(), doc(&s) == &before), (Some(0), true), "{r}");
 }
 
 #[test]

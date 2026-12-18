@@ -307,7 +307,7 @@ fn a_drag_with_the_rectangle_tool_draws_a_rectangle_on_the_grid_and_selects_it()
     assert_eq!(w.state().session().revision(), revision + 1, "one command");
     let (x, y, width, height) = frame_of(&w, ids[0]);
     assert!(near(x, 2.0) && near(y, 2.0) && near(width, 3.0) && near(height, 2.0), "on the grid: {x} {y} {width} {height}");
-    assert_eq!(kinds(&w, ids[0]), ["MoveTo", "LineTo", "LineTo", "LineTo", "LineTo"]);
+    assert_eq!(kinds(&w, ids[0]), ["RelMoveTo", "RelLineTo", "RelLineTo", "RelLineTo", "RelLineTo"]);
     assert_eq!(w.state().selection(), ids.as_slice(), "the new shape is selected");
     assert_eq!(w.state().window_state()["drawing"], Value::Null);
     assert_eq!(tool(&w), "rectangle");

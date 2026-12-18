@@ -16,6 +16,7 @@
 
 use diacraft_doc::{CellAddr, CellEdit, Document, Owner, ShapeRef, ShapeType, SheetRef, Value};
 
+use super::behavior_tab::{self, Field};
 use super::obstacle::{self, HiddenLayers, NEITHER, PLACEABLE, ROUTABLE, flags_of, obj_kind, read_candidate};
 use super::read::Reader;
 use super::{Problem, scan, write_cells};
@@ -135,6 +136,10 @@ pub struct Behavior {
     pub plow: Plow,
     /// Why a route does not go round the shape, or `None` when it is an obstacle now (a connector is glued to a shape that decides, and the layers, are counted).
     pub why_not: Option<&'static str>,
+    /// What the shape reads of the Behavior tab's boxes (`draw/behavior_tab.rs`).
+    pub tab: behavior_tab::Values,
+    /// The boxes of the Behavior tab that fit the shape: the others are greyed.
+    pub fits: Vec<Field>,
 }
 
 /// What a call changes: each field that is set (`None` leaves the cell).
@@ -146,12 +151,19 @@ pub struct BehaviorChange {
     pub do_not_move: Option<bool>,
     pub allow_on_top: Option<bool>,
     pub plow: Option<Plow>,
+    /// The Behavior tab's boxes (`draw/behavior_tab.rs`).
+    pub tab: behavior_tab::Change,
 }
 
 impl BehaviorChange {
     /// Whether nothing is asked.
     pub fn is_empty(&self) -> bool {
         *self == BehaviorChange::default()
+    }
+
+    /// Whether any of the Placement tab's boxes is asked, which only a two-dimensional shape has.
+    fn asks_placement(&self) -> bool {
+        *self != BehaviorChange { tab: self.tab, ..BehaviorChange::default() }
     }
 }
 
@@ -187,6 +199,11 @@ fn describe(reader: &Reader<'_>, at: &ShapeRef, id: u32, glued: &std::collection
         allow_on_top: flag("ShapePermeablePlace"),
         plow: Plow::from_code(reader.number(&sheet, "ShapePlowCode")),
         why_not,
+        tab: behavior_tab::read(reader, at),
+        fits: {
+            let kind = behavior_tab::kind_of(reader, at);
+            Field::ALL.into_iter().filter(|field| field.fits(kind)).collect()
+        },
     }
 }
 
@@ -252,6 +269,12 @@ fn refusal(doc: &Document, reader: &Reader<'_>, id: u32, at: &ShapeRef) -> Optio
     })
 }
 
+/// Why a box of the Behavior tab cannot be asked of the shape `id`, if one cannot: a box that does not fit it, or it is a guide.
+fn tab_refusal(reader: &Reader<'_>, id: u32, at: &ShapeRef, change: &BehaviorChange) -> Option<Problem> {
+    let kind = behavior_tab::kind_of(reader, at);
+    change.tab.fields().find(|field| !field.fits(kind)).map(|field| behavior_tab::refuse(id, kind, field))
+}
+
 /// Sets the Placement tab's boxes of the shapes `ids` of page `page`, written locally, each only where it differs from what the shape reads, and routes nothing
 /// → how many shapes were written. A shape that is not on the page, a connector, a line or a guide is an error and nothing changes (all or nothing).
 pub fn set_behavior(doc: &mut Document, page: u32, ids: &[u32], change: &BehaviorChange) -> Result<usize, Problem> {
@@ -261,11 +284,17 @@ pub fn set_behavior(doc: &mut Document, page: u32, ids: &[u32], change: &Behavio
     {
         let reader = Reader::new(doc);
         for (id, at) in &found {
-            if let Some(problem) = refusal(doc, &reader, *id, at) {
+            if let Some(problem) = tab_refusal(&reader, *id, at, change) {
+                return Err(problem);
+            }
+            if change.asks_placement()
+                && let Some(problem) = refusal(doc, &reader, *id, at)
+            {
                 return Err(problem);
             }
             let before = writes.len();
             plan(&reader, &SheetRef::Shape(at.clone()), change, &mut writes);
+            behavior_tab::plan(&reader, at, &change.tab, &mut writes);
             written += usize::from(writes.len() > before);
         }
     }

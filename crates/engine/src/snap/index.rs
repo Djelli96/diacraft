@@ -26,6 +26,7 @@ use diacraft_doc::{CellAddr, Document, Owner, ShapeRef, ShapeType, SheetRef};
 
 use super::geometry::{OutlineWork, PathBox};
 use crate::draw::Reader;
+use crate::draw::connector_split::is_connector;
 
 /// A point in paper inches, x right and y up.
 pub type P = (f64, f64);
@@ -174,6 +175,10 @@ pub struct ShapeIndex {
     pub bounds_cut: usize,
     /// What the page's boxes cost: the page's budget, spent.
     pub box_cost: OutlineWork,
+    /// How many members of groups are in the index, within the cap of [`MAX_INDEXED`] shapes in all: those of the groups that read `IsSnapTarget` 1.
+    pub members: usize,
+    /// The group each indexed member is in, by `ID`: the shapes that a move leaves out are those named and what they hold.
+    pub(super) parents: HashMap<u32, u32>,
 }
 
 /// What a query found near a window.
@@ -197,6 +202,24 @@ fn ring(cx: i64, cy: i64, r: i64) -> impl Iterator<Item = (i64, i64)> {
     across.chain(down)
 }
 
+/// Whether the shape draws a line ([`Item::line`]).
+fn draws_line(reader: &Reader<'_>, at: &ShapeRef) -> bool {
+    let sheet = SheetRef::Shape(at.clone());
+    !(reader.is_set(&sheet, &CellAddr::direct("LinePattern")) && reader.number(&sheet, "LinePattern") == 0.0)
+}
+
+/// The indexed form of the shape `id` at `at` on the page, `k` being the drawing units to a paper inch: its box, its line and its turn. `None` for a shape whose box is no finite number.
+pub(super) fn item_at(reader: &Reader<'_>, id: u32, at: ShapeRef, k: f64) -> Option<Item> {
+    let corners = reader.corners(&at).map(|p| (p.0 / k, p.1 / k));
+    let bbox = Rect::round(&corners)?;
+    let sheet = SheetRef::Shape(at.clone());
+    let line = draws_line(reader, &at);
+    let angle = reader.number(&sheet, "Angle");
+    let pose = reader.pose(&sheet);
+    let frame_angle = pose.angle + if pose.flip_x { std::f64::consts::PI } else { 0.0 };
+    Some(Item { id, corners, bbox, at, line, angle, frame_angle, path_box: None, path_cut: false })
+}
+
 fn bucket_of(v: f64, cell: f64) -> i64 {
     let v = v.clamp(-COORD_LIMIT, COORD_LIMIT);
     (v / cell).floor() as i64
@@ -208,20 +231,7 @@ impl ShapeIndex {
     /// The size of a bucket follows the shapes: twice the median of their longer sides, between a quarter of an inch and eight, so that a bucket holds a
     /// few shapes on a crowded page and a few inches of an empty one.
     pub(crate) fn build(doc: &Document, page: u32, k: f64, limit: usize) -> ShapeIndex {
-        let mut index = ShapeIndex {
-            cell: 1.0,
-            items: Vec::new(),
-            buckets: HashMap::new(),
-            big: Vec::new(),
-            by_id: HashMap::new(),
-            read: 0,
-            total: 0,
-            truncated: false,
-            bounds_by_paths: 0,
-            bounds_by_corners: 0,
-            bounds_cut: 0,
-            box_cost: OutlineWork::default(),
-        };
+        let mut index = ShapeIndex::empty();
         let Some(page_ref) = doc.page(page) else { return index };
         index.total = page_ref.shapes.len();
         let reader = Reader::new(doc);
@@ -240,16 +250,15 @@ impl ShapeIndex {
             if reader.is_one_d(&SheetRef::Shape(at.clone())) {
                 continue;
             }
-            let corners = reader.corners(&at).map(|p| (p.0 / k, p.1 / k));
-            let Some(bbox) = Rect::round(&corners) else { continue };
-            let sheet = SheetRef::Shape(at.clone());
-            let pattern = CellAddr::direct("LinePattern");
-            let line = !(reader.is_set(&sheet, &pattern) && reader.number(&sheet, "LinePattern") == 0.0);
-            let angle = reader.number(&sheet, "Angle");
-            let pose = reader.pose(&sheet);
-            let frame_angle = pose.angle + if pose.flip_x { std::f64::consts::PI } else { 0.0 };
-            found.push(Item { id: shape.id, corners, bbox, at, line, angle, frame_angle, path_box: None, path_cut: false });
+            if let Some(item) = item_at(&reader, shape.id, at, k) {
+                found.push(item);
+            }
         }
+        // The members of the groups that read `IsSnapTarget` 1 are targets too, within the same cap.
+        let members = super::members::read(&reader, page, &page_ref.shapes, (index.read, k, limit), &mut found);
+        index.parents = members.parents;
+        index.members = members.count;
+        index.truncated |= members.cut;
         // The box round the paths of each turned shape, under one budget for the page, charged before each section is built.
         let mut budget = super::geometry::Budget::page();
         for item in &mut found {
@@ -270,14 +279,80 @@ impl ShapeIndex {
             }
         }
         index.box_cost = budget.spent();
+        index.filled(found)
+    }
+
+    /// The lines of page `page` (its one-dimensional shapes that are no connectors), up to `limit` shapes of the page: each by the box round what it draws, or the box round its
+    /// corners for one whose paths the page's budget cannot pay for. They are no targets of their own: the pointer is looked for near them (`extend/hover.rs`).
+    pub(crate) fn of_lines(doc: &Document, page: u32, k: f64, limit: usize) -> ShapeIndex {
+        let mut index = ShapeIndex::empty();
+        let Some(page_ref) = doc.page(page) else { return index };
+        index.total = page_ref.shapes.len();
+        let reader = Reader::new(doc);
+        let mut budget = super::geometry::Budget::page();
+        let mut found: Vec<Item> = Vec::new();
+        for (i, shape) in page_ref.shapes.iter().enumerate() {
+            if i >= limit {
+                index.truncated = true;
+                break;
+            }
+            index.read += 1;
+            let Ok(position) = u32::try_from(i) else { break };
+            let at = ShapeRef { owner: Owner::Page(page), path: vec![position] };
+            let sheet = SheetRef::Shape(at.clone());
+            if shape.del || shape.kind == ShapeType::Guide || !reader.is_one_d(&sheet) || is_connector(&reader, &sheet) {
+                continue;
+            }
+            let corners = reader.corners(&at).map(|p| (p.0 / k, p.1 / k));
+            let drawn = super::geometry::path_box(&reader, doc, &at, k, &mut budget);
+            let bbox = if let PathBox::Box(b) = drawn { Some(Rect { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 }) } else { Rect::round(&corners) };
+            let Some(bbox) = bbox else { continue };
+            let line = draws_line(&reader, &at);
+            found.push(Item {
+                id: shape.id,
+                corners,
+                bbox,
+                at,
+                line,
+                angle: 0.0,
+                frame_angle: 0.0,
+                path_box: None,
+                path_cut: matches!(drawn, PathBox::Cut),
+            });
+        }
+        index.box_cost = budget.spent();
+        index.filled(found)
+    }
+
+    fn empty() -> ShapeIndex {
+        ShapeIndex {
+            cell: 1.0,
+            items: Vec::new(),
+            buckets: HashMap::new(),
+            big: Vec::new(),
+            by_id: HashMap::new(),
+            read: 0,
+            total: 0,
+            truncated: false,
+            bounds_by_paths: 0,
+            bounds_by_corners: 0,
+            bounds_cut: 0,
+            box_cost: OutlineWork::default(),
+            members: 0,
+            parents: HashMap::new(),
+        }
+    }
+
+    /// The index with `found` in it, its buckets sized by them.
+    fn filled(mut self, found: Vec<Item>) -> ShapeIndex {
         let mut sides: Vec<f64> = found.iter().map(|i| i.bbox.width().max(i.bbox.height())).filter(|s| s.is_finite()).collect();
         sides.sort_by(f64::total_cmp);
         let median = sides.get(sides.len() / 2).copied().unwrap_or(1.0);
-        index.cell = (2.0 * median).clamp(0.25, 8.0);
+        self.cell = (2.0 * median).clamp(0.25, 8.0);
         for item in found {
-            index.insert(item);
+            self.insert(item);
         }
-        index
+        self
     }
 
     fn insert(&mut self, item: Item) {
@@ -367,10 +442,41 @@ impl ShapeIndex {
         *slot |= 1 << bit;
         let Some(item) = self.items.get(number as usize) else { return true };
         out.examined += 1;
-        if !skip(item.id) && item.bbox.meets(window) {
+        if !self.skipped(item.id, skip) && item.bbox.meets(window) {
             hits.push((item.bbox.distance_to(window.centre()), item));
         }
         true
+    }
+
+    /// Whether the shape `id` is one `skip` names or a member of one, at any depth: the members of a group that moves move with it.
+    pub(super) fn skipped(&self, id: u32, skip: &dyn Fn(u32) -> bool) -> bool {
+        let mut at = id;
+        // A chain of parents is as long as the groups nest, which the walk read to at most MAX_SHAPE_DEPTH levels.
+        for _ in 0..=diacraft_doc::MAX_SHAPE_DEPTH {
+            if skip(at) {
+                return true;
+            }
+            match self.parents.get(&at) {
+                Some(parent) => at = *parent,
+                None => return false,
+            }
+        }
+        false
+    }
+
+    /// The groups that the members among `ids` are in, at any depth: what a drag of a member does not snap to, since the box of the group is the box of the shapes it holds, this one's among them.
+    pub(super) fn groups_of(&self, ids: &[u32]) -> std::collections::HashSet<u32> {
+        let mut out = std::collections::HashSet::new();
+        for id in ids {
+            let mut at = *id;
+            for _ in 0..=diacraft_doc::MAX_SHAPE_DEPTH {
+                match self.parents.get(&at) {
+                    Some(parent) if out.insert(*parent) => at = *parent,
+                    _ => break,
+                }
+            }
+        }
+        out
     }
 
     /// What the index holds in memory, in bytes, **estimated** from the number of its entries ([`price_index`]): each item with the heap block of its path, each bucket with its
@@ -378,7 +484,7 @@ impl ShapeIndex {
     /// against the 368 to 404 this says: generous.
     pub fn held_bytes(&self) -> usize {
         let in_buckets: usize = self.buckets.values().map(Vec::len).sum();
-        price_index(self.items.len(), self.buckets.len(), in_buckets, self.big.len(), self.by_id.len())
+        price_index(self.items.len(), self.buckets.len(), in_buckets, self.big.len(), self.by_id.len().saturating_add(self.parents.len()))
     }
 
     /// The indexed shapes, in page order.
@@ -581,6 +687,8 @@ mod tests {
             bounds_by_corners: 0,
             bounds_cut: 0,
             box_cost: OutlineWork::default(),
+            members: 0,
+            parents: HashMap::new(),
         };
         for item in items {
             index.insert(item);

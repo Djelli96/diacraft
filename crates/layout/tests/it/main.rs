@@ -10,6 +10,7 @@ mod compact;
 mod flowchart;
 mod hierarchy;
 mod hostile;
+mod lanes;
 mod org;
 mod props;
 mod round;

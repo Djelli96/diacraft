@@ -956,13 +956,19 @@ fn the_preview_keeps_the_clearance_of_the_spacing_dialog() {
     let top = |w: &Window| route_of(&preview(w)).iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
     let third = |w: &Window| boxes_of(&preview(w))[1];
     let gap_before = top(&w) - third(&w).3;
-    assert!((gap_before - 0.125).abs() < 1e-6, "the leg over the third box keeps the page's 1/8 inch: {gap_before}");
+    assert!((gap_before - 0.1875).abs() < 1e-6, "the leg over the third box keeps half of the page's 3/8 inch between shapes: {gap_before}");
     open_spacing(&mut w);
     type_into(&mut w, "routingspacing.connector_to_shape.y", "0.4");
     type_into(&mut w, "routingspacing.connector_to_shape.x", "0.4");
     spacing_ok(&mut w);
     let gap = top(&w) - third(&w).3;
-    assert!((gap - 0.4).abs() < 1e-6, "and now 0.4: {gap}");
+    assert!((gap - 0.4).abs() < 1e-6, "a connector to shape distance larger than that half wins: {gap}");
+    open_spacing(&mut w);
+    type_into(&mut w, "routingspacing.between_shapes.y", "1");
+    type_into(&mut w, "routingspacing.between_shapes.x", "1");
+    spacing_ok(&mut w);
+    let gap = top(&w) - third(&w).3;
+    assert!((gap - 0.5).abs() < 1e-6, "and half of a space between shapes larger than that wins in turn: {gap}");
 }
 
 #[test]

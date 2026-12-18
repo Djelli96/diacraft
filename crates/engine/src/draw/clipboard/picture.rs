@@ -1,5 +1,5 @@
 //! The pictures of a copy: the PNG, SVG, PDF and EMF a window offers other
-//! programs beside the shapes (the EMF, CLIP.EMF).
+//! programs beside the shapes (the EMF).
 //!
 //! Our rule. **A picture is of the copy as it was taken.** A copy keeps, beside its shapes, a view of its drawing that shares what the drawing
 //! holds: for shapes named, a page of those shapes alone, with the page's sheet (its scale and layers), the drawing's masters, styles, themes, colours and
@@ -525,7 +525,7 @@ impl ClipboardPicture {
         self.0.logical_dpi.store(dpi, Ordering::Relaxed);
     }
 
-    /// The EMF of the copy (CLIP.EMF): twips on a reference device of 96 to the inch, so its frame is the PNG's size, and EMF+ Dual: EMF+
+    /// The EMF of the copy: twips on a reference device of 96 to the inch, so its frame is the PNG's size, and EMF+ Dual: EMF+
     /// records beside the GDI records, so that a reader of EMF+ keeps each line's exact caps and joins and each see-through fill. Refused in the
     /// words of past a cap of the writer; [`PictureError::Nothing`] when nothing is drawn.
     pub fn emf(&self, budget: &PictureBudget) -> Result<Vec<u8>, PictureError> {

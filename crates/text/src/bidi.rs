@@ -107,3 +107,6 @@ pub(crate) fn reset_edges(levels: &mut [u8], edges: &[Edge], paragraph_level: u8
         }
     }
 }
+
+#[cfg(kani)]
+mod kani_proofs;

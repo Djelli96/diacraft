@@ -169,10 +169,10 @@ fn only_two_sizes_that_are_variants_make_identities_in_the_shipped_catalogue() {
     let general: BTreeSet<&str> = super::family_general::own_ids().filter(|id| spec(id).has_unit_sizes()).collect();
     assert_eq!(general, evidence);
     assert_eq!(evidence.len(), 46);
-    // A master with a metric reading alone has no variants: the Pentagon, which has the identity of ordinal 56 alone.
+    // A master with a metric reading alone has no variants: the Pentagon, which has the identity of the ordinal it writes alone (72, `meta/renewed.rs`).
     let pentagon = spec("pentagon");
     assert!(!pentagon.has_unit_sizes());
-    assert_eq!(pentagon.identities(), ["{D1AC0001-0000-4000-8000-000000000038}"]);
+    assert_eq!(pentagon.identities(), ["{D1AC0001-0000-4000-8000-000000000048}"]);
 }
 
 // ---- a default size held in a `User` row, on a scaled page -------------------------------------------------------------------------------

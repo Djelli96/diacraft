@@ -1,6 +1,6 @@
 //! The messages the page shows when the app cannot start, and the window the shell makes.
 
-use diacraft_browser::page::{CANVAS_ID, GuardStep, LeaveGuard, missing_canvas, new_app, start_failed};
+use diacraft_browser::page::{CANVAS_ID, GuardStep, LeaveGuard, language_of_query, missing_canvas, new_app, start_failed, with_languages};
 
 #[test]
 fn a_page_without_a_canvas_is_told_which_id_is_missing() {
@@ -109,4 +109,28 @@ fn the_handler_listens_for_the_event_that_fires() {
     assert!(!page.contains("\"onbeforeunload\""), "no event has this name");
     // The browser asks when the event is cancelled (the standard way) and when `returnValue` is set (what the browsers before it need).
     assert!(page.contains("prevent_default()") && page.contains("set_return_value("));
+}
+
+/// The page's address may ask for a language (`?lang=de`, which translated pages link with): `auto` or an offered code, in any case, and nothing else.
+#[test]
+fn the_address_asks_for_a_language_with_lang_and_only_an_offered_one() {
+    for (query, code) in [("?lang=de", "de"), ("lang=de", "de"), ("?x=1&lang=SV", "sv"), ("?lang=auto", "auto"), ("?lang=en&lang=de", "en")] {
+        assert_eq!(language_of_query(query).as_deref(), Some(code), "{query}");
+    }
+    for query in ["", "?", "?lang=", "?lang=xx", "?lang=de-DE", "?xlang=de", "?language=de", "?lang=de%00", "?lang=%64%65"] {
+        assert_eq!(language_of_query(query), None, "{query:?}");
+    }
+    let long = format!("?{}&lang=de", "a".repeat(10_000));
+    assert_eq!(language_of_query(&long), None, "only the start of a long address is read");
+}
+
+/// With nothing chosen the window follows the browser's preferred languages, and the address's `lang` wins for the visit.
+#[test]
+fn the_window_follows_the_browsers_languages_and_the_addresss_lang() {
+    let german = with_languages(new_app(), vec!["de-DE".to_owned(), "en".to_owned()], "");
+    assert_eq!(german.display_language_code(), "de");
+    let french = with_languages(new_app(), vec!["de-DE".to_owned()], "?lang=fr");
+    assert_eq!(french.display_language_code(), "fr");
+    let none = with_languages(new_app(), vec!["xx".to_owned()], "?lang=xx");
+    assert_eq!(none.display_language_code(), "en");
 }

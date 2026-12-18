@@ -1027,7 +1027,7 @@ fn a_section_that_is_not_shown_is_no_part_of_the_box_and_one_that_cannot_snap_is
     }
 }
 
-/// A group 4 by 2 inches (its pin at its middle) at (5, 5) turned 30 degrees, with these members.
+/// A group 4 by 2 inches (its pin at its middle) at (5, 5) turned 30 degrees, with these members. It reads `IsSnapTarget` 0, one box: these tests count the boxes made of its paths.
 fn turned_group(members: Vec<ShapeBuilder>) -> ShapeBuilder {
     let mut g = ShapeBuilder::new(1)
         .group()
@@ -1037,7 +1037,8 @@ fn turned_group(members: Vec<ShapeBuilder>) -> ShapeBuilder {
         .cell("Height", "2")
         .cell("LocPinX", "2")
         .cell("LocPinY", "1")
-        .cell("Angle", &30.0_f64.to_radians().to_string());
+        .cell("Angle", &30.0_f64.to_radians().to_string())
+        .cell("IsSnapTarget", "0");
     for m in members {
         g = g.child(m);
     }

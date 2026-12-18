@@ -1,0 +1,60 @@
+[package]
+name = "diacraft-proof-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+# Pinned exactly: neither is in the workspace's Cargo.lock, which the `fuzz check` step of the gate starts each crate from, so a release of either
+# could turn the gate red with no change here. `arbitrary` is libfuzzer-sys's own dependency, named so that it is pinned too. Move both together, in
+# every fuzz crate (a test in xtask checks that they agree).
+libfuzzer-sys = "=0.4.13"
+arbitrary = "=1.5.0"
+diacraft-proof = { path = ".." }
+diacraft-doc = { path = "../../doc" }
+
+# A workspace of its own: cargo-fuzz needs nightly and sanitizer flags, so this crate stays out of DiaCraft's workspace and its lockfile
+# (`xtask/src/stats.rs` skips a nested `fuzz` folder).
+[workspace]
+
+# Independent workspaces must repeat the root patch used by diacraft-fonts.
+[patch.crates-io]
+epaint_default_fonts = { git = "https://github.com/intergrado/egui.git", rev = "f363305334d54b39a8064fe6b80d7e4d08be7e67" }
+
+# The inputs and the properties of the targets, which the crate's tests include (`crates/proof/tests/it/fuzz.rs` includes `src/lib.rs`).
+[lib]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "custom_dictionary"
+path = "fuzz_targets/custom_dictionary.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dictionary_pair"
+path = "fuzz_targets/dictionary_pair.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "check_text"
+path = "fuzz_targets/check_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "add_dictionary_archive"
+path = "fuzz_targets/add_dictionary_archive.rs"
+test = false
+doc = false
+bench = false

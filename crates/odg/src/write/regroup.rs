@@ -193,6 +193,10 @@ struct Lists<'e, 'p, 's, 'd> {
     pseudo: usize,
     /// The declarations each group of the file makes on its start tag, read once.
     declared: HashMap<u32, Vec<(String, String)>>,
+    /// The declarations each group of the file makes once the save is done with it, by the group: its own, and those it is given for the groups it leaves, read once.
+    bound: HashMap<u32, Vec<(String, String)>>,
+    /// The list each new group stands in.
+    new_homes: HashMap<usize, ListAt>,
     children: Vec<Vec<u32>>,
     seq: usize,
 }
@@ -255,6 +259,14 @@ pub(super) fn place<'d>(
         }
     }
     let stays = |ord: u32| !gone.get(ord as usize).copied().unwrap_or(false);
+    let mut new_homes: HashMap<usize, ListAt> = HashMap::new();
+    for (at, items) in &tree.lists {
+        for item in items {
+            if let Item::New(k) = item {
+                new_homes.insert(*k, *at);
+            }
+        }
+    }
     let mut lists = Lists {
         ed,
         scan,
@@ -274,6 +286,8 @@ pub(super) fn place<'d>(
         wrote,
         pseudo,
         declared: HashMap::new(),
+        bound: HashMap::new(),
+        new_homes,
         children,
         seq: 0,
     };
@@ -459,6 +473,14 @@ impl<'d> Lists<'_, '_, '_, 'd> {
             self.add_face(list, edit, at, &mut puts)?;
         }
         let kept_here = moved_kept.get(&list).map_or(&[][..], Vec::as_slice);
+        // The kept elements that go in front of a shape, by the shape: found once, so that a list of many shapes does not look through all of them for each.
+        self.ed.work.charge_steps(kept_here.len())?;
+        let mut before_shape: HashMap<u32, Vec<u32>> = HashMap::new();
+        for &(before, kept) in kept_here {
+            if let Some(ord) = before {
+                before_shape.entry(ord).or_default().push(kept);
+            }
+        }
         let mut anchor: Option<usize> = None;
         for item in items {
             if let Item::File(ord) = item
@@ -470,7 +492,7 @@ impl<'d> Lists<'_, '_, '_, 'd> {
             let at = anchor.unwrap_or(before_first);
             // The kept elements that go in front of this shape go where it does, before it.
             if let Item::File(ord) = item {
-                for &(_, kept) in kept_here.iter().filter(|(before, _)| *before == Some(*ord)) {
+                for &kept in before_shape.get(ord).map_or(&[][..], Vec::as_slice) {
                     self.put(list, Item::File(kept), at, &mut puts)?;
                 }
             }
@@ -606,7 +628,7 @@ impl<'d> Lists<'_, '_, '_, 'd> {
             }
         }
         for group in entered {
-            for (prefix, _) in self.declared_by(group)? {
+            for (prefix, _) in self.bound_by(group)? {
                 let named = format!("{prefix}:");
                 self.ed.work.charge_copy(unit.len(), self.ed.limits)?;
                 if !own.contains(&prefix) && (prefix.is_empty() || unit.windows(named.len()).any(|w| w == named.as_bytes())) {
@@ -633,6 +655,46 @@ impl<'d> Lists<'_, '_, '_, 'd> {
                 Some((prefix.to_owned(), crate::package::unescape(bytes.get(a.value.0..a.value.1)?)))
             })
             .collect())
+    }
+
+    /// The prefixes the group of the file binds when the save is done: those its start tag declares, and those the save declares on it if it moves out of groups that declare others
+    /// ([`Self::declarations`]), so that a shape put into it in the same save is held to what its members will see.
+    fn bound_by(&mut self, group: u32) -> Result<Vec<(String, String)>, WriteError> {
+        if let Some(held) = self.bound.get(&group) {
+            return Ok(held.clone());
+        }
+        let mut bound = self.declared_by(group)?;
+        if let Some(home) = self.homes.get(&group).copied() {
+            let chain = self.chain_of(home)?;
+            let mut old: HashSet<u32> = HashSet::new();
+            let mut at = element(self.scan, group)?.parent;
+            while at != 0 && old.insert(at) {
+                self.ed.work.charge_steps(1)?;
+                if !chain.contains(&at) {
+                    for (prefix, uri) in self.declared_by(at)? {
+                        if bound.iter().all(|(own, _)| *own != prefix) {
+                            bound.push((prefix, uri));
+                        }
+                    }
+                }
+                at = element(self.scan, at)?.parent;
+            }
+        }
+        self.bound.insert(group, bound.clone());
+        Ok(bound)
+    }
+
+    /// The groups of the file around an element in the list `at` of the model: [`Self::chain`] of the nearest group of the file, a new group having none of its own.
+    fn chain_of(&mut self, at: ListAt) -> Result<HashSet<u32>, WriteError> {
+        let mut at = at;
+        for _ in 0..=self.new_homes.len() {
+            match at {
+                ListAt::Page => return Ok(HashSet::new()),
+                ListAt::File(group) => return self.chain(group),
+                ListAt::New(k) => at = self.new_homes.get(&k).copied().unwrap_or(ListAt::Page),
+            }
+        }
+        Err(WriteError::Mismatch("a new group is inside itself"))
     }
 
     fn declared_by(&mut self, group: u32) -> Result<Vec<(String, String)>, WriteError> {

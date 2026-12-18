@@ -210,7 +210,7 @@ fn a_group_of_the_file_gains_its_figure_has_it_written_again_and_loses_it() {
     assert_eq!(read.doc.pages.get(0).unwrap().shapes.get(0).unwrap().children.len(), 2);
 }
 
-// ------------------------------------------------------------------------------------------------------------------ ORG.GROUPS.ODG: a group's own text
+// ------------------------------------------------------------------------------------------------------------------ a group's own text
 
 /// The characters a text shows: its characters and the shown form of its fields, in order.
 fn words(shape: &Shape) -> String {
@@ -557,7 +557,7 @@ fn a_second_face_of_a_group_is_read_as_a_shape_with_a_warning() {
     assert_eq!(report.warned("group_face_twice"), 1, "{:?}", report.warnings);
 }
 
-/// **A group whose entry keeps no frame takes its face's** (ORG.GROUPS.ODG): a group a connector is glued to has its frame, which is not the box of its members, kept in no entry
+/// **A group whose entry keeps no frame takes its face's**: a group a connector is glued to has its frame, which is not the box of its members, kept in no entry
 /// And was read back as that box; its face is written on its frame, so the file reads back with the group's frame as the model has it, the connector glued to it, and the
 /// save says nothing of a frame not kept.
 #[test]

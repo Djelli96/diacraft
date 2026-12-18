@@ -9,6 +9,7 @@ use super::facts::{FACTS, LOOKS};
 use super::tables::CATALOG;
 use crate::Session;
 use crate::stencil::catalogue;
+use crate::stencil::flowchart::b01_tests::every_item;
 use crate::stencil::meta::Sizes;
 
 /// The identities of the masters of the first batches on the base of the task (`d1369ceb9`): `(id, series, ordinal)`. A drawing names a master by the GUID they make.
@@ -182,6 +183,7 @@ fn a_rounded_masters_corners_follow_its_rounding_cell_and_zero_gives_square_corn
 #[test]
 fn every_declared_menu_effect_runs_from_the_shortcut_menu_of_a_real_drop_in_one_undo_step() {
     let mut ran = 0;
+    let mut off_the_menu = Vec::new();
     for (facts, look) in FACTS.iter().zip(LOOKS.iter()) {
         let master = catalogue::current().find_exact(facts.id).unwrap();
         let Some(catalog) = CATALOG.iter().find(|(identity, _)| *identity == master.identity).map(|(_, c)| *c) else { continue };
@@ -198,6 +200,12 @@ fn every_declared_menu_effect_runs_from_the_shortcut_menu_of_a_real_drop_in_one_
                     .unwrap(),
             )
             .unwrap();
+            // The use case connectors hide Set Connector Type, and the rows of its submenu are off the menu with it.
+            let listed = every_item(&run(&mut s, "shape.actions", json!({"id": id, "page": 1})));
+            if !listed.iter().any(|item| item["row"] == row.row) {
+                off_the_menu.push(facts.id);
+                continue;
+            }
             let before = undo_len(&s);
             let snapshot = s.document().cloned();
             let answer = run(&mut s, "shape.run_action", json!({"id": id, "page": 1, "row": row.row}));
@@ -213,6 +221,8 @@ fn every_declared_menu_effect_runs_from_the_shortcut_menu_of_a_real_drop_in_one_
         }
     }
     assert!(ran >= 60, "the declared effects are run: {ran}");
+    off_the_menu.dedup();
+    assert!(off_the_menu.iter().all(|id| id.starts_with("uml-usecase.")) && off_the_menu.len() <= 2, "{off_the_menu:?}");
 }
 
 #[test]

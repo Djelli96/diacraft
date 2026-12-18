@@ -5,7 +5,7 @@
 //!
 //! **What shows.** With the Pencil on and exactly one shape selected: a **square** at each vertex and a **round mark** at the middle of each segment, as the engine lists them. A vertex the
 //! engine will not edit (a lock, a `GUARD`, a bound cell) is drawn grey and takes no press, and hovering it says why. The vertex selected is filled. The two ends of an open path keep their
-//! own marks (`draw.rs`): a press on the **end** vertex goes on drawing from it until the census says otherwise.
+//! own marks (`draw.rs`): a press on the **end** vertex goes on drawing from it, and so does a press on the first vertex of a drawn line.
 //!
 //! **What a press does.** On a vertex: it is selected, and a drag moves it (`shape.vertex_move` on the release, snapped as a place is: grid, guides and the vertices of the shapes, this one's
 //! own other vertices too). On a round mark: a drag bends the segment (`shape.segment_bend`); with Ctrl held on the mark of an elliptical arc it shows the arc's two **eccentricity
@@ -152,6 +152,12 @@ impl DiacraftApp {
     }
 
     /// The listing of the shape the marks are drawn for, if the Pencil shows them.
+    /// The places of the marks the Pencil shows on the shape selected, in paper inches.
+    pub(super) fn points_marks(&self) -> Vec<P> {
+        let listed = self.points_listing().map_or_else(Vec::new, |listing| marks(listing).collect::<Vec<_>>());
+        listed.iter().flat_map(|m| std::iter::once(m.row.at).chain(m.row.control)).collect()
+    }
+
     fn points_listing(&self) -> Option<&Listing> {
         self.ui.edit.points.listed.as_ref().map(|l| &l.listing)
     }
@@ -193,7 +199,7 @@ impl DiacraftApp {
         if tool != PenTool::Pencil || self.points_listing().is_none() {
             return None;
         }
-        // The end vertex of an open path keeps drawing on from it (`draw.rs`) until the census says what the reference does.
+        // The end vertex of an open path, and the first vertex of a drawn line, keep drawing on from them (`draw.rs`).
         if self.onto_at(cx, p, tool).is_some() {
             return None;
         }

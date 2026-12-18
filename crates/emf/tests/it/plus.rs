@@ -747,6 +747,31 @@ fn a_non_zero_star_is_its_union_and_a_ring_is_its_own_path() {
     read_plus(&rb);
 }
 
+/// A non-zero fill whose cubic runs straight past its end and back, its last handle on its end point (found by the fuzzer,
+/// `emf_write`), is written as its union, the triangle it fills: one EMF+ path, and no GetDC section.
+#[test]
+fn a_fill_whose_cubic_runs_past_its_end_and_back_is_its_union() {
+    // The recipe's numbers: its table's, times 0.9.
+    let n = |v: f64| v * 0.9;
+    let mut fill = kurbo::BezPath::new();
+    fill.move_to((n(-1.0), n(0.25)));
+    fill.line_to((n(-1.0), n(-1.0)));
+    fill.curve_to((n(0.1), n(0.1)), (n(0.0), n(0.0)), (n(0.0), n(0.0)));
+    fill.line_to((n(0.0), n(0.0)));
+    let (_, bytes) = both(1.0, 0.01, |t| t.fill(&fill, &Paint::Solid(BLACK), false));
+    let types = plus_types(&bytes);
+    assert!(!types.contains(&0x4004), "the union is an EMF+ path, not a GetDC section: {types:?}");
+    let objects = path_objects(&bytes);
+    assert_eq!(objects.len(), 1, "{objects:?}");
+    // The corners, in inches down from the top: (-0.9, 0.91), (-0.9, -0.215) and (0, 0.01), 0.9 by 1.125.
+    let pts = &objects[0].0;
+    assert!((3..=4).contains(&pts.len()), "the triangle alone: {pts:?}");
+    let twice: f64 =
+        pts.iter().zip(pts.iter().cycle().skip(1)).map(|(a, b)| f64::from(a[0]) * f64::from(b[1]) - f64::from(b[0]) * f64::from(a[1])).sum();
+    assert!((twice.abs() / 2.0 - 0.9 * 1.125 / 2.0).abs() < 1.0e-5, "{pts:?}");
+    read_plus(&bytes);
+}
+
 /// A closed figure of `n` points on a circle.
 fn ring(n: u32, r: f64) -> kurbo::BezPath {
     let pts: Vec<(f64, f64)> = (0..n)

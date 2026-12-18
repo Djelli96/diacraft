@@ -351,9 +351,11 @@ fn in_the_browser_the_page_is_asked_for_and_handed_over_as_a_download() {
     w.state_mut().export_dialog(&ctx);
     w.rest();
     assert!(w.state().name_card_open());
-    let order: Vec<f32> =
-        ["pdf", "html"].iter().map(|e| w.state().element(&format!("name_card.kind.{e}")).unwrap_or_else(|| panic!("{e}")).rect.top()).collect();
-    assert!(order[0] < order[1], "the web page is listed after PDF: {order:?}");
+    let order: Vec<f32> = ["pdf", "html", "pptx", "drawio"]
+        .iter()
+        .map(|e| w.state().element(&format!("name_card.kind.{e}")).unwrap_or_else(|| panic!("{e}")).rect.top())
+        .collect();
+    assert!(order.is_sorted(), "the web page is listed after PDF, and the presentation after it: {order:?}");
     press(&mut w, "name_card.kind.html");
     press(&mut w, "name_card.save");
     w.rest();

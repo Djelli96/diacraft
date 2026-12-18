@@ -5,9 +5,10 @@
 //!   its own. The value is not drawn where Show Value is No, and the label not where Label Position is Not Shown or the label is empty.
 //! * Border Type Bottom is a thin line under the callout, Outline a rectangle round it; Fill Type Filled fills it white.
 //! * Census step 2a. Where the style is Text callout and Callout Width is 0, the callout is as wide as the shape it stands against
-//!   where both its places are inside the shape (Left, Center or Right across; Bottom, Middle or Top up), and else the larger of that and 1.25 inches: its member's `Width` is a formula over the
-//!   shape's `Width`, so it follows the shape when it is sized. The parts are drawn as shares of the member, so they are laid out to that width. Read: Left with Above Shape (1.25 inches on a
-//!   shape 1 inch wide). Below Shape, Top Edge and Bottom Edge are DiaCraft's rule until read, and so is a shape wider than 1.25 inches (census step 2b and 2c).
+//!   where both its places are inside the shape (Left, Center or Right across; Bottom, Middle or Top up), and else the larger of that and the least width its page's units give: its member's
+//!   `Width` is a formula over the shape's `Width`, so it follows the shape when it is sized. The parts are drawn as shares of the member, so they are laid out to that width. Read: Left with
+//!   Above Shape (1.25 inches on a shape 1 inch wide, and 30 mm on a metric drawing). Below Shape, Top Edge and Bottom Edge are DiaCraft's rule until read, and so is a shape wider than the
+//!   least width (census step 2b and 2c).
 
 use super::board::{Board, label_of, line_of, words};
 use super::build::{Part, UNITS_PER_INCH};
@@ -15,9 +16,12 @@ use super::definition::{Item, ItemType};
 use super::settings;
 use super::{FIELD_PART, Linked, TAG_PART};
 use crate::draw::decor::Ink;
+use crate::stencil::Units;
 
-/// The width of a callout, in inches, where Callout Width says none or 0.
+/// The least width of a callout on a drawing in US units, in inches of paper, where Callout Width says none or 0.
 pub(super) const WIDTH: f64 = 1.25;
+/// The least width of a callout on a metric drawing, in inches of paper, where Callout Width says none or 0: 30 mm.
+const LEAST_METRIC: f64 = 30.0 / 25.4;
 /// The narrowest and widest a Callout Width makes one.
 const WIDTHS: (f64, f64) = (0.25, 20.0);
 /// The room beside and above and below the words, in units.
@@ -25,6 +29,15 @@ const SIDE: f64 = 3.0;
 const FOOT: f64 = 2.0;
 /// The room between a label and the value it stands left of, in units.
 const BETWEEN: f64 = 4.0;
+
+/// The least width of a callout whose Callout Width says none or 0, in inches of paper, by the units of the page it stands on: 1.25 inches on a drawing in US units and 30 mm on a
+/// metric one, as a Callout Offset moves by the page's units.
+pub(super) fn least_width(units: Units) -> f64 {
+    match units {
+        Units::Us => WIDTH,
+        Units::Metric => LEAST_METRIC,
+    }
+}
 
 /// How wide `item` is, in units: what its Callout Width says, 1.25 inches where that is 0.
 pub(super) fn width_of(item: &Item) -> f64 {

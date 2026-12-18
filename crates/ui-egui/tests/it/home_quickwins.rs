@@ -264,8 +264,8 @@ fn fill_options_and_line_options_open_the_format_shape_pane() {
     hit(&mut w, "ribbon.Home.LineColorGallery");
     hit(&mut w, "menu.LineDialog");
     assert!(pane_open(&w, "format_shape"));
-    // On the Effects tab, Fill Options brings Fill & Line back.
-    hit(&mut w, "pane.format.tab.effects");
+    // On the Effects tab, Fill Options brings Fill & Line back. (Line Options scrolled the pane to the Line section, and the tabs with it.)
+    run_command(&mut w, "format.options", json!({"tab": "Effects"}));
     assert!(w.state().element("pane.format.effects.0").is_some(), "the Effects tab is on view");
     hit(&mut w, "ribbon.Home.FillColorGallery");
     hit(&mut w, "menu.FillDialog");

@@ -11,7 +11,7 @@ A container is a frame with a heading that holds shapes. Moving, copying or dele
 
 1. Select the shapes the container should hold, or select nothing for an empty one.
 2. On the Insert tab, choose [Container](ctl:ContainerGallery).
-3. Choose a style or a design. With the keyboard, press the down arrow to move through the tiles and press Enter. The tile that has the focus has a ring inside it.
+3. Choose a style or a design. Rest the pointer on a tile to [see it on the page](topic:align-and-space-shapes#preview) first. With the keyboard, press the down arrow to move through the tiles and press Enter. The tile that has the focus has a ring inside it.
 
 The container is the box that holds the shapes you selected, with room round them. An empty container is placed in the middle of the view. Each choice is one step that [Cmd+Z](key:Cmd+Z) takes back.
 
@@ -83,4 +83,4 @@ A DiaCraft drawing, a `.vsdx` drawing and an `.odg` drawing keep containers, the
 
 ## Not available yet
 
-A theme does not recolor a design. There is no preview on the page while the pointer is over a tile.
+A theme does not recolor a design.

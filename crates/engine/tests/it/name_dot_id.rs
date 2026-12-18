@@ -240,3 +240,39 @@ fn the_name_change_shape_gives_a_renamed_shape_is_reached_by_the_formulas_it_rew
     assert!(near(num(doc(&s), diamond, "Width"), 2.25), "the diamond follows the new shape: {}", num(doc(&s), diamond, "Width"));
     check_session(&s).unwrap();
 }
+
+#[test]
+fn a_name_with_spaces_is_entered_without_its_quotes_and_follows_the_shape_through_a_save() {
+    // `Big disc` reads bare, so the quotes a person typed are not kept; saved and opened again the formula is as it was and still follows the shape.
+    let dir = Dir::new();
+    let mut s = opened(&dir, &[(1, "Big disc", 30.0, ""), (2, "Probe", 1.0, "")]);
+    entered(&mut s, "='Big disc'!Width", "Big disc!Width", 30.0);
+    entered(&mut s, "=Big disc!Width*2", "Big disc!Width*2", 60.0);
+    entered(&mut s, "='Big disc'!Width+'Big disc'!Width", "Big disc!Width+Big disc!Width", 60.0);
+    // A word before the name would be read as part of it: every quote stays, and the formula reads as typed.
+    entered(&mut s, "=IF(Width GT 'Big disc'!Width,1,0)", "IF(Width GT 'Big disc'!Width,1,0)", 0.0);
+    // A name with a space at its end keeps its quotes, as does one with a character a name may not hold.
+    set(&mut s, 2, "Height", "='Big disc '!Width");
+    assert_eq!(held(&s, 2, "Height"), "'Big disc '!Width");
+    entered(&mut s, "='Big disc'!Width", "Big disc!Width", 30.0);
+    run(&mut s, "file.save_as", json!({ "path": dir.path("spaces.vsdx") }));
+    let mut back = Session::isolated();
+    run(&mut back, "file.open", json!({ "path": dir.path("spaces.vsdx") }));
+    assert_eq!(held(&back, 2, "Height"), "Big disc!Width");
+    assert!(near(num(doc(&back), 2, "Height"), 30.0), "{}", num(doc(&back), 2, "Height"));
+    set(&mut back, 1, "Width", "33");
+    assert!(near(num(doc(&back), 2, "Height"), 33.0), "the reader follows the shape after the reopen: {}", num(doc(&back), 2, "Height"));
+    check_session(&back).unwrap();
+}
+
+#[test]
+fn a_formula_of_a_drawing_from_a_file_that_holds_a_name_with_spaces_bare_follows_the_shape() {
+    // The formulas of legacy drawings hold such names bare. The cell was kept with its saved value and no error, and so stayed behind when the shape changed. A file's cell is not worked out on open, only when what it reads changes.
+    let dir = Dir::new();
+    let reader = r#"<Cell N="Angle" V="1" F="Big disc!Width"/>"#;
+    let mut s = opened(&dir, &[(1, "Big disc", 30.0, ""), (2, "Reader", 1.0, reader)]);
+    set(&mut s, 1, "Width", "33");
+    assert!(near(num(doc(&s), 2, "Angle"), 33.0), "{}", num(doc(&s), 2, "Angle"));
+    assert_eq!(held(&s, 2, "Angle"), "Big disc!Width");
+    check_session(&s).unwrap();
+}

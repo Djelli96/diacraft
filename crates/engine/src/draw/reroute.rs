@@ -205,6 +205,11 @@ pub(crate) struct EndIndex {
 }
 
 impl EndIndex {
+    /// The shapes connector `id` is glued to, begin then end.
+    pub(super) fn targets(&self, id: u32) -> [Option<u32>; 2] {
+        self.ends.get(&id).copied().unwrap_or_default().map(|end| end.map(|glued| glued.to))
+    }
+
     /// The glue of connectors `ids` of page `page`, and the shapes it names looked up in `located` (one walk of the page for those not looked up yet).
     pub(crate) fn new(doc: &Document, page: u32, ids: &HashSet<u32>, located: &mut Located) -> Result<EndIndex, Problem> {
         let mut ends: HashMap<u32, [Option<Glued>; 2]> = HashMap::new();
@@ -252,13 +257,14 @@ impl EndIndex {
     /// What the try of connector `next` comes to. `old` reads the document as the command found it. A connector to route again (neither tested nor
     /// followed) is routed. A fixed route whose ends moved is **followed square**, unless it is set to reroute as needed or on crossover and the route it is followed to is folded
     /// or has a leg through a shape the connector is glued to: it is then routed again by its style, keeping its setting. One that cannot be followed (no end moved, both moved by
-    /// one vector, a route that was not read) is only tested, as it was before a change, if it is set to be.
-    pub(crate) fn fate(&mut self, reader: &Reader<'_>, located: &Located, old: &Reader<'_>, next: &ToRoute) -> Fate {
+    /// one vector, a route that was not read) is only tested, as it was before a change, if it is set to be. `extra_points_left` is what is left to the edit of
+    /// [`hand::MAX_EXTRA_POINTS`].
+    pub(crate) fn fate(&mut self, reader: &Reader<'_>, located: &Located, old: &Reader<'_>, next: &ToRoute, extra_points_left: &mut usize) -> Fate {
         let Some(at) = located.get(&next.id) else { return Fate::Stays };
         if !next.check && next.was.is_none() {
             return Fate::Route;
         }
-        match next.was.as_ref().and_then(|was| follow(reader, old, was, at)) {
+        match next.was.as_ref().and_then(|was| follow(reader, old, was, at, extra_points_left)) {
             Some(moved) if next.check && (moved.route.folded || self.crosses_route(reader, located, at, next.id, &moved.route.points)) => Fate::Route,
             Some(moved) => Fate::Square(moved),
             None if next.check && self.crosses(reader, located, next.id) => Fate::Route,
@@ -286,7 +292,7 @@ impl EndIndex {
     /// leaves by the point of the shape it is at ([`exit_at_among`]), and is not glued to a point; and the box of the shape it is glued to, in the frame of the
     /// connector's parent.
     fn facts(&mut self, reader: &Reader<'_>, located: &Located, connector: &ShapeRef, glued: Option<Glued>, at: P, other: P) -> EndFacts {
-        let none = EndFacts { dir: None, outline_point: false, quad: None };
+        let none = EndFacts { dir: None, outline_point: false, quad: None, whole: false };
         let Some(glued) = glued else { return none };
         let Some(target) = located.get(&glued.to) else { return none };
         let (dir, outline_point) = match glued.part {
@@ -300,7 +306,7 @@ impl EndIndex {
             _ => (None, false),
         };
         let quad = reader.corners(target).map(|corner| reader.point_from_page(connector, corner));
-        EndFacts { dir, outline_point, quad: Some(quad) }
+        EndFacts { dir, outline_point, quad: Some(quad), whole: glued.part == Some(WHOLE_SHAPE) }
     }
 }
 
@@ -376,10 +382,19 @@ pub(crate) struct FixedMove {
 /// The route connector `at` had in `old` (the document as the command found it, where it was at `was`), **followed square** to where its ends are now: `None`
 /// when both ends moved by one vector (the route goes with them, as its rows in the connector's frame already do), when imported rows already give the
 /// followed route (a route of one leg whose last row is `Width*1`, as a file's is: its rows run from the begin to the end however they move, and its formulas stay as they are) and
-/// when the route it had is not a path of at most [`MAX_HAND_POINTS`] points read from at most [`MAX_CROSSING_ROWS`] rows (unread: a curve, a route of more).
-fn follow(reader: &Reader<'_>, old: &Reader<'_>, was: &ShapeRef, at: &ShapeRef) -> Option<FixedMove> {
+/// when the route it had is not a path read from at most [`MAX_CROSSING_ROWS`] rows (a curve that is not, a route of more), or has more points past [`MAX_HAND_POINTS`] than are left in
+/// `extra_points_left`.
+fn follow(reader: &Reader<'_>, old: &Reader<'_>, was: &ShapeRef, at: &ShapeRef, extra_points_left: &mut usize) -> Option<FixedMove> {
     let (sheet, old_sheet) = (SheetRef::Shape(at.clone()), SheetRef::Shape(was.clone()));
-    let Ok(Some(mut route)) = base_route_within(old, &old_sheet, &old.pose(&old_sheet), MAX_CROSSING_ROWS) else { return None };
+    let old_pose = old.pose(&old_sheet);
+    let mut route = match base_route_within(old, &old_sheet, &old_pose, MAX_CROSSING_ROWS) {
+        Ok(Some(route)) => route,
+        Ok(None) if matches!(at.owner, diacraft_doc::Owner::Page(page) if path_style(reader, page, &sheet) == PathStyle::Curved) => {
+            super::connectors::curved_route(old, &old_sheet, &old_pose)?
+        }
+        Ok(None) => return None,
+        Err(_) => return None,
+    };
     let native = super::label::native_text(reader, at, &sheet);
     let hand_bend = native && matches!(at.owner, diacraft_doc::Owner::Page(page) if path_style(reader, page, &sheet) == PathStyle::RightAngle);
     let (begin, end) =
@@ -391,6 +406,7 @@ fn follow(reader: &Reader<'_>, old: &Reader<'_>, was: &ShapeRef, at: &ShapeRef) 
     {
         hand::restore_bend(&mut route, fraction);
     }
+    *extra_points_left = extra_points_left.checked_sub(route.len().saturating_sub(MAX_HAND_POINTS))?;
     let followed = follow_ends(&route, begin, end).filter(|followed| !followed.carried)?;
     // The rows as they are now, in the frame the recalculation gave the connector: if they are the followed route already, nothing is written.
     let now = base_route_within(reader, &sheet, &reader.pose(&sheet), MAX_CROSSING_ROWS).ok().flatten();

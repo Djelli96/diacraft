@@ -347,3 +347,72 @@ fn a_shape_added_to_a_group_with_a_face_goes_before_a_face_that_is_last_and_afte
         assert!(held.text.as_ref().is_some_and(|t| t.parts.iter().any(|p| matches!(p, TextPart::Chars(c) if &**c == "T"))), "{:?}", held.text);
     }
 }
+
+/// A group of the file that leaves a group declaring a prefix is given that declaration in the same save, so that its members keep their meaning of it. A shape that moves into it in that save
+/// and uses the prefix as bound outside both would take the group's new meaning: the save is refused, as one into a group that declared the prefix in the file is.
+#[test]
+fn a_shape_moved_into_a_group_that_is_given_a_namespace_declaration_by_the_same_save_is_refused() {
+    let (n, k) = (rect("n", (1.0, 1.0), ""), rect("k", (6.0, 1.0), ""));
+    let s = rect("s", (8.0, 8.0), r#" dc:note="1""#);
+    let page = format!(r#"<draw:g draw:name="h" xmlns:dc="urn:inner"><draw:g draw:name="g">{n}</draw:g>{k}</draw:g>{s}"#);
+    let o = open(&Drawing::a4().page(&page));
+    // The control: leaving the group that declares the prefix gives it to the group `g`, and the save is written.
+    let mut apart = o.doc.clone();
+    remove(&mut apart, "h", "g");
+    let (again, content) = saved(&o, &apart);
+    assert_eq!(
+        content.matches(r#"xmlns:dc="urn:inner""#).count(),
+        2,
+        "the group that stays and the group that left it both declare the prefix: {content}"
+    );
+    same_places(&apart, &again.doc);
+    // Both in one save: `s` uses `dc` as the drawing's root binds it, and `g` now binds it to another namespace.
+    let mut doc = o.doc.clone();
+    remove(&mut doc, "h", "g");
+    add(&mut doc, "g", "s");
+    let refused = real(&doc, &o.bytes, &o.index).expect_err("a shape would take the meaning another namespace gives its prefix");
+    assert!(refused.to_string().contains("declares XML namespaces of its own"), "{refused}");
+}
+
+/// The page with `n` groups of the file, each holding a member and an element the model does not hold, all taken apart: what the save counts.
+fn work_of_taking_apart(n: usize) -> diacraft_odg::WriteWork {
+    let group = |k: usize| {
+        let m = rect(&format!("m{k}"), (1.0, 1.0), "");
+        let kept = format!(
+            r#"<draw:a xlink:href="https://example.org/"><draw:rect draw:name="l{k}" svg:x="4cm" svg:y="4cm" svg:width="1cm" svg:height="1cm"/></draw:a>"#
+        );
+        format!(r#"<draw:g draw:name="g{k}">{m}{kept}</draw:g>"#)
+    };
+    let page: String = (0..n).map(group).collect();
+    let o = open(&Drawing::a4().page(&page));
+    let mut doc = o.doc.clone();
+    let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
+    let mut flat: Vec<Arc<Shape>> = Vec::new();
+    for g in &page.shapes {
+        let (x, y) = corner(g);
+        for member in &g.children {
+            let mut member = Shape::clone(member);
+            shift(&mut member, (x, y));
+            flat.push(Arc::new(member));
+        }
+    }
+    page.shapes = ShapeList::from_vec(flat);
+    let mut work = diacraft_odg::WriteWork::default();
+    diacraft_odg::write_counted(
+        &doc,
+        Some(&diacraft_odg::OriginalPackage { bytes: &o.bytes, index: &o.index }),
+        &diacraft_odg::WriteOptions::default(),
+        &mut work,
+    )
+    .unwrap_or_else(|e| panic!("{n} groups taken apart: {e}"));
+    work
+}
+
+/// Taking apart four times the groups is at most about four times the work, each group's kept element going in front of the shape it went before (counted, never timed).
+#[test]
+fn taking_many_groups_apart_costs_work_in_proportion_to_their_number() {
+    let (small, big) = (work_of_taking_apart(100), work_of_taking_apart(400));
+    let (s, b) = (small.steps_used(), big.steps_used());
+    assert!(s > 0, "the work was counted");
+    assert!(b <= s.saturating_mul(4).saturating_add(4_000), "{s} steps for 100 groups and {b} for 400");
+}

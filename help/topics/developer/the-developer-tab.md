@@ -19,7 +19,7 @@ The tab shows after View. Untick the box to hide it again. While the tab is on, 
 
 - [Show ShapeSheet](ctl:ShowShapeSheet) opens the ShapeSheet of the shape selected, or of the page when no shape is selected. Its arrow chooses [Shape](ctl:ShowShapeSheetShape), [Page](ctl:ShowShapeSheetPage) or [Document](ctl:ShowShapeSheetDocument). See [The ShapeSheet Design tab](topic:shapesheet-design-tab).
 - [Drawing Tools](ctl:DeveloperDrawingTools) draws rectangles, ellipses, lines, freeforms, arcs and pencil lines. The button is named for the tool it draws, Rectangle at first. See [Draw shapes with the drawing tools](topic:draw-shapes#tools).
-- [Operations](topic:shape-operations) makes new shapes from the shapes selected: Union, Combine, Fragment, Intersect, Subtract, Join, Trim and Offset. The same menu is on the Draw tab, with Fit Curve as well.
+- [Operations](topic:shape-operations) makes new shapes from the shapes selected: Union, Combine, Fragment, Intersect, Subtract, Join, Trim, Offset and Update Alignment Box. The same menu is on the Draw tab, with Fit Curve as well.
 - [Group](ctl:ObjectsGroupMenu) groups and ungroups shapes, as Home, Arrange, Group does.
 - [Protection](ctl:ShapeProtection) locks shapes against moving, sizing, deleting and other changes. See [Protect shapes from changes](topic:protect-shapes).
 
@@ -27,7 +27,7 @@ The tab shows after View. Untick the box to hide it again. While the tab is on, 
 
 ## Show/Hide {#show-hide}
 
-[Drawing Explorer](ctl:DrawingExplorer) opens a pane with a tree of the drawing: its pages, styles, masters and patterns. Choose a page there to show it, or right-click the drawing, a style or a master to open its ShapeSheet. **Document Stencil** and **Master Explorer** are not available yet.
+[Drawing Explorer](ctl:DrawingExplorer) opens a pane with a tree of the drawing: its pages, styles, masters and patterns. Choose a page there to show it, or right-click the drawing, a style or a master to open its ShapeSheet. **Document Stencil** and **Master Explorer** are not available. The Document Stencil is a command in DiaCraft 0.2.8, and its place in the window comes in DiaCraft 0.3.1: see [The Document Stencil and master names](topic:edit-stencils).
 
 ## What is not available yet {#not-yet}
 

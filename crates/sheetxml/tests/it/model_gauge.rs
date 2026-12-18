@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Cell, CellExtra, CellName, Connect, Connects, Document, ForeignData, Master, Media, Page, Passthrough, Placed, RawAttrs, RawElement, RawNode,
-    Row, Section, Shape, ShapeList, ShapeType, Sheet, Style, Text, TextPart, Value,
+    Cell, CellExtra, CellName, Connect, Connects, Document, ForeignData, Held, HeldGroup, Kept, Master, Media, OdfParagraph, Page, Passthrough,
+    Placed, RawAttrs, RawElement, RawNode, Row, Section, Shape, ShapeList, ShapeType, Sheet, Style, Text, TextPart, Value,
 };
 use diacraft_sheetxml::model::{
     CodecError, MemBlobs, PartRole, SaveCaps, gauge_bytes_read, open_limits, save_check, save_check_within, save_figures, save_growth,
@@ -275,6 +275,28 @@ fn connects(n: u32) -> Connects {
 }
 
 #[test]
+fn the_largest_child_of_a_page_is_one_connect_and_not_the_list_of_them() {
+    // Two thousand connects of two cells each, and nothing else: the save makes each of them a child of the root of the page.
+    let mut page = Page::new(1, "P");
+    page.connects = connects(2_000);
+    let mut doc = Document::empty();
+    doc.pages.push(Arc::new(page));
+    let items = save_figures(&doc).child_items;
+    let all = 2_000 * 9;
+    assert!(items * 10 < all, "the largest child is {items} items of the {all} the connects have");
+}
+
+#[test]
+fn the_largest_child_of_a_master_is_one_connect_and_not_the_list_of_them() {
+    let master = Master { connects: connects(2_000), ..Master::default() };
+    let mut doc = Document::empty();
+    doc.masters.push(Arc::new(master));
+    let items = save_figures(&doc).child_items;
+    let all = 2_000 * 9;
+    assert!(items * 10 < all, "the largest child is {items} items of the {all} the connects have");
+}
+
+#[test]
 fn pages_that_one_edit_copies_are_each_counted_whole() {
     // The copies hold the very shapes of the page they were made from: the walk of the drawing says them in each part, and so must the walk of the edit.
     let before = rich_drawing(40);
@@ -446,4 +468,262 @@ fn the_figures_kept_through_an_edit_are_never_under_a_walk_of_the_drawing_it_mad
         shapes.push(Arc::new(picture(960, &media(vec![1; 2_000]))));
     }
     bounds(&before, &next, "a picture");
+}
+
+// ------------------------------------------------------------------------------------------------------------------ what an object keeps beside its fields
+
+/// A kept element of another namespace with `n` children, each of two attributes and a hundred bytes: about 150 bytes of XML each.
+fn big_tree(n: usize) -> RawNode {
+    let child = |i: usize| {
+        RawNode::Element(RawElement {
+            name: Arc::from("x:c"),
+            attrs: RawAttrs::from_pairs([("a", "1"), ("b", format!("{i}{}", "v".repeat(100)).as_str())]),
+            children: Vec::new(),
+        })
+    };
+    RawNode::Element(RawElement {
+        name: Arc::from("x:k"),
+        attrs: RawAttrs::from_pairs([("xmlns:x", "urn:kept")]),
+        children: (0..n).map(child).collect(),
+    })
+}
+
+/// What an object keeps: one large element, and a few attributes.
+fn big_kept() -> Kept {
+    Kept { raw: RawAttrs::from_pairs([("x:a", "1"), ("x:b", "two")]), kept: Passthrough::from_nodes(vec![Placed { after: 0, node: big_tree(400) }]) }
+}
+
+/// A drawing of one shape that `edit` changes, among others that hold nothing.
+fn shape_that(edit: impl FnOnce(&mut Shape)) -> Document {
+    let mut kept = shape(1, "x");
+    edit(&mut kept);
+    drawing(vec![shape(2, "y"), kept, shape(3, "z")])
+}
+
+/// Attributes of `n` names, each with a value of a hundred bytes.
+fn many_attrs(n: usize) -> RawAttrs {
+    RawAttrs::from_pairs((0..n).map(|i| (format!("u{i}"), "v".repeat(100))))
+}
+
+/// A held value of `group` that holds what `big_kept` holds.
+fn big_held(group: HeldGroup) -> Held {
+    let Kept { raw, kept } = big_kept();
+    Held { group, stamp: None, attrs: raw, kept }
+}
+
+/// A drawing of one shape, whose text `edit` changes.
+fn text_that(edit: impl FnOnce(&mut Text)) -> Document {
+    shape_that(|s| {
+        if let Some(text) = s.text.as_mut() {
+            edit(Arc::make_mut(text));
+        }
+    })
+}
+
+/// A drawing of one shape with a row in a section of its sheet, which `edit` changes.
+fn row_that(edit: impl FnOnce(&mut Row)) -> Document {
+    let mut row = Row { name: Some(Arc::from("r")), ..Row::default() };
+    edit(&mut row);
+    let mut user = Section::new("User", None);
+    user.rows.push(Arc::new(row));
+    shape_that(|s| {
+        let mut sheet = Sheet::default();
+        sheet.sections.push(Arc::new(user));
+        s.sheet = Arc::new(sheet);
+    })
+}
+
+/// A drawing of one page with a shape, which `edit` changes.
+fn page_that(edit: impl FnOnce(&mut Page)) -> Document {
+    let mut page = Page::new(1, "P");
+    page.shapes = ShapeList::from_vec(vec![Arc::new(shape(1, "x"))]);
+    edit(&mut page);
+    let mut doc = Document::empty();
+    doc.pages.push(Arc::new(page));
+    doc
+}
+
+/// A drawing of one shape with a cell of its sheet, whose extra `edit` changes.
+fn cell_that(edit: impl FnOnce(&mut CellExtra)) -> Document {
+    let mut extra = CellExtra::default();
+    edit(&mut extra);
+    shape_that(|s| {
+        let mut sheet = Sheet::default();
+        sheet.cells.insert(CellName::new("User.a"), Cell { extra: Some(Arc::new(extra)), ..Cell::constant(Value::from_text("1")) });
+        s.sheet = Arc::new(sheet);
+    })
+}
+
+/// A drawing of one shape with a section of its sheet, which `edit` changes.
+fn section_that(edit: impl FnOnce(&mut Section)) -> Document {
+    let mut section = Section::new("User", None);
+    edit(&mut section);
+    shape_that(|s| {
+        let mut sheet = Sheet::default();
+        sheet.sections.push(Arc::new(section));
+        s.sheet = Arc::new(sheet);
+    })
+}
+
+/// A drawing of one shape whose sheet `edit` changes.
+fn sheet_that(edit: impl FnOnce(&mut Sheet)) -> Document {
+    let mut sheet = Sheet::default();
+    edit(&mut sheet);
+    shape_that(|s| s.sheet = Arc::new(sheet))
+}
+
+/// A drawing of one page with a connect, which `edit` changes.
+fn connect_that(edit: impl FnOnce(&mut Connect)) -> Document {
+    let mut connect = Connect::default();
+    edit(&mut connect);
+    page_that(|p| p.connects = Connects::from_vec(vec![connect]))
+}
+
+/// A drawing with a master, which `edit` changes.
+fn master_that(edit: impl FnOnce(&mut Master)) -> Document {
+    let mut master = Master::default();
+    edit(&mut master);
+    let mut doc = drawing(vec![shape(1, "x")]);
+    doc.masters.push(Arc::new(master));
+    doc
+}
+
+/// A drawing of one shape with a foreign object, which `edit` changes.
+fn foreign_that(edit: impl FnOnce(&mut ForeignData)) -> Document {
+    let mut foreign = ForeignData::default();
+    edit(&mut foreign);
+    shape_that(|s| {
+        s.kind = ShapeType::Foreign;
+        s.foreign = Some(Arc::new(foreign));
+    })
+}
+
+#[test]
+fn the_markup_a_shape_keeps_from_an_odg_is_within_the_figures_of_its_size() {
+    within_its_figures(&shape_that(|s| s.ext.make_mut().odf.kept = big_kept()), "a shape's kept markup");
+}
+
+#[test]
+fn the_units_a_shape_keeps_from_an_odg_are_within_the_figures_of_their_size() {
+    within_its_figures(&shape_that(|s| s.ext.make_mut().odf.units = many_attrs(400)), "the units of a shape");
+}
+
+#[test]
+fn the_held_values_of_a_shape_from_an_odg_are_within_the_figures_of_their_size() {
+    within_its_figures(
+        &shape_that(|s| s.ext.make_mut().odf.held = vec![big_held(HeldGroup::Fill), big_held(HeldGroup::Fill)]),
+        "the held values of a shape",
+    );
+}
+
+#[test]
+fn the_style_name_a_shape_keeps_from_an_odg_is_within_the_figures_of_its_size() {
+    within_its_figures(&shape_that(|s| s.ext.make_mut().odf.style_name = Some(Arc::from("s".repeat(5_000)))), "the style name of a shape");
+}
+
+#[test]
+fn the_elements_a_shape_keeps_of_another_file_are_within_the_figures_of_their_size() {
+    within_its_figures(&shape_that(|s| s.ext.make_mut().vsdx.0 = vec![(Arc::from("Rest"), big_kept())]), "the elements of a file it had no slot for");
+}
+
+#[test]
+fn what_a_newer_build_wrote_in_a_shape_is_within_the_figures_of_its_size() {
+    within_its_figures(&shape_that(|s| s.ext.make_mut().native = big_kept()), "what a newer build wrote in a shape");
+}
+
+#[test]
+fn the_markup_a_row_keeps_from_an_odg_is_within_the_figures_of_its_size() {
+    within_its_figures(&row_that(|r| r.ext.make_mut().odf.kept = big_kept()), "a row's kept markup");
+}
+
+#[test]
+fn the_held_value_of_a_row_from_an_odg_is_within_the_figures_of_its_size() {
+    within_its_figures(&row_that(|r| r.ext.make_mut().odf.held = Some(big_held(HeldGroup::Glue))), "a row's held value");
+}
+
+#[test]
+fn what_a_newer_build_wrote_in_a_row_is_within_the_figures_of_its_size() {
+    within_its_figures(&row_that(|r| r.ext.make_mut().native = big_kept()), "a row's newer content");
+}
+
+#[test]
+fn the_markup_a_text_keeps_from_an_odg_is_within_the_figures_of_its_size() {
+    within_its_figures(&text_that(|t| t.ext.make_mut().odf.kept = big_kept()), "a text's kept markup");
+}
+
+#[test]
+fn the_paragraph_element_a_text_keeps_from_an_odg_is_within_the_figures_of_its_size() {
+    let paragraph = OdfParagraph {
+        element: Some(Arc::new(RawElement { name: Arc::from("x:p"), attrs: RawAttrs::new(), children: vec![big_tree(400)] })),
+        ..OdfParagraph::default()
+    };
+    within_its_figures(&text_that(|t| t.ext.make_mut().odf.paragraphs = vec![paragraph]), "a text's paragraph");
+}
+
+#[test]
+fn the_markup_a_page_keeps_from_an_odg_is_within_the_figures_of_its_size() {
+    within_its_figures(&page_that(|p| p.ext.make_mut().odf.kept = big_kept()), "a page's kept markup");
+}
+
+#[test]
+fn the_units_a_page_keeps_from_an_odg_are_within_the_figures_of_their_size() {
+    within_its_figures(&page_that(|p| p.ext.make_mut().odf.units = many_attrs(400)), "a page's units");
+}
+
+#[test]
+fn what_a_newer_build_wrote_in_a_page_is_within_the_figures_of_its_size() {
+    within_its_figures(&page_that(|p| p.ext.make_mut().native = big_kept()), "a page's newer content");
+}
+
+#[test]
+fn what_a_newer_build_wrote_in_a_cell_is_within_the_figures_of_its_size() {
+    within_its_figures(&cell_that(|c| c.ext.make_mut().native = big_kept()), "a cell's newer content");
+}
+
+#[test]
+fn what_a_newer_build_wrote_in_a_section_is_within_the_figures_of_its_size() {
+    within_its_figures(&section_that(|s| s.ext.make_mut().native = big_kept()), "a section's newer content");
+}
+
+#[test]
+fn what_a_newer_build_wrote_in_a_sheet_is_within_the_figures_of_its_size() {
+    within_its_figures(&sheet_that(|s| s.ext.make_mut().native = big_kept()), "a sheet's newer content");
+}
+
+#[test]
+fn what_a_newer_build_wrote_in_a_connect_is_within_the_figures_of_its_size() {
+    within_its_figures(&connect_that(|c| c.ext.make_mut().native = big_kept()), "a connect's newer content");
+}
+
+#[test]
+fn what_a_newer_build_wrote_in_a_master_is_within_the_figures_of_its_size() {
+    within_its_figures(&master_that(|m| m.ext.make_mut().native = big_kept()), "a master's newer content");
+}
+
+#[test]
+fn what_a_newer_build_wrote_in_a_foreign_object_is_within_the_figures_of_its_size() {
+    within_its_figures(&foreign_that(|f| f.ext.make_mut().native = big_kept()), "a foreign object's newer content");
+}
+
+#[test]
+fn a_large_unknown_child_of_the_root_is_within_the_figures_of_its_size() {
+    let mut doc = drawing(vec![shape(1, "x")]);
+    doc.ext.make_mut().native.kept = big_kept().kept;
+    within_its_figures(&doc, "a large unknown child of the root");
+}
+
+#[test]
+fn many_unknown_attributes_of_the_root_are_within_the_figures_of_their_size() {
+    let mut doc = drawing(vec![shape(1, "x")]);
+    doc.ext.make_mut().native.raw = RawAttrs::from_pairs((0..300).map(|i| (format!("x:a{i}"), "v".repeat(200))));
+    within_its_figures(&doc, "unknown attributes of the root");
+}
+
+#[test]
+fn an_edit_that_adds_what_an_object_keeps_is_counted_by_its_growth() {
+    let before = shape_that(|_| {});
+    bounds(&before, &shape_that(|s| s.ext.make_mut().odf.kept = big_kept()), "a shape that keeps markup");
+    let mut next = before.clone();
+    next.ext.make_mut().native.kept = big_kept().kept;
+    bounds(&before, &next, "a document that keeps a child of its root");
 }

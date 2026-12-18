@@ -202,6 +202,17 @@ fn ceiling_and_floor() {
     ]);
 }
 
+/// A quotient takes the multiple on its own side, however near a whole number it is. Near 2^39 a step of the old rule was more
+/// than a half, so these numbers went to the nearest multiple.
+#[test]
+fn ceiling_and_floor_of_a_large_number_take_the_multiple_on_their_own_side() {
+    assert_eq!(stored_of("CEILING(549755813888.4, 1)"), 549_755_813_889.0);
+    assert_eq!(stored_of("FLOOR(549755813888.6, 1)"), 549_755_813_888.0);
+    assert_eq!(stored_of("CEILING(1000000000000.25, 1)"), 1_000_000_000_001.0);
+    assert_eq!(stored_of("FLOOR(1000000000000.75, 1)"), 1_000_000_000_000.0);
+    check_table(&[("CEILING", "CEILING(0.3, 0.1)", E::N(0.3)), ("FLOOR", "FLOOR(0.3, 0.1)", E::N(0.3))]);
+}
+
 #[test]
 fn int_and_logs() {
     check_table(&[
@@ -356,6 +367,17 @@ fn round_sign_sqrt_sum_trunc() {
         ("TRUNC", "TRUNC(8.769, 2.9)", E::N(8.76)),
         ("TRUNC", "TRUNC(8.769 in, 2)", E::U(8.76, Inch)),
     ]);
+}
+
+/// The snap reaches only four units of `f64::EPSILON` relative to the whole number, so TRUNC never goes past the number
+/// and ROUND still rounds a fraction of a half up. `TRUNC(0.29, 2)` shows the snap still joins a scaled number a hair off a whole number.
+#[test]
+fn trunc_of_a_large_number_never_goes_past_it() {
+    assert_eq!(stored_of("TRUNC(549755813888.6, 0)"), 549_755_813_888.0);
+    assert_eq!(stored_of("TRUNC(-549755813888.6, 0)"), -549_755_813_888.0);
+    assert_eq!(stored_of("TRUNC(1000000000000.75, 0)"), 1_000_000_000_000.0);
+    assert_eq!(stored_of("TRUNC(0.29, 2)"), 0.29);
+    assert_eq!(stored_of("ROUND(549755813888.6, 0)"), 549_755_813_889.0);
 }
 
 #[test]

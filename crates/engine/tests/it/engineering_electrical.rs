@@ -10,6 +10,8 @@ use diacraft_engine::Session;
 use diacraft_engine::draw::{connection_points, shape_frame};
 use serde_json::{Value, json};
 
+use crate::stencil_meta::every_item;
+
 mod vectors;
 use vectors::{VECTORS, Want};
 
@@ -576,7 +578,7 @@ fn a_drop_is_one_undo_step_and_a_menu_item_with_no_known_effect_changes_nothing(
             let id = drop(&mut s, stencil, master, 4.0, 4.0);
             assert_eq!(steps_of(&s), before + 1, "{master}: one undo step");
             let menu = run(&mut s, "shape.actions", json!({ "id": id }));
-            let own: Vec<String> = menu["items"].as_array().unwrap().iter().filter_map(|i| i["row"].as_str().map(str::to_owned)).collect();
+            let own: Vec<String> = every_item(&menu).iter().filter_map(|i| i["row"].as_str().map(str::to_owned)).collect();
             for row in own.iter().filter(|r| r.starts_with("Row_")) {
                 let doc = s.document().unwrap().clone();
                 let steps = steps_of(&s);

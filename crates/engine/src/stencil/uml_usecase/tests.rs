@@ -53,10 +53,18 @@ fn an_actor_is_glued_to_a_use_case_by_an_association_and_the_end_follows_it() {
     run(&mut s, "connector.reconnect", json!({ "page": 1, "id": link, "end": "begin", "target": { "id": actor } }));
     run(&mut s, "connector.reconnect", json!({ "page": 1, "id": link, "end": "end", "target": { "id": use_case } }));
     assert_eq!(s.document().unwrap().page(1).unwrap().connects.len(), 2);
-    let before = cached(s.document().unwrap(), link, "EndY").unwrap();
     run(&mut s, "shape.move", json!({ "ids": [use_case], "dx": 0.0, "dy": -1.5 }));
-    let after = cached(s.document().unwrap(), link, "EndY").unwrap();
-    assert!(near(after, before - 1.5), "{before} to {after}");
+    let doc = s.document().unwrap();
+    let after = cached(doc, link, "EndY").unwrap();
+    // The association is DiaCraft's own, glued to the whole of both shapes, and the use case has no connection point: puts the end again on the ellipse the use case draws, where it
+    // is nearest the actor, and it stays on the use case, which has moved 1.5 down. It was at the middle of the use case's side, y 2.5, in 0.2.7, and at a place of
+    // the use case's box, y 2.736220472.
+    let value = |id: u32, cell: &str| cached(doc, id, cell).unwrap();
+    let (pin, half) = ((value(use_case, "PinX"), value(use_case, "PinY")), (value(use_case, "Width") / 2.0, value(use_case, "Height") / 2.0));
+    let end = (value(link, "EndX"), after);
+    assert!(near(pin.1, 2.5), "the use case moved down, from 4 to 2.5: {}", pin.1);
+    let on_ellipse = ((end.0 - pin.0) / half.0).powi(2) + ((end.1 - pin.1) / half.1).powi(2);
+    assert!((on_ellipse - 1.0).abs() < 5.0e-3, "the end {end:?} is on the use case's ellipse (centre {pin:?}, half sizes {half:?}): {on_ellipse}");
 }
 
 #[test]

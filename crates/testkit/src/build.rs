@@ -155,6 +155,13 @@ impl ShapeBuilder {
         self
     }
 
+    /// `Name` alone, with no `NameU`.
+    pub fn local_name(mut self, name: &str) -> Self {
+        self.shape.name = Some(Arc::from(name));
+        self.shape.name_u = None;
+        self
+    }
+
     /// One of the three `Data` boxes (`which` 1 to 3).
     pub fn data(mut self, which: u8, text: &str) -> Self {
         let text = Some(Arc::from(text));
@@ -267,6 +274,7 @@ pub struct MasterBuilder {
     sheet: Sheet,
     shapes: Vec<ShapeBuilder>,
     name: Option<String>,
+    name_u: Option<String>,
 }
 
 impl MasterBuilder {
@@ -277,6 +285,14 @@ impl MasterBuilder {
     /// `Name` and `NameU`.
     pub fn name(mut self, name: &str) -> Self {
         self.name = Some(name.to_owned());
+        self.name_u = Some(name.to_owned());
+        self
+    }
+
+    /// `Name` and `NameU` apart: the master's name as a person reads it and the universal one a formula uses.
+    pub fn named(mut self, name: &str, name_u: &str) -> Self {
+        self.name = Some(name.to_owned());
+        self.name_u = Some(name_u.to_owned());
         self
     }
 
@@ -289,11 +305,10 @@ impl MasterBuilder {
     sheet_methods!();
 
     fn build(self, id: u32) -> Arc<Master> {
-        let name: Option<Arc<str>> = self.name.as_deref().map(Arc::from);
         Arc::new(Master {
             id,
-            name: name.clone(),
-            name_u: name,
+            name: self.name.as_deref().map(Arc::from),
+            name_u: self.name_u.as_deref().map(Arc::from),
             sheet: Arc::new(self.sheet),
             shapes: self.shapes.into_iter().map(ShapeBuilder::build).collect::<ShapeList>(),
             ..Master::default()

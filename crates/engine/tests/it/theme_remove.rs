@@ -1,6 +1,7 @@
 //! Remove Theme (`docs/editing-commands.md`): `shape.remove_theme {ids, page?}` takes the theme off the shapes selected. On each it writes eight cells as plain 0, with no
-//! unit and no formula, takes the shape's own plain `LineWeight` away and writes nothing else, in one undo step "Remove Theme". A later theme or variant of the page takes the eight cells
-//! away again, so the shape follows its page once more. Everything goes through `Session::execute` as the control channel calls it. The drawings are made in code.
+//! unit and no formula, and writes nothing else, so the shape's own `LineWeight` stays, in one undo step "Remove Theme". A later theme, variant, effects or connectors of the page takes the
+//! eight cells away again, so the shape follows its page once more; a colour set takes `ColorSchemeIndex` alone. Everything goes through `Session::execute` as the control channel calls it.
+//! The drawings are made in code.
 
 use diacraft_doc::{FormulaSlot, Owner};
 use diacraft_engine::formatting::look_of;
@@ -82,6 +83,17 @@ fn holds_all_zero(s: &Session, id: u32) -> bool {
     REMOVED.iter().all(|name| own(s, id, name) == Some(("0".to_owned(), None, false)))
 }
 
+/// Whether the shape holds what a colour set leaves of Remove Theme: no `ColorSchemeIndex` of its own, and a plain 0 in the seven other cells.
+fn holds_seven_zeros_and_no_colour_scheme(s: &Session, id: u32) -> bool {
+    own(s, id, "ColorSchemeIndex").is_none()
+        && REMOVED.iter().filter(|name| **name != "ColorSchemeIndex").all(|name| own(s, id, name) == Some(("0".to_owned(), None, false)))
+}
+
+/// The shape's own line weight as its value text, unit and formula flag.
+fn weight(s: &Session, id: u32) -> Option<(String, Option<String>, bool)> {
+    own(s, id, "LineWeight")
+}
+
 /// The fill and line colours the shape is drawn in.
 fn colours(s: &Session, id: u32) -> String {
     let look = look_of(doc(s), 1, &[id]).unwrap().remove(0);
@@ -112,10 +124,12 @@ fn unthemed_colours() -> String {
 // ---- what it writes ---------------------------------------------------------------------------------------------------------------------
 
 #[test]
-fn it_writes_eight_plain_zeros_takes_the_line_weight_away_and_changes_nothing_else() {
+fn it_writes_eight_plain_zeros_and_keeps_the_line_weight_a_person_set() {
+    // P1 holds a plain line weight of 2 pt that a person set.
     let (mut s, p1, p2) = themed_pair();
-    run(&mut s, "shape.format", json!({"ids": [p1], "page": 1, "weight": 3.0}));
-    assert!(!no_own_weight(&s, p1), "the fixture's shape holds a weight of its own: {:?}", own(&s, p1, "LineWeight"));
+    run(&mut s, "shape.format", json!({"ids": [p1], "page": 1, "weight": 2.0}));
+    let own_weight = weight(&s, p1);
+    assert!(own_weight.as_ref().is_some_and(|(_, _, formula)| !formula), "the fixture's shape holds a plain weight of its own: {own_weight:?}");
     assert!(!holds_any(&s, p1), "a shape that follows the theme holds none of the eight");
     let teal = colours(&s, p1);
     let before = snapshot(&s);
@@ -128,13 +142,10 @@ fn it_writes_eight_plain_zeros_takes_the_line_weight_away_and_changes_nothing_el
     for name in REMOVED {
         assert_eq!(own(&s, p1, name), Some(("0".to_owned(), None, false)), "{name}: 0, with no unit and no formula");
     }
-    assert!(no_own_weight(&s, p1), "the shape's own line weight is taken away: {:?}", own(&s, p1, "LineWeight"));
-    // Nothing else changes: every cell the shape held, but the weight, is as it was (what the formulas work out to apart, which follows the theme being gone).
+    assert_eq!(weight(&s, p1), own_weight, "the weight stays");
+    // Nothing else changes: every cell the shape held is as it was (what the formulas work out to apart, which follows the theme being gone).
     let after = own_cells(&s, p1);
     for (name, value, unit, formula) in &cells_before {
-        if name == "LineWeight" {
-            continue;
-        }
         let now = after.iter().find(|c| &c.0 == name).unwrap_or_else(|| panic!("{name} was taken away"));
         assert_eq!((&now.2, &now.3), (unit, formula), "{name}: the unit and the formula stay");
         if formula == "Absent" {
@@ -146,10 +157,19 @@ fn it_writes_eight_plain_zeros_takes_the_line_weight_away_and_changes_nothing_el
     assert_eq!(colours(&s, p1), unthemed_colours(), "it shows the look of no theme");
     assert_eq!(undo_len(&s), steps + 1, "one undo step");
     assert_eq!(next_undo(&s).as_deref(), Some("Remove Theme"));
+    assert!(!theme::can_remove_theme(doc(&s), 1, &[p1]), "Remove Theme is greyed for it");
     assert_eq!(check_session(&s), Ok(()));
 
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(snapshot(&s).document, before.document, "one undo puts everything back exactly");
+
+    // Removed again, then a theme: the eight cells go, P1 shows the new theme and keeps its weight.
+    remove(&mut s, &[p1]);
+    run(&mut s, "theme.apply", json!({"theme": "fernwood"}));
+    assert!(!holds_any(&s, p1), "the eight cells are gone: {:?}", own_cells(&s, p1));
+    assert_eq!(colours(&s, p1), colours(&s, p2), "it shows the new theme");
+    assert_eq!(weight(&s, p1), own_weight, "and the weight is still 2 pt");
+    assert_eq!(check_session(&s), Ok(()));
 }
 
 #[test]
@@ -210,18 +230,121 @@ fn a_variant_applied_afterwards_takes_the_eight_cells_away_too_also_the_one_the_
 }
 
 #[test]
-fn a_colour_set_effects_and_connectors_take_the_eight_cells_away_too() {
-    for (id, params) in [
-        ("theme.color_set", json!({"set": "copper_flake"})),
-        ("theme.effects", json!({"scheme": "moonhalo"})),
-        ("theme.connectors", json!({"scheme": "switchback"})),
-    ] {
+fn effects_and_connectors_take_the_eight_cells_away_too() {
+    for (id, params) in [("theme.effects", json!({"scheme": "moonhalo"})), ("theme.connectors", json!({"scheme": "switchback"}))] {
         let (mut s, p1, p2) = themed_pair();
         remove(&mut s, &[p1]);
         run(&mut s, id, params.clone());
         assert!(!holds_any(&s, p1), "{id}: {:?}", own_cells(&s, p1));
         assert_eq!(look(&mut s, p1), look(&mut s, p2), "{id}");
+        assert_eq!(check_session(&s), Ok(()));
     }
+}
+
+/// The colour sets a test chooses afterwards: one of ours, and a custom set of the drawing, which counts as Colors too.
+fn a_colour_set_choice(s: &mut Session, custom: bool) {
+    if custom {
+        let colours = json!({
+            "accent1": "#1A5A1A", "accent2": "#2B6B2B", "accent3": "#3C7C3C", "accent4": "#4D8D4D", "accent5": "#5E9E5E", "accent6": "#6FAF6F",
+            "dark": "#001100", "light": "#EEFFEE", "background": "#E0F0E0",
+        });
+        run(s, "theme.colors_new", json!({"name": "Meadow", "colors": colours}));
+    } else {
+        run(s, "theme.color_set", json!({"set": "copper_flake"}));
+    }
+}
+
+#[test]
+fn a_colour_set_takes_the_colour_scheme_alone_and_a_theme_afterwards_takes_the_rest() {
+    for custom in [false, true] {
+        let (mut s, p1, p2) = themed_pair();
+        remove(&mut s, &[p1]);
+        let (white, teal) = (colours(&s, p1), colours(&s, p2));
+        let steps = undo_len(&s);
+        a_colour_set_choice(&mut s, custom);
+        assert!(holds_seven_zeros_and_no_colour_scheme(&s, p1), "custom {custom}: {:?}", own_cells(&s, p1));
+        assert_eq!(colours(&s, p1), white, "custom {custom}: it keeps the fill it had");
+        assert_ne!(colours(&s, p2), teal, "custom {custom}: the neighbour takes the new colours");
+        assert_eq!(undo_len(&s), steps + 1, "custom {custom}: one step");
+        if !custom {
+            assert_eq!(next_undo(&s).as_deref(), Some("Apply Theme to Page"));
+        }
+        assert_eq!(check_session(&s), Ok(()));
+        run(&mut s, "theme.apply", json!({"theme": "fernwood"}));
+        assert!(!holds_any(&s, p1), "custom {custom}: a theme takes the seven: {:?}", own_cells(&s, p1));
+        assert_eq!(colours(&s, p1), colours(&s, p2), "custom {custom}");
+        assert_eq!(check_session(&s), Ok(()));
+    }
+}
+
+#[test]
+fn a_variant_effects_and_connectors_after_a_colour_set_give_the_shape_back_to_the_page() {
+    for (id, params) in [
+        ("theme.variant", json!({"variant": 2})),
+        ("theme.effects", json!({"scheme": "moonhalo"})),
+        ("theme.connectors", json!({"scheme": "switchback"})),
+    ] {
+        let (mut s, p1, p2) = themed_pair();
+        remove(&mut s, &[p1]);
+        a_colour_set_choice(&mut s, false);
+        run(&mut s, id, params.clone());
+        assert!(!holds_any(&s, p1), "{id}: {:?}", own_cells(&s, p1));
+        assert_eq!(look(&mut s, p1), look(&mut s, p2), "{id}");
+        assert_eq!(check_session(&s), Ok(()));
+    }
+}
+
+#[test]
+fn a_colour_set_leaves_a_shape_it_already_left_as_it_is() {
+    let (mut s, p1, _) = themed_pair();
+    remove(&mut s, &[p1]);
+    a_colour_set_choice(&mut s, false);
+    let cells = own_cells(&s, p1);
+    let was = snapshot(&s);
+    run(&mut s, "theme.color_set", json!({"set": "copper_flake"}));
+    assert_eq!(snapshot(&s).document, was.document, "the set the page has, and nothing left to take: no change");
+    assert_eq!(undo_len(&s), was.undo_steps, "and no step");
+    run(&mut s, "theme.color_set", json!({"set": "fennel_bank"}));
+    assert_eq!(own_cells(&s, p1), cells, "another set keeps the seven 0s");
+}
+
+#[test]
+fn remove_theme_can_take_off_again_what_a_colour_set_gave_back() {
+    // After a colour set the shape reads the page's colour scheme, so it shows a theme in one number and Remove Theme writes that one 0 again.
+    let (mut s, p1, _) = themed_pair();
+    remove(&mut s, &[p1]);
+    a_colour_set_choice(&mut s, false);
+    assert!(theme::can_remove_theme(doc(&s), 1, &[p1]));
+    assert_eq!(remove(&mut s, &[p1])["changed"], 1);
+    assert!(holds_all_zero(&s, p1), "{:?}", own_cells(&s, p1));
+}
+
+#[test]
+fn a_colour_set_takes_the_colour_scheme_from_the_members_of_a_group() {
+    let (mut s, p1, p2) = themed_pair();
+    let third = drop_shape(&mut s, "rectangle", 3.0, 2.0);
+    let group = run(&mut s, "shape.group", json!({"ids": [p1, third], "page": 1}))["id"].as_u64().unwrap() as u32;
+    remove(&mut s, &[group]);
+    a_colour_set_choice(&mut s, false);
+    for id in [p1, third] {
+        assert!(holds_seven_zeros_and_no_colour_scheme(&s, id), "{id}: {:?}", own_cells(&s, id));
+    }
+    assert_ne!(colours(&s, p2), unthemed_colours());
+    assert_eq!(colours(&s, p1), unthemed_colours());
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+#[test]
+fn a_preview_of_a_colour_set_shows_a_removed_shape_as_no_theme() {
+    let (mut s, p1, _) = themed_pair();
+    remove(&mut s, &[p1]);
+    let was = snapshot(&s);
+    let r = run(&mut s, "theme.preview", json!({"color_set": "copper_flake", "ids": [p1]}));
+    let mut plain = blank_session();
+    let q = drop_shape(&mut plain, "rectangle", 3.0, 6.0);
+    let unthemed = run(&mut plain, "theme.preview", json!({"theme": "none", "ids": [q]}));
+    assert_eq!(r["shapes"][0]["fill"], unthemed["shapes"][0]["fill"], "{r}");
+    assert_eq!(snapshot(&s), was, "nothing changed");
 }
 
 #[test]
@@ -241,10 +364,12 @@ fn a_theme_leaves_the_cells_of_a_shape_that_is_locked_against_it_or_on_a_locked_
     run(&mut s, "layer.add", json!({"name": "Held"}));
     run(&mut s, "layer.assign", json!({"ids": [p2], "layers": ["Held"]}));
     run(&mut s, "layer.set", json!({"layer": "Held", "lock": true}));
-    // The page itself changes, so the call is not refused.
-    run(&mut s, "theme.apply", json!({"theme": "fernwood"}));
-    assert!(holds_all_zero(&s, p1), "a theme lock keeps the shape as it is");
-    assert!(holds_all_zero(&s, p2), "and a locked layer does");
+    // The page itself changes, so the call is not refused. A colour set takes nothing from such a shape either.
+    for (id, params) in [("theme.color_set", json!({"set": "copper_flake"})), ("theme.apply", json!({"theme": "fernwood"}))] {
+        run(&mut s, id, params);
+        assert!(holds_all_zero(&s, p1), "{id}: a theme lock keeps the shape as it is");
+        assert!(holds_all_zero(&s, p2), "{id}: and a locked layer does");
+    }
 }
 
 #[test]
@@ -389,6 +514,26 @@ fn the_eight_cells_are_kept_by_a_save_in_each_format_and_a_theme_after_reopening
         assert!(holds_all_zero(&back, q1), "{ext}: {:?}", own_cells(&back, q1));
         assert!(!holds_any(&back, q2), "{ext}");
         assert_eq!(colours(&back, q1), shown, "{ext}: the look comes back");
+        run(&mut back, "theme.apply", json!({"theme": "fernwood"}));
+        assert!(!holds_any(&back, q1), "{ext}: a theme takes them away");
+        assert_eq!(colours(&back, q1), colours(&back, q2), "{ext}");
+    }
+}
+
+#[test]
+fn the_seven_zeros_a_colour_set_leaves_are_kept_by_a_save_and_a_theme_after_reopening_takes_them_away() {
+    for ext in ["vsdx", "diacraft"] {
+        let (mut s, p1, _) = themed_pair();
+        remove(&mut s, &[p1]);
+        a_colour_set_choice(&mut s, false);
+        let dir = Dir::new();
+        let path = dir.path(&format!("recoloured.{ext}"));
+        run(&mut s, "file.save_as", json!({ "path": path }));
+        let mut back = Session::isolated();
+        run(&mut back, "file.open", json!({ "path": path }));
+        let ids: Vec<u32> = doc(&back).pages.iter().find(|p| !p.background).unwrap().shapes.iter().map(|shape| shape.id).collect();
+        let (q1, q2) = (ids[0], ids[1]);
+        assert!(holds_seven_zeros_and_no_colour_scheme(&back, q1), "{ext}: {:?}", own_cells(&back, q1));
         run(&mut back, "theme.apply", json!({"theme": "fernwood"}));
         assert!(!holds_any(&back, q1), "{ext}: a theme takes them away");
         assert_eq!(colours(&back, q1), colours(&back, q2), "{ext}");

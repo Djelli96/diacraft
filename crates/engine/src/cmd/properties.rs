@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use diacraft_doc::{CustomProp, DocProps, Document, Format, RawAttrs};
+use diacraft_doc::{CustomProp, DocProps, Document, Format, Part, RawAttrs};
 use serde_json::{Value, json};
 
 use super::{CommandSpec, has_document, optional_text};
@@ -78,6 +78,13 @@ fn answer(doc: &Document) -> Value {
     result
 }
 
+/// The part of custom properties of a VSDX file that says more than the list of [`DocProps::custom`] can (a property of many values, a comment): the reader keeps it as bytes, and the list is
+/// empty.
+pub(crate) fn held_custom(doc: &Document) -> Option<&Part> {
+    let custom = "application/vnd.openxmlformats-officedocument.custom-properties+xml";
+    doc.parts.iter().find(|part| part.format == Format::Vsdx && part.media_type.eq_ignore_ascii_case(custom)).map(|part| &**part)
+}
+
 fn edit(s: &mut Session, params: &Value) -> Result<Value> {
     s.edit_if("Document Properties", |doc| {
         let (before_title, before_props) = (Arc::clone(&doc.title), Arc::clone(&doc.props));
@@ -87,12 +94,7 @@ fn edit(s: &mut Session, params: &Value) -> Result<Value> {
             .filter(|value| !value.is_null())
             .map(|value| value.as_array().ok_or_else(|| bad(EDIT, "custom must be an array of operations")))
             .transpose()?;
-        if custom.is_some_and(|entries| !entries.is_empty())
-            && doc.parts.iter().any(|part| {
-                part.format == Format::Vsdx
-                    && part.media_type.eq_ignore_ascii_case("application/vnd.openxmlformats-officedocument.custom-properties+xml")
-            })
-        {
+        if custom.is_some_and(|entries| !entries.is_empty()) && held_custom(doc).is_some() {
             return Err(bad(EDIT, "the drawing's custom properties are opaque and must be preserved unchanged"));
         }
         if !params.as_object().is_none_or(|fields| fields.is_empty())
@@ -139,7 +141,8 @@ fn refused_char(c: char) -> bool {
     matches!(c, '\u{fffe}' | '\u{ffff}') || (c.is_control() && !matches!(c, '\t' | '\r' | '\n'))
 }
 
-fn kind_of(ty: &str) -> Option<&'static str> {
+/// What a custom property of the type `ty` holds, as the answer names it. `None` for a type no command edits.
+pub(crate) fn kind_of(ty: &str) -> Option<&'static str> {
     match ty.rsplit(':').next().unwrap_or_default() {
         "" | "lpwstr" | "lpstr" | "bstr" | "string" => Some("text"),
         "i1" | "i2" | "i4" | "i8" | "ui1" | "ui2" | "ui4" | "ui8" | "int" | "uint" | "r4" | "r8" | "decimal" | "float" => Some("number"),

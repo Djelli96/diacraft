@@ -49,8 +49,8 @@ fn middle(doc: &Document, page: u32, steps: u32) -> Result<(f64, f64), Problem> 
     Ok((setup.width / 2.0 + offset, setup.height / 2.0 - offset))
 }
 
-/// The page's paste step ([`super::paste_step`]) in paper inches.
-fn paper_step(doc: &Document, page: u32) -> f64 {
+/// The page's paste step (3 % of the page's width, right and down alike) in paper inches.
+pub fn paper_step(doc: &Document, page: u32) -> f64 {
     super::paste_step(doc, page) / super::units_per_inch(doc, page)
 }
 

@@ -30,13 +30,14 @@ use std::sync::Arc;
 
 use diacraft_engine::draw::container::ListPlace;
 use diacraft_engine::draw::move_lock::{DragHolds, drag_holds};
-use diacraft_engine::snap::{Axis, BoxAt, Extras, OwnFrame, Rect, Use, is_square, rotation_step, snaps_in_its_own_axes};
+use diacraft_engine::snap::{Axis, BoxAt, Extras, Hovered, OwnFrame, Rect, Use, is_square, rotation_step, snaps_in_its_own_axes};
 use egui::{Context, CursorIcon, Modifiers, Pos2};
 use serde_json::{Value, json};
 
 use super::autoconnect::Side;
 use super::geom::{self, Basis, Handle, P};
 use super::list_place::Dragged;
+use super::pin::Landed;
 use super::scene::{Item, Kind};
 use super::select_look::OnBox;
 use super::snapping::{Mark, MoveSubject, sent, view_of};
@@ -111,6 +112,10 @@ pub(super) enum Mode {
     /// The rotation handle of the combined box of several shapes `ids`: they turn as one about `pin`, the middle of their joint box, by the angle the pointer goes round it from
     /// where it was grabbed (`grab`).
     RotateSet { ids: Vec<u32>, pin: P, grab: P },
+    /// The pin of the one shape selected `id`, dragged (`pin.rs`): `basis` is the shape's frame on the page as it was, and `from` where the pin was.
+    Pin { id: u32, basis: Basis, from: P },
+    /// The pin of several shapes, dragged: `joint` is their joint box and `from` where the pin was. It is the centre of their next turns and no cell holds it.
+    PinSet { joint: (P, P), from: P },
     /// A new connector from `from`.
     Join { from: Target },
     /// A press on the AutoConnect arrow `side` of shape `from` (`autoconnect.rs`): a click joins its nearest neighbour or makes a copy, a drag onto a shape joins that shape (`anchor`
@@ -193,6 +198,8 @@ pub(super) struct Landing {
     pub keep: bool,
     /// A turn.
     pub turn: Option<Turning>,
+    /// A pin dragged: where it lands (`pin.rs`).
+    pub pin: Option<Landed>,
     /// A join: where the connector begins. A join or a reshape: where the end dragged goes. A drawing tool: the connection point an end of the stroke comes to, if it comes to one
     /// (`draw.rs`).
     pub start: Option<Target>,
@@ -201,8 +208,10 @@ pub(super) struct Landing {
     pub leg: Option<super::legs::LegLanding>,
     /// A control handle's drag: where the handle comes to on the page, held to its row's axes (`controls.rs`).
     pub control: Option<P>,
-    /// The Text tool's drag: the corners of the box.
+    /// The Text tool's drag: the corners of the box. A drawing tool's: the two places, and the ends of a stroke that come to an extension line.
     pub corners: Option<(P, P)>,
+    /// A drawing tool: whether a tangent of a curve holds the end of the line drawn (`extend.rs`).
+    pub on_tangent: bool,
     /// A drag of a vertex or of the middle of a segment (`points.rs`): where it lands, snapped as a place is for a vertex.
     pub vertex: Option<P>,
     /// A drag of an eccentricity handle: the axis angle (degrees) and the ratio it gives.
@@ -218,6 +227,8 @@ pub(super) struct Landing {
     /// Whether the release sends `snap`: not under Alt, and not while the page is not ready for the engine's snap (the first frames of a drag), where the preview shows the
     /// drag as it is and the release is what it showed.
     pub snap: bool,
+    /// A move: the group that will take the shapes if the button comes up now, which wears the mark and which the release names as `into_group`.
+    pub group: Option<u32>,
 }
 
 impl Landing {
@@ -252,6 +263,8 @@ pub(super) struct Gesture {
     pub listed: Option<Dragged>,
     /// A move: where the move locks let each shape go, read once for the drag and again only when the drawing changes (the engine's `drag_holds`): the drawing it was read at and it.
     holds: Option<((u64, u64), Arc<DragHolds>)>,
+    /// A move that starts on a member of a group that holds its members (`DontMoveChildren`): it moves nothing and says why once.
+    pub held: bool,
 }
 
 /// What a press that turns out to be a click does to the selection, when the press itself left it alone.
@@ -268,7 +281,7 @@ pub(super) enum OnClick {
 
 /// What a press on a group does about its members.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Enter {
+pub(super) enum Enter {
     /// Not into a group.
     No,
     /// Select this member at once: a second click inside a member's own group, or the first click on a group whose members come first.
@@ -284,7 +297,7 @@ impl Gesture {
             Mode::Move { copy: true, .. } => CursorIcon::Copy,
             Mode::Move { .. } => CursorIcon::Move,
             Mode::Resize { handle, basis, .. } => resize_cursor(basis, *handle),
-            Mode::Rotate { .. } | Mode::RotateSet { .. } => CursorIcon::Grabbing,
+            Mode::Rotate { .. } | Mode::RotateSet { .. } | Mode::Pin { .. } | Mode::PinSet { .. } => CursorIcon::Grabbing,
             Mode::ResizeSet { handle, .. } => page_cursor(*handle),
             Mode::Marquee { .. } | Mode::Lasso { .. } => CursorIcon::Crosshair,
             Mode::Join { .. }
@@ -504,6 +517,10 @@ pub(super) fn end_at(item: &Item, p: P, reach: f64) -> Option<Which> {
 impl DiacraftApp {
     /// The cursor for the handle of the selected shape under `p`, if there is one.
     pub(super) fn handle_cursor(&self, cx: &Cx, p: P) -> Option<CursorIcon> {
+        // The pin that shows is taken by the pointer before the handles under it.
+        if self.pin_under(cx, p) {
+            return Some(CursorIcon::Grab);
+        }
         let Some(item) = self.single() else { return self.combined_cursor(cx, p) };
         // A control handle drawn over the sizing handles (`controls.rs`).
         if let Some(cursor) = self.control_cursor(cx, item, p) {
@@ -520,7 +537,9 @@ impl DiacraftApp {
                 let basis = item.basis()?;
                 handle_at_where(&basis, p, cx, crate::theme::select::HANDLE, |h| item.takes_handle(h)).map(|handle| resize_cursor(&basis, handle))
             }
-            Kind::Connector => end_at(item, p, reach).map(|_| CursorIcon::Crosshair).or_else(|| self.leg_cursor(cx, item.id, p)),
+            Kind::Connector => {
+                end_at(item, p, reach).filter(|_| !item.no_obj_handles).map(|_| CursorIcon::Crosshair).or_else(|| self.leg_cursor(cx, item.id, p))
+            }
             _ => None,
         }
     }
@@ -565,7 +584,7 @@ impl DiacraftApp {
     /// ([`HIT_REACH`], the reach that hits a line) as a place on it (`Target::Along`). The connector named in `except` is never one. With `places` false a line is not taken at a place: it
     /// is a shape like any other (`Target::Shape`). **A drawn line (1-D) is a target without `along` too**, as it was before it was one-dimensional.
     /// A connection point is taken within `points` screen points of `p` ([`POINT_REACH`] for a connector's end).
-    fn target_near_with(&self, cx: &Cx, p: P, except: Option<u32>, along: bool, places: bool, points: f32) -> Target {
+    pub(super) fn target_near_with(&self, cx: &Cx, p: P, except: Option<u32>, along: bool, places: bool, points: f32) -> Target {
         let (Some(scene), Some(doc)) = (&self.ui.edit.scene, self.session.document()) else { return Target::Free(p) };
         let reach = cx.reach(points);
         let mut best: Option<(f64, Target)> = None;
@@ -577,9 +596,14 @@ impl DiacraftApp {
         };
         let drawn_line = |i: &Item| near(i) && diacraft_engine::draw::pen::is_drawn_line(doc, cx.page, i.id);
         let takes = |i: &&Item| Some(i.id) != except && !scene.standing(i.id).no_glue && (along || i.kind != Kind::Connector || drawn_line(i));
-        for item in scene.items.iter().rev().filter(takes) {
+        // The connection points of a group's members are targets too when every group above them reads `IsSnapTarget` 1; the members of a group that reads 0 are not,
+        // and an end let go there is glued to the group.
+        for item in scene.items.iter().rev().chain(scene.members.iter().rev()).filter(takes) {
             let (lo, hi) = item.bounds;
             if p.0 < lo.0 - reach || p.0 > hi.0 + reach || p.1 < lo.1 - reach || p.1 > hi.1 + reach {
+                continue;
+            }
+            if !scene.is_snap_target(item) {
                 continue;
             }
             if let Some(point) = scene.nearest_point(doc, item.id, p, reach) {
@@ -673,6 +697,8 @@ impl DiacraftApp {
                 Mode::Join { from } => *from,
                 _ => Target::Free(p),
             };
+            let held = self.press_is_held(cx, &mode, p);
+            self.ui.edit.extend.press();
             self.ui.edit.gesture = Some(Gesture {
                 mode,
                 start: at,
@@ -687,6 +713,7 @@ impl DiacraftApp {
                 subject: None,
                 listed: None,
                 holds: None,
+                held,
             });
         }
     }
@@ -730,7 +757,7 @@ impl DiacraftApp {
                 }
             }
             Kind::Connector => {
-                if let Some(end) = end_at(item, p, reach) {
+                if let Some(end) = end_at(item, p, reach).filter(|_| !item.no_obj_handles) {
                     return Some(Mode::Reshape { id: item.id, end });
                 }
                 // The handle at the middle of a leg (`legs.rs`).
@@ -756,6 +783,10 @@ impl DiacraftApp {
             // Of several guides selected, the others move with the one pressed, by the same offset (the census).
             let with: Vec<u32> = self.ui.edit.guides.iter().copied().filter(|id| *id != point.id).collect();
             return Some((Mode::GuidePoint { id: point.id, at: point.at, held, with }, OnClick::Nothing));
+        }
+        // The pin, when it shows, is drawn over the handles and takes the press before them (`pin.rs`).
+        if let Some(mode) = self.press_on_pin(cx, p) {
+            return Some((mode, OnClick::Nothing));
         }
         if let Some(mode) = self.single().and_then(|item| self.press_on_marks(cx, item, p)) {
             return Some((mode, OnClick::Nothing));
@@ -832,16 +863,20 @@ impl DiacraftApp {
     ///   one level down. For a selected **group** the press starts the move of the group and the member is chosen by the click ([`Enter::OnClick`]);
     ///   for a selected **member** the sibling is selected at once, as the person is working inside the group.
     /// * **Members first** (`SelectMode` 2): the first click on such a group selects the member under the pointer, and goes down through the groups
-    ///   in it that are of the same mode.
+    ///   in it that are of the same mode. A second click on the member that is selected selects its group, and a click on the group's box or on its own paths, where no member
+    ///   is, selects the group at once.
     /// * **Group only** (`SelectMode` 0, here or in any group above): the scene has no members, so there is nothing to enter.
-    fn member_under(&self, p: P, tolerance: f64) -> Enter {
+    pub(super) fn member_under(&self, p: P, tolerance: f64) -> Enter {
         let Some(scene) = self.ui.edit.scene.as_ref() else { return Enter::No };
         let Some(top) = scene.hit(p, tolerance).filter(|top| top.kind == Kind::Group) else { return Enter::No };
         if let Some(selected) = self.single() {
             let group = if selected.kind == Kind::Group { Some(selected.id) } else { selected.parent };
             if let Some(group) = group.filter(|group| scene.root_of(*group) == Some(top.id)) {
+                let members_first = scene.get(group).is_some_and(|g| g.select_mode == 2);
                 return match scene.hit_child(group, p, tolerance) {
                     Some(member) if selected.kind == Kind::Group => Enter::OnClick(member.id),
+                    // Members first: a second click on the member that is selected picks its group; the press still starts the member's move.
+                    Some(member) if members_first && member.id == selected.id => Enter::OnClick(group),
                     Some(member) => Enter::Now(member.id),
                     None => Enter::No,
                 };
@@ -918,14 +953,21 @@ impl DiacraftApp {
         gesture.now = now;
         gesture.shift = mods.shift;
         gesture.alt = mods.alt;
+        let mut says_held = false;
         if !gesture.active && (at - gesture.start).length() >= DRAG_START {
             gesture.active = true;
+            says_held = gesture.held;
         }
         if let Some(target) = target {
             gesture.target = target;
         }
+        // A drag of a member that its group holds moves nothing, and the status bar says why, once.
+        if says_held {
+            self.set_notice(super::group_drag::HELD_WORDS);
+        }
         self.lasso_follow(cx, now);
         self.draw_follow(cx, now);
+        self.extend_follow(cx, now, mods.alt);
         self.land(cx);
     }
 
@@ -961,10 +1003,15 @@ impl DiacraftApp {
     fn landing_of(&mut self, cx: &Cx, g: &mut Gesture) -> Landing {
         let mut out = Landing { snap: !g.alt, ..Landing::default() };
         if let Mode::Move { ids, copy } = &g.mode {
+            // A move of a held member lands nowhere: the shape stays where it is.
+            if g.held {
+                return out;
+            }
             let (ids, copy) = (ids.clone(), *copy);
             self.land_move(cx, g, &ids, copy, &mut out);
             self.land_holds(cx.page, g, &ids, copy, &mut out);
             self.land_places(cx, g, &ids, copy, &mut out);
+            out.group = self.land_group(cx, g, &ids);
             return out;
         }
         let g: &Gesture = g;
@@ -974,6 +1021,7 @@ impl DiacraftApp {
             Mode::Rotate { id, pin, grab, start } => self.land_rotate(cx, g, *id, (*pin, *grab, *start), &mut out),
             Mode::ResizeSet { ids, handle, basis, margin } => self.land_resize_set(cx, g, (ids, *handle, *basis, *margin), &mut out),
             Mode::RotateSet { pin, grab, .. } => Self::land_rotate_set(cx, g, (*pin, *grab), &mut out),
+            Mode::Pin { .. } | Mode::PinSet { .. } => self.land_pin(cx, g, &mut out),
             Mode::Join { from } => {
                 let mut snap = out.snap;
                 out.start = Some(self.land_end(cx, *from, &[], g.alt, &mut Vec::new(), &mut snap));
@@ -1235,7 +1283,8 @@ impl DiacraftApp {
         if alt {
             return self.point_under(cx, p, ids.first().copied()).unwrap_or(target);
         }
-        match self.snap_place(cx.page, (sent(p.0), sent(p.1)), Use::Connect, ids, cx.view.scale(), view_of(cx)) {
+        let hovered = self.ui.edit.extend.for_end();
+        match self.snap_place(cx, p, Use::Connect, ids, hovered) {
             Some(snapped) => {
                 marks.extend(snapped.marks);
                 match snapped.glued {
@@ -1256,7 +1305,17 @@ impl DiacraftApp {
         if alt {
             return p;
         }
-        match self.snap_place(cx.page, (sent(p.0), sent(p.1)), Use::Place, ids, cx.view.scale(), view_of(cx)) {
+        self.land_at(cx, p, ids, self.ui.edit.extend.for_tool(false), marks)
+    }
+
+    /// Where a drawing tool's place lands, with no Alt held: the place of its press (`press`) or the pointer's, each pulled along the extension lines of the shapes the pointer had
+    /// come near by then (`extend.rs`).
+    pub(super) fn land_tool(&mut self, cx: &Cx, p: P, press: bool, marks: &mut Vec<Mark>) -> P {
+        self.land_at(cx, p, &[], self.ui.edit.extend.for_tool(press), marks)
+    }
+
+    fn land_at(&mut self, cx: &Cx, p: P, ids: &[u32], hovered: Hovered, marks: &mut Vec<Mark>) -> P {
+        match self.snap_place(cx, p, Use::Place, ids, hovered) {
             Some(snapped) => {
                 marks.extend(snapped.marks);
                 snapped.at
@@ -1353,6 +1412,8 @@ impl DiacraftApp {
             Mode::Rotate { id, pin, grab, start } => self.finish_rotate(cx, &gesture, id, (pin, grab, start)),
             Mode::ResizeSet { ids, basis, .. } => self.finish_resize_set(cx, &gesture, &ids, basis),
             Mode::RotateSet { ids, pin, .. } => self.finish_rotate_set(cx, &gesture, &ids, pin),
+            Mode::Pin { id, from, .. } => self.finish_pin(cx, &gesture, (id, from)),
+            Mode::PinSet { joint, .. } => self.finish_pin_set(&gesture, joint),
             Mode::Join { from } => self.finish_join(cx, &gesture, from),
             Mode::Arrow { .. } => {}
             Mode::Reshape { id, end } => self.finish_reshape(cx, &gesture, id, end),
@@ -1411,6 +1472,10 @@ impl DiacraftApp {
 
     /// A move lets go: on a page tab it goes to that page (`shape.transfer_page`), anywhere else it is an ordinary move.
     fn drop_move(&mut self, cx: &Cx, gesture: &Gesture, ids: &[u32], copy: bool) {
+        // A member that its group holds goes nowhere, not to another page either.
+        if gesture.held {
+            return;
+        }
         match self.ui.tabs.transfer_target() {
             Some(page) => self.finish_page_transfer(cx.page, page, ids, copy),
             None => self.finish_move(cx, gesture, ids, copy),
@@ -1435,7 +1500,11 @@ impl DiacraftApp {
             if dx.abs() < NO_CHANGE && dy.abs() < NO_CHANGE {
                 return;
             }
-            let params = json!({"ids": ids, "dx": inch(dx), "dy": inch(dy), "page": cx.page});
+            let mut params = json!({"ids": ids, "dx": inch(dx), "dy": inch(dy), "page": cx.page});
+            // Copies let go over a group that takes drops join it.
+            if let (Some(group), Some(map)) = (landing.group, params.as_object_mut()) {
+                map.insert("into_group".to_owned(), json!(group));
+            }
             if let Some(answer) = self.run_edit("shape.duplicate", &params) {
                 let made: Vec<u32> = answer
                     .get("ids")
@@ -1457,7 +1526,7 @@ impl DiacraftApp {
         }
         // With `snap` the distance the pointer gave is sent, with the axis Shift keeps it to (`lock`), and the engine holds and snaps it as the preview did, and holds the
         // shapes to a guide it pulled them to; without, the distance the preview showed (held to its axis by the window).
-        let params = if landing.snap && landing.worked_out() {
+        let mut params = if landing.snap && landing.worked_out() {
             let mut snap = self.snap_param(cx);
             if let (Some(axis), Some(words)) = (landing.lock, snap.as_object_mut()) {
                 words.insert("lock".to_owned(), json!(axis.name()));
@@ -1466,6 +1535,10 @@ impl DiacraftApp {
         } else {
             json!({"ids": moving, "dx": inch(dx), "dy": inch(dy), "page": cx.page})
         };
+        // The shapes let go over a group that takes drops join it, in the same step as the move.
+        if let (Some(group), Some(map)) = (landing.group, params.as_object_mut()) {
+            map.insert("into_group".to_owned(), json!(group));
+        }
         if let Some(answer) = self.run_edit("shape.move", &params) {
             self.noted_snap(&answer);
             self.keep_preview(cx.page, &moving);
@@ -1585,7 +1658,8 @@ impl DiacraftApp {
     }
 
     /// The button came up on a press that began on an AutoConnect arrow. A click joins the nearest neighbour in the arrow's direction, or makes a copy there; a drag onto a shape
-    /// joins it, at the connection point it was let go on if it was on one. A drag let go over bare page (or the shape it began on) makes nothing.
+    /// joins it, at the connection point it was let go on if it was on one, and **a drag onto a drawn line makes a connector whose end is loose at the place on the line nearest
+    /// where it was let go**. A drag let go over bare page (or the shape it began on) makes nothing.
     fn finish_arrow(&mut self, cx: &Cx, gesture: &Gesture, from: u32, side: Side) {
         let mut params = json!({"from": from, "direction": side.word(), "page": cx.page});
         let Some(map) = params.as_object_mut() else { return };
@@ -1593,6 +1667,12 @@ impl DiacraftApp {
             map.insert("existing".to_owned(), json!(true));
         } else {
             match gesture.target {
+                Target::Point { id, .. } | Target::Shape(id)
+                    if id != from && self.session.document().is_some_and(|doc| diacraft_engine::draw::pen::is_drawn_line(doc, cx.page, id)) =>
+                {
+                    map.insert("to".to_owned(), json!(id));
+                    map.insert("at".to_owned(), json!([inch(gesture.now.0), inch(gesture.now.1)]));
+                }
                 Target::Point { id, index, .. } if id != from => {
                     map.insert("to".to_owned(), json!(id));
                     map.insert("to_point".to_owned(), json!(index));
@@ -1609,7 +1689,14 @@ impl DiacraftApp {
     fn finish_reshape(&mut self, cx: &Cx, gesture: &Gesture, id: u32, end: Which) {
         let mut params = json!({"id": id, "end": end.word(), "target": gesture.target.param(), "page": cx.page});
         if let (true, Some(map)) = (gesture.landing.snap, params.as_object_mut()) {
-            map.insert("snap".to_owned(), self.snap_param(cx));
+            let mut snap = self.snap_param(cx);
+            // The shapes the pointer came near, whose extension lines the preview pulled the end along (`extend.rs`).
+            let hovered: Vec<Value> =
+                self.ui.edit.extend.for_end().list().map(|over| json!({"shape": over.shape, "x": over.at.0, "y": over.at.1})).collect();
+            if let (false, Some(snap)) = (hovered.is_empty(), snap.as_object_mut()) {
+                snap.insert("hovered".to_owned(), json!(hovered));
+            }
+            map.insert("snap".to_owned(), snap);
         }
         if let Some(answer) = self.run_edit("connector.reconnect", &params) {
             self.noted_snap(&answer);
@@ -1695,7 +1782,11 @@ mod tests {
             in_turned_group: false,
             rotate_locked: false,
             size_locks: Default::default(),
+            no_obj_handles: false,
+            no_align_box: false,
             select_mode: 1,
+            holds_members: false,
+            snap_members: true,
             pin: (2.0, 0.0),
             parent: None,
             degrees: 0.0,

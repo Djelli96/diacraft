@@ -8,12 +8,14 @@
 #   packaging/smoke.sh --licences DIR
 #   packaging/smoke.sh --stencils CLI
 #   packaging/smoke.sh --stencil-files DIR
+#   packaging/smoke.sh --language-packs DIR
 #
 #   BIN_DIR       the folder holding diacraft and diacraft-cli (with .exe on Windows).
 #   EXPECTED_TAG  a release tag such as v0.2.0: the programs must say its version (0.2.0) and the command line's app.version must say the build line of that tag, the version
 #                 without the v (0.2.0: the build says a build of its tag by the plain version; a build of any other commit says more, apps/diacraft/build_info.rs).
 #   --licences    only checks that DIR holds the licence files of a download (below), and stops. The macOS job uses it: its programs are in an app.
 #   --stencils    only checks that the command line CLI finds the stencil files by its own place (below), and stops. The macOS job uses it on the command line of the disk image.
+#   --language-packs  only checks that the folder DIR holds exactly the language packs of packaging/language-packs.txt (packaging/packs.sh), and stops: the folder of an installed package
 #   --stencil-files  only checks that the folder DIR holds exactly the stencil files the stencil index names (packaging/stencils.sh), and stops: the folder of an installed package
 #                 (`/usr/share/diacraft/stencils`, `usr/share/diacraft/stencils` of an unpacked AppImage, `share/diacraft/stencils` of an install prefix).
 #
@@ -40,6 +42,8 @@ die() {
 
 # shellcheck source=packaging/stencils.sh
 source "$(dirname "$0")/stencils.sh"
+# shellcheck source=packaging/packs.sh
+source "$(dirname "$0")/packs.sh"
 
 # The licence files that every download holds: the two licences DiaCraft is offered under, its credits, the attributions of its pictures and fonts, and the
 # licence texts of the crates it is built from.
@@ -73,10 +77,30 @@ check_download_stencils() { # check_download_stencils DIR
     [ -n "$found" ] || true
 }
 
+# The language packs of an unpacked download or a mounted disk image, where there are some: the folder `language-packs` (the Linux archive, the Windows zip and the installed
+# folder of the .msi) or the one of the app's Resources (macOS) holds exactly the packs of packaging/language-packs.txt (packaging/packs.sh).
+check_download_packs() { # check_download_packs DIR
+    local folder
+    for folder in "$1/language-packs" "$1/DiaCraft.app/Contents/Resources/language-packs"; do
+        if [ -d "$folder" ]; then
+            check_language_packs "$folder" "the download"
+            echo "smoke: language packs in $folder: ok"
+        fi
+    done
+}
+
 if [ "${1:-}" = "--licences" ]; then
     [ $# -eq 2 ] || die "usage: smoke.sh --licences DIR"
     check_licences "$2"
     check_download_stencils "$2"
+    check_download_packs "$2"
+    exit 0
+fi
+
+if [ "${1:-}" = "--language-packs" ]; then
+    [ $# -eq 2 ] || die "usage: smoke.sh --language-packs DIR"
+    check_language_packs "$2" "the folder $2"
+    echo "smoke: language packs in $2: ok"
     exit 0
 fi
 
@@ -98,7 +122,7 @@ if [ "${1:-}" = "--stencils" ]; then
     exit 0
 fi
 
-[ $# -ge 1 ] && [ $# -le 2 ] || die "usage: smoke.sh BIN_DIR [EXPECTED_TAG] | --licences DIR | --stencils CLI | --stencil-files DIR"
+[ $# -ge 1 ] && [ $# -le 2 ] || die "usage: smoke.sh BIN_DIR [EXPECTED_TAG] | --licences DIR | --stencils CLI | --stencil-files DIR | --language-packs DIR"
 bin=$(cd "$1" && pwd)
 expected_tag=${2:-}
 # The folder of an unpacked download, made absolute here as `bin` is: the script leaves the folder it was started in (below), and the workflows name this one by a path
@@ -135,6 +159,7 @@ if [ -n "$package_dir" ]; then
     step "the licence files of the download"
     check_licences "$package_dir"
     check_download_stencils "$package_dir"
+    check_download_packs "$package_dir"
 fi
 
 # 1. The versions.
@@ -196,6 +221,34 @@ a_vsdx=$(native "$work/a.vsdx")
 # 3b. The stencils that are files: a master of Arrow Shapes is dropped and Flowers is opened from the files beside the program, and a copy of the program where no file is cannot.
 step "a master of a stencil that is a file"
 check_cli_stencils "$cli" "$work"
+
+# 3c. The language packs a download holds beside the program are found and read (design 11.2): a French word is checked with one. A build with no packs has none to read.
+packs=""
+for folder in language-packs ../share/diacraft/language-packs ../Resources/language-packs DiaCraft.app/Contents/Resources/language-packs; do
+    if [ -d "$bin/$folder" ]; then
+        packs=$bin/$folder
+        break
+    fi
+done
+if [ -n "$packs" ]; then
+    step "a shipped language pack is read"
+    found=$(DIACRAFT_NO_PREFS=1 "$cli" run --cmd language.dictionaries) || die "language.dictionaries failed"
+    case $found in
+    *'"source":"shipped"'*) ;;
+    *) die "the program found no shipped pack in $packs: $found" ;;
+    esac
+    checked=$(DIACRAFT_NO_PREFS=1 "$cli" run --cmd spelling.check_text --params '{"text":"bonjour xqzt","language":"fr-FR"}') || die "spelling.check_text failed"
+    case $checked in
+    *'"unchecked":[]'*) ;;
+    *) die "French was not checked with the shipped pack: $checked" ;;
+    esac
+    case $checked in
+    *'"word":"xqzt"'*) ;;
+    *) die "a word no French dictionary knows was not found: $checked" ;;
+    esac
+else
+    step "no language packs beside the programs: none to read"
+fi
 
 # 4. .vsdx to .diacraft and back; the two .vsdx files hold the same content.
 step "convert .vsdx to .diacraft and back"

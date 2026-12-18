@@ -189,10 +189,16 @@ impl Parser<'_> {
         self.skip_ws();
         let mark = self.rec.as_ref().map_or(0, |rec| rec.segments.len());
         let quoted_first = self.peek() == Some('\'');
-        let mut segments = vec![self.segment(true)?];
-        while self.eat('.') {
-            segments.push(self.segment(false)?);
-        }
+        let segments = match self.bare_segments()? {
+            Some(bare) => bare,
+            None => {
+                let mut segments = vec![self.segment(true)?];
+                while self.eat('.') {
+                    segments.push(self.segment(false)?);
+                }
+                segments
+            }
+        };
         if let Some(rec) = self.rec.as_mut() {
             rec.last_path = rec.segments.split_off(mark);
         }

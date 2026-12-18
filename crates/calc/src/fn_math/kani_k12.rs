@@ -23,8 +23,8 @@
 //! sign of the quotient: positive operands, as `to_multiple` gives it, give no negative step count. Kani's NaN check is off for this crate
 //! (`Cargo.toml`), so the NaN that `r - whole` makes for an infinite quotient (`1E308 / 1E-308`) is not a failure: the answer is the infinite
 //! quotient, which the law allows. The row's "truncates toward zero" is not what `quotient` does: it gives the quotient, or the whole number
-//! nearest it when the quotient is within a relative 1E-12 of it, and `to_multiple` takes the floor or the ceiling after it. That snap is not
-//! proved here: stating it needs `round`, a subtraction and a product again on the result (the same trap).
+//! nearest it when the quotient is within 4 x 2^-52 x that number of it, and `to_multiple` takes the floor or the ceiling after it. That snap is
+//! proved in `kani_k11.rs`, apart from the division.
 
 use super::{bound_exclusive, bound_inclusive, nested_flags, quotient};
 

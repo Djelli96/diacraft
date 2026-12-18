@@ -355,7 +355,7 @@ pub(crate) fn build(doc: &Document, drop_macros: bool) -> Result<Built, WriteErr
             b.classes.push("document data");
         }
     }
-    // The data sets (FEAT.LINKDATA.VSDX), which an `.odg` has no place for: an item of their own, with no stamp, as the validation is.
+    // The data sets, which an `.odg` has no place for: an item of their own, with no stamp, as the validation is.
     if !doc.data_sets.is_unused() {
         let mut shell = Document::empty();
         shell.data_sets = Arc::clone(&doc.data_sets);
@@ -582,7 +582,7 @@ fn validation_item(r: &mut Reader<'_>, doc: &mut Document, item: &El) -> Result<
     Ok(())
 }
 
-/// The data sets item (FEAT.LINKDATA.VSDX): the data sets with their rows and links. It sits beside nothing the file says, so it has no stamp.
+/// The data sets item: the data sets with their rows and links. It sits beside nothing the file says, so it has no stamp.
 fn data_sets_item(r: &mut Reader<'_>, doc: &mut Document, item: &El) -> Result<(), OdgError> {
     let Some(fragment) = fragment_of(item) else {
         damaged(r, "the data sets");

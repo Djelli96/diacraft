@@ -27,6 +27,7 @@ fn with_test_clock(app: DiacraftApp) -> DiacraftApp {
 /// The app with the index of a page's shapes made ready for a drag on the test's thread, inside the frame that asks (`snap_reader.rs`): a thread would answer in whatever
 /// frame the machine got to it, and a drag's first frames would snap or not by the load. A test of the reader's thread gives its own ([`DiacraftApp::with_snap_reader`]).
 fn with_inline_reads(app: DiacraftApp) -> DiacraftApp {
+    let app = app.with_inline_dictionaries();
     if app.snap_reader_is_set() { app } else { app.with_snap_reader(SnapReader::inline()) }
 }
 
@@ -279,6 +280,7 @@ pub fn working(window: &Window) -> bool {
         || app.recovery_working()
         || app.opening_address()
         || app.opening_web_page()
+        || app.previewing_now()
         || app.picture_state()["busy"].as_bool().unwrap_or(false)
 }
 

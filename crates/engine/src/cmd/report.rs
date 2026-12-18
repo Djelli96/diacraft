@@ -38,10 +38,10 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              at: array of two numbers, optional, with place: where the table's centre goes, in inches from the page's left edge and from its bottom edge (default: the page's centre). \
              Answers {report, name, page, matched, columns, rows, read, cut, notes, message, id, width, height}: matched the shapes of the report's class, columns {key, label} in order \
              (each list's first column, Displayed Text, is always there, and in the equipment, pipeline and instrument lists it holds the shape's tag where the shape has no text), \
-             rows the cells of each match as plain text (for inventory one row for each master's name with how many shapes of it the page holds, in name order, the shapes \
-             with no master's name last with an empty name, and matched the shapes counted), at most 500 rows of at most 16 columns and 160 characters a cell, read the shapes the scan read (at most 20000, top-level \
-             shapes and members), cut whether a cap stopped it, and with place the table's id and its size in inches. A run that matches nothing answers matched 0 and message, \
-             places nothing and records no undo step",
+             rows the cells of each match as plain text (for inventory one row for each master's name with how many shapes of it the page holds, in name order, \
+             the connectors of the Connector tool in the row Dynamic connector, the shapes with no master's name left out, and matched the shapes counted), at most 500 rows of at most 16 columns and 160 characters a cell, read the shapes the scan read (at most 20000, top-level \
+             shapes and members), cut whether a cap stopped it, and with place the table's id and its size in inches. A run that matches nothing answers matched 0 and message \
+             (inventory's goes on to say what it counts when the scan read shapes), places nothing and records no undo step",
             has_document,
             run
         ),
@@ -60,7 +60,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              rows the records written under a heading record (for inventory one for each kind of shape, and with scope all one for each page and kind), read the shapes the scan read, cut whether a cap stopped it (at most 20000 shapes read on a page and 200000 in all, 100000 records and 64 MiB), \
              notes the caps met, the fields that got a quote before them because a spreadsheet would run them and the fields cut at 32767 characters, never written into the file. \
              The columns are report.run's, so the heading of a process list's file starts with Displayed Text. \
-             A run that matches nothing answers matched 0 and message and writes no file. It changes nothing in the drawing and records no undo step",
+             A run that matches nothing answers matched 0 and message (inventory's goes on to say what it counts when the scan read shapes) and writes no file. \
+             It changes nothing in the drawing and records no undo step",
             has_document,
             export
         ),
@@ -98,7 +99,7 @@ fn optional_flag(p: &Value, key: &str, cmd: &str) -> Result<Option<bool>> {
 }
 
 /// `at`: two finite numbers, paper inches.
-fn optional_point(p: &Value, key: &str, cmd: &str) -> Result<Option<(f64, f64)>> {
+pub(super) fn optional_point(p: &Value, key: &str, cmd: &str) -> Result<Option<(f64, f64)>> {
     match p.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Array(items)) => match items.as_slice() {
@@ -196,7 +197,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
         "notes": made.notes,
     });
     if made.rows == 0 {
-        out["message"] = json!(report::nothing_exported(report, scope));
+        out["message"] = json!(report::nothing_exported(report, scope, made.read));
         return Ok(out);
     }
     write_target(&target, &made.bytes).map_err(|e| failed(ID, format!("the report could not be saved: {e}")))?;
@@ -224,7 +225,7 @@ pub(super) fn run_report(s: &mut Session, report: &'static Report, page: u32, pl
     };
     let mut out = answer(report, page, &scanned);
     if scanned.matched == 0 {
-        out["message"] = json!(report::nothing_matched(report));
+        out["message"] = json!(report::nothing_matched(report, scanned.read));
         return Ok(out);
     }
     if let Some(at) = place {

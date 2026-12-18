@@ -30,7 +30,7 @@ Some items show a value at the right: the page you are on and the number of page
 | Upload Status | Nothing on the bar. DiaCraft uploads nothing |
 | Zoom to Fit | The button that fits the whole page in the window |
 | Pan & Zoom Window | A button that opens and closes the Pan & Zoom pane. It is not shown until you tick it |
-| Switch Windows | The button that lists the open drawing windows |
+| Switch Windows | The button that lists the windows of the drawing |
 | View Shortcuts | The Presentation Mode button |
 | Zoom Slider | The zoom slider with its minus and plus buttons |
 | Zoom | The zoom percentage. Click it to open the Zoom dialog |

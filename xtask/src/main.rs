@@ -15,7 +15,7 @@ use std::process::ExitCode;
 
 use xtask::ci::{Outcome, Step, run_steps};
 use xtask::{
-    assets, brands, cargo, deny, docs_check, fuzzcheck, has_cargo_tool, help, icons, kani, langdata, layers, licenses, mcp, metadata, parity,
+    assets, brands, cargo, deny, docs_check, fuzzcheck, has_cargo_tool, help, i18n, icons, kani, langdata, layers, licenses, mcp, metadata, parity,
     previews, require_nextest, root, run, stats, stencils, version,
 };
 
@@ -23,7 +23,7 @@ const USAGE: &str = "\
 usage: cargo xtask <command>
 
 commands:
-  ci              fmt --check, clippy -D warnings, fuzz check, kani check, test, doctest, assets, brands, docs, help check,
+  ci              fmt --check, clippy -D warnings, fuzz check, kani check, test, doctest, assets, brands, docs, help check, i18n,
                   site, deny, licenses --check, parity --check, layers, stencils --check, previews --check, wasm (stops at the first
                   failure; prints
                   a `CI summary:` block)
@@ -64,6 +64,11 @@ commands:
                   icon, font, colour-profile, audio, video, PDF, CAD, metafile or diagram-document format) has a row in ATTRIBUTION.md
   brands          check that user-visible text (labels, params docs, MCP, packaging) names no other vendor's products; fails on
                   any file that names another project's brand, link or app id (a few listed lines excepted)
+  i18n [extract|check|report]
+                  the words of the ribbon and of Options, Language that are translated: `extract` writes `i18n/app/source.tsv` from the lookup macros of
+                  `crates/ui-egui/src`, and `check` (the default) fails when that list is stale or when a word of the ribbon is written outside a macro
+                  (`i18n/app/lint-allow.txt` lists the lines that may); `report` says, for each offered language, which rows of the list its
+                  catalog lacks and which rows it holds that the list has not, and never fails
   docs            check ROADMAP.md and docs/*.md for repeated table rows and stacked status lines, and that only the ten scored docs
                   have a status line, which holds their review date alone (`> **Last reviewed:** YYYY-MM-DD`): no `Last updated`
                   date, no `**Change:**` list and no history, which git records
@@ -152,6 +157,7 @@ fn main() -> ExitCode {
         Some("assets") => assets::run(&root()),
         Some("brands") => brands::run(&root()),
         Some("docs") => docs_check::run(&root()),
+        Some("i18n") => i18n::run(&root(), &rest),
         Some("site") => site::run(&root().join("site"), &rest),
         Some("deploy-check") => site::deploy_check(&rest),
         Some("web-dpr") => site::web_dpr(&root(), &rest),
@@ -301,6 +307,7 @@ fn cmd_ci() -> Result<(), String> {
         ("brands", Box::new(|| brands::run(&root()).map(|()| Outcome::Ok))),
         ("docs", Box::new(|| docs_check::run(&root()).map(|()| Outcome::Ok))),
         ("help check", Box::new(|| help_command(&["check"]).map(|()| Outcome::Ok))),
+        ("i18n", Box::new(|| i18n::run(&root(), &["check"]).map(|()| Outcome::Ok))),
         ("site", Box::new(|| site::run(&root().join("site"), &[]).map(|()| Outcome::Ok))),
         ("deny", Box::new(deny::run)),
         ("licenses --check", Box::new(|| licenses::run(&root(), &["--check"]).map(|()| Outcome::Ok))),

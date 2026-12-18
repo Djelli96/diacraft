@@ -3,11 +3,11 @@
 //!
 //! **The pure part is here, and the edit of the document is in [`edit`].** A tool takes the points the pointer went through, in **paper inches on the page**, and gives [`Drawn`]: the
 //! rows of one path as [`CRow`]s (the rows `shape.combine` carries, in absolute coordinates), whether the path is closed, and the box round what it draws. [`edit`] makes a shape of
-//! it (`shape.draw`), or adds it to a shape's path (`continue`), writing each row as the shares of the shape's box (`Width*0.25`), as a master's rows are.
+//! it (`shape.draw`), or adds it to a shape's path (`continue`), writing each row as the shares of the shape's box (`Width*0.25`).
 //!
 //! **What each tool makes** (the rows are the specification's):
 //!
-//! * **Rectangle**: `MoveTo` and four `LineTo` rows back to the first corner, closed. Shift makes a square.
+//! * **Rectangle**: `RelMoveTo` and four `RelLineTo` rows back to the first corner, plain numbers, closed. Shift makes a square.
 //! * **Ellipse**: one `Ellipse` row in a box, closed. Shift makes a circle.
 //! * **Line**: `MoveTo` and `LineTo`. Shift holds the line to a step of 45 degrees.
 //! * **Arc**: `MoveTo` and one `ArcTo`, a quarter of a circle between the two points, bowed to the left of the way the pointer went. Shift holds the chord to a step of 45
@@ -21,11 +21,12 @@
 //!
 //! **Every length is bounded before work is done** ([`MAX_STROKE_POINTS`], [`MAX_PIECES`]), and a refusal says in words what was wrong.
 
-mod bounds;
+pub(crate) mod bounds;
 pub(crate) mod edit;
 mod freeform;
 pub(crate) mod oned;
 mod pencil;
+mod reverse;
 mod shapes;
 pub mod vertices;
 

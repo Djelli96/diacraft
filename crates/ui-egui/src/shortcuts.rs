@@ -44,7 +44,11 @@ const ALSO: &[(&str, &str)] = &[("edit.redo", "Cmd+Y"), ("view.zoomIn", "Alt+F6"
 
 /// Second keys everywhere but on a Mac. **Ctrl+G groups**, as Ctrl+Shift+G, the registry's own key, does ("Group, Ctrl+G or
 /// Ctrl+Shift+G", documented). On a Mac Command+G is the system's "find the next one", so Group keeps Option+Command+G there ([`MAC_KEYS`]).
-pub const OFF_MAC_ALSO: &[(&str, &str)] = &[("shape.group", "Cmd+G")];
+///
+/// **Ctrl+Tab and Ctrl+Shift+Tab go to the next window and the one before it**, beside Ctrl+F6 and Ctrl+Shift+F6, the keys of the command ("Snap and glue, pages, windows,
+/// zoom"). A Mac keeps both for the system's own use (the next group of controls), and the window's keys there are Command+F6 and Shift+Command+F6 alone. A browser keeps Ctrl+Tab in a
+/// tab ([`BROWSER_KEPT`]), so there Ctrl+F6 is the key that works.
+pub const OFF_MAC_ALSO: &[(&str, &str)] = &[("shape.group", "Cmd+G"), ("window.nextView", "Ctrl+Tab"), ("window.previousView", "Ctrl+Shift+Tab")];
 
 /// Second keys on a Mac only. **Ours**: no spec gives the reference app's keys on a Mac.
 /// - **Backspace deletes the selection**, beside Delete: the key a Mac keyboard marks delete sends Backspace, and Delete is Fn+Delete there (Forward
@@ -351,6 +355,8 @@ pub const WINDOW_KEYS: &[WindowKey] = &[
     key("Cmd+H", "arrange.flip", r#"{"axis":"horizontal"}"#, "inventory-shapes: Rotate 90 and flip", false),
     key("Cmd+J", "arrange.flip", r#"{"axis":"vertical"}"#, "inventory-shapes: Rotate 90 and flip", false),
     key("F3", "window.pane", r#"{"pane":"format_shape","shown":true}"#, "inventory-styling: Format Shape pane with live preview", false),
+    // F7 alone runs Spelling; Shift+F7, Ctrl+Shift+F7 and Alt+F7 keep their window meanings. It works while a text is edited, which it sends first.
+    key("F7", "window.spelling", "{}", "language-proofing: F7 starts the spelling check, as in the other Office programs", true),
     key("F11", "window.textDialog", r#"{"tab":"Font"}"#, "inventory-shapes: Font and size", true),
     key("Shift+F11", "window.insertPage", "{}", "c-keyboard-shortcuts E10: Shift+F11 inserts a page at the end", false),
     key("Alt+F9", "window.snapGlue", r#"{"tab":"General"}"#, "inventory-document: Snap on or off (Alt+F9 opens the dialog)", false),
@@ -593,7 +599,8 @@ impl DiacraftApp {
             let sheet_allows = !sheet || crate::sheet::shortcut_allowed(id);
             // F5 in a shape's text ends the edit, keeping what was typed, then starts Presentation Mode, and Ctrl+D ends it and duplicates the shape
             // The command sends the text first (`ends_text_edit`).
-            let ends_the_edit = ["window.presentation", "clipboard.duplicate"].contains(&id);
+            // Next Window and Previous Window do the same: they send the text and show the other window (`drawing_views/switch.rs`).
+            let ends_the_edit = ["window.presentation", "clipboard.duplicate", "window.nextView", "window.previousView"].contains(&id);
             // F1 is taken before every other key (`help/context.rs`, `run_context_help_key`), and is listed with Help for the help's list of keys.
             // The search key opens the title bar's box from anywhere the title bar shows, a text edit and another box too.
             let searches = id == "window.search";

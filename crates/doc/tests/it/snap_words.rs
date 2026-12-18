@@ -53,7 +53,7 @@ fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
 
 fn words(glue: Option<&str>, snap: Option<&str>, extensions: Option<&str>, dynamic: Option<&str>) -> SnapWords {
     let a = |s: Option<&str>| s.map(Arc::<str>::from);
-    SnapWords { glue: a(glue), snap: a(snap), extensions: a(extensions), dynamic_grid: a(dynamic) }
+    SnapWords { glue: a(glue), snap: a(snap), extensions: a(extensions), dynamic_grid: a(dynamic), angles: Vec::new() }
 }
 
 #[test]
@@ -297,4 +297,72 @@ fn an_element_named_like_a_word_in_another_namespace_is_not_the_word() {
     other.set_snap_words(&words(None, Some("3"), None, None));
     assert_eq!(other.snap_words().snap.as_deref(), Some("3"), "a settings element of our own is made beside it");
     assert_eq!(other.passthrough.iter().count(), 2);
+}
+
+fn listed(angles: &[&str]) -> Vec<Arc<str>> {
+    angles.iter().map(|a| Arc::from(*a)).collect()
+}
+
+fn angles(list: &[&str]) -> RawNode {
+    let children = list.iter().map(|a| text("SnapAngle", a)).collect();
+    RawNode::Element(RawElement { name: Arc::from("SnapAngles"), attrs: RawAttrs::new(), children })
+}
+
+/// The list of isometric angles: read in order, trimmed, and replaced whole; the words beside it are as they were.
+#[test]
+fn the_angles_are_read_in_order_and_replaced_whole() {
+    let mut doc = with(vec![(
+        0,
+        settings(&[("TopPage", "0")], vec![text("SnapExtensions", "4130"), angles(&["30", " 90 "]), text("DynamicGridEnabled", "1")]),
+    )]);
+    assert_eq!(doc.snap_words().angles, listed(&["30", "90"]));
+    doc.set_snap_words(&SnapWords { angles: listed(&["45"]), ..doc.snap_words() });
+    assert_eq!(children(&doc), pairs(&[("SnapExtensions", "4130"), ("SnapAngles", "…"), ("DynamicGridEnabled", "1")]));
+    assert_eq!(doc.snap_words().angles, listed(&["45"]));
+    doc.set_snap_words(&SnapWords { angles: Vec::new(), ..doc.snap_words() });
+    assert_eq!(
+        children(&doc),
+        pairs(&[("SnapExtensions", "4130"), ("SnapAngles", ""), ("DynamicGridEnabled", "1")]),
+        "an empty list stays an element"
+    );
+}
+
+/// Settings with no list get one where files put it, and a document with no settings gets them for the angles alone.
+#[test]
+fn a_list_of_angles_that_is_not_there_is_made_where_the_files_put_it() {
+    let mut doc = with(vec![(0, settings(&[], vec![text("SnapExtensions", "34"), text("DynamicGridEnabled", "1")]))]);
+    doc.set_snap_words(&SnapWords { angles: listed(&["30", "60"]), ..doc.snap_words() });
+    assert_eq!(children(&doc), pairs(&[("SnapExtensions", "34"), ("SnapAngles", "……"), ("DynamicGridEnabled", "1")]));
+    let mut bare = Document::new_blank();
+    bare.set_snap_words(&SnapWords { angles: listed(&["30"]), ..SnapWords::default() });
+    assert_eq!(bare.snap_words().angles, listed(&["30"]));
+    // The list is one of the words: settings that hold words alone are nothing apart from them, and two documents that differ in it alone are the same to the writer.
+    assert!(bare.snap_settings_are_words_only() && bare.passthrough_but_snap_words().is_empty());
+    assert!(bare.same_but_snap_words(&Document::new_blank()));
+}
+
+/// A list with something in it that is no angle is the file's own: none is read and nothing is written over it.
+#[test]
+fn a_list_that_holds_something_else_than_angles_is_left_as_it_is() {
+    let odd = RawNode::Element(RawElement {
+        name: Arc::from("SnapAngles"),
+        attrs: RawAttrs::from_pairs([("Unit", "RAD")]),
+        children: vec![text("SnapAngle", "1")],
+    });
+    let mut doc = with(vec![(0, settings(&[("TopPage", "0")], vec![odd]))]);
+    assert!(doc.snap_words().angles.is_empty() && !doc.takes_snap_angles());
+    assert!(Document::new_blank().takes_snap_angles() && with(vec![(0, settings(&[], vec![empty("SnapAngles")]))]).takes_snap_angles());
+    let before = doc.passthrough.clone();
+    doc.set_snap_words(&SnapWords { angles: listed(&["30"]), ..SnapWords::default() });
+    assert_eq!(doc.passthrough, before);
+    assert_eq!(doc.passthrough_but_snap_words(), before, "and it is not one of the words");
+}
+
+/// A list of any length costs the cap.
+#[test]
+fn no_more_angles_are_read_than_the_cap() {
+    let many: Vec<String> = (0..5_000).map(|n| n.to_string()).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    let doc = with(vec![(0, settings(&[], vec![angles(&many)]))]);
+    assert_eq!(doc.snap_words().angles.len(), diacraft_doc::MAX_SNAP_ANGLES_READ);
 }

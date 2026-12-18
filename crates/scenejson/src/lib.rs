@@ -79,8 +79,12 @@ mod model;
 mod paint;
 mod report;
 mod scene;
+mod tables;
 mod work;
+pub mod write;
+pub use model::{KEPT_ID, KEPT_SEED};
 pub use report::{Noted, Report};
+pub use tables::Dash;
 pub use work::ReadWork;
 
 #[derive(Debug)]

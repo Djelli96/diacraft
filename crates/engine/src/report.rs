@@ -27,7 +27,7 @@ pub use export::{
     Exported, Limits, MAX_EXPORT_BYTES, MAX_EXPORT_PAGE_SHAPES, MAX_EXPORT_RECORDS, MAX_EXPORT_SHAPES, PAGE_HEADING, Scope, export,
     nothing_matched as nothing_exported,
 };
-pub use inventory::{NO_MASTER_NAME, Tally, counts, kind_name, kinds_note, name_order};
+pub use inventory::{CONNECTOR_KIND, kind_name, kinds_note, name_order};
 pub use scan::{
     MAX_CELL_CHARS, MAX_REPORT_COLUMNS, MAX_REPORT_ROWS, MAX_REPORT_SHAPES, REPORT_ROW, Scanned, nothing_matched, plain, plain_whole, scan,
 };

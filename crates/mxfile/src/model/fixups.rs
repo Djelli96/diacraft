@@ -1,7 +1,7 @@
 //! What waits for the last page: the pages of a file are read one at a time, so a link to a page that comes later has no name to give, and the count of pages a
 //! `%pagecount%` field shows is not known until the last page is. Each of them is written with a stand-in, put in a list with the shape it is in, and made right when the file is read.
 //!
-//! * **A page link** is the `SubAddress` of the shape's `Hyperlink` row: the name of the page that has the id the link names. A link to an id that no page has loses its row, and
+//! * **A page link** is the `SubAddress` of the shape's `Hyperlink` row: a reference to the page that has the id the link names. A link to an id that no page has loses its row, and
 //!   is counted with the links that were refused (`drawio_link_dropped`). A link to a page already read is made at once and is never in the list.
 //! * **A page count** is the text of the `fld` of a `PAGECOUNT()` field and the value its `Field` row caches.
 //!
@@ -13,16 +13,16 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{CellName, Document, MAX_SHAPE_DEPTH, Shape, ShapeList, TextPart};
+use diacraft_doc::{Cell, CellName, Document, MAX_SHAPE_DEPTH, Shape, ShapeList, TextPart};
 
-use super::kit::{put, text, value};
+use super::kit::{put, value};
 use crate::error::DrawioError;
 use crate::report::{Reading, Unit};
 
 /// What a shape is waiting for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum What {
-    /// The `SubAddress` of its `Hyperlink` row: the name of the page that has this id.
+    /// The `SubAddress` of its `Hyperlink` row: a reference to the page that has this id.
     Link(Box<str>),
     /// The page count that its field of this `IX` shows.
     PageCount(u32),
@@ -89,18 +89,18 @@ fn shape_at<'a>(doc: &'a mut Document, at: usize, path: &[u32]) -> Option<&'a mu
     Some(shape)
 }
 
-/// Gives the `Hyperlink` row of the shape the name of its page, or takes the row away: `true` when the link was kept.
-fn set_link(shape: &mut Shape, name: Option<&str>) -> bool {
+/// Gives the `Hyperlink` row of the shape the `SubAddress` cell of its page, or takes the row away: `true` when the link was kept.
+fn set_link(shape: &mut Shape, sub_address: Option<&Cell>) -> bool {
     let sheet = Arc::make_mut(&mut shape.sheet);
     let Some(at) = sheet.sections.iter().position(|s| s.name.as_str() == "Hyperlink" && s.ix.is_none()) else { return true };
-    let Some(name) = name else {
+    let Some(sub_address) = sub_address else {
         sheet.sections.remove(at);
         return false;
     };
     if let Some(section) = sheet.sections.get_mut(at)
         && let Some(row) = Arc::make_mut(section).rows.first_mut()
     {
-        put(&mut Arc::make_mut(row).cells, "SubAddress", text(name).with_unit("STR"));
+        put(&mut Arc::make_mut(row).cells, "SubAddress", sub_address.clone());
     }
     true
 }
@@ -155,6 +155,7 @@ fn page(
     at: usize,
     group: &[Fixup],
     (names, count): (&HashMap<String, Arc<str>>, usize),
+    refs: &mut HashMap<Arc<str>, Cell>,
     reading: &mut Reading<'_>,
 ) -> Result<(), DrawioError> {
     // The fixups of each shape, by place in the group: the ids a link names are not copied again.
@@ -177,8 +178,9 @@ fn page(
                 }
                 What::LabelCutReported => cut_reported = true,
                 What::Link(target) => {
-                    let name = names.get(&**target).map(|n| &**n);
-                    if !set_link(shape, name) {
+                    let sub_address =
+                        names.get(&**target).map(|name| refs.entry(Arc::clone(name)).or_insert_with(|| super::data::page_ref_cell(name)).clone());
+                    if !set_link(shape, sub_address.as_ref()) {
                         reading.note_lazy(super::data::warn::LINK_DROPPED, || crate::report::page_case(&page_name, &id.to_string()));
                     }
                 }
@@ -197,12 +199,13 @@ fn page(
 /// The work of a walk is past the read's budget.
 pub(super) fn apply(doc: &mut Document, list: &[Fixup], names: &HashMap<String, Arc<str>>, reading: &mut Reading<'_>) -> Result<(), DrawioError> {
     let count = doc.pages.len();
+    let mut refs: HashMap<Arc<str>, Cell> = HashMap::new();
     let mut start = 0;
     while let Some(first) = list.get(start) {
         let len = list.get(start..).map_or(0, |rest| rest.iter().take_while(|f| f.page == first.page).count()).max(1);
         let end = start.saturating_add(len).min(list.len());
         if let (Some(at), Some(group)) = (doc.pages.iter().position(|p| p.id == first.page), list.get(start..end)) {
-            page(doc, at, group, (names, count), reading)?;
+            page(doc, at, group, (names, count), &mut refs, reading)?;
         }
         start = end;
     }

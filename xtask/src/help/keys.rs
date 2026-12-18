@@ -231,7 +231,7 @@ impl Keys {
             while let Some((method, parts, next)) = method_call(text, at) {
                 let first = parts.first().and_then(|p| literal(p));
                 match method {
-                    "l" | "g" => control.label = first,
+                    "l" | "g" => control.label = parts.first().and_then(|p| literal(marked(code(p)))),
                     "cmd" => control.command = first,
                     "cmd_with" => {
                         control.command = first;
@@ -382,6 +382,11 @@ fn code(part: &str) -> &str {
 fn arguments(text: &str, open: usize) -> Option<Vec<&str>> {
     let close = closing(text, open)?;
     Some(split(text.get(open + 1..close)?))
+}
+
+/// The literal a caption is written as: itself, or inside the marker `n_!(…)` that lists it for translation.
+fn marked(part: &str) -> &str {
+    part.strip_prefix("n_!(").and_then(|rest| rest.strip_suffix(')')).unwrap_or(part)
 }
 
 /// The value of a string literal that is the whole of `part`.

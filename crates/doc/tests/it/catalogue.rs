@@ -282,6 +282,17 @@ fn the_twenty_five_protection_locks_are_listed_as_style_any_plain_numbers() {
     }
 }
 
+/// The cells that turn a selected shape's marks off and fit its box, each `PtgBool`, of a shape or a style: listed so that the
+/// ShapeSheet can set one on a shape that holds none.
+#[test]
+fn the_four_selection_cells_are_listed_as_style_any_plain_numbers() {
+    for name in ["NoAlignBox", "NoCtlHandles", "NoObjHandles", "UpdateAlignBox"] {
+        let info = cell_info(None, name);
+        assert!(info.listed, "{name}");
+        assert_eq!((info.class, info.kind, info.default_formula), (CellClass::StyleAny, ValueKind::Scalar, None), "{name}");
+    }
+}
+
 #[test]
 fn a_direct_cell_is_found_by_its_name_in_any_letter_case() {
     use diacraft_doc::direct_cell_spelling;

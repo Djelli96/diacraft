@@ -310,6 +310,16 @@ pub(super) fn share_cell(of: &str, k: f64, size: f64) -> Cell {
     }
 }
 
+/// A coordinate cell as the drawing tools and the edits of points write it: `Width*k` (or `Height*k`) for every share, `Width*0` and `Width*1` included, with its value. A flat
+/// side, which has nothing to be a share of, is the constant 0.
+pub(super) fn written_share_cell(of: &str, k: f64, size: f64) -> Cell {
+    if size <= 0.0 {
+        return length(0.0);
+    }
+    let side = (size * 1.0e9).round() / 1.0e9;
+    length_formula(&format!("{of}*{}", share_text(k)), side * k)
+}
+
 /// A box a section's rows are shares of: its lower-left corner in the frame of the loops, and its size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Frame {

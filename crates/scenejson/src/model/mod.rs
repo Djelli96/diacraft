@@ -5,6 +5,7 @@ mod connectors;
 mod frames;
 mod freehand;
 mod groups;
+mod identity;
 pub(crate) mod images;
 mod labels;
 mod shapes;
@@ -17,8 +18,8 @@ use crate::{
     work::Budget,
 };
 use diacraft_doc::Document;
+pub use identity::{KEPT_ID, KEPT_SEED};
 use std::sync::Arc;
-pub(crate) use text::family_number;
 
 pub(crate) fn build(mut scene: Scene, media: images::MediaTable, budget: &mut Budget<'_>) -> Result<Document, ImportError> {
     budget.model(65536)?;
@@ -70,7 +71,7 @@ pub(crate) fn build(mut scene: Scene, media: images::MediaTable, budget: &mut Bu
         }
         let id = u32::try_from(at).map_err(|_| ImportError::limit())?.checked_add(1).ok_or_else(ImportError::limit)?;
         made.try_reserve(1).map_err(|_| crate::scene::memory())?;
-        made.push(if e.kind == "image" {
+        let mut shape = if e.kind == "image" {
             images::build(e, id, &place, &media, budget)?
         } else if e.kind == "freedraw" || freehand::closed(e) {
             freehand::build(e, id, &place, budget)?
@@ -78,7 +79,9 @@ pub(crate) fn build(mut scene: Scene, media: images::MediaTable, budget: &mut Bu
             connectors::build(e, id, &place, budget)?
         } else {
             shapes::build(e, id, &place, budget)?
-        });
+        };
+        identity::keep(&mut shape, e, budget)?;
+        made.push(shape);
     }
     page.connects = diacraft_doc::Connects::from_vec(connectors::attach(&scene, &mut made, budget)?);
     labels::apply(&scene, &mut made, label_plan, &place, budget)?;

@@ -457,7 +457,7 @@ fn v29_a_connectors_geometry_holds_its_label_place_ends_points_and_offset_in_ord
 
 #[test]
 fn v29_a_label_at_the_middle_with_no_offset_writes_neither() {
-    for place in [None, Some(LabelPlace::default()), Some(LabelPlace { x: 0.001, y: -0.001, dx: 0.0, dy: 0.004 })] {
+    for place in [None, Some(LabelPlace::default()), Some(LabelPlace { x: 0.000_01, y: -0.001, dx: 0.0, dy: 0.004 })] {
         let xml = written(&file(vec![page("p0", "Plan", vec![v29_edge(place)])]));
         assert!(xml.contains(r#"<mxGeometry relative="1" as="geometry"><mxPoint x="1" y="2" as="sourcePoint"/>"#), "{place:?}: {xml}");
         assert!(!xml.contains("as=\"offset\""), "{place:?}");
@@ -465,6 +465,18 @@ fn v29_a_label_at_the_middle_with_no_offset_writes_neither() {
     let xml = written(&file(vec![page("p0", "Plan", vec![v29_edge(Some(LabelPlace { dx: 2.0, ..LabelPlace::default() }))])]));
     assert!(xml.contains(r#"<mxGeometry relative="1" as="geometry">"#), "{xml}");
     assert!(xml.contains(r#"</Array><mxPoint x="2" y="0" as="offset"/></mxGeometry>"#), "{xml}");
+}
+
+/// The place of a label along its path is a share of the path, written with four decimals: a hundredth moved a label on a long connector by some px at each save. A distance stays a hundredth.
+#[test]
+fn a_label_place_along_the_path_keeps_four_decimals() {
+    let label = cell("s10", "s9", "L", &[], Shape::Label { x: -0.123_46, y: 10.006, offset: (0.0, 0.0), size: (0.0, 0.0) });
+    let edge = v29_edge(Some(LabelPlace { x: 0.123_46, y: 10.006, dx: 0.0, dy: 0.0 }));
+    let group = cell("s5", "1", "", &[("group", "")], boxed(100.0, 100.0, 300.0, 200.0));
+    let member = cell("s6", "s5", "", &[("rounded", "0")], boxed(0.0, 0.0, 20.0, 10.0));
+    let xml = written(&file(vec![page("p0", "Plan", vec![group, member, edge, label])]));
+    assert!(xml.contains(r#"<mxGeometry x="0.1235" y="10.01" relative="1" as="geometry">"#), "{xml}");
+    assert!(xml.contains(r#"<mxGeometry x="-0.1235" y="10.01" relative="1""#), "{xml}");
 }
 
 #[test]

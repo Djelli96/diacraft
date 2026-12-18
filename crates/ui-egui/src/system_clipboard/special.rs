@@ -2,9 +2,11 @@
 //! it holds that a paste reads, and the read of the one format a person chose.
 //!
 //! **The list** has one entry for each kind of data, in the order a plain Paste tries them (`external.rs`): DiaCraft's own shapes first, then
-//! SVG, the two metafiles, PNG, a device-independent bitmap, BMP, TIFF, JPEG, HTML, rich text, plain text and a list of files. Several names of the system that
-//! carry one kind are one entry (`CF_DIB` and `CF_DIBV5` are one Bitmap; `CF_UNICODETEXT` and `CF_TEXT` one text). Nothing is read for the list but the
-//! browser's custom format map, a few bytes, to see whether it holds DiaCraft's shapes. Two names are the reference application's as the census saw them,
+//! SVG, the two metafiles, PNG, a device-independent bitmap, BMP, TIFF, JPEG, GIF, HTML, rich text, a scene, plain text and a list of files. Several names of
+//! the system that carry one kind are one entry (`CF_DIB` and `CF_DIBV5` are one Bitmap; `CF_UNICODETEXT` and `CF_TEXT` one text). A scene is a text, so the
+//! dialog's list reads the text to see whether it is one and lists it under an entry of its own before the text, which then pastes the words.
+//! Nothing else is read for the list but the browser's custom format map, a few bytes, to see whether it holds DiaCraft's shapes; the Paste menu's list, which
+//! asks for no paste, reads no text. Two names are the reference application's as the census saw them,
 //! **Unformatted Unicode Text** and **Bitmap**; the others are ours. An entry is listed by its name alone: a format that holds nothing (empty text) is still
 //! listed, and its read says so.
 //!
@@ -22,7 +24,7 @@ use diacraft_clipboard::{Backend, MAX_OFFER_BYTES};
 use diacraft_engine::external::{self, Kind, Read};
 use diacraft_engine::native_fragment;
 
-use super::external::candidates;
+use super::external::{Candidate, candidates};
 use super::offer::{MAX_MAP_BYTES, Platform, listed, offer_of, shapes_format, sorted, web_data_format, web_map_find, web_map_format};
 use super::{ShapesOffer, read_time};
 
@@ -43,8 +45,12 @@ pub enum PasteFormat {
     Bmp,
     Tiff,
     Jpeg,
+    /// A GIF, which shows as a placeholder.
+    Gif,
     Html,
     Rtf,
+    /// The text of an Excalidraw scene.
+    Excalidraw,
     /// Plain text.
     Text,
     /// A list of files.
@@ -53,7 +59,7 @@ pub enum PasteFormat {
 
 impl PasteFormat {
     /// Every format, in the order a plain Paste tries them.
-    pub const ALL: [PasteFormat; 13] = [
+    pub const ALL: [PasteFormat; 15] = [
         PasteFormat::Shapes,
         PasteFormat::Svg,
         PasteFormat::Emf,
@@ -63,8 +69,10 @@ impl PasteFormat {
         PasteFormat::Bmp,
         PasteFormat::Tiff,
         PasteFormat::Jpeg,
+        PasteFormat::Gif,
         PasteFormat::Html,
         PasteFormat::Rtf,
+        PasteFormat::Excalidraw,
         PasteFormat::Text,
         PasteFormat::Files,
     ];
@@ -81,8 +89,10 @@ impl PasteFormat {
             PasteFormat::Bmp => "bmp",
             PasteFormat::Tiff => "tiff",
             PasteFormat::Jpeg => "jpeg",
+            PasteFormat::Gif => "gif",
             PasteFormat::Html => "html",
             PasteFormat::Rtf => "rtf",
+            PasteFormat::Excalidraw => "excalidraw",
             PasteFormat::Text => "text",
             PasteFormat::Files => "files",
         }
@@ -105,8 +115,10 @@ impl PasteFormat {
             PasteFormat::Bmp => "BMP",
             PasteFormat::Tiff => "TIFF",
             PasteFormat::Jpeg => "JPEG",
+            PasteFormat::Gif => "GIF",
             PasteFormat::Html => "HTML",
             PasteFormat::Rtf => "Rich Text",
+            PasteFormat::Excalidraw => "Excalidraw Scene",
             PasteFormat::Text => "Unformatted Unicode Text",
             PasteFormat::Files => "Files",
         }
@@ -124,9 +136,11 @@ impl PasteFormat {
             | PasteFormat::Bmp
             | PasteFormat::Tiff
             | PasteFormat::Jpeg => "Pastes a picture, which keeps its look and cannot be edited as shapes.",
-            PasteFormat::Html => "Pastes the picture inside it, or else its text in a text box.",
+            PasteFormat::Gif => "Pastes a picture, which is kept as it is and shown as a placeholder.",
+            PasteFormat::Html => "Pastes the picture inside it, or a diagram or scene in its text, or else its text in a text box.",
             PasteFormat::Rtf => "Pastes its text in a text box, without its formatting.",
-            PasteFormat::Text => "Pastes the text in a text box.",
+            PasteFormat::Excalidraw => "Pastes the scene as shapes you can edit.",
+            PasteFormat::Text => "Pastes the text in a text box, or a diagram it holds as shapes.",
             PasteFormat::Files => "Pastes the pictures among the files.",
         }
     }
@@ -142,6 +156,7 @@ impl PasteFormat {
             Kind::Bmp => PasteFormat::Bmp,
             Kind::Tiff => PasteFormat::Tiff,
             Kind::Jpeg => PasteFormat::Jpeg,
+            Kind::Gif => PasteFormat::Gif,
             Kind::CfHtml | Kind::Html => PasteFormat::Html,
             Kind::Rtf => PasteFormat::Rtf,
             Kind::Text => PasteFormat::Text,
@@ -180,6 +195,21 @@ pub fn list_formats(client: &mut dyn Backend, deadline: Instant) -> Result<Liste
 
 /// [`list_formats`] of a clipboard whose names are `platform`'s.
 pub fn list_formats_on(client: &mut dyn Backend, platform: Platform, deadline: Instant) -> Result<Listed, String> {
+    list_on(client, platform, false, deadline)
+}
+
+/// The list of Paste Special's dialog: [`list_formats`], and a text that is a scene under an entry of its own before the text. It reads that
+/// text, which a list made for a menu does not.
+pub fn list_paste_formats(client: &mut dyn Backend, deadline: Instant) -> Result<Listed, String> {
+    list_paste_formats_on(client, Platform::current(), deadline)
+}
+
+/// [`list_paste_formats`] of a clipboard whose names are `platform`'s.
+pub fn list_paste_formats_on(client: &mut dyn Backend, platform: Platform, deadline: Instant) -> Result<Listed, String> {
+    list_on(client, platform, true, deadline)
+}
+
+fn list_on(client: &mut dyn Backend, platform: Platform, scenes: bool, deadline: Instant) -> Result<Listed, String> {
     let count = client.change_count();
     let names = client.formats(deadline).map_err(|why| why.to_string())?;
     let mut formats = Vec::new();
@@ -189,10 +219,19 @@ pub fn list_formats_on(client: &mut dyn Backend, platform: Platform, deadline: I
     for candidate in candidates(&names, platform) {
         let format = PasteFormat::of(candidate.kind);
         if !formats.contains(&format) {
+            if scenes && format == PasteFormat::Text && holds_scene(client, &candidate, deadline) {
+                formats.push(PasteFormat::Excalidraw);
+            }
             formats.push(format);
         }
     }
     Ok(Listed { formats, snapshot: Snapshot { count, names: sorted(names) } })
+}
+
+/// Whether the text of `candidate` is a scene. A text that cannot be read is listed as text alone: its read says why when it is chosen.
+fn holds_scene(client: &mut dyn Backend, candidate: &Candidate, deadline: Instant) -> bool {
+    !read_time::passed(deadline)
+        && matches!(client.read(&candidate.format, candidate.kind.cap(), deadline), Ok(Some(bytes)) if external::is_scene(&bytes))
 }
 
 /// Whether `names` hold DiaCraft's shapes: under their own names, or in a web page's custom format map that names them (its few bytes are read).
@@ -282,14 +321,22 @@ fn read_shapes(client: &mut dyn Backend, names: &[String], deadline: Instant) ->
 
 /// Another program's format of the kind `format` lists, read and checked by the engine's reader of that kind.
 fn read_foreign(client: &mut dyn Backend, names: &[String], platform: Platform, format: PasteFormat, deadline: Instant) -> Got {
-    let Some(candidate) = candidates(names, platform).into_iter().find(|c| PasteFormat::of(c.kind) == format) else { return Got::Missing };
+    // A scene is read from the text of the clipboard.
+    let listed_as = if format == PasteFormat::Excalidraw { PasteFormat::Text } else { format };
+    let Some(candidate) = candidates(names, platform).into_iter().find(|c| PasteFormat::of(c.kind) == listed_as) else { return Got::Missing };
     let kind = candidate.kind;
     let bytes = match client.read(&candidate.format, kind.cap(), deadline) {
         Ok(Some(bytes)) => bytes,
         Ok(None) => return Got::Missing,
         Err(why) => return Got::Offer(offer_of(why)),
     };
-    Got::Offer(match external::read(kind, &bytes) {
+    let read = match format {
+        PasteFormat::Excalidraw if !external::is_scene(&bytes) => return Got::Missing,
+        // The text itself was chosen: a scene in it is its words.
+        PasteFormat::Text => external::read_words(&bytes),
+        _ => external::read(kind, &bytes),
+    };
+    Got::Offer(match read {
         Err(why) => ShapesOffer::Refused(why),
         // No other format takes its place: a format with nothing to paste is said to hold nothing.
         Ok(Read::Nothing(why)) => ShapesOffer::Refused(why.unwrap_or_else(|| format!("the {} holds nothing to paste", kind.word()))),
@@ -339,6 +386,7 @@ mod tests {
             Kind::Bmp,
             Kind::Tiff,
             Kind::Jpeg,
+            Kind::Gif,
             Kind::CfHtml,
             Kind::Html,
             Kind::Rtf,
@@ -346,6 +394,8 @@ mod tests {
             Kind::DropFiles,
             Kind::UriList,
         ];
+        // A scene is no kind of its own: the dialog's list reads a text to see whether it is one.
+        let all: Vec<PasteFormat> = PasteFormat::ALL.into_iter().filter(|format| *format != PasteFormat::Excalidraw).collect();
         let mut seen: Vec<PasteFormat> = Vec::new();
         for kind in kinds {
             let format = PasteFormat::of(kind);
@@ -353,6 +403,6 @@ mod tests {
                 seen.push(format);
             }
         }
-        assert_eq!(seen, PasteFormat::ALL[1..]);
+        assert_eq!(seen, all[1..]);
     }
 }

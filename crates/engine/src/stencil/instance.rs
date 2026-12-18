@@ -414,8 +414,24 @@ pub fn drop_opened_following(
     follow: Follow,
 ) -> Result<OpenedDrop, Problem> {
     // The master is brought in before the instance is made from it, and a refusal after that must not leave it there.
+    finishing(doc, page, follow, |doc| drop_into(doc, page, stencil, entry, (x, y), above, follow))
+}
+
+/// Drops the instance of master `master`, which the drawing holds already, centred at (`x`, `y`) on `page`, as [`drop_opened`] drops a stencil's: no master is brought in or matched,
+/// the drawing's own is the one the instance names (the Document Stencil). The document is as it was when this fails.
+pub fn drop_own(doc: &mut Document, page: u32, master: u32, (x, y): (f64, f64), above: u32, follow: Follow) -> Result<OpenedDrop, Problem> {
+    finishing(doc, page, follow, |doc| drop_held(doc, page, master, (x, y), above, follow))
+}
+
+/// Runs a drop, `make`, and what follows a drop on a page; the document is put back when either fails.
+fn finishing(
+    doc: &mut Document,
+    page: u32,
+    follow: Follow,
+    make: impl FnOnce(&mut Document) -> Result<OpenedDrop, Problem>,
+) -> Result<OpenedDrop, Problem> {
     let saved = doc.clone();
-    let mut done = drop_into(doc, page, stencil, entry, (x, y), above, follow);
+    let mut done = make(doc);
     // A page-sized master of a file stands as a built-in one does. Change Shape's trial is no drop on a page.
     if follow == Follow::Page {
         done = done.and_then(|mut made| {
@@ -433,15 +449,8 @@ pub fn drop_opened_following(
     done
 }
 
-fn drop_into(
-    doc: &mut Document,
-    page: u32,
-    stencil: &OpenedStencil,
-    entry: &MasterEntry,
-    (x, y): (f64, f64),
-    above: u32,
-    follow: Follow,
-) -> Result<OpenedDrop, Problem> {
+/// Where a drop goes and what it is given: the place checked, the `ID` of the new shape (above `above` and every `ID` on the page) and how many shapes the page holds.
+fn drop_ready(doc: &Document, page: u32, (x, y): (f64, f64), above: u32) -> Result<((f64, f64), u32, usize), Problem> {
     let (x, y) = (checked("x", x)?, checked("y", y)?);
     require_page(doc, page)?;
     let (highest, count) = page_stats(doc, page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
@@ -449,6 +458,32 @@ fn drop_into(
         return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
     }
     let id = highest.max(above).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
+    Ok(((x, y), id, count))
+}
+
+fn drop_held(doc: &mut Document, page: u32, master: u32, at: (f64, f64), above: u32, follow: Follow) -> Result<OpenedDrop, Problem> {
+    let (at, id, count) = drop_ready(doc, page, at, above)?;
+    let held = doc.master(master).ok_or_else(|| Problem::failed("the master is not in the drawing"))?;
+    let name = [held.name.as_deref(), held.name_u.as_deref()].into_iter().flatten().map(str::trim).find(|n| !n.is_empty());
+    let named = name.map_or_else(|| format!("Master {master}"), |n| shown(n, 64));
+    if held.shapes.iter().all(|s| s.del) {
+        return Err(Problem::failed(format!("master `{named}` holds no shapes, so there is nothing to drop")));
+    }
+    let placed = Placement { page, master, id, count, at, named: &named, fields: false, follow };
+    let (info, highest_id) = place(doc, &placed)?;
+    Ok(OpenedDrop { info, brought: Brought { id: master, ..Brought::default() }, highest_id })
+}
+
+fn drop_into(
+    doc: &mut Document,
+    page: u32,
+    stencil: &OpenedStencil,
+    entry: &MasterEntry,
+    at: (f64, f64),
+    above: u32,
+    follow: Follow,
+) -> Result<OpenedDrop, Problem> {
+    let ((x, y), id, count) = drop_ready(doc, page, at, above)?;
     let named = shown(&entry.name, 64);
     if entry.top_shapes == 0 {
         return Err(Problem::failed(format!("master `{named}` holds no shapes, so there is nothing to drop")));

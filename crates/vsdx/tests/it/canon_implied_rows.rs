@@ -564,7 +564,7 @@ fn rich(rows: bool) -> Vec<u8> {
 }
 
 /// `package` written again with right checksums, each of its parts (and the content types stream) given to `change`.
-fn repacked(package: &[u8], mut change: impl FnMut(&str, &mut Vec<u8>)) -> Vec<u8> {
+pub(crate) fn repacked(package: &[u8], mut change: impl FnMut(&str, &mut Vec<u8>)) -> Vec<u8> {
     let read = diacraft_opc::Package::read(package, &diacraft_opc::Limits::default()).unwrap();
     let mut types = read.content_types_bytes().to_vec();
     change("[Content_Types].xml", &mut types);

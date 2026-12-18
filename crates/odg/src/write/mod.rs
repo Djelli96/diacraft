@@ -277,7 +277,7 @@ pub struct WriteOptions {
     /// The tiles of the custom fill patterns the drawing's shapes use, drawn by the caller (this crate draws nothing): a fill whose pattern is one of these masters is
     /// written as a bitmap fill of its tile, and one with no tile here keeps its cells in DiaCraft's data alone, as before.
     pub pattern_tiles: Vec<PatternTile>,
-    /// **The figure and the words each group draws itself, as the caller resolved them** (ORG.GROUPS.ODG), by the `ID` of the group's page and the group's
+    /// **The figure and the words each group draws itself, as the caller resolved them**, by the `ID` of the group's page and the group's
     /// own: a shape whose sheet holds the group's frame, its `DisplayMode`, the style cells it shows (its fill, its line), the `Geometry` sections it has once its master's are merged in, each cell
     /// with the value it works out to for the group, and, for a group that shows words, its text block, its margins and its `Character`, `Paragraph`, `Tabs` and `Field` rows merged with its
     /// master's; and whose text is the words the group shows (its own, or its master's). The writer writes them as one more member of the group, its face ([`groups::Face`]), so that other programs
@@ -2539,6 +2539,7 @@ fn splice_part(
         rich: None,
         part_names: None,
         picture_names: None,
+        onto_targets: std::collections::HashSet::new(),
     };
     let mut out = PageOutputs::default();
     // Where each element of the part is after the save: by the place it has in the scan (the pages a save adds have places after those, in the order the diff has them).

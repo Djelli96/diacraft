@@ -123,6 +123,8 @@ program=$unpacked/$entry_point
 [ -x "$program" ] || die "the entry point $entry_point is not runnable (its mode is lost)"
 args=$(list_of args | tr ',' ' ')
 [ -n "$args" ] || die "the manifest gives the server no arguments: it would start the command line with none"
+# No dictionary: the bundles carry no language packs (their command line reads the person's and the system's).
+[ -z "$(find "$unpacked" -name language-packs -o -name '*.dic' | sed -n 1p)" ] || die "the bundle holds a language pack: the MCP bundles carry none"
 # The stencil files beside the program: exactly the build's.
 check_stencils "$unpacked/server/stencils" "the bundle"
 

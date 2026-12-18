@@ -68,6 +68,40 @@ impl Shot {
     }
 }
 
+/// The whole samples of the picture that covers a box.
+struct Grid {
+    /// The samples to a point, along each side.
+    density: f64,
+    /// The first column and the first row, in samples from the page's corner.
+    x0: f64,
+    y0: f64,
+    width: u16,
+    height: u16,
+}
+
+impl Grid {
+    /// The samples that cover `seen`, a box in points that is not empty: [`PIXELS_PER_POINT`] to a point, or fewer.
+    fn covering(seen: Rect) -> Grid {
+        // Coarser if it would be more than a frame's soft pixels or wider than the rasteriser takes; the walk's counts keep it under both.
+        let side = f64::from(MAX_VIEW_SIDE);
+        let (wide, high) = (seen.width() * PIXELS_PER_POINT, seen.height() * PIXELS_PER_POINT);
+        let fit = (MAX_BLUR_PIXELS_PER_FRAME as f64 / (wide * high)).sqrt().min(side / wide).min(side / high).min(1.0);
+        let density = PIXELS_PER_POINT * fit;
+        let (x0, y0) = ((seen.x0 * density).floor(), (seen.y0 * density).floor());
+        // Between 1 and the side, so the casts keep them.
+        let width = ((seen.x1 * density).ceil() - x0).clamp(1.0, side) as u16;
+        let height = ((seen.y1 * density).ceil() - y0).clamp(1.0, side) as u16;
+        Grid { density, x0, y0, width, height }
+    }
+}
+
+/// The most samples [`Grid::covering`] gives for `seen`, a box in points that is not empty.
+fn most_samples_covering(seen: Rect) -> u64 {
+    // Two more for the rounding to whole samples.
+    let samples = (seen.width() * PIXELS_PER_POINT + 2.0) * (seen.height() * PIXELS_PER_POINT + 2.0);
+    if samples.is_finite() { samples as u64 } else { u64::MAX }
+}
+
 /// A picture of samples: grey or RGB, with or without a soft mask of its own.
 #[derive(Clone, Hash)]
 struct Samples {
@@ -290,15 +324,7 @@ impl PdfTarget<'_> {
         if !(seen.width() > 0.0 && seen.height() > 0.0) {
             return None;
         }
-        // Coarser if it would be more than a frame's soft pixels or wider than the rasteriser takes; the walk's counts keep it under both.
-        let side = f64::from(MAX_VIEW_SIDE);
-        let (wide, high) = (seen.width() * PIXELS_PER_POINT, seen.height() * PIXELS_PER_POINT);
-        let fit = (MAX_BLUR_PIXELS_PER_FRAME as f64 / (wide * high)).sqrt().min(side / wide).min(side / high).min(1.0);
-        let density = PIXELS_PER_POINT * fit;
-        let (x0, y0) = ((seen.x0 * density).floor(), (seen.y0 * density).floor());
-        // Between 1 and the side, so the casts keep them.
-        let width = ((seen.x1 * density).ceil() - x0).clamp(1.0, side) as u16;
-        let height = ((seen.y1 * density).ceil() - y0).clamp(1.0, side) as u16;
+        let Grid { density, x0, y0, width, height } = Grid::covering(seen);
         let from_paper = Affine::translate((-x0, -y0)) * Affine::scale(density) * self.to_px;
         let place = Rect::new(x0 / density, y0 / density, (x0 + f64::from(width)) / density, (y0 + f64::from(height)) / density);
         Some(Shot { from_paper, place, width, height })
@@ -394,8 +420,9 @@ impl PdfTarget<'_> {
         if !(seen.width() > 0.0 && seen.height() > 0.0) {
             return 0;
         }
-        // Two more for the rounding to whole samples.
-        let samples = (seen.width() * PIXELS_PER_POINT + 2.0) * (seen.height() * PIXELS_PER_POINT + 2.0);
-        if samples.is_finite() { samples as u64 } else { u64::MAX }
+        most_samples_covering(seen)
     }
 }
+
+#[cfg(kani)]
+mod kani_proofs;

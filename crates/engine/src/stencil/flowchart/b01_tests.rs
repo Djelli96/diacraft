@@ -75,6 +75,12 @@ pub(in crate::stencil) fn menu(s: &mut Session, id: u32) -> Vec<String> {
     run(s, "shape.actions", json!({"id": id}))["items"].as_array().unwrap().iter().map(|i| i["label"].as_str().unwrap().to_owned()).collect()
 }
 
+/// Every item a `shape.actions` answer lists, those of a submenu after the item that opens it.
+pub(in crate::stencil) fn every_item(answer: &Value) -> Vec<Value> {
+    let inside = |item: &Value| item["children"].as_array().unwrap().clone();
+    answer["items"].as_array().unwrap().iter().flat_map(|item| std::iter::once(item.clone()).chain(inside(item))).collect()
+}
+
 pub(in crate::stencil) fn data(s: &mut Session, id: u32) -> Vec<(String, String)> {
     run(s, "shapedata.list", json!({"id": id, "page": 1}))["fields"]
         .as_array()

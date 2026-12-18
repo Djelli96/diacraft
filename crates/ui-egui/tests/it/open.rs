@@ -414,6 +414,35 @@ fn a_file_that_will_not_open_keeps_the_document_and_says_why() {
     assert!(window.state().open_error().is_none());
 }
 
+/// A refused DOT graph, GraphML graph or BPMN model shows the importer's own words, line and all; a damaged drawing still says it is damaged.
+#[test]
+fn opening_a_refused_dot_graphml_or_bpmn_file_shows_the_importers_own_words_and_a_damaged_file_still_says_damaged() {
+    let dir = TempDir::new("importer-refusal");
+    let (mut window, tx) = viewer();
+    let good = fixture::write(dir.path(), "good.vsdx", &fixture::demo_vsdx());
+    open(&mut window, &tx, &good).unwrap();
+    let dot = fixture::write(dir.path(), "bad.dot", b"digraph { a -> }");
+    let graphml = fixture::write(
+        dir.path(),
+        "bad.graphml",
+        b"<graphml>\n<graph edgedefault=\"directed\">\n<node id=\"a\"/>\n<edge source=\"a\" target=\"a\"</edge>\n</graph>\n</graphml>",
+    );
+    let bpmn = fixture::write(dir.path(), "bad.bpmn", b"<a>\n<b></a>");
+    let damaged = fixture::write(dir.path(), "cut.vsdx", &fixture::demo_vsdx()[..400]);
+    let cases: [(&Path, &str); 4] = [
+        (&dot, "line 1: a node or a subgraph is expected after the edge operator"),
+        (&graphml, "the XML cannot be read at line 4"),
+        (&bpmn, "bad.bpmn is not a BPMN file DiaCraft can read: line 2:"),
+        (&damaged, "cut.vsdx is damaged, so DiaCraft cannot read it."),
+    ];
+    for (path, words) in cases {
+        assert!(open(&mut window, &tx, path).is_err(), "{}", path.display());
+        let said = window.state().open_error().expect("the window says why").to_owned();
+        assert!(said.contains(words), "{}: {words} not in {said}", path.display());
+        assert!(said.contains("The drawing that was open is still open."), "{said}");
+    }
+}
+
 /// With no drawing open but the empty one, a bad file leaves that one, and the message does not claim a drawing was lost.
 #[test]
 fn a_bad_file_leaves_the_empty_drawing_and_a_good_one_clears_the_message() {
@@ -554,6 +583,23 @@ fn a_cancelled_dialog_changes_nothing() {
     window.step();
     assert!(window.state().can_pick_file() && window.state().opening_now().is_none() && window.state().open_error().is_none());
     assert!(window.state().session().document().is_none());
+}
+
+/// An Open chooser that fails (panics) is said, not taken for Cancel.
+#[test]
+fn an_open_chooser_that_fails_is_said_and_does_not_look_like_cancel() {
+    let failing: FilePicker = Arc::new(|| panic!("the dialog could not be started"));
+    let app = DiacraftApp::new(Session::new(), None).with_file_picker(failing);
+    let mut window = window(app, [900.0, 600.0]);
+    window.rest();
+    window.state_mut().pick_and_open(&egui::Context::default());
+    step_until(&mut window, 30, "the dialog to fail", |w| !w.state().open_dialog_open());
+    window.step();
+    assert_eq!(window.state().notice(), Some("The file chooser closed."));
+    assert!(window.state().can_pick_file(), "the control works again");
+    assert!(window.state().open_error().is_none());
+    assert!(window.state().session().document().is_none());
+    assert_eq!(window.state().ui_panics(), 0);
 }
 
 /// Reading a large file does not stop the window: frames are drawn while it is read, a plain progress state is on the screen, and
@@ -822,4 +868,38 @@ fn what_the_drawing_does_not_hold_of_the_file_is_in_the_list_whole() {
     let lines: Vec<String> =
         inspect["findings"]["lines"].as_array().map(|a| a.iter().filter_map(|l| l.as_str().map(str::to_owned)).collect()).unwrap_or_default();
     assert!(!lines.iter().any(|l| l == head), "{lines:?}");
+}
+
+/// A drawing saved to a file in `dir`, with a rectangle on its page (a master of its own), for the window to open.
+fn saved_drawing(dir: &TempDir) -> std::path::PathBuf {
+    let path = dir.file("drawing.diacraft");
+    let mut saved = Session::new();
+    saved.execute("file.new", &json!({})).unwrap();
+    saved.execute("shape.drop", &json!({"master": "Rectangle", "page": 1, "x": 2, "y": 2})).unwrap();
+    saved.execute("file.save_as", &json!({"path": path.to_str().unwrap()})).unwrap();
+    path
+}
+
+/// My Shapes is the person's folder and not the drawing's: opening a file gives the window another session, and that session keeps the store the program gave
+/// the window, so that the list still shows the person's stencils and Add to My Shapes still writes there, and not to a store in memory that is lost when the window closes.
+#[test]
+fn a_file_opened_in_the_window_keeps_the_my_shapes_the_program_gave() {
+    use diacraft_engine::prefs::{MemoryStore, MyShapesName, MyShapesStore};
+    let dir = TempDir::new("open-keeps-my-shapes");
+    let path = saved_drawing(&dir);
+    let store = Arc::new(MemoryStore::new());
+    store.write(&MyShapesName::parse("Kept.diacraft-stencil").unwrap(), b"kept").unwrap();
+    let mut w = window(DiacraftApp::new(diacraft_ui_egui::start_session(), None).with_my_shapes_store(store.clone()), [900.0, 600.0]);
+    w.rest();
+    let count = |w: &mut Window| w.state_mut().execute("stencil.my_shapes", &json!({})).unwrap()["count"].clone();
+    assert_eq!(count(&mut w), json!(1), "the store the program gave holds one stencil");
+    let ctx = w.ctx.clone();
+    w.state_mut().open_path(&ctx, path);
+    w.rest();
+    assert!(w.state().open_error().is_none(), "{:?}", w.state().open_error());
+    assert_eq!(w.state().session().document().map(|d| d.pages.len()), Some(1), "the file was opened");
+    assert_eq!(count(&mut w), json!(1), "after the open, My Shapes still lists the person's stencil");
+    w.state_mut().execute("master.add_to_my_shapes", &json!({"masters": ["Rectangle"], "to": "favorites"})).unwrap();
+    let names: Vec<String> = store.list().unwrap().iter().map(|f| f.name.as_str().to_owned()).collect();
+    assert!(names.iter().any(|n| n.starts_with("Favorites")), "Add to My Shapes wrote to the person's store: {names:?}");
 }

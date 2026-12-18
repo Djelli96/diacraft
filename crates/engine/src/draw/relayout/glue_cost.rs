@@ -7,7 +7,7 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, Cells, Connect, Connects, Document, Owner, Row, Section, Shape, ShapeList, ShapeRef, Value};
 use diacraft_layout::{Direction, Style};
 
-use super::{Request, relayout};
+use super::{Request, Routing, relayout};
 use crate::draw::connectors::{Reglue, reglue_all};
 use crate::draw::page_mut;
 
@@ -76,10 +76,11 @@ fn request() -> Request {
         style: Style::Flowchart(Direction::TopToBottom),
         avenue: (0.5, 0.5),
         cells: Vec::new(),
-        route: None,
-        apply_routing: false,
+        routing: Routing::Keep,
         resize_page: None,
         org: false,
+        keep_glue: false,
+        straight_bends: false,
     }
 }
 

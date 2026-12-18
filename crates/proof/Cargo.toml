@@ -1,0 +1,33 @@
+[package]
+name = "diacraft-proof"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "DiaCraft proofing: spelling checks over craft-proof with the proofing options, custom word lists and dictionary sources"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# The spelling engine (Hunspell pairs, the four SCOWL Englishes, repeated words and the spelling options). In the browser neither SCOWL nor the Moby list is in the
+# module: the dictionaries are fetched and registered. On the desktop both are built in (below).
+craft-proof = { workspace = true }
+# The bounded ZIP reader, for a dictionary added from an archive.
+diacraft-container = { workspace = true }
+# Language tags and the language a run is in.
+diacraft-doc = { workspace = true }
+# The script of a letter: East Asian letters are never checked.
+diacraft-fonts = { workspace = true }
+# The word list format of a custom dictionary and the person's list of dictionaries: one reading for the store and the checker.
+diacraft-prefs = { workspace = true }
+# Words of the custom dictionaries and of Ignore All are matched composed (NFC), as craft-proof matches its own.
+icu_normalizer = { workspace = true }
+thiserror = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+craft-proof = { workspace = true, features = ["embed-english", "builtin-moby"] }
+
+[dev-dependencies]
+proptest = { workspace = true }

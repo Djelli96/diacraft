@@ -19,8 +19,8 @@
 //! named it writes the page's cells the same way (`RouteStyle`, `LineRouteExt`), which new connectors take and existing ones take at their next route
 //! (the project rule), and reroutes nothing (asks for a reroute; the window can ask for it by naming the connectors).
 //!
-//! Our rule (`rows.rs`): a curved connector is the quadratic B-spline whose control polygon is the right-angle route, clamped so that it
-//! starts on the begin and ends on the end, tangent to the first and the last leg. Two ends in line are a straight line.
+//! `rows.rs`, `rows/cubic.rs`: a curved connector is a clamped cubic B-spline drawn from its right-angle route, so that it starts on the begin and ends on the
+//! end, tangent to the first and the last leg. Two ends in line draw a straight line.
 //!
 //! **The routing styles** (ours, which extends): the codes of a page's `RouteStyle` and a
 //! connector's `ShapeRouteStyle` are [`RouteStyle`], a style with the direction it flows (organization chart 3, 4, 10 and 11, flowchart 5, 6, 12 and 13, tree 7, 8, 14 and 15,

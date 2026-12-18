@@ -132,7 +132,7 @@ impl<'a> Reading<'a> {
     }
 
     /// The seven numbers the shape shows now: a whole number its chain gives, the group's or the page's where the chain says 65534, 0 where it gives none.
-    fn shown(&self, at: &ShapeRef) -> [u32; 7] {
+    pub(super) fn shown(&self, at: &ShapeRef) -> [u32; 7] {
         let mut out = [0_u32; 7];
         for (i, name) in SELECTORS.iter().enumerate() {
             let own = self.chain(at, name);

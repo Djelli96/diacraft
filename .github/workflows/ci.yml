@@ -180,6 +180,10 @@ jobs:
       - name: The stencil index is the committed one
         run: git diff --exit-code -- crates/engine/stencil-index
 
+      # The spelling dictionaries every desktop download carries, beside the programs for the packaging scripts (packaging/language-packs.sh).
+      - name: Fetch the language packs beside the programs
+        run: bash packaging/language-packs.sh fetch target/x86_64-pc-windows-msvc/release/language-packs
+
       - name: Smoke test
         run: bash packaging/smoke.sh target/x86_64-pc-windows-msvc/release
 
@@ -255,6 +259,10 @@ jobs:
       # The generator writes the same files on every system (docs/development.md, "The stencil index"): the command above, which writes the index too, has changed nothing.
       - name: The stencil index is the committed one
         run: git diff --exit-code -- crates/engine/stencil-index
+
+      # The spelling dictionaries every desktop download carries, beside the programs for the packaging scripts (packaging/language-packs.sh).
+      - name: Fetch the language packs beside the programs
+        run: bash packaging/language-packs.sh fetch target/release/language-packs
 
       - name: Smoke test
         run: bash packaging/smoke.sh target/release

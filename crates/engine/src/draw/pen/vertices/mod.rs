@@ -19,9 +19,11 @@ mod write;
 use diacraft_doc::Document;
 use kurbo::Point;
 
-use self::read::{MAX_ROWS, Model, Sec, Vr};
+use self::read::{MAX_ROWS, Sec, Vr};
+pub(crate) use self::read::{Model, holds_guard, holds_number, read_paths};
 pub use self::write::Done;
 use self::write::{Change, commit};
+pub(crate) use self::write::{move_pin, rewrite_rows};
 use crate::draw::pen::bounds;
 use crate::draw::shapeops::CRow;
 use crate::draw::{Problem, checked};
@@ -332,8 +334,10 @@ fn plan_add(model: &Model, section: Option<u32>, at: P, reach: f64) -> Result<Ch
     let no_numbers = || Problem::failed("no row numbers are left after that row");
     let new_ix = old.ix.checked_add(1).ok_or_else(no_numbers)?;
     let mut rows: Vec<Vr> = sec.rows.iter().take(found.row).cloned().collect();
-    rows.push(Vr { row: first, ..old.clone() });
-    rows.push(Vr { ix: new_ix, kind: old.kind.clone(), rel: old.rel, row: second, held: Vec::new() });
+    // A closing row's references go to the part that ends on the first vertex: the second.
+    let own: Vec<&'static str> = old.own.iter().copied().filter(|name| !old.tied.contains(name)).collect();
+    rows.push(Vr { row: first, own, tied: Vec::new(), ..old.clone() });
+    rows.push(Vr { ix: new_ix, kind: old.kind.clone(), rel: old.rel, row: second, held: Vec::new(), own: old.tied.clone(), tied: old.tied.clone() });
     // The rows after are numbered on only as far as they would meet the new one.
     let mut last = new_ix;
     for vr in sec.rows.iter().skip(found.row + 1) {

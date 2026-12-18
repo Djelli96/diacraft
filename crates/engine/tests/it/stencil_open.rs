@@ -968,7 +968,7 @@ pub fn base64(bytes: &[u8]) -> String {
 
 #[test]
 fn the_command_sweep_names_stay_in_step() {
-    // The registry holds the three new commands; the sweep's own list is in `command_sweep.rs`.
+    // The registry holds these commands, in this order; the sweep's own list is in `command_sweep.rs`.
     let ids: Vec<&str> = diacraft_engine::command_specs().iter().map(|c| c.id).filter(|id| id.starts_with("stencil.")).collect();
     assert_eq!(
         ids,
@@ -982,7 +982,12 @@ fn the_command_sweep_names_stay_in_step() {
             "stencil.remove_quick",
             "stencil.reset",
             "stencil.icon",
-            "stencil.copy"
+            "stencil.copy",
+            "stencil.my_shapes",
+            "stencil.new",
+            "stencil.edit",
+            "stencil.save",
+            "stencil.save_as"
         ]
     );
     let e = Session::isolated().execute("stencil.open", &json!({"path": "x", "colour": 1})).unwrap_err();

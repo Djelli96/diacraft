@@ -10,12 +10,12 @@ use diacraft_engine::prefs::RecentStore;
 use diacraft_engine::prefs::recent::{TimeZone, Timestamp};
 use diacraft_ui_egui::prefs_host::{LocaleSource, Profile, WindowPrefs};
 use diacraft_ui_egui::{DiacraftApp, start_session};
-use egui::{Key, Modifiers};
+use egui::{Key, Modifiers, ViewportCommand};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 use crate::editing::key;
-use crate::support::{Rest, TempDir, Window, press, run_command, window};
+use crate::support::{Rest, TempDir, Window, click, commands, press, run_command, window};
 
 const SIZE: [f32; 2] = [900.0, 600.0];
 
@@ -121,6 +121,43 @@ fn later_keeps_the_copy_and_recover_drawings_lists_it_again() {
     assert!(card_open(&w), "the list is shown again");
 }
 
+/// The folder of the only copy under `root`.
+fn the_copy_s_folder(root: &Path) -> std::path::PathBuf {
+    let found = std::fs::read_dir(root).unwrap().flatten().find(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()));
+    found.expect("a copy's folder").path()
+}
+
+/// A copy that another window took away while its row was shown loses its row when Discard is pressed: the card closes, as it does for any copy that is gone. Catches a row that
+/// stays and answers with an error each time.
+#[test]
+fn discarding_a_copy_that_is_gone_takes_its_row_off() {
+    let root = TempDir::new("recovery-gone-discard");
+    leave_a_copy(root.path());
+    let mut w = start(root.path());
+    assert_eq!(copies(&w), 1);
+    std::fs::remove_dir_all(the_copy_s_folder(root.path())).unwrap();
+    press(&mut w, "recovery.discard.0");
+    w.rest();
+    assert_eq!(copies(&w), 0, "the row of the copy that is gone goes");
+    assert!(!card_open(&w), "and the card with it");
+}
+
+/// The same for Open: the row of a copy that is gone goes, and the window says why.
+#[test]
+fn opening_a_copy_that_is_gone_takes_its_row_off() {
+    let root = TempDir::new("recovery-gone-open");
+    leave_a_copy(root.path());
+    let mut w = start(root.path());
+    assert_eq!(copies(&w), 1);
+    std::fs::remove_dir_all(the_copy_s_folder(root.path())).unwrap();
+    press(&mut w, "recovery.open.0");
+    w.rest();
+    assert_eq!(copies(&w), 0, "the row of the copy that is gone goes");
+    assert!(!card_open(&w), "and the card with it");
+    assert!(w.state().notice().is_some_and(|words| words.contains("no longer exists")), "{:?}", w.state().notice());
+    assert_eq!(shapes_on_view(&w), 0, "the drawing on view is as it was");
+}
+
 /// Discard deletes the copy for good: the list is empty, the card closes, and a window that starts later finds nothing.
 #[test]
 fn discard_deletes_the_copy() {
@@ -136,6 +173,12 @@ fn discard_deletes_the_copy() {
     assert_eq!(copies(&again), 0, "the copy is gone from the folder");
 }
 
+/// The window is asked to close, as its own button or Alt+F4 asks it, and the frame that answers is drawn.
+fn close_the_window(w: &mut Window) {
+    w.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+    w.step();
+}
+
 /// Closing a drawing without saving removes its copy before the window's end returns, so that the process may end at once: the folder holds no copy of the
 /// drawing that was thrown away (the Options text says closing the drawing on purpose removes its copy), and a window that starts later offers nothing.
 #[test]
@@ -145,6 +188,9 @@ fn closing_without_saving_leaves_no_copy_under_the_store() {
     run_command(&mut w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 2.0}));
     let_the_interval_pass(&mut w);
     assert_eq!(copies_on_disk(root.path()), 1, "the copy was written while the window worked");
+    close_the_window(&mut w);
+    w.rest();
+    press(&mut w, "prompt.dont_save");
     eframe::App::on_exit(w.state_mut());
     assert_eq!(copies_on_disk(root.path()), 0, "no folder of a copy is left when the window's end returns");
     assert_eq!(std::fs::read_dir(root.path()).unwrap().flatten().filter(|entry| entry.file_name() != "recovery.lock").count(), 0, "and no file");
@@ -152,6 +198,98 @@ fn closing_without_saving_leaves_no_copy_under_the_store() {
     let again = start(root.path());
     assert_eq!(copies(&again), 0, "a later start offers nothing");
     assert!(!card_open(&again));
+}
+
+/// A window that ends with no question answered (a program's `app.quit`, or any way that asked nothing) keeps the copy of a drawing that has unsaved changes: nobody said to throw it away,
+/// and the next start offers it. Catches a copy removed because the window closed.
+#[test]
+fn a_window_that_ends_unasked_keeps_the_copy_of_unsaved_changes() {
+    let root = TempDir::new("recovery-unasked");
+    let mut w = start(root.path());
+    run_command(&mut w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 2.0}));
+    let_the_interval_pass(&mut w);
+    eframe::App::on_exit(w.state_mut());
+    drop(w);
+    let again = start(root.path());
+    assert_eq!(copies(&again), 1, "the copy is offered");
+    assert!(card_open(&again));
+}
+
+/// A drawing saved once as `plan.diacraft` under `own`, then changed, with a copy written, and a master window of its master in front with no changes of its own.
+fn a_changed_drawing_behind_a_master_window(root: &Path, own: &Path) -> Window {
+    let mut w = start(root);
+    run_command(&mut w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 2.0}));
+    run_command(&mut w, "file.save_as", json!({"path": own.join("plan.diacraft")}));
+    run_command(&mut w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 4.0, "y": 4.0}));
+    let_the_interval_pass(&mut w);
+    assert_eq!(copies_on_disk(root), 1, "the copy of the changes is there");
+    let master = w.state().session().document().and_then(|doc| doc.masters.iter().next().map(|master| master.id)).expect("a master");
+    run_command(&mut w, "master.edit", json!({"master": master}));
+    assert!(!w.state().session().is_dirty(), "the master window has no changes");
+    w
+}
+
+/// Clicks the control named `name` → what the window asked of the system while it did (a later frame's output no longer holds it).
+fn click_on(w: &mut Window, name: &str) -> Vec<ViewportCommand> {
+    let at = w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect.center();
+    click(w, at)
+}
+
+/// The shapes of the first page of the drawing saved at `file`.
+fn saved_shapes(file: &Path) -> usize {
+    let mut session = diacraft_engine::Session::new();
+    session.execute("file.open", &json!({"path": file})).unwrap();
+    session.document().unwrap().first_foreground_page().unwrap().shapes.len()
+}
+
+/// The close asks for the drawing by its name while a master window is in front, and Save writes the drawing: the file holds the changes, the window closes and the copy goes.
+/// Catches a close that asks nothing (the changes are lost and the copy with them) and a Save that does nothing in a master window.
+#[test]
+fn save_at_close_with_a_master_window_in_front_writes_the_drawing() {
+    let (root, own) = (TempDir::new("recovery-master-save"), TempDir::new("recovery-master-save-drawing"));
+    let mut w = a_changed_drawing_behind_a_master_window(root.path(), own.path());
+    close_the_window(&mut w);
+    assert!(commands(&w).iter().any(|c| matches!(c, ViewportCommand::CancelClose)), "the close is held back");
+    w.rest();
+    assert!(w.query_by_label_contains("save changes to plan.diacraft").is_some(), "the question names the drawing");
+    let sent = click_on(&mut w, "prompt.save");
+    assert!(sent.iter().any(|c| matches!(c, ViewportCommand::Close)), "and the window closes");
+    assert_eq!(saved_shapes(&own.path().join("plan.diacraft")), 2, "with both shapes saved");
+    eframe::App::on_exit(w.state_mut());
+    assert_eq!(copies_on_disk(root.path()), 0, "and the copy goes");
+}
+
+/// The same question, answered Don't Save: the changes are thrown away on purpose, and the copy goes with them.
+#[test]
+fn dont_save_at_close_with_a_master_window_in_front_takes_the_copy_away() {
+    let (root, own) = (TempDir::new("recovery-master-discard"), TempDir::new("recovery-master-discard-drawing"));
+    let mut w = a_changed_drawing_behind_a_master_window(root.path(), own.path());
+    close_the_window(&mut w);
+    w.rest();
+    let sent = click_on(&mut w, "prompt.dont_save");
+    assert!(sent.iter().any(|c| matches!(c, ViewportCommand::Close)));
+    eframe::App::on_exit(w.state_mut());
+    assert_eq!(copies_on_disk(root.path()), 0);
+    assert_eq!(saved_shapes(&own.path().join("plan.diacraft")), 1, "the file is as it was");
+}
+
+/// A master window with changes of its own stays in front: the question names the drawing, Save writes nothing and closes nothing, and says why. Catches a Save that closes the window
+/// over the master window's changes, and one that does nothing with no word.
+#[test]
+fn save_at_close_with_a_changed_master_window_in_front_says_why_and_stays() {
+    let (root, own) = (TempDir::new("recovery-master-changed"), TempDir::new("recovery-master-changed-drawing"));
+    let mut w = a_changed_drawing_behind_a_master_window(root.path(), own.path());
+    let shape = w.state().session().document().unwrap().pages.iter().next().unwrap().shapes.iter().next().unwrap().id;
+    run_command(&mut w, "sheet.set_cell", json!({"id": shape, "page": 1, "cell": "FillForegnd", "formula": "4"}));
+    assert!(w.state().session().is_dirty(), "the master window has changes");
+    close_the_window(&mut w);
+    w.rest();
+    assert!(w.query_by_label_contains("save changes to plan.diacraft").is_some(), "the question names the drawing");
+    let sent = click_on(&mut w, "prompt.save");
+    assert!(!sent.iter().any(|c| matches!(c, ViewportCommand::Close)), "the window stays");
+    assert!(!w.state().prompt_open(), "the card is gone");
+    assert!(w.state().notice().is_some_and(|words| words.contains("master window")), "{:?}", w.state().notice());
+    assert_eq!(saved_shapes(&own.path().join("plan.diacraft")), 1, "and nothing was written");
 }
 
 /// A drawing with unsaved changes on view is never replaced by Open: the button is greyed, and the card says to save first.

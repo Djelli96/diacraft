@@ -14,7 +14,7 @@ use kurbo::{Affine, Point, Vec2};
 
 use super::error::{Note, NoteKind, ReadError};
 use super::scene::{Alt, Axes, GroupItem, Item, ShapeItem};
-use super::values::PX_PER_IN;
+pub use super::values::PX_PER_IN;
 use cells::{Maker, angle, length, number};
 
 /// Every shape is linked to the root style, as the shapes of every reader are: a cell nobody writes reads the same default in each.
@@ -26,28 +26,33 @@ struct Built {
     corners: [Point; 4],
 }
 
-/// What the shapes of one page share while they are made.
-pub(super) struct Builder<'n> {
+/// The maker of the shapes of one page, from items in the pixels of a viewport (y down, [`PX_PER_IN`] to the page's inch): what the shapes share while they are made.
+pub struct Builder<'n> {
     /// From viewport pixels to page inches.
     to_page: Affine,
     next: u32,
-    pub(super) cells: Maker,
-    pub(super) notes: &'n mut Vec<Note>,
+    cells: Maker,
+    /// What was drawn differently.
+    notes: &'n mut Vec<Note>,
 }
 
 /// The document of the items of a viewport `size` pixels wide and high, and the ids of the shapes at the top of its page.
 pub(super) fn document(items: Vec<Item>, size: (f64, f64), notes: &mut Vec<Note>) -> Result<(Document, Vec<u32>), ReadError> {
+    let mut builder = Builder::new(size.1, notes);
+    let top = items.into_iter().map(|item| builder.make(item).map(Arc::new)).collect::<Result<Vec<_>, _>>()?;
+    document_of(top, size)
+}
+
+/// A document whose one page holds the shapes `top`, the back one first, for a viewport `size` pixels wide and high, and the ids of those shapes.
+///
+/// # Errors
+/// [`ReadError::Empty`] when the document takes no page.
+pub fn document_of(top: Vec<Arc<Shape>>, size: (f64, f64)) -> Result<(Document, Vec<u32>), ReadError> {
     let mut doc = Document::empty();
     if let Some(root) = Document::new_blank().styles.get(0) {
         doc.styles.push(Arc::clone(root));
     }
     let page = doc.add_page(None).map_err(|_| ReadError::Empty)?;
-    let to_page = Affine::new([1.0 / PX_PER_IN, 0.0, 0.0, -1.0 / PX_PER_IN, 0.0, size.1 / PX_PER_IN]);
-    let mut builder = Builder { to_page, next: 1, cells: Maker::default(), notes };
-    let mut top = Vec::new();
-    for item in items {
-        top.push(Arc::new(builder.build(item)?.shape));
-    }
     let ids = top.iter().map(|s| s.id).collect();
     if let Some(slot) = doc.pages.iter().position(|p| p.id == page).and_then(|at| doc.pages.get_mut(at)) {
         let page = Arc::make_mut(slot);
@@ -105,13 +110,31 @@ fn settled(n: f64) -> f64 {
     if n.abs() < 1.0e-10 { 0.0 } else { n }
 }
 
-impl Builder<'_> {
+impl<'n> Builder<'n> {
+    /// The maker for a viewport `height` pixels high, whose bottom is the bottom of the page. What it draws differently is counted in `notes`.
+    pub fn new(height: f64, notes: &'n mut Vec<Note>) -> Builder<'n> {
+        let to_page = Affine::new([1.0 / PX_PER_IN, 0.0, 0.0, -1.0 / PX_PER_IN, 0.0, height / PX_PER_IN]);
+        Builder { to_page, next: 1, cells: Maker::default(), notes }
+    }
+
+    /// The shape of `item`, where the item is on the page.
+    ///
+    /// # Errors
+    /// [`ReadError::TooLarge`] when no shape id is left.
+    pub fn make(&mut self, item: Item) -> Result<Shape, ReadError> {
+        self.build(item).map(|built| built.shape)
+    }
+
     /// Counts something drawn differently.
-    pub(super) fn note(&mut self, kind: NoteKind) {
+    pub fn note(&mut self, kind: NoteKind) {
         super::walk::count(self.notes, kind);
     }
 
-    fn id(&mut self) -> Result<u32, ReadError> {
+    /// The id of the next shape, which is taken: for a shape the caller makes itself among this maker's.
+    ///
+    /// # Errors
+    /// [`ReadError::TooLarge`] when none is left.
+    pub fn id(&mut self) -> Result<u32, ReadError> {
         let id = self.next;
         self.next = self.next.checked_add(1).ok_or(ReadError::TooLarge { what: "shapes", limit: u64::from(u32::MAX) })?;
         Ok(id)

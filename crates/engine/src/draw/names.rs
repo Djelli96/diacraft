@@ -33,7 +33,7 @@ fn page_holds(doc: &Document, page: u32, name: &str, except: Option<u32>) -> boo
 }
 
 /// `<base>.<id>`, the name of an instance of a master that cannot take the master's name alone.
-fn numbered(base: &str, id: u32) -> Arc<str> {
+pub(crate) fn numbered(base: &str, id: u32) -> Arc<str> {
     Arc::from(format!("{base}.{id}"))
 }
 

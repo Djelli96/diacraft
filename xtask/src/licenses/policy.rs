@@ -31,6 +31,8 @@ pub struct Output {
     pub file: &'static str,
     pub triples: &'static [&'static str],
     pub checks_lists: bool,
+    /// Whether the file lists the language packs: the desktop downloads carry them, the web build none.
+    pub language_packs: bool,
 }
 
 /// The files the notices are written to, at the root of the repository. The first is the one every download carries. The second covers the web build
@@ -47,8 +49,9 @@ pub const OUTPUTS: &[Output] = &[
             "x86_64-apple-darwin",
         ],
         checks_lists: true,
+        language_packs: true,
     },
-    Output { file: "THIRD-PARTY-LICENSES-WEB.txt", triples: &[WEB_TRIPLE], checks_lists: false },
+    Output { file: "THIRD-PARTY-LICENSES-WEB.txt", triples: &[WEB_TRIPLE], checks_lists: false, language_packs: false },
 ];
 
 /// Files that are licences although their names do not say so, by crate: `epaint_default_fonts` keeps the licences of its fonts under the font's name

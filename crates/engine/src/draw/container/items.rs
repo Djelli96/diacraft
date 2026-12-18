@@ -200,9 +200,10 @@ impl<'a> Lens<'a> {
         self.sheet(id).map_or(0.0, |s| self.reader.number(&s, name))
     }
 
+    /// The number the `User` row `name` of the shape holds. A row that holds no number (a text, no value) is none, as it is for [`Settings::read`].
     fn user_number(&self, id: u32, name: &str) -> Option<f64> {
         let sheet = self.sheet(id)?;
-        self.reader.is_set(&sheet, &row(name)).then(|| self.reader.addr_number(&sheet, &row(name)))
+        self.reader.worked().number_at(self.reader.resolver(), &sheet, &row(name))
     }
 
     fn ties(&self, id: u32) -> Result<Ties, Problem> {
@@ -504,8 +505,13 @@ pub(super) fn restore_widths(doc: &mut Document, page: u32, ids: &[u32]) -> Resu
     let mut takes: Vec<(u32, ShapeRef, Option<f64>)> = Vec::new();
     {
         let worked = Worked::new(doc);
+        let lens = Lens::new(doc, page);
         let addr = CellAddr::direct("Width");
         for id in ids {
+            // An item turned or flipped keeps its own width in a list, so it keeps it out of one.
+            if lens.turned(*id) {
+                continue;
+            }
             let Some(at) = page_index::find_shape(doc, page, *id) else { continue };
             let Some(own) = doc.shape(&at).and_then(|shape| shape.sheet.cell("Width")) else { continue };
             if matches!(own.formula, FormulaSlot::Local(_)) {
@@ -1661,8 +1667,11 @@ pub(crate) fn reorder_items(doc: &mut Document, page: u32, list: u32, ids: &[u32
         } else if Settings::read(&p, list)?.locked {
             return Err(Problem::failed(format!("list {list} is locked (Lock Container): unlock it first")));
         }
-        // The items the layout takes: a one-sided name is no item, as for an `ID` that is not one.
-        let now: Vec<u32> = list_items(doc, page, list)?;
+        // The items the layout takes: a one-sided name is no item, as for an `ID` that is not one. The lanes and phases are the shapes the list names, which the lane layout counts.
+        let now: Vec<u32> = match kind {
+            ListKind::Lanes | ListKind::Phases => p.list_members_of(list)?,
+            ListKind::Classifier | ListKind::Other => list_items(doc, page, list)?,
+        };
         let wanted: HashSet<u32> = ids.iter().copied().collect();
         if let Some(id) = ids.iter().find(|id| !now.contains(id)) {
             return Err(Problem::bad(format!("shape {id} is no item of list {list}")));

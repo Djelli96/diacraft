@@ -17,16 +17,16 @@ Background pages have their tabs after the others, set apart by a line, and thei
 
 ## Add a page {#add}
 
-Choose **Insert Page**, the plus after **All**: a new page comes after the last page that is not a background, set up like the page on view, and shows at once. Undo takes it away, as one step called New Page. [Shift+F11](key:Shift+F11) does the same while the page on view is not a background page. The Insert tab's Pages group adds pages too: see [Add a page](topic:add-pages).
+Choose **Insert Page**, the plus after **All**: a new page comes after the last page that is not a background, set up like the page on view, and shows at once. Undo takes it away, as one step called New Page. [Shift+F11](key:Shift+F11) does the same. On a background page, it adds a page that is not a background and has none of its own. The Insert tab's Pages group adds pages too: see [Add a page](topic:add-pages).
 
 ## The menu of a tab {#menu}
 
 Right-click a tab for its menu:
 
-- **Insert** adds a page set up like this one, with the background page this one has, right after this tab's page, whichever page is on view. It shows the new page and opens Page Setup on its Page Properties, so that you can name it and choose its type. **Cancel** there keeps the new page; [Undo](cmd:edit.undo) takes it away, as one step called Insert Page.
+- **Insert** opens Page Setup on Page Properties for a new page set up like this one, with its background page. **OK** adds it right after this tab's page and shows it. **Cancel** adds nothing. [Undo](cmd:edit.undo) takes the page away, as one step called Insert Page. From the tab of a background page, the new page goes after the last page that is not a background.
 - **Delete** deletes the page and its shapes. A drawing keeps one page that is not a background, so Delete is greyed on the last one. When you delete a background page, the status bar says how many pages had it as their background.
 - **Rename** opens a box over the tab. Type the name and press [Enter](key:Enter), or click elsewhere; [Esc](key:Escape) keeps the old name. A name has at most 31 characters, and is not the name of another page or *Page* followed by a number.
-- **Duplicate** adds a copy of the page, with its shapes, right after it, and shows it. The copy is called by the next name a new page would have, such as Page-5 when Page-1 to Page-4 are taken. Undo takes it away, as one step called Duplicate Page.
+- **Duplicate** adds a copy of the page, with its shapes, right after it, and shows it. The copy is called by the next name a new page would have, such as Page-5 when Page-1 to Page-4 are taken. A copy of a background page is called Background-3 or the like and comes after the other background pages. Undo takes it away, as one step called Duplicate Page.
 - **Copy Page as Picture** puts a picture of the whole page on the clipboard, for another program. See [Copy a page as a picture](topic:copy-and-paste#page-picture).
 - **Page Setup...** opens Page Setup on Page Size for this page: see [The Page Setup dialog](topic:page-setup-dialog).
 - **Reorder Pages...** opens the dialog below.

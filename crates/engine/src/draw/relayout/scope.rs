@@ -16,18 +16,20 @@
 //!   connectors, directly or through other shapes, selected or not, and the loose shapes selected with them are left out ((ii), the owner's ruling of 2026-11-29 on Q30). A
 //!   selection that holds no joined shape is read as it is named (iii). Auto Space measures each shape **together with its data graphic** (the owner's
 //!   ruling of 2026-11-29 on Q14, [`Piece::extent`]), and says how the gaps close ([`Closing`]). Re-Layout Page and Move off Page Breaks read the whole page and each shape's own box as before;
+//! * **Auto Align** ([`read_alignment`]) reads what Auto Space reads, with the joined shapes on a locked layer as well (they stay, and the shapes joined to them line up with them), and
+//!   the connectors that join two of them, from the begin of each to its end, with where its two ends are glued;
 //! * **Rotate Diagram** ([`read_diagram`]) reads the shapes of the page that a connector joins to another shape, selected or not, and the links between them from the begin of each
 //!   connector to its end (`turn.rs`).
 //!
 //! **What it costs.** One pass over the page's top list (at most [`MAX_PAGE_SHAPES`] shapes) and one over its `Connect` rows (at most [`MAX_GLUE_ROWS`]), one walk of the
 //! page for the shapes it must find by `ID` (a selection, the connectors of a selection, the shapes inside groups that a connector is glued to), and the callouts'
 //! and containers' one walk. Auto Space on a selection reads the page's top list once more, for the connectors that join the chains, and walks the chains once (each joined pair
-//! once). Rotate Diagram reads it twice more at most: for the links, and, where a selection turns, for the shapes that stay ([`staying_boxes`]). A page over a count is **refused in
+//! once), and so does Auto Align, selected or not. Rotate Diagram reads it twice more at most: for the links, and, where a selection turns, for the shapes that stay ([`staying_boxes`]). A page over a count is **refused in
 //! words** before any list of it is made.
 
 use std::collections::{HashMap, HashSet};
 
-use diacraft_doc::{Document, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, Shape, ShapeRef, ShapeType, SheetRef};
+use diacraft_doc::{Connect, Document, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, Shape, ShapeRef, ShapeType, SheetRef};
 
 use super::super::callouts;
 use super::super::data_graphic;
@@ -36,6 +38,10 @@ use super::super::read::Reader;
 use super::super::route::P;
 use super::super::scan;
 use super::super::{MAX_ROUTED_PER_EDIT, Problem};
+
+mod alignment;
+
+pub(super) use alignment::{Alignment, read_alignment};
 
 /// The most shapes a layout lays out at once.
 pub const MAX_NODES: usize = 20_000;
@@ -74,6 +80,12 @@ impl Piece {
     pub(super) fn extent(&self) -> (f64, f64, f64, f64) {
         self.with_graphic.unwrap_or_else(|| self.bounds())
     }
+
+    /// The shape gone `d` from where it is, its data graphic with it.
+    pub(super) fn moved(&self, d: P) -> Piece {
+        let with_graphic = self.with_graphic.map(|b| (b.0 + d.0, b.1 + d.1, b.2 + d.0, b.3 + d.1));
+        Piece { centre: (self.centre.0 + d.0, self.centre.1 + d.1), with_graphic, ..self.clone() }
+    }
 }
 
 /// A connector, and the shapes of the scope its two ends are glued to (the begin, then the end).
@@ -94,6 +106,8 @@ pub(super) struct Scope {
     pub wires: Vec<Wire>,
     /// The shapes on a locked layer that are left where they are (the first [`MAX_LISTED`]).
     pub locked: Vec<u32>,
+    /// All of the shapes on a locked layer, with their boxes.
+    pub held: Vec<Piece>,
     /// How many shapes named are inside a group and so are left to it.
     pub inside_groups: usize,
     /// How many shapes move along with another of the scope and so are not laid out themselves.
@@ -169,6 +183,15 @@ pub(super) fn read_autospace(doc: &Document, page: u32, ids: Option<&[u32]>) -> 
     Ok((scope, Closing::Around(named)))
 }
 
+/// The end of its connector a `Connect` row glues, by the x cell it names: 0 for the begin, 1 for the end.
+fn end_index(c: &Connect) -> Option<usize> {
+    match c.from_cell.as_deref() {
+        Some("BeginX") => Some(0),
+        Some("EndX") => Some(1),
+        _ => None,
+    }
+}
+
 /// What Rotate Diagram reads of a page ([`read_diagram`]).
 #[derive(Debug)]
 pub(super) struct Diagram {
@@ -204,8 +227,8 @@ pub(super) fn read_diagram(doc: &Document, page: u32, ids: Option<&[u32]>) -> Re
 /// The boxes of the shapes at the top of the page that stay where they are while the shapes `going` move: every shape a layout could place (no connector, line, guide or data
 /// graphic), but those of `going` and those that go along with one of them (a callout, a container's member).
 pub(super) fn staying_boxes(doc: &Document, page: u32, going: &HashSet<u32>) -> Result<Vec<(f64, f64, f64, f64)>, Problem> {
-    let ends = glue_ends(doc, page);
-    let (candidates, _) = classify(doc, top_of_page(doc, page)?, &ends, &|_| false)?;
+    // No connector is asked for, so a page is not refused for how many it has: of those that join the shapes going, the reading of the scope has checked the number.
+    let (candidates, _) = classify(doc, top_of_page(doc, page)?, &HashMap::new(), &|_| false)?;
     let mut gone = going.clone();
     for piece in candidates.iter().filter(|c| going.contains(&c.id)) {
         if let Some(shape) = doc.shape(&piece.at) {
@@ -245,7 +268,8 @@ fn read_with(
     let (candidates, wires) = classify(doc, tops.list, ends, &kept)?;
     let standing = layers::page_standing(doc, page)?;
     let (unlocked, locked): (Vec<Piece>, Vec<Piece>) = candidates.into_iter().partition(|c| !standing.get(&c.id).is_some_and(|s| s.locked));
-    scope.locked = locked.iter().filter(|c| kept(c.id)).take(MAX_LISTED).map(|c| c.id).collect();
+    scope.held = locked.into_iter().filter(|c| kept(c.id)).collect();
+    scope.locked = scope.held.iter().take(MAX_LISTED).map(|c| c.id).collect();
     scope.nodes = without_followers(doc, page, unlocked, &mut scope.followers)?.into_iter().filter(|n| kept(n.id)).collect();
     if with_graphics {
         join_graphics(doc, page, &mut scope.nodes)?;
@@ -347,11 +371,7 @@ pub(super) fn glue_ends(doc: &Document, page: u32) -> HashMap<u32, [Option<u32>;
     let mut ends: HashMap<u32, [Option<u32>; 2]> = HashMap::new();
     let Some(p) = doc.page(page) else { return ends };
     for c in p.connects.iter() {
-        let which = match c.from_cell.as_deref() {
-            Some("BeginX") => 0,
-            Some("EndX") => 1,
-            _ => continue,
-        };
+        let Some(which) = end_index(c) else { continue };
         let entry = ends.entry(c.from_sheet).or_insert([None, None]);
         if let Some(slot) = entry.get_mut(which) {
             *slot = Some(c.to_sheet);
@@ -555,7 +575,7 @@ fn without_followers(doc: &Document, page: u32, nodes: Vec<Piece>, followers: &m
 }
 
 /// The connectors of the scope, with the index of the shape each end is glued to (or of the group that holds it). On a page it is every connector of the top of the page; on
-/// a selection, those with an end at a shape of the scope, which are found with one walk of the page.
+/// a selection, those with an end at a shape of the scope, which are found with one walk of the page, and those named themselves, whatever their ends.
 fn wires_of(
     doc: &Document,
     page: u32,
@@ -586,6 +606,10 @@ fn wires_of(
             if e.iter().flatten().any(|t| to_index(*t).is_some()) {
                 take(id, e);
             }
+        }
+        // The connectors named themselves, whatever their ends.
+        for (id, _) in &on_top {
+            take(*id, ends.get(id).copied().unwrap_or([None, None]));
         }
     }
     Ok(wires)

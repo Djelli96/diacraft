@@ -9,6 +9,7 @@
 use serde_json::{Value, json};
 
 use super::params::{optional_whole, page_for, units_per_inch};
+use super::report::optional_point;
 use super::{CommandSpec, has_document, optional_text, required_u32};
 use crate::Session;
 use crate::draw::route::Dir;
@@ -31,6 +32,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              shape, or make a copy when there is none (not with master or to); \
              to: whole number, optional, a drag from the arrow onto a shape: join that shape wherever it is and make no shape (not with master or existing); \
              to_point: whole number, optional, the connection point of the shape to to glue to (default: the nearest one); \
+             at: array of two numbers [x, y], optional, paper inches, where the drag was let go on the shape to: a drawn line is joined by a loose end at the place of its path nearest it \
+             (default: nearest the arrow, and not with to_point); \
              page: whole number, optional, the id of the page (default: the first page with the shape)",
             has_document,
             autoconnect
@@ -195,6 +198,10 @@ fn autoconnect(s: &mut Session, p: &Value) -> Result<Value> {
     if to_point.is_some() && to.is_none() {
         return Err(bad(ID, "`to_point` is a connection point of the shape `to`: give `to` as well"));
     }
+    let at = optional_point(p, "at", ID)?;
+    if at.is_some() && (to.is_none() || to_point.is_some()) {
+        return Err(bad(ID, "`at` is the place a drag was let go on the shape `to` and goes with `to` alone: give `to`, and no `to_point`"));
+    }
     let makes_a_shape = !p.get("master").is_none_or(Value::is_null) || !p.get("stencil").is_none_or(Value::is_null);
     if makes_a_shape && (existing || to.is_some()) {
         return Err(bad(ID, "`master` makes a new shape, and `existing` and `to` join one that is there: give one or the other"));
@@ -213,6 +220,8 @@ fn autoconnect(s: &mut Session, p: &Value) -> Result<Value> {
         (None, true) => draw::neighbour(doc, page, from, dir).map(|shape| (shape, None)),
         (None, false) => None,
     };
+    // A drawn line is joined by a loose end, and the step is named for the drop it is, as a master let go on an arrow is.
+    let joins_a_line = join.is_some_and(|(shape, point)| point.is_none() && crate::draw::pen::is_drawn_line(doc, page, shape));
     // A shape made with no layers of its own joins the active layers: when none of them allows glue, the connector could not be glued to it.
     if join.is_none() {
         let own_list = matches!(making, Making::Copy)
@@ -231,8 +240,9 @@ fn autoconnect(s: &mut Session, p: &Value) -> Result<Value> {
             ));
         }
     }
-    // A click or a program that names a master drops it, and its step is named as a drop is (census). A copy or a join keeps AutoConnect's own name.
+    // A click or a program that names a master drops it, and its step is named as a drop is (census). A copy or a join keeps AutoConnect's own name, but a join of a drawn line is named a drop.
     let label = match making {
+        Making::Copy if joins_a_line => undo_label::DROP_ON_PAGE,
         Making::Copy => undo_label::AUTOCONNECT,
         Making::Builtin(_) | Making::File(..) => undo_label::DROP_ON_PAGE,
     };
@@ -240,7 +250,8 @@ fn autoconnect(s: &mut Session, p: &Value) -> Result<Value> {
     let follow = s.apply_theme_to_new_shapes();
     let made = s.edit(label, |doc| {
         if let Some(target) = join {
-            let made = draw::autoconnect_join(doc, page, from, dir, target, above).map_err(|e| e.into_engine(ID))?;
+            let toward = at.map(|(x, y)| (x * k, y * k));
+            let made = draw::autoconnect_join(doc, page, from, dir, target, toward, above).map_err(|e| e.into_engine(ID))?;
             // A page that has a theme gives it to the connector (unless Apply Theme to New Shapes is off); the shape that was there keeps its own look.
             crate::theme::new_shapes(doc, page, &[made.connector.id], follow).map_err(|e| e.into_engine(ID))?;
             crate::draw::layers::join_active(doc, page, made.connector.id).map_err(|e| e.into_engine(ID))?;

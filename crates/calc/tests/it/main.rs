@@ -6,6 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![forbid(unsafe_code)]
 
+mod action_calls;
 mod book_funcs;
 mod cells_sheets;
 mod colour;
@@ -32,7 +33,9 @@ mod locate;
 mod logic;
 mod marker;
 mod math;
+mod name_edits;
 mod name_refs;
+mod nameless_shapes;
 mod only_if_read;
 mod only_if_read_cells;
 mod operators;
@@ -45,6 +48,7 @@ mod page_readers;
 mod path_functions;
 mod recalc_fixes;
 mod recalc_rules;
+mod row_numbers;
 mod row_refs;
 mod scoped;
 mod scoped_repeats;

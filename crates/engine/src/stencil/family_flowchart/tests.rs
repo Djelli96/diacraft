@@ -28,7 +28,7 @@ pub(super) struct Vector {
 }
 
 /// What DiaCraft does not do as a vector says, each by name: the master and the thing that differs. A gap that closes fails the test until it is taken off.
-const GAPS: [(&str, &str); 11] = [
+const GAPS: [(&str, &str); 9] = [
     // A lane's Insert Before and Insert After are the window's (the Swimlane rows of a lane's right-click menu, "Insert Swimlane Before" and "Insert Swimlane After"): the reference's lane
     // holds no Actions row for them either (M11), so  lists none.
     ("xfunc.swimlane", "menu"),
@@ -41,9 +41,6 @@ const GAPS: [(&str, &str); 11] = [
     ("bpmn.message-flow", "menu"),
     ("bpmn.association", "menu"),
     ("bpmn.pool", "menu"),
-    // DiaCraft shows a menu in the order of its rows; the reference showed Activity Type after Call and after Boundary, whose rows come later.
-    ("bpmn.task", "menu"),
-    ("bpmn.sub-process", "menu"),
     // A data object keeps DiaCraft's own Data Role row (its input and output arrows) after the spec's ten.
     ("bpmn.data-object", "shape data"),
 ];

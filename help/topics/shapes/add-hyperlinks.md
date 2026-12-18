@@ -30,6 +30,8 @@ In the dialog, **New** adds a row, **Delete** takes the chosen link away, and **
 
 **Cancel** changes nothing. If the page has no shape of the name you typed, the link shows the page and the status bar says so.
 
+A link to a page follows the page's name. Rename the page, and the Sub-address of the link reads the new name. This holds for a name you type in the Sub-address too, when it names a page of this drawing. A link that has an Address keeps its Sub-address as typed.
+
 ## Link several shapes at once {#several}
 
 1. Select all the shapes that need the link.

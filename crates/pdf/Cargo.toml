@@ -10,6 +10,9 @@ publish = false
 [lints]
 workspace = true
 
+[package.metadata.kani.flags]
+unstable = ["stubbing"]
+
 [dependencies]
 diacraft-color = { workspace = true }
 diacraft-doc = { workspace = true }

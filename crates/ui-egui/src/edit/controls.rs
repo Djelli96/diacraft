@@ -46,7 +46,7 @@ impl Handles {
     }
 
     /// The handles that are drawn: visible rows, and none when the shape hides its handles; at most [`MAX_HANDLES`].
-    fn shown(&self) -> impl Iterator<Item = &ControlHandle> {
+    pub(super) fn shown(&self) -> impl Iterator<Item = &ControlHandle> {
         self.controls.iter().filter(|c| c.shown).flat_map(|c| c.handles.iter()).filter(|h| h.visible).take(MAX_HANDLES)
     }
 
@@ -111,7 +111,7 @@ impl DiacraftApp {
             return None;
         }
         let (d, handle) = handles.shown().map(|h| (geom::distance(h.at, p), h)).filter(|(d, _)| *d <= reach).min_by(|a, b| a.0.total_cmp(&b.0))?;
-        let sizing = item.basis().filter(|_| item.resizable()).and_then(|basis| {
+        let sizing = item.basis().filter(|_| item.resizable() && !item.no_obj_handles).and_then(|basis| {
             let (lo, hi) = basis.local_box();
             let h = super::gesture::handle_at_sized(&basis, p, cx, crate::theme::select::HANDLE)?;
             Some(geom::distance(basis.to_page(h.at(lo, hi)), p))

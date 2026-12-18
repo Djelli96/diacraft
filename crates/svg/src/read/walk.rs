@@ -697,13 +697,7 @@ impl<'t> Walker<'t> {
             return 1;
         }
         self.note(NoteKind::Dashes);
-        let short = |d: &f64| *d <= 1.5 * style.stroke_width;
-        let marks: Vec<f64> = style.dashes.iter().step_by(2).copied().collect();
-        match (marks.iter().any(short), marks.iter().any(|d| !short(d))) {
-            (true, true) => 4,
-            (true, false) => 3,
-            _ => 2,
-        }
+        Line::nearest_pattern(&style.dashes, style.stroke_width)
     }
 
     /// Refuses a clip that cuts what the element draws; one that holds all of it changes nothing. `map` takes the units the clip is in to viewport

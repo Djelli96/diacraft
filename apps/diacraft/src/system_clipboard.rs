@@ -1,4 +1,4 @@
-//! The window's system clipboard on the desktop (CLIP.LIB): `diacraft-clipboard`'s service as the window's host.
+//! The window's system clipboard on the desktop: `diacraft-clipboard`'s service as the window's host.
 //!
 //! The window hands over an item on its own thread, so it waits a short time at most ([`PUT_WAIT`]): when the system does not answer in time the write goes on,
 //! and the window hears how it ended ([`Put::Running`]). A system with no clipboard client (a compositor without data-control, GNOME's) refuses at once, and the
@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 
 use diacraft_clipboard::{ClipboardError, Item, Pending, Service, WRITE_BUDGET, Written};
 use diacraft_ui_egui::system_clipboard::{
-    Listed, OneRead, PasteFormat, PendingAnswer, PendingOffer, PendingPut, Put, ShapesOffer, Snapshot, Wake, list_formats, read_format, read_offer,
+    Listed, OneRead, PasteFormat, PendingAnswer, PendingOffer, PendingPut, Put, ShapesOffer, Snapshot, Wake, list_formats, list_paste_formats,
+    read_format, read_offer,
 };
 
 /// The longest the window waits for the system clipboard to take an item before it lets the write go on.
@@ -141,6 +142,14 @@ impl diacraft_ui_egui::SystemClipboard for Desktop {
 
     fn list_formats(&mut self, wake: Wake) -> Option<Box<dyn PendingAnswer<Result<Listed, String>>>> {
         let started = self.service.start(READ_BUDGET, wake, move |client, deadline| Ok(list_formats(client, deadline)));
+        Some(match started {
+            Ok(pending) => Box::new(Answering(pending, unlisted)),
+            Err(why) => Box::new(Known(Some(unlisted(why)))),
+        })
+    }
+
+    fn list_paste_formats(&mut self, wake: Wake) -> Option<Box<dyn PendingAnswer<Result<Listed, String>>>> {
+        let started = self.service.start(READ_BUDGET, wake, move |client, deadline| Ok(list_paste_formats(client, deadline)));
         Some(match started {
             Ok(pending) => Box::new(Answering(pending, unlisted)),
             Err(why) => Box::new(Known(Some(unlisted(why)))),

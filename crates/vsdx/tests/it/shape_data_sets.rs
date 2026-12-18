@@ -403,6 +403,105 @@ fn a_part_the_model_cannot_hold_stays_a_part_held_as_bytes_and_is_said() {
     }
 }
 
+// ------------------------------------------------------------------------------------------------------------------------------ sets the reader did not take
+
+/// Reads with a cap on a solution part small enough that the sets are not read: they are held as the bytes they are.
+fn read_without_the_sets(original: &[u8]) -> Document {
+    let limits = diacraft_vsdx::Limits { max_solution_part_bytes: 100, ..diacraft_vsdx::Limits::default() };
+    let (doc, report) = crate::read_with(original, &limits);
+    assert!(doc.shape_data_sets.is_empty(), "the sets are not read");
+    assert_eq!(report.warning_count("shape_data_sets_unreadable"), 1, "{:?}", report.warnings);
+    doc
+}
+
+#[test]
+fn sets_the_reader_did_not_take_are_not_replaced_by_either_writer() {
+    for original in [drawing(), drawing_with_solutions(&[("Acme", ACME), ("CustomPropertySets", &part_xml(&asset_set(), ""))])] {
+        let base = read_without_the_sets(&original);
+        let mut doc = base.clone();
+        doc.shape_data_sets = Arc::new(asset_model());
+        add_set(&mut doc, "Pump");
+        let held = sets_part(&original).1;
+        for (how, written) in [("splice", splice(&doc, &original, &base)), ("model", model(&doc))] {
+            assert_eq!(sets_part(&written.bytes).1, held, "{how}: the file's sets are as they were");
+            assert!(written.warnings.iter().any(|w| w.contains("shape data sets were not saved")), "{how}: {:?}", written.warnings);
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ the index the writers add to
+
+/// The text of the part named by the relationship of the solutions index the drawing has, whatever its name.
+fn solutions_index(bytes: &[u8]) -> (String, String) {
+    let pkg = package(bytes);
+    let rels = pkg.rels(DOC).unwrap();
+    let target = rels.items.iter().find(|r| r.ty == format!("{VIS}solutions")).and_then(|r| r.target.clone()).expect("an index");
+    let text = text_of(bytes, &target);
+    (target, text)
+}
+
+#[test]
+fn a_new_solutions_index_does_not_take_the_name_of_a_part_that_has_it() {
+    let extra = Pkg::new().part(&index_name(), "application/xml", "<mine/>");
+    let original = VsdxBuilder::new().page(PageSpec::new(1, "P")).with(extra).build();
+    let (base, _) = read_ok(&original);
+    let mut doc = base.clone();
+    doc.shape_data_sets = Arc::new(asset_model());
+    for (how, written) in [("splice", splice(&doc, &original, &base)), ("model", model(&doc))] {
+        assert_eq!(parts(&written.bytes)[&index_name()], b"<mine/>", "{how}: the part that was there stays");
+        let (name, _) = solutions_index(&written.bytes);
+        assert_ne!(name, index_name(), "{how}");
+        let (back, report) = read_ok(&written.bytes);
+        assert_eq!(back.shape_data_sets, doc.shape_data_sets, "{how}: {:?}", report.warnings);
+    }
+}
+
+/// An index whose one row declares the prefix of its `Rel` on itself: the root declares none.
+fn drawing_with_a_row_that_declares_its_own_prefix() -> Vec<u8> {
+    let index = format!(r#"<Solutions xmlns="{NS_2012}"><Solution Name="Acme"><Rel xmlns:r="{NS_R}" r:id="rId1"/></Solution></Solutions>"#);
+    let extra = Pkg::new()
+        .part(&index_name(), CT_SOLUTIONS, index)
+        .rel(DOC, "rId90", &format!("{VIS}solutions"), "solutions/solutions.xml")
+        .part(&solution(1), CT_SOLUTION, ACME)
+        .rel(&index_name(), "rId1", &format!("{VIS}solution"), "solution1.xml");
+    VsdxBuilder::new().page(PageSpec::new(1, "P")).with(extra).build()
+}
+
+/// Every prefixed attribute of the tree has its prefix declared on the element or above it.
+pub(crate) fn unbound(el: &diacraft_opc::xml::El, declared: &mut Vec<String>, out: &mut Vec<String>) {
+    let before = declared.len();
+    declared.extend(el.attrs.iter().filter_map(|(k, _)| k.strip_prefix("xmlns:").map(str::to_owned)));
+    for (name, _) in &el.attrs {
+        if let Some((prefix, _)) = name.split_once(':')
+            && !matches!(prefix, "xmlns" | "xml")
+            && !declared.iter().any(|d| d == prefix)
+        {
+            out.push(name.clone());
+        }
+    }
+    for child in el.elements() {
+        unbound(child, declared, out);
+    }
+    declared.truncate(before);
+}
+
+#[test]
+fn a_solution_row_added_to_such_an_index_binds_the_prefix_it_writes() {
+    let original = drawing_with_a_row_that_declares_its_own_prefix();
+    let (base, _) = read_ok(&original);
+    let mut doc = base.clone();
+    doc.shape_data_sets = Arc::new(asset_model());
+    for (how, written) in [("splice", splice(&doc, &original, &base)), ("model", model(&doc))] {
+        let (_, text) = solutions_index(&written.bytes);
+        let tree = diacraft_opc::xml::parse_with(text.as_bytes(), &diacraft_opc::xml::XmlLimits::default()).unwrap();
+        let mut bad = Vec::new();
+        unbound(&tree, &mut Vec::new(), &mut bad);
+        assert!(bad.is_empty(), "{how}: {bad:?} in {text}");
+        let (back, report) = read_ok(&written.bytes);
+        assert_eq!(back.shape_data_sets, doc.shape_data_sets, "{how}: {:?}", report.warnings);
+    }
+}
+
 // ------------------------------------------------------------------------------------------------------------------------------ hostile parts
 
 /// What changes what a reader of XML sees.

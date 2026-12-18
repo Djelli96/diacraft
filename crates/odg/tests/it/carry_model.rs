@@ -197,6 +197,7 @@ pub(crate) fn vsdx_model() -> Document {
             kept(&[("k", "v")], vec![(0, raw_node("revision", &[], vec![RawNode::Text(Arc::from("3"))]))]),
         )],
         windows: None,
+        shape_data_sets_unread: false,
     }));
     // The parts of the package: a macro project with its relationship, an embedding, a part of custom XML, the thumbnail (which is no loss), and two parts that hold equal bytes.
     for part in [

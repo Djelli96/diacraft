@@ -569,6 +569,11 @@ fn v123_an_unnamed_turned_group_inside_an_unnamed_group_keeps_its_turn_in_an_ent
     assert_eq!(unkept(&written.notes), [], "{:?}", written.notes);
     assert!(part(&written.bytes, "content.xml").contains("rotate (0.5)"));
     assert!(part(&written.bytes, "DiaCraft/document.xml").contains(" turn=\""), "the turn rides in the entry");
+    let back = open_bytes(written.bytes.clone());
+    let outer = back.doc.pages.get(0).unwrap().shapes.get(1).unwrap();
+    let inner = outer.children.get(0).unwrap();
+    assert!((n(inner, "Angle") - 0.5).abs() < 1e-9, "the inner group reads back turned: {}", n(inner, "Angle"));
+    assert_eq!(n(outer, "Angle"), 0.0, "the outer group holds no turn: {}", n(outer, "Angle"));
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ V125
@@ -658,7 +663,9 @@ fn v125_a_picture_in_a_flipped_group_is_written_mirrored_and_in_a_turned_one_tur
             let saved = real(&held.doc, &held.bytes, &held.index).unwrap_or_else(|e| panic!("{what}: not saved: {e}"));
             let (read, report) = reread(&saved);
             assert!(report.warnings.is_empty(), "{what}: {:?}", report.warnings);
-            let p = at(group_of(&read.doc), &[0]);
+            let g = group_of(&read.doc);
+            assert!((n(g, cell) - to).abs() < 1e-9, "{what}: the reopened group's {cell} is {} and should be {to}", n(g, cell));
+            let p = at(g, &[0]);
             for own in ["FlipX", "FlipY", "Angle"] {
                 assert!(
                     p.sheet.cell(own).is_none_or(|c| c.value.as_ref().and_then(diacraft_doc::Value::number) == Some(0.0)),

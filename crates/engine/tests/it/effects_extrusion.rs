@@ -429,9 +429,9 @@ fn a_drawing_through_a_diacraft_file_keeps_the_extrusion_or_writes_it_again() {
     });
     let want = effects(&off);
     let copy = save_as(&mut off, &dir, "off.odg");
-    let mut expected: Vec<String> = V14.iter().map(|s| (*s).to_owned()).collect();
-    expected[0] = "draw:extrusion=false".to_owned();
-    assert_eq!(extrusion(&geometry(&content(&copy))), expected);
+    // The Rectangle tool's rows are not in a form the reader gives back, so they ride beside the path and the geometry element is made again from the cells at each save: with no
+    // extrusion left it holds none.
+    assert_eq!(extrusion(&geometry(&content(&copy))), Vec::<String>::new());
     assert_eq!(effects(&reopened(&copy)), want);
 }
 

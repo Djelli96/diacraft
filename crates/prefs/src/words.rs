@@ -122,11 +122,8 @@ fn decode(bytes: &[u8]) -> Result<String, WordError> {
     std::str::from_utf8(bytes).map(str::to_owned).map_err(|_| WordError::NotText)
 }
 
-/// Reads a word list. A file past a cap, or that is not text, is refused and the caller leaves it as it is.
+/// Reads a word list. A file that is not text, or a list that [`WordFile::render`] would write past the cap, is refused and the caller leaves it as it is.
 pub fn read(bytes: &[u8]) -> Result<WordFile, WordError> {
-    if bytes.len() > MAX_DICT_FILE_BYTES {
-        return Err(WordError::TooBig(MAX_DICT_FILE_BYTES));
-    }
     let text = decode(bytes)?;
     // A U+FEFF at the very start is a byte order mark too, whether it follows a UTF-16 byte order mark or is a second one in UTF-8: kept as a line it would be
     // written first and read back as a marker, so the line would lose it.
@@ -153,6 +150,9 @@ pub fn read(bytes: &[u8]) -> Result<WordFile, WordError> {
             file.skipped += 1;
             // Without what trails it (a second carriage return, a space): written again it reads as the same line.
             file.push(Line::Other(line.trim_end().to_owned()));
+        }
+        if file.bytes > MAX_DICT_FILE_BYTES {
+            return Err(WordError::TooBig(MAX_DICT_FILE_BYTES));
         }
     }
     Ok(file)

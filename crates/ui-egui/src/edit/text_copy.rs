@@ -16,8 +16,7 @@ use std::ops::Range;
 use diacraft_engine::draw::shown_text_view;
 use diacraft_engine::formatting::{TextOffers, copy_offers, copy_offers_in};
 use diacraft_engine::measure::SharedFonts;
-use egui::text::{CCursor, CCursorRange};
-use egui::text_edit::TextEditState;
+use egui::text::CCursorRange;
 use egui::{Context, Event, Id, OutputCommand};
 
 use super::text::{changed_range, is_storable, storable};
@@ -36,16 +35,8 @@ impl Asked {
     /// the caller to take out of the frame once the box has read it ([`take_back`]).
     pub(super) fn hand_over(self, ctx: &Context, field: Id, selected: Option<(usize, usize)>) -> Event {
         ctx.memory_mut(|m| m.request_focus(field));
-        if let Some((from, to)) = selected {
-            let mut state = TextEditState::load(ctx, field).unwrap_or_default();
-            let kept = state.cursor.char_range().is_some_and(|range| {
-                let [a, b] = range.sorted_cursors();
-                (a.index.0, b.index.0) == (from, to)
-            });
-            if !kept {
-                state.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(from), CCursor::new(to))));
-                state.store(ctx, field);
-            }
+        if let Some(selected) = selected {
+            super::text_menu::select_again(ctx, field, selected);
         }
         let event = match self {
             Self::Copy => Event::Copy,

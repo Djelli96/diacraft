@@ -78,6 +78,38 @@ pub(crate) fn stencils(dir: &TempDir) {
     dir.write("index/_catalogue.tsv", "# a test index\narrows\ncrops-flowers\n");
 }
 
+/// The language packs of a test's build, `(locale, licence)`: two of them.
+pub(crate) const PACKS: [(&str, &str); 2] = [("fr", "MPL-2.0"), ("es-ar", "MPL-2.0")];
+
+/// The dictionary files a test's pack holds, by name.
+pub(crate) fn pack_word_list(locale: &str) -> (Vec<u8>, Vec<u8>) {
+    (format!("SET UTF-8\n# {locale}\n").into_bytes(), format!("1\n{locale}\n").into_bytes())
+}
+
+/// The language packs of a test's build in `bin/language-packs/`, as `packaging/language-packs.sh fetch` leaves them, and the table that names them in the folder of the
+/// stencil index (`DIACRAFT_LANGUAGE_PACKS_TABLE`, `index/language-packs.txt`).
+pub(crate) fn language_packs(dir: &TempDir) {
+    let mut table = String::from("# a test table\n");
+    for (locale, licence) in PACKS {
+        let (aff, dic) = pack_word_list(locale);
+        let pack = format!("bin/language-packs/{locale}");
+        dir.write_bytes(&format!("{pack}/spelling.aff"), &aff);
+        dir.write_bytes(&format!("{pack}/spelling.dic"), &dic);
+        dir.write(&format!("{pack}/LICENCES/{licence}.txt"), "a licence\n");
+        dir.write(&format!("{pack}/pack.toml"), &format!("{PACK_MARKER}\nlocale = \"{locale}\"\nname = \"Test\"\nlicence = \"{licence}\"\n"));
+        table.push_str(&format!(
+            "{locale}\tTest\t{licence}\thttps://example.invalid/{locale}\t{}\t{}\thttps://example.invalid/{locale}.tar.zst\t{}\tspelling.aff,spelling.dic,LICENCES/{licence}.txt\n",
+            xtask::sha256(&aff),
+            xtask::sha256(&dic),
+            "0".repeat(64),
+        ));
+    }
+    dir.write("index/language-packs.txt", &table);
+}
+
+/// The line a `pack.toml` of DiaCraft starts with (`packaging/packs.sh`, `install.sh`).
+pub(crate) const PACK_MARKER: &str = "# A separate work under its own licence, shipped beside DiaCraft and not linked into it.";
+
 /// The answer of a stand-in command line to `run ... shape.drop ...` (put it in a `case "$1" in` of a shell script): it drops when the folder `stencils` beside the program holds a stencil
 /// file, as the real one reads its folder by its own place, and says `stencil_unavailable` and fails where there is none, as a build without the tables does.
 pub(crate) const STAND_IN_RUN: &str = r#"run)
@@ -106,6 +138,7 @@ pub(crate) fn package_named(platform: &str, name: &str, out: &Path, bin: &Path) 
     Command::new("bash")
         .env("PATH", "/usr/bin:/bin")
         .env("DIACRAFT_STENCIL_INDEX", index_of(bin))
+        .env("DIACRAFT_LANGUAGE_PACKS_TABLE", index_of(bin).join("language-packs.txt"))
         .args([xtask::root().join("packaging/package.sh").to_str().unwrap(), platform, name])
         .arg(out)
         .arg(bin)
@@ -129,6 +162,7 @@ pub(crate) fn programs(dir: &TempDir, program: &[u8], cli: &[u8], exe: &str) {
     dir.write_bytes(&format!("bin/diacraft{exe}"), program);
     dir.write_bytes(&format!("bin/diacraft-cli{exe}"), cli);
     stencils(dir);
+    language_packs(dir);
 }
 
 /// Writes the script `text` to `rel` under the directory and makes it a program.

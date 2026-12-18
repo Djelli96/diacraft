@@ -44,7 +44,7 @@
 //! **The language of a run** is the one it is drawn in, so that a text box sized by its measure is as wide as the text it shows (`Case` turns `i` into the capital of
 //! the run's language, and a face has forms of its own for a language). The cell is found and read by `diacraft_doc::lang::saved_value` and what the layout is handed is
 //! `lang::shaping_tag`, the two functions the renderer takes the language of a run from (design 5.1 of the language-proofing design): a run with no `LangID` anywhere is in
-//! the drawing's language (`lang::document_language`), an empty value, `x-none`, `zxx`, `none` and 0 are no language, and a number or a text that is no tag is the
+//! the drawing's language (`lang::reading_language`), an empty value, `x-none`, `zxx`, `none` and 0 are no language, and a number or a text that is no tag is the
 //! drawing's. The saved text of the cell is read and no formula is worked out, as the renderer reads it.
 //!
 //! **Cost.** The text is charged by its bytes before any of it is read (`UNITS_PER_STEP`), and each cell of each format row is a step. What the
@@ -162,14 +162,28 @@ fn capped(s: &str) -> &str {
 
 /// What a character format takes, as accounted: the format, its entry, and the text it copied.
 fn char_bytes(f: &CharFormat) -> u64 {
-    let text = f.font.len().saturating_add(f.asian_font.len()).saturating_add(f.complex_font.len()).saturating_add(f.lang.len());
+    char_bytes_for([f.font.len(), f.asian_font.len(), f.complex_font.len(), f.lang.len()])
+}
+
+/// [`char_bytes`] of a format whose face, Asian face, complex-script face and language are `lens` bytes long: the lengths alone, so that the
+/// sum can be checked for every length a format could hold.
+fn char_bytes_for(lens: [usize; 4]) -> u64 {
+    let [font, asian_font, complex_font, lang] = lens;
+    let text = font.saturating_add(asian_font).saturating_add(complex_font).saturating_add(lang);
     (std::mem::size_of::<CharFormat>() + FORMAT_ENTRY_BYTES).saturating_add(text) as u64
 }
 
 /// What a paragraph format takes, as accounted: the format, its entry, the text it copied and its stops.
 fn para_bytes(f: &ParaFormat) -> u64 {
-    let text = f.bullet_font.len().saturating_add(f.bullet_string.len());
-    let stops = f.tabs.len().saturating_mul(std::mem::size_of::<TabStop>());
+    para_bytes_for([f.bullet_font.len(), f.bullet_string.len()], f.tabs.len())
+}
+
+/// [`para_bytes`] of a format whose bullet face and bullet are `lens` bytes long and that holds `tabs` stops: the lengths alone, as for
+/// [`char_bytes_for`].
+fn para_bytes_for(lens: [usize; 2], tabs: usize) -> u64 {
+    let [bullet_font, bullet_string] = lens;
+    let text = bullet_font.saturating_add(bullet_string);
+    let stops = tabs.saturating_mul(std::mem::size_of::<TabStop>());
     (std::mem::size_of::<ParaFormat>() + FORMAT_ENTRY_BYTES).saturating_add(text).saturating_add(stops) as u64
 }
 
@@ -278,7 +292,7 @@ impl Evaluator<'_, '_> {
 
     /// The drawing's language, which a run with no `LangID` anywhere is in: found the first time a run needs it, once for the evaluator.
     fn document_language(&self) -> &Tag {
-        self.document_language.get_or_init(|| lang::document_language(self.doc, None))
+        self.document_language.get_or_init(|| lang::reading_language(self.doc))
     }
 
     /// The language the run of `Character` row `ix` is measured in, as the text the layout reads (empty for no language): the language it is drawn in, found by
@@ -579,10 +593,16 @@ impl Evaluator<'_, '_> {
         if face.is_null() || upem.is_nan() || upem <= 0.0 {
             return 0.0;
         }
-        let scale = if format.scale > 0.0 && format.scale.is_finite() { format.scale } else { 1.0 };
-        let size = if format.size > 0.0 && format.size.is_finite() { format.size } else { 0.0 };
-        face.advance(face.glyph_for(' ')) / upem * size * scale + format.letterspace
+        width_of_space(face.advance(face.glyph_for(' ')), upem, format.size, format.scale, format.letterspace)
     }
+}
+
+/// The sum of [`Evaluator::space_width`]: a space of `advance` font units in a face of `upem` (above 0) units to the em. A size that is not above 0 and
+/// finite counts as 0, and such a scale as 1, as the layout reads them.
+fn width_of_space(advance: f64, upem: f64, size: f64, scale: f64, letterspace: f64) -> f64 {
+    let scale = if scale > 0.0 && scale.is_finite() { scale } else { 1.0 };
+    let size = if size > 0.0 && size.is_finite() { size } else { 0.0 };
+    advance / upem * size * scale + letterspace
 }
 
 /// Whether a face found for a name is the name's own twin: the face the spec's counts were made with. `Calibri Light` takes Carlito as the nearest
@@ -697,3 +717,9 @@ pub(crate) fn measure(ev: &mut Evaluator<'_, '_>, sheet: &SheetRef, maximum_widt
     ev.ctx.release_bytes(held);
     result.unwrap_or_else(|e| e)
 }
+
+#[cfg(kani)]
+mod kani_proofs;
+
+#[cfg(kani)]
+mod kani_space;

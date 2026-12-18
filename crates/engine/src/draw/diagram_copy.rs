@@ -47,6 +47,7 @@ mod outline;
 mod pages;
 mod picture;
 mod save;
+mod scene;
 mod shape;
 mod text;
 mod tied;
@@ -57,6 +58,9 @@ pub use save::{
     DrawingBudgets, DrawioOptions, DrawioSave, save_drawio, save_drawio_in_picture, save_drawio_within, save_drawio_within_budgets,
     save_drawio_within_rows,
 };
+
+pub(crate) use scene::refused as scene_refused;
+pub use scene::{SceneMade, SceneRequest, make_scene};
 
 /// px to the inch.
 const PX: f64 = 100.0;

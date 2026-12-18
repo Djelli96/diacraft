@@ -154,7 +154,7 @@ fn effects_of_another_theme_are_written_as_one_part_under_the_pages_own_theme_nu
     assert_ne!(now["weight"], before.1["weight"], "Cinderglow's lines are heavier than Tidepool's");
     assert_eq!(now["fill"], before.1["fill"], "the colours stay Tidepool's");
     assert_eq!(s.history().unwrap().undo_len(), steps + 1);
-    assert_eq!(s.history().unwrap().next_undo_label(), Some("Theme Effects"));
+    assert_eq!(s.history().unwrap().next_undo_label(), Some("Apply Theme to Page"));
     assert_eq!(check_session(&s), Ok(()));
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(snapshot(&s).document, before.0.document);
@@ -209,7 +209,7 @@ fn every_page_of_the_scope_takes_the_scheme_in_one_step_and_pages_with_no_theme_
     let r = run(&mut s, "theme.connectors", json!({"scheme": "plumline", "scope": "all"}));
     assert_eq!((r["pages"].clone(), r["changed_pages"].clone()), (json!([ids[0], ids[1]]), json!([ids[0], ids[1]])), "{r}");
     assert_eq!(s.history().unwrap().undo_len(), steps + 1);
-    assert_eq!(s.history().unwrap().next_undo_label(), Some("Theme Connectors"));
+    assert_eq!(s.history().unwrap().next_undo_label(), Some("Apply Theme to Page"));
     assert_eq!((numbers(&s, ids[0])[3], numbers(&s, ids[1])[3], numbers(&s, ids[2])), (1005, 1005, [0; 7]));
     assert_eq!(doc(&s).themes.len(), 2, "one copy serves both pages");
 }

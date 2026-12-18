@@ -330,9 +330,25 @@ fn alone(skeleton: &Document, master: &Arc<Master>) -> Document {
     one
 }
 
+/// What a stencil that is made again from its document says of itself ([`OpenedStencil::remade`]).
+pub(crate) struct Remade {
+    /// The name the window shows; `None` keeps the stencil's own.
+    pub name: Option<String>,
+    pub canonical: Option<PathBuf>,
+    pub file_bytes: u64,
+    pub stamp: Option<FileStamp>,
+    /// The memory the stencil takes beyond what the session holds of its document.
+    pub memory_bytes: u64,
+}
+
 impl OpenedStencil {
     /// The stencil the document `doc` is. The entries of its masters are worked out here, once.
     pub fn new(id: String, name: String, canonical: Option<PathBuf>, file_bytes: u64, cost: ModelCost, doc: Document) -> OpenedStencil {
+        OpenedStencil::over(id, name, canonical, file_bytes, cost, Arc::new(doc))
+    }
+
+    /// The stencil the shared document `doc` is: as [`OpenedStencil::new`], with no copy of the document.
+    pub(crate) fn over(id: String, name: String, canonical: Option<PathBuf>, file_bytes: u64, cost: ModelCost, doc: Arc<Document>) -> OpenedStencil {
         let mut listing = Listing::default();
         {
             let res = Resolver::new(&doc);
@@ -342,7 +358,29 @@ impl OpenedStencil {
                 listing.take(&res, &worked, position, master);
             }
         }
-        OpenedStencil::made(id, name, canonical, file_bytes, cost, Model::Whole(Arc::new(doc)), listing)
+        OpenedStencil::made(id, name, canonical, file_bytes, cost, Model::Whole(doc), listing)
+    }
+
+    /// The stencil `doc` is, standing where this one stands: its id, and the name, file and cost `file` says. The memory it takes is the document's own count, which the session that holds
+    /// the document makes (an editable stencil's document is one of the session's, [`crate::Session::relist_stencil`]).
+    pub(crate) fn remade(&self, doc: &Arc<Document>, file: Remade) -> OpenedStencil {
+        let Remade { name, canonical, file_bytes, stamp, memory_bytes } = file;
+        let name = name.unwrap_or_else(|| self.name.clone());
+        let cost = ModelCost { memory_bytes, ..self.cost };
+        let mut stencil = OpenedStencil::over(self.id.clone(), name, canonical, file_bytes, cost, Arc::clone(doc));
+        stencil.file_name = self.file_name.clone();
+        stencil.stamp = stamp;
+        stencil
+    }
+
+    /// Whether the stencil is made of exactly the document `doc` (the same allocation).
+    pub(crate) fn is_of(&self, doc: &Arc<Document>) -> bool {
+        matches!(&self.model, Model::Whole(held) if Arc::ptr_eq(held, doc))
+    }
+
+    /// Where the file the stencil was read from or saved to is, links followed.
+    pub(crate) fn file_path(&self) -> Option<&std::path::Path> {
+        self.canonical.as_deref()
     }
 
     /// The stencil that is the lazy package `file`, whose masters a checked open handed to `listing`. `cost.memory_bytes` is what it
@@ -619,7 +657,8 @@ impl OpenedStencil {
                 IconState::Refused(_) | IconState::Listed(_) => {}
             }
         }
-        self.master(entry).map_err(|_| IconError::None)
+        // A master that cannot be read has an icon that cannot be read: it is not a master with no icon.
+        self.master(entry).map_err(|_| IconError::Problem(IconProblem::MasterNotRead))
     }
 
     /// The master's icon, decoded.
@@ -775,6 +814,8 @@ pub struct OpenedStencils {
     aside: Vec<Arc<OpenedStencil>>,
     /// The number the next stencil's id has. Ids are not given again in a session.
     next: u32,
+    /// The number the last new stencil's title has (Stencil1, Stencil2, ...). A title is not given again in a session.
+    titled: u32,
     /// The built-in stencils that are open, in the order the Shapes window lists them, **the bundled ones among them** (they are built in, and each of them has a
     /// stencil of its own in `items`). A new session has the built-in stencils open by default, in the order of the catalogue; a template names the ones it opens (`template/`),
     /// `stencil.open {id}` opens one more by hand and `stencil.close {id}` closes one.
@@ -789,7 +830,15 @@ pub struct OpenedStencils {
 
 impl Default for OpenedStencils {
     fn default() -> Self {
-        OpenedStencils { items: Vec::new(), aside: Vec::new(), next: 0, builtins: all_builtin_ids(), unopened: Vec::new(), awaited: Vec::new() }
+        OpenedStencils {
+            items: Vec::new(),
+            aside: Vec::new(),
+            next: 0,
+            titled: 0,
+            builtins: all_builtin_ids(),
+            unopened: Vec::new(),
+            awaited: Vec::new(),
+        }
     }
 }
 
@@ -1099,6 +1148,23 @@ impl OpenedStencils {
         format!("file-{}", self.next)
     }
 
+    /// The title the next new stencil has: `Stencil1`, `Stencil2`, ... and the list moves on.
+    pub(crate) fn next_title(&mut self) -> String {
+        self.titled = self.titled.saturating_add(1);
+        format!("Stencil{}", self.titled)
+    }
+
+    /// Puts `stencil` in the place of the open stencil file that has its id. → whether there was one.
+    pub(crate) fn replace(&mut self, stencil: OpenedStencil) -> bool {
+        match self.items.iter_mut().find(|held| held.id == stencil.id) {
+            Some(slot) => {
+                *slot = Arc::new(stencil);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Adds a stencil (its id came from [`OpenedStencils::next_id`]).
     pub fn add(&mut self, stencil: OpenedStencil) -> Arc<OpenedStencil> {
         let stencil = Arc::new(stencil);
@@ -1123,3 +1189,6 @@ impl OpenedStencils {
         self.builtins.len() != before
     }
 }
+
+#[cfg(test)]
+mod tests;

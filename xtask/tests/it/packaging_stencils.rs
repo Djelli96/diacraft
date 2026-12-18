@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use crate::TempDir;
-use crate::packaging::{STAND_IN_RUN, elf, names, package, programs, say, stencil_files, stencils, write_script};
+use crate::packaging::{PACKS, STAND_IN_RUN, elf, language_packs, names, package, programs, say, stencil_files, stencils, write_script};
 
 /// Runs the shell `script` after `packaging/stencils.sh` is read, with `die` as the scripts that read it have it, on a plain `PATH`, with the test's index (`dir/index`) when
 /// `index` is given and the repository's own when it is not.
@@ -15,7 +15,9 @@ fn bash(dir: &TempDir, index: bool, script: &str) -> Output {
     // A person's own setting of the folder is in the environment, and the stand-in programs refuse to be run with it: the checks leave it out.
     command.env("PATH", "/usr/bin:/bin").env("DIACRAFT_STENCILS_DIR", dir.path()).env_remove("DIACRAFT_STENCIL_INDEX").current_dir(dir.path());
     if index {
-        command.env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"));
+        command
+            .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
+            .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"));
     }
     command
         .arg("-c")
@@ -352,7 +354,7 @@ fn a_windows_zip_holds_the_stencil_files_beside_the_programs() {
 fn macos_root(dir: &TempDir) -> std::path::PathBuf {
     let real = xtask::root();
     let root = dir.path().join("root");
-    for file in ["package.sh", "common.sh", "stencils.sh", "macos/README.txt", "macos/Info.plist"] {
+    for file in ["package.sh", "common.sh", "stencils.sh", "packs.sh", "macos/README.txt", "macos/Info.plist"] {
         let target = root.join("packaging").join(file);
         std::fs::create_dir_all(target.parent().unwrap()).unwrap();
         std::fs::copy(real.join("packaging").join(file), &target).unwrap();
@@ -392,11 +394,13 @@ fn a_macos_download_holds_the_stencil_files_in_the_apps_resources_before_the_app
         dir.write(&format!("bin/{program}"), "arm64\nthe program\n");
     }
     stencils(&dir);
+    language_packs(&dir);
     let run = |dir: &TempDir| {
         Command::new("bash")
             .env("PATH", format!("{}:/usr/bin:/bin", dir.path().join("tools").display()))
             .env("TMPDIR", dir.path())
             .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
+            .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
             .env_remove("MACOS_SIGN_IDENTITY")
             .arg(root.join("packaging/package.sh"))
             .args(["macos", "0.2.7"])
@@ -421,6 +425,11 @@ fn a_macos_download_holds_the_stencil_files_in_the_apps_resources_before_the_app
             .join("DiaCraft.app/Contents/Resources/stencils")
             .join(&name);
         assert_eq!(std::fs::read(&kept).unwrap(), bytes, "{name} is not in the app: {}", kept.display());
+    }
+    // The language packs are in the app's Resources too, where the program in the app and the command line beside it find them.
+    let app = dir.path().join("tools/staged").read_dir().unwrap().next().unwrap().unwrap().path().join("DiaCraft.app");
+    for (locale, _) in PACKS {
+        assert!(app.join("Contents/Resources/language-packs").join(locale).join("spelling.dic").is_file(), "{locale}");
     }
     // The command line is beside the app and holds none of its own: it finds the app's (the fifth folder).
     let folder = dir.path().join("tools/staged").read_dir().unwrap().next().unwrap().unwrap().path();

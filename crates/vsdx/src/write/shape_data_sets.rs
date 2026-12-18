@@ -13,7 +13,7 @@
 //! **The model writer** (`held.rs`, `model.rs`) writes the part from the model when the reader rebuilt it, and a part held as bytes from those bytes, with the element replaced when the drawing's
 //! sets differ. The same rules hold.
 
-use diacraft_doc::{Part, ShapeDataSets};
+use diacraft_doc::{Document, Part, ShapeDataSets};
 use diacraft_opc::name::{fold, resolve};
 use diacraft_opc::xml::Node;
 use std::sync::Arc;
@@ -51,6 +51,14 @@ fn changed_part(name: &str, mut tree: Tree, at: usize, held: &ShapeDataSets, new
     }
     tree.drop_declaration();
     within_the_cap(tree.bytes(name)?)
+}
+
+/// Why the sets of a file whose own were not read are not written over.
+const UNREAD: &str = "the file's shape data sets were not read, and are left as they are";
+
+/// Whether the drawing came from a package whose shape data sets the reader did not take.
+fn sets_unread(doc: &Document) -> bool {
+    doc.vsdx.as_deref().is_some_and(|held| held.shape_data_sets_unread)
 }
 
 /// The bytes of a sets part, when a read takes a part of their size.
@@ -105,9 +113,9 @@ impl Plan<'_> {
             }
         };
         // Sets the file holds that the drawing it was read as does not are sets the reader did not keep, and are not the writer's to replace.
-        if base.shape_data_sets.is_empty() && !held.is_empty() {
+        if (base.shape_data_sets.is_empty() && !held.is_empty()) || sets_unread(doc) {
             if wanted {
-                self.sets_not_saved("the file's shape data sets were not read, and are left as they are");
+                self.sets_not_saved(UNREAD);
             }
             return Ok(());
         }
@@ -225,6 +233,10 @@ impl<'a> Book<'a> {
 
     /// The part `name` that the file's row for the sets leads to.
     fn set_shape_data_sets_part(&mut self, name: &str) -> R<()> {
+        if sets_unread(self.doc) {
+            self.shape_data_sets_not_saved(UNREAD);
+            return Ok(());
+        }
         let Some(held) = self.held_parts.iter().find(|p| fold(&p.name) == fold(name)).copied() else {
             // The reader rebuilt the part: it held nothing but the sets.
             if !self.claim(name) {

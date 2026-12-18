@@ -8,21 +8,25 @@
 //!
 //! **Room for the other designs' keys.** [`WindowPrefs`] holds the engine's sections (`[proofing]`, `[autocorrect]`, `[language]`: the command line and the MCP server read the
 //! same ones) and the window's own, which are fields of [`InterfacePrefs`] (`[interface]`) and of sections beside it: CPDOUBLE's minimum distance is one
-//! (`connection_min_gap`), the Shapes window's tips another (`shapes_window_tips`), the number of recent drawings a third (`recent_count`), whether the start shows Home a fourth (`new_screen_on_launch`), the key that shows KeyTips on a Mac a fifth (`mac_keytips`), the parts the status bar shows a table of them (`[interface.status_bar]`, `status_menu.rs`), the version last started a seventh (`last_seen_version`, `help/update.rs`), Run in developer mode an eighth (`developer_mode`) and the files the Data Selector offers again a ninth (`data_files`, `data_file.rs`). The ribbon reads `display_language`. The region and the other tip and search settings (`screentip_style`, `other_tips`,
+//! (`connection_min_gap`), the Shapes window's tips another (`shapes_window_tips`), the number of recent drawings a third (`recent_count`), whether the start shows Home a fourth (`new_screen_on_launch`), the key that shows KeyTips on a Mac a fifth (`mac_keytips`), the parts the status bar shows a table of them (`[interface.status_bar]`, `status_menu.rs`), the version last started a seventh (`last_seen_version`, `help/update.rs`), Run in developer mode an eighth (`developer_mode`) and the files the Data Selector offers again a ninth (`data_files`, `data_file.rs`). The window's words are in `language` and a print writes its dates by `region` (`i18n.rs`). The other tip and search settings (`screentip_style`, `other_tips`,
 //! `tip_keys`, `collapse_search`, `recent_search`) each add their fields there, with `#[serde(default)]` and a default, and change nothing in the
 //! store. A key a build does not know stays in the file.
 
+use diacraft_engine::doc::lang;
 use diacraft_engine::draw::conn_points::{DEFAULT_MIN_GAP, MAX_MIN_GAP, MIN_MIN_GAP};
 pub use diacraft_engine::prefs::{
     Change, Edit, FileHost, FileKind, FileName, LocaleSource, MemoryHost, PrefsError, PrefsHost, Profile, ProfileChange, Report, Tick, changes_json,
 };
 use diacraft_engine::prefs::{EnginePrefs, Prefs, SCHEMA_VERSION, Settings};
+use diacraft_engine::proof::{ProofingSetup, installed_packs_dir};
 use diacraft_units::Unit;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::app::DiacraftApp;
 use crate::external_data::DataDock;
 use crate::help::ScreenTipStyle;
+use crate::i18n::{RegionalFormat, names_a_language};
 use crate::measure::length_text;
 use crate::ribbon::keytips::MacKeyTips;
 
@@ -47,8 +51,12 @@ pub const MOST_RECOVERY_MINUTES: u16 = 120;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct InterfacePrefs {
-    /// Interface locale, or "auto" to use the system language. English by default. This is separate from the drawing's text language.
-    pub display_language: String,
+    /// The language of the window's words (File, Options, Language; `window.displayLanguage`): `auto`, which follows the system's preferred languages (English when none
+    /// matches), or the code of an offered language (`en`, `de`). A file that has none reads `auto`. It is separate from the drawing's text language.
+    pub language: String,
+    /// How the dates of print headers and footers are written (File, Options, Language; `window.regionalFormat`): `system`, by the system's regional settings, or
+    /// `language`, by the language the window is shown in. A file that has none reads `system`. A word it does not know is `system`, and said.
+    pub region: String,
     /// The least distance between the points a doubling of connection points makes, in paper inches, from [`MIN_MIN_GAP`] to [`MAX_MIN_GAP`] (File, Options, Advanced;  `window.connectionMinGap`).
     /// A file that has none reads the default, 3 mm.
     pub connection_min_gap: f64,
@@ -102,7 +110,8 @@ pub struct InterfacePrefs {
 impl Default for InterfacePrefs {
     fn default() -> InterfacePrefs {
         InterfacePrefs {
-            display_language: "en".to_owned(),
+            language: diacraft_i18n::DEFAULT_SETTING.to_owned(),
+            region: RegionalFormat::default().word().to_owned(),
             connection_min_gap: DEFAULT_MIN_GAP,
             shapes_window_tips: true,
             recent_count: crate::recent_menu::DEFAULT_RECENT_COUNT,
@@ -131,11 +140,17 @@ impl InterfacePrefs {
             self.recovery_minutes = MOST_RECOVERY_MINUTES;
             notes.push(format!("the AutoRecover interval was more than {MOST_RECOVERY_MINUTES} minutes; it is {MOST_RECOVERY_MINUTES} now"));
         }
-        if !crate::localization::names_a_language(&self.display_language) {
-            notes.push(
-                "the language of the window's words (interface.display_language) was not en, auto or a language code such as de or pt-BR; it is en now".to_owned(),
-            );
-            self.display_language = "en".to_owned();
+        if !names_a_language(&self.language) {
+            notes.push(format!(
+                "the language of the window's words (interface.language) was not auto or a language code such as de or pt-BR; it is {} now",
+                diacraft_i18n::DEFAULT_SETTING
+            ));
+            self.language = diacraft_i18n::DEFAULT_SETTING.to_owned();
+        }
+        if RegionalFormat::from_word(&self.region).is_none() {
+            let [system, language] = [RegionalFormat::System.word(), RegionalFormat::DisplayLanguage.word()];
+            notes.push(format!("how dates are written (interface.region) was not {system} or {language}; it is {system} now"));
+            self.region = system.to_owned();
         }
         let min_gap = bounded_min_gap(self.connection_min_gap);
         if min_gap != self.connection_min_gap {
@@ -217,15 +232,45 @@ impl Prefs for WindowPrefs {
     }
 }
 
+/// The proofing settings of `profile`, with the folder of the dictionaries the person adds where there is one, and the packs that ship with the program.
+fn proofing_setup(profile: &Profile<WindowPrefs>) -> ProofingSetup {
+    let mut setup = ProofingSetup::from_profile(profile);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        setup.person_dictionaries = profile.is_persistent().then(diacraft_engine::prefs::dictionaries_dir_from_env).flatten();
+    }
+    setup.shipped_dictionaries = installed_packs_dir();
+    setup
+}
+
 impl DiacraftApp {
     /// Gives the window its settings: it saves what changes, and when it closes. The program that opens the profile tells the person what its [`Report`] says
     /// (`with_notice`), once. The session works by the settings it holds a copy of (Apply Theme to New Shapes).
     #[must_use]
     pub fn with_prefs(mut self, profile: Profile<WindowPrefs>) -> DiacraftApp {
         self.session.set_apply_theme_to_new_shapes(profile.get().engine.themes.apply_to_new_shapes);
+        self.session.set_editing_languages(&profile.session_languages());
+        self.session.set_proofing(proofing_setup(&profile));
+        self.start_drawing_in_preferred_language();
         self.ui.data.recent = crate::data_file::Recent::from_stored(&profile.get().interface.data_files);
         self.prefs = Some(profile);
+        self.resolve_language();
         self
+    }
+
+    /// Makes the start drawing over in the person's preferred language: the window opens on a new drawing made before its settings were read, so one that is still as it was made, and
+    /// in another language than the person's, is made again as New makes it.
+    fn start_drawing_in_preferred_language(&mut self) {
+        let Some(preferred) = self.session.preferred_language() else { return };
+        let only_the_start = matches!(self.session.journal(), [(command, params)] if command == "file.new" && params.as_object().is_some_and(serde_json::Map::is_empty));
+        let untouched = only_the_start && !self.session.is_dirty();
+        let differs = self.session.document().is_some_and(|doc| lang::document_language(doc, None) != *preferred);
+        if untouched
+            && differs
+            && let Err(e) = self.session.execute("file.new", &json!({}))
+        {
+            log::warn!("could not start the new drawing in the preferred language: {e}");
+        }
     }
 
     /// The window's settings, when it has them.
@@ -269,13 +314,48 @@ impl DiacraftApp {
         }
     }
 
-    /// Puts into the profile what a command changed of the settings the session holds a copy of (`theme.apply_to_new_shapes`), so that it is saved.
-    fn keep_session_settings(&mut self) {
+    /// Gives a session that took the place of the window's own (a file was opened) the person's proofing settings, which it holds a copy of: their options, their words
+    /// and their dictionary folders.
+    pub(crate) fn give_proofing_settings(&mut self) {
+        if let Some(profile) = self.prefs.as_ref() {
+            self.session.set_proofing(proofing_setup(profile));
+        }
+    }
+
+    /// Puts into the profile what a command changed of the settings the session holds a copy of (`theme.apply_to_new_shapes`, `language.editing` and the proofing settings), so that it
+    /// is saved, and returns what could not be saved, in words.
+    fn save_session_settings(&mut self) -> Vec<String> {
+        let mut failed = Vec::new();
+        for change in self.session.take_profile_changes() {
+            if let Some(profile) = self.prefs.as_mut()
+                && let Err(e) = profile.save_change(&change)
+            {
+                log::warn!("a change of the proofing settings was not saved: {e}");
+                failed.push(format!("DiaCraft could not save its settings: {e}"));
+            }
+        }
         let on = self.session.apply_theme_to_new_shapes();
         if let Some(profile) = self.prefs.as_mut()
             && profile.get().engine.themes.apply_to_new_shapes != on
         {
             profile.update(|p| p.engine.themes.apply_to_new_shapes = on);
+        }
+        if let Some(languages) = self.session.take_editing_change() {
+            // The bar names a drawing with no language by the preferred one.
+            self.ui.status_language = None;
+            if let Some(profile) = self.prefs.as_mut() {
+                profile.update(|p| p.engine.language.editing = languages);
+            }
+        }
+        failed
+    }
+
+    /// Puts into the profile what a command changed of the settings the session holds a copy of (`theme.apply_to_new_shapes`, `language.editing` and the proofing settings), so that it
+    /// is saved, and tells the person what could not be saved.
+    pub(crate) fn keep_session_settings(&mut self) {
+        let failed = self.save_session_settings();
+        if !failed.is_empty() {
+            self.set_notice(&failed.join("; "));
         }
     }
 
@@ -296,13 +376,13 @@ impl DiacraftApp {
     /// Saves what has waited out its quiet period, asks for the frame that saves what is still waiting, and tells the person what the profile has to say: a file that was
     /// broken while the window ran and moved aside, a save that failed (once).
     pub(crate) fn advance_prefs(&mut self, ctx: &egui::Context) {
-        self.keep_session_settings();
+        let mut notes = self.save_session_settings();
         // The list of recent drawings: written at most once a second, and at once after Remove from list. Its words name no path of the list.
         let recent = self.recent.tick();
         if let Some(wait) = recent.next_in {
             ctx.request_repaint_after(wait);
         }
-        let mut notes = self.recent.take_notes();
+        notes.extend(self.recent.take_notes());
         if let Some(failed) = recent.failed {
             notes.push(format!("DiaCraft could not save its list of recent drawings: {failed}"));
         }
@@ -365,13 +445,28 @@ mod tests {
         assert!(bare.search_collapsed());
     }
 
-    /// The language of the window's words comes from a file a person edits: a text that is no language tag (a long one, an empty one, one with a blank, a
-    /// quote or a control character inside) is English again, with a note in words, so that the window never reads more than a short tag each frame. A tag
-    /// DiaCraft has no labels for stays as written, and its labels show in English.
     #[test]
-    fn a_display_language_that_is_no_tag_is_english_with_a_note() {
+    fn a_word_added_by_a_command_is_saved_with_the_settings_and_read_by_the_next_window() {
+        let host = Arc::new(MemoryHost::default());
+        let open = || Profile::<WindowPrefs>::open_host(host.clone(), LocaleSource::Fixed(None)).0;
+        let mut app = DiacraftApp::new(Session::new(), None).with_prefs(open());
+        app.session.execute("dictionary.add_word", &json!({"word": "zork"})).unwrap();
+        app.flush_prefs();
+        let setup = ProofingSetup::from_profile(&open());
+        assert_eq!(setup.options.dictionaries.len(), 1);
+        assert_eq!(setup.files, [("Custom.dic".to_owned(), b"zork\n".to_vec())]);
+        let mut next = DiacraftApp::new(Session::new(), None).with_prefs(open());
+        let words = next.session.execute("dictionary.words", &json!({})).unwrap();
+        assert_eq!(words["words"], json!(["zork"]));
+    }
+
+    /// The language of the window's words comes from a file a person edits: a text that is no language tag (a long one, an empty one, one with a blank, a
+    /// quote or a control character inside) is `auto` again, with a note in words, so that the window never reads more than a short tag each frame. A tag
+    /// DiaCraft has no labels for stays as written, and its labels show in English. A word the format of dates does not know is the system's.
+    #[test]
+    fn a_language_that_is_no_tag_and_a_format_that_is_no_word_are_the_defaults_with_a_note() {
         let bad = [
-            "x".repeat(129),
+            "x".repeat(36),
             "de".repeat(500),
             String::new(),
             " ".repeat(1 << 16),
@@ -382,24 +477,117 @@ mod tests {
         ];
         for value in bad {
             let mut prefs = WindowPrefs::default();
-            prefs.interface.display_language.clone_from(&value);
+            prefs.interface.language.clone_from(&value);
             let notes = prefs.sanitize();
-            assert_eq!(prefs.interface.display_language, "en", "{value:?}");
-            assert!(notes.len() == 1 && notes.iter().all(|n| n.contains("interface.display_language")), "{value:?}: {notes:?}");
+            assert_eq!(prefs.interface.language, "auto", "{value:?}");
+            assert!(notes.len() == 1 && notes.iter().all(|n| n.contains("interface.language")), "{value:?}: {notes:?}");
         }
-        let good = ["en", "auto", "AUTO", " de ", "de-DE", "pt_BR.UTF-8", "sr_RS@latin", "pt", "zz", &"x".repeat(128)];
+        let good = ["en", "auto", "AUTO", " de ", "de-DE", "pt_BR.UTF-8", "sr_RS@latin", "pt", "zz", &"x".repeat(35)];
         for value in good {
             let mut prefs = WindowPrefs::default();
-            prefs.interface.display_language = value.to_owned();
+            prefs.interface.language = value.to_owned();
             assert!(prefs.sanitize().is_empty(), "{value:?}");
-            assert_eq!(prefs.interface.display_language, value);
+            assert_eq!(prefs.interface.language, value);
         }
-        // From the file: the note reaches the person, and the window shows English.
+        for value in ["system", "language"] {
+            let mut prefs = WindowPrefs::default();
+            prefs.interface.region = value.to_owned();
+            assert!(prefs.sanitize().is_empty(), "{value:?}");
+        }
+        let mut prefs = WindowPrefs::default();
+        prefs.interface.region = "Language".to_owned();
+        let notes = prefs.sanitize();
+        assert!(notes.len() == 1 && notes.iter().all(|n| n.contains("interface.region")), "{notes:?}");
+        assert_eq!(prefs.interface.region, "system");
+        // From the file: the note reaches the person, and the window shows English when the system says no language.
         let host = Arc::new(MemoryHost::default());
-        host.set_config(&format!("schema_version = 1\n[interface]\ndisplay_language = \"{}\"\n", "de".repeat(500)));
+        host.set_config(&format!("schema_version = 1\n[interface]\nlanguage = \"{}\"\n", "de".repeat(500)));
         let (profile, report) = Profile::<WindowPrefs>::open_host(host, LocaleSource::Fixed(None));
-        assert!(report.notes.iter().any(|n| n.contains("interface.display_language")), "{:?}", report.notes);
+        assert!(report.notes.iter().any(|n| n.contains("interface.language")), "{:?}", report.notes);
         let app = DiacraftApp::new(Session::new(), None).with_prefs(profile);
-        assert!(app.display_language() == craft_i18n::Lang::EN);
+        assert_eq!(app.display_language_code(), "en");
+    }
+
+    struct ReadOnlyDictionaryFiles {
+        inner: MemoryHost,
+        refuse_config: bool,
+    }
+
+    impl ReadOnlyDictionaryFiles {
+        fn dictionary_refusal() -> PrefsError {
+            PrefsError::Io("the dictionary file could not be written".to_owned())
+        }
+    }
+
+    impl FileHost for ReadOnlyDictionaryFiles {
+        fn read(&self, file: &FileName, limit: usize) -> Result<Option<Vec<u8>>, PrefsError> {
+            self.inner.read(file, limit)
+        }
+
+        fn write(&self, file: &FileName, bytes: &[u8]) -> Result<(), PrefsError> {
+            if file.kind() == FileKind::Dictionary {
+                return Err(Self::dictionary_refusal());
+            }
+            self.inner.write(file, bytes)
+        }
+
+        fn remove(&self, file: &FileName) -> Result<bool, PrefsError> {
+            if file.kind() == FileKind::Dictionary {
+                return Err(Self::dictionary_refusal());
+            }
+            self.inner.remove(file)
+        }
+
+        fn list(&self, kind: FileKind) -> Result<Vec<FileName>, PrefsError> {
+            self.inner.list(kind)
+        }
+
+        fn update(&self, file: &FileName, change: &mut dyn FnMut(Option<Vec<u8>>) -> Result<Edit, PrefsError>) -> Result<(), PrefsError> {
+            if file.kind() == FileKind::Dictionary {
+                return Err(Self::dictionary_refusal());
+            }
+            self.inner.update(file, change)
+        }
+    }
+
+    impl PrefsHost for ReadOnlyDictionaryFiles {
+        fn read_config(&self) -> Result<Option<String>, PrefsError> {
+            self.inner.read_config()
+        }
+
+        fn write_config(&self, text: &str) -> Result<(), PrefsError> {
+            if self.refuse_config {
+                return Err(PrefsError::Io("the settings could not be written".to_owned()));
+            }
+            self.inner.write_config(text)
+        }
+
+        fn keep_broken(&self, text: &str) -> Result<String, PrefsError> {
+            self.inner.keep_broken(text)
+        }
+    }
+
+    #[test]
+    fn a_dictionary_change_that_cannot_be_written_is_told_in_the_notice() {
+        let host = Arc::new(ReadOnlyDictionaryFiles { inner: MemoryHost::default(), refuse_config: false });
+        let open = || Profile::<WindowPrefs>::open_host(host.clone(), LocaleSource::Fixed(None)).0;
+        let mut app = DiacraftApp::new(Session::new(), None).with_prefs(open());
+        app.session.execute("dictionary.add_word", &json!({"word": "zork"})).unwrap();
+        app.advance_prefs(&egui::Context::default());
+        let notice = app.notice().unwrap_or_default();
+        assert!(notice.contains("could not save its settings") && notice.contains("the dictionary file could not be written"), "{notice:?}");
+        app.flush_prefs();
+    }
+
+    #[test]
+    fn a_dictionary_change_and_a_failed_settings_save_are_both_told() {
+        let host = Arc::new(ReadOnlyDictionaryFiles { inner: MemoryHost::default(), refuse_config: true });
+        let open = || Profile::<WindowPrefs>::open_host(host.clone(), LocaleSource::Fixed(None)).0;
+        let mut app = DiacraftApp::new(Session::new(), None).with_prefs(open());
+        app.session.execute("dictionary.add_word", &json!({"word": "zork"})).unwrap();
+        app.advance_prefs(&egui::Context::default());
+        let notice = app.notice().unwrap_or_default();
+        assert!(notice.contains("the dictionary file could not be written"), "{notice:?}");
+        assert!(notice.contains("the settings could not be written"), "{notice:?}");
     }
 }

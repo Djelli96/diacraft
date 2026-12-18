@@ -7,8 +7,9 @@ use std::path::PathBuf;
 
 use xtask::ci::Outcome;
 use xtask::kani::{
-    DEFAULT_JOBS, HARNESS_FILE, HARNESS_TIMEOUT, Report, VERSION, check_with, codegen_command, find_crates, gate, installed_version, is_declared,
-    judge, machine_unavailable, parse_jobs, prove_command, prove_with, read_report, setup_dir, unavailable, undeclared,
+    DEFAULT_JOBS, HARNESS_FILE, HARNESS_TIMEOUT, Proof, Proved, Report, RunResult, Step, VERSION, alone_command, check_with, codegen_command,
+    find_crates, gate, installed_version, is_declared, judge, list_command, machine_unavailable, parse_jobs, prove_command, prove_crate,
+    prove_crates, prove_with, read_list, read_report, setup_dir, summary, unavailable, undeclared,
 };
 
 // --- Kani's version ---
@@ -269,7 +270,8 @@ Complete - 2 successfully verified harnesses, 0 failures, 2 total.
 
 #[test]
 fn a_run_that_proved_every_harness_passes_and_counts_them() {
-    assert_eq!(read_report(GOOD), Report { verified: Some(2), total: Some(2), ..Report::default() });
+    let names = || vec!["kani_proofs::alpha".to_string(), "kani_proofs::beta".to_string()];
+    assert_eq!(read_report(GOOD), Report { verified: Some(2), total: Some(2), started: names(), finished: names(), ..Report::default() });
     assert_eq!(judge("crates/calc", true, GOOD), Ok(2));
 }
 
@@ -447,8 +449,8 @@ fn repo_with_harnesses(tag: &str, declared: &[&str], undeclared: &[&str]) -> cra
     dir
 }
 
-/// Two harnesses proved, and Kani's closing line.
-const PROVED: &str = "Complete - 2 successfully verified harnesses, 0 failures, 2 total.\n";
+/// Two harnesses proved, each with its block, and Kani's closing line.
+const PROVED: &str = GOOD;
 
 /// Runs `prove_with` on `root` with a runner that answers by the crate's directory and notes each call.
 fn prove_through(
@@ -457,9 +459,12 @@ fn prove_through(
     answer: impl Fn(&str) -> Result<(bool, String), String>,
 ) -> (Result<Outcome, String>, Vec<(String, usize)>) {
     let calls = RefCell::new(Vec::new());
-    let result = prove_with(why_not, root, 3, &mut |dir, jobs| {
-        calls.borrow_mut().push((dir.to_string(), jobs));
-        answer(dir)
+    let result = prove_with(why_not, root, 3, &mut |dir, step| match step {
+        Step::All(jobs) => {
+            calls.borrow_mut().push((dir.to_string(), jobs));
+            answer(dir)
+        }
+        other => Err(format!("unexpected step {other:?}")),
     });
     (result, calls.into_inner())
 }
@@ -602,4 +607,273 @@ fn a_harness_file_that_is_not_declared_fails_the_step_before_anything_is_compile
     let err = result.unwrap_err();
     assert!(err.starts_with("crates/b: has a src/kani_proofs.rs that neither src/lib.rs nor src/main.rs declares"), "{err}");
     assert!(calls.is_empty(), "{calls:?}");
+}
+
+// --- a crate whose run lost results ---
+
+const ALPHA: &str = "kani_proofs::alpha";
+const BETA: &str = "kani_proofs::beta";
+const GAMMA: &str = "kani_proofs::gamma";
+const DELTA: &str = "kani_proofs::delta";
+
+/// Kani's `list` table of `names`, as `cargo kani list` prints it on a pipe.
+fn list_of(names: &[&str]) -> String {
+    let mut text = String::from(
+        "Kani Rust Verifier 0.68.0 (cargo plugin)\nCBMC 6.11.0\nwarning: use of an unstable feature\n --> <crate attribute>:1:12\n  |\n1 | #![feature(register_tool)]\n  |            ^^^^^^^^^^^^^\n\nContracts:\nNo contracts or contract harnesses found.\n\n",
+    );
+    text.push_str("Standard Harnesses (#[kani::proof]):\n+-------+-------+--------------------+\n|       | Crate | Harness            |\n");
+    text.push_str("+============================================+\n");
+    for name in names {
+        text.push_str(&format!("|       | calc  | {name} |\n|-------+-------+--------------------|\n"));
+    }
+    text.push_str(&format!("| Total |       | {}                  |\n+-------+-------+--------------------+\n", names.len()));
+    text
+}
+
+/// The block of a harness that passed, as the thread prints it.
+fn block(thread: usize, passed: bool) -> String {
+    let verdict = if passed { "SUCCESSFUL" } else { "FAILED" };
+    format!("Thread {thread}:\nVERIFICATION RESULT:\n ** 0 of 7 failed\n\nVERIFICATION:- {verdict}\nVerification Time: 0.5s\n")
+}
+
+/// `-j 2` on four harnesses: the first passed, the second and third were running or began after, and the driver was killed (`No exit code?`, on
+/// the error output): no summary, no closing line, and the fourth never began.
+fn died() -> String {
+    format!("Thread 0: Checking harness {ALPHA}...\nThread 1: Checking harness {BETA}...\n{}Thread 0: Checking harness {GAMMA}...\n", block(0, true))
+}
+
+/// The block a run of one harness prints (`-j 1` prints no thread), with Kani's `Manual Harness Summary` and closing line after it.
+fn alone_run(harness: &str, passed: bool) -> String {
+    let (verdict, failures) = if passed { ("SUCCESSFUL", 0) } else { ("FAILED", 1) };
+    let named = if passed { String::new() } else { format!("Verification failed for - {harness}\n") };
+    format!(
+        "Checking harness {harness}...\n\nVERIFICATION RESULT:\n ** {failures} of 7 failed\n\nVERIFICATION:- {verdict}\nVerification Time: 0.5s\n\nManual Harness Summary:\n{named}Complete - {} successfully verified harnesses, {failures} failures, 1 total.\n",
+        1 - failures
+    )
+}
+
+/// What a harness run alone prints when it passes.
+fn proved_alone(harness: &str) -> String {
+    alone_run(harness, true)
+}
+
+/// What a harness run alone prints when it fails.
+fn failed_alone(harness: &str) -> String {
+    alone_run(harness, false)
+}
+
+/// What a harness run alone prints when the driver dies again: its name, and nothing after.
+fn lost_alone(harness: &str) -> String {
+    format!("Checking harness {harness}...\n")
+}
+
+/// Runs the proof of `crates/a` with a runner that answers `script` for each step and notes the steps it was asked.
+fn prove_scripted(script: impl Fn(Step<'_>) -> RunResult) -> (Result<Proved, String>, Vec<String>) {
+    let steps = RefCell::new(Vec::new());
+    let result = prove_crate("crates/a", 2, &mut |dir, step| {
+        assert_eq!(dir, "crates/a");
+        steps.borrow_mut().push(format!("{step:?}"));
+        script(step)
+    });
+    (result, steps.into_inner())
+}
+
+/// The script of a crate with four harnesses whose first run is `first`, and in which each harness is proved alone unless `alone` says otherwise.
+fn four(first: RunResult, alone: impl Fn(&str) -> RunResult) -> impl Fn(Step<'_>) -> RunResult {
+    move |step| match step {
+        Step::All(_) => first.clone(),
+        Step::List => Ok((true, list_of(&[ALPHA, BETA, GAMMA, DELTA]))),
+        Step::Alone(harness) => alone(harness),
+    }
+}
+
+#[test]
+fn a_run_that_is_whole_is_judged_as_before_and_starts_no_second_process() {
+    let (result, steps) = prove_scripted(|_| Ok((true, GOOD.to_string())));
+    assert_eq!(result, Ok(Proved { harnesses: 2, alone: vec![] }));
+    assert_eq!(steps, ["All(2)"], "a healthy run asks nothing else of cargo kani");
+    for text in [GOOD, FAILED, TIMED_OUT, UNREACHED, FAILED_WITH_COVERS] {
+        assert!(read_report(text).is_whole(), "{text}");
+    }
+}
+
+#[test]
+fn a_run_with_a_harness_without_a_result_is_not_whole() {
+    assert!(!read_report(&died()).is_whole(), "no closing line");
+    let missing = format!(
+        "Thread 0: Checking harness {ALPHA}...\nThread 1: Checking harness {BETA}...\n{}Complete - 2 successfully verified harnesses, 0 failures, 2 total.\n",
+        block(0, true)
+    );
+    assert!(!read_report(&missing).is_whole(), "a block that never came");
+    let recount = GOOD.replace("2 total", "3 total");
+    assert!(!read_report(&recount).is_whole(), "the closing line counts a harness that was never begun");
+    let report = read_report(&died());
+    assert_eq!((report.started.len(), report.finished.len()), (3, 1));
+    assert_eq!(report.passed().collect::<Vec<_>>(), [ALPHA]);
+}
+
+/// The lost results are the lost harnesses and no more: the first harness's result stands, and the three others, one of which never began, each
+/// run alone, in the order of Kani's list, with one job.
+#[test]
+fn a_driver_that_died_costs_only_the_harnesses_without_a_result() {
+    let (result, steps) = prove_scripted(four(Ok((false, died())), |h| Ok((true, proved_alone(h)))));
+    assert_eq!(result, Ok(Proved { harnesses: 4, alone: vec![BETA.into(), GAMMA.into(), DELTA.into()] }));
+    assert_eq!(steps, ["All(2)", "List", "Alone(\"kani_proofs::beta\")", "Alone(\"kani_proofs::gamma\")", "Alone(\"kani_proofs::delta\")"]);
+}
+
+#[test]
+fn a_driver_that_died_before_any_harness_began_runs_the_whole_list_alone() {
+    let (result, steps) = prove_scripted(four(Ok((false, String::new())), |h| Ok((true, proved_alone(h)))));
+    assert_eq!(result.map(|p| p.harnesses), Ok(4));
+    assert_eq!(steps.len(), 6, "{steps:?}");
+}
+
+/// A result already read stands, a failure too: it is not run again, and it is named.
+#[test]
+fn a_result_that_was_read_stands_and_a_failure_in_it_fails_the_crate() {
+    let first = format!("Thread 0: Checking harness {ALPHA}...\nThread 1: Checking harness {BETA}...\n{}", block(0, false));
+    let (result, steps) = prove_scripted(four(Ok((false, first)), |h| Ok((true, proved_alone(h)))));
+    let err = result.unwrap_err();
+    assert!(err.starts_with("crates/a: ") && err.contains("1 failed: kani_proofs::alpha"), "{err}");
+    assert!(!err.contains("beta") && !err.contains("gamma") && !err.contains("delta"), "{err}");
+    assert!(!steps.iter().any(|s| s.contains("alpha")), "alpha has its result: {steps:?}");
+    assert_eq!(steps.len(), 5, "the others were still run, one at a time: {steps:?}");
+}
+
+#[test]
+fn a_harness_that_fails_alone_fails_the_crate_by_name() {
+    let alone = |h: &str| Ok((h != GAMMA, if h == GAMMA { failed_alone(h) } else { proved_alone(h) }));
+    let (result, _) = prove_scripted(four(Ok((false, died())), alone));
+    let err = result.unwrap_err();
+    assert!(err.starts_with("crates/a: ") && err.contains("1 failed: kani_proofs::gamma"), "{err}");
+    assert!(!err.contains("alpha") && !err.contains("beta") && !err.contains("delta"), "{err}");
+    assert!(!err.contains("without an answer"), "a harness that answered is not one that ended without: {err}");
+}
+
+#[test]
+fn a_harness_with_no_result_alone_fails_by_name_with_words_about_the_solver_and_memory() {
+    let alone = |h: &str| if h == GAMMA { Ok((false, lost_alone(h))) } else { Ok((true, proved_alone(h))) };
+    let (result, _) = prove_scripted(four(Ok((false, died())), alone));
+    let err = result.unwrap_err();
+    assert!(err.starts_with("crates/a: 1 gave no result even when run alone"), "{err}");
+    assert!(err.contains("the solver ended without an answer") && err.contains("memory") && err.ends_with(GAMMA), "{err}");
+    assert!(!err.contains("beta") && !err.contains("delta"), "a harness that was proved alone is not named: {err}");
+    // A run that could not start says so, and is not told as a solver that ended without an answer.
+    let spawn = |h: &str| if h == GAMMA { Err("failed to spawn cargo: not found".into()) } else { Ok((true, proved_alone(h))) };
+    let (result, _) = prove_scripted(four(Ok((false, died())), spawn));
+    let err = result.unwrap_err();
+    assert!(err.contains("kani_proofs::gamma could not be run alone: failed to spawn cargo: not found"), "{err}");
+    assert!(!err.contains("without an answer"), "{err}");
+}
+
+/// A harness whose own name is the start of another's is told apart by its whole name, in the lost set and in the run.
+#[test]
+fn a_name_that_starts_another_runs_alone_by_its_whole_name() {
+    let (short, long) = ("kani_proofs::a", "kani_proofs::a_longer");
+    for (done, lost) in [(long, short), (short, long)] {
+        let first = format!("Thread 0: Checking harness {done}...\nThread 1: Checking harness {lost}...\n{}", block(0, true));
+        let (result, steps) = prove_scripted(|step| match step {
+            Step::All(_) => Ok((false, first.clone())),
+            Step::List => Ok((true, list_of(&[short, long]))),
+            Step::Alone(h) => Ok((true, proved_alone(h))),
+        });
+        assert_eq!(result, Ok(Proved { harnesses: 2, alone: vec![lost.into()] }), "{done} is done and {lost} is lost");
+        assert_eq!(steps, ["All(2)".to_string(), "List".into(), format!("Alone({lost:?})")]);
+    }
+    let args = args_of(&alone_command("crates/calc", long));
+    let tail: Vec<&str> = args.iter().map(String::as_str).rev().take(3).collect();
+    assert_eq!(tail, ["--exact", long, "--harness"], "{args:?}");
+}
+
+/// Kani's result is read and not its exit: an output that names a harness and gives it no result is a lost harness, whatever the exit says.
+#[test]
+fn an_output_with_a_harness_missing_and_an_exit_of_success_does_not_pass() {
+    let lost = format!(
+        "Thread 0: Checking harness {ALPHA}...\nThread 1: Checking harness {BETA}...\nThread 2: Checking harness {GAMMA}...\n{}{}Complete - 2 successfully verified harnesses, 0 failures, 3 total.\n",
+        block(0, true),
+        block(1, true)
+    );
+    assert_eq!(judge("crates/a", true, &lost), Ok(2), "what was left of it would pass");
+    let script = |alone_ok: bool| {
+        let lost = lost.clone();
+        move |step: Step<'_>| match step {
+            Step::All(_) => Ok((true, lost.clone())),
+            Step::List => Ok((true, list_of(&[ALPHA, BETA, GAMMA]))),
+            Step::Alone(h) => Ok((true, if alone_ok { proved_alone(h) } else { lost_alone(h) })),
+        }
+    };
+    let (result, steps) = prove_scripted(script(false));
+    let err = result.unwrap_err();
+    assert!(err.contains("1 gave no result even when run alone") && err.ends_with(GAMMA), "{err}");
+    assert_eq!(steps, ["All(2)", "List", "Alone(\"kani_proofs::gamma\")"]);
+    let (result, _) = prove_scripted(script(true));
+    assert_eq!(result, Ok(Proved { harnesses: 3, alone: vec![GAMMA.into()] }));
+}
+
+/// With no list to say what the crate holds and no harness begun, the run did not get so far and its first verdict has the words for that.
+#[test]
+fn a_crash_before_any_harness_began_and_no_list_is_judged_as_before() {
+    let (result, steps) = prove_scripted(|step| match step {
+        Step::All(_) => Ok((false, "error: could not compile `diacraft-calc`\n".into())),
+        _ => Ok((false, String::new())),
+    });
+    assert!(result.unwrap_err().contains("named no harness"));
+    assert_eq!(steps, ["All(2)", "List"], "nothing is run alone when nothing is known to run");
+}
+
+/// A list that cannot be had leaves the harnesses that never began unknown: the harnesses the run began are run alone, and the crate still fails.
+#[test]
+fn a_list_that_cannot_be_had_fails_the_crate_after_the_harnesses_that_began_were_run() {
+    let (result, steps) = prove_scripted(|step| match step {
+        Step::All(_) => Ok((false, died())),
+        Step::List => Ok((false, String::new())),
+        Step::Alone(h) => Ok((true, proved_alone(h))),
+    });
+    let err = result.unwrap_err();
+    assert!(err.contains("list of the crate's harnesses could not be had"), "{err}");
+    assert_eq!(steps, ["All(2)", "List", "Alone(\"kani_proofs::beta\")", "Alone(\"kani_proofs::gamma\")"]);
+}
+
+#[test]
+fn a_harness_proved_alone_counts_as_proved_and_the_summary_names_it() {
+    let crates = vec!["crates/a".to_string(), "crates/b".to_string()];
+    let proof = prove_crates(&crates, 2, &mut |dir, step| match (dir, step) {
+        ("crates/a", Step::All(_)) => Ok((false, died())),
+        ("crates/a", Step::List) => Ok((true, list_of(&[ALPHA, BETA, GAMMA]))),
+        (_, Step::Alone(h)) => Ok((true, proved_alone(h))),
+        _ => Ok((true, GOOD.to_string())),
+    });
+    assert_eq!(proof.problems, Vec::<String>::new());
+    assert_eq!((proof.proved, proof.alone.len()), (5, 2));
+    let text = summary(&proof, &crates);
+    assert!(text.starts_with("kani: 5 harnesses proved in 2 crates (crates/a, crates/b)"), "{text}");
+    assert!(text.contains("2 of them needed a run of their own") && text.contains("crates/a: kani_proofs::beta, kani_proofs::gamma"), "{text}");
+    let clean = Proof { proved: 2, ..Proof::default() };
+    assert_eq!(summary(&clean, &crates[..1]), "kani: 2 harnesses proved in 1 crates (crates/a)", "a healthy run's line is the old one");
+}
+
+#[test]
+fn a_crate_that_lost_results_fails_the_command_naming_its_harness_and_the_others_are_proved() {
+    let repo = repo_with_harnesses("kani-prove-lost", &["a", "b"], &[]);
+    let result = prove_with(None, repo.path(), 3, &mut |dir, step| match (dir, step) {
+        ("crates/a", Step::All(_)) => Ok((false, died())),
+        ("crates/a", Step::List) => Ok((true, list_of(&[ALPHA, BETA, GAMMA]))),
+        ("crates/a", Step::Alone(h)) if h == GAMMA => Ok((false, lost_alone(h))),
+        (_, Step::Alone(h)) => Ok((true, proved_alone(h))),
+        _ => Ok((true, GOOD.to_string())),
+    });
+    let err = result.unwrap_err();
+    assert!(err.starts_with("kani: 1 of 2 crates not proved. crates/a: 1 gave no result even when run alone"), "{err}");
+    assert!(err.ends_with(GAMMA) && !err.contains("crates/b"), "{err}");
+}
+
+#[test]
+fn the_list_is_read_from_kanis_table_and_the_runs_commands_are_what_they_say() {
+    assert_eq!(read_list(&list_of(&[ALPHA, BETA])), [ALPHA, BETA]);
+    assert_eq!(read_list(&list_of(&[])), Vec::<String>::new());
+    assert_eq!(read_list("Standard Harnesses (#[kani::proof]):\nNo standard harnesses were found.\n"), Vec::<String>::new());
+    assert_eq!(read_list(""), Vec::<String>::new());
+    assert_eq!(args_of(&list_command("crates/calc")), ["kani", "--manifest-path", "crates/calc/Cargo.toml", "list"]);
+    let args = args_of(&alone_command("crates/calc", ALPHA));
+    assert_eq!(args[..args.len() - 3], args_of(&prove_command("crates/calc", 1)), "the same run as the crate's, with one job");
 }

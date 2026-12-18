@@ -252,7 +252,7 @@ fn ring_is_flat(ring: &[PathEl]) -> bool {
 /// area (SHAPEOPS-NEEDS: a line, a point and a run along one line have none), and it is **not the area**: it runs no sweep, and its cost is the elements of the path, which
 /// the reading has bounded, where `try_area` is a full sweep of the library and costs what its crossings do. A ring that crosses itself so that its area is nothing under
 /// the odd-crossings rule (two equal squares one over the other) passes, and the operation's own result says there is nothing left of it, in words.
-pub(super) fn may_cover_area(path: &BezPath) -> bool {
+pub(in crate::draw) fn may_cover_area(path: &BezPath) -> bool {
     path.elements().chunk_by(|_, next| !matches!(next, PathEl::MoveTo(_))).any(|ring| !ring_is_flat(ring))
 }
 

@@ -846,3 +846,6 @@ pub fn next_row_number(taken: &[u32]) -> Option<u32> {
     }
     Some(want)
 }
+
+#[cfg(kani)]
+mod kani_proofs;

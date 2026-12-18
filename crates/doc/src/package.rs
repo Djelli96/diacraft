@@ -185,6 +185,33 @@ pub struct Part {
     pub bytes: Arc<[u8]>,
 }
 
+/// The manifest attribute that marks a [`Part`] as a blob that kept content names, and says the number it names it by.
+pub const KEPT_BLOB: &str = "kept-blob";
+
+impl Part {
+    /// The part that holds blob `number` for the kept content that names it: of format [`Format::Native`] and role [`PartRole::Other`], named `name` (the entry the blob
+    /// is written at), with `number` in its manifest under [`KEPT_BLOB`]. A write numbers its own blobs around the number, and writes the bytes under it.
+    pub fn of_kept_blob(number: u32, name: &str, media_type: &str, bytes: Arc<[u8]>) -> Part {
+        Part {
+            format: Format::Native,
+            name: Arc::from(name),
+            media_type: Arc::from(media_type),
+            role: PartRole::Other,
+            manifest: RawAttrs::from_pairs([(KEPT_BLOB, number.to_string())]),
+            rels: Arc::new(Vec::new()),
+            bytes,
+        }
+    }
+
+    /// The number of the blob this part holds for kept content, or `None` when it is no such part.
+    pub fn kept_blob(&self) -> Option<u32> {
+        if self.format != Format::Native {
+            return None;
+        }
+        self.manifest.get(KEPT_BLOB)?.parse::<u32>().ok()
+    }
+}
+
 /// One row of `[Content_Types].xml`. Filled by the VSDX reader, written back by the VSDX writer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ContentTypeRow {
@@ -218,6 +245,8 @@ pub struct VsdxHeld {
     pub props_rest: Vec<(Arc<str>, Kept)>,
     /// `windows.xml`, whole: the window reads its settings from here ([`crate::WindowFlags`]), and the command that sets them writes them here.
     pub windows: Option<Arc<RawElement>>,
+    /// The package holds shape data sets that the reader did not take: their part is held as bytes, and no writer replaces what it holds.
+    pub shape_data_sets_unread: bool,
 }
 
 /// The name DiaCraft states as the application that wrote a file (`docProps/app.xml`, `Application`): the writers of the VSDX format set it, and
@@ -256,7 +285,7 @@ impl VsdxHeld {
     /// never does**: no field says the package's own rows (to the document part and the property parts), so the reader holds them. One that holds a windows part alone
     /// came from no package: its window settings were set in DiaCraft, and the VSDX model writer writes it as a drawing made new, with that windows part.
     pub fn holds_windows_alone(&self) -> bool {
-        self.windows.is_some() && self.rels.is_empty() && self.content_types.is_empty() && self.props_rest.is_empty()
+        self.windows.is_some() && self.rels.is_empty() && self.content_types.is_empty() && self.props_rest.is_empty() && !self.shape_data_sets_unread
     }
 }
 

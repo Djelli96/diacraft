@@ -34,6 +34,8 @@ pub const CHANGE_SHAPE: &str = "Change Shape";
 pub const ROTATE_SHAPE: &str = "Rotate Shape";
 /// A flip.
 pub const FLIP_SHAPE: &str = "Flip Shape";
+/// The Shape Name dialog's OK, and `shape.rename` (census).
+pub const SPECIAL_PROPERTIES: &str = "Special Properties";
 /// Reverse Ends: the ends of a connector swapped.
 pub const SWAP_ENDS: &str = "Swap Ends";
 pub const BRING_TO_FRONT: &str = "Bring to Front";
@@ -58,6 +60,8 @@ pub const DELETE_PICTURE: &str = "Delete Picture";
 pub const ALLOW_THEMES: &str = "Allow Themes";
 /// Home, Shape Styles, Quick Styles, Remove Theme.
 pub const REMOVE_THEME: &str = "Remove Theme";
+/// Design, Variants, More, Colors, Effects or Connectors, a choice for the page.
+pub const APPLY_THEME_TO_PAGE: &str = "Apply Theme to Page";
 /// Group on one member of a group.
 pub const GROUP: &str = "Group";
 /// No Data Graphic (census F1740).
@@ -80,6 +84,10 @@ pub const UNGROUP: &str = "Ungroup";
 pub const ADD_RECTANGLE: &str = "Add Rectangle";
 /// A line, an arc, or a pencil or freeform stroke drawn as one segment: a 1-D shape.
 pub const ADD_ONE_D_SHAPE: &str = "Add 1-D Shape";
+/// A path carried on from either end of a drawn shape, with every tool that goes on.
+pub const ADD_SEGMENT: &str = "Add Segment";
+/// A two-dimensional shape placed with Size & Position.
+pub const SIZE_POSITION_TWO_D: &str = "Size & Position 2-D";
 /// A page that is not a background added: the page tabs' plus, Shift+F11, Insert, New Page and Blank Page (census).
 pub const NEW_PAGE: &str = "New Page";
 /// A page tab's right click, Insert, then OK in Page Setup (the window's batch around `page.add`).
@@ -98,7 +106,17 @@ pub const RESIZE_SHAPE: &str = "Resize shape";
 pub const RESIZE_SHAPES: &str = "Resize shapes";
 /// A turn by the rotation handle, or to an angle, or by an angle that is no quarter turn.
 pub const ROTATE_SHAPES: &str = "Rotate shapes";
-pub const GROUP_SHAPES: &str = "Group shapes";
+/// `shape.distribute`, and the Distribute Shapes dialog's OK, with or without guides.
+pub const DISTRIBUTE_SHAPES: &str = "Distribute Shapes";
+/// Home, Arrange, Position, Distribute Horizontally, with or without guides.
+pub const DISTRIBUTE_HORIZONTAL_SPACING: &str = "Distribute Horizontal Spacing";
+/// Home, Arrange, Position, Distribute Vertically, with or without guides.
+pub const DISTRIBUTE_VERTICAL_SPACING: &str = "Distribute Vertical Spacing";
+/// Home, Arrange, Position, Array Shapes... (`shape.array`).
+pub const ARRAY_SHAPES: &str = "Arraying Selection";
+/// Home, Arrange, Position, Move Shapes... (`shape.move_by`), with or without a copy.
+pub const MOVE_SHAPES_BY: &str = "Moving Selection";
+pub const GROUP_SHAPES: &str = "Group";
 pub const UNGROUP_SHAPES: &str = "Ungroup shapes";
 pub const RECONNECT_CONNECTOR: &str = "Reconnect connector";
 pub const RESET_CONNECTOR: &str = "Reset connector";
@@ -108,6 +126,7 @@ pub const FORMAT_SHAPES: &str = "Format shapes";
 pub const FORMAT_TEXT: &str = "Format text";
 /// The Size & Position window.
 pub const SET_SIZE: &str = "Set size";
+/// The Size & Position window, for a one-dimensional shape or shapes of both kinds.
 pub const SET_POSITION: &str = "Set position";
 /// Edit Points: a vertex dragged or nudged, added, deleted, a segment bent or straightened, an arc's eccentricity set.
 pub const MOVE_VERTEX: &str = "Move Vertex";
@@ -126,14 +145,38 @@ pub const BRING_FORWARD: &str = "Bring forward";
 pub const SEND_BACKWARD: &str = "Send backward";
 /// The Org Chart's Card Styles gallery.
 pub const CHANGE_ORG_CHART_STYLE: &str = "Change Org Chart Style";
-/// The Shape Data Sets window's Add, Rename, Define and Delete (census part 29, ask 4, reads the reference's names).
-pub const ADD_SHAPE_DATA_SET: &str = "Add Shape Data Set";
+/// The Shape Data Sets window's Add, Rename, Define and Delete: a set added any way is the step Define Shape Data, as one defined is, and a Delete is Data Set Delete. A Rename keeps DiaCraft's own name.
+pub const ADD_SHAPE_DATA_SET: &str = "Define Shape Data";
 pub const RENAME_SHAPE_DATA_SET: &str = "Rename Shape Data Set";
 pub const DEFINE_SHAPE_DATA_SET: &str = "Define Shape Data";
-pub const DELETE_SHAPE_DATA_SET: &str = "Delete Shape Data Set";
+pub const DELETE_SHAPE_DATA_SET: &str = "Data Set Delete";
 /// Shapes dropped on another page's tab, or `shape.transfer_page`: moved there, or with Ctrl (`copy`) copied there.
 pub const MOVE_TO_PAGE: &str = "Move Shapes to Page";
 pub const COPY_TO_PAGE: &str = "Copy Shapes to Page";
+/// The Rename Master command and the Delete Master command of a stencil's or the drawing's master list.
+pub const RENAME_MASTER: &str = "Rename Master";
+pub const DELETE_MASTER: &str = "Delete Master";
+/// The Drawing Explorer's rename of a style: DiaCraft's own name.
+pub const RENAME_STYLE: &str = "Rename Style";
+/// The Update of a master window, and Master Properties.
+pub const EDIT_MASTER: &str = "Edit Master";
+pub const MASTER_PROPERTIES: &str = "Master Properties";
+/// New Master and the masters a copy, a drag or a paste adds to a list of masters, Cut Master and Move Master.
+pub const NEW_MASTER: &str = "New Master";
+pub const ADD_MASTER: &str = "Add Master";
+pub const CUT_MASTER: &str = "Cut";
+pub const PASTE_MASTER: &str = "Paste";
+pub const MOVE_MASTER: &str = "Move Master";
+pub const ADD_TO_MY_SHAPES: &str = "Add to My Shapes";
+/// The drawing's language set (`document.language`): DiaCraft's own name.
+pub const SET_DOCUMENT_LANGUAGE: &str = "Set Document Language";
+/// The Spelling command's Change, Change All, Delete and Delete All.
+pub const CHANGE_SPELLING: &str = "Change Spelling";
+pub const CHANGE_ALL_SPELLING: &str = "Change All";
+pub const DELETE_REPEATED_WORD: &str = "Delete Repeated Word";
+pub const DELETE_ALL_REPEATED: &str = "Delete All Repeated Words";
+/// The language, or Do not check spelling, of text set in the Language window: DiaCraft's own name.
+pub const SET_LANGUAGE: &str = "Set Language";
 
 // ---- the rule that lets a result choose ----------------------------------------------------------------------------------------------------------------
 

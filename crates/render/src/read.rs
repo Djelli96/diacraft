@@ -79,7 +79,7 @@ pub(crate) struct Cx<'a, 'c> {
     skips: RefCell<Skips>,
     /// How many [`Quiet`]s are held.
     quiet: Cell<u32>,
-    /// The drawing's language (`lang::document_language`), read the first time a run asks for it.
+    /// The language the drawing is read in (`lang::reading_language`), read the first time a run asks for it.
     document_language: OnceCell<Tag>,
     /// The context the cells with a formula and no saved value are worked out in, with steps of its own ([`UNSAVED_STEPS`]) (`unsaved`). Read operands as worked out.
     own: RefCell<EvalCtx>,
@@ -270,7 +270,7 @@ impl<'a, 'c> Cx<'a, 'c> {
 
     /// The drawing's language, which a run with no `LangID` anywhere is in.
     pub(crate) fn document_language(&self) -> &Tag {
-        self.document_language.get_or_init(|| lang::document_language(self.doc, None))
+        self.document_language.get_or_init(|| lang::reading_language(self.doc))
     }
 
     /// What the cell found holds, as the file saved it: the value of the nearest cell that has one, the root style's for a shape that finds none.

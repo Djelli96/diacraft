@@ -59,7 +59,7 @@ use super::{Problem, checked, page_mut, shape_mut, write_length, write_quantity}
 pub(super) const MAX_TURN: f64 = 1.0e5;
 
 /// Lengths closer than this are the same place (the cells hold nine places).
-pub(super) const SAME_PLACE: f64 = 1.0e-9;
+pub(crate) const SAME_PLACE: f64 = 1.0e-9;
 
 /// Angles closer than this, in radians, are the same angle, and an angle closer than this to a quarter turn is that quarter turn. One number for
 /// both, so that a turn of nothing on an angle that a turn would have snapped writes nothing.

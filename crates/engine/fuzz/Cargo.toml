@@ -14,9 +14,14 @@ cargo-fuzz = true
 # every fuzz crate (a test in xtask checks that they agree).
 libfuzzer-sys = "=0.4.13"
 arbitrary = "=1.5.0"
-diacraft-engine = { path = ".." }
+# `stencil-tables`: the seeds of `garden_panel_follow` open stencils, which a build without the tables reads from files that no run by hand has.
+diacraft-engine = { path = "..", features = ["stencil-tables"] }
 # `garden_panel_follow` (`src/follow.rs`) packs a seed's package again with right checksums and gives the commands their parameters.
 diacraft-container = { path = "../../container" }
+# `scene_write` (`src/scene.rs`) builds a drawing, draws its texts and reads the scene back.
+diacraft-doc = { path = "../../doc" }
+diacraft-render = { path = "../../render" }
+diacraft-scenejson = { path = "../../scenejson" }
 serde_json = "1"
 
 # A workspace of its own: cargo-fuzz needs nightly and sanitizer flags, so this crate stays out of DiaCraft's workspace and its lockfile
@@ -44,7 +49,51 @@ test = false
 doc = false
 bench = false
 
+# Convert to Group of a picture whose bytes are a metafile (`src/convert.rs`, which the engine's tests include).
+[[bin]]
+name = "convert_metafile"
+path = "fuzz_targets/convert_metafile.rs"
+test = false
+doc = false
+bench = false
+
 # The rules of a raised bed garden and of an electrical panel, which run on an edit of an opened drawing (`src/follow.rs`, which the engine's tests include).
+[[bin]]
+name = "graph_open"
+path = "fuzz_targets/graph_open.rs"
+test = false
+doc = false
+bench = false
+
+# The drawing a BPMN model's file opens as (`src/model.rs`, which the engine's tests include).
+[[bin]]
+name = "model_open"
+path = "fuzz_targets/model_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "graphml_open"
+path = "fuzz_targets/graphml_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "scene_write"
+path = "fuzz_targets/scene_write.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mermaid_open"
+path = "fuzz_targets/mermaid_open.rs"
+test = false
+doc = false
+bench = false
+
 [[bin]]
 name = "garden_panel_follow"
 path = "fuzz_targets/garden_panel_follow.rs"
@@ -59,4 +108,4 @@ bench = false
 epaint_default_fonts = { git = "https://github.com/intergrado/egui.git", rev = "f363305334d54b39a8064fe6b80d7e4d08be7e67" }
 krilla = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c" }
 subsetter = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c" }
-linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "23305eb4a8f1ed5c0c8b9092d4b84efc04971d89" }
+linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "8ab0fbcb7efb88e4e4be9cff4114e87a1b2a2988" }

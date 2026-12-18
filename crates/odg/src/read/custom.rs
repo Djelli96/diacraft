@@ -1552,3 +1552,6 @@ mod tests {
         assert_eq!(round15(f64::NAN), 0.0);
     }
 }
+
+#[cfg(kani)]
+mod kani_proofs;

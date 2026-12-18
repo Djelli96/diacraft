@@ -25,8 +25,10 @@ use diacraft_geom::GeomRow;
 
 use super::connectors::{Routed, inherited_rows, write_route};
 use super::read::{Pose, Reader};
+use super::reroute::MAX_CROSSING_ROWS;
 use super::route::{self, P};
 use super::rows;
+use super::rows::cubic;
 use super::scan;
 use super::settle::{self, settle_forced};
 use super::style::{PathStyle, path_style};
@@ -35,8 +37,12 @@ use crate::snap::Axis;
 use crate::snap::geometry::{MAX_CONSTRUCTOR_BYTES, constructor_text};
 use crate::stencil::number_text;
 
-/// The most points a route edited by hand has: more than a route made by [`route`] (8), since each jog adds two.
-pub const MAX_HAND_POINTS: usize = 16;
+/// The most points a route edited by hand has: more than a route the router makes (`diacraft_route::MAX_ROUTE_POINTS`, 48), so that every route DiaCraft makes can be
+/// edited by hand, and each jog adds two.
+pub const MAX_HAND_POINTS: usize = 64;
+
+/// The most points past [`MAX_HAND_POINTS`] that the routes one edit follows have together.
+pub(super) const MAX_EXTRA_POINTS: usize = 65_536;
 
 /// The `ConFixedCode` a hand edit writes.
 pub const HAND_EDITED: f64 = 3.0;
@@ -47,10 +53,36 @@ pub(crate) const MAX_ROWS: usize = 4_096;
 /// Coordinates closer than this are the same.
 const EPS: f64 = 1.0e-9;
 
+/// The most bytes of the constructor of a curve of one straight leg: two groups of numbers, several times what DiaCraft writes.
+const STRAIGHT_CURVE_BYTES: usize = 2_048;
+
+/// Whether `rows`, a `MoveTo` to `pen` and one `NURBSTo` to `end` (in the connector's frame), draw the straight line: a curved connector of ours of one leg is one cubic
+/// And is read as that leg. A section of any other length is not, so that reading a route costs one short constructor at most.
+fn draws_a_line<'a>(
+    reader: &Reader<'a>,
+    sheet: &SheetRef,
+    section: &diacraft_doc::SectionKey,
+    rows: &[diacraft_doc::EffectiveRow<'a>],
+    pen: P,
+    end: P,
+) -> bool {
+    let [_, effective] = rows else { return false };
+    if !reader.is_routed(sheet) || constructor_text(effective).is_none_or(|text| text.len() > STRAIGHT_CURVE_BYTES) {
+        return false;
+    }
+    let (read, _) = reader.worked().geom_rows(sheet, section, std::slice::from_ref(effective));
+    let Some(GeomRow::NurbsTo { nurbs: Some(nurbs), .. }) = read.first() else { return false };
+    let (sx, sy) =
+        (if nurbs.x_is_share { reader.number(sheet, "Width") } else { 1.0 }, if nurbs.y_is_share { reader.number(sheet, "Height") } else { 1.0 });
+    let middle = nurbs.points.iter().map(|p| (p.x * sx, p.y * sy));
+    let control: Vec<P> = std::iter::once(pen).chain(middle).chain(std::iter::once(end)).collect();
+    cubic::is_straight(&control)
+}
+
 /// The route a connector draws now, as the points it passes through in the frame of its parent (the page's, for a connector that is not in a
 /// group): the end of every row of its first `Geometry` section, carried through its pose, repeated points and points between their neighbours
 /// dropped (so the two sides of a line jump are one leg). `None` for a connector whose rows are not `MoveTo`, `LineTo`, `ArcTo` and `PolylineTo`
-/// (a curve, an ellipse) or are fewer than two points.
+/// (a curve, an ellipse; a curved connector of ours of one straight leg is read as that leg) or are fewer than two points.
 pub(crate) fn base_route(reader: &Reader<'_>, sheet: &SheetRef, pose: &Pose) -> Option<Vec<P>> {
     route_of_section(reader, sheet, pose, Some(0))
 }
@@ -91,14 +123,20 @@ fn points_of_rows<'a>(
     pose: &Pose,
 ) -> Option<Vec<P>> {
     let mut points: Vec<P> = Vec::with_capacity(rows.len().min(MAX_ROWS));
+    let mut pen = (0.0, 0.0);
     for (i, effective) in rows.iter().take(MAX_ROWS).enumerate() {
         let row = reader.worked().row(sheet, section, effective);
         // A `MoveTo` after the first row is the gap of a line jump: a point on the leg, which the collinear points dropped below take away.
         let kind = effective.row_type.as_deref()?;
-        if !matches!(kind, "MoveTo" | "LineTo" | "ArcTo" | "PolylineTo") || (i == 0 && kind != "MoveTo") {
+        if !matches!(kind, "MoveTo" | "LineTo" | "ArcTo" | "PolylineTo" | "NURBSTo") || (i == 0 && kind != "MoveTo") {
             return None;
         }
-        points.push(pose.up((row.number("X")?, row.number("Y")?)));
+        let end = (row.number("X")?, row.number("Y")?);
+        if kind == "NURBSTo" && !draws_a_line(reader, sheet, section, rows, pen, end) {
+            return None;
+        }
+        pen = end;
+        points.push(pose.up(end));
     }
     let tidy = route::tidy_all(snapped(points));
     (tidy.len() >= 2 && tidy.iter().all(|p| p.0.is_finite() && p.1.is_finite())).then_some(tidy)
@@ -121,9 +159,10 @@ pub(crate) fn drawn_path<'a>(
     let (width, height) = (reader.number(sheet, "Width"), reader.number(sheet, "Height"));
     let mut points: Vec<P> = Vec::with_capacity(rows.len());
     let mut bow = 0.0_f64;
+    let mut pen = (0.0, 0.0);
     for (i, effective) in rows.iter().enumerate() {
         let Some(kind) = effective.row_type.as_deref() else { return Ok(None) };
-        if !matches!(kind, "MoveTo" | "LineTo" | "ArcTo" | "PolylineTo") || (i == 0 && kind != "MoveTo") {
+        if !matches!(kind, "MoveTo" | "LineTo" | "ArcTo" | "PolylineTo" | "NURBSTo") || (i == 0 && kind != "MoveTo") {
             return Ok(None);
         }
         if kind == "PolylineTo" {
@@ -139,6 +178,10 @@ pub(crate) fn drawn_path<'a>(
             bow = bow.max(row.number("A").unwrap_or(0.0).abs());
         }
         let (Some(x), Some(y)) = (row.number("X"), row.number("Y")) else { return Ok(None) };
+        if kind == "NURBSTo" && !draws_a_line(reader, sheet, &section, rows, pen, (x, y)) {
+            return Ok(None);
+        }
+        pen = (x, y);
         points.push(pose.up((x, y)));
     }
     Ok((points.len() >= 2 && points.iter().all(|p| p.0.is_finite() && p.1.is_finite())).then_some((points, bow)))
@@ -306,12 +349,12 @@ pub(crate) struct Followed {
 /// * **a route of one leg** has no corner: it stays one leg and slants where it has to (finds saved connectors with one slanted leg);
 /// * an end leg that was **slanted** keeps its corner where it is: only the end moves.
 ///
-/// `None` for fewer than two points, a number that is not one, and a route of more than [`MAX_HAND_POINTS`] points, which is not followed (its rows stay in the connector's frame:
-/// the test of a fold is quadratic in the points, and no route a person or DiaCraft draws has so many).
+/// `None` for fewer than two points, a number that is not one, and a route of more than [`MAX_CROSSING_ROWS`] points. A route of more than [`MAX_HAND_POINTS`] is folded when an end leg runs
+/// back, and is not tested for running over itself, which takes a time that grows with the square of its points.
 pub(crate) fn follow_ends(old: &[P], begin: P, end: P) -> Option<Followed> {
     let (&first, &last) = (old.first()?, old.last()?);
     let finite = |p: &P| p.0.is_finite() && p.1.is_finite();
-    if old.len() < 2 || old.len() > MAX_HAND_POINTS || !old.iter().all(finite) || !finite(&begin) || !finite(&end) {
+    if old.len() < 2 || old.len() > MAX_CROSSING_ROWS || !old.iter().all(finite) || !finite(&begin) || !finite(&end) {
         return None;
     }
     let (by_begin, by_end) = ((begin.0 - first.0, begin.1 - first.1), (end.0 - last.0, end.1 - last.1));
@@ -338,7 +381,8 @@ pub(crate) fn follow_ends(old: &[P], begin: P, end: P) -> Option<Followed> {
     };
     let folded = ran_back(first, second, 0, 1, first_leg) || ran_back(before_last, last, n - 2, n - 1, last_leg);
     let tidy = with_ends(route::tidy_all(points), begin, end);
-    Some(Followed { folded: folded || route::flaws(&tidy) > route::flaws(old), points: tidy, carried: false })
+    let folded = folded || (n <= MAX_HAND_POINTS && route::flaws(&tidy) > route::flaws(old));
+    Some(Followed { folded, points: tidy, carried: false })
 }
 
 /// `points` starting exactly on `begin` and ending exactly on `end` (points dropped as repeats may differ from the ends by rounding).
@@ -697,12 +741,26 @@ mod tests {
         assert_eq!(follow_ends(&z, (0.0, 0.0), (f64::INFINITY, 2.0)), None);
         let bad = vec![(0.0, 0.0), (f64::NAN, 0.0), (1.0, 2.0)];
         assert_eq!(follow_ends(&bad, (0.0, 0.0), (1.0, 2.0)), None);
-        // A route of more points than a hand edit gives is not followed (the test of a fold is quadratic in them).
-        let long: Vec<P> = (0..=MAX_HAND_POINTS).map(|i| if i % 2 == 0 { (i as f64, 0.0) } else { (i as f64 - 1.0, 1.0) }).collect();
-        assert_eq!(long.len(), MAX_HAND_POINTS + 1);
-        assert_eq!(follow_ends(&long, (0.0, 0.0), (9.0, 9.0)), None);
-        let at_most: Vec<P> = long.iter().take(MAX_HAND_POINTS).copied().collect();
-        assert!(follow_ends(&at_most, (0.0, 0.5), (9.0, 9.0)).is_some());
+        let long = stairs(MAX_CROSSING_ROWS + 1);
+        assert_eq!(follow_ends(&long, (0.0, 0.5), (9.0, 9.0)), None);
+        assert!(follow_ends(&long[..MAX_CROSSING_ROWS], (0.0, 0.5), (9.0, 9.0)).is_some());
+    }
+
+    /// A route of `count` points: level and upright legs in turn, each an inch.
+    fn stairs(count: usize) -> Vec<P> {
+        (0..count).map(|i| (i.div_ceil(2) as f64, (i / 2) as f64)).collect()
+    }
+
+    /// A route of more points than a hand edit gives is folded when an end leg runs back, as a short one is.
+    #[test]
+    fn a_long_route_keeps_its_corners_and_is_folded_by_its_end_legs() {
+        let long = stairs(MAX_HAND_POINTS * 4);
+        let last = long[long.len() - 1];
+        let f = follow_ends(&long, (0.0, 0.25), last).unwrap();
+        assert!(!f.folded && !f.carried);
+        assert_eq!((f.points[0], f.points[1]), ((0.0, 0.25), (1.0, 0.25)));
+        assert_eq!(f.points[2..], long[2..]);
+        assert!(follow_ends(&long, (1.5, 0.0), last).unwrap().folded, "the first leg runs the other way");
     }
 
     /// Whatever the move, the route starts on the begin and ends on the end, every leg that was level or upright at an end still is, and no interior corner but the two

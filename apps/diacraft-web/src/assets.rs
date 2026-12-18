@@ -5,7 +5,8 @@
 //! reading of it. **A manifest is not trusted to be small or well formed**: its text is bounded, a name is a file of the site's `assets/` folder and nothing else, a size is at most the
 //! window's limit for that asset ([`Asset::limit`]), and a digest is 64 hexadecimal digits. An entry that fails is that asset's failure in words, and the others are not touched.
 
-use diacraft_ui_egui::Asset;
+use diacraft_engine::proof::English;
+use diacraft_ui_egui::{Asset, DictionaryFile, EnglishDictionaries};
 use serde_json::Value;
 
 /// The most bytes of manifest the program reads. The file is under 2 KB.
@@ -90,6 +91,14 @@ pub fn hex32(text: &str) -> Option<[u8; 32]> {
     Some(out)
 }
 
+/// Where the English dictionaries of a page come from, when `listed` says whether its manifest has a file for an asset: all eight files, or none of them.
+pub fn english_dictionaries(listed: impl Fn(Asset) -> bool) -> EnglishDictionaries {
+    let all = English::ALL
+        .into_iter()
+        .all(|english| [DictionaryFile::Aff, DictionaryFile::Dic].into_iter().all(|file| listed(Asset::Dictionary(english, file))));
+    if all { EnglishDictionaries::Fetched } else { EnglishDictionaries::Unavailable }
+}
+
 /// The words for a download that came out the wrong length: the file the manifest named is not the file the site served.
 pub fn wrong_length(asset: Asset, expected: usize, got: usize) -> String {
     let which = if got > expected { "longer" } else { "shorter" };
@@ -149,6 +158,13 @@ mod tests {
             let why = entry(&table, asset).as_ref().expect_err("left out");
             assert!(why.contains("has no file for") && why.contains(asset.words()), "{why}");
         }
+    }
+
+    #[test]
+    fn a_catalog_is_read_from_the_manifest_by_its_key() {
+        let text = format!(r#"{{"assets":{{"catalog-da":{{"file":"assets/catalog-da-0.tsv","bytes":5,"sha256":"{}"}}}}}}"#, "0".repeat(64));
+        let catalog = Asset::catalog("da").expect("Danish is offered");
+        assert_eq!(entry(&parse(&text), catalog).as_ref().map(|e| e.file.as_str()), Ok("assets/catalog-da-0.tsv"));
     }
 
     #[test]

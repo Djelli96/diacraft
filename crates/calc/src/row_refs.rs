@@ -1,6 +1,7 @@
 //! The references to a section's rows in formula text, found and renumbered (design §6.4).
 //!
-//! A row of the `Connection` section is named in a formula by its number (`Connections.X5`: the row's `IX` plus one), by no number
+//! A row of the `Connection` section is named in a formula by its number (`Connections.X5`: the row's `IX` plus one, or its place plus one among the rows with names),
+//! by no number
 //! (`Connections.X`: row 1), by a number in brackets (`Connections.DirX[7]`) or by its name (`Connections.Row_3.X`, the name matched without regard to letter
 //! case), on the formula's own sheet or after `Sheet.<id>!`. When a command removes a row, or one moves up to close the gap, every such
 //! reference to it has to follow it, and **only the number or the name changes**: [`renumber`] gives the text back character for character everywhere else,
@@ -36,7 +37,7 @@ const MAX_KEPT_SEGMENTS: usize = 4;
 /// The row a reference names, as the text says it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RowName {
-    /// A number: the row's `IX` plus one. A number of 0 names no row.
+    /// A number: the row's `IX` plus one, or its place plus one in a section whose rows have names. A number of 0 names no row.
     Number(u32),
     /// A name, as the text spells it (a quoted name without its quotes and with its doubled quotes made one).
     Name(String),

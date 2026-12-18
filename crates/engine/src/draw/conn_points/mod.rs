@@ -25,12 +25,14 @@ mod edit;
 mod ends;
 pub mod layout;
 mod local;
+mod lost;
 
 pub use edges::{
     CORNER_TURN, EdgeKind, MAX_ARC_CALLS, MAX_EDGES_PER_SHAPE, MAX_OUTLINE_ROWS, MAX_OUTLINE_SECTIONS, MAX_OUTLINE_STEPS, MAX_OUTLINE_WORK,
     MAX_PATH_POINTS, MIN_EDGE, ON_EDGE, OutlineWork, Spent,
 };
 pub use layout::{doubling_adds, fits};
+pub(crate) use lost::{follow_rows, shapes_with_glued_points};
 
 use std::collections::HashMap;
 

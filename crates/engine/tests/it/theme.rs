@@ -443,6 +443,23 @@ fn a_theme_is_one_undo_step_and_undo_and_redo_restore_the_drawing_exactly() {
 }
 
 #[test]
+fn color_set_effects_and_connectors_are_one_step_named_apply_theme_to_page() {
+    for (command, params) in [
+        ("theme.color_set", json!({"set": "brine_ledger"})),
+        ("theme.effects", json!({"scheme": "cinderglow"})),
+        ("theme.connectors", json!({"scheme": "inkstone"})),
+    ] {
+        let (mut s, _) = session_with_rectangle();
+        run(&mut s, "theme.apply", json!({"theme": "tidepool"}));
+        let steps = s.history().unwrap().undo_len();
+        let r = run(&mut s, command, params);
+        assert_eq!(r["changed_pages"].as_array().map(Vec::len), Some(1), "{command}: {r}");
+        assert_eq!(s.history().unwrap().undo_len(), steps + 1, "{command}");
+        assert_eq!(s.history().unwrap().next_undo_label(), Some("Apply Theme to Page"), "{command}");
+    }
+}
+
+#[test]
 fn a_variant_waits_for_a_theme_on_the_page() {
     let mut s = blank_session();
     let info = s.commands().into_iter().find(|c| c.id == "theme.variant").unwrap();

@@ -23,9 +23,9 @@ The tiles come in five groups:
 | Radial | One shape at the middle and the others on rings round it |
 | Circular | Every shape on one circle |
 
-With the keyboard, [Down](key:Down) moves through the tiles and [Enter](key:Enter) runs the tile that has the focus.
+Rest the pointer on a tile to [see the layout on the page](topic:align-and-space-shapes#preview) before you press it. With the keyboard, [Down](key:Down) moves through the tiles and [Enter](key:Enter) runs the tile that has the focus.
 
-The layout is one step: [Ctrl+Z](key:Cmd+Z) puts every shape back. The top-left corner of the diagram stays where it was. Re-Layout Page and More Layout Options are greyed while the drawing has no shapes to lay out.
+The layout is one step, called Lay Out Shapes: [Ctrl+Z](key:Cmd+Z) puts every shape back. The top-left corner of the diagram stays where it was. Re-Layout Page and More Layout Options are greyed while the drawing has no shapes to lay out.
 
 ## What moves and what stays {#what-moves}
 

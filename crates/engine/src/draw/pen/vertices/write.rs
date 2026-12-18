@@ -5,13 +5,13 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Row, Rows, Section, Shape, ShapeRef, SheetRef};
+use diacraft_doc::{CellName, Cells, Document, Row, Rows, Section, Shape, ShapeRef, SheetRef};
 use kurbo::{Point, Rect};
 
 use super::read::{Model, Vr};
 use crate::draw::pen::bounds::bounds;
 use crate::draw::pen::oned::{self, OneD, is_one_segment};
-use crate::draw::shapeops::{CRow, Frame, rel_row_of, row_of};
+use crate::draw::shapeops::{CRow, Frame, drawn_row_of, rel_row_of, tie_to_first};
 use crate::draw::{Problem, Reader, checked, settle, shape_mut, write_length};
 
 /// The cells of a row an edit writes.
@@ -50,14 +50,27 @@ fn same_box(a: Rect, b: Rect) -> bool {
     [(a.x0, b.x0), (a.y0, b.y0), (a.x1, b.x1), (a.y1, b.y1)].iter().all(|(p, q)| (p - q).abs() <= 1.0e-9 * scale)
 }
 
-/// The row as it is written: a relative row stays relative.
-fn written(vr: &Vr, frame: &Frame) -> Arc<Row> {
+/// The row as it is written: a relative row stays relative, and a closing row keeps its references to the first row `first` of the section `section` ([`Vr::tied`]).
+fn written(vr: &Vr, frame: &Frame, section: u32, first: Option<u32>) -> Arc<Row> {
     if vr.rel
         && let Some(row) = rel_row_of(&vr.row, vr.ix, frame)
     {
         return row;
     }
-    row_of(&vr.row, vr.ix, frame)
+    let row = drawn_row_of(&vr.row, vr.ix, frame);
+    match first {
+        Some(first) if !vr.tied.is_empty() => {
+            let mut tied = (*row).clone();
+            tie_to_first(&mut tied, &vr.tied, section, first);
+            Arc::new(tied)
+        }
+        _ => row,
+    }
+}
+
+/// The `IX` of the first row of a list of rows.
+fn first_of(rows: &[Vr]) -> Option<u32> {
+    rows.first().map(|vr| vr.ix)
 }
 
 /// Puts `row` in a list of rows in place of the row with its `IX`, or among them in the order of the `IX`.
@@ -151,7 +164,7 @@ fn rows_to_write(model: &Model, change: &Change, refit: bool, frame: &Frame) -> 
         for vr in rows {
             if refit || (edited && differs(&sec.rows, vr)) {
                 require_free(model, si, vr)?;
-                put.push(written(vr, frame));
+                put.push(written(vr, frame, sec.ix, first_of(rows)));
             }
         }
         if !put.is_empty() || (edited && !change.removed.is_empty()) {
@@ -182,8 +195,46 @@ fn commit_line(doc: &mut Document, model: &Model, change: &Change, section: u32)
     Ok(Done { section, rows: change.rows.len(), width: line.length, height: line.height, changed: *doc != before })
 }
 
+/// The row `new` with, for the cells `own`, what the shape's own row `held` says: that row's own formula, or no cell, so that an inherited one is inherited still.
+fn keep_own(new: &Row, held: Option<&Row>, own: &[&str]) -> Result<Row, Problem> {
+    let is_own = |name: &CellName| own.contains(&name.as_str());
+    let mut row = Row { cells: Cells::default(), ..new.clone() };
+    let written = new.cells.iter().filter(|(name, _)| !is_own(name));
+    let kept = held.into_iter().flat_map(|held| held.cells.iter()).filter(|(name, _)| is_own(name));
+    for (name, cell) in written.chain(kept) {
+        row.put_cell(name, cell.clone())?;
+    }
+    Ok(row)
+}
+
+/// **The refit of Edit Points with no vertex moved** (`shape.update_alignment_box`): every row of every section written again as the shares of the box `frame`,
+/// except the cells that hold a formula of its own ([`Vr::own`]), which the recalculation works out. The caller writes the frame's `Width`, `Height` and pin.
+pub(crate) fn rewrite_rows(doc: &mut Document, model: &Model, frame: &Frame) -> Result<(), Problem> {
+    let inherited_of: Vec<BTreeSet<u32>> = model.sections.iter().map(|sec| inherited(doc, &model.at, sec.ix)).collect();
+    let shape = shape_mut(doc, model.page, &model.at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
+    for (sec, inherits) in model.sections.iter().zip(&inherited_of) {
+        let held = shape.sheet.sections.iter().find(|s| s.name.as_str() == "Geometry" && s.ix == Some(sec.ix) && !s.del).map(Arc::clone);
+        let rows = sec
+            .rows
+            .iter()
+            .map(|vr| {
+                let new = written(vr, frame, sec.ix, first_of(&sec.rows));
+                // The references of a closing row are written with the row; its other formulas stay as they are.
+                let own: Vec<&str> = vr.own.iter().copied().filter(|name| !vr.tied.contains(name)).collect();
+                if own.is_empty() {
+                    return Ok(new);
+                }
+                let theirs = held.as_ref().and_then(|section| section.rows.iter().find(|r| r.ix == Some(vr.ix)).map(Arc::as_ref));
+                keep_own(&new, theirs, &own).map(Arc::new)
+            })
+            .collect::<Result<Vec<Arc<Row>>, Problem>>()?;
+        put_rows(shape, sec.ix, &rows, &[], inherits);
+    }
+    Ok(())
+}
+
 /// Writes the pin so that nothing already drawn moves on the page: it moves by what the box's corner and the local pin moved.
-fn move_pin(doc: &mut Document, model: &Model, frame: &Frame) -> Result<(), Problem> {
+pub(crate) fn move_pin(doc: &mut Document, model: &Model, frame: &Frame) -> Result<(), Problem> {
     let sheet = SheetRef::Shape(model.at.clone());
     let loc_after = {
         let reader = Reader::new(doc);

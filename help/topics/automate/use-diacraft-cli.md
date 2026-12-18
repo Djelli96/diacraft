@@ -31,7 +31,7 @@ diacraft-cli convert flow.drawio --out flow.diacraft
 
 ## Export a page {#export}
 
-`export` writes one page as a PNG, SVG or PDF file, chosen by the ending of `--out`.
+`export` writes one page as a PNG, SVG or PDF file, chosen by the ending of `--out`. An ending of `.html` writes every page as one web page, and `.pptx` every page as a slide of a presentation.
 
 ```sh
 diacraft-cli export review.diacraft --out review.png --dpi 144

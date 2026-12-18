@@ -9,13 +9,13 @@ types, and nothing in the engine routes with it yet (will).
 
 `route(&Obstacles, &Wires, &Request, &Settings, &mut Work) -> Outcome` takes the boxes a route goes round (`Obstacle`: an id, a box, and whether level or upright legs
 may run through it), the legs of the other connectors (`Wire`: legs and the shapes their ends are glued to), two ends (`End`: a point, the ways it may leave, and the
-obstacle it stands on) and the settings (clearance, spacing, the costs of a bend, a crossing, running near a wire and leaning against a flow). It gives the corners
+obstacle it stands on) and the settings (clearance, stub, spacing, the costs of a bend, a crossing, running near a wire and leaning against a flow). It gives the corners
 of a route (`Outcome::Routed`), or `NoWay`, `OutOfWork` or a refusal in words.
 
-A route is level and upright legs from the begin to the end. It leaves each end along a way the end allows, by a **stub** of the clearance across that side (shortened
+A route is level and upright legs from the begin to the end. It leaves each end along a way the end allows, by a **stub** of its own length across that side (shortened
 to what is free when another box is nearer) and turns only after it; it arrives against the end's way; it enters no obstacle grown by the clearance unless the obstacle
 lets it through or is exempt for the request. Its cost is its length, a bend cost for each turn, a cross cost for each wire's leg it crosses and a near cost for each unit
-it runs closer than the spacing to a wire it is kept apart from. A search that finds no route at the full clearance is made again at half of it and then at none; one
+it runs closer than the spacing to a wire it is kept apart from. A search that finds no route at the full clearance is made again at half of it, then at a quarter and then at none (the stub is halved with it); one
 that finds no way is made again on an area three times as wide. The route is then centred (the middle leg of a Z lies half way between the boxes, and a U keeps its leg
 at the clearance) and tidied.
 

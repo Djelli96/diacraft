@@ -176,6 +176,34 @@ impl Builder {
     }
 }
 
+/// What each character of `runs` draws, in order, given to `each` as letters after `Case`: a line feed for a break, and nothing for a character that draws nothing. A run that is only the
+/// file's own indentation gives nothing for each of its characters. The characters past the cap that a layout does not read are not given.
+pub(crate) fn letters_of(runs: &[Run], mut each: impl FnMut(&mut dyn Iterator<Item = char>)) {
+    let starts = if runs.iter().take(MAX_RUNS).any(|r| r.char.case == 2) { word_starts(&joined_text(runs)) } else { Vec::new() };
+    let mut src = 0usize;
+    for run in runs.iter().take(MAX_RUNS) {
+        let indentation = is_indentation(&run.text);
+        for ch in run.text.chars() {
+            if src >= MAX_CHARS {
+                return;
+            }
+            let upper = run.char.case == 1 || (run.char.case == 2 && starts.get(src).copied().unwrap_or(false));
+            match ch {
+                _ if indentation => each(&mut std::iter::empty()),
+                '\n' | '\u{2028}' => each(&mut std::iter::once('\n')),
+                '\t' => each(&mut std::iter::once('\t')),
+                c if c.is_control() || matches!(c, '\u{2029}' | '\u{00AD}') => each(&mut std::iter::empty()),
+                c if upper => {
+                    let (letters, n) = capital(c, &run.char.lang);
+                    each(&mut letters.into_iter().take(n));
+                }
+                c => each(&mut std::iter::once(c)),
+            }
+            src += 1;
+        }
+    }
+}
+
 /// Cut `runs` into paragraphs. The caps in [`limits`](crate::limits) bound the work: characters past the cap are counted in
 /// `dropped` and not laid out.
 pub(crate) fn prepare(runs: &[Run]) -> Prepared {

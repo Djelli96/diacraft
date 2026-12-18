@@ -20,7 +20,7 @@ On the View tab, in the Show group, choose **Task Panes**, then [Size & Position
 | Angle | How far the shape is turned |
 | Pin Pos | Nine buttons: which point of the shape is its pin, a corner, the middle of a side or the centre |
 
-The pin is the point a shape turns about and is placed by. Moving it with **Pin Pos** does not move the shape.
+The pin is the point a shape turns about and is placed by. Moving it with **Pin Pos** does not move the shape. You can also drag the pin on the shape: see [Rotate and flip shapes](topic:rotate-and-flip-shapes#pin).
 
 ## A line {#line}
 

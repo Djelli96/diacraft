@@ -103,13 +103,3 @@ The owner ruled, on a check of this importer against the source editor's own beh
 ## Production acceptance
 
 The production About view at `https://diacraft.app/` was inspected separately in Chromium on 2026-12-06: version 0.2.5, build `dev-74c1308`. Git confirms that commit is an ancestor without the scene reader crate. No input files were uploaded. A production page is not evidence that the feature branch is deployed. No push, merge or deployment has been performed. The changed-feature production acceptance remains pending an authorized deployment of a containing build; local-preview success must be recorded separately.
-
-## Revision history
-
-| Date | Change | Summary |
-|---|---|---|
-| 2026-12-09 | minor | Record the owner rulings: damaged scenes open with each repair counted, unknown element types are dropped, locked shapes get every lock |
-| 2026-12-07 | minor | Record completed code/security review loops and final frozen-source verification |
-| 2026-12-07 | minor | Record PR review regressions and repeated private native and fuzz checks |
-| 2026-12-06 | minor | Record the independent review, corrected regressions and rebuilt native/web acceptance |
-| 2026-12-06 | major | Record generated tests, resource/proof/fuzz results, native and browser acceptance, and pending production validation |

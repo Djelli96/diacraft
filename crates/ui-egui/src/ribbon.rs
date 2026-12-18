@@ -9,16 +9,17 @@
 //! The tab row and the card behind the body follow the sibling craft apps' ribbons (`docs/provenance.md`); the tables the
 //! body is drawn from are in `spec`.
 
+use diacraft_i18n::tc;
 use egui::{Align2, CornerRadius, Frame, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
 
 use crate::app::DiacraftApp;
 use crate::help::ScreenTips as _;
 use crate::icons::{self, Badge, Base, Icon};
-use crate::localization::{self, label};
 use crate::state::BackstagePage;
 use crate::theme::{self, Tokens, size};
 use crate::widgets::{self, label_colour, paint_button_bg, text_width, tip};
 
+mod arrow_pairs;
 pub(crate) mod callouts;
 pub(crate) mod change_shape;
 mod color_set_art;
@@ -31,6 +32,7 @@ pub(crate) mod line_ends;
 pub(crate) mod line_styles;
 mod link_rows;
 mod linked_rows;
+pub(crate) mod mini_strip;
 pub(crate) mod palette;
 pub(crate) mod pickers;
 pub(crate) mod quick_styles;
@@ -38,6 +40,7 @@ mod rule_rows;
 pub(crate) mod scheme_tiles;
 mod shape_actions;
 pub mod spec;
+mod window_rows;
 
 pub use controls::BODY_H;
 
@@ -130,11 +133,9 @@ impl DiacraftApp {
         let row_menu = ui.interact(row, ui.scope_id().with("ribbon_menu_row"), Sense::click());
         self.ribbon_context_menu(&row_menu);
         let font = theme::font_strong(size::TAB);
-        let language = self.display_language();
-        let tabs: Vec<_> =
-            spec::tab_row(self.tab_context()).into_iter().map(|(id, name)| TabLabel { name, text: label(language, id, name) }).collect();
-        let comments = label(language, localization::COMMENTS, "Comments");
-        let share = label(language, localization::SHARE, "Share");
+        let tabs: Vec<_> = spec::tab_row(self.tab_context()).into_iter().map(|(_, name)| TabLabel { name, text: spec::tab_caption(name) }).collect();
+        let comments = tc!("ribbon", "Comments");
+        let share = tc!("ribbon", "Share");
         let comments_w = text_width(ui, comments, &theme::font(size::LABEL)) + 34.0;
         let share_w = text_width(ui, share, &theme::font(size::LABEL)) + 34.0;
         // Comments and Share show when the row is wide enough for them as well as the tabs.
@@ -168,9 +169,9 @@ impl DiacraftApp {
         }
         if shown < tabs.len() {
             let r = Rect::from_min_max(pos2(x, y0), pos2(x + OVERFLOW_W - 2.0, row.bottom()));
-            self.tab_overflow(ui, t, r, &tabs[shown..], label(language, localization::MORE_TABS, "More tabs"));
+            self.tab_overflow(ui, t, r, &tabs[shown..], tc!("ribbon", "More tabs"));
         }
-        self.tab_row_right(ui, t, row, wide, language);
+        self.tab_row_right(ui, t, row, wide);
     }
 
     /// One tab of the row: draws it and does what a click or a double click on it does.
@@ -267,14 +268,14 @@ impl DiacraftApp {
     }
 
     /// Comments and Share at the right end of the row, and the control that unfolds a folded ribbon.
-    fn tab_row_right(&mut self, ui: &mut Ui, t: &Tokens, row: Rect, wide: bool, language: craft_i18n::Lang) {
+    fn tab_row_right(&mut self, ui: &mut Ui, t: &Tokens, row: Rect, wide: bool) {
         let font = theme::font(size::LABEL);
         let mut right = row.right() - 8.0;
         if self.ui.ribbon_collapsed {
             let r = Rect::from_min_size(pos2(right - 24.0, row.top() + 5.0), vec2(24.0, 22.0));
             let resp = ui.interact(r, ui.scope_id().with("ribbon_expand"), Sense::click());
             self.ribbon_context_menu(&resp);
-            let expand = label(language, localization::EXPAND, "Expand the Ribbon");
+            let expand = tc!("ribbon", "Expand the Ribbon");
             widgets::name_button(&resp, true, expand);
             paint_button_bg(ui, r, &resp, true, false, t, 3);
             icons::paint(ui.painter(), r.shrink(3.0), Icon::of(Base::Collapse), t, true);
@@ -286,8 +287,8 @@ impl DiacraftApp {
             right = r.left() - 6.0;
         }
         for (name, text, icon) in [
-            ("Share", label(language, localization::SHARE, "Share"), Icon::of(Base::Person).with(Badge::Arrow)),
-            ("Comments", label(language, localization::COMMENTS, "Comments"), Icon::of(Base::Bubble)),
+            ("Share", tc!("ribbon", "Share"), Icon::of(Base::Person).with(Badge::Arrow)),
+            ("Comments", tc!("ribbon", "Comments"), Icon::of(Base::Bubble)),
         ] {
             let w = text_width(ui, text, &font) + 34.0;
             let r = Rect::from_min_size(pos2(right - w, row.top() + 5.0), vec2(w, 22.0));
@@ -350,11 +351,12 @@ impl DiacraftApp {
             let collapse = Rect::from_min_size(pos2(body.right() - 20.0, body.bottom() - 22.0), vec2(16.0, 16.0));
             let resp = ui.interact(collapse, ui.scope_id().with("ribbon_collapse"), Sense::click());
             self.ribbon_context_menu(&resp);
-            widgets::name_button(&resp, true, "Collapse the Ribbon");
+            let collapse_words = tc!("ribbon", "Collapse the Ribbon");
+            widgets::name_button(&resp, true, collapse_words);
             paint_button_bg(ui, collapse, &resp, true, false, t, 3);
             icons::paint(ui.painter(), collapse.shrink(1.0), Icon::of(Base::Collapse), t, true);
             self.note("ribbon.collapse", collapse, true);
-            if resp.menu_tip("Collapse the Ribbon").clicked() {
+            if resp.menu_tip(collapse_words).clicked() {
                 self.set_ribbon_collapsed(true);
             }
         }
@@ -368,7 +370,8 @@ impl DiacraftApp {
     }
 
     fn draw_tab_groups(&mut self, ui: &mut Ui, t: &Tokens, tab: &'static spec::Tab, inner: Rect) {
-        let widths: Vec<fit::Widths> = tab.groups.iter().map(|g| controls::widths(ui, g)).collect();
+        let kinds = self.language_kinds();
+        let widths: Vec<fit::Widths> = tab.groups.iter().map(|g| controls::widths(ui, g, kinds)).collect();
         let levels = fit::plan(&widths, inner.width());
         let total: f32 = widths.iter().zip(&levels).map(|(w, l)| w.at(*l)).sum();
         // A folded group's controls are not drawn, so their keys wait for its card: the button takes the group's KeyTip (`keytips.rs`).

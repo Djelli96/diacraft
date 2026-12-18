@@ -168,7 +168,7 @@ impl DiacraftApp {
         let result = match choice {
             TitleChoice::Move(by) => self.execute("shapes.moveStencil", &json!({ "id": stencil.id, "by": by })),
             TitleChoice::Reset => self.execute("stencil.reset", &json!({ "stencil": stencil.id })),
-            TitleChoice::Float => self.execute("window.shapesFloat", &json!({ "floating": true })),
+            TitleChoice::Float => self.execute("window.paneFloat", &json!({ "pane": "shapes", "floating": true })),
             TitleChoice::Close => self.execute("shapes.closeStencil", &json!({ "id": stencil.id })),
         };
         if let Err(e) = result {

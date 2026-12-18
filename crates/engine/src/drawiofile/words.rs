@@ -126,7 +126,7 @@ fn rank(class: &str) -> usize {
 }
 
 /// A text with the words a count asks for filled in.
-fn fill(text: &str, n: u64) -> String {
+pub(crate) fn fill(text: &str, n: u64) -> String {
     let one = n == 1;
     let pick = |a: &'static str, b: &'static str| if one { a } else { b };
     text.replace("{n}", &n.to_string())
@@ -155,7 +155,12 @@ fn sentence(note: &Note) -> String {
     if note.class == STAND_INS {
         out.push_str(&libraries_part(note));
     }
-    if say.named && !note.cases.is_empty() {
+    with_names(out, note, say.named)
+}
+
+/// The end of a sentence: the names of the note's cases in brackets when the class has them, and a full stop.
+pub(crate) fn with_names(mut out: String, note: &Note, named: bool) -> String {
+    if named && !note.cases.is_empty() {
         let names: Vec<String> = note.cases.iter().take(CASES_KEPT).map(|c| shown(c, CASE_CHARS)).collect();
         out.push_str(&format!(" ({})", names.join(", ")));
     }
@@ -213,10 +218,19 @@ impl Imported {
     }
 }
 
+/// The sentence of a note that a reader of another format made: a scene's, a graph's, a legacy XML drawing's, a BPMN model's or a Mermaid flowchart's.
+fn foreign(note: &Note) -> Option<String> {
+    crate::scenejsonfile::words::sentence(note)
+        .or_else(|| crate::dotfile::words::sentence(note))
+        .or_else(|| crate::graphmlfile::words::sentence(note))
+        .or_else(|| crate::legacyxmlfile::words::sentence(note))
+        .or_else(|| crate::bpmnfile::words::sentence(note))
+        .or_else(|| crate::mermaidfile::words::sentence(note))
+}
+
 /// What the import left out, drawn plainly or could not do, one sentence for each class that applies and for the routing, in order: the lines of the result's `warnings`.
 pub(crate) fn legacy_changes(imported: &Imported) -> Vec<String> {
-    let mut out: Vec<String> =
-        imported.notes.iter().map(|note| crate::scenejsonfile::words::sentence(note).unwrap_or_else(|| sentence(note))).collect();
+    let mut out: Vec<String> = imported.notes.iter().map(|note| foreign(note).unwrap_or_else(|| sentence(note))).collect();
     if imported.routed > 0 {
         out.push(fill("{n} right-angle connector{s} {was} routed by DiaCraft, so the bends may differ from the file's.", imported.routed));
     }
@@ -233,7 +247,10 @@ pub(crate) fn legacy_changes(imported: &Imported) -> Vec<String> {
 pub(crate) fn legacy_words(imported: &Imported) -> Vec<String> {
     let name = if imported.name.is_empty() { "The file".to_owned() } else { imported.name.clone() };
     let kept = if imported.name.is_empty() { "the file".to_owned() } else { imported.name.clone() };
-    let mut out = vec![format!("{name} was opened as a new drawing. Save asks before it replaces {kept}.")];
+    // A format DiaCraft reads but never writes has a sentence of its own; one it writes back replaces its file on save.
+    let first = crate::import::opened_read_only(&imported.name)
+        .unwrap_or_else(|| format!("{name} was opened as a new drawing. Save asks before it replaces {kept}."));
+    let mut out = vec![first];
     out.extend(legacy_changes(imported));
     out
 }

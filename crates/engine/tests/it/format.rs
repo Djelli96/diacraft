@@ -407,6 +407,7 @@ fn the_commands_are_in_the_registry_with_their_parameters_and_need_a_document() 
             // The Text dialog's boxes.
             "position",
             "language",
+            "no_proofing",
             "transparency",
             "scale",
             "spacing",

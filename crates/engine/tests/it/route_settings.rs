@@ -23,7 +23,7 @@ fn quiet(s: &Session) -> Snapshot {
 }
 
 /// Writes the cell `name` of page 1 straight into the document, as an edit of the ShapeSheet would.
-fn put_page(s: &mut Session, name: &str, text: &str) {
+pub(crate) fn put_page(s: &mut Session, name: &str, text: &str) {
     s.edit("test", |d| {
         d.write_cell(&SheetRef::Page(1), &CellAddr::direct(name), CellEdit::Value(Value::from_text(text)), WriteOrigin::Drawing)
             .map(|_| ())

@@ -5,11 +5,13 @@
 //! a row imports one (`process.import_rules {from}`), which replaces the set the drawing holds under the same universal name. DiaCraft keeps one drawing open in a window, so the other open drawings
 //! the reference lists have no rows here: `process.import_rules {from: <path>}` imports the sets of a file.
 
+use diacraft_i18n::{n_, tc};
 use egui::{Align2, Sense, Stroke, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
 use super::controls::{self, Cx};
 use crate::app::DiacraftApp;
+use crate::i18n::ribbon_label;
 use crate::theme::{self, size};
 use crate::widgets::{self, label_colour, paint_button_bg};
 
@@ -73,12 +75,12 @@ pub(crate) fn sets(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     let rows = read(app);
     if rows.is_empty() {
         ui.add_space(2.0);
-        ui.label(egui::RichText::new("The drawing holds no rule set.").font(theme::font(size::LABEL)).color(cx.t.text_dim));
+        ui.label(egui::RichText::new(tc!("ribbon", "The drawing holds no rule set.")).font(theme::font(size::LABEL)).color(cx.t.text_dim));
         ui.add_space(2.0);
         return;
     }
     for set in rows {
-        let label = if set.partial { format!("{} (some rules are not run)", set.name) } else { set.name.clone() };
+        let label = if set.partial { tc!("ribbon", "{name} (some rules are not run)").replace("{name}", &set.name) } else { set.name.clone() };
         if row(app, ui, cx, &label, Some(set.enabled), &format!("menu.RulesToCheck.{}", set.id)) {
             if let Err(e) = app.execute("process.rule_set_enable", &json!({"rule_set": set.id, "enabled": !set.enabled})) {
                 app.set_notice(&e.to_string());
@@ -89,12 +91,12 @@ pub(crate) fn sets(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
 }
 
 /// The two sets DiaCraft ships: the caption of a row and the `from` it imports.
-pub(crate) const SOURCES: [(&str, &str); 2] = [("Flowchart Rule Set", "flowchart"), ("DiaCraft Rule Set", "diacraft")];
+pub(crate) const SOURCES: [(&str, &str); 2] = [(n_!("Flowchart Rule Set"), "flowchart"), (n_!("DiaCraft Rule Set"), "diacraft")];
 
 /// The rows of Import Rules From.
 pub(crate) fn sources(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     for (label, from) in SOURCES {
-        if row(app, ui, cx, label, None, &format!("menu.RulesImportFrom.{from}")) {
+        if row(app, ui, cx, ribbon_label(label), None, &format!("menu.RulesImportFrom.{from}")) {
             if let Err(e) = app.execute("process.import_rules", &json!({"from": from})) {
                 app.set_notice(&e.to_string());
             }

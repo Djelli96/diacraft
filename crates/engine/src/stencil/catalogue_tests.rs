@@ -195,11 +195,11 @@ fn assert_series_of(stencil: &str, m: &MasterSpec, series: u16) {
     }
 }
 
-/// The masters that hold `ObjType` 1 (owner 2026-11-25), said by the stencils: every two-dimensional master of Basic Shapes (series 1), the Basic Flowchart (2), the Gane-Sarson
-/// shapes (6) and the Organization Chart Shapes (8). The decorative shapes (4) and the arrows (5) hold none, and nor does a connector, but for the decorative shapes that moved into Basic
-/// Shapes ([`MOVED`]), which people join as Basic Shapes' others.
+/// The masters that hold `ObjType` 1 (owner 2026-11-25), said by the stencils: every two-dimensional master of the Basic Flowchart (2), the Gane-Sarson shapes (6) and the
+/// Organization Chart Shapes (8). Basic Shapes (series 1, and the decorative shapes that moved into it, [`MOVED`]) hold none, which leaves the setting to the application as the reference's
+/// masters do (item 1, the owner's ruling (a)); the decorative shapes (4) and the arrows (5) hold none, and nor does a connector.
 fn people_join(m: &MasterSpec) -> bool {
-    !m.is_connector() && (matches!(m.identity.0, 1 | 2 | 6 | 8) || MOVED.iter().any(|(id, ..)| *id == m.id))
+    !m.is_connector() && matches!(m.identity.0, 2 | 6 | 8) && !MOVED.iter().any(|(id, ..)| *id == m.id)
 }
 
 /// The `ObjType` a master holds: 1 where people join it, 4 for the Cross-Functional Flowchart's two parts, a swimlane and a separator (7: neither placeable nor routable, item 2), none for
@@ -235,6 +235,23 @@ const REBUILT_BY_B01: [(&str, &str); 12] = [
 /// The one of the 58 that 0.2.7 gave the catalogue's drop size: its frame is the run of its ends (`link_frame.rs`), with the stamp it builds now.
 const RESIZED_SINCE: [(&str, &str); 1] = [("gane-sarson.data-flow", "b5e486340becafbc")];
 
+/// The 12 of the 58 that Basic Shapes holds, which hold no `ObjType` (item 1) and so write new identities (`meta/renewed.rs`), with the stamp each builds now: their cells
+/// are the ones they built, and the `BaseID` the test puts back for a renewed master has no group of the units, which these masters' pins had.
+const RENEWED_SINCE: [(&str, &str); 12] = [
+    ("rectangle", "d6b8bf1032c1742d"),
+    ("square", "c13e51f490528160"),
+    ("ellipse", "ec625feffa842dd1"),
+    ("circle", "b99929a941355401"),
+    ("triangle", "0a5a5a1526e3c92b"),
+    ("right_triangle", "a4bceb0236df3d37"),
+    ("diamond", "ae775f30745cf860"),
+    ("hexagon", "7ff9aa27fc8e9c7e"),
+    ("octagon", "8a51b7287fc49e81"),
+    ("parallelogram", "28f0891b10e549fe"),
+    ("trapezoid", "3de2f3c09e0f6b57"),
+    ("decorative.star-5", "4c0c15c2885c5498"),
+];
+
 #[test]
 fn the_58_masters_of_629feee1_build_to_the_cells_they_built_before_and_hold_objtype_1_where_people_join_them_and_4_for_the_cross_functional_parts() {
     // Each of the 58 ids is a master still, whatever stencil lists it now and wherever it stands.
@@ -248,6 +265,7 @@ fn the_58_masters_of_629feee1_build_to_the_cells_they_built_before_and_hold_objt
         // A master changed is held to its new stamp, and one rebuilt to its specification to the stamp of that build.
         let want = RESIZED_SINCE
             .iter()
+            .chain(RENEWED_SINCE.iter())
             .find(|(id, _)| *id == m.id)
             .map(|(_, now)| *now)
             .or_else(|| CHANGED.iter().find(|(id, ..)| *id == m.id).map(|(_, now, _)| *now))
@@ -284,8 +302,8 @@ fn the_58_masters_of_629feee1_build_to_the_cells_they_built_before_and_hold_objt
     }
     assert!(differ.is_empty(), "masters that build other cells than they are pinned to:\n{}", differ.join("\n"));
     assert_eq!(
-        joined, 44,
-        "twelve of Basic Shapes and the three that moved there, eighteen of the flowchart, three of Gane-Sarson, six positions, and the swimlane and the separator"
+        joined, 29,
+        "eighteen of the flowchart, three of Gane-Sarson, six positions, and the swimlane and the separator; none of Basic Shapes (item 1)"
     );
 }
 

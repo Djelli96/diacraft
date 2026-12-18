@@ -18,7 +18,7 @@
 //! small frame a level, to the model's cap of 200, and the depth is checked before the frame is made.
 
 use std::borrow::{Borrow, Cow};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_container::XmlLimits;
@@ -138,6 +138,8 @@ pub(crate) struct Dec<'b> {
     /// What the document part states of each blob, when a document is being decoded: a blob is checked against its record. `None` for a fragment.
     pub(super) records: Option<Arc<HashMap<u32, BlobRecord>>>,
     cache: HashMap<u32, Option<Arc<[u8]>>>,
+    /// The blobs that content this build keeps without reading names (5.3), by number: the media type of its record and its bytes ([`Dec::hold_named_by_element`]).
+    pub(super) kept_blobs: BTreeMap<u32, (String, Arc<[u8]>)>,
     media: HashMap<u32, Vec<Arc<Media>>>,
     noted: HashSet<u32>,
     unknown: u64,
@@ -242,6 +244,7 @@ impl<'b> Dec<'b> {
             blobs,
             records: None,
             cache: HashMap::new(),
+            kept_blobs: BTreeMap::new(),
             media: HashMap::new(),
             noted: HashSet::new(),
             unknown: 0,
@@ -454,7 +457,9 @@ impl<'b> Dec<'b> {
     pub(super) fn native_attrs(&mut self, sc: &Scope<Ours>) -> Result<RawAttrs, CodecError> {
         let mut raw = RawAttrs::new();
         let mut declared: BTreeSet<String> = BTreeSet::new();
-        for (key, value) in std::mem::take(&mut self.pending) {
+        let pending = std::mem::take(&mut self.pending);
+        self.hold_named_by_attrs(&pending)?;
+        for (key, value) in pending {
             // What is kept is written back as it stands, and the writer's cap is the reader's: a value that would be too long once it is spelled the way the
             // writer spells it (a quote is six bytes) is refused here, so that a drawing that opens is one that saves.
             if attr_written_len(&value) > ATTR_WRITTEN_MAX {
@@ -692,6 +697,8 @@ impl<'b> Dec<'b> {
             declarations.extend(own);
             done.attrs = RawAttrs::from_pairs(declarations);
         }
+        // A blob that only this content names is held with the drawing, so that a save writes it under the number the content names (5.3).
+        self.hold_named_by_element(&done)?;
         Ok(done)
     }
 
@@ -726,7 +733,7 @@ impl<'b> Dec<'b> {
     }
 
     /// The note of a picture whose bytes are lost: one for each blob.
-    fn lost_picture(&mut self, id: u32) -> Result<(), CodecError> {
+    pub(super) fn lost_picture(&mut self, id: u32) -> Result<(), CodecError> {
         if self.noted.insert(id) {
             self.budget.charge_items(1)?;
             self.notes.push(DecodeNote::PictureLost { blob: BlobId(id) });
@@ -2341,10 +2348,15 @@ fn decode_parts<S: PartSource>(
         }
     }
     dec.budget.release_tree(held_back);
+    let have: HashSet<u32> = doc.parts.iter().filter_map(|p| p.kept_blob()).collect();
+    let held = dec.kept_blob_parts(|number| have.contains(&number));
     finish(dec)?;
     if keep {
         doc.pages = page_list.into_iter().collect();
         doc.masters = master_list.into_iter().collect();
+        for part in held {
+            doc.parts.push(Arc::new(part));
+        }
         doc.check_limits()?;
     }
     Ok(doc)

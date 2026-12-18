@@ -5,7 +5,7 @@ use diacraft_engine::external::{self, Kind, MAX_MARKUP_BYTES, Read};
 use proptest::prelude::*;
 
 #[path = "../../fuzz/src/lib.rs"]
-mod law;
+pub mod law;
 
 /// The law over `input`, which ends soon whatever it holds.
 fn bounded(input: &[u8]) {
@@ -125,15 +125,16 @@ fn crafted_diagrams_in_every_form_hold_the_law() {
         b"7VjbbuIwEP0aHlshCZTyWC5tpVVVtfuw2qrSKp14NROycTo29/9fhTi4lW3Z1zqzBY=</diagram></mxfile>",
         b"\xff\xfe<\0m\0",
     ];
+    let scene: &[u8] = br#"{"id":"a","type":"rectangle","x":0,"y":0,"width":10,"height":10}],"files":{}}"#;
     for (first, _) in law::DIAGRAM_HEADS.iter().enumerate() {
-        for tail in tails {
+        for tail in tails.into_iter().chain([scene]) {
             for cut in [0, 1, tail.len() / 2, tail.len()] {
                 let mut input = vec![u8::try_from(first).unwrap()];
                 input.extend_from_slice(&tail[..cut]);
                 bounded_diagram(&input);
             }
         }
-        for fill in [&b"<a>"[..], b"%3Ca%3E", b"&lt;a&gt;", b"\"", b"<mxCell vertex=\"1\" parent=\"1\"/>"] {
+        for fill in [&b"<a>"[..], b"%3Ca%3E", b"&lt;a&gt;", b"\"", b"[", b"{},", b"<mxCell vertex=\"1\" parent=\"1\"/>"] {
             let mut input = vec![u8::try_from(first).unwrap()];
             while input.len() < 200_000 {
                 input.extend_from_slice(fill);
@@ -153,7 +154,7 @@ proptest! {
 
     #[test]
     fn random_cells_hold_the_law(
-        first in 0u8..7,
+        first in 0u8..9,
         words in "(<mxCell |id=\"[a-c0-9]{0,2}\" |parent=\"[a-c0-9]{0,2}\" |vertex=\"1\" |edge=\"1\" |source=\"[a-c]\" |target=\"[a-c]\" |value=\"[a-z&;<>%]{0,4}\" \
                    |style=\"[a-z=;]{0,12}\" |/>|>|</mxCell>|<mxGeometry x=\"-?[0-9]{0,3}\" width=\"[0-9e.]{0,4}\" relative=\"1\" as=\"geometry\"/>|<UserObject |</UserObject>\
                    |<mxPoint x=\"[0-9]{0,2}\"/>|<Array as=\"points\">|</Array>|%3C|%3E|%22|&lt;|&gt;|&quot;){0,120}",

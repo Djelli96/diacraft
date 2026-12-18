@@ -2,7 +2,7 @@
 id: rotate-and-flip-shapes
 title: Rotate and flip shapes
 summary: Turn shapes a quarter turn left or right, mirror them across or up and down, turn them by any angle with the rotation handle, and reverse a connector.
-keywords: rotate, turn, rotation, angle, degrees, 90, quarter turn, flip, mirror, horizontal, vertical, upside down, rotation handle, reverse ends, ctrl+l, ctrl+r, ctrl+h, ctrl+j
+keywords: rotate, turn, rotation, angle, degrees, pin, point turned about, 90, quarter turn, flip, mirror, horizontal, vertical, upside down, rotation handle, reverse ends, ctrl+l, ctrl+r, ctrl+h, ctrl+j
 description: Turn shapes in DiaCraft a quarter turn to the left or right, flip them across or upside down, or turn them by any angle with the rotation handle.
 ---
 DiaCraft turns and mirrors shapes from the Home tab, from the keyboard and with the pointer. Each turn or flip is one step of Undo, and connectors glued to the shapes follow them.
@@ -24,6 +24,18 @@ The rows run on keys too. [Ctrl+L](key:Cmd+L) rotates left and [Ctrl+R](key:Cmd+
 A shape you select has a round rotation handle above it. Drag the handle round the shape to turn it. Close to the shape the angle goes in steps of 15 degrees, and the farther out the pointer is, the finer the steps: 5 degrees, then 1, then a tenth. Press [Esc](key:Escape) during the drag to leave the shape as it was. Several shapes selected have one handle, and turn together.
 
 To type an angle, use the Size & Position pane: View, Task Panes, Size & Position.
+
+## The point a shape turns about {#pin}
+
+Point at the rotation handle and the pin shows: a small ring with a plus in it, which is the point the shape turns about. Drag the pin to move that point. The shape stays where it is.
+
+- The pin jumps to a corner, the middle of a side or the centre of the shape's box when it comes near. Hold Alt to put it anywhere.
+- Hold Shift to keep it level with, or straight above or below, where it was.
+- Press [Esc](key:Escape) during the drag to put it back. Undo puts it back after it is let go.
+
+With several shapes selected the pin shows in the middle of the box round them. Drag it to choose the point their next turn is about. DiaCraft does not save that point, and it goes back to the middle when you select again.
+
+The nine places of a single shape's pin are also in [Size & Position](topic:size-and-position#shape).
 
 ## Shapes that do not turn {#locked}
 

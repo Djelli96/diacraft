@@ -11,7 +11,8 @@
 //!   an earlier end added (to the millionth of an inch) takes that row. Any other place adds a row, numbered from 4 in the order of the file, **and no connector is given more than
 //!   [`MOST_ROWS`]**: an end past that is read as it was before this rule, glued to the whole of the connector.
 //! * **Both of a pair are found in pass 1**, so that the connector that is read first holds the row's number and the target, read before or after, holds the row.
-//! * **A loop is free.** Ends that name each other round a ring of connectors would make cells that read each other: they are left free at the file's place, with a warning.
+//! * **A loop is free.** Ends that name each other round a ring of connectors would make cells that read each other: they are left free at the file's place, with a warning. The rings are
+//!   the strongly connected parts of the connectors that name each other, found in one search that looks at each connector and each end once.
 //! * **What is left alone:** a connector with a `draw:transform`, or one that lists `draw:glue-point` elements of its own, is no target (its rows are not the four standard ones, or its frame
 //!   is not the line's), and an end of a connector with a transform is not converted: those ends are glued to the whole of the shape as before.
 
@@ -56,6 +57,8 @@ pub(crate) struct Onto {
     pub rows: HashMap<usize, Vec<At>>,
     /// The ends left free: they name a connector that, through its own ends, names the connector they belong to.
     pub free: HashSet<(usize, bool)>,
+    /// The steps the search for rings took ([`crate::ReadWork::ring_steps`]).
+    pub steps: u64,
 }
 
 fn same(a: At, b: At) -> bool {
@@ -123,14 +126,16 @@ pub(crate) fn resolve<'t>(seen: &[Seen<'t>], by_name: &HashMap<&'t str, usize>, 
             }
         }
     }
-    // A connector that is on a ring of connectors: its ends that name a connector of the ring are free.
-    let ring = on_a_ring(&edges);
-    if !ring.is_empty() {
+    // A connector that is on a ring of connectors: its ends that name a connector of the same ring are free.
+    let Rings { on: rings, steps, .. } = on_a_ring(&edges);
+    out.steps = steps;
+    if !rings.is_empty() {
         for g in seen {
             for begin in [true, false] {
                 let Some(name) = g.names[usize::from(!begin)] else { continue };
                 let Some(&target) = by_name.get(name) else { continue };
-                if ring.contains(&g.key) && ring.contains(&target) && out.assigned.remove(&(g.key, begin)).is_some() {
+                let same_ring = rings.get(&g.key).zip(rings.get(&target)).is_some_and(|(a, b)| a == b);
+                if same_ring && out.assigned.remove(&(g.key, begin)).is_some() {
                     out.free.insert((g.key, begin));
                 }
             }
@@ -139,49 +144,101 @@ pub(crate) fn resolve<'t>(seen: &[Seen<'t>], by_name: &HashMap<&'t str, usize>, 
     out
 }
 
-/// The connectors that lie on a ring of `edges` (a connector that reaches itself): found with one walk of each, a connector visited once.
-fn on_a_ring(edges: &HashMap<usize, Vec<usize>>) -> HashSet<usize> {
-    #[derive(Clone, Copy, PartialEq)]
-    enum Mark {
-        Walking,
-        Done,
-    }
-    let mut marks: HashMap<usize, Mark> = HashMap::new();
-    let mut ring: HashSet<usize> = HashSet::new();
-    let mut keys: Vec<usize> = edges.keys().copied().collect();
-    keys.sort_unstable();
-    for start in keys {
-        if marks.contains_key(&start) {
+/// What the search for rings found, and what it cost.
+struct Rings {
+    /// The connectors that lie on a ring, each with the number of its ring.
+    on: HashMap<usize, usize>,
+    /// How many rings the search has found: the number of the next one.
+    rings: usize,
+    /// The search's steps: each connector's visit once, each of its edges once, and each connector taken off the search's stack once.
+    steps: u64,
+}
+
+/// What the search keeps of a connector it has entered.
+#[derive(Clone, Copy)]
+struct Entered {
+    /// The place in the order the connectors were entered in.
+    order: usize,
+    /// The lowest `order` that this connector, or one entered from it, has an edge to while that one is still on the stack.
+    low: usize,
+    /// Where the connector sits on the stack of connectors not yet put in a part.
+    place: usize,
+    /// Whether the connector is still on that stack.
+    open: bool,
+}
+
+/// The connectors that lie on a ring of `edges` (a connector that reaches itself): the connectors of each strongly connected part of two or more, and one that has an edge to itself,
+/// found by Tarjan's search with its own stack, so that each connector and each edge is looked at once and no input makes it recurse.
+fn on_a_ring(edges: &HashMap<usize, Vec<usize>>) -> Rings {
+    let mut found = Rings { on: HashMap::new(), rings: 0, steps: 0 };
+    let mut entered: HashMap<usize, Entered> = HashMap::new();
+    let mut open: Vec<usize> = Vec::new();
+    for &start in edges.keys() {
+        if entered.contains_key(&start) {
             continue;
         }
-        // The walk keeps its own stack: no input makes it recurse. Each entry is a connector and the next of its edges to follow.
-        let mut path: Vec<(usize, usize)> = vec![(start, 0)];
-        marks.insert(start, Mark::Walking);
-        while let Some((node, at)) = path.last().copied() {
-            let next = edges.get(&node).and_then(|list| list.get(at)).copied();
-            let Some(next) = next else {
-                marks.insert(node, Mark::Done);
+        // Each entry of the path is a connector and the next of its edges to follow.
+        let mut path: Vec<(usize, usize)> = Vec::new();
+        enter(start, &mut entered, &mut open, &mut path);
+        while let Some(&(node, at)) = path.last() {
+            found.steps = found.steps.saturating_add(1);
+            let Some(next) = edges.get(&node).and_then(|list| list.get(at)).copied() else {
                 path.pop();
+                let low = close(node, edges, &mut entered, &mut open, &mut found);
+                if let Some(&(parent, _)) = path.last() {
+                    lower(&mut entered, parent, low);
+                }
                 continue;
             };
             if let Some(top) = path.last_mut() {
                 top.1 = top.1.saturating_add(1);
             }
-            match marks.get(&next) {
-                Some(Mark::Walking) => {
-                    // A ring: every connector on the path from `next` to here.
-                    let from = path.iter().position(|(n, _)| *n == next).unwrap_or(0);
-                    ring.extend(path.iter().skip(from).map(|(n, _)| *n));
-                }
-                Some(Mark::Done) => {}
-                None => {
-                    marks.insert(next, Mark::Walking);
-                    path.push((next, 0));
-                }
+            match entered.get(&next).copied() {
+                None => enter(next, &mut entered, &mut open, &mut path),
+                Some(seen) if seen.open => lower(&mut entered, node, seen.order),
+                Some(_) => {}
             }
         }
     }
-    ring
+    found
+}
+
+/// The search enters `node`: it is the next in the order, on top of the stack and of the path.
+fn enter(node: usize, entered: &mut HashMap<usize, Entered>, open: &mut Vec<usize>, path: &mut Vec<(usize, usize)>) {
+    let order = entered.len();
+    entered.insert(node, Entered { order, low: order, place: open.len(), open: true });
+    open.push(node);
+    path.push((node, 0));
+}
+
+/// Brings the `low` of `node` down to `to`, if that is lower.
+fn lower(entered: &mut HashMap<usize, Entered>, node: usize, to: usize) {
+    if let Some(e) = entered.get_mut(&node) {
+        e.low = e.low.min(to);
+    }
+}
+
+/// The search has followed every edge of `node`: if nothing it reached is entered before it, the connectors above it on the stack and it are one part, taken off the stack, and the part
+/// is a ring when it holds two or more or `node` has an edge to itself. Gives the `low` of `node`.
+fn close(node: usize, edges: &HashMap<usize, Vec<usize>>, entered: &mut HashMap<usize, Entered>, open: &mut Vec<usize>, found: &mut Rings) -> usize {
+    let Some(me) = entered.get(&node).copied() else { return usize::MAX };
+    if me.low == me.order {
+        let part = open.split_off(me.place.min(open.len()));
+        found.steps = found.steps.saturating_add(part.len() as u64);
+        for member in &part {
+            if let Some(e) = entered.get_mut(member) {
+                e.open = false;
+            }
+        }
+        if part.len() >= 2 || edges.get(&node).is_some_and(|list| list.contains(&node)) {
+            let number = found.rings;
+            found.rings = found.rings.saturating_add(1);
+            for member in part {
+                found.on.insert(member, number);
+            }
+        }
+    }
+    me.low
 }
 
 #[cfg(test)]
@@ -240,6 +297,117 @@ mod tests {
         assert!(found.free.contains(&(1, false)) && found.free.contains(&(2, false)), "{found:?}");
         assert!(!found.assigned.contains_key(&(1, false)) && !found.assigned.contains_key(&(2, false)));
         assert!(found.assigned.contains_key(&(3, false)), "a connector that only hangs on the ring is glued: {found:?}");
+    }
+
+    /// The connector `k` of 1 to `n`, named `c{k}`, begins at its neighbour `c{k + 1}` and ends at `c1`, on the begin and the end of the line they all lie on.
+    fn chain_onto_the_first<'t>(n: usize, names: &'t [String]) -> Vec<Seen<'t>> {
+        (1..=n)
+            .map(|k| {
+                let next = names.get(k).map(String::as_str);
+                seen(k, [(0.0, 0.0), (1.0, 0.0)], [next, names.first().map(String::as_str)])
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_chain_of_connectors_whose_other_ends_name_the_first_is_searched_in_steps_linear_in_the_chain() {
+        let n = 20_000;
+        let names: Vec<String> = (1..=n).map(|k| format!("c{k}")).collect();
+        let list = chain_onto_the_first(n, &names);
+        let by_name: HashMap<&str, usize> = names.iter().enumerate().map(|(i, name)| (name.as_str(), i + 1)).collect();
+        let found = resolve(&list, &by_name, |key| u32::try_from(key).ok());
+        // Each connector is entered and closed once and each of its two edges followed once.
+        assert!(found.steps >= n as u64 && found.steps <= 4 * n as u64, "{} steps for {n} connectors", found.steps);
+        // Every end of the chain but the first connector's own (which names itself) is on the one ring.
+        assert!(found.assigned.is_empty(), "{} ends still glued", found.assigned.len());
+        assert_eq!(found.free.len(), 2 * (n - 1));
+    }
+
+    #[test]
+    fn ends_that_name_each_other_round_two_rings_that_share_a_connector_are_all_free_whatever_the_order() {
+        // A names B and C, B names A and C names B: A, B and C reach one another, but a walk that follows A's first end into B and back finds only A and B.
+        let a = seen(1, [(0.0, 0.0), (1.0, 0.0)], [Some("b"), Some("c")]);
+        let b = seen(2, [(0.0, 1.0), (1.0, 1.0)], [None, Some("a")]);
+        let c = seen(3, [(0.0, 2.0), (1.0, 2.0)], [None, Some("b")]);
+        let names = named(&[("a", 1), ("b", 2), ("c", 3)]);
+        let found = resolve(&[a.clone(), b.clone(), c.clone()], &names, |key| u32::try_from(key).ok());
+        for end in [(1, true), (1, false), (2, false), (3, false)] {
+            assert!(found.free.contains(&end), "the end {end:?} is free: {found:?}");
+        }
+        assert!(found.assigned.is_empty(), "{found:?}");
+        // The same connectors in any other order of the file give the same ends.
+        for order in [[&c, &b, &a], [&b, &c, &a], [&b, &a, &c]] {
+            let list: Vec<Seen<'_>> = order.iter().map(|&s| s.clone()).collect();
+            let again = resolve(&list, &names, |key| u32::try_from(key).ok());
+            assert_eq!(again.free, found.free);
+        }
+    }
+
+    #[test]
+    fn an_end_from_one_ring_to_another_stays_glued() {
+        // A names B and C; B names A; C names B and D; D names E; E names D.
+        let a = seen(1, [(0.0, 0.0), (1.0, 0.0)], [Some("b"), Some("c")]);
+        let b = seen(2, [(0.0, 1.0), (1.0, 1.0)], [None, Some("a")]);
+        let c = seen(3, [(0.0, 2.0), (1.0, 2.0)], [Some("b"), Some("d")]);
+        let d = seen(4, [(0.0, 3.0), (1.0, 3.0)], [None, Some("e")]);
+        let e = seen(5, [(0.0, 4.0), (1.0, 4.0)], [None, Some("d")]);
+        let names = named(&[("a", 1), ("b", 2), ("c", 3), ("d", 4), ("e", 5)]);
+        let found = resolve(&[a, b, c, d, e], &names, |key| u32::try_from(key).ok());
+        let inside = [(1, true), (1, false), (2, false), (3, true), (4, false), (5, false)];
+        let want: HashSet<(usize, bool)> = inside.into_iter().collect();
+        assert_eq!(found.free, want, "{found:?}");
+        assert!(found.assigned.contains_key(&(3, false)), "C's end on D stays glued: {found:?}");
+        assert_eq!(found.assigned.len(), 1, "{found:?}");
+    }
+
+    #[test]
+    fn a_ring_of_a_great_many_connectors_is_found_with_no_recursion_and_in_linear_steps() {
+        let n = 200_000;
+        let edges: HashMap<usize, Vec<usize>> = (0..n).map(|k| (k, vec![(k + 1) % n])).collect();
+        let found = on_a_ring(&edges);
+        assert_eq!(found.on.len(), n);
+        assert!(found.steps <= 3 * n as u64, "{} steps", found.steps);
+        // The same chain with the closing edge missing has no ring.
+        let open: HashMap<usize, Vec<usize>> = (0..n - 1).map(|k| (k, vec![k + 1])).collect();
+        let found = on_a_ring(&open);
+        assert!(found.on.is_empty() && found.steps <= 3 * n as u64);
+    }
+
+    #[test]
+    fn the_connectors_on_a_ring_are_those_that_reach_themselves_in_every_graph_of_four_connectors() {
+        // Every set of edges among four connectors, an edge to itself too: 65,536 graphs, each against the transitive closure.
+        const N: usize = 4;
+        let key = |i: usize| 10 + 7 * i;
+        for bits in 0u32..(1 << (N * N)) {
+            let has = |from: usize, to: usize| bits >> (from * N + to) & 1 == 1;
+            let mut edges: HashMap<usize, Vec<usize>> = HashMap::new();
+            let mut count = 0u64;
+            for from in 0..N {
+                let list: Vec<usize> = (0..N).filter(|&to| has(from, to)).map(key).collect();
+                count += list.len() as u64;
+                if !list.is_empty() {
+                    edges.insert(key(from), list);
+                }
+            }
+            let mut reach = [[false; N]; N];
+            for (from, row) in reach.iter_mut().enumerate() {
+                for (to, cell) in row.iter_mut().enumerate() {
+                    *cell = has(from, to);
+                }
+            }
+            for via in 0..N {
+                for from in 0..N {
+                    for to in 0..N {
+                        reach[from][to] |= reach[from][via] && reach[via][to];
+                    }
+                }
+            }
+            let want: HashSet<usize> = (0..N).filter(|&i| reach[i][i]).map(key).collect();
+            let found = on_a_ring(&edges);
+            let got: HashSet<usize> = found.on.keys().copied().collect();
+            assert_eq!(got, want, "edges {edges:?}");
+            assert!(found.steps <= 2 * N as u64 + count, "{} steps for {edges:?}", found.steps);
+        }
     }
 
     #[test]

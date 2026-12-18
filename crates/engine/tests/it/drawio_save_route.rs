@@ -185,7 +185,7 @@ fn a_drawing_that_stands_on_a_drawio_file_is_saved_as_the_other_types_from_the_m
     let dir = Dir::new();
     let mut s = drawing();
     let words = refusal(s.execute("file.save_as", &json!({ "path": dir.path("a.txt") })));
-    assert!(words.contains("the file name must end in") && words.contains(".otg, .drawio, .drawio.svg or .drawio.png"), "{words}");
+    assert!(words.contains("the file name must end in") && words.contains(".otg, .drawio, .drawio.svg, .drawio.png or .excalidraw"), "{words}");
     run(&mut s, "file.save_as", json!({ "path": dir.path("a.drawio") }));
     for (name, writer, format, variant) in [
         ("b.vsdx", "vsdx_model", "vsdx", "vsdx"),

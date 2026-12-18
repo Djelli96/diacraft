@@ -91,11 +91,11 @@ pub fn element_bytes(local: &str) -> u64 {
         el::RULE_SET => 384,
         el::RULE => 320,
         el::ISSUE => 160,
-        // The data sets (FEAT.LINKDATA.VSDX): the struct of each, its place in its list and the `Arc`s it is behind; their texts, and the room of a row's values, are charged besides.
+        // The data sets: the struct of each, its place in its list and the `Arc`s it is behind; their texts, and the room of a row's values, are charged besides.
         el::DATA_RECORDSETS | el::DATA_CONNECTIONS | el::DATA_COLUMNS => 192,
         el::DATA_SET => 1024,
         el::DATA_SOURCE => 320,
-        el::DATA_CONNECTION | el::DATA_RULE => 192,
+        el::DATA_CONNECTION | el::DATA_RULE | el::DATA_MARKUP => 192,
         el::DATA_COLUMN => 384,
         el::DATA_ROW => 192,
         el::DATA_LINK | el::DATA_CONFLICT => 160,

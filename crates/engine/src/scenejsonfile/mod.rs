@@ -47,10 +47,18 @@ fn refused(e: &ImportError, held: &HeldMemory, reads: u64) -> String {
     }
 }
 fn read(bytes: &[u8], name: &str, reserved: u64) -> std::result::Result<Option<(Document, Imported, &'static str)>, ImportError> {
+    read_within(bytes, name, &limits(reserved, bytes.len()), reserved)
+}
+fn read_within(
+    bytes: &[u8],
+    name: &str,
+    limits: &Limits,
+    reserved: u64,
+) -> std::result::Result<Option<(Document, Imported, &'static str)>, ImportError> {
     if diacraft_scenejson::sniff(bytes).is_none() {
         return Ok(None);
     }
-    let Read { mut doc, mut report } = diacraft_scenejson::read(bytes, &limits(reserved, bytes.len()))?;
+    let Read { mut doc, mut report } = diacraft_scenejson::read(bytes, limits)?;
     crate::drawiofile::show_in(&mut doc, &[], crate::template::system_units());
     let available = reserved.saturating_sub(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
     finish::finish(&mut doc, &mut report, available)?;
@@ -80,6 +88,12 @@ pub(crate) fn open(s: &mut Session, cmd: &str, path: &str, bytes: Vec<u8>, reser
     let pages = doc.pages.len();
     s.replace_document(cmd, doc)?;
     Ok(Outcome::Done(Done { imported, form, pages, bytes: size }))
+}
+/// Read a scene to be pasted into the drawing that is open, within `reserved` bytes and no more elements than a copy holds shapes. `None` for another format.
+pub(crate) fn read_pasted(bytes: &[u8], reserved: u64) -> std::result::Result<Option<(Document, Imported)>, ImportError> {
+    let within = limits(reserved, bytes.len());
+    let limits = Limits { max_elements: within.max_elements.min(crate::draw::MAX_COPY_SHAPES), ..within };
+    read_within(bytes, "", &limits, reserved).map(|v| v.map(|(d, i, _)| (d, i)))
 }
 /// Read a scene for unattended conversion, within the existing process reservation.
 /// Returns `None` for another format, and sanitized refusal words for a recognized scene.

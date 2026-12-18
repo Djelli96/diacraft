@@ -344,6 +344,9 @@ fn band_words(payload: &(dyn std::any::Any + Send)) -> String {
     format!("a band of the frame met a bug: {}", panic_message(payload))
 }
 
+#[cfg(kani)]
+mod kani_proofs;
+
 #[cfg(test)]
 mod tests {
     use super::*;

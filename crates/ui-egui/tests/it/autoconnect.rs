@@ -850,12 +850,13 @@ fn a_drag_from_an_arrow_let_go_on_the_middle_of_a_line_the_line_tool_drew_joins_
     let ids = shape_ids(&w);
     assert_eq!(ids.len(), 3, "a connector was added: {ids:?}");
     let made = ids[2];
-    assert_eq!(glued(&w, made), (Some(a), Some(line)));
-    assert_eq!(end_glue(&w, made).and_then(|(_, _, part)| part), Some(100), "glued to a place of the line, a connection point added there");
-    // The end of the connector is on the line.
+    assert_eq!(glued(&w, made), (Some(a), None), "the begin is glued and the end is loose");
+    assert_eq!(end_glue(&w, made), None, "no connection point was made on the line");
+    // The end of the connector is where the drag was let go, a place on the line.
     let end = w.state().connector_end_point(made, true).expect("the new connector is selected");
     let (x, y) = w.state().page_point_at(end).unwrap();
-    assert!((y - 3.0).abs() < 0.02 && (4.98..=8.02).contains(&x), "the end is on the line: ({x}, {y})");
+    assert!((y - 3.0).abs() < 0.02 && (6.48..=6.52).contains(&x), "the end is where the drag was let go: ({x}, {y})");
+    assert_eq!(w.state().session().history().unwrap().next_undo_label(), Some("Drop On Page"));
     assert_eq!(w.state().ui_panics(), 0);
 }
 
@@ -876,7 +877,7 @@ fn a_drag_from_an_arrow_let_go_on_the_words_of_a_slanting_line_joins_it_and_besi
     w.rest();
     let ids = shape_ids(&w);
     assert_eq!(ids.len(), 3, "a connector was added: {ids:?}");
-    assert_eq!(glued(&w, ids[2]), (Some(a), Some(line)));
+    assert_eq!(glued(&w, ids[2]), (Some(a), None), "the end is loose");
     assert_eq!(w.state().ui_panics(), 0);
 }
 

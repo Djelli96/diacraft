@@ -11,6 +11,7 @@ accessibility-check
 add-pages
 agents-and-mcp
 align-and-space-shapes
+array-and-move-shapes
 change-shape
 choose-a-tool
 comments
@@ -79,5 +80,6 @@ task-panes
 the-file-view
 sample-diagrams
 check-diagram
+export-a-presentation
 export-a-web-page
 shape-data-sets

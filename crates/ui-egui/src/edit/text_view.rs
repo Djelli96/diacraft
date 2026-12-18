@@ -15,7 +15,7 @@
 //! first frame after Escape or a click on the page already shows the new text.
 
 use std::borrow::Cow;
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -32,6 +32,7 @@ use super::Cx;
 use super::bidi_text::{self, EditorLook};
 use super::text::{NewBox, changed_range, is_storable, storable};
 use crate::canvas::page_drawing::PageFrame;
+use crate::proof::squiggles;
 use crate::theme::Tokens;
 
 /// The longest side of a picture the editor draws, in device pixels, whatever the graphics back end takes.
@@ -83,6 +84,8 @@ pub(super) struct Placed {
     extent: PaperRect,
     /// The ink and block already in the page picture, before this edit, in paper inches.
     original: Option<PaperRect>,
+    /// The shape of `doc` that holds the text: the one edited, or the one a new box will be.
+    pub shape: u32,
 }
 
 impl Placed {
@@ -236,7 +239,7 @@ impl TextCanvas {
                     (_, Target::New { .. }) => None,
                 }
                 .filter(|rect| rect.is_finite());
-                Some(Placed { doc: Arc::new(doc.into_owned()), text, upright, extent: local, original })
+                Some(Placed { doc: Arc::new(doc.into_owned()), text, upright, extent: local, original, shape: id })
             });
             self.placed = Some((key, made));
         }
@@ -591,6 +594,8 @@ pub(super) struct Marks<'a> {
     pub at: Pos2,
     pub light: &'a [bool],
     pub selection: Option<(usize, usize)>,
+    /// The characters of each misspelled word to mark.
+    pub spelling: &'a [Range<usize>],
 }
 
 /// What the editor paints onto: the drawing area's painter, the window's colours, the view of the page, the page on the screen, and how its grid is painted.
@@ -720,6 +725,7 @@ impl TextCanvas {
                 let clipped = painter.with_clip_rect(on_screen(*rect).intersect(painter.clip_rect()));
                 clipped.image(drawn.texture.id(), drawn.rect, uv, t.text_on_selection);
             }
+            painter.extend(squiggles(marks.galley, marks.at, marks.spelling, t.proof_mark));
         }
         if let Some(front) = &self.patch.foreground {
             painter.image(front.texture.id(), front.rect, uv, t.picture_tint);

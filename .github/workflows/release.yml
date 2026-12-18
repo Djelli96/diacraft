@@ -168,7 +168,9 @@ jobs:
 
           Check a download against SHA256SUMS.txt. These downloads are not signed yet: the README in each one says how to open them.
 
-          Each download holds the licences of DiaCraft (LICENSE-MIT, LICENSE-APACHE), NOTICE, ATTRIBUTION.md and THIRD-PARTY-LICENSES.txt, the licences of the libraries it is built from.
+          Each desktop download holds the spelling dictionaries in language-packs, each a separate work under its own licence. The web version holds the four English ones (SCOWL), with their licence in section 6 of its THIRD-PARTY-LICENSES-WEB.txt. The MCP bundles hold none.
+
+          Each download holds the licences of DiaCraft (LICENSE-MIT, LICENSE-APACHE), NOTICE, ATTRIBUTION.md and THIRD-PARTY-LICENSES.txt, the licences of the libraries it is built from. The web version holds THIRD-PARTY-LICENSES-WEB.txt in its place.
           NOTES
           flags=()
           if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
@@ -208,10 +210,35 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The spelling dictionaries of every desktop download (packaging/language-packs.txt), fetched once for all of them. Each archive and each upstream file is checked
+  # against the SHA-256 of the table, and a missing or changed one stops the release: no download goes out without them. The MCP bundles hold none, and the web version holds only the English ones it fetches (the `site` job).
+  packs:
+    name: Language packs
+    needs: plan
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the language packs and hold them to the table
+        run: bash packaging/language-packs.sh fetch language-packs
+
+      - name: Keep the language packs as an artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diacraft-language-packs-${{ needs.plan.outputs.name }}
+          path: language-packs
+          if-no-files-found: error
+          retention-days: 7
+
   # Linux, for each CPU. Each build runs on a runner of its own CPU (nothing is cross compiled), so the smoke test runs the programs that were built.
   linux:
     name: Linux (${{ matrix.arch }})
-    needs: [plan, draft, stencils]
+    needs: [plan, draft, stencils, packs]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     permissions:
@@ -238,6 +265,9 @@ jobs:
             appimagetool_sha256: f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
             appimage_runtime_sha256: 00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
     env:
+      # craft-proof's build reads these: the SCOWL dictionaries are built in, and a release without them is stopped.
+      CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+      CRAFT_I18N_REQUIRED: "1"
       FILE_ARCH: ${{ matrix.file_arch }}
       TARGET: ${{ matrix.target }}
       NAME: ${{ needs.plan.outputs.name }}
@@ -263,6 +293,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+
+      # The language data the programs build in: the SCOWL English dictionaries (craft-proof), from craft-i18n at the revision the language packs are from
+      # (packaging/language-packs.txt). CRAFT_I18N_REQUIRED below stops the build when a file of it is missing.
+      - name: Check out the language data
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: 20467b63558f04fe075e83aaea501bd10f7fa684
+          path: craft-i18n
           persist-credentials: false
 
       # The package names are the same on the ARM image. `file` is for appimagetool, which stops when it is missing (the runner images have it; this makes sure).
@@ -300,6 +340,12 @@ jobs:
           name: diacraft-stencils-${{ needs.plan.outputs.name }}
           path: target/${{ matrix.target }}/release/stencils
 
+      - name: Take the language packs beside the programs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: diacraft-language-packs-${{ needs.plan.outputs.name }}
+          path: target/${{ matrix.target }}/release/language-packs
+
       # The tag a run by hand on a branch makes up is not the version in Cargo.toml: only a release is held to it.
       - name: Smoke test the programs
         run: |
@@ -321,6 +367,7 @@ jobs:
           # What the install script does, into a folder of its own.
           PREFIX="$PWD/prefix" "unpacked/diacraft-$VERSION-linux-$FILE_ARCH/install.sh"
           "$PWD/prefix/bin/diacraft-cli" --version
+          bash packaging/smoke.sh --language-packs "$PWD/prefix/share/diacraft/language-packs"
           grep -q "^Exec=\"$PWD/prefix/bin/diacraft\" " "$PWD/prefix/share/applications/app.diacraft.desktop"
 
       # The .deb for Debian, Ubuntu and what is built on them (packaging/linux/make-deb.sh). dpkg-deb is on the runner.
@@ -347,6 +394,7 @@ jobs:
           done
           if [ "$PUBLISH" = true ]; then expected=$NAME; else expected=""; fi
           SMOKE_PACKAGE_DIR=/usr/share/doc/diacraft bash packaging/smoke.sh /usr/bin $expected
+          bash packaging/smoke.sh --language-packs /usr/share/diacraft/language-packs
           sudo apt-get remove -y diacraft
           if dpkg -s diacraft >/dev/null 2>&1 || [ -e /usr/bin/diacraft ] || [ -e /usr/share/applications/app.diacraft.desktop ] || [ -e /usr/share/doc/diacraft ]; then
             echo "::error::the package left files behind when it was removed"
@@ -409,6 +457,7 @@ jobs:
           root="$PWD/unpacked-appimage/squashfs-root"
           test -x "$root/AppRun" && test -f "$root/app.diacraft.desktop" && test -f "$root/app.diacraft.png"
           SMOKE_PACKAGE_DIR="$root/usr/share/doc/diacraft" bash packaging/smoke.sh "$root/usr/bin" $expected
+          bash packaging/smoke.sh --language-packs "$root/usr/share/diacraft/language-packs"
 
       # The MCP bundle: the command line with a manifest, as an `.mcpb` file that an MCP directory takes. It is unpacked and its server started as the manifest says,
       # and asked for its tools (packaging/mcp-bundle-check.sh), before anything is uploaded.
@@ -442,7 +491,7 @@ jobs:
   # Windows, for each CPU, each built on a runner of its own CPU.
   windows:
     name: Windows (${{ matrix.arch }})
-    needs: [plan, draft, stencils]
+    needs: [plan, draft, stencils, packs]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     permissions:
@@ -463,6 +512,9 @@ jobs:
       run:
         shell: bash
     env:
+      # craft-proof's build reads these: the SCOWL dictionaries are built in, and a release without them is stopped.
+      CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+      CRAFT_I18N_REQUIRED: "1"
       FILE_ARCH: ${{ matrix.file_arch }}
       TARGET: ${{ matrix.target }}
       NAME: ${{ needs.plan.outputs.name }}
@@ -483,6 +535,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # The language data the programs build in: the SCOWL English dictionaries (craft-proof), from craft-i18n at the revision the language packs are from
+      # (packaging/language-packs.txt). CRAFT_I18N_REQUIRED below stops the build when a file of it is missing.
+      - name: Check out the language data
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: 20467b63558f04fe075e83aaea501bd10f7fa684
+          path: craft-i18n
+          persist-credentials: false
+
       - name: Install Rust
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
@@ -499,6 +561,12 @@ jobs:
         with:
           name: diacraft-stencils-${{ needs.plan.outputs.name }}
           path: target/${{ matrix.target }}/release/stencils
+
+      - name: Take the language packs beside the programs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: diacraft-language-packs-${{ needs.plan.outputs.name }}
+          path: target/${{ matrix.target }}/release/language-packs
 
       # ---- Signing hook (the owner fills this in: docs/releasing.md, "Signing"). Secrets to add to the repository:
       #   WINDOWS_CERTIFICATE            the code-signing certificate as a .pfx file, in base64
@@ -624,7 +692,7 @@ jobs:
 
   macos:
     name: macOS
-    needs: [plan, draft, stencils]
+    needs: [plan, draft, stencils, packs]
     # Apple silicon. The Intel build is made on the same machine (a cross build, for the Intel Macs). Each build is packaged on its own, as a zip and a disk image (the owner,
     # 2026-11-25: there is no universal download, one program for both chips).
     runs-on: macos-26
@@ -635,6 +703,9 @@ jobs:
       run:
         shell: bash
     env:
+      # craft-proof's build reads these: the SCOWL dictionaries are built in, and a release without them is stopped.
+      CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+      CRAFT_I18N_REQUIRED: "1"
       NAME: ${{ needs.plan.outputs.name }}
       VERSION: ${{ needs.plan.outputs.version }}
       DIACRAFT_BUILD_GIT: ${{ needs.plan.outputs.name }}
@@ -646,6 +717,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+
+      # The language data the programs build in: the SCOWL English dictionaries (craft-proof), from craft-i18n at the revision the language packs are from
+      # (packaging/language-packs.txt). CRAFT_I18N_REQUIRED below stops the build when a file of it is missing.
+      - name: Check out the language data
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: 20467b63558f04fe075e83aaea501bd10f7fa684
+          path: craft-i18n
           persist-credentials: false
 
       - name: Install Rust
@@ -663,11 +744,23 @@ jobs:
           name: diacraft-stencils-${{ needs.plan.outputs.name }}
           path: target/aarch64-apple-darwin/release/stencils
 
+      - name: Take the language packs beside the Apple silicon programs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: diacraft-language-packs-${{ needs.plan.outputs.name }}
+          path: target/aarch64-apple-darwin/release/language-packs
+
       - name: Take the stencil files beside the Intel programs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: diacraft-stencils-${{ needs.plan.outputs.name }}
           path: target/x86_64-apple-darwin/release/stencils
+
+      - name: Take the language packs beside the Intel programs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: diacraft-language-packs-${{ needs.plan.outputs.name }}
+          path: target/x86_64-apple-darwin/release/language-packs
 
       - name: Smoke test the programs
         run: |
@@ -848,6 +941,8 @@ jobs:
     permissions:
       contents: read
     env:
+      CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+      CRAFT_I18N_REQUIRED: "1"
       NAME: ${{ needs.plan.outputs.name }}
       DIACRAFT_BUILD_GIT: ${{ needs.plan.outputs.name }}
       DIACRAFT_BUILD_YEAR: ${{ needs.plan.outputs.year }}
@@ -871,6 +966,16 @@ jobs:
       # The same script installs them in deploy-site.yml (the website by hand), from the versions and checksums of the `env:` above and of that workflow's job, which a test holds equal.
       - name: Install trunk, wasm-bindgen and wasm-opt
         run: bash packaging/install-site-tools.sh
+
+      # The English dictionaries the web app fetches (the module carries none): from craft-i18n at the revision the programs of the release build in. CRAFT_I18N_REQUIRED stops
+      # `cargo xtask site --web` when the data is not there; the build of the module is not given these variables, so it carries none of the data.
+      - name: Check out the language data
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: 20467b63558f04fe075e83aaea501bd10f7fa684
+          path: craft-i18n
+          persist-credentials: false
 
       - name: Check the pages
         run: cargo xtask site

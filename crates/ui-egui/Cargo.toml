@@ -17,7 +17,7 @@ unstable = ["stubbing"]
 [dependencies]
 diacraft-sort = { workspace = true }
 diacraft-engine = { workspace = true }
-# The item a host's system clipboard takes (`system_clipboard.rs`, CLIP.LIB): standalone, and it builds for the web, where it has no client.
+# The item a host's system clipboard takes (`system_clipboard.rs`): standalone, and it builds for the web, where it has no client.
 diacraft-clipboard = { workspace = true }
 # The PNG of a copy inside its HTML, as a data URI (`system_clipboard/picture.rs`).
 base64 = { workspace = true }
@@ -40,8 +40,8 @@ diacraft-help = { workspace = true }
 kurbo = { workspace = true }
 # Write the screenshot file atomically.
 craft-atomic = { workspace = true }
-# Localized interface labels and system locale matching.
-craft-i18n = { workspace = true }
+# The window's languages: their catalogs, the lookups and the choice from the system's preferences (`i18n.rs`).
+diacraft-i18n = { workspace = true }
 # No `default_fonts` feature: it registers an icon font with the Windows and Apple logos and embeds its bytes
 # whatever the app installs. The two text typefaces are taken from `epaint_default_fonts` instead (src/fonts.rs).
 egui = { workspace = true }
@@ -78,6 +78,8 @@ diacraft-doc = { workspace = true, features = ["test-support"] }
 # machine is relied on.
 diacraft-fonts = { workspace = true, features = ["test-support"] }
 diacraft-testkit = { workspace = true }
+# Dictionaries made in the test and given to the spelling engine as bytes (`tests/it/proof_marks.rs`), so that no test reads the system's.
+diacraft-proof = { workspace = true }
 # Packages the tests read back (the parts of a saved file: `tests/it/macros_card.rs`, `tests/it/text_edit.rs`), and the manifest of a `.diacraft` they change.
 diacraft-opc = { workspace = true }
 diacraft-container = { workspace = true }

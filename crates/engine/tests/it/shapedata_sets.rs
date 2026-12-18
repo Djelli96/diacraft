@@ -14,36 +14,36 @@ use crate::protect::lock;
 use crate::shapedata::{cell, define, fields, refused, set, shape, value_of};
 use crate::{blank_session, check_session, run, snapshot};
 
-fn sets(s: &mut Session) -> Vec<Json> {
+pub(crate) fn sets(s: &mut Session) -> Vec<Json> {
     run(s, "shapedata.sets", json!({}))["sets"].as_array().unwrap().clone()
 }
 
-fn set_names(s: &mut Session) -> Vec<String> {
+pub(crate) fn set_names(s: &mut Session) -> Vec<String> {
     sets(s).iter().map(|x| x["name"].as_str().unwrap().to_owned()).collect()
 }
 
-fn rows(s: &mut Session, id: u32) -> Vec<String> {
+pub(crate) fn rows(s: &mut Session, id: u32) -> Vec<String> {
     fields(s, id).iter().map(|f| f["row"].as_str().unwrap().to_owned()).collect()
 }
 
 /// A cell of the `User` row that records the sets applied to a shape.
-fn marker(s: &Session, id: u32, cell: &str) -> Option<String> {
+pub(crate) fn marker(s: &Session, id: u32, cell: &str) -> Option<String> {
     let d = doc(s);
     let at = d.find_shape(Owner::Page(1), id)?;
     let row = d.shape(&at)?.sheet.section(&SectionKey::new("User", None))?.row(&RowKey::name("CPMSetList"))?;
     row.cells.get(cell)?.value.as_ref().map(|v| v.text().to_owned())
 }
 
-fn add_from(s: &mut Session, name: &str, id: u32) -> Json {
+pub(crate) fn add_from(s: &mut Session, name: &str, id: u32) -> Json {
     run(s, "shapedata.set_add", json!({"name": name, "source": "shape", "shape": id}))
 }
 
-fn apply(s: &mut Session, names: &[&str], ids: &[u32]) -> Json {
+pub(crate) fn apply(s: &mut Session, names: &[&str], ids: &[u32]) -> Json {
     run(s, "shapedata.set_apply", json!({"sets": names, "ids": ids}))
 }
 
 /// Shape A with a String field `Owner`, and shape B with no field.
-fn two_shapes() -> (Session, u32, u32) {
+pub(crate) fn two_shapes() -> (Session, u32, u32) {
     let mut s = blank_session();
     let a = shape(&mut s);
     let b = shape(&mut s);
@@ -117,13 +117,13 @@ fn a_set_is_made_from_a_shape_applied_to_another_and_deleted_again() {
     assert_eq!(value_of(&s, b, "Owner", "Value").as_deref(), Some("Ann"));
     assert_eq!(value_of(&s, b, "Owner", "Type").as_deref(), Some("0"));
     assert_eq!(marker(&s, b, "Value").as_deref(), Some("Asset"));
-    assert_eq!(marker(&s, b, "Prompt").as_deref(), Some(""));
+    assert_eq!(marker(&s, b, "Prompt").as_deref(), Some("[CPM11]Owner"), "the marker's prompt is [CPM11] and the labels of the set's fields");
 
     let deleted = run(&mut s, "shapedata.set_delete", json!({"name": "Asset"}));
     assert_eq!(deleted["shapes"].as_u64(), Some(1));
     assert!(deleted.get("locked").is_none(), "no shape keeps its fields for a lock: a protected holder refuses the delete whole");
     assert!(rows(&mut s, b).is_empty(), "B loses the field the set put there");
-    assert_eq!(marker(&s, b, "Value"), None);
+    assert_eq!((marker(&s, b, "Value").as_deref(), marker(&s, b, "Prompt").as_deref()), (Some(""), Some("")), "the marker row stays, empty");
     assert_eq!(rows(&mut s, a), ["Owner"], "A keeps its own");
     assert!(sets(&mut s).is_empty());
     assert!(!doc(&s).shape_data_sets.is_empty(), "the drawing keeps an empty list of sets");
@@ -140,7 +140,7 @@ fn deleting_a_set_leaves_the_shapes_own_fields() {
     assert_eq!(rows(&mut s, b), ["Room", "Owner"]);
     run(&mut s, "shapedata.set_delete", json!({"name": "Asset"}));
     assert_eq!(rows(&mut s, b), ["Room"]);
-    assert_eq!(marker(&s, b, "Value"), None);
+    assert_eq!(marker(&s, b, "Value").as_deref(), Some(""), "the marker row stays, with an empty value");
     assert!(cell(&s, b, "Owner", "Value").is_none());
     assert_eq!(rows(&mut s, a), ["Owner"]);
 }
@@ -168,23 +168,23 @@ fn applying_writes_over_the_same_field_and_keeps_its_value() {
 // ---- a row name two fields want --------------------------------------------------------------------------------------------------
 
 /// Each field of the shape as its row, its label and its value.
-fn shown(s: &mut Session, id: u32) -> Vec<(String, String, String)> {
+pub(crate) fn shown(s: &mut Session, id: u32) -> Vec<(String, String, String)> {
     let text = |f: &Json, key: &str| f[key].as_str().unwrap_or_default().to_owned();
     fields(s, id).iter().map(|f| (text(f, "row"), text(f, "label"), text(f, "value"))).collect()
 }
 
-fn listed(want: &[(&str, &str, &str)]) -> Vec<(String, String, String)> {
+pub(crate) fn listed(want: &[(&str, &str, &str)]) -> Vec<(String, String, String)> {
     want.iter().map(|(row, label, value)| ((*row).to_owned(), (*label).to_owned(), (*value).to_owned())).collect()
 }
 
 /// The two sets of one file, each with its one field in `Row_1`, as a file holds them: `Asset2` has Owner name and `RoomSet` has Room.
-fn asset_and_room(s: &mut Session) {
+pub(crate) fn asset_and_room(s: &mut Session) {
     with_set(s, "Asset2", &[("Row_1", &[("Label", "Owner name"), ("Type", "")])]);
     with_set(s, "RoomSet", &[("Row_1", &[("Label", "Room"), ("Type", "")])]);
 }
 
 /// A shape given `Asset2`, whose Owner name is Ann, and then `RoomSet`, whose field has the same row name.
-fn owner_and_room() -> (Session, u32) {
+pub(crate) fn owner_and_room() -> (Session, u32) {
     let mut s = blank_session();
     let b = shape(&mut s);
     asset_and_room(&mut s);
@@ -230,7 +230,7 @@ fn a_field_of_the_shapes_own_in_the_row_a_set_names_stays() {
     // Deleting the set takes the row it was given and not the shape's own.
     run(&mut s, "shapedata.set_delete", json!({"name": "RoomSet"}));
     assert_eq!(shown(&mut s, b), listed(&[("Row_1", "Serial", "7")]));
-    assert_eq!(marker(&s, b, "Value"), None);
+    assert_eq!(marker(&s, b, "Value").as_deref(), Some(""));
 }
 
 #[test]
@@ -250,25 +250,22 @@ fn two_sets_applied_together_give_both_fields_of_one_row_name() {
     assert!(shown(&mut s, b).is_empty());
 }
 
-/// A field of the same row name and label that the set gave is the set's: a later apply writes the set's cells over it, a new label too, and the shape keeps its value.
+/// A field of the same row name and label that the set gave is the set's: a change to the set reaches it, a new label too, whatever row it is in, and the shape keeps its value.
 #[test]
-fn a_field_the_set_gave_is_updated_by_a_later_apply_whatever_row_it_is_in() {
+fn a_field_the_set_gave_follows_a_change_to_its_set_whatever_row_it_is_in() {
     let (mut s, b) = owner_and_room();
     set(&mut s, b, "Row_1_2", "12");
     run(&mut s, "shapedata.set_define", json!({"name": "Asset2", "fields": [{"row": "Row_1", "prompt": "Who has it"}]}));
-    apply(&mut s, &["Asset2"], &[b]);
     assert_eq!(value_of(&s, b, "Row_1", "Prompt").as_deref(), Some("Who has it"), "the same row and label");
     run(&mut s, "shapedata.set_define", json!({"name": "Asset2", "fields": [{"row": "Row_1", "label": "Keeper"}]}));
     run(&mut s, "shapedata.set_define", json!({"name": "RoomSet", "fields": [{"row": "Row_1", "label": "Space"}]}));
-    assert_eq!(shown(&mut s, b), listed(&[("Row_1", "Owner name", "Ann"), ("Row_1_2", "Room", "12")]), "defining a set changes no shape");
-    apply(&mut s, &["RoomSet"], &[b]);
-    assert_eq!(shown(&mut s, b), listed(&[("Row_1", "Owner name", "Ann"), ("Row_1_2", "Space", "12")]));
-    apply(&mut s, &["Asset2"], &[b]);
-    assert_eq!(shown(&mut s, b), listed(&[("Row_1", "Keeper", "Ann"), ("Row_1_2", "Space", "12")]));
+    assert_eq!(shown(&mut s, b), listed(&[("Row_1", "Keeper", "Ann"), ("Row_1_2", "Space", "12")]), "each set found its own row");
+    for names in [&["RoomSet"][..], &["Asset2"][..], &["Asset2", "RoomSet"][..]] {
+        assert_eq!(apply(&mut s, names, &[b])["changed"], false, "an apply that follows has nothing left to bring: {names:?}");
+    }
     // A renamed set still finds its field.
     run(&mut s, "shapedata.set_rename", json!({"name": "RoomSet", "to": "Places"}));
     run(&mut s, "shapedata.set_define", json!({"name": "Places", "fields": [{"row": "Row_1", "label": "Hall"}]}));
-    apply(&mut s, &["Places"], &[b]);
     assert_eq!(shown(&mut s, b), listed(&[("Row_1", "Keeper", "Ann"), ("Row_1_2", "Hall", "12")]));
     run(&mut s, "shapedata.set_delete", json!({"name": "Places"}));
     assert_eq!(shown(&mut s, b), listed(&[("Row_1", "Keeper", "Ann")]));
@@ -343,7 +340,7 @@ fn remove_existing_takes_the_old_sets_field_of_the_same_row_name_away() {
     assert_eq!(shown(&mut s, c), listed(&[("Row_1", "Serial", "7"), ("Row_1_3", "Room", "12")]));
 }
 
-/// A file another program saved records the set's name on the shape and not the rows: the field of the set's row name and label is the set's, and stays so when the set is relabelled.
+/// A file another program saved records the set's name on the shape and not the rows: the field of the set's row name and label is the set's, relabelled when the set is, and followed after.
 #[test]
 fn a_shape_of_a_file_that_records_no_rows_keeps_following_its_set() {
     let mut s = blank_session();
@@ -360,7 +357,7 @@ fn a_shape_of_a_file_that_records_no_rows_keeps_following_its_set() {
     let steps = snapshot(&s).undo_steps;
     run(&mut s, "shapedata.set_define", json!({"name": "Asset2", "fields": [{"row": "Row_1", "label": "Keeper"}]}));
     assert_eq!(snapshot(&s).undo_steps, steps + 1, "one undo step");
-    assert_eq!(shown(&mut s, b), listed(&[("Row_1", "Owner name", "Ann")]), "no field changes");
+    assert_eq!(shown(&mut s, b), listed(&[("Row_1", "Keeper", "Ann")]), "found by its row name and the label it had, and relabelled");
     apply(&mut s, &["RoomSet"], &[b]);
     apply(&mut s, &["Asset2"], &[b]);
     assert_eq!(shown(&mut s, b), listed(&[("Row_1", "Keeper", "Ann"), ("Row_1_2", "Room", "")]));
@@ -433,9 +430,9 @@ fn renaming_a_set_renames_it_on_the_shapes_so_that_delete_still_finds_them() {
     assert_eq!(marker(&s, b, "Value").as_deref(), Some("Other"));
 }
 
-/// Define changes the set's definitions only.
+/// Define changes the set's definitions, and the shapes the set was applied to follow (the vectors for that are in `shapedata_sets_define`).
 #[test]
-fn defining_a_set_changes_the_set_and_no_shape() {
+fn defining_a_set_changes_the_set_and_the_shapes_it_was_applied_to() {
     let (mut s, a, b) = two_shapes();
     add_from(&mut s, "Asset", a);
     apply(&mut s, &["Asset"], &[b]);
@@ -450,10 +447,13 @@ fn defining_a_set_changes_the_set_and_no_shape() {
     assert_eq!(answer["fields"][0]["label"], "Keeper");
     assert_eq!(answer["fields"][0]["value"], "Ann", "a cell the definition does not give stays");
     assert_eq!(answer["fields"][1]["value"], "3 cm");
-    assert_eq!(value_of(&s, b, "Owner", "Label").as_deref(), Some("Owner"), "the shape does not change");
+    assert_eq!(value_of(&s, b, "Owner", "Label").as_deref(), Some("Keeper"), "the shape follows");
+    assert_eq!(rows(&mut s, b), ["Owner", "Cost"], "and gains the field the set gained");
+    assert_eq!(rows(&mut s, a), ["Owner"], "the shape the set was made from is not one of them");
     // A list that changes nothing is no step.
     let same = run(&mut s, "shapedata.set_define", json!({"name": "Asset", "fields": [{"row": "Owner"}, {"row": "Cost"}]}));
     assert_eq!(same["changed"], false);
+    assert_eq!(snapshot(&s).undo_steps, steps + 1);
     assert!(refused(&mut s, "shapedata.set_define", json!({"name": "Asset", "fields": [{"row": "Nope"}]})).contains("no shape data row named"));
     assert!(refused(&mut s, "shapedata.set_define", json!({"name": "Nope", "fields": []})).contains("no shape data set named"));
     // A later apply writes what the set says now.
@@ -489,7 +489,7 @@ fn a_set_a_file_holds_applies_its_language_as_a_tag() {
 }
 
 /// Puts a set in the drawing as a file would: rows and the texts of their cells.
-fn with_set(s: &mut Session, name: &str, fields: &[(&str, &[(&str, &str)])]) {
+pub(crate) fn with_set(s: &mut Session, name: &str, fields: &[(&str, &[(&str, &str)])]) {
     let fields = fields
         .iter()
         .map(|(row, cells)| {
@@ -521,7 +521,7 @@ fn a_value_the_sets_field_does_not_take_is_left_out_and_said() {
 }
 
 /// The first words of what a protected shape makes delete and apply say: one message for both.
-const PROTECTED: &str = "Shape Data definitions are protected";
+pub(crate) const PROTECTED: &str = "Shape Data definitions are protected";
 
 /// Delete with a shape the set was applied to protected (`LockCustProp` 1): set `Asset` made from A and applied to B and C, C locked. The whole delete is refused in words, nothing changes and no undo
 /// step is made (census part 34 read this for Delete; the window shows a message with only OK, and no Yes/No question).
@@ -594,7 +594,7 @@ fn apply_is_refused_whole_when_a_shape_named_is_protected() {
 }
 
 /// A master of one shape, id 90, with an instance of it on the page → the instance.
-fn master_and_instance(s: &mut Session) -> u32 {
+pub(crate) fn master_and_instance(s: &mut Session) -> u32 {
     let id = crate::edit::drop_shape(s, "rectangle", 6.0, 6.0);
     s.edit("test master", |d| {
         let shape = diacraft_doc::Shape { id: 1, ..diacraft_doc::Shape::default() };

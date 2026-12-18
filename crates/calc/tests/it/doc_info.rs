@@ -283,7 +283,9 @@ fn language_numbers() {
     assert_eq!(mismatch(&v("LANGUAGE(\"es-es\")"), &E::N(3082.0)), None);
     assert_eq!(mismatch(&v("LANGUAGE(\"EN-US\")=LANGUAGE(1033)"), &E::B(true)), None);
     assert_eq!(mismatch(&v("LANGUAGE(\"zz-qq\")"), &E::Err(ValueError)), None);
-    assert_eq!(mismatch(&v("LANGUAGE(\"fr-fr\")"), &E::Err(ValueError)), None);
+    assert_eq!(mismatch(&v("LANGUAGE(\"fr-fr\")"), &E::N(1036.0)), None);
+    assert_eq!(mismatch(&v("LANGUAGE(\"en-us\")=LANGUAGE(\"en-US\")"), &E::B(true)), None);
+    assert_eq!(mismatch(&v("LANGUAGE(\"not a tag\")"), &E::Err(ValueError)), None);
 }
 
 #[test]

@@ -41,7 +41,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              (a connector or a line with no connection point named by {id} alone is glued at the point of its path nearest where this end is now). \
              An end whose LockBegin or LockEnd is set, and either end of a line whose LockWidth is set, is not moved: refused in words (glue still moves it with its shape); \
              page: whole number, optional, the id of the page (default: the first page with the connector); \
-             snap: true or {zoom, scaling, view}, optional, snap a target given as {x, y}, as connector.add's does",
+             snap: true or {zoom, scaling, view, hovered}, optional, snap a target given as {x, y}, as connector.add's does, hovered being at most 3 places of shapes the pointer came near, \
+             [{shape, x, y}] with the last one first, along whose extension lines the target is pulled while the options for them are on",
             has_document,
             reconnect
         ),
@@ -157,6 +158,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     let snap_page = ask.and_then(|_| snap_params::read_for(s, page));
     let ((from, snapped_from), (to, snapped_to)) =
         (snapped_end(doc, snap_page.as_deref(), from, k, ask, &[]), snapped_end(doc, snap_page.as_deref(), to, k, ask, &[]));
+    draw::one_point::new_connector(&from, &to).map_err(|e| e.into_engine(ID))?;
     let above = s.id_floor(page);
     let follow = s.apply_theme_to_new_shapes();
     let (info, passed) = s.edit(undo_label::ADD_CONNECTOR, |doc| {
@@ -193,7 +195,7 @@ fn reconnect(s: &mut Session, p: &Value) -> Result<Value> {
     let page = page_for(doc, named, &[id], ID)?;
     let k = units_per_inch(doc, page);
     let target = end_of(p, "target", ID, k)?;
-    let ask = snap_params::parse(p, ID, snap_params::Words::PLACE)?;
+    let ask = snap_params::parse(p, ID, snap_params::Words::END)?;
     let snap_page = ask.and_then(|_| snap_params::read_for(s, page));
     let (target, snapped) = snapped_end(doc, snap_page.as_deref(), target, k, ask, &[id]);
     // An end a person drags (by its handle, or onto a shape to glue it) stays where it is when its `LockBegin` or `LockEnd` is set, and so do both ends of a line whose `LockWidth`
@@ -201,6 +203,7 @@ fn reconnect(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(refusal) = draw::protect::end_refusal(doc, page, id, which == Which::Begin).map_err(|e| e.into_engine(ID))? {
         return Err(refusal.into_engine(ID));
     }
+    draw::one_point::moved_end(doc, page, id, which, &target).map_err(|e| e.into_engine(ID))?;
     let info =
         s.edit(undo_label::RECONNECT_CONNECTOR, |doc| draw::reconnect_connector(doc, page, id, which, &target).map_err(|e| e.into_engine(ID)))?;
     let mut out = info_json(page, &info);

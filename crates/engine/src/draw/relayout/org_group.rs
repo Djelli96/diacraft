@@ -388,7 +388,7 @@ fn holds_field(resolver: &Resolver<'_>, at: &ShapeRef, role: Role) -> bool {
 }
 
 /// The most parts of a home's text looked through for its field.
-const MAX_TEXT_PARTS: usize = 1_024;
+pub(super) const MAX_TEXT_PARTS: usize = 1_024;
 
 /// Where the words of the position `at` are: the name on the `name` member if its tree has one, else on the position; the title on the `title` member if it
 /// has one, else on the position; each with whether it holds its word as a field.

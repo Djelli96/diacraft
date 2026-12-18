@@ -206,7 +206,7 @@ fn roots(args: &[&str], environment: Environment) -> Result<(Vec<String>, Vec<St
 }
 
 fn variables(read: Option<&str>, write: Option<&str>) -> Environment {
-    Environment { control_port: None, read_roots: read.map(OsString::from), write_roots: write.map(OsString::from) }
+    Environment { control_port: None, read_roots: read.map(OsString::from), write_roots: write.map(OsString::from), language: None }
 }
 
 #[test]
@@ -358,5 +358,53 @@ fn the_leave_to_open_links_without_a_control_channel_is_an_error_in_words() {
 fn the_help_says_what_the_leave_to_open_links_does() {
     for word in ["--automation-open-links", "window.followLink", "web or mail address", "Needs --control"] {
         assert!(USAGE.contains(word), "the help does not say {word}");
+    }
+}
+
+/// The language the command line and the variable ask for, `None` when neither does.
+fn language(args: &[&str], variable: Option<&str>) -> Result<Option<String>, String> {
+    let env = Environment { language: variable.map(OsString::from), ..Environment::default() };
+    match parse_with(args.iter().map(|a| (*a).to_owned()), env)? {
+        Action::Run(Options { language, .. }) => Ok(language),
+        other => panic!("expected to run, got {other:?}"),
+    }
+}
+
+#[test]
+fn lang_takes_auto_or_an_offered_code_in_either_spelling_and_any_case() {
+    for args in [["--lang", "de"].as_slice(), &["--lang=de"], &["--lang", "DE"]] {
+        assert_eq!(language(args, None), Ok(Some("de".to_owned())), "{args:?}");
+    }
+    assert_eq!(language(&["--lang", "auto"], None), Ok(Some("auto".to_owned())));
+    assert_eq!(language(&["--lang=en"], None), Ok(Some("en".to_owned())));
+    assert_eq!(language(&[], None), Ok(None));
+}
+
+#[test]
+fn a_code_that_is_not_offered_and_a_missing_or_repeated_one_are_errors_in_words() {
+    for args in [["--lang", "xx"].as_slice(), &["--lang="], &["--lang", "de-DE"]] {
+        let error = language(args, None).unwrap_err();
+        assert!(error.contains("--lang") && error.contains("auto") && error.contains("de"), "{args:?}: {error}");
+    }
+    assert!(language(&["--lang"], None).unwrap_err().contains("needs a language"));
+    assert!(language(&["--lang", "de", "--lang", "fr"], None).unwrap_err().contains("twice"));
+    assert!(language(&["--language", "de"], None).unwrap_err().contains("unknown argument"));
+}
+
+#[test]
+fn the_variable_is_used_without_the_flag_and_the_flag_wins() {
+    assert_eq!(language(&[], Some("sv")), Ok(Some("sv".to_owned())));
+    assert_eq!(language(&["--lang", "da"], Some("sv")), Ok(Some("da".to_owned())));
+    assert_eq!(language(&[], Some("")), Ok(None), "an empty variable is no variable");
+    assert!(language(&[], Some("xx")).unwrap_err().contains("DIACRAFT_LANG"));
+    assert!(language(&["--lang", "da"], Some("xx")).is_ok(), "a bad variable does not stop a flag that replaces it");
+}
+
+/// After the two dashes `--lang` is a file's name, as every option is.
+#[test]
+fn lang_after_the_two_dashes_is_a_file() {
+    assert_eq!(file(&["--", "--lang=de"]), Some("--lang=de".to_owned()));
+    for needle in ["--lang <code>", "DIACRAFT_LANG", "DIACRAFT_I18N_DIR"] {
+        assert!(USAGE.contains(needle), "{needle} missing from the usage text");
     }
 }

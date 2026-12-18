@@ -132,7 +132,7 @@ fn apply(s: &mut Session, p: &Value, family: Family, cmd: &'static str, label: &
 
 /// Puts a background design on a page, or takes it off → what the page shows. A change of nothing is no undo step.
 fn background(s: &mut Session, p: &Value) -> Result<Value> {
-    apply(s, p, Family::Background, "page.design_background", "Background design")
+    apply(s, p, Family::Background, "page.design_background", "Apply Background")
 }
 
 /// Puts a border and title design on a page, or takes it off → what the page shows.

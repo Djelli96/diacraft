@@ -197,13 +197,14 @@ fn the_number_format_of_a_cell_says_whether_its_number_is_a_date() {
 
 #[test]
 fn serial_dates_count_from_the_base_of_the_specification() {
-    // Serial 60 is the day a spreadsheet that counts 29 February 1900 calls that; the specification's base makes it the 28th.
+    // The transitional form counts 1900 as a leap year: 1.5 is a day later than the base gives it, and serial 60, the day a spreadsheet calls 29 February 1900,
+    // is read as the 28th. The strict form is tested by the reader's own workbook tests.
     let rows = r#"<row><c s="1"><v>1.5</v></c><c s="1"><v>60</v></c><c s="1"><v>61</v></c><c s="1"><v>46085.999999</v></c><c s="1"><v>3000000000</v></c><c s="1"><v>-800000</v></c><c s="1"><v>1e300</v></c><c s="99"><v>1</v></c><c s="x"><v>1</v></c></row>"#;
     let table = xlsx(&Book { rows, styles: Some(STYLES), ..Book::default() }).table(0, false).unwrap();
     assert_eq!(
         table.rows[0],
         [
-            date("1899-12-31T12:00:00"),
+            date("1900-01-01T12:00:00"),
             date("1900-02-28T00:00:00"),
             date("1900-03-01T00:00:00"),
             date("2026-03-05T00:00:00"),

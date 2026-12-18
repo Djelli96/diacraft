@@ -303,7 +303,6 @@ fn r20_a_ribbon_tip_is_below_the_ribbon_and_a_menu_row_s_tip_is_beside_the_menu(
     // The row's own label is painted at its left; the tip's title is the other one, at the right of the menu.
     let titles: Vec<Pos2> = painted(&w).iter().filter(|(t, _)| t == "Update Alignment Box").map(|(_, p)| *p).collect();
     assert!(titles.iter().any(|p| p.x >= row.right()), "beside the menu: {titles:?} against {row:?} (first {title:?})");
-    assert!(shows(&w, "Not available yet"));
 }
 
 /// After a rest of 0.6 s, one at a time, gone when the pointer leaves, on a click, on Escape and after 30 s.

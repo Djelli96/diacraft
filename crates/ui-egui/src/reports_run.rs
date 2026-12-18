@@ -18,6 +18,7 @@ use egui::{Context, RichText, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
+use crate::data_file::chooser_closed;
 use crate::save_kinds::{SaveKind, SaveRequest};
 use crate::theme::{self, Tokens, size};
 
@@ -116,7 +117,11 @@ impl RunStep {
                 self.replace = None;
                 self.message = None;
             }
-            Ok(None) | Err(TryRecvError::Disconnected) => self.pick = None,
+            Ok(None) => self.pick = None,
+            Err(TryRecvError::Disconnected) => {
+                self.pick = None;
+                self.message = Some(chooser_closed().to_owned());
+            }
             Err(TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(250)),
         }
     }
@@ -264,9 +269,10 @@ impl DiacraftApp {
             let (tx, rx) = channel();
             let wake = ctx.clone();
             let spawned = std::thread::Builder::new().name("diacraft-report-dialog".into()).spawn(move || {
-                // A dialog that panics is no file chosen.
-                let chosen = guard::catch_panic(|| picker(name)).ok().flatten();
-                let _ = tx.send(chosen);
+                // A chooser that failed answers nothing, so that the step says it closed: an answer of no file would look like Cancel.
+                if let Ok(chosen) = guard::catch_panic(|| picker(name)) {
+                    let _ = tx.send(chosen);
+                }
                 wake.request_repaint();
             });
             match spawned {
@@ -436,5 +442,29 @@ mod tests {
         assert_eq!(step.state(), json!({"format": "csv", "path": "a.csv", "separator": "tab", "pages": "all", "message": "words"}));
         step.edited();
         assert!(step.message.is_none());
+    }
+
+    #[test]
+    fn a_report_chooser_that_fails_is_said_and_does_not_look_like_cancel() {
+        use std::sync::Arc;
+
+        let failing: crate::export::ExportPicker = Arc::new(|_| panic!("the dialog could not be started"));
+        let ctx = Context::default();
+        let mut app = DiacraftApp::new(diacraft_engine::Session::new(), None).with_csv_picker(failing);
+        app.execute("file.new", &json!({})).expect("a drawing");
+        app.open_reports_dialog(None).expect("the dialog");
+        app.open_run_step();
+        app.browse_report_file(&ctx);
+        for _ in 0..200 {
+            let step = app.ui.reports_dialog.as_mut().and_then(|d| d.step.as_mut()).expect("the step is open");
+            step.take_pick(&ctx);
+            if step.pick.is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let said = app.reports_dialog_run();
+        assert_eq!(said["message"], "The file chooser closed.", "{said}");
+        assert!(app.ui.reports_dialog.as_ref().and_then(|d| d.step.as_ref()).is_some_and(|step| step.pick.is_none()), "no dialog is left waiting");
     }
 }

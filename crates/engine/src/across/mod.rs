@@ -132,8 +132,8 @@ pub(crate) fn adopts_by_working_file(working: Option<crate::file::FileFormat>, g
     use crate::file::FileFormat;
     match working {
         Some(FileFormat::Odg) => true,
-        // A drawing that stands on a draw.io file keeps no bytes of it, as a new drawing keeps none.
-        Some(FileFormat::Diacraft | FileFormat::Drawio) | None => {
+        // A drawing that stands on a draw.io file or a scene keeps no bytes of it, as a new drawing keeps none.
+        Some(FileFormat::Diacraft | FileFormat::Drawio | FileFormat::Excalidraw) | None => {
             given.boxed > 0
                 || given.dressed > 0
                 || given.routable > 0

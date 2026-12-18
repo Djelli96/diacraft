@@ -4,12 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Set DiaCraft's options · DiaCraft</title>
-  <meta name="description" content="The Options dialog of DiaCraft: choose what ScreenTips show, how often recovery copies are saved, show the Developer tab, and set selecting and the start." />
+  <meta name="description" content="The Options dialog of DiaCraft: choose the display language, what ScreenTips show, how often recovery copies are saved, and set selecting and the start." />
   <link rel="canonical" href="https://diacraft.dev/help/options" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Set DiaCraft's options · DiaCraft" />
-  <meta property="og:description" content="The Options dialog of DiaCraft: choose what ScreenTips show, how often recovery copies are saved, show the Developer tab, and set selecting and the start." />
+  <meta property="og:description" content="The Options dialog of DiaCraft: choose the display language, what ScreenTips show, how often recovery copies are saved, and set selecting and the start." />
   <meta property="og:url" content="https://diacraft.dev/help/options" />
   <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
@@ -17,7 +17,7 @@
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Set DiaCraft's options · DiaCraft" />
-  <meta name="twitter:description" content="The Options dialog of DiaCraft: choose what ScreenTips show, how often recovery copies are saved, show the Developer tab, and set selecting and the start." />
+  <meta name="twitter:description" content="The Options dialog of DiaCraft: choose the display language, what ScreenTips show, how often recovery copies are saved, and set selecting and the start." />
   <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta name="twitter:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
@@ -31,7 +31,7 @@
     {
       "@context": "https://schema.org",
       "@type": "TechArticle",
-      "description": "The Options dialog of DiaCraft: choose what ScreenTips show, how often recovery copies are saved, show the Developer tab, and set selecting and the start.",
+      "description": "The Options dialog of DiaCraft: choose the display language, what ScreenTips show, how often recovery copies are saved, and set selecting and the start.",
       "headline": "Set DiaCraft's options",
       "image": "https://diacraft.dev/assets/social.jpg",
       "inLanguage": "en",
@@ -74,7 +74,8 @@
         <section id="open">
           <h2>Open the dialog</h2>
           <p>Choose <strong>File</strong>, then <strong>Options</strong> at the foot of the File view's rail. The File view closes behind the dialog. You can also right-click the ribbon and choose Customize the Ribbon..., which opens the dialog on Customize Ribbon.</p>
-          <p>The list at the left names ten pages: General, Proofing, Save, Language, Accessibility, Advanced, Customize Ribbon, Quick Access Toolbar, Add-ins and Trust Center. General, Save, Customize Ribbon and Advanced work; the others are greyed and are not available yet. The browser version has no Save page, so there the list has one more greyed page.</p>
+          <p>The list at the left names ten pages: General, Proofing, Save, Language, Accessibility, Advanced, Customize Ribbon, Quick Access Toolbar, Add-ins and Trust Center. General, Proofing, Save, Language, Customize Ribbon and Advanced work; the others are greyed and are not available yet. The browser version has no Save page, so there the list has one more greyed page.</p>
+          <p>In a translated window, the dialog's title, the names of the pages, OK and Cancel are in the display language. This topic gives the English names.</p>
         </section>
         <section id="general">
           <h2>General</h2>
@@ -84,6 +85,23 @@
             <li><strong>Collapse the Search box by default</strong>: on, the title bar shows a magnifier in place of the search box.</li>
           </ul>
         </section>
+        <section id="proofing">
+          <h2>Proofing</h2>
+          <p>These settings are what the spelling check skips and flags. <strong>OK</strong> sends Proofing Options, and they are kept with your settings.</p>
+          <p>Under <strong>When correcting spelling</strong>:</p>
+          <ul>
+            <li><strong>Ignore words in UPPERCASE</strong>, <strong>Ignore words that contain numbers</strong> and <strong>Ignore Internet and file addresses</strong> leave those words alone. They are on at first.</li>
+            <li><strong>Flag repeated words</strong>: on at first, a word written twice in a row is flagged.</li>
+            <li><strong>Suggest from main dictionary only</strong>: off at first. When on, your own dictionaries are not used.</li>
+            <li><strong>Custom Dictionaries...</strong> opens your word lists. See Your words.</li>
+          </ul>
+          <p>Under <strong>When checking as you type</strong>:</p>
+          <ul>
+            <li><strong>Check spelling as you type</strong>: on at first, a red wavy line marks a wrong word while you edit a text.</li>
+            <li><strong>Hide spelling errors</strong>: off at first. It works only while the check as you type is on.</li>
+            <li><strong>Check grammar (DiaCraft)</strong> and <strong>AutoCorrect Options...</strong> are greyed: they come in DiaCraft 0.3.1.</li>
+          </ul>
+        </section>
         <section id="save">
           <h2>Save</h2>
           <p>The desktop app writes <strong>recovery copies</strong> of a drawing that has unsaved changes, so that work is not lost when the program ends without saving. Under <strong>Recovery copies</strong>:</p>
@@ -91,6 +109,17 @@
             <li><strong>Save AutoRecover information every n minutes</strong>: ticked at first, with ten minutes. Type a whole number from 1 to 120 in the box, or clear the check box to write no copies; the box is greyed while the check box is clear. A number outside 1 to 120 is refused in words, and the dialog stays open on this page. OK sends AutoRecover Interval, and the choice is kept with your settings.</li>
           </ul>
           <p>A copy is a file of its own in a folder of the program's, never your drawing's file, and a drawing you have not changed gets none. After an unexpected close the next start lists the copies, and File, Recover Drawings lists them again: see Reopen drawings. The browser version writes no copies.</p>
+        </section>
+        <section id="language">
+          <h2>Language</h2>
+          <p>Under <strong>Editing languages</strong>, keep the languages you write in: <strong>Add a language</strong>, <strong>Remove</strong> and <strong>Set as Preferred</strong>. The preferred one is the language of new drawings. A marked language that has no dictionary offers <strong>Add a dictionary from a file...</strong>: choose an <code>.aff</code> file and its <code>.dic</code> file, or a <code>.zip</code> or <code>.oxt</code> archive. The desktop programs find the other file of a pair beside the first and keep the dictionary with your settings. The browser version asks for one file at a time, uses the dictionary at once, and keeps it only until you close the page. OK sends Editing Languages, and the choice is kept with your settings. See Set the language of text.</p>
+          <p>Under <strong>Display language</strong>, choose the language of the window:</p>
+          <ul>
+            <li><strong>Use the system's language (now: ...)</strong> follows your system, or your browser, and shows English when none of its languages is offered. It is the start.</li>
+            <li><strong>English</strong>, or a language by its own name: Dansk, Deutsch, Español, Français, Italiano, Português (Brasil) or Svenska.</li>
+          </ul>
+          <p>Under the list, a translated language says that an AI translated it, with a link to how to send a correction, and which parts of the window are translated so far. OK sends Display Language, and the window changes at once. The browser version fetches a translation the first time that language is shown, and shows English until it has come. The choice is kept with your settings.</p>
+          <p>Under <strong>Regional format</strong>, choose how the dates of print headers and footers are written: <strong>As the system</strong> (the start) or <strong>As the display language</strong>. OK sends Regional Format.</p>
         </section>
         <section id="customize-ribbon">
           <h2>Customize Ribbon</h2>
@@ -131,7 +160,9 @@
           <ol>
             <li><a href="#open"><span>Open the dialog</span></a></li>
             <li><a href="#general"><span>General</span></a></li>
+            <li><a href="#proofing"><span>Proofing</span></a></li>
             <li><a href="#save"><span>Save</span></a></li>
+            <li><a href="#language"><span>Language</span></a></li>
             <li><a href="#customize-ribbon"><span>Customize Ribbon</span></a></li>
             <li><a href="#advanced"><span>Advanced</span></a></li>
             <li><a href="#ok"><span>OK and Cancel</span></a></li>

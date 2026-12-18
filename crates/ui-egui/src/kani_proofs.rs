@@ -7,9 +7,8 @@
 //! what a start does about an update (`help::update::start_step`); and, where the rows of a template's small picture are read
 //! (`template_previews::decode`). Run with `cargo xtask kani` (`docs/development.md`, Proofs).
 //!
-//! **Not proved:** `help::update::version_of` (which texts are a version). Every text of four to seven characters drawn from two digits, the dot, `-`, `+`,
-//! a letter and a blank, against a rule read off the bytes one by one, ran CBMC out of 20 GB at four, five and seven characters and past 300 s at six: the function splits the
-//! text on a character twice (the memchr trap) and parses each part. Its unit test `a_version_is_three_numbers` holds it, and it reads no more than 32 bytes.
+//! The version reader of the update notice (`help::update::version_of_bytes`: which texts are a version, and its numbers) has its proofs beside it, in
+//! `help/update/kani_proofs.rs`.
 //!
 //! **Not proved:** that the splash panel lies inside the window with its margin (`panel_size`: a division and a product taken back to the window, 102 s and 192 s in
 //! two forms, where its laws here take half a second; the unit and window tests of `splash.rs` hold it).

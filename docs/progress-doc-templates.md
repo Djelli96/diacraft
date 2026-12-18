@@ -1,6 +1,6 @@
 # Progress-doc templates
 
-How the progress docs are kept. `cargo xtask docs` checks part of this.
+How the progress docs are kept. `cargo xtask docs` checks part of this. How their text reads is in [How DiaCraft writes](writing-style.md).
 
 ## Status line
 
@@ -16,9 +16,9 @@ The other docs are reference docs, and have no status line: git records when eac
 
 `cargo xtask docs` refuses a second status line, a status line in a doc that has no scores, and one that holds anything but the date.
 
-## Revision history
+## History
 
-The last section of every doc, newest first, with the columns Date, Change and Summary. The Change column is a level: `trivial`, `minor` or `major`. This page's own section below is the pattern.
+No page has a revision table or a list of its changes. Git and the changelog (`site/changelog.html`) hold the history; a page says what is true today.
 
 ## Numbers
 
@@ -27,11 +27,3 @@ Every headline number has a Kind: `measured (source)` or `estimated (method)`. S
 ## Honesty
 
 Progress docs state that the reference app was never taken apart (what it does comes from public documentation and public sample files) and that the files DiaCraft writes are being tested by opening them in it, in LibreOffice Draw and in draw.io. Claims about how the real reference app behaves stay marked unverified.
-
-## Revision history
-
-| Date | Change | Summary |
-|---|---|---|
-| 2026-11-24 | minor | Only the scored docs have a status line, and it holds their review date alone; the reference docs have none, as git records their history |
-| 2026-11-23 | minor | The reference product is named only in the format lists ("the reference app" or VSDX elsewhere), and the page keeps to the words of the public tree |
-| 2026-10-31 | major | Created from local notes |

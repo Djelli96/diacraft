@@ -7,7 +7,7 @@ members = ["crates/*", "apps/*", "xtask"]
 default-members = ["crates/*", "apps/diacraft", "apps/diacraft-cli", "apps/diacraft-stencil-gen", "xtask"]
 
 [workspace.package]
-version = "0.2.7"
+version = "0.2.8"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"
@@ -17,6 +17,7 @@ repository = "https://github.com/intergrado/diacraft"
 # internal: one `diacraft-<short> = { path = "crates/<short>" }` line per crate, added with the crate
 # (every crate must also be registered in xtask/src/layers.rs TABLE)
 diacraft-calc = { path = "crates/calc" }
+diacraft-bpmn = { path = "crates/bpmn" }
 diacraft-clipboard = { path = "crates/clipboard" }
 diacraft-color = { path = "crates/color" }
 diacraft-container = { path = "crates/container" }
@@ -28,15 +29,21 @@ diacraft-fonts = { path = "crates/fonts" }
 diacraft-formula = { path = "crates/formula" }
 diacraft-geom = { path = "crates/geom" }
 diacraft-help = { path = "crates/help" }
+diacraft-i18n = { path = "crates/i18n" }
 diacraft-layout = { path = "crates/layout" }
 diacraft-mcp = { path = "crates/mcp" }
+diacraft-mermaid = { path = "crates/mermaid" }
 diacraft-metafile = { path = "crates/metafile" }
 diacraft-mxfile = { path = "crates/mxfile" }
+diacraft-dot = { path = "crates/dot" }
+diacraft-graphml = { path = "crates/graphml" }
 diacraft-native = { path = "crates/native" }
 diacraft-odg = { path = "crates/odg" }
 diacraft-opc = { path = "crates/opc" }
 diacraft-pdf = { path = "crates/pdf" }
 diacraft-prefs = { path = "crates/prefs" }
+diacraft-proof = { path = "crates/proof" }
+diacraft-pptx = { path = "crates/pptx" }
 diacraft-render = { path = "crates/render" }
 diacraft-route = { path = "crates/route" }
 diacraft-scenejson = { path = "crates/scenejson" }
@@ -47,35 +54,41 @@ diacraft-testkit = { path = "crates/testkit" }
 diacraft-text = { path = "crates/text" }
 diacraft-ui-egui = { path = "crates/ui-egui" }
 diacraft-units = { path = "crates/units" }
+diacraft-vdx = { path = "crates/vdx" }
 diacraft-vsdx = { path = "crates/vsdx" }
 
 # craft-libs, pinned to an immutable revision, from the intergrado fork of storytold/craft-libs. Every Git source of this manifest is a repository of the
 # intergrado organisation (the owner's ruling of 2026-11-29; `xtask/tests/it/workspace.rs` holds the lock and the manifests to it). No craft-update: it forces
 # another app's id.
-craft-atomic = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c" }
-craft-i18n = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c" }
-craft-pdf = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c" }
-craft-print = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c" }
-craft-window = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c", features = ["ui"] }
+craft-atomic = { git = "https://github.com/intergrado/craft-libs", rev = "30119c0a58e24a0ab6ff889e1db639b397c0dcd7" }
+craft-i18n = { git = "https://github.com/intergrado/craft-libs", rev = "30119c0a58e24a0ab6ff889e1db639b397c0dcd7" }
+craft-pdf = { git = "https://github.com/intergrado/craft-libs", rev = "30119c0a58e24a0ab6ff889e1db639b397c0dcd7" }
+craft-print = { git = "https://github.com/intergrado/craft-libs", rev = "30119c0a58e24a0ab6ff889e1db639b397c0dcd7" }
+craft-window = { git = "https://github.com/intergrado/craft-libs", rev = "30119c0a58e24a0ab6ff889e1db639b397c0dcd7", features = ["ui"] }
 # craft-pathops (path operations on kurbo paths: the shape operations of the engine), from the fork's `pathops` branch pinned by full revision until
 # its pull request (storytold/craft-libs#4286, which replaced #677) merges; then this line moves to storytold/craft-libs at the merged revision. The revision is the head of
-# the fork's `craft-effects` branch, which is the `pathops` branch with `craft-effects` added, so that one copy of craft-pathops serves both.
-craft-pathops = { git = "https://github.com/intergrado/craft-libs", rev = "23305eb4a8f1ed5c0c8b9092d4b84efc04971d89" }
+# the fork's `craft-effects` branch, which is the `pathops` branch with `craft-effects` added, so that one copy of craft-pathops serves both, and with
+# upstream's fix of the vendored `linesweeper` for a contour of one curve (a stretch that runs out and back) ported to it.
+craft-pathops = { git = "https://github.com/intergrado/craft-libs", rev = "8ab0fbcb7efb88e4e4be9cff4114e87a1b2a2988" }
 # craft-effects (3-D solids on kurbo paths: extrude and bevel, revolve and their shading, carved from VectorCraft),
 # from the same fork at the same revision as craft-pathops, which it builds on; its pull request to storytold/craft-libs is not opened yet. Only a test of the renderer uses it so far.
-craft-effects = { git = "https://github.com/intergrado/craft-libs", rev = "23305eb4a8f1ed5c0c8b9092d4b84efc04971d89" }
+craft-effects = { git = "https://github.com/intergrado/craft-libs", rev = "8ab0fbcb7efb88e4e4be9cff4114e87a1b2a2988" }
 # craft-snap (snapping and smart guides on kurbo types: the engine's snapping), from the same fork on its `craft-snap` branch, pinned by full
 # revision until the crate's pull request to storytold/craft-libs (not opened yet) merges; then this line moves to storytold/craft-libs at the merged revision. Its only
 # dependency is kurbo (one version here), so it needs no patch line.
 craft-snap = { git = "https://github.com/intergrado/craft-libs", rev = "70d5863acf50d8a22963323815b4737e6ca272ac" }
+# craft-proof (spelling per language): from the fork's `diacraft/craft-proof-integration` branch, the revision of the lines above plus commits that
+# touch `crates/proof` only. Without its default features: `diacraft-proof` asks for SCOWL and the Moby list on every target but wasm32, and `.cargo/config.toml` sets
+# `CRAFT_PROOF_EMBED=en` so that only the English hyphenation patterns are embedded beside them. The pull requests to storytold/craft-libs are #4289 to #4293.
+craft-proof = { git = "https://github.com/intergrado/craft-libs", rev = "30119c0a58e24a0ab6ff889e1db639b397c0dcd7", default-features = false }
 # craft-settings: `config.toml` in the platform's config folder, atomic saves, a backup, recovery of a broken file, schema migration; the one settings store of DiaCraft.
 # On the web it has only the trait and the TOML helpers; `crates/prefs` keeps the same text in `localStorage` there. It brings `dirs` 7 and, through it, `option-ext` (MPL-2.0,
 # unmodified: NOTICE).
-craft-settings = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c" }
+craft-settings = { git = "https://github.com/intergrado/craft-libs", rev = "30119c0a58e24a0ab6ff889e1db639b397c0dcd7" }
 
 # foundation
 thiserror = "2.0.21"
-serde = { version = "1.0.229", features = ["derive", "rc"] }
+serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 log = "0.4.35"
 # The settings file's TOML, read and written key by key with its comments kept (`crates/prefs`): the version craft-settings uses, so the build holds one.
@@ -83,6 +96,8 @@ toml_edit = { version = "0.25.21", features = ["serde"] }
 # The system's language (MIT OR Apache-2.0): the first editing language of a new profile (`crates/prefs/src/locale.rs`). It reads the environment on Unix, the system
 # calls on Windows and macOS, and, with its `js` feature (`apps/diacraft-web`), the browser's languages; with none it finds nothing, and the profile says `en-US`.
 sys-locale = "0.3.2"
+# The platform's Documents folder (MIT OR Apache-2.0), where My Shapes is kept on the desktop (`crates/prefs/src/my_shapes/folder.rs`). Already in the lock through craft-settings.
+dirs = "7.0.0"
 # `O_NONBLOCK` for opening a file that may have been swapped for a pipe (crates/engine/src/file.rs). Already in the lock through the UI stack.
 libc = "0.2.191"
 # Whether two looks at a file are of one file, on Windows: its volume serial number and file index, which the standard library does not give on a stable toolchain
@@ -114,7 +129,7 @@ rustix = { version = "1.1.6", default-features = false, features = ["std", "fs",
 # A counting allocator (MIT), the global allocator of `crates/sheetxml`'s test binary and of nothing else: the model's memory tests count the bytes
 # and the allocations a decode keeps, which the resident size of the process does not show. It passes every call on to the system's allocator. A dev-dependency only.
 stats_alloc = "0.1.10"
-# The system clipboard of the desktop programs (`crates/clipboard`, CLIP.LIB), one client per system, each behind a safe API and in the lock already through eframe's
+# The system clipboard of the desktop programs (`crates/clipboard`), one client per system, each behind a safe API and in the lock already through eframe's
 # `clipboard` feature (arboard) or winit. X11: x11rb's pure-Rust `RustConnection`, so that the selection is owned and answered by our own code, with several formats made on
 # request and large ones in pieces (MIT OR Apache-2.0).
 x11rb = { version = "0.13.2", default-features = false }
@@ -253,18 +268,18 @@ panic = "abort"
 # The PDF writer (`craft-pdf`'s `write` feature) needs the suite's patched Krilla, at the revision `craft-pdf` is pinned to (its README: writer
 # consumers patch `krilla`). The patch is used only by `diacraft-pdf`. The `hayro-*` lines are the reader's, which `diacraft-pdf`'s tests use
 # to read back the PDF it wrote (`craft-pdf`'s `interpret` feature, a dev-dependency only): its README has reader consumers patch these.
-krilla = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c" }
+krilla = { git = "https://github.com/intergrado/craft-libs", rev = "30119c0a58e24a0ab6ff889e1db639b397c0dcd7" }
 # Krilla's font subsetter, vendored in the same fork with its manifest moved to the workspace's skrifa 0.50, so that the PDF writer adds no
 # second font stack; it moves with the `krilla` line.
-subsetter = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c" }
-hayro-syntax = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c" }
-hayro-interpret = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c" }
-hayro-jbig2 = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c" }
-hayro-cmap = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c" }
-hayro-postscript = { git = "https://github.com/intergrado/craft-libs", rev = "55da26f9baf1d2dc484b9a705cf8be8053d91e8c" }
+subsetter = { git = "https://github.com/intergrado/craft-libs", rev = "30119c0a58e24a0ab6ff889e1db639b397c0dcd7" }
+hayro-syntax = { git = "https://github.com/intergrado/craft-libs", rev = "30119c0a58e24a0ab6ff889e1db639b397c0dcd7" }
+hayro-interpret = { git = "https://github.com/intergrado/craft-libs", rev = "30119c0a58e24a0ab6ff889e1db639b397c0dcd7" }
+hayro-jbig2 = { git = "https://github.com/intergrado/craft-libs", rev = "30119c0a58e24a0ab6ff889e1db639b397c0dcd7" }
+hayro-cmap = { git = "https://github.com/intergrado/craft-libs", rev = "30119c0a58e24a0ab6ff889e1db639b397c0dcd7" }
+hayro-postscript = { git = "https://github.com/intergrado/craft-libs", rev = "30119c0a58e24a0ab6ff889e1db639b397c0dcd7" }
 # The sweep line behind `craft-pathops`, vendored in the fork the crate is pinned to (MIT OR Apache-2.0): the crate's README has an app that depends
 # on it by git add this entry. It moves with the `craft-pathops` line in `[workspace.dependencies]`.
-linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "23305eb4a8f1ed5c0c8b9092d4b84efc04971d89" }
+linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "8ab0fbcb7efb88e4e4be9cff4114e87a1b2a2988" }
 # The intergrado fork's `release/craft-0.37-font-stack-0.50` branch combines the maintained 0.37 suite revision 932a73b2 with the Windows Ctrl+left Alt
 # text-input fix (offered upstream as emilk/egui#8970) and moves `epaint` to the workspace's skrifa 0.50, harfrust 0.16.2 and vello_cpu 0.4, so that
 # the build holds one font stack. The ten UI crates share one immutable revision.

@@ -84,6 +84,11 @@ pub(super) struct Section {
 /// The shown `Geometry` sections of a sheet, and whether some of them were past what is read. A section that would pass what is left of [`MAX_ROWS`] for the shape, or of `drawing`
 /// for the write, is not merged.
 pub(super) fn shown(reader: &Reader<'_>, sheet: &SheetRef, drawing: &RowBudget) -> (Vec<Section>, bool) {
+    shown_for(reader, sheet, drawing, false)
+}
+
+/// As [`shown`], reading every section as shown when `hidden` is set: a hidden shape draws nothing, so its sections are read for what it draws when shown again.
+pub(super) fn shown_for(reader: &Reader<'_>, sheet: &SheetRef, drawing: &RowBudget, hidden: bool) -> (Vec<Section>, bool) {
     let res = reader.resolver();
     let Some(keys) = res.effective_sections_within(sheet, "Geometry", MAX_SECTIONS) else { return (Vec::new(), false) };
     let Ok(keys) = keys else { return (Vec::new(), true) };
@@ -92,7 +97,7 @@ pub(super) fn shown(reader: &Reader<'_>, sheet: &SheetRef, drawing: &RowBudget) 
     let mut left = MAX_ROWS.min(drawing.left());
     for key in keys {
         let flag = |name: &str| reader.addr_number(sheet, &CellAddr::in_section("Geometry", key.ix, name)) != 0.0;
-        if flag("NoShow") {
+        if flag("NoShow") && !hidden {
             continue;
         }
         let rows = match res.effective_rows_within(sheet, &key, left) {

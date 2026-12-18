@@ -81,14 +81,14 @@ fn the_registered_chains_are_exactly_these_and_sound() {
     assert_eq!(INTRA_LAYER_ORDER[0], ["units", "formula"]);
     assert_eq!(INTRA_LAYER_ORDER[1], ["render", "svg"]);
     assert_eq!(INTRA_LAYER_ORDER[2], ["render", "pdf"]);
-    // CLIP.EMF: the EMF writer is one more `Target` of the walk.
+    // The EMF writer is one more `Target` of the walk.
     assert_eq!(INTRA_LAYER_ORDER[3], ["render", "emf"]);
     assert_eq!(INTRA_LAYER_ORDER[4], ["text", "calc"]);
     assert_eq!(INTRA_LAYER_ORDER[5], ["container", "opc", "data"]);
     assert_eq!(chain_problems(INTRA_LAYER_ORDER), []);
 }
 
-/// CLIP.EMF: the EMF writer uses the renderer (its `Target`), and neither of the other writers of its layer.
+/// The EMF writer uses the renderer (its `Target`), and neither of the other writers of its layer.
 #[test]
 fn the_emf_writer_may_use_the_renderer_and_not_the_other_writers() {
     assert!(check(&[c("diacraft-emf", &[("diacraft-render", Normal, true)])]).is_empty());
@@ -355,11 +355,33 @@ fn the_table_registers_every_crate_of_design_section_6() {
     let layers: [(u8, &[&str]); 6] = [
         (0, &["units", "geom", "color", "formula"]),
         (1, &["doc", "fonts"]),
-        // `sheetxml` is the ShapeSheet XML codec carved out of `vsdx`; design section 6 predates it.
-        (2, &["calc", "text", "pathops", "layout", "route", "plugins", "sheetxml"]),
+        // `sheetxml` is the ShapeSheet XML codec carved out of `vsdx`; design section 6 predates it. So is `proof`, the spelling check over craft-proof.
+        (2, &["calc", "text", "pathops", "layout", "route", "plugins", "sheetxml", "proof"]),
         // `odg` is a file format like the rest of this layer, though design section 6 predates it; so is `native`, DiaCraft's own, and so is `mxfile`, the
-        // reader of draw.io files.
-        (3, &["render", "vsdx", "odg", "native", "mxfile", "scenejson", "vsd", "vdx", "svg", "pdf", "pptx", "emf", "cadimport", "interchange"]),
+        // reader of draw.io files, and `dot`, `graphml` and `bpmn`, the readers of graphs and of BPMN models, and `mermaid`, that of flowcharts.
+        (
+            3,
+            &[
+                "render",
+                "vsdx",
+                "odg",
+                "native",
+                "mxfile",
+                "scenejson",
+                "dot",
+                "graphml",
+                "bpmn",
+                "mermaid",
+                "vsd",
+                "vdx",
+                "svg",
+                "pdf",
+                "pptx",
+                "emf",
+                "cadimport",
+                "interchange",
+            ],
+        ),
         (4, &["tools"]),
         (5, &["engine"]),
     ];
@@ -373,9 +395,9 @@ fn the_table_registers_every_crate_of_design_section_6() {
     }
     // `container` is not in design section 6: the ZIP and XML layer carved out of `opc`. Nor is `prefs`, the person's settings, a standalone crate so
     // that its hostile-input parts have a fuzz target below the engine, nor `help`, the help layer: no app type, so that it can move to craft-libs. Nor is
-    // `clipboard`, the desktop's system clipboard (CLIP.LIB): no app type either. Nor is `sort`, the one copy of the standard sort that the other crates share to keep the web module small
-    // It has no dependency at all.
-    for name in ["container", "opc", "metafile", "dxf", "data", "sort", "prefs", "help", "clipboard"] {
+    // `clipboard`, the desktop's system clipboard: no app type either. Nor is `sort`, the one copy of the standard sort that the other crates share to keep the web module small
+    // It has no dependency at all. Nor is `i18n`, the languages the window is offered in: no app type, so that the window, the apps and the command line reach one crate.
+    for name in ["container", "opc", "metafile", "dxf", "data", "sort", "prefs", "help", "i18n", "clipboard"] {
         assert_eq!(classify(&format!("diacraft-{name}")), Some(Class::Standalone), "{name}");
     }
     assert_eq!(classify("diacraft-testkit"), Some(Class::Testkit));
@@ -385,7 +407,7 @@ fn the_table_registers_every_crate_of_design_section_6() {
     // The generator of the pre-built stencil files is a build tool, never shipped.
     assert_eq!(classify("diacraft-stencil-gen"), Some(Class::Exempt));
     // Nothing else is registered, and nothing twice.
-    let registered = layers.iter().map(|(_, n)| n.len()).sum::<usize>() + 2 + 9 + 1 + 5;
+    let registered = layers.iter().map(|(_, n)| n.len()).sum::<usize>() + 2 + 10 + 1 + 5;
     assert_eq!(TABLE.len(), registered, "{TABLE:?}");
     let mut names: Vec<&str> = TABLE.iter().map(|(n, _)| *n).collect();
     names.sort_unstable();

@@ -137,6 +137,9 @@ pub(super) fn write(rich: &Rich, most: usize) -> Option<String> {
     Some(out.text)
 }
 
+#[cfg(kani)]
+mod kani_proofs;
+
 #[cfg(test)]
 mod tests {
     use super::super::{Align, CharLook, Para, Piece, Rgb, Rich};

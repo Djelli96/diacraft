@@ -245,8 +245,9 @@ fn a_plant_row_of_the_marker_runs_the_declared_behaviour() {
 
     // A row that holds a command of its own is the file's own, and the binding does not run it.
     run(&mut s, "sheet.set_cell", json!({"id": 1, "cell": "Actions.RepeatPlants.Action", "formula": "SETF(\"Width\",1)"}));
-    assert_eq!(repeat_row(&mut s)["enabled"], false);
-    assert!(s.execute("shape.run_action", &json!({"id": 1, "row": "RepeatPlants"})).is_err());
+    assert_eq!(repeat_row(&mut s)["effect"], "set_cells");
+    let chosen = run(&mut s, "shape.run_action", json!({"id": 1, "row": "RepeatPlants"}));
+    assert!(chosen["opens"].is_null(), "{chosen}");
 }
 
 #[test]

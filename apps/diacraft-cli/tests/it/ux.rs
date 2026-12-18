@@ -417,14 +417,14 @@ fn fish_completes_the_commands_the_values_and_the_files_by_their_types() {
 #[test]
 fn zsh_and_the_other_scripts_hold_the_file_types_too() {
     // zsh is read for what it must hold, as no test here can ask it to complete: where a drawing is read its action lists the types (`_files -g PATTERN`, in which the case of a
-    // letter is any), and where a picture or a web page is written (`export`) the pictures and `.html` and `.htm`.
+    // letter is any), and where a picture or a web page is written (`export`) the pictures, `.pptx`, the scenes, `.html` and `.htm`.
     let zsh = script("zsh");
     assert!(zsh.contains("'*::file -- the drawing to read:_files -g \"*.([dD][iI][aA][cC][rR][aA][fF][tT]|"), "{zsh}");
     assert!(zsh.contains("[vV][sS][dD][xX]") && zsh.contains("[oO][dD][gG]"), "{zsh}");
-    assert!(zsh.contains("'--out=[where to write (replaced if it is there; never the drawing itself)]:PATH:_files -g \"*.([pP][nN][gG]|[sS][vV][gG]|[pP][dD][fF]|[hH][tT][mM][lL]|[hH][tT][mM])\"'"), "{zsh}");
+    assert!(zsh.contains("'--out=[where to write (replaced if it is there; never the drawing itself)]:PATH:_files -g \"*.([pP][nN][gG]|[sS][vV][gG]|[pP][dD][fF]|[pP][pP][tT][xX]|[eE][xX][cC][aA][lL][iI][dD][rR][aA][wW]|[eE][xX][cC][aA][lL][iI][dD][rR][aA][wW].[pP][nN][gG]|[eE][xX][cC][aA][lL][iI][dD][rR][aA][wW].[sS][vV][gG]|[hH][tT][mM][lL]|[hH][tT][mM])\"'"), "{zsh}");
     // Where any file will do (the steps of `run`) it is `_files` alone.
     assert!(zsh.contains(":SRC:_files' \\"), "{zsh}");
-    assert!(script("fish").contains("(__fish_diacraft_cli_by_type png svg pdf html htm)"));
+    assert!(script("fish").contains("(__fish_diacraft_cli_by_type png svg pdf pptx excalidraw excalidraw.png excalidraw.svg html htm)"));
 }
 
 // ------------------------------------------------------------------------------------------------------------------------ colour

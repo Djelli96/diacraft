@@ -559,7 +559,7 @@ fn v34_what_has_no_editable_form_is_refused_and_other_pictures_are_listed() {
     assert!(words.contains("cannot be converted") && words.contains("filter") && words.contains("stays a picture"), "{words}");
     let png = id_of(&insert(&mut s, &file(&dir, "a.png", &real_png(96, 96))));
     let words = refused(&mut s, "shape.convert_to_group", json!({"ids": [png]}));
-    assert!(words.contains("is a PNG: Convert to Group converts only SVG pictures"), "{words}");
+    assert!(words.contains("is a PNG: Convert to Group converts only SVG, EMF and WMF pictures"), "{words}");
     let webp = id_of(&insert_webp(&mut s, &dir));
     let good = id_of(&insert(&mut s, &file(&dir, "grouped.svg", SVG_GROUPED)));
     let rect =
@@ -574,7 +574,7 @@ fn v34_what_has_no_editable_form_is_refused_and_other_pictures_are_listed() {
     assert_eq!(answer["converted"].as_array().unwrap().len(), 1, "{answer}");
     let skipped = answer["skipped"].as_array().unwrap();
     let said = |id: u32| skipped.iter().find(|k| k["id"] == json!(id)).map(|k| k["says"].as_str().unwrap().to_owned()).unwrap_or_default();
-    assert!(said(png).contains("is a PNG: Convert to Group converts only SVG pictures"), "{answer}");
+    assert!(said(png).contains("is a PNG: Convert to Group converts only SVG, EMF and WMF pictures"), "{answer}");
     assert!(said(rect).contains("is not a picture"), "{answer}");
     assert!(said(webp).contains("is a WebP"), "{answer}");
     assert_eq!(s.history().unwrap().undo_len(), steps + 1, "one undo step");

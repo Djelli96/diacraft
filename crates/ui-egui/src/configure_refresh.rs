@@ -8,6 +8,8 @@
 //! A data set whose file says its key and its overwrite box cannot change (option bit 4) shows them greyed. In the browser Refresh every is greyed: nothing refreshes by the clock
 //! there.
 
+use std::sync::Arc;
+
 use diacraft_engine::doc::data_sets::OPTION_KEY_FIXED;
 use diacraft_engine::{Result, shown};
 use egui::{Context, Id, Key, Modifiers, RichText, TextEdit, Ui, vec2};
@@ -15,7 +17,7 @@ use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
 use crate::ask::Card;
-use crate::data_file::{FileKind, Seen};
+use crate::data_file::{FileKind, HeldFile, Seen};
 use crate::insert_links::heading;
 use crate::refresh_data::{bad, id_of, truth, whole};
 use crate::shape_data::words;
@@ -44,11 +46,15 @@ struct Configure {
     by_columns: bool,
     /// Each column's identity, its heading and whether the key holds it.
     columns: Vec<(String, String, bool)>,
+    /// The identities of the columns of the key the set has, in its order.
+    key_order: Vec<String>,
     overwrite: bool,
     /// The file says the key and the overwrite box cannot change.
     locked: bool,
     /// The source Change Data Source chose, as `data.configure_refresh` takes it.
     source: Option<Value>,
+    /// The file the browser holds for that source until OK sends it: the Data Selector that chose it has gone.
+    held: Option<Arc<HeldFile>>,
     error: Option<String>,
 }
 
@@ -117,9 +123,11 @@ fn configure_of(entry: &Value) -> Option<Configure> {
         interval: if interval > 0 { interval.to_string() } else { FIRST_INTERVAL.to_string() },
         by_columns,
         columns,
+        key_order: key_columns,
         overwrite: settings.and_then(|s| s.get("overwrite")).and_then(Value::as_bool).unwrap_or(false),
         locked: options & u64::from(OPTION_KEY_FIXED) != 0,
         source: None,
+        held: None,
         error: None,
     })
 }
@@ -155,10 +163,12 @@ impl DiacraftApp {
         Ok(())
     }
 
-    /// Change Data Source chose a file: Configure Refresh keeps it, to send with OK. Nothing is read until a refresh.
-    pub(crate) fn chose_new_source(&mut self, source: Value, path: &str, selection: Option<&str>) {
+    /// Change Data Source chose a file: Configure Refresh keeps it, to send with OK, and the file the browser holds for it (`held`). Nothing is read until a refresh.
+    pub(crate) fn chose_new_source(&mut self, source: Value, path: &str, selection: Option<&str>, held: Option<Arc<HeldFile>>) {
         if let Some(c) = self.ui.refresh.configure.dialog.as_mut() {
-            c.location = path.to_owned();
+            // The browser's file is known by its name only.
+            c.location = if held.is_some() { crate::data_file::name_of(path) } else { path.to_owned() };
+            c.held = held;
             c.range = selection.filter(|s| !s.is_empty()).map_or_else(|| "Whole file".to_owned(), str::to_owned);
             c.kind = FileKind::of_path(path);
             c.source = Some(source);
@@ -307,7 +317,17 @@ impl DiacraftApp {
         if !c.locked {
             params["overwrite"] = json!(c.overwrite);
             if c.by_columns {
-                let ticked: Vec<&str> = c.columns.iter().filter(|(_, _, on)| *on).map(|(identity, _, _)| identity.as_str()).collect();
+                let mut ticked: Vec<&str> = Vec::new();
+                for identity in &c.key_order {
+                    if c.columns.iter().any(|(id, _, on)| *on && id == identity) {
+                        ticked.push(identity.as_str());
+                    }
+                }
+                for (identity, _, on) in &c.columns {
+                    if *on && !c.key_order.contains(identity) {
+                        ticked.push(identity.as_str());
+                    }
+                }
                 if ticked.is_empty() {
                     return said(self, "Tick at least one column that tells the rows apart, or match by row order.".to_owned());
                 }

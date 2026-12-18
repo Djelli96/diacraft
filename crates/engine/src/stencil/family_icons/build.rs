@@ -22,7 +22,7 @@
 //! * Our rule, S-R4: "the text block 1 in by 0.311 in under the picture (a caption)": the text block hangs from the middle of the box's
 //!   bottom edge, 1 in wide and 0.311 in tall on the master's paper, both following the drop scale, its words at its top (`VerticalAlign` 0) so that a
 //!   caption of more lines grows down from the picture; typing opens it, and a drop shows no text. **The words are the group's own** (the owner's
-//!   rulings of 2026-11-30 (icons and cursors as groups) and ORG.GROUPS.ODG, which writes a group's text into an `.odg`): the group is the text edit
+//!   rulings of 2026-11-30 (icons and cursors as groups), which writes a group's text into an `.odg`): the group is the text edit
 //!   target, so typing on it stays on it, and neither member holds a text block of its own.
 
 use std::sync::Arc;

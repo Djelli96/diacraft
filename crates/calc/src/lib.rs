@@ -19,7 +19,8 @@
 //!   [`ReaderIndex`], which keeps from one edit to the next what reads what through other sheets (and [`changes_between_with`] is [`changes_between`]
 //!   given the same index, which remembers the page it compared), so that an edit costs what it touched and not the formulas and the shapes of the page.
 //!
-//! **What it does not do.** It never evaluates an action cell (`Action` and its kin). A function it does not have is [`Value::Unsupported`],
+//! **What it does not do.** A recalculation never evaluates an action cell (`Action` and its kin): [`action_calls`] is the one way a formula of a menu item runs, for a caller
+//! that was told to choose the item. A function it does not have is [`Value::Unsupported`],
 //! and the saved value stands. **A `SETF` writes when its cell is worked out** (`setf.rs`; documented behaviour wins over
 //!): the evaluator only queues the write, since it holds the document, and a commit makes it after the working-out and works out what it changed
 //! again, within [`rules::MAX_SETF_WRITES`] writes, [`rules::MAX_SETF_ROUNDS`] rounds and the commit's budget. [`SetfMode::Inert`] is the old reading, kept as an
@@ -31,6 +32,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+mod action;
 mod affected;
 mod cells;
 mod chain;
@@ -74,6 +76,7 @@ mod recalc;
 mod refs;
 mod registry;
 mod row_names;
+mod row_numbers;
 pub mod row_refs;
 pub mod rules;
 mod salt;
@@ -92,6 +95,7 @@ pub mod work;
 #[cfg(kani)]
 mod kani_proofs;
 
+pub use action::{ActionCalls, ActionWrites, action_calls};
 pub use cells::{CellEval, CellKind};
 pub use chain::answering_cells;
 pub use changes::{Changes, Since, changes_between, changes_between_with};
@@ -109,17 +113,19 @@ pub use fn_measure::Fonts;
 pub use heirs::read_off_the_pages;
 pub use index::{MAX_KEPT_BYTES, ReaderIndex};
 pub use locate::Locator;
-pub use master_literal::update_master_literal_caches;
+pub use master_literal::{holds_new_literal, refresh_inherited_literals, update_master_literal_caches};
 pub use pages::{PageNames, commit_changed_across, masters_are_named};
 pub use parts::PartNames;
 pub use recalc::{
     Calculator, Difference, DifferenceKind, FunctionScore, Native, NotFormulas, RecalcReport, SheetPlace, Skipped, ValueClass, class_of, recalc_all,
     recalc_all_salted, recalc_all_using, recalc_all_with,
 };
-pub use refs::{MAX_REFERENCE_BYTES, RefError, cell_address, reference_name};
+pub use refs::{MAX_REFERENCE_BYTES, RefError, cell_address, name_and_id, reference_name, shape_name_of};
 pub use registry::function_names;
 pub use row_names::spell_row;
 pub use salt::{MAX_MISSES_KEPT, RealSalt, SaltClass, SaltMiss, SaltPolicy, SaltTally};
+pub use setf::sheet_can_hold;
+pub use shapes::master_stem;
 pub use store::{Encoded, decode, encode, iso_to_serial, serial_to_iso};
 pub use strnum::{format_number, parse_decimal, read_quantity};
 pub use value::{CellError, Constructor, ConstructorKind, Point, Rgb, Value};

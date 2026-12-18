@@ -4,11 +4,13 @@
 //!
 //! **The list** (`data.conflicts`) names each shape under its page, as `Data: Rectangle.3` under `Page-1`: the data set's name, a colon and the shape's name. A press selects one. **The buttons**:
 //! **Delete Shape** and **Keep Shape** act on the shape selected and are greyed until a deleted row is selected; **Delete All Listed Shapes** and **Keep All Listed Shapes** act on every deleted
-//! row listed and are live while there is one; **Automatically Link...** opens the Automatic Link wizard (`window.linkData`) for the data set of the shape selected and is greyed until one is
+//! row listed, and on no conflict the list leaves out, and are live while there is one; **Automatically Link...** opens the Automatic Link wizard (`window.linkData`) for the data set of the shape selected and is greyed until one is
 //! selected; **Select Matching Row...** (`window.selectMatchingRow`) opens the box that lists the rows a repeated row could be and links the shape to the one picked; **Ignore All Conflicts**
 //! unlinks every shape of a repeated row. Each is one or more `data.resolve` (one for each data set that the "all" buttons reach), which name the undo step: Keep says Delete Conflict.
 //!
 //! The pane reads `data.conflicts` again whenever the drawing's revision moves, and keeps nothing else of the data.
+
+use std::collections::BTreeMap;
 
 use diacraft_engine::{Result, shown};
 use egui::{Context, Id, Key, Modifiers, RichText, Sense, Ui, pos2, vec2};
@@ -47,6 +49,13 @@ struct Listed {
     repeated: bool,
     /// The rows a repeated row could be.
     rows: Vec<u32>,
+    /// How many more rows the shape could be linked to than `rows` lists.
+    rows_left_out: usize,
+}
+
+/// A whole number of an answer that may be left out.
+fn count_of(value: Option<&Value>) -> usize {
+    value.and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0)
 }
 
 impl Listed {
@@ -66,6 +75,7 @@ impl Listed {
                 .and_then(Value::as_array)
                 .map(|rows| rows.iter().filter_map(|r| r.as_u64().and_then(|n| u32::try_from(n).ok())).collect())
                 .unwrap_or_default(),
+            rows_left_out: count_of(entry.get("rows_left_out")),
         })
     }
 
@@ -79,6 +89,42 @@ impl Listed {
     }
 }
 
+/// The pane's list from an answer of `data.conflicts`, and the line that says what it leaves out.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Answer {
+    listed: Vec<Listed>,
+    /// How many shapes in conflict the answer left out.
+    left_out: usize,
+    /// How many shapes are in conflict in all.
+    conflict_count: usize,
+    /// The line under the introduction when the answer leaves some conflicts out.
+    line: Option<String>,
+}
+
+impl Answer {
+    /// Turns an answer of `data.conflicts` into the pane's list and its line.
+    fn of(answer: &Value) -> Answer {
+        let listed: Vec<Listed> = answer
+            .get("conflicts")
+            .and_then(Value::as_array)
+            .map(|list| list.iter().filter_map(Listed::of).take(MOST_LISTED).collect())
+            .unwrap_or_default();
+        let left_out = count_of(answer.get("left_out"));
+        let conflict_count = answer
+            .get("conflict_count")
+            .and_then(Value::as_u64)
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or_else(|| listed.len().saturating_add(left_out));
+        let line = (left_out > 0).then(|| format!("Listed: {} of {conflict_count}. Resolve these, and the rest are listed.", listed.len()));
+        Answer { listed, left_out, conflict_count, line }
+    }
+}
+
+/// The line under Select Matching Row's list when the shape could have more rows than the list shows.
+fn rows_line(listed: usize, could: usize) -> Option<String> {
+    (could > listed).then(|| format!("Listed: {listed} of {could} rows."))
+}
+
 /// The box of Select Matching Row, while it is open.
 #[derive(Clone, Debug)]
 struct Matching {
@@ -88,6 +134,8 @@ struct Matching {
     name: String,
     /// The rows it could be: the row's id and its values.
     rows: Vec<(u32, String)>,
+    /// The line under the list when the shape could have more rows than the list shows.
+    rows_line: Option<String>,
     chosen: Option<usize>,
     error: Option<String>,
 }
@@ -98,6 +146,12 @@ pub(crate) struct ConflictsState {
     /// The revision of the drawing the list was read at.
     revision: Option<u64>,
     listed: Vec<Listed>,
+    /// How many shapes in conflict the last answer left out.
+    left_out: usize,
+    /// How many shapes were in conflict in all.
+    conflict_count: usize,
+    /// The line under the introduction when the last answer left some conflicts out.
+    line: Option<String>,
     selected: Option<(u32, u32, u32)>,
     matching: Option<Matching>,
     /// What the engine refused the last press with.
@@ -130,20 +184,19 @@ impl DiacraftApp {
         if self.ui.refresh.conflicts.revision == Some(revision) {
             return;
         }
-        let listed: Vec<Listed> = match self.session.execute("data.conflicts", &json!({})) {
-            Ok(answer) => answer
-                .get("conflicts")
-                .and_then(Value::as_array)
-                .map(|list| list.iter().filter_map(Listed::of).take(MOST_LISTED).collect())
-                .unwrap_or_default(),
+        let answer = match self.session.execute("data.conflicts", &json!({})) {
+            Ok(answer) => Answer::of(&answer),
             // No data set: nothing is in conflict.
-            Err(_) => Vec::new(),
+            Err(_) => Answer::default(),
         };
         let state = &mut self.ui.refresh.conflicts;
-        if state.selected.is_some_and(|key| !listed.iter().any(|l| l.key() == key)) {
+        if state.selected.is_some_and(|key| !answer.listed.iter().any(|l| l.key() == key)) {
             state.selected = None;
         }
-        state.listed = listed;
+        state.listed = answer.listed;
+        state.left_out = answer.left_out;
+        state.conflict_count = answer.conflict_count;
+        state.line = answer.line;
         state.revision = Some(revision);
     }
 
@@ -175,10 +228,13 @@ impl DiacraftApp {
         let matching = c.matching.as_ref().map(|m| {
             json!({
                 "set": m.set, "page": m.page, "shape": m.shape, "rows": m.rows.iter().map(|(id, _)| id).collect::<Vec<_>>(),
-                "chosen": m.chosen.and_then(|n| m.rows.get(n)).map(|(id, _)| id), "error": m.error,
+                "rowsLine": m.rows_line, "chosen": m.chosen.and_then(|n| m.rows.get(n)).map(|(id, _)| id), "error": m.error,
             })
         });
-        json!({"listed": listed, "selected": c.selected, "matching": matching, "said": c.said})
+        json!({
+            "listed": listed, "leftOut": c.left_out, "conflictCount": c.conflict_count, "line": c.line,
+            "selected": c.selected, "matching": matching, "said": c.said,
+        })
     }
 
     /// Whether Select Matching Row can run: the drawing holds a data set.
@@ -235,8 +291,17 @@ impl DiacraftApp {
         if rows.is_empty() {
             rows = found.rows.iter().take(MOST_ROWS).map(|id| (*id, String::new())).collect();
         }
-        self.ui.refresh.conflicts.matching =
-            Some(Matching { set: found.set, page: found.page, shape: found.shape, name: found.shape_name, rows, chosen: None, error: None });
+        let line = rows_line(rows.len(), found.rows.len().saturating_add(found.rows_left_out));
+        self.ui.refresh.conflicts.matching = Some(Matching {
+            set: found.set,
+            page: found.page,
+            shape: found.shape,
+            name: found.shape_name,
+            rows,
+            rows_line: line,
+            chosen: None,
+            error: None,
+        });
         Ok(())
     }
 
@@ -246,8 +311,12 @@ impl DiacraftApp {
     pub(crate) fn refresh_conflicts_body(&mut self, ui: &mut Ui, t: &Tokens) {
         self.read_conflicts();
         let listed = self.ui.refresh.conflicts.listed.clone();
+        let line = self.ui.refresh.conflicts.line.clone();
         let selected = self.ui.refresh.conflicts.selected;
         say(ui, t, if listed.is_empty() { NONE } else { INTRO });
+        if let Some(line) = line {
+            say_label(ui, t, &line);
+        }
         ui.add_space(4.0);
         let mut pages: Vec<(u32, &str)> = Vec::new();
         for l in &listed {
@@ -342,7 +411,8 @@ impl DiacraftApp {
         }
     }
 
-    /// `data.resolve` with `action` for the shape `one`, or once for each data set that has a conflict the action settles. Says in the status bar how many shapes it settled.
+    /// `data.resolve` with `action` for the shape `one`, or once for each data set that has a conflict the action settles. Delete and Keep name the shapes of the list, so a conflict the
+    /// pane left out stays. Says in the status bar how many shapes it settled.
     fn resolve_listed(&mut self, action: &str, one: Option<&Listed>) {
         let listed = self.ui.refresh.conflicts.listed.clone();
         let repeated = action == "ignore_all";
@@ -350,10 +420,14 @@ impl DiacraftApp {
         match one {
             Some(l) => calls.push(json!({"set": l.set, "action": action, "shape": l.shape, "page": l.page})),
             None => {
-                let mut sets: Vec<u32> = listed.iter().filter(|l| l.repeated == repeated).map(|l| l.set).collect();
-                sets.sort_unstable();
-                sets.dedup();
-                calls.extend(sets.into_iter().map(|set| json!({"set": set, "action": action})));
+                let mut sets: BTreeMap<u32, Vec<Value>> = BTreeMap::new();
+                for l in listed.iter().filter(|l| l.repeated == repeated) {
+                    sets.entry(l.set).or_default().push(json!({"page": l.page, "shape": l.shape}));
+                }
+                // Ignore All Conflicts is for every one of its data set, the list or not: its name says all.
+                calls.extend(sets.into_iter().map(|(set, shapes)| {
+                    if repeated { json!({"set": set, "action": action}) } else { json!({"set": set, "action": action, "shapes": shapes}) }
+                }));
             }
         }
         let mut settled = 0_usize;
@@ -406,6 +480,10 @@ impl DiacraftApp {
                     }
                 }
             });
+            if let Some(line) = m.rows_line.as_deref() {
+                ui.add_space(4.0);
+                ui.add(egui::Label::new(RichText::new(line).font(theme::font(size::LABEL)).color(label_colour(&t, true))).wrap());
+            }
             if let Some(error) = &m.error {
                 ui.add_space(4.0);
                 let said = ui.add(egui::Label::new(RichText::new(error.as_str()).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
@@ -459,3 +537,11 @@ impl DiacraftApp {
 fn say(ui: &mut Ui, t: &Tokens, words: &str) {
     ui.add(egui::Label::new(RichText::new(words).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
 }
+
+/// A line of words over the list in the pane's label colour.
+fn say_label(ui: &mut Ui, t: &Tokens, words: &str) {
+    ui.add(egui::Label::new(RichText::new(words).font(theme::font(size::LABEL)).color(label_colour(t, true))).wrap());
+}
+
+#[cfg(test)]
+mod tests;

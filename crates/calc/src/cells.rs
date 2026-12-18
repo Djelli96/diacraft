@@ -342,7 +342,7 @@ impl Evaluator<'_, '_> {
         } else {
             Value::Error(LOOP_ERROR)
         };
-        let (setf, setf_over) = crate::setf::close_calls(&mut self.ctx, outer_calls);
+        let crate::setf::OpenCalls { effects: setf, over: setf_over, .. } = crate::setf::close_calls(&mut self.ctx, outer_calls);
         let depth_limit_hits = self.ctx.depth_seen - depth_before;
         let tainted = self.ctx.clock_touched;
         self.ctx.clock_touched = outer_clock || tainted;

@@ -39,7 +39,7 @@ mod tests;
 
 use std::cell::RefCell;
 
-use diacraft_doc::Document;
+use diacraft_doc::{Document, Owner};
 use serde_json::{Value, json};
 
 pub use class::{ALL, Class};
@@ -51,7 +51,8 @@ pub(crate) use {cells::close, compare::Tally, meter::Meter};
 /// text, which the splice replaced, in every save after the first as in the one that rewrote it. The engine keeps it with the file (`OdgState`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rewritten {
-    pub(crate) shape_ids: std::collections::HashSet<u32>,
+    /// The shapes, by the page or the master that holds each and its `ID`: a shape's `ID` is its part's own, so the same number on another page or in a master is another shape.
+    pub(crate) shape_ids: std::collections::HashSet<(Owner, u32)>,
     pub(crate) page_ids: std::collections::HashSet<u32>,
     /// What the saves into the file said of a shape, by (page `ID`, shape `ID`): the classes the check leaves alone for it ([`Said`]).
     pub(crate) muted: std::collections::HashMap<(u32, u32), u32>,

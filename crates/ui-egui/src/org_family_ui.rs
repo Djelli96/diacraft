@@ -16,6 +16,7 @@
 use std::collections::HashMap;
 
 use diacraft_engine::draw::relayout::{org_family, org_style};
+use diacraft_i18n::tc;
 use diacraft_render::{Renderer, View};
 use egui::{
     ColorImage, Context, CornerRadius, Id, Key, Modifiers, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, pos2, vec2,
@@ -222,7 +223,7 @@ pub(crate) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     let worn = app.org_family_worn();
     let pixels = ((TILE.x - 4.0) * ui.ctx().pixels_per_point()).round().clamp(32.0, 512.0) as u32;
     let mut renderer = None;
-    ui.label(RichText::new("Families").font(theme::font(size::LABEL)).color(cx.t.text_dim));
+    ui.label(RichText::new(tc!("ribbon", "Families")).font(theme::font(size::LABEL)).color(cx.t.text_dim));
     let list = org_family::families();
     for row in list.chunks(COLUMNS) {
         ui.horizontal(|ui| {

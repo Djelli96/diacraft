@@ -74,13 +74,13 @@ pub struct WebPage {
     pub bytes: Vec<u8>,
     /// The pages in the file, in order: each `ID` and name.
     pub pages: Vec<(u32, String)>,
-    /// How many links were written (a shape's default link, and its other links in the data table).
+    /// How many links the file holds: a shape's default link, and its other links that have a row in the data table (none with `details` off, or past the table's room).
     pub links_written: usize,
     /// How many links were not: an address no click follows, a link of this drawing to a page that is not in the file, or a row that could not be read.
     pub links_refused: usize,
     /// The rows of the data tables.
     pub data_rows: usize,
-    /// The rows left out because the tables hold [`MAX_DATA_ROWS`].
+    /// The rows left out because the tables hold [`MAX_DATA_ROWS`], and one for each shape whose data cannot be read.
     pub data_rows_left_out: usize,
     /// What was left out or drawn by a stand-in, as the SVG export counts it.
     pub skipped: Vec<Skipped>,
@@ -292,24 +292,34 @@ impl Walk<'_, '_> {
                 gathered.refused = gathered.refused.saturating_add(1);
                 continue;
             };
-            if let Some((anchor_page, anchor_shape)) = anchor {
-                gathered.links.add_anchor(anchor_page, anchor_shape);
-            }
-            gathered.written = gathered.written.saturating_add(1);
-            if is_default {
+            // A link counts as written when the file holds it: a shape's own link always, and another link when its row is in the table (the tables may be off, or full).
+            let written = if is_default {
                 gathered.links.set_link(page, id, made);
+                true
             } else if self.details {
                 let said = if link.description.trim().is_empty() { link.address.trim().to_owned() } else { link.description.trim().to_owned() };
                 let said = if said.is_empty() { made.href.clone() } else { said };
                 let value = DataValue::Link { text: crate::text::shown(&said, MAX_NAME_CHARS), href: made.href, new_window: made.new_window };
-                push_row(gathered, rows, DataRow { shape: namer.get(), label: "Link".to_owned(), value });
+                push_row(gathered, rows, DataRow { shape: namer.get(), label: "Link".to_owned(), value })
+            } else {
+                false
+            };
+            if written {
+                gathered.written = gathered.written.saturating_add(1);
+                if let Some((anchor_page, anchor_shape)) = anchor {
+                    gathered.links.add_anchor(anchor_page, anchor_shape);
+                }
             }
         }
     }
 
     /// The rows of the shape's data that are shown.
     fn data(&self, at: &ShapeRef, namer: &mut Namer<'_, '_>, gathered: &mut Gathered, rows: &mut Vec<DataRow>) {
-        let Ok(listed) = shapedata::read_sheet_with(self.doc, self.res, &SheetRef::Shape(at.clone())) else { return };
+        let Ok(listed) = shapedata::read_sheet_with(self.doc, self.res, &SheetRef::Shape(at.clone())) else {
+            // Data that cannot be read (more fields or text than a shape may have) is left out of the table, and counted as a row that had no room: never left out in silence.
+            gathered.left_out = gathered.left_out.saturating_add(1);
+            return;
+        };
         for field in listed.fields.iter().filter(|f| !f.invisible) {
             let label = if field.label.trim().is_empty() { field.row.clone() } else { field.label.clone() };
             push_row(gathered, rows, DataRow { shape: namer.get(), label, value: DataValue::Text(field.shown.clone()) });
@@ -317,8 +327,8 @@ impl Walk<'_, '_> {
     }
 }
 
-/// Adds a row, or counts it left out when the tables are full.
-fn push_row(gathered: &mut Gathered, rows: &mut Vec<DataRow>, row: DataRow) {
+/// Adds a row, or counts it left out when the tables are full: whether it was added.
+fn push_row(gathered: &mut Gathered, rows: &mut Vec<DataRow>, row: DataRow) -> bool {
     let text = match &row.value {
         DataValue::Text(text) => text.len(),
         DataValue::Link { text, href, .. } => text.len().saturating_add(href.len()),
@@ -326,11 +336,12 @@ fn push_row(gathered: &mut Gathered, rows: &mut Vec<DataRow>, row: DataRow) {
     let size = row.shape.len().saturating_add(row.label.len()).saturating_add(text);
     if gathered.rows >= MAX_DATA_ROWS || gathered.bytes.saturating_add(size) > MAX_DATA_BYTES {
         gathered.left_out = gathered.left_out.saturating_add(1);
-        return;
+        return false;
     }
     gathered.rows += 1;
     gathered.bytes = gathered.bytes.saturating_add(size);
     rows.push(row);
+    true
 }
 
 /// The link a shape's drawing carries: the one marked `Default`, else the first by `SortKey` and then by order among those that are not hidden, else the first.

@@ -5,15 +5,20 @@
 //! (`theme_variants`, the standard colours), the preset and system colour name lists, which nothing here reads yet, and the dialog wording of
 //! `SchemeSlot::label`, which had no user and no test. **The transforms are unverified:** they are the sibling's reading of how a theme's colours
 //! change, and no spec of ours supports it, in progress, decides it, and the code is checked
-//! against that spec when it lands. New: [`fixed_color`], the palette of the integers 0 to 23.
+//! against that spec when it lands. New: [`fixed_color`], the palette of the integers 0 to 23, and the names of two public colour lists, [`css_named`] (CSS) and [`x11_named`]
+//! (X11, as Graphviz reads it), which the readers of other programs' files look colours up in.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+mod css_names;
 #[cfg(kani)]
 mod kani_proofs;
 mod palette;
+mod x11_names;
 
+pub use css_names::lookup as css_named;
 pub use palette::{FIXED_PALETTE, fixed_color};
+pub use x11_names::lookup as x11_named;
 
 use serde::{Deserialize, Serialize};
 
@@ -65,6 +70,10 @@ impl Rgba {
     /// `RRGGBB` uppercase (no alpha).
     pub fn hex(&self) -> String {
         format!("{:02X}{:02X}{:02X}", self.r, self.g, self.b)
+    }
+    /// How much of what is behind this colour shows through it, from 0 to 1, to three places: what the `Trans` cells of a ShapeSheet hold.
+    pub fn transparency(self) -> f64 {
+        ((1.0 - f64::from(self.a) / 255.0) * 1_000.0).round() / 1_000.0
     }
     pub fn with_alpha(self, a: u8) -> Self {
         Rgba { a, ..self }

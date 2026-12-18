@@ -51,7 +51,21 @@ async fn run(canvas: HtmlCanvasElement) {
                 .with_system_clipboard(Box::new(clipboard));
                 // The person's settings are the page's `localStorage`, within a budget of 1 MiB.
                 let storage = crate::prefs::StorageHost::new(crate::web_prefs::LocalStorage);
-                Ok(Box::new(page::with_prefs_in_browser(app, std::sync::Arc::new(storage))))
+                let app = page::with_prefs_in_browser(app, std::sync::Arc::new(storage));
+                // The stencils the person keeps are the page's `localStorage` too, within a budget of 2 MiB of their own.
+                let my_shapes = crate::my_shapes::BrowserStore::new(crate::web_prefs::LocalStorage);
+                let app = page::with_my_shapes_in_browser(app, std::sync::Arc::new(my_shapes));
+                let app = page::with_languages(app, diacraft_i18n::system_languages(), &address_query());
+                // The catalog of the language the window starts in is fetched while the graphics start, as the splash picture is.
+                let code = app.display_language_code();
+                if let Some(asset) = diacraft_ui_egui::Asset::catalog(code).filter(|_| !diacraft_i18n::has_rows(code)) {
+                    crate::web_assets::begin(asset);
+                }
+                // A phone's keyboard rises only for a focus made inside the touch that asks for it.
+                if let Some(canvas) = self::canvas() {
+                    crate::web_touch::install(&canvas, app.touch_keyboard_flag());
+                }
+                Ok(Box::new(app))
             }),
         )
         .await;
@@ -67,6 +81,11 @@ async fn run(canvas: HtmlCanvasElement) {
             show(&page::start_failed(&reason));
         }
     }
+}
+
+/// The query of the page's address (`?lang=de`), empty when the browser gives none.
+fn address_query() -> String {
+    web_sys::window().and_then(|window| window.location().search().ok()).unwrap_or_default()
 }
 
 /// The page's canvas, if it has one.

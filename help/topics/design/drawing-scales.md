@@ -40,13 +40,13 @@ When you choose Pre-defined scale on a page that has no scale, or a custom one, 
 
 Under the scale, **Page size (in measurement units)** shows how big the page is in the drawing: its width and height at the scale, in the units the page measures in. At 1/4" = 1' 0", a page of 8.5 by 11 inches is 34 by 44 feet.
 
-To make the page as big as what you draw, type its real size in the two boxes. At 1/4" = 1' 0", typing 144 ft and 96 ft makes a page of 36 by 24 inches on paper; at 1 : 25, typing 7425 mm and 5250 mm makes a page of 297 by 210 mm. A number with no unit is in the units the box shows. The page then has a custom size, which the Page Size tab shows. The boxes follow a scale or a size you choose on the other tabs. A length a box cannot read goes back to the page's size when you leave the box.
+To make the page as big as what you draw, type its real size in the two boxes. At 1/4" = 1' 0", typing 144 ft and 96 ft makes a page of 36 by 24 inches on paper; at 1 : 25, typing 7425 mm and 5250 mm makes a page of 297 by 210 mm. A number with no unit is in the units the box shows. The page then has a custom size, which the Page Size tab shows. The boxes are greyed under **No scale (1:1)**. They follow a scale or a size you choose on the other tabs. A length a box cannot read goes back to the page's size when you leave the box.
 
 The preview at the side shows the drawing page on its printer paper ([the preview](topic:page-setup#preview)).
 
 ## Apply the scale
 
-Choose OK. The dialog sends what you changed on every tab as one step, so [Cmd+Z](key:Cmd+Z) takes it back. Cancel or [Escape](key:Escape) closes the dialog and changes nothing. If you choose a family and then come back to the scale the page already has, OK changes nothing.
+Choose OK, or **Apply** to keep the dialog open. The dialog sends what you changed on every tab as one step, so [Cmd+Z](key:Cmd+Z) takes it back. Cancel or [Escape](key:Escape) closes the dialog and changes nothing more. If you choose a family and then come back to the scale the page already has, OK changes nothing.
 
 A new scale keeps the page's size on paper. A page of 11 by 8.5 inches stays that size, and at 1/4" = 1' 0" it holds 44 by 34 feet. The shapes already on the page keep their size on paper.
 

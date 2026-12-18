@@ -13,10 +13,10 @@
 //! lean cost for a first leg against the flow of a directional style. The heuristic is the Manhattan distance and the bends the ends force, a consistent lower bound, so
 //! the route found is the cheapest of the grid.
 //!
-//! **What a route is.** Level and upright legs from the begin to the end, leaving each end along one of the ways it allows (a **stub** of the clearance across that
+//! **What a route is.** Level and upright legs from the begin to the end, leaving each end along one of the ways it allows (a **stub** of the stub setting across that
 //! side first, shortened to what is free when another obstacle is nearer, and a turn only after it) and arriving against the end's way. It enters no obstacle grown by
 //! the clearance (the grown box's edge is allowed) unless the obstacle lets it through (`pass_level`, `pass_upright`) or is exempt for this request. A search that finds
-//! no route at the full clearance is made again at half and then at none; one that finds no way is made again on an area three times as wide. Then the route is centred
+//! no route at the full clearance is made again at half, then at a quarter and then at none (the stub is halved with the clearance); one that finds no way is made again on an area three times as wide. Then the route is centred
 //! (the middle leg of a Z lies half way) and tidied. A route of more than [`MAX_ROUTE_POINTS`] points is refused.
 //!
 //! **Costs of wires.** A leg of another connector costs [`Settings::cross`] when the route crosses it, and [`Settings::near`] for each unit the route runs along it
@@ -43,7 +43,7 @@ mod work;
 pub use buckets::{MAX_BUCKETS_PER_BOX, MAX_QUERY_VISITS, MAX_WIRE_LEGS, MAX_WIRES_LEGS, Obstacle, Obstacles, Query, Wire, Wires, bucket_of};
 pub use geom::{DIRS, Dir, DirSet, EPS, MAX_COORD, Point, Rect, turn_cost};
 pub use search::{
-    MAX_AREA_OBSTACLES, MAX_AREA_WIRES, MAX_EXPANSIONS, MAX_GRID_LINES, MAX_ROUTE_POINTS, MAX_ROUTE_WORK, enters_any, forced_bends, route,
+    MAX_AREA_OBSTACLES, MAX_AREA_WIRES, MAX_EXPANSIONS, MAX_GRID_LINES, MAX_ROUTE_POINTS, MAX_ROUTE_WORK, enters, enters_any, forced_bends, route,
     state_index,
 };
 pub use work::{Counts, Step, Work};
@@ -64,7 +64,7 @@ pub struct End {
 pub struct Request {
     pub begin: End,
     pub end: End,
-    /// The obstacles that are none for this request: the shapes whose box holds an end, or the point a stub reaches.
+    /// The obstacles that are none for this request: the shapes whose box holds an end.
     pub exempt: Vec<u32>,
     /// The shapes the two ends are glued to, to tell which wires are related.
     pub glued: [Option<u32>; 2],
@@ -97,6 +97,8 @@ pub enum Overlap {
 pub struct Settings {
     /// The gap kept from an obstacle: beside upright legs and beside level legs.
     pub clearance: (f64, f64),
+    /// The length of the stub of an end, which the clearance does not change: along level legs (an end that leaves to the left or the right) and along upright ones.
+    pub stub: (f64, f64),
     /// The gap kept from a wire: beside upright legs and beside level legs.
     pub spacing: (f64, f64),
     /// The cost of a turn.
@@ -118,6 +120,7 @@ impl Default for Settings {
     fn default() -> Settings {
         Settings {
             clearance: (0.125, 0.125),
+            stub: (0.125, 0.125),
             spacing: (0.125, 0.125),
             bend: 0.5,
             cross: 0.25,
@@ -135,6 +138,7 @@ impl Default for Settings {
 pub enum Clearance {
     Full,
     Half,
+    Quarter,
     None,
 }
 

@@ -17,7 +17,7 @@ A background is locked: it does not move, resize, turn or take typing. A border 
 
 With the keyboard, Down moves through the tiles and Enter chooses the tile that has the focus. The focused tile is outlined, and the design the page shows keeps its own mark while the focus is on another tile.
 
-Each choice is one step that [Cmd+Z](key:Cmd+Z) takes back. A page can have one background and one border. They share one background page.
+Each choice is one step that [Cmd+Z](key:Cmd+Z) takes back. For a background, the step is called Apply Background. A page can have one background and one border. They share one background page.
 
 ## Sketch Paper {#sketch-paper}
 
@@ -84,7 +84,7 @@ To show the background behind a page, show that page, open Page Setup on Page Pr
 - A DiaCraft drawing and a `.vsdx` drawing keep the design. It resizes with the page.
 - An `.odg` drawing keeps the design and every background page. Other programs show the background behind the pages that use it. A page of another size gets a copy that is made for its size. A page with other margins than its background keeps its own in DiaCraft only: other programs show the margins of the background.
 - In an `.odg` drawing that you open again, the design still resizes with the page. Other programs show the design where it was drawn, and they do not resize it.
-- Other programs show only the first background of a background page that has a background page of its own. DiaCraft keeps the others, and shows them again when it opens the drawing. LibreOffice does not keep them when it saves the drawing again.
+- Other programs show only the first background of a background page that has a background page of its own. DiaCraft keeps the others in its own data, and shows them again when it opens the drawing. Another program that saves the drawing may drop them.
 - An `.odg` save refuses a new background page that holds comments, and it writes nothing. Delete the comments, or save the drawing as a DiaCraft drawing or as `.vsdx`.
 - A background page of an `.odg` drawing that you opened cannot be renamed in that file. Use Save As to save the drawing as a DiaCraft drawing.
 

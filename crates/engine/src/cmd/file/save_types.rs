@@ -9,10 +9,9 @@
 use super::{OpenFile, SavePath, Target, save_path};
 
 /// Whether `file.save_as` takes a name that ends in `extension` (in any case, without the dot) for a drawing whose working file is `source` (`None`: a new drawing, or one made from a
-/// template). The table's own answer, from the working file's format, whether the drawing is a stencil, and what the name says to write.
-pub fn save_as_allows(source: Option<&OpenFile>, extension: &str) -> bool {
+/// template) and which is a `stencil` or not. The table's own answer, from the working file's format, whether the drawing is a stencil, and what the name says to write.
+pub fn save_as_allows(source: Option<&OpenFile>, stencil: bool, extension: &str) -> bool {
     let working = source.and_then(OpenFile::format);
-    let stencil = source.is_some_and(OpenFile::is_stencil);
     !matches!(save_path(working, stencil, Target::of(Some(extension))), SavePath::Refused(_))
 }
 
@@ -56,12 +55,12 @@ mod tests {
     /// A name with an extension in another case, and one that is no type at all.
     #[test]
     fn the_case_of_the_extension_does_not_matter_and_a_name_with_no_type_is_not_allowed() {
-        assert!(save_as_allows(None, "DiaCraft"));
-        assert!(save_as_allows(None, "VSDX"));
-        assert!(save_as_allows(None, "DrawIO") && save_as_allows(None, "DIO"));
-        assert!(!save_as_allows(None, "txt"));
-        assert!(!save_as_allows(None, ""));
-        assert!(!save_as_allows(None, "fodg"), "a flat drawing is never offered");
-        assert!(!save_as_allows(None, "FODG"), "in any case");
+        assert!(save_as_allows(None, false, "DiaCraft"));
+        assert!(save_as_allows(None, false, "VSDX"));
+        assert!(save_as_allows(None, false, "DrawIO") && save_as_allows(None, false, "DIO"));
+        assert!(!save_as_allows(None, false, "txt"));
+        assert!(!save_as_allows(None, false, ""));
+        assert!(!save_as_allows(None, false, "fodg"), "a flat drawing is never offered");
+        assert!(!save_as_allows(None, false, "FODG"), "in any case");
     }
 }

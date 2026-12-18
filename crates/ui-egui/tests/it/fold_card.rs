@@ -94,23 +94,24 @@ fn the_operations_menu_opens_from_the_folded_shape_design_card_and_union_runs() 
     }
 }
 
-/// A click on an entry that cannot run (Update Alignment Box is not built) runs nothing and closes the menu, as any click inside a menu does, and leaves the card to work in; the
+/// A click on an entry that cannot run (Union of one shape) runs nothing and closes the menu, as any click inside a menu does, and leaves the card to work in; the
 /// menu then opens again and Fragment runs from it.
 #[test]
 fn a_quiet_entry_in_the_menu_of_a_card_runs_nothing_and_leaves_the_card() {
     let dir = TempDir::new("fold-ops-quiet");
     let mut w = window_on(&dir, "Developer", 480.0);
+    run_command(&mut w, "edit.select", json!({"ids": [1]}));
     hit(&mut w, FOLD_SHAPE_DESIGN);
     hit(&mut w, "ribbon.Developer.OperationsMenu");
-    assert!(w.state().element("menu.ShapesObjectUpdateAlignmentBox").is_some_and(|e| !e.enabled), "Update Alignment Box is not built: it is quiet");
+    assert!(w.state().element("menu.ShapesObjectUnion").is_some_and(|e| !e.enabled), "one shape is selected: Union is quiet");
     let revision = w.state().session().revision();
-    hit(&mut w, "menu.ShapesObjectUpdateAlignmentBox");
+    hit(&mut w, "menu.ShapesObjectUnion");
     assert_eq!(w.state().session().revision(), revision, "a quiet row runs nothing");
     assert_eq!(menu_parts(&w), 0, "the click closed the menu");
     assert!(drawn(&w, "ribbon.Developer.OperationsMenu"), "and the card is there to open it again");
     hit(&mut w, "ribbon.Developer.OperationsMenu");
     hit(&mut w, "menu.ShapesObjectFragment");
-    assert_eq!(shape_ids(&w).len(), 3, "Fragment ran from the second opening");
+    assert_ne!(w.state().session().revision(), revision, "Fragment ran from the second opening");
     assert!(!drawn(&w, "ribbon.Developer.OperationsMenu"), "and closed the card");
     assert_eq!(w.state().ui_panics(), 0);
 }

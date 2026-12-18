@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 # The help tree's check (`cargo xtask help check`) reads the topics with the code the program reads them with: standalone, no DiaCraft type.
 diacraft-help = { workspace = true }
+# The interface languages the web app fetches a catalog for (`site/parts.rs`): the same list the programs are offered in.
+diacraft-i18n = { workspace = true }
 # The dates of the sitemap (`site/seo.rs`): all date handling goes through jiff (AGENTS.md).
 jiff = { workspace = true }
 # The icon importer's reader of filled sets (`icons/filled.rs`): a stroke's outline, its dashes and the areas each paint shows, worked

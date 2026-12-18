@@ -351,8 +351,10 @@ fn open(id: &str, tab: Option<&str>) -> Option<Window> {
         "offset" => opened_by("operations.offsetDialog", json!({})),
         "options" => opened_by(
             "window.options",
-            json!({"tab": label(tab, &[("general", "General"), ("save", "Save"), ("advanced", "Advanced"), ("customize-ribbon", "Customize Ribbon")], "Advanced")}),
+            json!({"tab": label(tab, &[("general", "General"), ("proofing", "Proofing"), ("save", "Save"), ("language", "Language"), ("advanced", "Advanced"), ("customize-ribbon", "Customize Ribbon")], "Advanced")}),
         ),
+        "custom_dictionaries" => opened_by("window.customDictionaries", json!({})),
+        "spelling" => opened_by("window.spelling", json!({})),
         "page" => {
             // Presentation Mode, with the system's full screen as it answers, then Go To and Page... of its menu.
             let mut w = with_a_shape();
@@ -379,6 +381,7 @@ fn open(id: &str, tab: Option<&str>) -> Option<Window> {
             opened_by("window.pageSetup", json!({"tab": label(tab, &tabs, "Print Setup")}))
         }
         "protection" => opened_by("window.protection", json!({})),
+        "behavior" => opened_by("window.behavior", json!({})),
         "quick_import" => opened_by("window.quickImport", json!({})),
         "relayout" => opened_by("window.relayoutOptions", json!({})),
         "reorder_pages" => {
@@ -394,6 +397,27 @@ fn open(id: &str, tab: Option<&str>) -> Option<Window> {
         "select_by_type" => opened_by("window.selectByType", json!({})),
         "snap_glue" => opened_by("window.snapGlue", json!({"tab": label(tab, &[("general", "General"), ("advanced", "Advanced")], "General")})),
         "spacing" => opened_by("window.spacingOptions", json!({})),
+        // Array Shapes and Move Shapes need a shape selected.
+        "array_shapes" | "move_shapes" => {
+            let mut w = edit_window(SIZE);
+            run_command(&mut w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 4.0}));
+            let ids = shape_ids(&w);
+            run_command(&mut w, "edit.select", json!({ "ids": ids }));
+            let command = if id == "array_shapes" { "arrange.array_shapes" } else { "arrange.move_shapes" };
+            run_command(&mut w, command, json!({}));
+            w
+        }
+        // Distribute needs three shapes selected.
+        "distribute" => {
+            let mut w = edit_window(SIZE);
+            for x in [2.0, 5.0, 8.0] {
+                run_command(&mut w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": x, "y": 4.0}));
+            }
+            let ids = shape_ids(&w);
+            run_command(&mut w, "edit.select", json!({ "ids": ids }));
+            run_command(&mut w, "window.distributeShapes", json!({}));
+            w
+        }
         "splash" => opened_by("app.about", json!({})),
         "symbol" => opened_by("window.symbols", json!({})),
         "text" => {
@@ -445,6 +469,7 @@ fn open(id: &str, tab: Option<&str>) -> Option<Window> {
             w
         }
         "zoom" => opened_by("window.zoomDialog", json!({})),
+        "language" => opened_by("window.language", json!({})),
         "print_header_footer" => opened_by("window.headerFooter", json!({})),
         _ => return None,
     })

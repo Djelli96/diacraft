@@ -433,6 +433,9 @@ impl NurbsCurve {
     }
 }
 
+#[cfg(kani)]
+mod kani_proofs;
+
 /// The one test that has to live in the crate: it builds a `NurbsCurve` that `NurbsCurve::new` would refuse (knots that fall, or are not numbers), as a defence
 /// against a bug in this module, and the fields are private outside it. (Review finding 2: `t.clamp(low, high)` panics when `low` is above `high` or either
 /// is NaN, in shipped code, and WebAssembly has no guard.)

@@ -20,10 +20,14 @@ Under **Placement**:
 - **Alignment**: for a hierarchy, how the shapes of each level line up. It is greyed for the other styles.
 - **Spacing (in)**: the space between shapes, in inches.
 
+In a Flowchart, a connector that skips a step moves no shape. A right-angle or curved connector goes round the shape in between, and a straight one runs through it.
+
 Under **Connectors**:
 
 - **Style**, **Right Angle** or **Straight**, and **Appearance**, **Straight** or **Curved**.
-- **Apply routing style to connectors**: the page's connectors take that style.
+- **Apply routing style to connectors**: ticked, the style and appearance are applied. Cleared, neither changes, and the connectors are routed again.
+  - With **Current page**, the page takes them, and every connector follows the page. A connector that you gave a style of its own, such as **Straight Lines**, keeps it.
+  - With **Selection**, only the connectors of the selection take them: those selected, and those with both ends on selected shapes. The page and the other connectors keep their own.
 
 **Enlarge page to fit drawing** lets the page grow when the layout needs more room.
 
@@ -33,7 +37,7 @@ The **Preview** pictures the style you chose.
 
 ## Apply, OK and Cancel {#ok}
 
-Nothing changes until **Apply** or **OK**. **Apply** lays the shapes out and keeps the dialog open, so you can try another setting; **OK** lays them out and closes it. Each is one step that [Undo](cmd:edit.undo) takes back. **Cancel** or [Esc](key:Escape) changes nothing more.
+Nothing changes until **Apply** or **OK**. **Apply** lays the shapes out and keeps the dialog open, so you can try another setting; **OK** lays them out and closes it. Each is one step, called Lay Out Shapes, that [Undo](cmd:edit.undo) takes back. **Cancel** or [Esc](key:Escape) changes nothing more.
 
 ## Spacing Options {#spacing}
 

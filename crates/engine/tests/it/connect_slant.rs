@@ -17,6 +17,14 @@
 //! of B; A (2, 8) and B (10, 6.75), 0.25 in apart up and down, from (3, 8) on the right side of A to (10, 7.25) on the top of B. Census: A (2, 8) and
 //! B (10, 6.625), 0.375 in apart up and down, from (3, 8) on the right side of A to (10, 7.125) on the top of B; A (2, 8) and B (4.5, 6.75), 0.25 in apart up and down and
 //! 0.5 in across, from (3, 8) on the right side of A to (4.5, 7.25) on the top of B.
+//!
+//! A diamond, a circle or a triangle side by side with a box: the leg through the middle of the shared stretch ends where it meets the outline the shape
+//! draws, at each height from level to 0.4 in higher, from either end, on a diamond turned a quarter turn and on the diamond member of a group. `ShapeFixedCode` 128 keeps
+//! the end on the box, and outlines that no line of the stretch meets near their box sides take the rules of boxes that overlap.
+//!
+//! A connector DiaCraft routes between such outlines: Print and Publish of a BPMN draft, tasks of 1 by 0.75 in with three points on each side, beside the
+//! inclusive gateway, a diamond of 1 by 0.75 in with a point at each corner, sharing an eighth of an inch of height with it. Each end is at the nearest point on the side that faces
+//! the other shape, and the route stays between the two.
 
 use diacraft_engine::Session;
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape, shape_with};
@@ -55,9 +63,10 @@ fn plain(id: u32, (x, y): P) -> String {
 }
 
 /// Connector `id` as a file holds it, glued from the whole of shape 1, its begin saved at `from`, to the whole of shape 2, its end saved at `to`: the formula of that glue in each
-/// end, a trigger that names each shape, `ToPart` 3, and `ShapeRouteStyle` `style`. → the shape and its two `Connect` elements.
-fn connector(id: u32, from: P, to: P, style: u32) -> (String, String) {
-    let (mut cells, mut rows) = (String::new(), String::new());
+/// end, a trigger that names each shape, `ToPart` 3, and `ShapeRouteStyle` `style`, with the cells and sections `more` besides (the route marker of a connector DiaCraft
+/// routes). → the shape and its two `Connect` elements.
+fn connector(id: u32, from: P, to: P, style: u32, more: &str) -> (String, String) {
+    let (mut cells, mut rows) = (more.to_owned(), String::new());
     for (target, at, x, y, from_part, own, other) in
         [(1, from, "BeginX", "BeginY", 9, "BegTrigger", "EndTrigger"), (2, to, "EndX", "EndY", 12, "EndTrigger", "BegTrigger")]
     {
@@ -84,9 +93,14 @@ fn connector(id: u32, from: P, to: P, style: u32) -> (String, String) {
 /// A drawing of the boxes `boxes` (shapes 1 and 2) and, when `style` is given, connector 3 of that style glued to the whole of both, saved where DiaCraft's rule put it when A
 /// was one inch higher: opened, then A set to its place, which places the ends again.
 fn opened(boxes: &str, style: Option<u32>) -> (Session, Dir) {
+    opened_with(boxes, style, "")
+}
+
+/// [`opened`], connector 3 holding the cells and sections `more` besides.
+fn opened_with(boxes: &str, style: Option<u32>, more: &str) -> (Session, Dir) {
     let (shapes, connects) = match style {
         Some(style) => {
-            let (c, rows) = connector(3, (2.0, 10.0), (8.25, 1.0625), style);
+            let (c, rows) = connector(3, (2.0, 10.0), (8.25, 1.0625), style, more);
             (format!("{boxes}{c}"), rows)
         }
         None => (boxes.to_owned(), String::new()),
@@ -370,5 +384,207 @@ fn a_connector_made_between_boxes_half_an_inch_apart_up_and_down_leaves_by_the_b
         let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 2}})));
         let what = format!("made between {pair:?}");
         if level { assert_one_bend_level(&what, &s, c, want) } else { assert_one_bend(&what, &s, c, want) }
+    }
+}
+
+/// What a shape side by side with a box draws in its frame: a diamond whose corners are the middles of its sides, the ellipse that fills it, a
+/// triangle pointing up or down, or its box.
+#[derive(Clone, Copy, Debug)]
+enum Outline {
+    Diamond,
+    Ellipse,
+    Triangle,
+    PointingDown,
+    Box,
+}
+
+/// Shape `id`, `w` by `h`, with its pin at (`x`, `y`), drawing `outline`, with the cells `more` besides.
+fn outlined(id: u32, (x, y): P, (w, h): P, outline: Outline, more: &str) -> String {
+    let cells = format!(
+        r#"<Cell N="PinX" V="{x}"/><Cell N="PinY" V="{y}"/><Cell N="Width" V="{w}"/><Cell N="Height" V="{h}"/><Cell N="LocPinX" V="{}" F="Width*0.5"/><Cell N="LocPinY" V="{}" F="Height*0.5"/>{more}"#,
+        w / 2.0,
+        h / 2.0
+    );
+    let polygon = |points: &[P]| {
+        let mut rows = String::new();
+        for (ix, (px, py)) in (1..).zip(points.iter().chain(points.first())) {
+            let kind = if ix == 1 { "MoveTo" } else { "LineTo" };
+            rows += &format!(r#"<Row T="{kind}" IX="{ix}"><Cell N="X" V="{px}"/><Cell N="Y" V="{py}"/></Row>"#);
+        }
+        rows
+    };
+    let rows = match outline {
+        Outline::Diamond => polygon(&[(w / 2.0, 0.0), (w, h / 2.0), (w / 2.0, h), (0.0, h / 2.0)]),
+        Outline::Triangle => polygon(&[(0.0, 0.0), (w, 0.0), (w / 2.0, h)]),
+        Outline::PointingDown => polygon(&[(0.0, h), (w, h), (w / 2.0, 0.0)]),
+        Outline::Box => polygon(&[(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]),
+        Outline::Ellipse => format!(
+            r#"<Row T="Ellipse" IX="1"><Cell N="X" V="{}"/><Cell N="Y" V="{}"/><Cell N="A" V="{w}"/><Cell N="B" V="{}"/><Cell N="C" V="{}"/><Cell N="D" V="{h}"/></Row>"#,
+            w / 2.0,
+            h / 2.0,
+            h / 2.0,
+            w / 2.0
+        ),
+    };
+    shape(id, &format!(r#"{cells}<Section N="Geometry" IX="0"><Cell N="NoFill" V="0"/>{rows}</Section>"#))
+}
+
+/// A right-angle connector glued to the whole of a 2 by 1 box at (3, 6) and of a shape drawing `outline` at (6, 6 + `rise`), `size` big, to its right, with the cells `more`:
+/// from the box to the shape, or, with `back`, from the shape to the box. The shape that is the connector's begin is put in its place last, which places the ends.
+fn beside(outline: Outline, size: P, rise: f64, more: &str, back: bool) -> (Session, Dir) {
+    let (boxed, other) = ((3.0, 6.0), (6.0, 6.0 + rise));
+    let (first, second) = if back { (other, boxed) } else { (boxed, other) };
+    let raised = (first.0, first.1 + 1.0);
+    let shapes = if back {
+        format!("{}{}", outlined(1, raised, size, outline, more), plain(2, second))
+    } else {
+        format!("{}{}", plain(1, raised), outlined(2, second, size, outline, more))
+    };
+    let (mut s, dir) = opened(&shapes, Some(1));
+    put(&mut s, 1, first);
+    (s, dir)
+}
+
+/// Where the leg through the middle of the stretch, at height 6 + `rise` / 2, meets `outline`, whose box has its left side at x 5 and its middle at height 6 + `rise`.
+fn on_outline(outline: Outline, rise: f64) -> f64 {
+    match outline {
+        Outline::Diamond => 5.0 + rise,
+        Outline::Ellipse => 6.0 - (0.25 - (rise / 2.0) * (rise / 2.0)).sqrt(),
+        Outline::Triangle => 5.5 - rise / 2.0,
+        Outline::PointingDown => 5.5 + rise / 2.0,
+        Outline::Box => 5.0,
+    }
+}
+
+#[test]
+fn a_leg_between_a_box_and_a_diamond_a_circle_or_a_triangle_side_by_side_ends_on_the_outline_at_each_height_either_way() {
+    for (outline, size) in [(Outline::Diamond, (2.0, 1.0)), (Outline::Ellipse, (1.0, 1.0)), (Outline::Triangle, (2.0, 1.0))] {
+        for step in 0..=4 {
+            let rise = f64::from(step) / 10.0;
+            // The leg at the middle of the stretch the boxes share, y 5.5 + rise to 6.5; the box's end on its right side, the shape's on the outline it draws.
+            let (y, x) = (6.0 + rise / 2.0, on_outline(outline, rise));
+            let (s, _dir) = beside(outline, size, rise, "", false);
+            assert_straight(&format!("{outline:?} raised {rise} in"), &s, 3, [(4.0, y), (x, y)]);
+            let (s, _dir) = beside(outline, size, rise, "", true);
+            assert_straight(&format!("from the {outline:?} raised {rise} in"), &s, 3, [(x, y), (4.0, y)]);
+        }
+    }
+}
+
+#[test]
+fn a_leg_ends_on_a_diamond_turned_a_quarter_turn() {
+    // A diamond 1 by 2 turned a quarter turn stands on the page as the diamond 2 by 1 does.
+    let turned = r#"<Cell N="Angle" V="1.5707963267948966"/>"#;
+    let (s, _dir) = beside(Outline::Diamond, (1.0, 2.0), 0.2, turned, false);
+    assert_straight("a turned diamond", &s, 3, [(4.0, 6.1), (5.2, 6.1)]);
+    let (s, _dir) = beside(Outline::Diamond, (1.0, 2.0), 0.2, turned, true);
+    assert_straight("from a turned diamond", &s, 3, [(5.2, 6.1), (4.0, 6.1)]);
+}
+
+#[test]
+fn a_shape_whose_glue_goes_to_its_box_keeps_the_end_on_its_box() {
+    // ShapeFixedCode 128: glue to the shape goes to its alignment box, not its outline.
+    let (s, _dir) = beside(Outline::Diamond, (2.0, 1.0), 0.2, r#"<Cell N="ShapeFixedCode" V="128"/>"#, false);
+    assert_straight("ShapeFixedCode 128", &s, 3, [(4.0, 6.1), (5.0, 6.1)]);
+}
+
+#[test]
+fn outlines_that_no_line_of_the_shared_stretch_meets_near_their_sides_take_the_rules_of_boxes_that_overlap() {
+    // A triangle pointing down, raised 0.4 in: through the middle of the stretch, y 6.2, its side is 0.7 in into a box 2 in wide, and the stretch holds none of its
+    // corners. The ends go where puts them on two shapes with no connection point: the point of each outline nearest the middle of the other, the box's
+    // right side at (4.0, 6.4) and the triangle's upper left corner at (5.0, 6.9), which is on its outline where the middle of its box's left side, (5.0, 6.0), was not (round 3).
+    assert!((on_outline(Outline::PointingDown, 0.4) - 5.0 - 0.7).abs() < 1.0e-12);
+    let (s, _dir) = beside(Outline::PointingDown, (2.0, 1.0), 0.4, "", false);
+    assert_eq!(glue(&s, 3), [(1, 3), (2, 3)]);
+    let got = ends(&s, 3);
+    assert!(near(got[0], (4.0, 6.4)) && near(got[1], (5.0, 6.9)), "{got:?}");
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+#[test]
+fn a_leg_ends_on_the_diamond_a_group_draws_and_not_on_the_name_box_that_paints_nothing() {
+    // A figure as a group: a diamond member and a member of the group's size that draws no line and no fill and holds the name.
+    let members = format!(
+        "{}{}",
+        outlined(4, (1.0, 0.5), (2.0, 1.0), Outline::Diamond, ""),
+        outlined(5, (1.0, 0.5), (2.0, 1.0), Outline::Box, r#"<Cell N="LinePattern" V="0"/><Cell N="FillPattern" V="0"/>"#)
+    );
+    let cells = r#"<Cell N="PinX" V="6"/><Cell N="PinY" V="6.2"/><Cell N="Width" V="2"/><Cell N="Height" V="1"/><Cell N="LocPinX" V="1" F="Width*0.5"/><Cell N="LocPinY" V="0.5" F="Height*0.5"/>"#;
+    let figure = shape_with(2, r#" Type="Group""#, &format!("{cells}<Shapes>{members}</Shapes>"));
+    let (mut s, _dir) = opened(&format!("{}{figure}", plain(1, (3.0, 7.0))), Some(1));
+    put(&mut s, 1, (3.0, 6.0));
+    assert_straight("a group's diamond", &s, 3, [(4.0, 6.1), (5.2, 6.1)]);
+}
+
+/// The marker row of a connector DiaCraft routes (`User.DiaCraftRoute`), as one it drew holds.
+const ROUTE_MARKER: &str = r#"<Section N="User"><Row N="DiaCraftRoute"><Cell N="Value" V="1"/></Row></Section>"#;
+
+/// A `Connection` section of the points (`x`, `y`, `dir_x`, `dir_y`) in their rows' order.
+fn connection(points: &[(f64, f64, f64, f64)]) -> String {
+    let mut rows = String::new();
+    for (ix, (x, y, dx, dy)) in points.iter().enumerate() {
+        rows += &format!(r#"<Row IX="{ix}"><Cell N="X" V="{x}"/><Cell N="Y" V="{y}"/><Cell N="DirX" V="{dx}"/><Cell N="DirY" V="{dy}"/></Row>"#);
+    }
+    format!(r#"<Section N="Connection">{rows}</Section>"#)
+}
+
+/// A BPMN task of 1 by 0.75 in with its pin at `at`: a box with a point at each quarter of each side, facing out, in the rows' order of the BPMN stencil's task (left, top,
+/// right, bottom; the four first rows are not LibreOffice's four standard points).
+fn task(id: u32, at: P) -> String {
+    let (w, h) = (1.0, 0.75);
+    let points = connection(&[
+        (0.0, 0.25 * h, -1.0, 0.0),
+        (0.0, 0.5 * h, -1.0, 0.0),
+        (0.0, 0.75 * h, -1.0, 0.0),
+        (0.25 * w, h, 0.0, 1.0),
+        (0.5 * w, h, 0.0, 1.0),
+        (0.75 * w, h, 0.0, 1.0),
+        (w, 0.75 * h, 1.0, 0.0),
+        (w, 0.5 * h, 1.0, 0.0),
+        (w, 0.25 * h, 1.0, 0.0),
+        (0.75 * w, 0.0, 0.0, -1.0),
+        (0.5 * w, 0.0, 0.0, -1.0),
+        (0.25 * w, 0.0, 0.0, -1.0),
+    ]);
+    outlined(id, at, (w, h), Outline::Box, &points)
+}
+
+/// A BPMN gateway of 1 by 0.75 in with its pin at `at`: a diamond with a point at each corner, facing out (top, right, bottom, left, the BPMN stencil's rows).
+fn gateway(id: u32, at: P) -> String {
+    let (w, h) = (1.0, 0.75);
+    let points = connection(&[(0.5 * w, h, 0.0, 1.0), (w, 0.5 * h, 1.0, 0.0), (0.5 * w, 0.0, 0.0, -1.0), (0.0, 0.5 * h, -1.0, 0.0)]);
+    outlined(id, at, (w, h), Outline::Diamond, &points)
+}
+
+/// The pins of the BPMN draft's Print, its Publish below, and the inclusive gateway to their right: Print shares y 6.125 to 6.25 with the gateway, Publish y 5.5 to 5.625.
+const PRINT: P = (3.0, 6.5);
+const PUBLISH: P = (3.0, 5.25);
+const GATEWAY: P = (4.5, 5.875);
+
+#[test]
+fn a_connector_diacraft_routes_from_a_task_to_a_gateway_beside_it_leaves_the_side_that_faces_the_gateway_either_way() {
+    // Through the middle of Print's stretch, y 6.1875, the gateway's side is 0.42 in into a box 1 in wide, and the stretch holds no corner of either outline: no leg meets
+    // both near their sides. The ends go to the nearest points on the facing sides: Print's lowest point on its right side, (3.5, 6.3125), and the gateway's left corner.
+    for (name, at, from) in [("Print", PRINT, (3.5, 6.3125)), ("Publish", PUBLISH, (3.5, 5.4375))] {
+        for back in [false, true] {
+            let raised = (at.0, at.1 + 1.0);
+            let (first, second) = if back { (gateway(1, GATEWAY), task(2, at)) } else { (task(1, raised), gateway(2, GATEWAY)) };
+            let (mut s, _dir) = opened_with(&format!("{first}{second}"), Some(1), ROUTE_MARKER);
+            // The begin is put in its place last, which places the ends: the gateway one inch higher and back for `back`.
+            if back {
+                put(&mut s, 1, (GATEWAY.0, GATEWAY.1 + 1.0));
+                put(&mut s, 1, GATEWAY);
+            } else {
+                put(&mut s, 1, at);
+            }
+            assert_eq!(glue(&s, 3), [(1, 3), (2, 3)], "{name}, back {back}");
+            let got = ends(&s, 3);
+            let want = if back { [(4.0, 5.875), from] } else { [from, (4.0, 5.875)] };
+            assert!(near(got[0], want[0]) && near(got[1], want[1]), "{name}, back {back}: ends {got:?}, want {want:?}");
+            // The route stays between the task's right side and the gateway's left corner: it does not turn back across the task or the lines before it.
+            let path = route(doc(&s), 3);
+            assert!(path.iter().all(|p| p.0 >= 3.5 - 1.0e-6 && p.0 <= 4.0 + 1.0e-6), "{name}, back {back}: route {path:?}");
+            assert_eq!(check_session(&s), Ok(()));
+        }
     }
 }

@@ -121,7 +121,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             ["Home", "Shape Styles"],
             None,
             "ids: array of whole numbers, the shapes to take the theme off, each with the shapes inside it (a shape with LockFormat is passed over and listed in the answer's locked, with says, the words of why, and a shape whose Allow Themes is cleared is passed over and listed in cleared, and a call of only such shapes is refused in words). \
-             Each of them that shows a theme is given, as plain values with no unit and no formula, 0 in ColorSchemeIndex, ConnectorSchemeIndex, EffectSchemeIndex, EmbellishmentIndex, FontSchemeIndex, ThemeIndex, VariationColorIndex and VariationStyleIndex, and its own plain LineWeight is taken away, so that it is drawn with the look of no theme. Nothing else is written. A later theme, variant, colour set, effects or connectors of the page takes the eight cells away again and the shape follows its page. One undo step named Remove Theme, and none when no shape named has a theme to remove. Answers {page, changed, cleared?, kept?, locked?, says?}, kept the shapes a GUARD formula kept a cell of; \
+             Each of them that shows a theme is given, as plain values with no unit and no formula, 0 in ColorSchemeIndex, ConnectorSchemeIndex, EffectSchemeIndex, EmbellishmentIndex, FontSchemeIndex, ThemeIndex, VariationColorIndex and VariationStyleIndex, so that it is drawn with the look of no theme. Nothing else is written, and its own LineWeight stays. A later theme, variant, effects or connectors of the page takes the eight cells away again and the shape follows its page. A colour set takes ColorSchemeIndex alone, so the shape keeps the look of no theme until a later choice takes the other seven. One undo step named Remove Theme, and none when no shape named has a theme to remove. Answers {page, changed, cleared?, kept?, locked?, says?}, kept the shapes a GUARD formula kept a cell of; \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
             has_document,
             remove_theme
@@ -527,7 +527,7 @@ fn color_set(s: &mut Session, p: &Value) -> Result<Value> {
     let (id, choice) = set_named(s, required_text(p, "set", ID)?, ID)?;
     let (pages, scope) = set_pages(s, p, ID, choice)?;
     let base = if crate::odgfile::is_odg(s.source()) { theme::Base::FilesDefault } else { theme::Base::Root };
-    s.edit_if("Theme color set", |doc| {
+    s.edit_if(undo_label::APPLY_THEME_TO_PAGE, |doc| {
         let applied = theme::apply(doc, &pages, choice, base).map_err(|e| e.into_engine(ID))?;
         refuse_if_all_locked(ID, &applied)?;
         Ok((color_set_json(&id, scope, &applied), applied.changed()))
@@ -693,11 +693,11 @@ fn take_scheme(s: &mut Session, p: &Value, kind: ListKind, id: &str, label: &str
 }
 
 fn effects(s: &mut Session, p: &Value) -> Result<Value> {
-    take_scheme(s, p, ListKind::Effects, "theme.effects", "Theme Effects")
+    take_scheme(s, p, ListKind::Effects, "theme.effects", undo_label::APPLY_THEME_TO_PAGE)
 }
 
 fn connectors(s: &mut Session, p: &Value) -> Result<Value> {
-    take_scheme(s, p, ListKind::Connectors, "theme.connectors", "Theme Connectors")
+    take_scheme(s, p, ListKind::Connectors, "theme.connectors", undo_label::APPLY_THEME_TO_PAGE)
 }
 
 /// Gives pages an embellishment level → `{level, scope, pages, changed_pages, shapes_linked, cells_rewritten, theme_added, style_added, locked}`, as `theme.apply` answers (no
@@ -781,19 +781,6 @@ fn apply_to_new_shapes(s: &mut Session, p: &Value) -> Result<Value> {
         s.set_apply_theme_to_new_shapes(on);
     }
     Ok(json!({ "on": s.apply_theme_to_new_shapes() }))
-}
-
-impl Session {
-    /// A copy of the drawing with `request` applied to `page`, as `theme.apply` or `theme.variant` would apply it, and **nothing changed**: no command is run, so there is no undo step, no
-    /// revision and no unsaved mark, and the redo stack stays. The window draws the copy while a tile is under the pointer (`theme/preview.rs`). A page past the preview's budget is
-    /// refused in words.
-    pub fn preview_theme(&self, page: u32, request: &theme::PreviewRequest) -> Result<theme::Preview> {
-        const ID: &str = "theme.preview";
-        let doc = self.document().ok_or_else(|| failed(ID, "no document open"))?;
-        let choice = request.choice(doc).map_err(|e| e.into_engine(ID))?;
-        let base = if crate::odgfile::is_odg(self.source()) { theme::Base::FilesDefault } else { theme::Base::Root };
-        theme::preview(doc, &[page], choice, base).map_err(|e| e.into_engine(ID))
-    }
 }
 
 /// A colour as `#rrggbb` text.

@@ -18,7 +18,8 @@
 //! and each cell its own, and the **characters** of the strings the model holds (the name, value, unit, error and formula of a cell, and the parts of a text) are charged once
 //! for each string allocation, for a copy of a cell shares its strings. **What an object keeps without a field is counted too**: the list of its raw
 //! attributes and the list of its kept nodes, each once however many copies of the object hold it, with the characters of their strings, and a connect at what an open charges its element.
-//! It is a count at the least: the slots of the extension and the like are not counted.
+//! It is a count at the least: a gauge's walk counts the slots of the extension of shapes, rows, texts, pages, cells, sections, sheets, connects, masters and foreign
+//! objects (`slots`), and the counts of memory count none of them.
 //!
 //! **What is held is not what a file's open is charged.** A file says equal sheets and sections once (the vocabulary's 3.19), whether the model holds them as one allocation or
 //! as many, and the open is charged a reference for each repeat. So the counts of memory here ([`held_bytes_of`], [`grown`], [`Released`]) count each allocation, and a figure
@@ -41,6 +42,8 @@ use super::cost::{ATTR_PAIR_BYTES, LIST_HEADER_BYTES, PLACED_BYTES, RAW_NODE_BYT
 use super::encode::is_default_sheet;
 use super::gauge::{CELLS_MOST, Gauge, ROWS_MOST, SECTIONS_MOST};
 use super::vocab::el;
+
+mod slots;
 
 thread_local! {
     static WALKS: Counter<u64> = const { Counter::new(0) };
@@ -456,16 +459,20 @@ impl Weigh {
         for (i, connect) in list.iter().enumerate() {
             let was = old_list.and_then(|o| o.get(i));
             self.add(self.price.connect);
-            if let Some(g) = &mut self.gauge {
-                g.element(8);
-            }
-            if let Some(cell) = &connect.from_cell {
-                self.string(cell, was.and_then(|c| c.from_cell.as_ref()));
-            }
-            if let Some(cell) = &connect.to_cell {
-                self.string(cell, was.and_then(|c| c.to_cell.as_ref()));
-            }
-            self.raw(&connect.raw, was.map(|c| &c.raw));
+            // The save makes each connect a child of the root of the part: a gauge holds the items of the largest of them, and not of the list.
+            self.child_of_the_root(|w| {
+                if let Some(g) = &mut w.gauge {
+                    g.element(8);
+                }
+                if let Some(cell) = &connect.from_cell {
+                    w.string(cell, was.and_then(|c| c.from_cell.as_ref()));
+                }
+                if let Some(cell) = &connect.to_cell {
+                    w.string(cell, was.and_then(|c| c.to_cell.as_ref()));
+                }
+                w.raw(&connect.raw, was.map(|c| &c.raw));
+                w.kept_slot(&connect.ext, was.map(|c| &c.ext));
+            });
             if self.over() {
                 return;
             }
@@ -537,6 +544,7 @@ impl Weigh {
                         self.string(text, was.and_then(|o| o.text.as_ref()));
                     }
                     self.passthrough(&extra.passthrough, was.map(|o| &o.passthrough));
+                    self.kept_slot(&extra.ext, was.map(|o| &o.ext));
                 }
             }
             if self.over() {
@@ -571,6 +579,7 @@ impl Weigh {
         self.cells(&s.cells, old.map(|o| &o.cells));
         self.raw(&s.raw, old.map(|o| &o.raw));
         self.passthrough(&s.passthrough, old.map(|o| &o.passthrough));
+        self.kept_slot(&s.ext, old.map(|o| &o.ext));
         for (i, section) in s.sections.iter().enumerate() {
             let old_section = old.and_then(|o| o.sections.get(i));
             // A section that another place holds (the group and the shapes of an `.odg` that share one) is the doubt of the count when it is met as new, as a sheet is.
@@ -600,6 +609,7 @@ impl Weigh {
         self.cells(&section.cells, old_section.map(|o| &o.cells));
         self.raw(&section.raw, old_section.map(|o| &o.raw));
         self.passthrough(&section.passthrough, old_section.map(|o| &o.passthrough));
+        self.kept_slot(&section.ext, old_section.map(|o| &o.ext));
         for (j, row) in section.rows.iter().enumerate() {
             let old_row = old_section.and_then(|o| o.rows.get(j));
             let shared = Arc::strong_count(row) > 1;
@@ -619,6 +629,7 @@ impl Weigh {
                     w.cells(&row.cells, old_row.map(|o| &o.cells));
                     w.raw(&row.raw, old_row.map(|o| &o.raw));
                     w.passthrough(&row.passthrough, old_row.map(|o| &o.passthrough));
+                    w.row_slot(&row.ext, old_row.map(|o| &o.ext));
                 }
             });
             if self.over() {
@@ -655,8 +666,9 @@ impl Weigh {
                 TextPart::OdfRaw(node) | TextPart::NativeRaw(node) => kept.push(node),
             }
         }
-        // The nodes a text keeps among its parts, with what they hold.
+        // The nodes a text keeps among its parts, with what they hold, and what its slot keeps.
         self.kept_nodes(kept);
+        self.text_slot(&t.ext);
     }
 
     fn text_walk(&mut self, t: &Arc<Text>, old: Option<&Arc<Text>>) {
@@ -666,7 +678,9 @@ impl Weigh {
         }
         let at = Arc::as_ptr(t).cast::<u8>().addr();
         // A long text, and one that keeps nodes (which may hold any number of others), is walked once however many places hold it.
-        let long = t.parts.len() > LONG_LIST || t.parts.iter().any(|p| matches!(p, TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_)));
+        let long = t.parts.len() > LONG_LIST
+            || !t.ext.is_empty()
+            || t.parts.iter().any(|p| matches!(p, TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_)));
         if long && (!new || self.way == Way::Saved) && self.say_kept_again(at) {
             return;
         }
@@ -799,6 +813,7 @@ impl Weigh {
         self.child_of_the_root(|w| w.sheet(&page.sheet, was.map(|p| &p.sheet)));
         self.raw(&page.raw, was.map(|p| &p.raw));
         self.child_of_the_root(|w| w.passthrough(&page.passthrough, was.map(|p| &p.passthrough)));
+        self.child_of_the_root(|w| w.page_slot(&page.ext, was.map(|p| &p.ext)));
         self.connects(&page.connects, was.map(|p| &p.connects));
     }
 
@@ -814,10 +829,11 @@ impl Weigh {
         self.child_of_the_root(|w| w.sheet(&master.sheet, was.map(|m| &m.sheet)));
         self.raw(&master.raw, was.map(|m| &m.raw));
         self.child_of_the_root(|w| w.passthrough(&master.passthrough, was.map(|m| &m.passthrough)));
+        self.child_of_the_root(|w| w.kept_slot(&master.ext, was.map(|m| &m.ext)));
         self.connects(&master.connects, was.map(|m| &m.connects));
     }
 
-    /// Runs `f`, which walks a child of the root of a page or master part that is no shape (its sheet, what it keeps): a gauge holds the items of the largest such child.
+    /// Runs `f`, which walks a child of the root of a page or master part that is no shape (its sheet, what it keeps, a connect): a gauge holds the items of the largest such child.
     fn child_of_the_root(&mut self, f: impl FnOnce(&mut Weigh)) {
         let before = self.gauge.as_ref().map_or(0, |g| g.items);
         f(self);
@@ -841,6 +857,7 @@ impl Weigh {
     /// What a gauge counts of a shape that the counts of memory have no price for: its names, what its slot holds, and the picture or object it shows.
     fn shape_said(&mut self, shape: &Shape, was: Option<&Shape>) {
         self.shape_names(shape, was);
+        self.shape_slot(&shape.ext, was.map(|s| &s.ext));
         // What a foreign object keeps without a field, by the walks of the attributes and the kept nodes: a gauge's walk only, since a count of memory does not weigh it.
         if self.gauge.is_some()
             && let Some(foreign) = &shape.foreign
@@ -848,6 +865,7 @@ impl Weigh {
             let had = was.and_then(|s| s.foreign.as_ref());
             self.raw(&foreign.attrs, had.map(|f| &f.attrs));
             self.passthrough(&foreign.passthrough, had.map(|f| &f.passthrough));
+            self.kept_slot(&foreign.ext, had.map(|f| &f.ext));
         }
     }
 
@@ -856,10 +874,6 @@ impl Weigh {
         g.element(12);
         for said in [&shape.name, &shape.name_u, &shape.data1, &shape.data2, &shape.data3].into_iter().flatten() {
             g.unpriced(said);
-        }
-        if !shape.ext.is_empty() {
-            g.element(10);
-            g.extra = g.extra.saturating_add(512);
         }
         let Some(foreign) = &shape.foreign else { return };
         g.element(6);

@@ -107,6 +107,25 @@ fn block_cells(builder: &mut Builder<'_>, sheet: &mut Sheet, width: f64, height:
     }
 }
 
+/// Makes the text block of a label whose width is measured never narrower than its text, in whatever face it is set and however it is edited, so that no line of it is broken: the block grows from
+/// the side of the box its lines are held to, `side` a share of the width.
+fn keep_lines(builder: &mut Builder<'_>, sheet: &mut Sheet, width: f64, side: f64) {
+    let (pin, own) = match side {
+        s if s > 0.75 => ("Width*1", "TxtWidth*1"),
+        s if s > 0.25 => ("Width*0.5", "TxtWidth*0.5"),
+        _ => ("Width*0", "TxtWidth*0"),
+    };
+    let m = &mut builder.cells;
+    let cells = [
+        ("TxtPinX", m.formula(pin, width * side)),
+        ("TxtLocPinX", m.formula(own, width * side)),
+        ("TxtWidth", m.formula("MAX(Width*1,TEXTWIDTH(TheText))", width)),
+    ];
+    for (name, cell) in cells {
+        put(&mut sheet.cells, name, cell);
+    }
+}
+
 /// The path of the box, which takes a fill or a line when one is chosen.
 fn box_path() -> Section {
     let mut section = Section::new("Geometry", Some(0));
@@ -203,10 +222,12 @@ impl Builder<'_> {
     pub(super) fn label(&mut self, item: TextItem) -> Result<Built, ReadError> {
         let id = self.id()?;
         let angle = turn(item.axes);
+        let scale = item.measured.map_or(1.0, |m| m.scale);
         let sizes: Vec<f64> = item.lines.iter().map(|l| line_size(l) / PX_PER_IN).collect();
-        let below: Vec<f64> = item.lines.iter().map(|l| l.below).collect();
+        let below: Vec<f64> = item.lines.iter().map(|l| l.below / scale).collect();
+        // The heights are the letters', on paper; the box is the drawing's.
         let lines = heights(&sizes, &below);
-        let height: f64 = lines.iter().map(|l| l.0).sum();
+        let height: f64 = lines.iter().map(|l| l.0).sum::<f64>() * scale;
         let size = sizes.iter().copied().fold(0.0, f64::max);
         let widest = item.lines.iter().map(|l| line_width(l) / PX_PER_IN).fold(0.0, f64::max);
         let mut width = widest * ROOM + 0.5 * size;
@@ -215,13 +236,16 @@ impl Builder<'_> {
             let reach = (letters.end - item.origin.to_vec2().dot(unit)) / PX_PER_IN;
             width = width.max(reach + 1.25 * size);
         }
+        if let Some(measured) = item.measured {
+            width = measured.width / PX_PER_IN;
+        }
         // Where the anchor is on the box: the start of a right-to-left line is its right side.
         let side = match (item.anchor, item.right_to_left) {
             (Anchor::Middle, _) => 0.5,
             (Anchor::Start, false) | (Anchor::End, true) => 0.0,
             (Anchor::End, false) | (Anchor::Start, true) => 1.0,
         };
-        let first = lines.first().map_or(0.0, |l| l.0);
+        let first = lines.first().map_or(0.0, |l| l.0) * scale;
         let anchor_in_box = Vec2::new(side * width, height - 0.75 * first);
         let middle = Vec2::new(width / 2.0, height / 2.0);
         let origin: Point = self.to_page * item.origin;
@@ -230,6 +254,9 @@ impl Builder<'_> {
         let mut sheet = Sheet { links: ROOT_LINKS, ..Sheet::default() };
         self.frame(&mut sheet, pose);
         block_cells(self, &mut sheet, width, height);
+        if item.measured.is_some() {
+            keep_lines(self, &mut sheet, width, side);
+        }
         sheet.sections.push(Arc::new(box_path()));
         let align = match item.anchor {
             Anchor::Start => 0,

@@ -86,6 +86,7 @@ pub mod escape;
 mod ext;
 mod gauge;
 mod kept;
+mod kept_blobs;
 mod save;
 mod share;
 mod stamp;
@@ -95,7 +96,7 @@ mod validation;
 pub mod vocab;
 mod weigh;
 
-pub use blobs::{MemBlobs, blob_extension, blob_path};
+pub use blobs::{MemBlobs, StampBucket, blob_extension, blob_path};
 pub use data_sets::{encode_data_source, pack_cells, unpack_cells};
 pub use decode::{
     DEF_ENTRY_BYTES, PartContext, check_decodes, check_decodes_from, decode, decode_data_source, decode_document_part, decode_from, decode_held,

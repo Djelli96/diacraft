@@ -13,6 +13,7 @@ use diacraft_engine::stencil::work;
 use serde_json::{Value, json};
 
 use crate::snapshot;
+use crate::stencil_meta::every_item;
 use crate::stencil_open::Dir;
 
 mod vectors;
@@ -144,12 +145,10 @@ fn flyout_rows(doc: &Document, page: u32, id: u32) -> BTreeSet<String> {
     out
 }
 
-/// The menu items of the shape: `(label, row, checked, enabled)`.
+/// The menu items of the shape, those of its submenus too: `(label, row, checked, enabled)`.
 fn menu(s: &mut Session, id: u32) -> Vec<(String, String, bool, bool)> {
     let answer = run(s, "shape.actions", json!({ "id": id }));
-    answer["items"]
-        .as_array()
-        .unwrap()
+    every_item(&answer)
         .iter()
         .map(|i| (i["label"].as_str().unwrap().to_owned(), i["row"].as_str().unwrap().to_owned(), i["checked"] == true, i["enabled"] == true))
         .collect()
@@ -548,7 +547,7 @@ fn a_wireframe_master_hangs_its_caption_from_the_reposition_text_handle_below_it
     let (w, hgt) = (direct(doc, p, id, "Width"), direct(doc, p, id, "Height"));
     // M8: the handle at (0.5, -0.424) of the size.
     assert!((h["local_x"].as_f64().unwrap() - 0.5 * w).abs() < 1e-9 && (h["local_y"].as_f64().unwrap() + 0.424 * hgt).abs() < 1e-9, "{h}");
-    // The group holds its own words (owner rulings 2026-11-30 and ORG.GROUPS.ODG): typing on the group stays on the group, and its block reads the
+    // The group holds its own words (owner rulings 2026-11-30): typing on the group stays on the group, and its block reads the
     // group's own Reposition Text handle and angle.
     let group = doc.shape(&doc.find_shape(Owner::Page(p), id).unwrap()).unwrap().clone();
     assert!(group.sheet.cell("IsTextEditTarget").is_none(), "the group takes typing by default");
@@ -617,7 +616,7 @@ fn each_sample_reopens_from_diacraft_vsdx_and_odg_with_its_strokes_as_editable_g
             let sections: Vec<usize> = drawn(doc, p, id).into_iter().map(|part| geometry(doc, p, part).len()).collect();
             want.push((id, master, f.width, f.height, sections));
         }
-        // A caption typed on a grouped master stays on the group (owner rulings 2026-11-30 and ORG.GROUPS.ODG).
+        // A caption typed on a grouped master stays on the group (owner rulings 2026-11-30).
         let group = want.iter().find(|(_, m, ..)| *m == "wireframe-cursors-gestures.swipe-left").unwrap().0;
         run(&mut s, "shape.set_text", json!({ "id": group, "text": "Back" }));
         let dir = Dir::new();
@@ -647,7 +646,7 @@ fn each_sample_reopens_from_diacraft_vsdx_and_odg_with_its_strokes_as_editable_g
     }
 }
 
-/// **Typing on a dropped Wireframe picture or cursor puts the words on the group** (owner rulings 2026-11-30 and ORG.GROUPS.ODG), and no part holds a
+/// **Typing on a dropped Wireframe picture or cursor puts the words on the group** (owner rulings 2026-11-30), and no part holds a
 /// text block of its own.
 #[test]
 fn typing_on_a_dropped_wireframe_picture_puts_the_words_on_the_group() {
@@ -666,7 +665,7 @@ fn typing_on_a_dropped_wireframe_picture_puts_the_words_on_the_group() {
     }
 }
 
-/// **A Wireframe caption on the group rides through an `.odg` on both writer paths** (owner rulings 2026-11-30 and ORG.GROUPS.ODG).
+/// **A Wireframe caption on the group rides through an `.odg` on both writer paths** (owner rulings 2026-11-30).
 #[test]
 fn a_wireframe_caption_on_the_group_rides_through_an_odg_on_both_writer_paths() {
     let dir = Dir::new();
@@ -696,7 +695,7 @@ fn a_wireframe_caption_on_the_group_rides_through_an_odg_on_both_writer_paths() 
     );
 }
 
-/// **A Wireframe caption on the group rides through `.vsdx` and `.diacraft`** (owner rulings 2026-11-30 and ORG.GROUPS.ODG).
+/// **A Wireframe caption on the group rides through `.vsdx` and `.diacraft`** (owner rulings 2026-11-30).
 #[test]
 fn a_wireframe_caption_on_the_group_rides_through_vsdx_and_diacraft() {
     for ext in ["diacraft", "vsdx"] {

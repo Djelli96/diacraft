@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use diacraft_doc::Document;
+use diacraft_doc::{Document, SharedVec};
 use diacraft_opc::TargetMode;
 use diacraft_opc::name::{fold, is_rels_part, rels_source};
 use diacraft_testkit::package::{CT_PAGE, CT_PAGES, MasterSpec, NS_2012, NS_R, OD, PageSpec, Pkg, VIS, VsdxBuilder, cell, shape};
@@ -251,4 +251,28 @@ fn an_object_of_a_part_two_masters_name_stays_when_one_master_is_taken_out() {
             assert_eq!(back.masters.iter().next().map(|m| m.shapes.len()), Some(1), "{path:?}: the master left lost its shapes");
         }
     }
+}
+
+#[test]
+fn a_save_into_a_file_follows_an_object_the_drawing_lets_go_and_holds_again() {
+    let original =
+        VsdxBuilder::new().page(PageSpec::new(1, "A").shapes(OLE_SHAPE).rel("rId2", &ole(), "../embeddings/shared.bin")).with(object()).build();
+    let (doc, _) = read_ok(&original);
+    let mut without = doc.clone();
+    without.parts = SharedVec::from_vec(doc.parts.iter().filter(|p| &*p.name != SHARED).cloned().collect());
+    // The baseline is the drawing as it was last read or written, which is what an engine gives: it says what the file held.
+    let into = |now: &Document, file: &[u8], was: &Document| {
+        let opts = WriteOptions { now: Some(NOW), ..WriteOptions::default() };
+        write_with(now, Some(&OriginalBytes { bytes: file, baseline: Some(was) }), &opts).unwrap()
+    };
+    let gone = into(&without, &original, &doc);
+    assert_gone(&gone, Path::Splice, "an object let go");
+    let back = into(&doc, &gone.bytes, &without);
+    let pkg = package(&back.bytes);
+    assert_eq!(pkg.part(SHARED), Some([1u8, 2, 3].as_slice()));
+    assert_eq!(pkg.content_type(SHARED), Some(CT_OLE));
+    let page = pkg.parts().find(|n| n.ends_with("/page1.xml")).unwrap().to_owned();
+    let rows = pkg.rels(&page).unwrap().items;
+    assert!(rows.iter().any(|r| r.id == "rId2" && r.target.as_deref() == Some(SHARED)), "the page's row has its id again");
+    assert!(dangling(&back.bytes).is_empty());
 }

@@ -176,7 +176,7 @@ fn the_face_of_new_page_adds_a_page_like_the_page_in_view_and_shows_it() {
     assert_a_page_like_the_one_on_view_was_added_and_shown(&mut w);
 }
 
-/// Unlike Shift+F11, which is quiet on a background page, New Page works there: the new page is not a background, has the setup of the one on view and is shown.
+/// New Page works on a background page, as Shift+F11 does: the new page is not a background, has the setup of the one on view and is shown.
 #[test]
 fn new_page_with_a_background_page_on_view_adds_a_page_that_is_not_one_and_shows_it() {
     let mut w = drawing_window([1280.0, 800.0]);
@@ -350,14 +350,22 @@ fn new_page_from_a_background_page_makes_a_foreground_page_5_with_no_background_
 #[test]
 fn a_tabs_insert_puts_the_new_page_right_after_that_tab_in_a_step_called_insert_page() {
     let mut w = v36_window();
-    // The page on view is Page-2, to show that the tab clicked, not the page on view, is the place.
+    // Page-2 is on view before the right click, which shows Page-1; the place is after the tab clicked.
     run_command(&mut w, "page.select", json!({"id": 2}));
     right_click_on(&mut w, "page-tab.1");
     click_on(&mut w, "page-menu.Insert");
-    assert_eq!(w.state().window_state()["pageSetup"], "Page Properties", "Page Setup opens on the new page");
-    assert_eq!(shown_page(&w), 5, "the new page is shown");
+    assert_eq!(w.state().window_state()["pageSetup"], "Page Properties", "Page Setup opens on the new page's draft");
+    assert_eq!(tab_names(&mut w), FOUR, "no page is made while the dialog is open");
+    assert_eq!(shown_page(&w), 1, "the right click shows the tab's page and the dialog leaves the view there");
+    let draft = w.state().window_state()["pageSetupDraft"].clone();
+    assert_eq!(
+        (&draft["new"], &draft["name"], &draft["type"], &draft["background"]),
+        (&json!("foreground"), &json!("Page-5"), &json!("foreground"), &json!(3)),
+        "the dialog offers Page-5 with Page-1's background page"
+    );
     press(&mut w, "pagesetup.ok");
     w.rest();
+    assert_eq!(shown_page(&w), 5, "the new page is shown");
     assert_eq!(back_of(&mut w, 5), json!(3), "Page-1's background page, which Page Setup showed and OK kept");
     assert_eq!(tab_names(&mut w), ["Page-1", "Page-5", "Page-2", "Page-3", "Page-4"]);
     assert_eq!(next_undo(&w).as_deref(), Some("Insert Page"));
@@ -383,6 +391,83 @@ fn a_tabs_insert_on_the_last_foreground_tab_and_on_a_background_tab() {
     assert_eq!(tab_names(&mut w), ["Page-1", "Page-2", "Page-5", "Page-6", "Page-3", "Page-4"]);
     assert_eq!(back_of(&mut w, 6), serde_json::Value::Null, "a background page gives no background");
     assert_eq!(next_undo(&w).as_deref(), Some("Insert Page"));
+}
+
+/// A right click on Page-1's tab, Insert, then Cancel: the four tabs, no undo step, and Page-1 still on view.
+#[test]
+fn a_tabs_insert_cancelled_makes_no_page() {
+    let mut w = v36_window();
+    let steps = w.state().session().history().map_or(0, |h| h.undo_len());
+    right_click_on(&mut w, "page-tab.1");
+    click_on(&mut w, "page-menu.Insert");
+    press(&mut w, "pagesetup.cancel");
+    w.rest();
+    assert_eq!(w.state().window_state()["pageSetup"], serde_json::Value::Null, "Cancel closes the dialog");
+    assert_eq!(tab_names(&mut w), FOUR);
+    assert_eq!(w.state().session().history().map_or(0, |h| h.undo_len()), steps, "no undo step");
+    assert_eq!(shown_page(&w), 1);
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A tab's Insert: the Background box decides the new page's background, None too, and Type Background makes a background page. One step, "Insert Page".
+#[test]
+fn a_tabs_insert_takes_the_background_and_the_type_the_dialog_holds() {
+    let mut w = v36_window();
+    right_click_on(&mut w, "page-tab.1");
+    click_on(&mut w, "page-menu.Insert");
+    w.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Background page").click();
+    w.step();
+    w.step();
+    w.get_by_label("None").click();
+    w.rest();
+    press(&mut w, "pagesetup.ok");
+    w.rest();
+    assert_eq!(back_of(&mut w, 5), serde_json::Value::Null, "the box said None");
+    assert_eq!(tab_names(&mut w), ["Page-1", "Page-5", "Page-2", "Page-3", "Page-4"]);
+    assert_eq!(next_undo(&w).as_deref(), Some("Insert Page"));
+    run_command(&mut w, "edit.undo", json!({}));
+    right_click_on(&mut w, "page-tab.1");
+    click_on(&mut w, "page-menu.Insert");
+    press(&mut w, "pagesetup.type.background");
+    press(&mut w, "pagesetup.ok");
+    w.rest();
+    let made = w.state().session().document().unwrap().page(5).unwrap();
+    assert!(made.background, "a background page");
+    assert_eq!(made.back_page, Some(3), "with the background the dialog offered");
+    assert_eq!(tab_names(&mut w), ["Page-1", "Page-2", "Page-3", "Page-4", "Page-5"], "after the background pages");
+    assert_eq!(next_undo(&w).as_deref(), Some("Insert Page"));
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// Shift+F11 with the background page Page-3 on view makes a foreground Page-5 with no background, after Page-2, "New Page".
+#[test]
+fn shift_f11_from_a_background_page_makes_a_foreground_page_5_with_no_background_in_a_step_called_new_page() {
+    let mut w = v36_window();
+    run_command(&mut w, "page.select", json!({"id": 3}));
+    crate::editing::key(&mut w, egui::Key::F11, Modifiers::SHIFT);
+    assert_eq!(shown_page(&w), 5);
+    assert_eq!(back_of(&mut w, 5), serde_json::Value::Null);
+    assert!(!w.state().session().document().unwrap().page(5).unwrap().background);
+    assert_eq!(tab_names(&mut w), ["Page-1", "Page-2", "Page-5", "Page-3", "Page-4"]);
+    assert_eq!(next_undo(&w).as_deref(), Some("New Page"));
+    run_command(&mut w, "edit.undo", json!({}));
+    assert_eq!(tab_names(&mut w), FOUR);
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A right click on Page-3's tab, Duplicate, makes the background page Background-3 with no background, after the last page, "Duplicate Page".
+#[test]
+fn a_tabs_duplicate_of_a_background_page_is_background_3_after_the_last_page() {
+    let mut w = v36_window();
+    right_click_on(&mut w, "page-tab.3");
+    click_on(&mut w, "page-menu.Duplicate");
+    let made = w.state().session().document().unwrap().page(5).unwrap();
+    assert!(made.background && made.back_page.is_none());
+    assert_eq!(tab_names(&mut w), ["Page-1", "Page-2", "Page-3", "Page-4", "Background-3"]);
+    assert_eq!(next_undo(&w).as_deref(), Some("Duplicate Page"));
+    run_command(&mut w, "edit.undo", json!({}));
+    assert_eq!(tab_names(&mut w), FOUR);
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// Duplicate This Page from Page-1 gives Page-5 with background Page-3 right after Page-1, and "Duplicate Page". The tab menu's Duplicate runs the same command.
@@ -429,13 +514,21 @@ fn a_look_at_the_page_routes() {
     right_click_on(&mut w, "page-tab.1");
     shot(&w, "2-tab-menu");
     click_on(&mut w, "page-menu.Insert");
+    shot(&w, "3-insert-dialog-before-the-page-is-made");
     press(&mut w, "pagesetup.ok");
     w.rest();
-    shot(&w, "3-after-insert-on-page-1");
+    shot(&w, "4-after-insert-on-page-1");
     run_command(&mut w, "edit.undo", json!({}));
     right_click_on(&mut w, "page-tab.1");
     click_on(&mut w, "page-menu.Duplicate");
-    shot(&w, "4-after-duplicate-of-page-1");
+    shot(&w, "5-after-duplicate-of-page-1");
+    run_command(&mut w, "edit.undo", json!({}));
+    right_click_on(&mut w, "page-tab.3");
+    click_on(&mut w, "page-menu.Duplicate");
+    shot(&w, "6-after-duplicate-of-background-page-3");
+    run_command(&mut w, "page.select", json!({"id": 3}));
+    crate::editing::key(&mut w, egui::Key::F11, Modifiers::SHIFT);
+    shot(&w, "7-after-shift-f11-on-a-background-page");
 }
 
 // ---------------------------------------------------------------------------------------------------------------------- the page tab's menu

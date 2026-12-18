@@ -9,7 +9,12 @@
 //!   `points_box` (the box of up to three points);
 //! - `work`: the identity credit `indexes` takes back, never more than the lookups paid;
 //! - `geom`: the page a square of bounds is fitted to, and where its corners land;
-//! - `model::text`: `kept`, the character `sanitize` keeps in place of each one, for every character.
+//! - `model::text`: `kept`, the character `sanitize` keeps in place of each one, for every character;
+//! - `write::order`: the order keys of a scene's elements, which rise to the last element a scene may hold;
+//! - `write::place`: `normal`, the share of a box that an arrow is held at;
+//! - `write::look`: `held`, `opacity` and `alpha`, a transparency as a whole percent and as a byte;
+//! - `write::carrier`: `letters`, each byte of a packed scene as the letters of a JSON text;
+//! - `write::identity`: `seed` and `kept_seed`, a seed from 1 to the largest, drawn or given back.
 #[kani::proof]
 fn base64_allocation_bound_never_wraps() {
     let n: usize = kani::any();

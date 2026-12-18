@@ -344,14 +344,23 @@ struct Splice<'d> {
     /// The shapes the drawing held when the file was last read or saved, by where each is held: a shape of the drawing that is one of them is a shape the save did not touch. `None` when there is no
     /// such drawing to ask: every shape is then a shape the save left as it was.
     unedited: Option<std::collections::HashSet<usize>>,
-    /// The `ID`s of the shapes of that drawing: a shape of the drawing that has none of them is new, and the save wrote it from its cells and its kept markup.
-    known: std::collections::HashSet<u32>,
+    /// The shapes of that drawing's pages, by the page and `ID` (a shape's `ID` is its page's own): a shape of the drawing that is none of them is new, and the save wrote it from its cells and its
+    /// kept markup. The shapes of masters are in none, so a master's shape is never taken for a page's.
+    known: std::collections::HashSet<(Owner, u32)>,
     /// The pages of that drawing by `ID`: a page whose own cells differ from its namesake's was rewritten by the save (its size sets the master page and the layout it names).
     pages: HashMap<u32, &'d Arc<Page>>,
     /// What the saves before rewrote, and what this one has found rewritten besides: the shapes and pages whose markup the drawing holds as the file had it before (kept for the saves after).
     now: super::Rewritten,
     /// What the save said of its file ([`super::Said`]).
     said: super::Said,
+}
+
+/// The `ID` of the page that holds a shape, or `None` for a shape of a master.
+fn page_of_owner(owner: Owner) -> Option<u32> {
+    match owner {
+        Owner::Page(id) => Some(id),
+        Owner::Master(_) => None,
+    }
 }
 
 /// The rows of `Character`, `Paragraph` and `Tabs` that a text names, as (the first letter of the section, `IX`): a marker names its row for the characters (and fields) that follow it, so a run
@@ -637,8 +646,8 @@ impl<'d> Compare<'d> {
         let mut known = std::collections::HashSet::new();
         let unedited = baseline.map(|base| {
             let mut held = std::collections::HashSet::new();
-            let mut lists: Vec<&ShapeList> = base.pages.iter().map(|page| &page.shapes).collect();
-            while let Some(list) = lists.pop() {
+            let mut lists: Vec<(Owner, &ShapeList)> = base.pages.iter().map(|page| (Owner::Page(page.id), &page.shapes)).collect();
+            while let Some((owner, list)) = lists.pop() {
                 if !self.meter.charge(list.len().saturating_add(1)) {
                     held.clear();
                     known.clear();
@@ -646,9 +655,9 @@ impl<'d> Compare<'d> {
                 }
                 for shape in list.iter() {
                     held.insert(std::ptr::from_ref::<Shape>(shape).addr());
-                    known.insert(shape.id);
+                    known.insert((owner, shape.id));
                     if !shape.children.is_empty() {
-                        lists.push(&shape.children);
+                        lists.push((owner, &shape.children));
                     }
                 }
             }
@@ -706,12 +715,10 @@ impl<'d> Compare<'d> {
 
     /// What a splice knows of the shape in hand before it is compared: whether the save rewrote it or it is new to the file, the classes the save said already, and whether it is turned or flipped.
     fn begin_shape(&mut self, before: &Shape, at: &(ShapeRef, ShapeRef)) {
-        let page = match at.0.owner {
-            Owner::Page(id) => Some(id),
-            _ => None,
-        };
-        self.rewritten_here = self.rewritten(before, page, self.parent_rewritten);
-        self.new_here = self.splice.as_ref().is_some_and(|splice| splice.unedited.is_some() && !splice.known.contains(&before.id));
+        let owner = at.0.owner;
+        let page = page_of_owner(owner);
+        self.rewritten_here = self.rewritten(before, owner, self.parent_rewritten);
+        self.new_here = self.splice.as_ref().is_some_and(|splice| splice.unedited.is_some() && !splice.known.contains(&(owner, before.id)));
         (self.muted, self.pose_here) = self.splice.as_ref().map_or((0, false), |splice| {
             // What the save said of the shape has its word in the save's warnings (a route kept as the file has it, a group frame not kept, text elements written as text...): the classes it names are left alone, in
             // this save and in the saves after it. A gradient that nothing turns on draws nothing, so what the cells hold of one is no part of the picture.
@@ -744,7 +751,8 @@ impl<'d> Compare<'d> {
 
     /// Whether the shape is one a save into the file has rewritten (**only for a splice**): the drawing held it otherwise when the file was last read or saved, or an earlier save found it so. A shape the
     /// drawing did not hold then is new, and is compared whole.
-    fn rewritten(&mut self, shape: &Shape, page: Option<u32>, inside: bool) -> bool {
+    fn rewritten(&mut self, shape: &Shape, owner: Owner, inside: bool) -> bool {
+        let page = page_of_owner(owner);
         // A theme that changed changes what a shape shows and none of its cells, and the save wrote its extrusion again.
         let shows_other = page.is_some_and(|page| self.shown.0.get(&(page, shape.id)) != self.shown.1.get(&(page, shape.id)));
         let Some(splice) = self.splice.as_mut() else { return false };
@@ -753,11 +761,11 @@ impl<'d> Compare<'d> {
             || splice
                 .unedited
                 .as_ref()
-                .is_some_and(|held| !held.contains(&std::ptr::from_ref::<Shape>(shape).addr()) && splice.known.contains(&shape.id));
+                .is_some_and(|held| !held.contains(&std::ptr::from_ref::<Shape>(shape).addr()) && splice.known.contains(&(owner, shape.id)));
         if changed {
-            splice.now.shape_ids.insert(shape.id);
+            splice.now.shape_ids.insert((owner, shape.id));
         }
-        splice.now.shape_ids.contains(&shape.id)
+        splice.now.shape_ids.contains(&(owner, shape.id))
     }
 
     /// Says where something differs, for the trace: **the words are made only when the trace is asked for and while there is room for them** (the closure is not called otherwise), the values in them are
@@ -1337,18 +1345,30 @@ impl<'d> Compare<'d> {
     /// Whether the row is one of text formatting that the file holds as another row of its section: the file's reader gives one row to formatting that is the same (**only for a splice**), so a row the
     /// drawing numbered anew for the same cells has no number of its own there.
     fn shared_row(&self, section: &str, wanted: &Row, after: &Section) -> bool {
-        self.splice.is_some()
-            && matches!(section, "Character" | "Paragraph" | "Tabs")
-            && after.rows.iter().any(|row| {
-                !row.del
-                    && wanted.cells.iter().filter(|(name, _)| !name.as_str().starts_with("ODF")).all(|(name, cell)| {
-                        // (A size left to the text, -1, is a cell the file's row does not hold.)
-                        let unset = matches!(name.as_str(), "ComplexScriptSize" | "BulletFontSize")
-                            && cell.value.as_ref().is_some_and(|v| v.text().trim() == "-1");
-                        // (or a cell that holds what nothing gives a cell of its kind: the file's row leaves it out)
-                        let says_nothing = !row.cells.contains_key(name.as_str())
-                            && cell.value.as_ref().is_some_and(|v| is_default(kind_of(Some(section), name.as_str(), cell), v.text()));
-                        unset
+        if self.splice.is_none() || !matches!(section, "Character" | "Paragraph" | "Tabs") {
+            return false;
+        }
+        // The row is looked for in every row of the file's section, and each is asked each of its cells: **charged before the scan is made**. A walk past its budget answers "held" (never a
+        // difference that was not found), and ends at its next step.
+        if !self.meter.charge(after.rows.len().saturating_mul(wanted.cells.len().max(1))) {
+            return true;
+        }
+        after.rows.iter().any(|row| {
+            !row.del
+                && wanted.cells.iter().filter(|(name, _)| !name.as_str().starts_with("ODF")).all(|(name, cell)| {
+                    // A formula of the cell's own is held only by the same formula in the file's row: the reader gives one row to formatting of one value, whatever formulas made it, and the
+                    // formula that is not in that row is lost.
+                    let formula_held = own_formula(cell).is_none_or(|own| {
+                        row.cells.get(name.as_str()).and_then(own_formula).is_some_and(|found| same_formula(own, found) != Same::No)
+                    });
+                    // (A size left to the text, -1, is a cell the file's row does not hold.)
+                    let unset = matches!(name.as_str(), "ComplexScriptSize" | "BulletFontSize")
+                        && cell.value.as_ref().is_some_and(|v| v.text().trim() == "-1");
+                    // (or a cell that holds what nothing gives a cell of its kind: the file's row leaves it out)
+                    let says_nothing = !row.cells.contains_key(name.as_str())
+                        && cell.value.as_ref().is_some_and(|v| is_default(kind_of(Some(section), name.as_str(), cell), v.text()));
+                    formula_held
+                        && (unset
                             || says_nothing
                             || row.cells.get(name.as_str()).is_some_and(|have| match (cell.value.as_ref(), have.value.as_ref()) {
                                 // (the same value, or the same value in another form: a size in points and in inches, a colour spelt another way)
@@ -1360,9 +1380,9 @@ impl<'d> Compare<'d> {
                                 }
                                 (None, None) => true,
                                 _ => false,
-                            })
-                    })
-            })
+                            }))
+                })
+        })
     }
 
     /// A row the file holds that the drawing does not: each of its cells as a cell the file adds. A class that counts rows is counted for it here; the others are given back as bits, for the sheet.

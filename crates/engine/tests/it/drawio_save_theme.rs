@@ -202,7 +202,10 @@ fn a_themed_shadow_and_gradient_are_written_and_the_shadow_is_counted() {
 // ------------------------------------------------------------------------------------------------------------------------------------------------ the sweep
 
 /// The parts the sweep of the templates is cut into, each a test of its own (the templates `k` with `k % SWEEP_PARTS == part`), so that each part runs in parallel and within its limit.
-const SWEEP_PARTS: usize = 4;
+const SWEEP_PARTS: usize = 24;
+
+/// The parts whose templates hold no shape that follows the theme (part 9 and part 20), so those parts are asked for none; update this list when a template changes.
+const PARTS_WITHOUT_THEMED_SHAPE: &[usize] = &[8, 19];
 
 /// The most differences a part says in its message: the count is said whole.
 const SAID: usize = 400;
@@ -410,10 +413,14 @@ fn sweep(part: usize) {
             compare(&what, (look_of(&before, id), look_of(&after, back_id)), &mut counted, &mut differ);
         }
     }
-    assert!(
-        dropped > 0 && compared > 0 && themed > 0,
-        "the part saved shapes, themed ones among them: {dropped} dropped, {compared} compared, {themed} themed"
-    );
+    // The theme must reach a shape of every part but those whose templates hold none: a part that lost it would otherwise pass with nothing themed at all.
+    let part_name = format!("part_{}", part + 1);
+    if PARTS_WITHOUT_THEMED_SHAPE.contains(&part) {
+        assert_eq!(themed, 0, "{part_name} now has a shape that follows the theme: take it out of PARTS_WITHOUT_THEMED_SHAPE");
+    } else {
+        assert!(themed > 0, "{part_name} has no shape that follows the theme: add it to PARTS_WITHOUT_THEMED_SHAPE");
+    }
+    assert!(dropped > 0 && compared > 0, "the part saved shapes: {dropped} dropped, {compared} compared");
     let said = |list: &[String]| list.iter().take(SAID).map(String::as_str).collect::<Vec<_>>().join("\n");
     let [fills, lines, colours] = counted;
     eprintln!(
@@ -431,22 +438,52 @@ fn sweep(part: usize) {
     );
 }
 
-#[test]
-fn every_master_of_the_templates_saved_as_drawio_is_drawn_again_in_its_colours_part_1() {
-    sweep(0);
+macro_rules! sweep_parts {
+    ($($part:ident => $k:literal),* $(,)?) => {
+        $(
+            mod $part {
+                #[test]
+                fn every_master_of_the_templates_saved_as_drawio_is_drawn_again_in_its_colours() {
+                    super::sweep($k);
+                }
+            }
+        )*
+
+        /// The parts there is a test for.
+        const TESTED_PARTS: &[usize] = &[$($k),*];
+    };
+}
+
+sweep_parts! {
+    part_1 => 0,
+    part_2 => 1,
+    part_3 => 2,
+    part_4 => 3,
+    part_5 => 4,
+    part_6 => 5,
+    part_7 => 6,
+    part_8 => 7,
+    part_9 => 8,
+    part_10 => 9,
+    part_11 => 10,
+    part_12 => 11,
+    part_13 => 12,
+    part_14 => 13,
+    part_15 => 14,
+    part_16 => 15,
+    part_17 => 16,
+    part_18 => 17,
+    part_19 => 18,
+    part_20 => 19,
+    part_21 => 20,
+    part_22 => 21,
+    part_23 => 22,
+    part_24 => 23,
 }
 
 #[test]
-fn every_master_of_the_templates_saved_as_drawio_is_drawn_again_in_its_colours_part_2() {
-    sweep(1);
-}
-
-#[test]
-fn every_master_of_the_templates_saved_as_drawio_is_drawn_again_in_its_colours_part_3() {
-    sweep(2);
-}
-
-#[test]
-fn every_master_of_the_templates_saved_as_drawio_is_drawn_again_in_its_colours_part_4() {
-    sweep(3);
+fn the_parts_of_the_sweep_are_all_there_and_each_holds_a_template() {
+    assert_eq!(TESTED_PARTS, (0..SWEEP_PARTS).collect::<Vec<_>>(), "a test for each part of the sweep");
+    let templates = diacraft_engine::template::templates().len();
+    assert!(templates >= SWEEP_PARTS, "{templates} templates for {SWEEP_PARTS} parts: a part holds none");
 }

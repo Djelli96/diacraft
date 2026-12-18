@@ -139,7 +139,22 @@ fn save_as_for_an_opened_vsdx_lists_its_own_type_first_then_diacraft() {
     assert_eq!(started_with(&asked), "plans.vsdx");
     assert_eq!(
         offered(&asked),
-        ["vsdx", "diacraft", "diacraft-template", "odg", "otg", "drawio", "drawio.svg", "drawio.png", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+        [
+            "vsdx",
+            "diacraft",
+            "diacraft-template",
+            "odg",
+            "otg",
+            "drawio",
+            "drawio.svg",
+            "drawio.png",
+            "excalidraw",
+            "vsdm",
+            "vssx",
+            "vssm",
+            "vstx",
+            "vstm"
+        ]
     );
     let kinds = asked.lock().unwrap().last().unwrap().kinds.clone();
     assert_eq!(kinds[1].label, "DiaCraft drawing (.diacraft)", "the dialog shows what each kind is");
@@ -157,7 +172,22 @@ fn save_as_for_a_new_drawing_preselects_diacraft() {
     assert_eq!(started_with(&asked), "Drawing1.diacraft");
     assert_eq!(
         offered(&asked),
-        ["diacraft", "diacraft-template", "odg", "otg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"],
+        [
+            "diacraft",
+            "diacraft-template",
+            "odg",
+            "otg",
+            "drawio",
+            "drawio.svg",
+            "drawio.png",
+            "excalidraw",
+            "vsdx",
+            "vsdm",
+            "vssx",
+            "vssm",
+            "vstx",
+            "vstm"
+        ],
         "DiaCraft's own first, then the OpenDocument drawing and its template that the engine writes from the model, the diagram type, then the VSDX types"
     );
     assert!(dir.file("plan.diacraft").exists() && !dir.file("plan").exists(), "a name with no type is a .diacraft drawing");
@@ -232,7 +262,22 @@ fn save_as_for_a_diacraft_drawing_lists_diacraft_first() {
     assert_eq!(started_with(&asked), "plans.diacraft");
     assert_eq!(
         offered(&asked),
-        ["diacraft", "diacraft-template", "odg", "otg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+        [
+            "diacraft",
+            "diacraft-template",
+            "odg",
+            "otg",
+            "drawio",
+            "drawio.svg",
+            "drawio.png",
+            "excalidraw",
+            "vsdx",
+            "vsdm",
+            "vssx",
+            "vssm",
+            "vstx",
+            "vstm"
+        ]
     );
 }
 
@@ -246,7 +291,22 @@ fn save_as_for_an_opened_odg_lists_odg_first_then_diacraft() {
     assert_eq!(started_with(&asked), "plan.odg");
     assert_eq!(
         offered(&asked),
-        ["odg", "diacraft", "diacraft-template", "otg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+        [
+            "odg",
+            "diacraft",
+            "diacraft-template",
+            "otg",
+            "drawio",
+            "drawio.svg",
+            "drawio.png",
+            "excalidraw",
+            "vsdx",
+            "vsdm",
+            "vssx",
+            "vssm",
+            "vstx",
+            "vstm"
+        ]
     );
 }
 

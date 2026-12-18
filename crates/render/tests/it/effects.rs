@@ -6,7 +6,7 @@
 use diacraft_doc::Document;
 use diacraft_render::limits::MAX_SILHOUETTE_ELEMENTS;
 use diacraft_render::print::{PrintColor, plan_job};
-use diacraft_render::{Parallel, Rendered, Renderer, SkipKind, View};
+use diacraft_render::{Limits, Parallel, Rendered, Renderer, SkipKind, View};
 use diacraft_testkit::build::{DocBuilder, ShapeBuilder};
 
 use crate::pictures::{foreign, picture, png_of};
@@ -72,7 +72,9 @@ pub(crate) fn bare_with(renderer: &mut Renderer, doc: &Document, ppi: f64) -> Pi
 }
 
 pub(crate) fn bare(doc: &Document, ppi: f64) -> Pic {
-    bare_with(&mut Renderer::new(), doc, ppi)
+    let mut renderer = Renderer::new();
+    renderer.set_limits(Limits::unlimited_time());
+    bare_with(&mut renderer, doc, ppi)
 }
 
 pub(crate) fn one(shape: ShapeBuilder) -> Pic {

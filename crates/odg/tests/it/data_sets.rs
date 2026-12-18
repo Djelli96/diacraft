@@ -1,4 +1,4 @@
-//! FEAT.LINKDATA.VSDX: an `.odg` has no place for data sets, so DiaCraft's document file carries them whole and a read gives them back.
+//! An `.odg` has no place for data sets, so DiaCraft's document file carries them whole and a read gives them back.
 
 use std::sync::Arc;
 

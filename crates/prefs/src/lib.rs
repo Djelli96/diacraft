@@ -31,10 +31,13 @@
 
 mod change;
 #[cfg(not(target_arch = "wasm32"))]
+mod dictionaries_dir;
+#[cfg(not(target_arch = "wasm32"))]
 mod disk;
 mod files;
 mod host;
 mod locale;
+pub mod my_shapes;
 mod profile;
 pub mod recent;
 #[cfg(not(target_arch = "wasm32"))]
@@ -49,10 +52,17 @@ pub use craft_settings::Settings;
 #[cfg(not(target_arch = "wasm32"))]
 pub use craft_settings::{Location, Probe};
 #[cfg(not(target_arch = "wasm32"))]
+pub use dictionaries_dir::{dictionaries_dir, dictionaries_dir_from_env};
+#[cfg(not(target_arch = "wasm32"))]
 pub use disk::{NO_PREFS, OpenOptions, location_for};
 pub use files::{Edit, FileHost, FileKind, FileName, MAX_STEM_CHARS, PrefsError};
 pub use host::{MEMORY_FILES_BYTES, MemoryHost, PrefsHost};
 pub use locale::{LocaleSource, MAX_TAG_BYTES, canonical_tag, tag_of_locale};
+#[cfg(not(target_arch = "wasm32"))]
+pub use my_shapes::{
+    DesktopStore, MyShapesOptions, MyShapesPlace, MyShapesReport, MyShapesRule, my_shapes_dir, open_desktop, open_from_env as open_my_shapes_from_env,
+};
+pub use my_shapes::{KeptIn, MemoryStore, MyShapesError, MyShapesFile, MyShapesName, MyShapesStore};
 pub use profile::{Profile, ProfileChange, Report, Tick};
 pub use recent::{RecentEntry, RecentError, RecentStore, RecentTick};
 #[cfg(not(target_arch = "wasm32"))]

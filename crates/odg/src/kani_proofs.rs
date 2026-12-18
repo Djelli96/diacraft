@@ -12,6 +12,11 @@
 //! `GradientKey::lo_scale`, which is `lo_scale_of` the reader shares against `layout`), and a comment's text measured against its room and the places of a page's annotations after a save (
 //! `read::comments::Sink`, `write::comments::counts_after`, taken out of `places_after`). Run with `cargo xtask kani` (`docs/development.md`, Proofs).
 //!
+//! **Harnesses beside the code they prove**, in a child module of it: `read/units/kani_proofs.rs` (a stated date and time), `read/connectors/kani_proofs.rs` (the standard glue points named by
+//! place, the ids of a shape's own points, a line's point on the page), `read/custom/kani_proofs.rs` (a geometry that stops the reader before its glue points) and `write/groups/kani_proofs.rs`
+//! (a group's frame against its members' box). `index.rs`, `read/shapes.rs`, `write/poly.rs` and `write/shapes.rs` hold theirs inline. **Not proved:** `ext::payload::Glue::parse` (a token split at
+//! its colons, parsed and unescaped into a `String`: CBMC runs past its time or its memory on one symbolic character, the colons at places it knows included). The unit tests hold it.
+//!
 //! **Not proved:** `write::zero::plain_field_text` (its search for two spaces, `str::contains` of a text, ran past 300 s for every text of three
 //! bytes, of four bytes of four kinds, and with one symbolic byte of a character of two or three bytes); `zero::pair_refreshed` and `land` (a hash map of anchors);
 //! `text::refreshed_field` (searches of a text); `odf14::zero_of` (`format!` and a search from the end), `refused_property` (`split_once`), `Namer::give` (a hash set);

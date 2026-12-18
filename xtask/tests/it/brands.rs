@@ -647,10 +647,10 @@ fn the_notice_keeps_its_first_sentence_and_names_the_owners_of_the_other_marks()
 }
 
 /// The notice of the Excalidraw mark (the owner, 2026-12-14: the site names Excalidraw as it names the other apps): every page of the site, the help's pages too, has it in the
-/// footer's one paragraph right after the trademark line, and NOTICE has it on a line of its own. It names no vendor of the deny list, so it needs no entry of `PRODUCT_USES`, and the About box,
-/// which keeps the trademark line alone, is not held here.
+/// footer's one paragraph right after the trademark line, NOTICE has it on a line of its own and the About box says it. It names no vendor of the deny list, so it needs no entry of
+/// `PRODUCT_USES`.
 #[test]
-fn every_page_and_notice_say_whose_mark_excalidraw_is() {
+fn every_page_notice_and_the_about_box_say_whose_mark_excalidraw_is() {
     assert_eq!(EXCALIDRAW_NOTICE, "Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.");
     assert!(EXCALIDRAW_NOTICE.is_ascii() && !EXCALIDRAW_NOTICE.contains('\n'));
     assert!(hits(RUST, &format!("const N: &str = \"{EXCALIDRAW_NOTICE}\";\n")).is_empty(), "the name of the mark is no hit");
@@ -666,6 +666,8 @@ fn every_page_and_notice_say_whose_mark_excalidraw_is() {
     let notice = std::fs::read_to_string(root.join("NOTICE")).unwrap();
     assert!(notice.lines().any(|line| line == EXCALIDRAW_NOTICE), "NOTICE has the Excalidraw notice on a line of its own");
     assert!(notice.lines().any(|line| line == TRADEMARK), "and the trademark line on its own, as before");
+    let about = std::fs::read_to_string(root.join(ABOUT)).unwrap();
+    assert!(about.contains(&format!("\"{EXCALIDRAW_NOTICE}\"")), "the About box holds the same words");
 }
 
 /// The website's text files are scanned as text, and its pictures are not.

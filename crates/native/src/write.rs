@@ -34,13 +34,14 @@ use diacraft_sheetxml::model::{
     BlobId, BlobSink, BlobSource, CodecError, PartLists, PartRole as SavedRole, SaveThreads, SavedOwned, Stamp, save_parts_owned, stamp_of_bytes,
 };
 
-use crate::blobs::{BlobTable, stored};
+use crate::blobs::stored;
 use crate::decoded::{BlobRecord, Decoded, EntryRecord, ExtraRecord, PartRecord, Print, blobs_named_bytes};
 use crate::error::NativeError;
 use crate::kind::{DEFLATE_LEVEL, Kind};
 use crate::limits::{Limits, directory_bytes, part_cap};
 use crate::manifest::{self, Row};
 use crate::names::{DOCUMENT, MANIFEST, MIMETYPE, NativeJudge, PREVIEW, STATE, role, valid_entry_name};
+use crate::numbering::Numbering;
 use crate::state::{self, State, highest_ids};
 
 /// The most bytes of a preview picture: it is at most 256 pixels on its longer side, and this is a few times the largest such picture.
@@ -141,7 +142,7 @@ const FLIGHT_BYTES: usize = 256 << 20;
 
 /// A table shared between the codec's save, which numbers and reads blobs through it, and the writer, which reads it when the first part is handed over.
 #[derive(Clone)]
-struct SharedTable(Rc<RefCell<BlobTable>>);
+struct SharedTable(Rc<RefCell<Numbering>>);
 
 impl BlobSink for SharedTable {
     fn put(&mut self, bytes: &Arc<[u8]>, media_type: &str) -> Result<BlobId, CodecError> {
@@ -780,7 +781,7 @@ fn unchanged_record<'r, T>(
     records: &'r [PartRecord<T>],
     (address, id): (usize, u32),
     name: &str,
-    table: &BlobTable,
+    table: &Numbering,
 ) -> Option<&'r PartRecord<T>> {
     let record = records.get(*by_address.get(&address)?)?;
     // The root of the part names its `id`, which the list gives: a part is copied only under the `id` it was read with.
@@ -916,8 +917,11 @@ fn write_in<'s, 'e>(
             return Err(NativeError::TooLarge("the preview picture is larger than a preview may be"));
         }
     }
+    // A part of format `native` that holds a blob for kept content (5.3) is a `part` element of the document part, which names the blob under the number the content names; the
+    // others are the parts of unknown roles.
+    let is_native = |p: &&Arc<Part>| p.format == Format::Native && p.kept_blob().is_none();
     let mut natives: Vec<Native> = Vec::new();
-    for part in doc.parts.iter().filter(|p| p.format == Format::Native) {
+    for part in doc.parts.iter().filter(is_native) {
         natives.push(native_of(part, limits)?);
     }
     // The parts of unknown roles are written at their own paths and not as `part` elements of the document part (3.14): the codec never sees them.
@@ -925,7 +929,7 @@ fn write_in<'s, 'e>(
         Cow::Borrowed(doc)
     } else {
         let mut copy = doc.clone();
-        copy.parts = SharedVec::from_vec(doc.parts.iter().filter(|p| p.format != Format::Native).cloned().collect());
+        copy.parts = SharedVec::from_vec(doc.parts.iter().filter(|p| !is_native(p)).cloned().collect());
         Cow::Owned(copy)
     };
     let mut meter = Meter { left: limits.max_memory };
@@ -933,7 +937,7 @@ fn write_in<'s, 'e>(
     let prior = open_prior(previous, limits, &mut meter, &mut work)?;
     let page_ids: Vec<u32> = doc.pages.iter().map(|p| p.id).collect();
     let state_bytes = state::write(state, &page_ids, &highest_ids(doc))?;
-    let table = SharedTable(Rc::new(RefCell::new(BlobTable::new())));
+    let table = SharedTable(Rc::new(RefCell::new(Numbering::new(doc.parts.iter()))));
     let mut emitter = Emitter {
         writer: ArchiveWriter::new().tight(),
         pipe,
@@ -1023,7 +1027,7 @@ struct Made<'a> {
 }
 
 /// What the package just written says of itself, for the next write to copy from: read from its own directory.
-fn remember(bytes: &[u8], doc: &Document, table: &BlobTable, made: Made<'_>, limits: &Limits) -> Result<Decoded, NativeError> {
+fn remember(bytes: &[u8], doc: &Document, table: &Numbering, made: Made<'_>, limits: &Limits) -> Result<Decoded, NativeError> {
     let Made { document_stamp, lists, named, natives, preview } = made;
     let mut judge = NativeJudge::new(&limits.container, part_cap(&limits.container));
     let archive = Archive::read_with(bytes, &limits.container, &mut judge, &mut Work::default())?;

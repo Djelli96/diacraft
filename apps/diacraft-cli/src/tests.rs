@@ -283,6 +283,7 @@ fn export_takes_a_drawing_an_output_and_the_options_that_suit_the_format() {
         transparent: false,
     };
     assert_eq!(parse(&["export", "d.vsdx", "--out", "p.svg"]), Ok(Action::Export(make("d.vsdx", None, "p.svg", Format::Svg))));
+    assert_eq!(parse(&["export", "d.vsdx", "--out", "p.pptx"]), Ok(Action::Export(make("d.vsdx", None, "p.pptx", Format::Pptx))));
     assert_eq!(parse(&["export", "--page", "3", "d.vsdx", "--out=p.PDF"]), Ok(Action::Export(make("d.vsdx", Some(3), "p.PDF", Format::Pdf))));
     assert_eq!(
         parse(&["export", "d.vsdx", "--out", "p.png", "--dpi", "150.5", "--transparent"]),
@@ -301,6 +302,14 @@ fn export_takes_a_drawing_an_output_and_the_options_that_suit_the_format() {
     );
     for bad in [&["export", "d.vsdx", "--out", "p.html", "--dpi", "96"][..], &["export", "d.vsdx", "--out", "p.html", "--transparent"]] {
         assert!(parse(bad).is_err(), "{bad:?} should be refused");
+    }
+    // A presentation is every page too, or the one `--page` counts, and takes no other choice; `convert` writes one as it writes a picture.
+    for command in ["export", "convert"] {
+        assert!(parse(&[command, "d.vsdx", "--page", "2", "--out", "p.PPTX"]).is_ok(), "{command}");
+        for option in [&["--dpi", "96"][..], &["--text", "text"], &["--transparent"]] {
+            let refused = parse(&[&[command, "d.vsdx", "--out", "p.pptx"], option].concat()).unwrap_err();
+            assert!(refused.starts_with(option[0]) && refused.contains("presentation"), "{command}: {refused}");
+        }
     }
     // `convert` writes drawing types and pictures of one page: a web page is `export`'s.
     assert!(parse(&["convert", "d.vsdx", "--out", "p.html"]).is_err());
@@ -554,12 +563,20 @@ fn the_convert_help_names_every_type_it_writes_and_the_vsdx_types_by_their_produ
     let help: String = crate::help::plain().split_whitespace().collect::<Vec<_>>().join(" ");
     let list = help.split("The types written are ").nth(1).and_then(|rest| rest.split(". ").next()).unwrap_or_default();
     assert!(list.contains("the Visio types .vsdx, .vsdm, .vssx, .vssm, .vstx and .vstm"), "{list}");
-    for extension in crate::convert::drawing_types().iter().chain(&["png", "svg", "pdf"]) {
+    for extension in crate::convert::drawing_types().iter().chain(&[
+        "dio",
+        "drawio.svg",
+        "drawio.png",
+        "excalidraw",
+        "excalidraw.png",
+        "excalidraw.svg",
+        "png",
+        "svg",
+        "pdf",
+        "pptx",
+    ]) {
         let dotted = format!(".{extension}");
-        let named = list
-            .match_indices(&dotted)
-            .filter(|(at, _)| !list[at + dotted.len()..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-'))
-            .count();
+        let named = list.split_whitespace().map(|word| word.trim_matches([',', '(', ')'])).filter(|word| *word == dotted).count();
         assert_eq!(named, 1, "{dotted} in: {list}");
     }
 }

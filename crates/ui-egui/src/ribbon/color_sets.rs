@@ -12,6 +12,7 @@
 
 use diacraft_engine::formatting::Rgb;
 use diacraft_engine::theme::{CUSTOM_PREFIX, ColorSet, PreviewRequest, Selection, color_sets, selection_of};
+use diacraft_i18n::tc;
 use egui::epaint::{Mesh, Shape};
 use egui::{Align2, Color32, CornerRadius, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::json;
@@ -221,24 +222,24 @@ fn custom_actions(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, set: &CustomTile, 
     let apply = app.command_enabled("theme.color_set").is_ok();
     let id = format!("{CUSTOM_PREFIX}{}", set.name);
     let mut run: Option<(&str, serde_json::Value)> = None;
-    if action_row(app, ui, cx, "menu.customaction.apply_all", "Apply to All Pages", apply, false) {
+    if action_row(app, ui, cx, "menu.customaction.apply_all", tc!("ribbon", "Apply to All Pages"), apply, false) {
         run = Some(("theme.color_set", json!({"set": id, "scope": "all"})));
     }
-    if action_row(app, ui, cx, "menu.customaction.apply_page", "Apply to Current Page", apply, apply && held)
+    if action_row(app, ui, cx, "menu.customaction.apply_page", tc!("ribbon", "Apply to Current Page"), apply, apply && held)
         && let Some(page) = app.current_page()
     {
         run = Some(("theme.color_set", json!({"set": id, "page": page})));
     }
     let edit = app.command_enabled("theme.colors_edit").is_ok();
-    if action_row(app, ui, cx, "menu.customaction.edit", "Edit...", edit, false) {
+    if action_row(app, ui, cx, "menu.customaction.edit", tc!("ribbon", "Edit..."), edit, false) {
         run = Some(("window.themeColors", json!({"edit": set.name})));
     }
     let duplicate = app.command_enabled("theme.colors_duplicate").is_ok();
-    if action_row(app, ui, cx, "menu.customaction.duplicate", "Duplicate", duplicate, false) {
+    if action_row(app, ui, cx, "menu.customaction.duplicate", tc!("ribbon", "Duplicate"), duplicate, false) {
         run = Some(("theme.colors_duplicate", json!({"name": set.name})));
     }
     let delete = app.command_enabled("theme.colors_delete").is_ok();
-    if action_row(app, ui, cx, "menu.customaction.delete", "Delete", delete, false) {
+    if action_row(app, ui, cx, "menu.customaction.delete", tc!("ribbon", "Delete"), delete, false) {
         run = Some(("theme.colors_delete", json!({"name": set.name})));
     }
     if let Some((command, params)) = run {
@@ -259,7 +260,8 @@ pub(super) fn rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     let held = app.page_on_view().and_then(|page| app.session.document().and_then(|doc| selection_of(doc, page))).filter(Selection::is_themed);
     let custom = app.ui.design.custom_sets.clone();
     if !custom.is_empty() {
-        heading(app, ui, cx, "Custom", "menu.colors.custom");
+        // i18n: The heading over the theme colours the person made.
+        heading(app, ui, cx, tc!("ribbon", "Custom"), "menu.colors.custom");
         let page_custom = app.ui.design.page_custom.clone();
         for set in custom.iter() {
             let current = page_custom.as_deref() == Some(set.name.as_str());
@@ -269,7 +271,7 @@ pub(super) fn rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
             }
         }
     }
-    heading(app, ui, cx, "Built-In", "menu.colors.builtin");
+    heading(app, ui, cx, tc!("ribbon", "Built-In"), "menu.colors.builtin");
     for set in color_sets() {
         row(app, ui, cx, set, held, enabled);
     }

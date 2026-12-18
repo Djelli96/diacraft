@@ -33,12 +33,13 @@ pub(crate) struct Opened {
     pub note: Option<String>,
 }
 
-/// Whether `bytes` are an SVG, or an SVGZ: a gzip stream whose start inflates to one. A gzip stream whose start cannot be read at all is taken for an SVGZ too, so that it is refused in its words.
-pub(crate) fn is_ours(bytes: &[u8]) -> bool {
+/// Whether `bytes`, the file called `name`, are an SVG, or an SVGZ: a gzip stream whose start inflates to one. A gzip stream whose start cannot be read at all is taken for an SVGZ too, so that
+/// it is refused in its words, unless its name is that of compressed GraphML, which has words of its own.
+pub(crate) fn is_ours(name: &str, bytes: &[u8]) -> bool {
     if !svg::is_gzip(bytes) {
         return diacraft_doc::standin::is_svg(bytes);
     }
-    svg::inflate_head(bytes).is_none_or(|head| diacraft_doc::standin::is_svg(&head))
+    svg::inflate_head(bytes).map_or(!crate::graphmlfile::is_compressed(name), |head| diacraft_doc::standin::is_svg(&head))
 }
 
 /// The name of the drawing for a file called `name`: its name less `.svg` or `.svgz` (in any case), or the name as it is.
@@ -78,7 +79,7 @@ pub(crate) fn drawing(bytes: Vec<u8>, path: &str) -> Result<std::result::Result<
 /// # Errors
 /// In words, what refuses.
 pub fn read_unattended(bytes: &[u8], name: &str) -> std::result::Result<Option<Document>, String> {
-    if !is_ours(bytes) {
+    if !is_ours(name, bytes) {
         return Ok(None);
     }
     match drawing(bytes.to_vec(), name) {

@@ -350,6 +350,8 @@ fn v122_a_move_after_the_reopen_changes_only_the_frame_of_the_rewritten_shape() 
     let (second, back) = saved(&again, &moved);
     let (a, b) = (element(&part(&written.bytes, "content.xml"), "R"), element(&part(&second.bytes, "content.xml"), "R"));
     assert_eq!(a.replace("svg:x=\"3cm\"", ""), b.replace(&format!("svg:x=\"{}\"", attr(start_tag(&b), "svg:x").unwrap()), ""), "only svg:x moved");
+    let read = shape_named(&back.doc, "R");
+    assert!((num_of(read, "PinX") - (pin + 1.0)).abs() < 1e-8, "the move reads back an inch further: {} against {}", num_of(read, "PinX"), pin + 1.0);
     assert_eq!(connected(&back.doc), [("R".to_owned(), 3)]);
     assert_eq!(flips(shape_named(&back.doc, "R")), (1.0, 0.0));
 }

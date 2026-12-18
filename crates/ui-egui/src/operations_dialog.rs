@@ -34,7 +34,7 @@ const DEFAULT_TOLERANCE_INCHES: f64 = 0.01;
 const DEFAULT_TOLERANCE_MM: f64 = 0.25;
 
 /// Whether the unit is a metric length, for the defaults.
-fn is_metric(unit: Unit) -> bool {
+pub(crate) fn is_metric(unit: Unit) -> bool {
     matches!(unit, Unit::Millimetre | Unit::Centimetre | Unit::Metre | Unit::Kilometre)
 }
 

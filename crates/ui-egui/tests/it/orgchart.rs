@@ -559,7 +559,7 @@ const MENU_ROWS: [(&str, &str); 6] = [
 ];
 
 /// Gives the group of the window the position's menu rows of [`MENU_ROWS`], unless its master gives it a menu already (the masters hold the rows). → the rows
-/// of its own the position's right-click menu shows, in the order it shows them: those that head it, then those at its bottom.
+/// of its own the position's right-click menu shows before a submenu opens, in the order it shows them: those that head it, then those at its bottom.
 fn with_menu_rows(w: &mut Window, group: u32) -> Vec<String> {
     let items = |w: &mut Window| -> Vec<(String, bool)> {
         let answer = w.state_mut().execute("shape.actions", &json!({"id": group, "page": 1})).unwrap();
@@ -587,7 +587,8 @@ fn menu_rows(w: &Window) -> Vec<String> {
 fn the_right_click_menu_of_a_group_position_shows_its_own_items() {
     let (mut w, group, _band, _frame) = with_group_position();
     let wanted = with_menu_rows(&mut w, group);
-    assert!(wanted.len() >= MENU_ROWS.len(), "the position has its menu: {wanted:?}");
+    // The master's rows stand partly in submenus, which a right click does not open.
+    assert!(["ChangeType", "Row_18"].iter().all(|row| wanted.iter().any(|w| w == row)), "the position has its menu: {wanted:?}");
     select(&mut w, &[]);
     w.rest();
     right_click(&mut w, ON_FRAME);

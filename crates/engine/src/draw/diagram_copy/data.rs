@@ -267,7 +267,7 @@ fn link(reader: &Reader<'_>, sheet: &SheetRef, pages: &PageIds, written: &mut Wr
 }
 
 /// An `http`, `https` or `mailto` address, as it is; any other has no place.
-fn web_link(address: &str) -> Option<String> {
+pub(super) fn web_link(address: &str) -> Option<String> {
     let (scheme, _) = address.trim_start().split_once(':')?;
     ["http", "https", "mailto"].iter().any(|known| scheme.eq_ignore_ascii_case(known)).then(|| address.to_owned())
 }

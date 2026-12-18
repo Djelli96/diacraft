@@ -15,6 +15,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+mod bmp;
 mod bytes;
 mod canvas;
 mod clip;
@@ -32,6 +33,7 @@ mod xf;
 
 use std::fmt;
 
+pub use bmp::bmp_file_header;
 use bytes::Bytes;
 use canvas::Canvas;
 pub use dib::{PackedBitmap, packed_dib};

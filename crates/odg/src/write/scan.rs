@@ -547,7 +547,7 @@ pub(crate) enum Kid {
     /// `svg:title` or `svg:desc`, a direct child of the shape: `desc` says which, `lead` is where its unit starts (the white space before it) and `end` where the
     /// element ends, and `content` is what is between its tags. `plain` is whether the reader reads it as a row: character data and some of it, and no attribute but a declaration.
     Alt { desc: bool, plain: bool, lead: usize, end: usize, content: (usize, usize) },
-    /// `draw:glue-point`, a direct child of the shape (CPDOUBLE.ODG): a glue point the file declares as an element. `open` is its start tag, `lead` where its unit starts (the white space
+    /// `draw:glue-point`, a direct child of the shape: a glue point the file declares as an element. `open` is its start tag, `lead` where its unit starts (the white space
     /// before it) and `end` where the element ends.
     Glue { open: (usize, usize), lead: usize, end: usize, scope: u32 },
     /// Any other direct child of a `draw:frame`, for a flip that has to judge what the frame shows: what it is, its start tag, where its unit starts, where its content

@@ -3,11 +3,14 @@
 //! A formula's `Sheet.<id>!` and `<name>!` reach a shape of the same page. `Document::find_shape` walks the whole part for each call,
 //! which is a quadratic bill for a page of many shapes each naming another, so the evaluator keeps an index per part, built the first
 //! time a lookup needs it, with an explicit stack (a part is nested at most [`MAX_SHAPE_DEPTH`] deep, and nothing here recurses).
+//!
+//! A level of shapes (the top of a part, or the members of a group) is listed once for its names and, in the same pass, for the shapes with no name of their own that are
+//! instances of a master: those answer to `<stem>.<ID>`, found in a map of the master's stem and the shape's `ID`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_doc::{MAX_SHAPE_DEPTH, ShapeList};
+use diacraft_doc::{MAX_SHAPE_DEPTH, Master, ShapeList};
 
 /// No parent: a top-level shape.
 const NO_PARENT: u32 = u32::MAX;
@@ -122,10 +125,42 @@ impl Places {
 /// The shapes of one level by name: `NameU` first, then `Name`; the places with each name.
 pub(crate) type PeerNames = HashMap<Arc<str>, Places>;
 
+/// What a level of shapes is listed for: the places of its names, and the places of the shapes that have none and are instances of a master, by the master's stem and the
+/// shape's own `ID`.
+#[derive(Default)]
+pub(crate) struct PeerLevel {
+    names: PeerNames,
+    nameless: HashMap<Arc<str>, HashMap<u32, u32>>,
+}
+
+impl PeerLevel {
+    /// The place of the first shape of this level with the name, or the one of that name whose `ID` is `id`.
+    pub(crate) fn named(&self, level: &ShapeList, name: &str, id: Option<u32>) -> Option<u32> {
+        self.names.get(name)?.pick(level, id)
+    }
+
+    /// The place of the instance with no name of its own, of a master whose stem is `stem`, whose `ID` is `id`: the first one at the level.
+    pub(crate) fn nameless(&self, stem: &str, id: u32) -> Option<u32> {
+        self.nameless.get(stem)?.get(&id).copied()
+    }
+}
+
+/// What an instance's master is called in a formula: its `NameU`, or its `Name` when it has no `NameU`, and where that name ends in a point and the master's own `ID`, what stands
+/// before the point (`Ring.4` of `ID` 4 is `Ring`). A master's `Name` that differs from its `NameU` is not looked at.
+pub fn master_stem(master: &Master) -> Option<Arc<str>> {
+    let name = master.name_u.as_ref().or(master.name.as_ref())?;
+    let own = format!(".{}", master.id);
+    Some(match name.strip_suffix(own.as_str()).filter(|stem| !stem.is_empty()) {
+        Some(stem) => Arc::from(stem),
+        None => Arc::clone(name),
+    })
+}
+
 /// Builds the name table of one level of shapes (the top level of a part, or the members of a group). Each shape is a step, charged as
-/// [`ShapeIndex::build`] charges; a refused charge ends the walk.
-pub(crate) fn peer_names(level: &ShapeList, charge: Charge<'_>) -> PeerNames {
-    let mut names: PeerNames = HashMap::new();
+/// [`ShapeIndex::build`] charges; a refused charge ends the walk. `stem_of` gives the stem of a master by its `ID` (see [`master_stem`]); it is asked once for each shape that has
+/// no name and a master.
+pub(crate) fn peer_names(level: &ShapeList, stem_of: &mut dyn FnMut(u32) -> Option<Arc<str>>, charge: Charge<'_>) -> PeerLevel {
+    let mut listed = PeerLevel::default();
     let mut uncharged = 0usize;
     for at in 0..level.len() {
         let Some(shape) = level.get(at) else { continue };
@@ -133,11 +168,21 @@ pub(crate) fn peer_names(level: &ShapeList, charge: Charge<'_>) -> PeerNames {
         uncharged += 1;
         if uncharged >= CHARGE_EVERY {
             if !charge(uncharged) {
-                return names;
+                return listed;
             }
             uncharged = 0;
         }
-        let Some(name) = shape.name_u.clone().or_else(|| shape.name.clone()).filter(|_| !shape.del) else { continue };
+        if shape.del {
+            continue;
+        }
+        let Some(name) = shape.name_u.clone().or_else(|| shape.name.clone()) else {
+            // A shape with neither name is an instance when it names a master; its stem and `ID` find it.
+            if let Some(stem) = shape.master.and_then(&mut *stem_of) {
+                listed.nameless.entry(stem).or_default().entry(shape.id).or_insert(place);
+            }
+            continue;
+        };
+        let names = &mut listed.names;
         match names.get_mut(&name) {
             None => {
                 names.insert(name, Places::One(place));
@@ -161,5 +206,5 @@ pub(crate) fn peer_names(level: &ShapeList, charge: Charge<'_>) -> PeerNames {
     if uncharged > 0 {
         charge(uncharged);
     }
-    names
+    listed
 }

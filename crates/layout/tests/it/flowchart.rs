@@ -112,6 +112,29 @@ fn a_long_connector_keeps_the_shapes_between_its_ends_off_its_way() {
 }
 
 #[test]
+fn a_connector_across_layers_takes_no_room_so_the_shapes_keep_their_column() {
+    // Three 1 by 0.75 shapes joined 0 -> 1 -> 2 and 0 -> 2, a space of 0.5. Catches a long connector that shoves the ends aside to run
+    // straight: the three middles are on one upright line, the first where it was and the others a shape and a space below.
+    let nodes = vec![node(1.0, 0.75, 5.5, 8.5), node(1.0, 0.75, 5.5, 6.0), node(1.0, 0.75, 5.5, 3.5)];
+    let g = graph(nodes, &[(0, 1), (1, 2), (0, 2)]);
+    let at = layout(&g, &settings(flow(Direction::TopToBottom), 0.5, 0.5)).unwrap();
+    for (got, want) in at.iter().zip([(5.5, 8.5), (5.5, 7.25), (5.5, 6.0)]) {
+        assert!(near(got.0, want.0) && near(got.1, want.1), "{at:?}");
+    }
+}
+
+#[test]
+fn a_connector_across_layers_takes_no_room_in_a_flow_across_the_page() {
+    // The same on its side: the shapes keep the row.
+    let nodes = vec![node(1.0, 0.75, 2.0, 4.0), node(1.0, 0.75, 4.5, 4.0), node(1.0, 0.75, 7.0, 4.0)];
+    let g = graph(nodes, &[(0, 1), (1, 2), (0, 2)]);
+    let at = layout(&g, &settings(flow(Direction::LeftToRight), 0.5, 0.5)).unwrap();
+    for (got, want) in at.iter().zip([(2.0, 4.0), (3.5, 4.0), (5.0, 4.0)]) {
+        assert!(near(got.0, want.0) && near(got.1, want.1), "{at:?}");
+    }
+}
+
+#[test]
 fn separate_parts_are_set_apart_and_the_top_left_corner_stays_where_it_was() {
     // Two chains with nothing between them, and the corner of the whole diagram at (10, 20) minus half a box. Catches parts laid on top of each other, and a layout that
     // moves the diagram off its place.

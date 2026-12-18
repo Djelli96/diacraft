@@ -5,7 +5,8 @@
 //! * **what moves**: only the shapes that a connector joins to another shape (`scope::read_diagram`). A loose shape never moves, selected or not, and neither does a
 //!   connector or a line with a free end. With nothing selected every joined set of the page turns. With a selection the shapes selected turn, a shape that is not selected and
 //!   hangs further down the chain from one of them goes along without turning (it keeps its offset from the shape it hangs from), and a shape upstream of the selection stays.
-//!   **One shape selected moves nothing** (the owner's ruling of 2026-12-08), until the reference application's own reading of that case says otherwise;
+//!   One shape selected that hangs from another turns about that one, and takes along what hangs from it, unturned; one with nothing upstream of it moves nothing, and the call is
+//!   still a step;
 //! * **upstream and downstream** follow the connectors from their begin to their end. A shape hangs from the shape that reaches it first in a walk that starts at the
 //!   shapes nothing leads into; a ring of shapes starts at the first of them in the drawing;
 //! * **the pivot**. With nothing selected, each joined set turns about the middle of the box that holds its shapes, which stays. A selection turns about the shape it
@@ -48,13 +49,13 @@ const CLEARANCE_INCHES: f64 = 0.125;
 pub(super) const MAX_PUSH_PAIRS: usize = 1_000_000;
 
 /// Boxes that only touch do not cover one another.
-const TOUCH: f64 = 1.0e-9;
+pub(super) const TOUCH: f64 = 1.0e-9;
 
 /// The most the sine of the angle between two ways between a pair of shapes may be while they are the same way: rounding, not a turn.
 const SAME_WAY: f64 = 1.0e-6;
 
 /// A box as `(x0, y0, x1, y1)`.
-type Rect = (f64, f64, f64, f64);
+pub(super) type Rect = (f64, f64, f64, f64);
 
 /// How the places turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,7 +189,7 @@ impl Graph {
 }
 
 /// The box of a shape of size `size` with its middle at `at`.
-fn rect_at(at: P, size: P) -> Rect {
+pub(super) fn rect_at(at: P, size: P) -> Rect {
     (at.0 - size.0 / 2.0, at.1 - size.1 / 2.0, at.0 + size.0 / 2.0, at.1 + size.1 / 2.0)
 }
 
@@ -199,7 +200,7 @@ fn middle(rects: impl Iterator<Item = Rect>) -> Option<P> {
 }
 
 /// Whether two boxes cover some of each other.
-fn overlap(a: Rect, b: Rect) -> bool {
+pub(super) fn overlap(a: Rect, b: Rect) -> bool {
     a.0 < b.2 - TOUCH && a.2 > b.0 + TOUCH && a.1 < b.3 - TOUCH && a.3 > b.1 + TOUCH
 }
 
@@ -418,14 +419,12 @@ pub fn rotate_diagram(doc: &mut Document, page: u32, ids: Option<&[u32]>, way: W
     let Diagram { scope, links, selected } = scope::read_diagram(doc, page, ids)?;
     let nodes = &scope.nodes;
     let graph = Graph::new(nodes.len(), &links);
-    let one_alone = ids.is_some_and(|ids| ids.len() == 1);
     let places = match &selected {
         None => {
             let mut turned = turn_whole(nodes, &graph, way);
             push_clear(doc, page, nodes, &mut turned)?;
             turned.places
         }
-        Some(_) if one_alone => nodes.iter().map(|n| n.centre).collect(),
         Some(selected) => {
             let chosen: Vec<bool> = nodes.iter().map(|n| selected.contains(&n.id)).collect();
             let mut turned = turn_selection(nodes, &graph, &chosen, way);

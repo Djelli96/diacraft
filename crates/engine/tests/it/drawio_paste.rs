@@ -278,6 +278,49 @@ fn a_diagram_past_its_budgets_is_refused_before_it_is_built() {
     assert!(matches!(read(Kind::Text, long.as_bytes()), Ok(Read::Content(_))));
 }
 
+/// A paste's finish is held to the room of its brief read: a text whose model fits the room and whose finish does not is refused in the open's
+/// words for the room, and adds nothing; a small paste still works.
+#[test]
+fn a_paste_whose_finish_needs_more_than_the_room_is_refused_and_adds_nothing() {
+    use diacraft_engine::memory::Budget;
+    let cells = concat!(
+        r#"<mxCell id="a" vertex="1" parent="1"><mxGeometry x="100" y="300" width="100" height="50" as="geometry"/></mxCell>"#,
+        r#"<mxCell id="b" vertex="1" parent="1"><mxGeometry x="500" y="300" width="100" height="50" as="geometry"/></mxCell>"#,
+        r#"<mxCell id="e" edge="1" parent="1" source="a" target="b" style="edgeStyle=orthogonalEdgeStyle;exitX=0;exitY=0.5;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry"/></mxCell>"#,
+    );
+    let text = mxfile(&[plain_page("p", cells)]);
+    let bytes = text.as_bytes();
+    let read_once = diacraft_mxfile::read(bytes, &diacraft_mxfile::Limits::default()).unwrap();
+    let room = read_once.report.model_bytes + bytes.len() as u64;
+    let raw = diacraft_sheetxml::model::held_bytes_of([&read_once.doc], u64::MAX);
+    let mut page = read_once.doc.clone();
+    let id = page.first_foreground_page().unwrap().id;
+    let top =
+        diacraft_calc::commit_in(&mut page, &diacraft_calc::Budget::default(), diacraft_calc::EvalOptions::default(), diacraft_calc::Scope::Page(id));
+    assert!(raw + top.stats.bytes_peak > room, "the finish holds {} beside the model's {} in a room of {room}", top.stats.bytes_peak, raw);
+    drop(read_once);
+
+    let budget = Budget::private();
+    let mut s = Session::with_budget(budget.clone());
+    run(&mut s, "file.new", json!({}));
+    let before = snapshot(&s);
+    let _entered = budget.enter();
+    let fill = diacraft_vsdx::MAX_MEMORY.saturating_sub(budget.held()).saturating_sub(room);
+    let held = budget.hold(fill);
+    assert_eq!(budget.held(), diacraft_vsdx::MAX_MEMORY - room, "the brief read is given the room and no more");
+    let words = refusal(Kind::Text, bytes);
+    assert_eq!(
+        words,
+        "the diagram on the clipboard cannot be pasted (out_of_memory): the drawing needs more memory to calculate its values and route its connectors"
+    );
+    let why = s.receive_clipboard(ClipboardOffer::Refused(&words)).unwrap_err().to_string();
+    assert!(why.contains("nothing was pasted"), "{why}");
+    assert_eq!(snapshot(&s), before, "a paste whose finish does not fit adds nothing");
+    drop(held);
+    let ids = paste(&mut s, &shapes_of(Kind::Text, bytes), json!({}));
+    assert_eq!(ids.len(), 3, "a small paste still works");
+}
+
 #[test]
 fn what_only_looks_like_a_diagram_is_pasted_as_what_it_is() {
     // Text: another root, a library, a mention of the root's name, the encoded form of another element.

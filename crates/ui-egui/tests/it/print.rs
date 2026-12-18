@@ -992,6 +992,22 @@ fn black_and_white_can_be_chosen_for_a_pdf_and_the_preview_follows_it() {
     assert_eq!(coloured(&preview_pixels(&w, &uploads)), 0);
 }
 
+/// A PDF dialog that fails (panics) is said, not taken for Cancel.
+#[test]
+fn a_pdf_chooser_that_fails_is_said_and_does_not_look_like_cancel() {
+    let failing: ExportPicker = Arc::new(|_| panic!("the dialog could not be started"));
+    let mut w = window_on(blank(), [1280.0, 800.0], None, Some(failing));
+    open_print(&mut w);
+    w.rest();
+    assert_eq!(state(&w)["destination"], "pdf");
+    press(&mut w, "print.start");
+    w.rest();
+    assert_eq!(w.state().notice(), Some("The file chooser closed."));
+    assert!(w.state().open_error().is_none(), "no file was named or written");
+    assert_eq!(state(&w)["busy"], false);
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
 /// The pixels of `pdf`'s first page as another reader draws them (poppler's `pdftoppm`), or `None` where the machine has no such reader.
 fn raster(dir: &TempDir, name: &str, pdf: &[u8]) -> Option<Vec<[u8; 3]>> {
     if std::process::Command::new("pdftoppm").arg("-v").output().is_err() {

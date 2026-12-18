@@ -2,9 +2,10 @@
 //!
 //! * A 2-D shape C that lands on connector X, from A to B, splits it when the page, C and X each allow it: X keeps its begin and its glue there and ends at C,
 //!   and a second connector Y begins at C and ends where X ended, glued there just as X was (to the same connection point, or to the whole of the same shape). No connector from A
-//!   to B is left. Y is a copy of X (its master, its cells, its layers and its Shape Data) without X's own text, which stays on X. Each end at C is glued to C's connection
-//!   point nearest the connector's other end (to the whole of C when it has none), as `connector.add` glues. The split moves and turns nothing else: C stays where it landed. It is
-//!   in the caller's edit, so the drop or the move and the split are one undo step. The document is changed only when the whole split works.
+//!   to B is left. Y is a copy of X (its master, its cells, its layers and its Shape Data) without X's own text, which stays on X. Both ends at C are glued to the whole of C,
+//!   whatever connection points C has, and X keeps its other cells. Before the cut, C is put on the line it landed on, and clear of A where it stands too near (`place.rs`);
+//!   the split moves and turns no other shape. It is in the caller's edit, so the drop or the move and the split are one undo step. The document is
+//!   changed only when the whole split works.
 //! * The three switches: the page's `PageShapeSplit`, C's `ShapeSplit` and X's
 //!   `ShapeSplittable` each read 1. **What an unheld cell reads** (DiaCraft's provisional rule, the lead's call of 2026-11-30, pending the owner's choice): `PageShapeSplit` by D4
 //!   (a page that holds none reads the root's, else 0); a `ShapeSplit` that no sheet on the way holds (the shape, its master, the root style) reads 1 for a 2-D shape; a
@@ -16,7 +17,7 @@
 //!   `connector_shape`), so a drawing DiaCraft saves splits wherever it is opened; an instance of a 1-D master holds none and reads its master's (`shapes.rs`). The rule for an unheld
 //!   cell stays for the shapes of drawings another program wrote.
 //! * Where it lands, ours: X's path on the page (every point its route draws, the vertices of a `PolylineTo` included, or the line from its begin to its end when the
-//!   route is no path of lines) passes within half the shorter side of C's box of the middle of that box, both of X's ends are outside C's box and off its sides (an end on a side would leave a part with no length), and C is not held by X (X is not glued to C, C's ends are not glued to X, and no
+//!   route is no path of lines) passes within a quarter of the shorter side of C's box of the middle of that box, both of X's ends are outside C's box and off its sides (an end on a side would leave a part with no length), and C is not held by X (X is not glued to C, C's ends are not glued to X, and no
 //!   formula of C's sheet, of its sections and rows included, names X: a door that sits in a wall never splits it). C and X are shapes of the page, not members of a group; a one-dimensional C splits nothing. Of several
 //!   such connectors the one whose path is nearest the middle is split, the topmost on a tie; one on a locked layer is passed over. **The search is bounded** (
 //!   rule for a drop, the route budgets): it reads only the chunks of the page's list that the session's page index says may hold a 1-D shape, so a drop on a page
@@ -30,11 +31,13 @@ use std::collections::HashSet;
 use diacraft_doc::{CellAddr, Document, FormulaSlot, Owner, ShapeRef, SheetRef};
 use diacraft_sort::SharedSort as _;
 
-use super::connectors::{End, Which, connector_info, glue_end_as, reconnect_unsettled};
+use super::connectors::{Which, connector_info, glue_end_as, glue_whole_unsettled};
 use super::obstacle::{flags_of, obj_kind};
 use super::read::Reader;
 use super::route::P;
 use super::{Problem, require_shape};
+
+mod place;
 
 /// What a split made: the connector cut at the shape and the one added past it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,17 +60,17 @@ fn reads_on(reader: &Reader<'_>, sheet: &SheetRef, name: &str, unheld: bool) -> 
 }
 
 /// Whether a 1-D shape is a connector: its `ObjType` holds the routable flag and not "neither", or it carries DiaCraft's route marker.
-pub(super) fn is_connector(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
+pub(crate) fn is_connector(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
     obj_kind(flags_of(reader.number(sheet, "ObjType"))).routable || reader.is_routed(sheet)
 }
 
 /// Whether the shape at `sheet` may cut a connector it lands on: 2-D, and `ShapeSplit` reads 1 (1 where nothing holds it).
-fn splits(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
+pub(crate) fn splits(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
     !reader.is_one_d(sheet) && reads_on(reader, sheet, "ShapeSplit", true)
 }
 
 /// Whether the shape at `sheet` may be cut: 1-D, and `ShapeSplittable` reads 1 (1 for a connector where nothing holds it).
-fn splittable(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
+pub(crate) fn splittable(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
     reader.is_one_d(sheet) && reads_on(reader, sheet, "ShapeSplittable", is_connector(reader, sheet))
 }
 
@@ -205,10 +208,25 @@ fn held_by(doc: &Document, page: u32, id: u32, at: &ShapeRef) -> HashSet<u32> {
     held
 }
 
+/// The connector a shape landed on: its `ID`, and its leg from begin to end where its path is one straight line, which is the leg the shape is put on.
+struct Landing {
+    connector: u32,
+    leg: Option<(P, P)>,
+}
+
+/// The line from the first point of `path` to its last, where every point of the path lies on it and it has a length: the one straight leg a path of lines draws.
+fn straight_leg(path: &[P]) -> Option<(P, P)> {
+    let (first, last) = (*path.first()?, *path.last()?);
+    if (last.0 - first.0).hypot(last.1 - first.1) <= ON_SIDE {
+        return None;
+    }
+    path.iter().all(|p| distance(*p, first, last) <= ON_SIDE).then_some((first, last))
+}
+
 /// The connector shape `id` of page `page` landed on and may split, or `None`. **What it reads** (the rule for a drop): only
 /// the chunks of the page's list that may hold a 1-D shape (the session's page index keeps which), so a drop on a page of boxes reads none of them; of the lines there, the
 /// ends of each, and the routes of the nearest by their ends within [`MAX_ROUTE_ROWS`] rows in all.
-fn landed_on(doc: &Document, page: u32, id: u32) -> Result<Option<u32>, Problem> {
+fn landed_on(doc: &Document, page: u32, id: u32) -> Result<Option<Landing>, Problem> {
     let reader = Reader::new(doc);
     // Found through the session's page index: the shape just dropped is the last of the list, and a walk to it would read the whole page.
     let Some(at) = super::page_index::find_shape(doc, page, id) else { return Ok(None) };
@@ -222,7 +240,7 @@ fn landed_on(doc: &Document, page: u32, id: u32) -> Result<Option<u32>, Problem>
     }
     let middle = ((corners[0].0 + corners[2].0) / 2.0, (corners[0].1 + corners[2].1) / 2.0);
     let side = |a: P, b: P| (b.0 - a.0).hypot(b.1 - a.1);
-    let reach = side(corners[0], corners[1]).min(side(corners[1], corners[2])) / 2.0;
+    let reach = side(corners[0], corners[1]).min(side(corners[1], corners[2])) / 4.0;
     if !(reach.is_finite() && reach > 0.0) {
         return Ok(None);
     }
@@ -254,7 +272,7 @@ fn landed_on(doc: &Document, page: u32, id: u32) -> Result<Option<u32>, Problem>
         }
     }
     lines.shared_sort_by(|a, b| a.by_ends.total_cmp(&b.by_ends));
-    let mut found: Vec<(f64, u32, u32)> = Vec::new();
+    let mut found: Vec<(f64, u32, Landing)> = Vec::new();
     let mut rows_left = MAX_ROUTE_ROWS;
     for line in &lines {
         let Ok((path, rows)) = path_within(&reader, &line.sheet, line.ends, rows_left) else { continue };
@@ -268,14 +286,14 @@ fn landed_on(doc: &Document, page: u32, id: u32) -> Result<Option<u32>, Problem>
         }
         let near = path.windows(2).filter_map(|leg| Some(distance(middle, *leg.first()?, *leg.get(1)?))).fold(f64::INFINITY, f64::min);
         if near <= reach {
-            found.push((near, line.place, line.id));
+            found.push((near, line.place, Landing { connector: line.id, leg: straight_leg(&path) }));
         }
     }
     // The nearest first, and of two as near the topmost (the later in the page's order).
     found.shared_sort_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)));
-    for (_, _, other) in found {
-        if super::layers::first_locked(doc, page, &[other])?.is_none() {
-            return Ok(Some(other));
+    for (_, _, landing) in found {
+        if super::layers::first_locked(doc, page, &[landing.connector])?.is_none() {
+            return Ok(Some(landing));
         }
     }
     Ok(None)
@@ -284,9 +302,10 @@ fn landed_on(doc: &Document, page: u32, id: u32) -> Result<Option<u32>, Problem>
 /// Shape `id` of page `page` has just been dropped or moved where it is: splits the connector it landed on, with new `ID`s above `above` and
 /// every `ID` of the page. `Ok(None)` when there is nothing to split; the document is changed only when the whole split works.
 pub(crate) fn on_arrive(doc: &mut Document, page: u32, id: u32, above: u32) -> Result<Option<Split>, Problem> {
-    let Some(connector) = landed_on(doc, page, id)? else { return Ok(None) };
+    let Some(landing) = landed_on(doc, page, id)? else { return Ok(None) };
     let mut trial = doc.clone();
-    let split = split(&mut trial, page, id, connector, above)?;
+    place::put_on_line(&mut trial, page, id, &landing);
+    let split = split(&mut trial, page, id, landing.connector, above)?;
     *doc = trial;
     Ok(Some(split))
 }
@@ -310,9 +329,8 @@ fn split(doc: &mut Document, page: u32, at: u32, cut: u32, above: u32) -> Result
     }
     // The second part ends where the first ended, glued there as it was; then each begins or ends at the shape.
     glue_end_as(doc, page, added, Which::End, old_end, end_at)?;
-    let shape = End::Shape { id: at, point: None };
-    reconnect_unsettled(doc, page, cut, Which::End, &shape)?;
-    reconnect_unsettled(doc, page, added, Which::Begin, &shape)?;
+    glue_whole_unsettled(doc, page, cut, Which::End, at)?;
+    glue_whole_unsettled(doc, page, added, Which::Begin, at)?;
     super::settle::settle(doc, &before, page, &[cut, added], &[])?;
     Ok(Split { cut, added })
 }
@@ -347,6 +365,18 @@ mod tests {
         assert!((distance((1.0, 1.0), (0.0, 0.0), (2.0, 0.0)) - 1.0).abs() < 1e-12);
         assert!((distance((3.0, 0.0), (0.0, 0.0), (2.0, 0.0)) - 1.0).abs() < 1e-12);
         assert!((distance((0.0, 1.0), (0.0, 0.0), (0.0, 0.0)) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_path_is_one_straight_leg_when_every_point_lies_on_the_line_from_its_first_to_its_last() {
+        assert_eq!(straight_leg(&[(0.0, 1.0), (4.0, 1.0)]), Some(((0.0, 1.0), (4.0, 1.0))));
+        assert_eq!(straight_leg(&[(0.0, 1.0), (2.0, 1.0), (4.0, 1.0)]), Some(((0.0, 1.0), (4.0, 1.0))), "a point on the line");
+        assert_eq!(straight_leg(&[(4.0, 1.0), (0.0, 1.0)]), Some(((4.0, 1.0), (0.0, 1.0))), "the way it runs");
+        assert_eq!(straight_leg(&[(0.0, 0.0), (0.0, 3.0), (4.0, 3.0)]), None, "a bend");
+        assert_eq!(straight_leg(&[(0.0, 0.0), (6.0, 0.0), (4.0, 0.0)]), None, "a path that doubles back is no leg");
+        assert_eq!(straight_leg(&[(1.0, 1.0), (1.0, 1.0)]), None, "no length");
+        assert_eq!(straight_leg(&[(1.0, 1.0)]), None);
+        assert_eq!(straight_leg(&[]), None);
     }
 
     #[test]

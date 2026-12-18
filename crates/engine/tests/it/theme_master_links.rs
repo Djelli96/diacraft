@@ -23,7 +23,7 @@ use serde_json::{Value as Json, json};
 
 use crate::edit::{doc, id_of};
 use crate::edit_foreign::Dir;
-use crate::master_line_cells::{LINKS, LOOK, PAGE_PART, attr, drop_all, master_shape, masters_of, part, shape_in, styles};
+use crate::master_line_cells::{LINKS, LOOK, PAGE_PART, attr, connector_parts, drop_all, master_shape, masters_of, part, shape_in, styles};
 use crate::{blank_session, check_session, run};
 
 /// The five themes of the catalogue.
@@ -420,13 +420,13 @@ fn assert_themed_through_masters(path: &str, instances: &[(&'static str, u32, u3
     assert!(wrong.is_empty(), "{} problems in {path}:\n{}", wrong.len(), wrong.join("\n"));
 }
 
-/// Every connector master dropped on page 1 of a drawing whose page has a theme. → the session and each instance with its master.
-fn themed_connectors(theme_first: bool) -> (Session, Vec<(&'static str, u32, u32)>) {
+/// Every connector master of a part dropped on page 1 of a drawing whose page has a theme. → the session and each instance with its master.
+fn themed_connectors(part: usize, theme_first: bool) -> (Session, Vec<(&'static str, u32, u32)>) {
     let mut s = blank_session();
     if theme_first {
         run(&mut s, "theme.apply", json!({ "theme": "tidepool" }));
     }
-    let dropped = drop_all(&mut s);
+    let dropped = drop_all(&mut s, part);
     if !theme_first {
         run(&mut s, "theme.apply", json!({ "theme": "tidepool" }));
     }
@@ -434,10 +434,9 @@ fn themed_connectors(theme_first: bool) -> (Session, Vec<(&'static str, u32, u32
     (s, instances)
 }
 
-#[test]
-fn every_connector_master_on_a_themed_page_saved_by_the_model_writer_takes_the_theme_through_its_master() {
+fn every_connector_master_on_a_themed_page_saved_by_the_model_writer_takes_the_theme_through_its_master(part: usize) {
     for theme_first in [true, false] {
-        let (mut s, instances) = themed_connectors(theme_first);
+        let (mut s, instances) = themed_connectors(part, theme_first);
         let dir = Dir::new();
         let path = dir.path("new.vsdx");
         run(&mut s, "file.save_as", json!({ "path": path }));
@@ -448,13 +447,12 @@ fn every_connector_master_on_a_themed_page_saved_by_the_model_writer_takes_the_t
     }
 }
 
-#[test]
-fn a_theme_applied_to_an_opened_file_links_the_files_masters_through_the_splice() {
+fn a_theme_applied_to_an_opened_file_links_the_files_masters_through_the_splice(part: usize) {
     // The masters are the file's: the theme changes them in their own parts.
     let dir = Dir::new();
     let base = dir.path("base.vsdx");
     let mut s = blank_session();
-    let dropped = drop_all(&mut s);
+    let dropped = drop_all(&mut s, part);
     run(&mut s, "file.save_as", json!({ "path": base }));
     let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": base }));
@@ -464,8 +462,7 @@ fn a_theme_applied_to_an_opened_file_links_the_files_masters_through_the_splice(
     assert_themed_through_masters(&base, &instances);
 }
 
-#[test]
-fn every_connector_master_dropped_on_a_themed_page_of_an_opened_file_takes_the_theme_through_the_splice() {
+fn every_connector_master_dropped_on_a_themed_page_of_an_opened_file_takes_the_theme_through_the_splice(part: usize) {
     let dir = Dir::new();
     let base = dir.path("base.vsdx");
     let mut s = blank_session();
@@ -474,15 +471,14 @@ fn every_connector_master_dropped_on_a_themed_page_of_an_opened_file_takes_the_t
     let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": base }));
     run(&mut t, "theme.apply", json!({ "theme": "inkstone" }));
-    let dropped = drop_all(&mut t);
+    let dropped = drop_all(&mut t, part);
     let instances = masters_of(doc(&t), &dropped);
     run(&mut t, "file.save", json!({}));
     assert_themed_through_masters(&base, &instances);
 }
 
-#[test]
-fn every_connector_master_on_a_themed_page_saved_from_a_diacraft_drawing_takes_the_theme_through_its_master() {
-    let (mut s, instances) = themed_connectors(true);
+fn every_connector_master_on_a_themed_page_saved_from_a_diacraft_drawing_takes_the_theme_through_its_master(part: usize) {
+    let (mut s, instances) = themed_connectors(part, true);
     let dir = Dir::new();
     let native = dir.path("drawing.diacraft");
     run(&mut s, "file.save_as", json!({ "path": native }));
@@ -493,9 +489,8 @@ fn every_connector_master_on_a_themed_page_saved_from_a_diacraft_drawing_takes_t
     assert_themed_through_masters(&path, &instances);
 }
 
-#[test]
-fn every_connector_master_on_a_themed_page_saved_from_an_odg_drawing_takes_the_theme_through_its_master() {
-    let (mut s, made) = themed_connectors(true);
+fn every_connector_master_on_a_themed_page_saved_from_an_odg_drawing_takes_the_theme_through_its_master(part: usize) {
+    let (mut s, made) = themed_connectors(part, true);
     let dropped: Vec<(&'static str, u32)> = made.iter().map(|&(name, id, _)| (name, id)).collect();
     let dir = Dir::new();
     let odg = dir.path("drawing.odg");
@@ -508,9 +503,8 @@ fn every_connector_master_on_a_themed_page_saved_from_an_odg_drawing_takes_the_t
     assert_themed_through_masters(&path, &instances);
 }
 
-#[test]
-fn the_theme_line_colour_reaches_each_connector_instance_through_its_master() {
-    let (mut s, instances) = themed_connectors(true);
+fn the_theme_line_colour_reaches_each_connector_instance_through_its_master(part: usize) {
+    let (mut s, instances) = themed_connectors(part, true);
     let a = id_of(&run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 1, "x": 9.5, "y": 7.5 })));
     let b = id_of(&run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 1, "x": 10.5, "y": 7.5 })));
     let plain = id_of(&run(&mut s, "connector.add", json!({ "from": { "id": a }, "to": { "id": b } })));
@@ -526,7 +520,17 @@ fn the_theme_line_colour_reaches_each_connector_instance_through_its_master() {
         assert_eq!(look(&mut s, 1, id)["line"], themed, "{name}: the theme's line colour");
         reached += 1;
     }
-    assert!(reached >= 20, "{reached} of {} instances", instances.len());
+    assert!(reached >= 4, "{reached} of {} instances", instances.len());
+}
+
+connector_parts! {
+    every_connector_master_on_a_themed_page_saved_by_the_model_writer_takes_the_theme_through_its_master,
+    a_theme_applied_to_an_opened_file_links_the_files_masters_through_the_splice,
+    every_connector_master_dropped_on_a_themed_page_of_an_opened_file_takes_the_theme_through_the_splice,
+    every_connector_master_on_a_themed_page_saved_from_a_diacraft_drawing_takes_the_theme_through_its_master,
+    every_connector_master_on_a_themed_page_saved_from_an_odg_drawing_takes_the_theme_through_its_master,
+    the_theme_line_colour_reaches_each_connector_instance_through_its_master,
+    an_unedited_save_of_a_themed_file_is_the_same_bytes_and_an_earlier_files_instances_are_left_as_they_are_until_a_theme_is_applied,
 }
 
 // ---- what DiaCraft draws ---------------------------------------------------------------------------------------------------------------------------------------------------
@@ -1039,11 +1043,10 @@ fn undo_and_redo_of_a_theme_and_of_a_variant_put_the_masters_back_and_forward() 
     assert_eq!(check_session(&s), Ok(()));
 }
 
-#[test]
-fn an_unedited_save_of_a_themed_file_is_the_same_bytes_and_an_earlier_files_instances_are_left_as_they_are_until_a_theme_is_applied() {
+fn an_unedited_save_of_a_themed_file_is_the_same_bytes_and_an_earlier_files_instances_are_left_as_they_are_until_a_theme_is_applied(part: usize) {
     let dir = Dir::new();
     // A file of this build.
-    let (mut s, _) = themed_connectors(true);
+    let (mut s, _) = themed_connectors(part, true);
     let path = dir.path("now.vsdx");
     run(&mut s, "file.save_as", json!({ "path": path }));
     let bytes = std::fs::read(&path).unwrap();
@@ -1052,7 +1055,7 @@ fn an_unedited_save_of_a_themed_file_is_the_same_bytes_and_an_earlier_files_inst
     run(&mut t, "file.save", json!({}));
     assert!(std::fs::read(&path).unwrap() == bytes, "an unedited save of a file of this build is the same bytes");
     // A file of an earlier build: each instance linked to the Theme style itself.
-    let (s, dropped) = themed_connectors(true);
+    let (s, dropped) = themed_connectors(part, true);
     let earlier = as_linked_on_their_own(doc(&s), &[1]);
     let mut e = blank_session();
     e.edit("an earlier build's drawing", |d| {

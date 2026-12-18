@@ -30,6 +30,7 @@
 //!   imposed (`tests/it/group_frame.rs`);
 //! * a group with `LockCalcWH` set;
 //! * a group none of whose members changed: its own cells were edited (a move, a turn, a flip, a size) and its frame is what the edit made it;
+//! * a group the edit gave another size with every member where it was on the page (`shape.update_alignment_box` fits the group's own paths too);
 //! * a group whose `Width`, `Height`, `PinX` or `PinY` has a formula, or whose `LocPinX` or `LocPinY` has one that is not half of the size, and a group
 //!   with a member whose pin has a formula of its own that is no tie to the group (a formula is data, as it is for [`super::nested`]), or a connector
 //!   member with an end that is not glued and has one;
@@ -143,6 +144,11 @@ impl Left {
 
     fn connector(page: u32, id: u32, why: String) -> Left {
         Left { page, id, kind: "connector", why: format!("it was not routed again ({why}): its ends follow the frame, its route is the one it had") }
+    }
+
+    /// A connector routed without going round other shapes, since the edit's routing work ran out ([`super::MAX_WORK_PER_EDIT`]).
+    pub(super) fn not_around(page: u32, id: u32) -> Left {
+        Left { page, id, kind: "connector", why: "it was routed without going round other shapes: the edit's routing work ran out".to_owned() }
     }
 
     /// A connector a plain edit (a move, a resize, a new connector) did not route again, past the tries of the edit ([`super::MAX_ROUTED_PER_EDIT`]).
@@ -425,7 +431,7 @@ fn members_box(reader: &Reader<'_>, at: &ShapeRef, members: usize) -> Option<Rec
 /// Whether a member's cells can be carried into a new frame without losing a formula that is data: its pin has no formula but a tie to the group, and a
 /// connector's ends that are not glued have none. The glued ends are carried by their cached values, and a formula that gives the pin from the ends is
 /// worked out again.
-fn can_be_carried(reader: &Reader<'_>, member: &ShapeRef, group_id: u32, glued: &HashSet<(u32, bool)>, id: u32) -> bool {
+pub(super) fn can_be_carried(reader: &Reader<'_>, member: &ShapeRef, group_id: u32, glued: &HashSet<(u32, bool)>, id: u32) -> bool {
     let sheet = SheetRef::Shape(member.clone());
     let is_tie = |name: &str| formula_of(reader, &sheet, name).is_none_or(|f| is_tie_text(&f, group_id));
     if reader.is_one_d(&sheet) {
@@ -446,7 +452,7 @@ fn is_tie_text(formula: &str, group_id: u32) -> bool {
 }
 
 /// The ends of the connectors of the page that are glued, found in one pass over its `Connect` rows: `(ID, false)` for the begin and `(ID, true)` for the end.
-fn glued_on(doc: &Document, page: u32) -> (HashSet<(u32, bool)>, usize) {
+pub(super) fn glued_on(doc: &Document, page: u32) -> (HashSet<(u32, bool)>, usize) {
     let Some(p) = doc.page(page) else { return (HashSet::new(), 0) };
     let ends = p
         .connects
@@ -597,6 +603,10 @@ fn refit_one(
             return Ok(Outcome::Skipped);
         }
     }
+    // An edit that gave the group its frame and left every member where it was on the page made that frame on purpose.
+    if reframed_in_place(&Reader::new(before), &was_at, &Reader::new(doc), &at, members, was.children.len()) {
+        return Ok(Outcome::Skipped);
+    }
     // The box the members have now, and whether the group's cells and the members' are ones a refit may write.
     let member_refs: Vec<ShapeRef> = (0..members).filter_map(|k| u32::try_from(k).ok().map(|k| at.child(k))).collect();
     let (rect, frame, constant_pin) = {
@@ -710,6 +720,21 @@ fn refit_one(
     Ok(Outcome::Written { group: group_id, changed })
 }
 
+/// Whether the edit that made `after` of `before` gave the group at `was_at` another size and left every member where it was on the page: a fit of the frame
+/// (`shape.update_alignment_box`), which holds its own paths too, so the box of the members is not to take its place.
+fn reframed_in_place(before: &Reader<'_>, was_at: &ShapeRef, after: &Reader<'_>, at: &ShapeRef, members: usize, had: usize) -> bool {
+    let (old, new) = (Frame::of(before, &SheetRef::Shape(was_at.clone())), Frame::of(after, &SheetRef::Shape(at.clone())));
+    let near = |a: P, b: P| (a.0 - b.0).abs() <= FRAME_TOLERANCE && (a.1 - b.1).abs() <= FRAME_TOLERANCE;
+    members == had
+        && !near(old.size, new.size)
+        && (0..members).all(|k| {
+            let Ok(k) = u32::try_from(k) else { return false };
+            note_work(1);
+            let (a, b) = (parent_points(before, &was_at.child(k)), parent_points(after, &at.child(k)));
+            a.len() == b.len() && a.into_iter().zip(b).all(|(a, b)| near(old.pose.up(a), new.pose.up(b)))
+        })
+}
+
 /// The `ID` of the group a candidate names in `doc`.
 fn group_at(doc: &Document, page: u32, candidate: &Candidate) -> Option<u32> {
     doc.shape(&ShapeRef { owner: Owner::Page(page), path: candidate.now.clone() }).map(|shape| shape.id)
@@ -790,11 +815,14 @@ fn refit_within(before: &Document, doc: &mut Document, mut steps: u64) -> Result
                     let mut routed = Document::clone(doc);
                     let routing = Routing { steps: &mut remaining, limit: allowance.rerouted, strict: true, anchors: None, follow: &[] };
                     match route_after_within(&mut routed, &post_edit, new.id, &done, &[], &[], routing) {
-                        Ok(Rerouted { left: not_routed, attempted, .. }) => {
+                        Ok(Rerouted { left: not_routed, attempted, not_around, .. }) => {
                             *doc = routed;
                             allowance.rerouted = allowance.rerouted.saturating_sub(attempted);
                             for id in not_routed {
                                 report.say(|| Left::connector(new.id, id, format!("an edit routes {MAX_REROUTED} connectors again at the most")));
+                            }
+                            for id in not_around {
+                                report.say(|| Left::not_around(new.id, id));
                             }
                         }
                         Err(problem) => {

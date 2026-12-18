@@ -16,7 +16,7 @@
 use std::sync::Arc;
 
 use diacraft_odg::{Limits, read_partial};
-use diacraft_testkit::door::{Config, Door, Outcome, engine_door, seeds, sweep};
+use diacraft_testkit::door::{Config, Door, Outcome, assert_every_class_is_made, engine_door, seeds, sweep};
 
 /// The cases a run makes for each of the two forms when the environment says nothing.
 const CASES: usize = 300;
@@ -48,22 +48,86 @@ fn door(name: &'static str, seeds: Vec<diacraft_testkit::door::Seed>) -> Door {
     Door { name, seeds, pipeline: Arc::new(pipeline) }
 }
 
-#[test]
-fn mutants_of_the_odg_seeds_end_as_a_read_or_a_refusal_in_words_and_the_ones_that_get_in_go_through_the_rest_of_the_program() {
-    let door = door("odg", seeds::odg());
-    let report = sweep(&door, &Config::from_env(CASES));
+/// The parts each of the two sweeps is cut into, each a test of its own that nextest runs side by side: a part makes the cases whose number leaves its number when divided by the count of
+/// parts, so that the parts together make the 300 cases of the sweep, each once and with the number it has in the whole sweep. A case's seed is its number modulo the count of seeds: the
+/// packaged sweep has three seeds and three parts, one seed in each, and the flat one has two seeds and four parts, each seed in two.
+const PACKAGED_PARTS: usize = 3;
+const FLAT_PARTS: usize = 4;
+
+fn packaged_door() -> Door {
+    door("odg", seeds::odg())
+}
+
+fn flat_door() -> Door {
+    door("fodg", seeds::fodg())
+}
+
+fn packaged_part(part: usize) {
+    let door = packaged_door();
+    let report = sweep(&door, &Config::from_env(CASES).of_part(part, PACKAGED_PARTS));
     report.assert_clean();
-    report.assert_classes(&door.seeds);
     report.assert_door(25, 12);
 }
 
-#[test]
-fn mutants_of_the_flat_odg_seeds_end_as_a_read_or_a_refusal_in_words_and_the_ones_that_get_in_go_through_the_rest_of_the_program() {
-    let door = door("fodg", seeds::fodg());
-    let report = sweep(&door, &Config::from_env(CASES));
+fn flat_part(part: usize) {
+    let door = flat_door();
+    let report = sweep(&door, &Config::from_env(CASES).of_part(part, FLAT_PARTS));
     report.assert_clean();
-    report.assert_classes(&door.seeds);
-    report.assert_door(25, 7);
+    // A part holds a quarter of the cases, so it is asked for fewer classes than the whole sweep's seven.
+    report.assert_door(25, 4);
+}
+
+macro_rules! packaged_door_parts {
+    ($($part:ident => $k:literal),* $(,)?) => {
+        $(
+            mod $part {
+                #[test]
+                fn mutants_of_the_odg_seeds_end_as_a_read_or_a_refusal_in_words_and_the_ones_that_get_in_go_through_the_rest_of_the_program() {
+                    super::packaged_part($k);
+                }
+            }
+        )*
+
+        /// The parts of the packaged sweep there is a test for.
+        const TESTED_PACKAGED_PARTS: &[usize] = &[$($k),*];
+    };
+}
+
+macro_rules! flat_door_parts {
+    ($($part:ident => $k:literal),* $(,)?) => {
+        $(
+            mod $part {
+                #[test]
+                fn mutants_of_the_flat_odg_seeds_end_as_a_read_or_a_refusal_in_words_and_the_ones_that_get_in_go_through_the_rest_of_the_program() {
+                    super::flat_part($k);
+                }
+            }
+        )*
+
+        /// The parts of the flat sweep there is a test for.
+        const TESTED_FLAT_PARTS: &[usize] = &[$($k),*];
+    };
+}
+
+packaged_door_parts! {
+    packaged_part_1 => 0,
+    packaged_part_2 => 1,
+    packaged_part_3 => 2,
+}
+
+flat_door_parts! {
+    flat_part_1 => 0,
+    flat_part_2 => 1,
+    flat_part_3 => 2,
+    flat_part_4 => 3,
+}
+
+#[test]
+fn the_parts_are_every_part_of_each_sweep_and_the_whole_of_each_make_a_mutant_of_every_class() {
+    assert_eq!(TESTED_PACKAGED_PARTS, (0..PACKAGED_PARTS).collect::<Vec<_>>(), "a test for each part of the packaged sweep");
+    assert_eq!(TESTED_FLAT_PARTS, (0..FLAT_PARTS).collect::<Vec<_>>(), "a test for each part of the flat sweep");
+    assert_every_class_is_made(&packaged_door(), &Config::from_env(CASES));
+    assert_every_class_is_made(&flat_door(), &Config::from_env(CASES));
 }
 
 // ---------------------------------------------------------------------------------------------------------------- found by the sweeps

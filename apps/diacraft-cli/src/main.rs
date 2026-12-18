@@ -53,9 +53,9 @@ use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use crate::prefs::Person;
 use args::{Action, ConvertTo, FontChoice, Mode, Source};
 use diacraft_engine::file_access::{self, AutomationRoots, READ_ENV, RootRequest, WRITE_ENV};
-use diacraft_engine::prefs::ThemesPrefs;
 use diacraft_engine::{Session, guard, measure, shown};
 use diacraft_mcp::{Backend, ConnectError, ControlClient, DEFAULT_ADDR, connect_or_headless, json_line, serve_with};
 use serde_json::{Value, json};
@@ -143,20 +143,20 @@ fn main() -> ExitCode {
     // The git release and the year this build says (`build.rs`): the engine answers them in `app.version`, to a script and to the MCP server.
     diacraft_engine::build_info::set(diacraft_engine::build_info::BuildInfo::new(env!("DIACRAFT_BUILD_GIT"), env!("DIACRAFT_BUILD_YEAR")));
     // The person's settings, for the commands that run a session of this process (`prefs.rs`): opened here, said once if something is wrong, saved when the command ends.
-    let mut profile = prefs::wants_profile(&action).then(prefs::open).map(|(profile, notes)| {
+    let profile = prefs::wants_profile(&action).then(prefs::open).map(|(profile, notes)| {
         for note in notes {
             say(io::stderr(), &format!("diacraft-cli: {note}\n"));
         }
         profile
     });
-    let mut themes = prefs::themes_of(profile.as_ref());
+    let mut person = prefs::person_of(profile.as_ref());
     // A panic is a bug. It is caught here and reported as one, so a script sees an exit status and not an abort.
     let outcome = guard::catch_panic(|| {
         start_fonts(&action, fonts);
         match action {
             Action::Commands => commands(),
-            Action::Mcp(mode) => mcp(mode, fonts, roots, &mut themes),
-            Action::Run(sources) => run(sources, &mut themes),
+            Action::Mcp(mode) => mcp(mode, fonts, roots, &mut person),
+            Action::Run(sources) => run(sources, &mut person),
             Action::Oracle(args) => oracle::run(args),
             Action::Export(args) => export::run(args),
             Action::Report(args) => report::run(args),
@@ -168,7 +168,9 @@ fn main() -> ExitCode {
             Action::Version | Action::Help => Ok(()),
         }
     });
-    if let Some(note) = profile.as_mut().and_then(|profile| prefs::close(profile, themes)) {
+    let themes = std::mem::take(&mut person.themes);
+    let languages = person.changed_languages.take();
+    if let Some(note) = profile.as_ref().and_then(|profile| prefs::close(profile, themes, languages)) {
         say(io::stderr(), &format!("diacraft-cli: {note}\n"));
     }
     match outcome {
@@ -241,12 +243,12 @@ fn open_backend(mode: Mode, default_addr: &str) -> Result<(Backend, Option<Conne
 
 /// `mcp`: serves standard input and output until the client closes its end. The default mode looks for the app at
 /// [`DEFAULT_ADDR`], once.
-fn mcp(mode: Mode, fonts: FontChoice, roots: Option<Arc<AutomationRoots>>, themes: &mut ThemesPrefs) -> Result<(), Failure> {
+fn mcp(mode: Mode, fonts: FontChoice, roots: Option<Arc<AutomationRoots>>, person: &mut Person) -> Result<(), Failure> {
     // The server is all agent, so the roots are in force in the whole process: a thread that is not told of them is kept to them too.
     if let Some(roots) = &roots {
         file_access::confine_process(roots.clone());
     }
-    mcp_with_roots(mode, DEFAULT_ADDR, fonts, roots, themes, io::stdin().lock(), io::stdout().lock())
+    mcp_with_roots(mode, DEFAULT_ADDR, fonts, roots, person, io::stdin().lock(), io::stdout().lock())
 }
 
 /// All of `mcp` on the streams given: picks the backend (the default mode looks at `default_addr`), says which on standard
@@ -257,7 +259,7 @@ fn mcp(mode: Mode, fonts: FontChoice, roots: Option<Arc<AutomationRoots>>, theme
 /// session, not while it is still looking for the app. (Only the tests call it, with no roots; the program calls [`mcp_with_roots`].)
 #[cfg(test)]
 fn mcp_on(mode: Mode, default_addr: &str, fonts: FontChoice, input: impl BufRead, output: impl Write) -> Result<(), Failure> {
-    mcp_with_roots(mode, default_addr, fonts, None, &mut ThemesPrefs::default(), input, output)
+    mcp_with_roots(mode, default_addr, fonts, None, &mut Person::default(), input, output)
 }
 
 /// [`mcp_on`] kept to `roots`: the server loop runs with them in force on its thread, and says which they are to the person (standard error) and to the client (`initialize`).
@@ -268,7 +270,7 @@ fn mcp_with_roots(
     default_addr: &str,
     fonts: FontChoice,
     roots: Option<Arc<AutomationRoots>>,
-    themes: &mut ThemesPrefs,
+    person: &mut Person,
     input: impl BufRead,
     output: impl Write,
 ) -> Result<(), Failure> {
@@ -285,7 +287,9 @@ fn mcp_with_roots(
     }
     // A session of this process works by the person's settings; one in the running app has the app's.
     if let Backend::Headless(session) = &mut backend {
-        session.set_apply_theme_to_new_shapes(themes.apply_to_new_shapes);
+        session.set_apply_theme_to_new_shapes(person.themes.apply_to_new_shapes);
+        session.set_editing_languages(&person.languages);
+        give_proofing(session, person);
     }
     if let Some(why) = why {
         say(io::stderr(), &format!("diacraft-cli: {why}; using a headless session\n"));
@@ -293,8 +297,9 @@ fn mcp_with_roots(
     file_access::confine(roots.as_ref(), || {
         say(io::stderr(), &format!("diacraft-cli: MCP server on stdio, backend: {}\n", backend.describe()));
         let served = serve_with(input, output, &mut backend);
-        if let Backend::Headless(session) = &backend {
-            themes.apply_to_new_shapes = session.apply_theme_to_new_shapes();
+        if let Backend::Headless(session) = &mut backend {
+            person.themes.apply_to_new_shapes = session.apply_theme_to_new_shapes();
+            person.changed_languages = session.take_editing_change();
         }
         match served {
             Ok(()) => Ok(()),
@@ -304,13 +309,24 @@ fn mcp_with_roots(
     })
 }
 
+/// Gives the session the person's proofing settings, and saves what its commands change of them.
+fn give_proofing(session: &mut Session, person: &Person) {
+    session.set_proofing(person.proofing.clone());
+    if let Some(sink) = &person.sink {
+        session.set_profile_sink(std::sync::Arc::clone(sink));
+    }
+}
+
 /// `run`: every step, in a session of its own, which works by the person's settings and leaves in `themes` what it holds at the end, whether a step failed or not.
-fn run(sources: Vec<Source>, themes: &mut ThemesPrefs) -> Result<(), Failure> {
+fn run(sources: Vec<Source>, person: &mut Person) -> Result<(), Failure> {
     let steps = steps::collect(sources).map_err(Failure::Message)?;
     let mut session = new_session();
-    session.set_apply_theme_to_new_shapes(themes.apply_to_new_shapes);
+    session.set_apply_theme_to_new_shapes(person.themes.apply_to_new_shapes);
+    session.set_editing_languages(&person.languages);
+    give_proofing(&mut session, person);
     let outcome = run_steps(&mut session, &steps);
-    themes.apply_to_new_shapes = session.apply_theme_to_new_shapes();
+    person.themes.apply_to_new_shapes = session.apply_theme_to_new_shapes();
+    person.changed_languages = session.take_editing_change();
     outcome
 }
 
@@ -329,6 +345,8 @@ fn run_steps(session: &mut Session, steps: &[steps::Step]) -> Result<(), Failure
 /// time a command writes into a drawing is the same on every run; unset or not such a number, the system's clock is read as before.
 pub(crate) fn new_session() -> Session {
     let mut session = Session::new();
+    // My Shapes is the folder the window's is, by the same rules: nothing is read or made there until a command asks.
+    session.set_my_shapes_store(diacraft_engine::prefs::open_my_shapes_from_env().0);
     if let Some(now) = source_date_epoch() {
         session.pin_clock(Some(now));
     }

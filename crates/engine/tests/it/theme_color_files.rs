@@ -200,7 +200,7 @@ fn a_theme_text_colour_in_a_drawing_opened_from_an_odg_is_saved_into_it_and_save
     let mut s = reopened(&source);
     let (page, ids) = (page_id(&s), shape_ids(&s));
     run(&mut s, "text.format", json!({"ids": [ids[0]], "page": page, "color": "theme:accent3"}));
-    // A save into the file writes the colour the formula gives, and the formula rides in DiaCraft's data (ORG.GROUPS.ODG: it was refused in words, "a run's or a paragraph's cell that holds a
+    // A save into the file writes the colour the formula gives, and the formula rides in DiaCraft's data (it was refused in words, "a run's or a paragraph's cell that holds a
     // formula").
     run(&mut s, "file.save", json!({}));
     let into = reopened(&source);

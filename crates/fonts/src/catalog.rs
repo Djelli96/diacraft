@@ -745,3 +745,6 @@ pub(crate) fn hint(ranges: &[u32; 4], c: char) -> Hint {
     let Some(bit) = range_bit(c) else { return Hint::Declared };
     if ranges.get((bit / 32) as usize).is_none_or(|word| word & (1 << (bit % 32)) != 0) { Hint::Declared } else { Hint::Denied }
 }
+
+#[cfg(kani)]
+mod kani_proofs;

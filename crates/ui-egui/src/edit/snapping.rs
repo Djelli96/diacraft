@@ -17,6 +17,7 @@
 //! * a **drop** snaps the box of the master at the pointer, with the master's own connection points pulled with it as `shape.drop` pulls the new shape's
 //!   (`dropped_points` for a stock master and `dropped_points_of_file` for a master of a stencil file);
 //! * a connector's **free end** snaps as the end of a connector (`Use::Connect`), and is drawn glued where it lands on a connection point;
+//! * a **drawing tool's point**, and the end of a line that is dragged, is pulled along the extension lines of the shapes the pointer came near too (`extend.rs`);
 //! * a **text box** of the Text tool is dragged out from the corner the press landed at, its moved sides snapped as a resize's are, with the width or height of a shape in the view
 //!   (`text_box_snap`), and the Text Block tool's drags snap places (their commands take no `snap`, so what is sent is what the snap gave).
 //!
@@ -37,7 +38,7 @@
 use std::sync::Arc;
 
 use diacraft_engine::snap::{
-    Axis, BoxAt, Edges, Extras, Glue, GridLook, Marks, OwnFrame, Query, Rect, SnapMark, SnapPage, SnapSettings, Snapped, Subject, Turn, Use,
+    Axis, BoxAt, Edges, Extras, Glue, GridLook, Hovered, Marks, OwnFrame, Query, Rect, SnapMark, SnapPage, SnapSettings, Snapped, Subject, Turn, Use,
     bounds_of, frame_of_shapes, own_points, pin_of, resized_by, snap_ext, snap_resize_ext, snap_resize_set, snap_turn, snaps_in_its_own_axes,
 };
 
@@ -68,8 +69,8 @@ fn note_ready(warm: &mut Vec<Warm>, done: Warm) {
 /// Something a drag snapped to, as the window draws it: one of the engine's marks.
 pub type Mark = SnapMark;
 
-/// A mark as `ui.inspect` tells it, so that a client reads what the window draws: `{mark: "line" | "gap" | "place" | "size" | "angle", ...}` with the segment of a line or a
-/// gap (`from`, `to`) and the `label` of a gap, a size or an angle, as the preview paints them. Lengths are paper inches, rounded to a millionth.
+/// A mark as `ui.inspect` tells it, so that a client reads what the window draws: `{mark: "line" | "gap" | "place" | "size" | "angle" | "extension", ...}` with the segment of a line or a
+/// gap (`from`, `to`), the `points` of an extension line and the `label` of a gap, a size or an angle, as the preview paints them. Lengths are paper inches, rounded to a millionth.
 pub fn mark_json(mark: &Mark) -> serde_json::Value {
     use serde_json::json;
     let at = |p: P| json!([sent(p.0), sent(p.1)]);
@@ -88,6 +89,9 @@ pub fn mark_json(mark: &Mark) -> serde_json::Value {
         Mark::Size { value, label, side, matched, count, hit } => json!({
             "mark": "size", "value": sent(*value), "label": label, "side": [at(side.0), at(side.1)],
             "matched": matched.map(|(id, l)| json!({"shape": id, "side": [at(l.0), at(l.1)]})), "count": count, "hit": hit,
+        }),
+        Mark::Extension { kind, points, shape, hit } => json!({
+            "mark": "extension", "option": kind.option(), "points": points.iter().map(|p| at(*p)).collect::<Vec<_>>(), "shape": shape, "hit": hit,
         }),
         Mark::Angle { pivot, degrees, label, matched, step, hit } => json!({
             "mark": "angle", "pivot": at(*pivot), "degrees": sent(*degrees), "label": label, "matched": matched, "step": step.map(sent), "hit": hit,
@@ -328,16 +332,18 @@ impl DiacraftApp {
         (snapped.dx.is_finite() && snapped.dy.is_finite()).then_some(snapped)
     }
 
-    /// Where a place on `page` lands: put down (`Use::Place`) or the end of a connector (`Use::Connect`), which glues to a connection point (`glued`), as
-    /// `connector.add` and `connector.reconnect` take it. `ids` are never targets; `view` is sent with it, and a place has no use for it.
-    pub(crate) fn snap_place(&mut self, page: u32, p: P, using: Use, ids: &[u32], zoom: f64, view: [f64; 4]) -> Option<PointSnap> {
-        if !self.snap_ready(page, ids, Kind::Point(using)) {
+    /// Where the place `p` on the page on view lands: put down (`Use::Place`) or the end of a connector (`Use::Connect`), which glues to a connection point (`glued`), as
+    /// `connector.add` and `connector.reconnect` take it. `ids` are never targets; `hovered` are the shapes along whose extension lines it is pulled; the view is sent with it, and
+    /// a place has no use for it.
+    pub(crate) fn snap_place(&mut self, cx: &Cx, p: P, using: Use, ids: &[u32], hovered: Hovered) -> Option<PointSnap> {
+        let (p, zoom) = ((sent(p.0), sent(p.1)), cx.view.scale());
+        if !self.snap_ready(cx.page, ids, Kind::Point(using)) {
             return None;
         }
         let (doc, cache) = (self.session.document()?, self.ui.edit.snap_page.as_ref()?);
         crate::work::count(|w| w.snaps += 1);
         let query = Query { subject: Subject::Point(p), using, moving: ids, zoom, own_points: &[] };
-        let extras = self.scaled(Extras { view: Some(view), ..Extras::default() });
+        let extras = self.scaled(Extras { view: Some(view_of(cx)), hovered, ..Extras::default() });
         let snapped = counting_builds(|| snap_ext(doc, &cache.page, &cache.settings, &query, extras));
         let at = snapped.apply(p);
         if !(at.0.is_finite() && at.1.is_finite()) {

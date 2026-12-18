@@ -140,7 +140,11 @@ const TIE: f64 = 1.0e-9;
 pub(super) fn arrow_size(size: f64, width: f64) -> u8 {
     let size = if size.is_finite() { size } else { 6.0 };
     let width = if width.is_finite() { width } else { 1.0 };
-    let wanted = 0.005 * (size + width) - 0.01 * width;
+    nearest_end_size(0.005 * (size + width) - 0.01 * width)
+}
+
+/// The size class, 0 to 5, whose base is nearest `wanted` inches, ties to the smaller class. A number that is not finite is the class 0.
+pub fn nearest_end_size(wanted: f64) -> u8 {
     let mut best = 0usize;
     let mut gap = f64::INFINITY;
     for (class, base) in BASES.iter().enumerate() {
@@ -153,9 +157,18 @@ pub(super) fn arrow_size(size: f64, width: f64) -> u8 {
     u8::try_from(best).unwrap_or(0)
 }
 
+#[cfg(kani)]
+mod kani_proofs;
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_nearest_base_is_the_class_of_any_number() {
+        assert_eq!([0.02, 0.0225, 0.024, 0.03, 0.055, 0.0901, 9.0, -1.0].map(nearest_end_size), [0, 0, 1, 1, 4, 5, 5, 0]);
+        assert_eq!([f64::NAN, f64::INFINITY, f64::NEG_INFINITY].map(nearest_end_size), [0, 0, 0]);
+    }
 
     #[test]
     fn every_name_of_the_table_is_its_mark_and_the_rest_is_none() {

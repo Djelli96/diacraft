@@ -40,9 +40,11 @@ mod items;
 mod lists;
 mod membership;
 mod page;
+mod rooms;
 mod settings;
 pub mod swimlane;
 pub mod swimlane_direction;
+pub(crate) mod swimlane_pool;
 pub mod swimlane_style;
 
 #[cfg(test)]
@@ -62,6 +64,7 @@ pub(crate) use page::EditWork;
 pub use page::MAX_WORK;
 /// A box on the page (and, for the Kani harnesses of the crate, `crate::kani_proofs`).
 pub(crate) use page::Rect;
+pub use rooms::{MAX_ROOMS, Room, Rooms, read_rooms};
 pub use settings::{BAND_INCHES, DEFAULT_MARGIN_INCHES, MARGIN_PRESETS, MARGIN_SAME_INCHES, Resize};
 
 use self::design::{Ids, Place};
@@ -908,10 +911,17 @@ pub(crate) fn fill_plain_list(doc: &mut Document, page: u32, list: u32, members:
 /// Makes `member` a member of `container` on both sides (codes 1 and 4) and **nothing else**: the container is not fitted and nothing is laid out. It is what a command that builds a
 /// whole structure of known places asks (Insert Legend); a loop, which no command may make, is refused in words.
 pub(crate) fn tie_member(doc: &mut Document, page: u32, container: u32, member: u32) -> Result<(), Problem> {
+    tie_members(doc, page, &[(container, member)])
+}
+
+/// [`tie_member`] for each container and member of `ties`, the page read once.
+pub(crate) fn tie_members(doc: &mut Document, page: u32, ties: &[(u32, u32)]) -> Result<(), Problem> {
     let graph = {
         let p = Page::read(doc, page)?;
         let mut graph = Graph::new();
-        graph.join(&p, container, member, None)?;
+        for (container, member) in ties {
+            graph.join(&p, *container, *member, None)?;
+        }
         graph
     };
     graph.write(doc, page)?;

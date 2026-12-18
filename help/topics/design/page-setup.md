@@ -13,19 +13,21 @@ Page Setup holds the settings of the page you are looking at: its size, the pape
 2. On the Design tab, choose [Page Setup](ctl:PageSetupDialog).
 3. Choose the **Page Size** tab, or the **Print Setup** tab for the paper.
 
-Nothing changes until you choose OK. Then everything you changed on every tab is sent as one step, so [Cmd+Z](key:Cmd+Z) takes it all back. Cancel or [Escape](key:Escape) closes the dialog and changes nothing.
+Nothing changes until you choose OK or **Apply**. OK sends everything you changed on every tab as one step, so [Cmd+Z](key:Cmd+Z) takes it all back, and closes the dialog. **Apply** sends the same and keeps the dialog open on the page as it now is. It is greyed until you change something. Cancel or [Escape](key:Escape) closes the dialog and changes nothing more: what Apply sent stays, and one [Cmd+Z](key:Cmd+Z) takes it back.
 
 ## Choose the page's size {#size}
 
 The Page Size tab has five choices, one under the other.
 
 - **Let DiaCraft expand the page as needed**: the page grows by whole sheets of its paper when you put a shape past its edge. This is the same as [Auto Size](ctl:AutoSizePage).
-- **Pre-defined size**: choose a family in the first box, then a size in the second box. Choosing a family fills the second box with its sizes; the page keeps the size it had until you choose one. On a page with no named size, if you change the family and leave the second box empty, OK asks you to choose a size.
-- **Custom size**: type a width and a height. The unit is named beside the boxes: the units the page measures in when they are inches, millimeters, centimeters, points, picas, ciceros or didots, and otherwise inches on a page measured in feet, yards or miles, or millimeters on a page measured in meters or kilometers. A number with no unit is in that unit, so 250 on a metric page is 250 mm. To use another unit, type it after the number: 10 in, 250 mm or 25 cm. If you choose other measurement units on the Page Properties tab, the boxes show the same size in the new unit.
+- **Pre-defined size**: choose a family in the first box, then a size in the second box. Choosing a family picks its smallest size (Letter, A5, B5 for JIS, A or Arch A) and lists the family's sizes in the second box.
+- **Custom size**: type a width and a height, each with its unit in the box, such as 210 mm. The unit is the one the page measures in when that is inches, millimeters, centimeters, points, picas, ciceros or didots. Otherwise it is inches on a page measured in feet, yards or miles, and millimeters on a page measured in meters or kilometers. A number with no unit is in that unit, so 250 on a metric page is 250 mm. To use another unit, type it after the number: 10 in, 250 mm or 25 cm. A width above the height chooses Landscape at once. If you choose other measurement units on the Page Properties tab, the boxes show the same size in the new unit.
 - **Same as printer paper size**: the page takes the size of its paper, held the way the paper is held. Choose the paper on the Print Setup tab first, in the same dialog, if you want another one.
 - **Size to fit drawing contents**: the page takes the size of its shapes, with the page's margins round them. See [Fit the page to its drawing](#fit). This choice is greyed on a page with no shapes.
 
-Choosing a size turns Auto Size off. Under the choices, **Page orientation** turns the page upright (Portrait) or on its side (Landscape).
+Choosing a size turns Auto Size off. The width and height boxes show the size your choice gives the page. They are greyed until you choose **Custom size**.
+
+Under the choices, **Page orientation** turns the page upright (Portrait) or on its side (Landscape). It is greyed under **Let DiaCraft expand the page as needed**, **Same as printer paper size** and **Size to fit drawing contents**, where the page, the paper or the shapes decide the way.
 
 ### The families {#families}
 
@@ -43,7 +45,7 @@ A size that is also a paper, such as Letter or A4, sets the printer paper too, s
 
 ## Resize with the pointer {#drag}
 
-With the Pointer Tool active, hold Ctrl and point at a page edge or corner. On a Mac, use Command. When the resize cursor appears, drag to change the paper size. The preview shows its width and height in inches. Release to keep the size and turn off [Auto Size](ctl:AutoSizePage), or press Esc to cancel.
+With the Pointer Tool active, hold Ctrl and point at a page edge or corner. On a Mac, use Command. When the resize cursor appears, drag to change the paper size. The preview shows its width and height in the unit of the Custom size boxes: the page's measurement unit when it is a paper unit, else inches or millimeters. Release to keep the size and turn off [Auto Size](ctl:AutoSizePage), or press Esc to cancel.
 
 The opposite edge stays put. Dragging the left or bottom edge moves the page origin without moving the shapes on screen. Undo restores the previous size and Auto Size setting. A shape that lies across the edge keeps the press: Ctrl and a drag that starts on the shape copies the shape, and the page keeps its size. The handles of the selected shapes keep it too.
 

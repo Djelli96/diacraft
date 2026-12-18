@@ -362,7 +362,7 @@ mod kani_proofs {
     //!   (One harness with a stub that kept what it gave in `static` atomics failed inside std's `atomic_load` under Kani, on no line of DiaCraft's: three stubs
     //!   need no record).
     //!
-    //! By reading, `rgb_of` and `three` read a leading `+` too (`RGB(+1,2,3)`), as `u8::from_str` does: harmless, noted for 0.2.9.
+    //! By reading, `rgb_of` and `three` read a leading `+` too (`RGB(+1,2,3)`), as `u8::from_str` does: harmless, noted for 0.3.1.
     //!
     //! Called: `Cursor::quoted(&mut self) -> Option<&str>` and the cursor's field, and `number(&str) -> bool`.
     //!

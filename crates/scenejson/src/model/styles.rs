@@ -1,6 +1,12 @@
 //! Direct native appearance and protection cells.
 use super::cells::{put, text};
-use crate::{ImportError, paint, scene::Element, setting::Setting, work::Budget};
+use crate::{
+    ImportError, paint,
+    scene::Element,
+    setting::Setting,
+    tables::{self, Dash},
+    work::Budget,
+};
 use diacraft_color::Rgba;
 use diacraft_doc::{Row, Section, Sheet};
 use std::sync::Arc;
@@ -48,19 +54,11 @@ pub(super) fn apply(sheet: &mut Sheet, e: &Element, b: &mut Budget<'_>) -> Resul
     text(&mut sheet.cells, "LineColor", &if paint::shows(stroke) { paint::cell_text(stroke) } else { "#000000".to_owned() }, b)?;
     text(&mut sheet.cells, "FillForegnd", &if paint::shows(fill) { paint::cell_text(fill) } else { "#FFFFFF".to_owned() }, b)?;
     put(&mut sheet.cells, "FillPattern", if paint::shows(fill) { 1. } else { 0. }, None, b)?;
-    let pattern = if frame {
-        1.
-    } else {
-        match choice(&e.stroke_style, "solid", &["solid", "dashed", "dotted"], b)? {
-            "dashed" => 2.,
-            "dotted" => 3.,
-            _ => 1.,
-        }
-    };
+    let pattern = if frame { 1. } else { Dash::called(choice(&e.stroke_style, "solid", &Dash::NAMES, b)?).pattern() };
     put(&mut sheet.cells, "LinePattern", if paint::shows(stroke) { pattern } else { 0. }, None, b)?;
     if !frame {
         // Counted when it is no width at all; the width drawn is `line_px`'s.
-        number(&e.stroke_width, 0., 0., 10000., b)?;
+        number(&e.stroke_width, 0., 0., tables::WIDEST_STROKE, b)?;
     }
     put(&mut sheet.cells, "LineWeight", paint::line_px(e) / 96., Some("IN"), b)?;
     // A colour's own alpha multiplies the element's opacity. A stroke that shows nothing is wholly transparent, which hides its text too.
@@ -86,8 +84,7 @@ pub(super) fn apply(sheet: &mut Sheet, e: &Element, b: &mut Budget<'_>) -> Resul
         }
     }
     if let Some(link) = &e.link {
-        let scheme = link.split(':').next().unwrap_or("").to_ascii_lowercase();
-        if matches!(scheme.as_str(), "http" | "https" | "mailto") && !link.chars().any(char::is_control) {
+        if paint::is_followed(link) {
             b.model(4096)?;
             let mut s = Section::new("Hyperlink", None);
             let mut r = Row { ix: Some(0), ..Default::default() };

@@ -18,7 +18,7 @@
 //! says so (`too_big`, which makes the answer `truncated`).
 
 use diacraft_doc::{CellAddr, EffectiveRow, ShapeRef, SheetRef};
-use diacraft_geom::{Bound, build_paths_bounded, rules};
+use diacraft_geom::{Bound, GeomRow, build_paths_bounded, rules};
 use kurbo::{Affine, BezPath, Size};
 
 use crate::draw::Reader;
@@ -183,23 +183,50 @@ pub(crate) fn outline(reader: &Reader<'_>, at: &ShapeRef, k: f64, budget: &mut B
 
 /// [`outline`] for a purpose.
 pub(crate) fn outline_for(reader: &Reader<'_>, at: &ShapeRef, k: f64, budget: &mut Budget, purpose: Purpose) -> Outline {
-    let mut out = Outline::default();
+    let mut paths = Vec::new();
+    let too_big = each_section(reader, at, k, budget, purpose, &mut |geom, size, map, bound| {
+        let Ok(built) = build_paths_bounded(geom, size, rules::FILL_RUN_JOIN, bound) else { return Section::LeftOut };
+        let mut path = built.stroke;
+        let (elements, curve_work) = (path.elements().len(), built.curve_work);
+        if elements > 0 {
+            path.apply_affine(map);
+            paths.push(path);
+        }
+        Section::Built { curve_work, elements }
+    });
+    Outline { paths, too_big }
+}
+
+/// What a section read by [`each_section`] was made into.
+pub(super) enum Section {
+    /// What it cost: the spline work, and the path elements (or steps) it made.
+    Built { curve_work: u64, elements: usize },
+    /// It would pass what is left of the budget, and gave nothing.
+    LeftOut,
+}
+
+/// What [`each_section`] gives the rows of a section to: with the shape's size, the map to the page and the most the build may cost.
+type Build<'a> = dyn FnMut(&[GeomRow], Size, Affine, Bound) -> Section + 'a;
+
+/// Reads the `Geometry` sections of the shape `at`, each charged to `budget` before it is merged and before it is built, and gives the rows of each to `build` with the shape's
+/// size, the map from its frame to the page in paper inches and the most the build may cost. → how many sections were left out, or built short, for what they cost.
+pub(super) fn each_section(reader: &Reader<'_>, at: &ShapeRef, k: f64, budget: &mut Budget, purpose: Purpose, build: &mut Build<'_>) -> usize {
+    let mut too_big = 0;
     let sheet = SheetRef::Shape(at.clone());
     let res = reader.resolver();
     // The sections are counted over the layers before any is merged, and a shape that holds thousands (an instance of such a master) is not listed.
     let keys = match res.effective_sections_within(&sheet, "Geometry", MAX_RAW_SECTIONS) {
         Some(Ok(keys)) => keys,
         Some(Err(_)) => {
-            out.too_big += 1;
             budget.spent.left_out += 1;
-            return out;
+            return 1;
         }
-        None => return out,
+        None => return 0,
     };
     let size = Size::new(reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
     let map = to_paper(reader, at, k);
     if !map.as_coeffs().iter().all(|c| c.is_finite()) {
-        return out;
+        return 0;
     }
     for key in keys.iter().take(MAX_SECTIONS) {
         let skip = if purpose == Purpose::Snap { "NoSnap" } else { "NoShow" };
@@ -213,7 +240,7 @@ pub(crate) fn outline_for(reader: &Reader<'_>, at: &ShapeRef, k: f64, budget: &m
             continue;
         }
         if raw > MAX_ROWS || raw > budget.points || budget.elements == 0 || budget.work == 0 {
-            out.too_big += 1;
+            too_big += 1;
             budget.spent.left_out += 1;
             continue;
         }
@@ -223,12 +250,12 @@ pub(crate) fn outline_for(reader: &Reader<'_>, at: &ShapeRef, k: f64, budget: &m
         let Some(Ok(rows)) = res.effective_rows_within(&sheet, key, raw) else { continue };
         // The constructors are charged before they are parsed or anything is built.
         let Some((bytes, points)) = cost_of(&rows, budget.bytes) else {
-            out.too_big += 1;
+            too_big += 1;
             budget.spent.left_out += 1;
             continue;
         };
         if points > budget.points {
-            out.too_big += 1;
+            too_big += 1;
             budget.spent.left_out += 1;
             continue;
         }
@@ -238,31 +265,24 @@ pub(crate) fn outline_for(reader: &Reader<'_>, at: &ShapeRef, k: f64, budget: &m
         budget.spent.points += points;
         let (geom, _) = reader.worked().geom_rows(&sheet, key, &rows);
         let bound = Bound { curve_work: budget.work, path_elements: budget.elements };
-        let Ok(built) = build_paths_bounded(&geom, size, rules::FILL_RUN_JOIN, bound) else {
+        let Section::Built { curve_work, elements } = build(&geom, size, map, bound) else {
             // A section whose path would pass what is left of the budget is left out, and what is left is gone: the next section is not built either.
-            out.too_big += 1;
+            too_big += 1;
             budget.spent.left_out += 1;
             budget.elements = 0;
             continue;
         };
         budget.spent.built += 1;
-        budget.work = budget.work.saturating_sub(built.curve_work);
-        budget.spent.curve_work += built.curve_work;
+        budget.work = budget.work.saturating_sub(curve_work);
+        budget.spent.curve_work += curve_work;
         // The spline work ran out inside the section: its splines are skipped with a warning, and the outline is not all of the shape's.
-        if built.curve_work >= bound.curve_work {
-            out.too_big += 1;
+        if curve_work >= bound.curve_work {
+            too_big += 1;
         }
-        let mut path = built.stroke;
-        let elements = path.elements().len();
         budget.elements = budget.elements.saturating_sub(elements);
         budget.spent.elements += elements;
-        if path.elements().is_empty() {
-            continue;
-        }
-        path.apply_affine(map);
-        out.paths.push(path);
     }
-    out
+    too_big
 }
 
 /// What [`path_box`] made of a shape.

@@ -45,7 +45,7 @@
 //! Adds op 52, the glue of a connector of the first page changed (the one `which` picks among them): by the amount's two low bits, its begin taken off its shape, its
 //! end taken off its shape, its begin or its end glued to a point of another shape of the page (the amount's next bits pick the shape and the row) or to the whole of it. A save gives
 //! bytes that read again with the glue the model has (the writer's own check refuses a save that does not), and a second save through the new index is no edit.
-//! CPDOUBLE.ODG adds op 53, the connection points of a shape of the first page changed (a row put in, two, the last taken away, every `X` set): a save writes the shape's glue points
+//! Adds op 53, the connection points of a shape of the first page changed (a row put in, two, the last taken away, every `X` set): a save writes the shape's glue points
 //! as the file says them, or leaves them in DiaCraft's data, and gives bytes that read again or is refused in words.
 //! Writes the same changes from nothing (`model_points`): the model of any package with the connection points of one shape changed as op 52 does it, and a turn of that shape, and its flips, the
 //! input's last byte picks, written by `write_with(doc, None, ..)`: bytes that read again and are the same bytes a second time, or an error of a known class that is no fault of the writer.
@@ -571,6 +571,7 @@ fn style_or_words(doc: &mut Document, (op, which, amount): (u8, u8, u8)) {
             snap: word(2, (u32::from(amount) * 257).to_string()),
             extensions: word(4, "34".to_owned()),
             dynamic_grid: word(8, if amount & 16 != 0 { "1".to_owned() } else { "not a number".to_owned() }),
+            angles: word(16, "30".to_owned()).into_iter().collect(),
         };
         doc.set_snap_words(&words);
         return;
@@ -1015,7 +1016,7 @@ fn glue_look(doc: &mut Document, (_, which, amount): (u8, u8, u8)) {
     }
 }
 
-/// CPDOUBLE.ODG, op 53 (its `op % 16` is 5, not a text edit to the property): the connection points of a shape of the first page (a childless shape that is no connector, the one `which` picks) change as a doubling or a halving leaves
+/// Op 53 (its `op % 16` is 5, not a text edit to the property): the connection points of a shape of the first page (a childless shape that is no connector, the one `which` picks) change as a doubling or a halving leaves
 /// the model: by the amount's two low bits, one row appended (a place the rest of the amount picks, a constant), two appended, the last row taken away, or every row's `X` set to a
 /// constant the amount picks. A shape of the file then has glue points written or taken out (`write/glue.rs`), a shape the save writes has them listed in its geometry, and a save that
 /// cannot say them leaves them in DiaCraft's data: a save gives bytes that read again or is refused in words, and a second save through the new index is no edit.

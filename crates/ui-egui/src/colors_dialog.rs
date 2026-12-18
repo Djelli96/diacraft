@@ -276,6 +276,8 @@ impl DiacraftApp {
 
     /// Closes the dialog; a text box that was open when it was asked for opens again, over the same characters.
     pub(crate) fn close_colors_dialog(&mut self) {
+        // A dialog that applied its colour has told the mini toolbar; one closed otherwise gives it none.
+        self.mini_dialog_closed("", None);
         if let Some(dialog) = self.ui.colors_dialog.take()
             && let Some((page, id, range)) = dialog.text
         {
@@ -316,6 +318,7 @@ impl DiacraftApp {
         match result {
             Ok(_) => {
                 self.remember_colour(new);
+                self.mini_dialog_closed(key, Some(new));
                 self.close_colors_dialog();
                 ctx.request_repaint();
             }

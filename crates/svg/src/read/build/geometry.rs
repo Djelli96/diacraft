@@ -180,10 +180,11 @@ pub(super) fn axes_of(u: Vec2, v: Vec2) -> (f64, f64, f64) {
     (first, second, if turn.abs() < 1.0e-9 { 0.0 } else { turn })
 }
 
-/// The frame and the one `Ellipse` row of a circle or an ellipse, whatever the transforms made of it.
+/// The frame and the one `Ellipse` row of a circle or an ellipse, whatever the transforms made of it. One whose own axes lie across and down the page is upright, however tall it is.
 pub(super) fn ellipse(builder: &mut Builder<'_>, sheet: &mut Sheet, (centre, u, v): (Point, Vec2, Vec2), paint: &Paint) -> Pose {
     let flip = |w: Vec2| Vec2::new(w.x, -w.y) / PX_PER_IN;
-    let (r1, r2, angle) = axes_of(flip(u), flip(v));
+    let upright = u.y == 0.0 && v.x == 0.0;
+    let (r1, r2, angle) = if upright { (u.x.abs() / PX_PER_IN, v.y.abs() / PX_PER_IN, 0.0) } else { axes_of(flip(u), flip(v)) };
     let (width, height) = (2.0 * r1, 2.0 * r2);
     let pose = Pose { width, height, pin: builder.to_page * centre, angle };
     builder.frame(sheet, pose);

@@ -58,6 +58,7 @@ impl DiacraftApp {
             || self.comment_keys_held(ctx)
             || self.shape_filter_keys_held()
             || self.sheet_keys_held()
+            || self.explorer_keys_held(ctx)
             || self.help_keys_held()
             || self.external_data_keys_held()
     }
@@ -78,7 +79,12 @@ impl DiacraftApp {
         }
         // The vertex editor's keys, which the window took before egui read them (`points.rs`).
         self.points_keys();
-        if self.wants_escape() && !Self::magnifier_active(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        // With the mini toolbar open Escape is the strip's: it closes it and leaves the selection (`mini_toolbar.rs`). The other keys stay the drawing's, unless a control of the strip has the focus.
+        if self.wants_escape()
+            && !self.mini_open(ctx)
+            && !Self::magnifier_active(ctx)
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
             self.escape();
         }
         if self.ui.edit.selection.is_empty() {
@@ -121,6 +127,10 @@ impl DiacraftApp {
     /// Escape: it undoes the innermost thing that is on. A drag (a guide out of a ruler too), then the Format Painter, then a tool that is not the Pointer Tool,
     /// then the selection (a guide's too).
     pub(crate) fn escape(&mut self) {
+        // The pin that shows goes with every Escape (`pin.rs`).
+        self.ui.edit.pin.hide();
+        // What a drawing tool's extension lines ran out from goes with every Escape (`extend.rs`).
+        self.ui.edit.extend = super::extend::Extend::default();
         // AutoConnect's flyout is the innermost thing that can be open: it goes first.
         if self.ui.edit.auto.close_flyout() {
             return;

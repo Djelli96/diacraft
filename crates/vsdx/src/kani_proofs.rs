@@ -4,6 +4,8 @@
 //! comments part (`comments::number`). Run with `cargo xtask kani`
 //! (`docs/development.md`, Proofs).
 //!
+//! **Harnesses beside the code they prove:** `theme_entries/kani_proofs.rs` (the whole numbers a theme part states).
+//!
 //! **Not proved by **, each with its reason: `object_number` and `greatest_number` (the last segment found by `rsplit`, the memchr trap, of names of fourteen characters and
 //! more); `inline_bytes` (it reads a `RawElement`); `picture_content_type` (a match of content types); `without_object`, `Embeddings::natively` (`Ext` slots and hash sets);
 //! the `Ids::fresh`, `row_of` and `gone_row` (maps keyed by strings, and a cache); the `may_be_id` and `local` (`split_once` and `rsplit`), `Frame::bound`

@@ -9,7 +9,8 @@
 //!
 //! * brings the master into the drawing **once** as a drop does (`stencil::ensure_master_in`), charged to the room the open has: a master that does not fit, or does not
 //!   resolve, leaves its shapes as the stand-ins they were, and the count goes back to `drawio_shape_approximated` ([`back_to_stand_ins`]). **A master that is a group is charged with the
-//!   members of every instance of it too**, before any is made: a file says each in a few bytes, and an instance lists members that hold outlines of their own ([`members_cost`]);
+//!   members of every instance of it and with the working out of their values** (`library/allowance.rs`), before any is made: a file says each in a few bytes. Alike members of instances
+//!   hold the sections they write the same once (`library/alike.rs`);
 //! * makes the sheet an instance of it: `Master` names it, its `Type` is the master shape's, the stand-in's own `Geometry` sections go so that the master's outline shows, and every other
 //!   local cell stays: the box and the pose, the fill, the line, `Rounding`, the text and its rows, the data, the locks, and the `User` rows `drawio_shape`, `drawio_icon` and
 //!   `drawio_icon_key`. The marks go;
@@ -33,6 +34,10 @@
 //! whole for each instance. The positions of a master's rows are worked out only for the shapes whose standard rows a connector is glued to, in one reader of the
 //! drawing for all of them.
 
+mod alike;
+mod allowance;
+
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -49,6 +54,8 @@ use diacraft_sheetxml::model::held_bytes_of;
 use crate::draw::page_index::{InUse, KeptPageIndex};
 use crate::draw::{Reader, line_frame_cells, line_thickness};
 use crate::stencil::{self, Units};
+use alike::Alike;
+use allowance::Allowance;
 
 /// How near a row of the master must be to a row of the shape's own to take a connector's glue, in inches: 0.5 px at 100 px to the inch.
 const WITHIN: f64 = 0.005;
@@ -104,6 +111,8 @@ struct Marks {
     targets: Vec<String>,
     /// The table key of a shape and its draw.io name, which the counts of the report name them by.
     keys: Vec<(String, String)>,
+    /// Where each pair of `keys` is, since a file may say as many names as it has shapes.
+    key_at: HashMap<(String, String), usize>,
 }
 
 impl Marks {
@@ -113,6 +122,18 @@ impl Marks {
             None => {
                 table.push(text.to_owned());
                 table.len().saturating_sub(1)
+            }
+        }
+    }
+
+    /// The place of the pair `key` and `name` in `keys`, which it is put in the first time.
+    fn key_of(&mut self, key: &str, name: String) -> usize {
+        match self.key_at.entry((key.to_owned(), name)) {
+            Entry::Occupied(at) => *at.get(),
+            Entry::Vacant(at) => {
+                let (key, name) = at.key();
+                self.keys.push((key.clone(), name.clone()));
+                *at.insert(self.keys.len().saturating_sub(1))
             }
         }
     }
@@ -175,13 +196,7 @@ fn mark_of(shape: &Shape, page: usize, path: &[u32], marks: &mut Marks) -> Optio
     let points = if user_text(&shape.sheet, MARK_POINTS).as_deref() == Some(MARK_STANDARD_POINTS) { Points::Standard } else { Points::Listed };
     let inside = user_text(&shape.sheet, MARK_TEXT).as_deref() == Some(MARK_TEXT_INSIDE);
     let target = Marks::intern(&mut marks.targets, &target);
-    let key = match marks.keys.iter().position(|(k, n)| k == row.key && *n == name) {
-        Some(at) => at,
-        None => {
-            marks.keys.push((row.key.to_owned(), name));
-            marks.keys.len().saturating_sub(1)
-        }
-    };
+    let key = marks.key_of(row.key, name);
     Some(Mark { page, path: path.to_vec(), id: shape.id, target, key, points, inside })
 }
 
@@ -264,25 +279,9 @@ fn kept_paint(shape: &Shape, depth: usize, out: &mut KeptPaint) {
     }
 }
 
-/// The most bytes the members of one instance of the master `id` of `trial`, a drawing made for the count, add to a drawing that holds the master: the members as
-/// `stencil::attach_members` lists them, each with every paint cell the file may give it ([`paint_parts`]).
-fn members_cost(trial: &mut Document, id: u32, kind: &ShapeType, parts: &KeptPaint) -> Option<u64> {
-    let page = trial.pages.get(0)?.id;
-    let mut instance = Shape::new(1);
-    (instance.master, instance.kind) = (Some(id), kind.clone());
-    page_mut(trial, 0)?.push_shape(Arc::new(instance));
-    let alone = held_bytes_of([&*trial], u64::MAX);
-    // A refusal leaves an instance without its members in the drawing too, which then cost nothing.
-    stencil::attach_members(trial, page, 1, id, 0).ok();
-    let paint: Vec<(&'static str, Cell)> =
-        PAINT_CELLS.into_iter().filter_map(|name| Some((name, Cell::constant(Value::from_number(1.0)?)))).collect();
-    paint_below(&mut Arc::make_mut(page_mut(trial, 0)?.shapes.get_mut(0)?).children, &paint, parts, 0);
-    Some(held_bytes_of([&*trial], u64::MAX).saturating_sub(alone))
-}
-
-/// The master `target` in `doc`, brought in once and charged to `left` (the bytes of room the open has for it) with the members of its `uses` instances, or `None` when it is no master of one
-/// shape, does not resolve or does not fit. It is made in a drawing of its own first, to know what it costs and whether it is a master this step can make instances of.
-fn prepare(doc: &mut Document, target: &str, uses: u64, units: Units, left: &mut u64) -> Option<Prepared> {
+/// The master `target` in `doc`, brought in once and taken from the `room` the open has with what its instances `on` each page add, or `None` when it is no master of one shape, does not
+/// resolve or does not fit. It is made in a drawing of its own first, to know what it costs and whether it is a master this step can make instances of.
+fn prepare(doc: &mut Document, target: &str, on: &BTreeMap<usize, u64>, units: Units, room: &mut Allowance) -> Option<Prepared> {
     // A stencil whose file the browser could not get is not asked for again by the open: its shapes stay stand-ins.
     if stencil::store::failure_of_master(target).is_some() {
         return None;
@@ -292,9 +291,6 @@ fn prepare(doc: &mut Document, target: &str, uses: u64, units: Units, left: &mut
     let base = held_bytes_of([&trial], u64::MAX);
     let trial_id = stencil::ensure_master_in(&mut trial, spec, units).ok()?;
     let cost = held_bytes_of([&trial], u64::MAX).saturating_sub(base);
-    if cost > *left {
-        return None;
-    }
     let master = trial.master(trial_id)?;
     let mut live = master.shapes.iter().enumerate().filter(|(_, s)| !s.del);
     let (place, shape) = live.next()?;
@@ -320,13 +316,11 @@ fn prepare(doc: &mut Document, target: &str, uses: u64, units: Units, left: &mut
         }
         None => None,
     };
-    let members = if grouped { members_cost(&mut trial, trial_id, &kind, &parts)? } else { 0 };
-    let cost = cost.saturating_add(members.saturating_mul(uses));
-    if cost > *left {
+    let each = if grouped { Some(allowance::measure(&mut trial, trial_id, &kind, &parts)?) } else { None };
+    if !room.take(cost, each.as_ref(), on) {
         return None;
     }
     let id = stencil::ensure_master_in(doc, spec, units).ok()?;
-    *left = left.saturating_sub(cost);
     Some(Prepared { id, kind, rows, grouped, parts, line, says, types_in_member })
 }
 
@@ -349,6 +343,13 @@ fn paint_parts(doc: &mut Document, mark: &Mark, master: &Prepared) {
     let shape = Arc::make_mut(slot);
     let given: Vec<(&'static str, Cell)> = PAINT_CELLS.into_iter().filter_map(|name| Some((name, shape.sheet.cell(name)?.clone()))).collect();
     paint_below(&mut shape.children, &given, &master.parts, 0);
+}
+
+/// Gives the members of the instance at `mark` the sections that the members of instances before it hold the same ([`Alike`]).
+fn share_alike(doc: &mut Document, mark: &Mark, master: u32, alike: &mut Alike) {
+    let Some(page) = page_mut(doc, mark.page) else { return };
+    let Some(slot) = navigate(&mut page.shapes, &mark.path) else { return };
+    alike.share(&mut Arc::make_mut(slot).children, master);
 }
 
 /// [`paint_parts`] of the shapes of `list` and of those below them.
@@ -460,16 +461,16 @@ fn rewrite_connectors(list: &mut ShapeList, renumbered: &HashMap<u32, Vec<(u32, 
         let shape = Arc::make_mut(slot);
         if let Some(wants) = wants {
             let sheet = Arc::make_mut(&mut shape.sheet);
-            for (id, old, new) in wants {
-                for name in ["BeginX", "BeginY", "EndX", "EndY"] {
-                    let Some(cell) = sheet.cells.get(name) else { continue };
-                    let FormulaSlot::Local(formula) = &cell.formula else { continue };
-                    if &*formula.source == glue_formula(*id, *old).as_str() {
-                        let mut changed: Cell = Cell::with_formula(&glue_formula(*id, *new), cell.value.clone());
-                        changed.unit = cell.unit.clone();
-                        // A cell the sheet cannot take (past a limit of the model) keeps the old glue, whose row the swap left where it was.
-                        sheet.set_cell(&CellAddr::direct(name), changed).ok();
-                    }
+            for name in ["BeginX", "BeginY", "EndX", "EndY"] {
+                let Some(cell) = sheet.cells.get(name) else { continue };
+                let FormulaSlot::Local(formula) = &cell.formula else { continue };
+                // The move that names the row the cell holds, once: a move to a row another move starts from is not moved again.
+                let moved = wants.iter().find(|(id, old, _)| &*formula.source == glue_formula(*id, *old).as_str());
+                if let Some((id, _, new)) = moved {
+                    let mut changed: Cell = Cell::with_formula(&glue_formula(*id, *new), cell.value.clone());
+                    changed.unit = cell.unit.clone();
+                    // A cell the sheet cannot take (past a limit of the model) keeps the old glue, whose row the swap left where it was.
+                    sheet.set_cell(&CellAddr::direct(name), changed).ok();
                 }
             }
         }
@@ -750,15 +751,16 @@ pub fn swap_library_shapes(doc: &mut Document, report: &mut Report, room: u64) {
         return;
     }
     let units = Units::of_drawing(Some(doc));
-    let mut left = room.saturating_sub(report.model_bytes);
-    let mut uses = vec![0_u64; marks.targets.len()];
+    let mut room = Allowance::new(doc, room.saturating_sub(report.model_bytes));
+    let mut uses = vec![BTreeMap::new(); marks.targets.len()];
     for mark in &marks.list {
-        if let Some(count) = uses.get_mut(mark.target) {
+        if let Some(on) = uses.get_mut(mark.target) {
+            let count: &mut u64 = on.entry(mark.page).or_default();
             *count = count.saturating_add(1);
         }
     }
     // The masters, each brought in once.
-    let masters: Vec<Option<Prepared>> = marks.targets.iter().zip(uses).map(|(target, uses)| prepare(doc, target, uses, units, &mut left)).collect();
+    let masters: Vec<Option<Prepared>> = marks.targets.iter().zip(uses).map(|(target, on)| prepare(doc, target, &on, units, &mut room)).collect();
     // The rows each marked shape of a page is glued to.
     let mut glued: HashMap<(usize, u32), HashSet<u32>> = HashMap::new();
     for page in 0..doc.pages.len() {
@@ -843,12 +845,14 @@ pub fn swap_library_shapes(doc: &mut Document, report: &mut Report, room: u64) {
     // The members of an instance of a master of a group. Each asks the page's highest `ID` and where the instance is: an index answers for all of them, as a session's does for an edit.
     let kept = KeptPageIndex::default();
     let _pages_in_use = InUse::enter(&kept);
+    let mut alike = Alike::default();
     for (mark, master) in marks.list.iter().filter_map(|m| masters.get(m.target).and_then(Option::as_ref).map(|p| (m, p))).filter(|(_, p)| p.grouped)
     {
         let Some(page) = doc.pages.get(mark.page).map(|p| p.id) else { continue };
         // A refusal leaves the instance without its members listed, which the resolver and the renderer take from the master.
         crate::stencil::attach_members(doc, page, mark.id, master.id, 0).ok();
         paint_parts(doc, mark, master);
+        share_alike(doc, mark, master.id, &mut alike);
     }
 }
 
@@ -1115,10 +1119,120 @@ mod tests {
         assert_eq!(made.report.warnings.get(warn::SHAPE_APPROXIMATED).map(|noted| noted.count), Some(u64::from(TASKS)));
 
         let mut made = tasks(TASKS);
-        let room = made.report.model_bytes + first + 2 * u64::from(TASKS) * each;
+        // The members, and the memory their values are worked out in.
+        let room = made.report.model_bytes + first + 2 * u64::from(TASKS) * each + 8 * drawn_cost(TASKS).1;
         swap_library_shapes(&mut made.doc, &mut made.report, room);
         assert_eq!(shapes_and_groups(&made.doc).1, 200, "every task is drawn when its members fit");
         assert_eq!(made.report.warnings.get(warn::LIBRARY_SHAPE_DRAWN).map(|noted| noted.count), Some(u64::from(TASKS)));
+    }
+
+    /// What the drawing holds and what the finish of it asks for its first page, once every library shape is an instance: the room the evaluator needs on top of the model.
+    fn drawn_cost(n: u32) -> (u64, u64) {
+        let mut made = tasks(n);
+        swap_library_shapes(&mut made.doc, &mut made.report, u64::MAX);
+        let page = made.doc.pages.get(0).map(|p| p.id).expect("a page");
+        let memo = diacraft_calc::commit_scratch_estimate(&made.doc, diacraft_calc::Scope::Page(page));
+        (held_bytes_of([&made.doc], u64::MAX), memo)
+    }
+
+    /// E6 holds for the working out of the members' values too: a room that takes the members and not the values the finish works out for them keeps the shapes the stand-ins they are,
+    /// and the file opens. It was refused as too big to open safely.
+    #[test]
+    fn e6_a_room_that_takes_the_members_and_not_their_values_keeps_the_stand_ins_and_opens() {
+        const TASKS: u32 = 200;
+        let (held, memo) = drawn_cost(TASKS);
+        let mut made = tasks(TASKS);
+        let room = held + memo / 2;
+        super::super::finish_reserved(&mut made.doc, &mut made.report, room).expect("the file opens");
+        assert_eq!(shapes_and_groups(&made.doc).1, 0, "the tasks are the stand-ins they were");
+        assert!(made.doc.masters.is_empty(), "no master was brought in");
+        assert!(!made.report.warnings.contains_key(warn::LIBRARY_SHAPE_DRAWN), "nothing is counted as drawn");
+        assert_eq!(made.report.warnings.get(warn::SHAPE_APPROXIMATED).map(|noted| noted.count), Some(u64::from(TASKS)));
+    }
+
+    /// The same file with room for the values as well is drawn with its shapes.
+    #[test]
+    fn a_room_that_takes_the_members_and_their_values_draws_every_shape() {
+        const TASKS: u32 = 200;
+        let (held, memo) = drawn_cost(TASKS);
+        let mut made = tasks(TASKS);
+        super::super::finish_reserved(&mut made.doc, &mut made.report, held + memo.saturating_mul(8)).expect("the file opens");
+        assert_eq!(shapes_and_groups(&made.doc).1, 200, "every task is drawn");
+        assert_eq!(made.report.warnings.get(warn::LIBRARY_SHAPE_DRAWN).map(|noted| noted.count), Some(u64::from(TASKS)));
+    }
+
+    /// The sections of the members of every instance on the first page, as allocations: the same section held by two members is one.
+    fn member_sections(doc: &Document) -> (usize, usize) {
+        fn walk(list: &ShapeList, seen: &mut HashSet<usize>, all: &mut usize) {
+            for shape in list.iter() {
+                for section in &shape.sheet.sections {
+                    seen.insert(Arc::as_ptr(section) as usize);
+                    *all += 1;
+                }
+                walk(&shape.children, seen, all);
+            }
+        }
+        let (mut seen, mut all) = (HashSet::new(), 0);
+        for shape in doc.pages.get(0).expect("a page").shapes.iter() {
+            walk(&shape.children, &mut seen, &mut all);
+        }
+        (seen.len(), all)
+    }
+
+    /// The members of instances that are alike hold the same outlines once: of the sections of the members of 50 tasks of one size, those that write the same are one allocation, and so
+    /// most are held once and not once a task.
+    #[test]
+    fn the_members_of_alike_instances_share_their_outlines() {
+        let mut made = tasks(50);
+        super::super::finish_reserved(&mut made.doc, &mut made.report, u64::MAX).expect("the file opens");
+        let (distinct, all) = member_sections(&made.doc);
+        assert!(all > 0, "the members have sections");
+        assert!(distinct * 2 < all, "{all} sections on 50 tasks, held as {distinct}: at least half are shared");
+    }
+
+    /// A connector from a library shape to itself whose two ends move rows: a move never rewrites what the move before it wrote.
+    #[test]
+    fn dlib_v7_a_loop_whose_two_ends_move_rows_keeps_them_apart() {
+        let cells = [
+            vertex("a", "shape=mxgraph.flowchart.annotation_1;html=1;", 100.0, 100.0),
+            connector("e", "exitX=0.25;exitY=0;entryX=0.75;entryY=0;", "a", "a"),
+        ]
+        .concat();
+        let mut made = read(page(&cells).as_bytes(), &Limits::default()).expect("the file reads");
+        let part = Arc::make_mut(made.doc.pages.get_mut(0).expect("a page"));
+        let (id, begin, end) = {
+            let end_of = |name: &str| part.connects.iter().find(|c| c.from_cell.as_deref() == Some(name)).expect("glued");
+            let (begin, end) = (end_of("BeginX"), end_of("EndX"));
+            (begin.to_sheet, begin.to_part.expect("a row") - TO_PART_BASE, end.to_part.expect("a row") - TO_PART_BASE)
+        };
+        assert_eq!(begin + 1, end, "the two rows the reader added are one after the other");
+        let moves = HashMap::from([(id, HashMap::from([(begin, end), (end, end + 1)]))]);
+        reglue(part, &moves);
+        let part_of = |name: &str| part.connects.iter().find(|c| c.from_cell.as_deref() == Some(name)).and_then(|c| c.to_part);
+        assert_eq!(part_of("BeginX"), Some(TO_PART_BASE + end));
+        assert_eq!(part_of("EndX"), Some(TO_PART_BASE + end + 1));
+        let loop_shape = part.shapes.iter().find(|s| s.sheet.cell("BeginX").is_some()).expect("the connector");
+        let formula = |name: &str| loop_shape.sheet.cell(name).and_then(|c| c.formula.text()).map(str::to_owned);
+        assert_eq!(formula("BeginX"), Some(glue_formula(id, end)), "the begin follows the row it moved to");
+        assert_eq!(formula("EndX"), Some(glue_formula(id, end + 1)), "the end follows the row it moved to");
+    }
+
+    /// A file may name one icon by many shape names (S-R50): each name is counted as its own, and a name said again as the one it was.
+    #[test]
+    fn marks_are_counted_by_each_name_once() {
+        const NAMES: usize = 500;
+        let cells: String = (0..NAMES * 2)
+            .map(|i| vertex(&format!("v{i}"), &format!("shape=mxgraph.x{}.y;resIcon=mxgraph.bpmn.task;html=1;", i % NAMES), 0.0, 0.0))
+            .collect();
+        let made = read(page(&cells).as_bytes(), &Limits::default()).expect("the file reads");
+        let marks = collect(&made.doc);
+        assert_eq!(marks.list.len(), NAMES * 2);
+        assert_eq!(marks.keys.len(), NAMES);
+        assert_eq!(marks.targets.len(), 1);
+        for (at, mark) in marks.list.iter().enumerate() {
+            let (key, name) = marks.keys.get(mark.key).expect("a key");
+            assert_eq!((key.as_str(), name.as_str()), ("mxgraph.bpmn.task", format!("mxgraph.x{}.y", at % NAMES).as_str()));
+        }
     }
 
     #[test]

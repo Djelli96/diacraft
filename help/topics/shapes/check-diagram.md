@@ -33,7 +33,7 @@ Two shapes overlap when both are at the top of the page, both have an area, and 
 The **Issues** pane lists each issue with the **Rule** that raised it and its **Category**. Choose an issue to go to its page and select its shape. An issue of a page has no shape, and selects none.
 
 - Right-click an issue to ignore it, ignore its rule, show the ignored issues, or arrange the list by rule, by category or by page.
-- The line at the bottom of the pane says when the drawing was last checked and how many issues are listed and ignored.
+- The line at the bottom of the pane says when the drawing was last checked and how many issues are listed and ignored. It writes the date and time as your system does.
 - An issue whose shape or page has been deleted since the check stays on the list, greyed, until you check again.
 
 You can open and close the pane with [Issues Window](ctl:IssuesWindow). The issues are saved with the drawing, so the pane shows them again when you open the file.

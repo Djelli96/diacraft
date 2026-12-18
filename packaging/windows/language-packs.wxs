@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The spelling dictionaries of the Windows installer, as a fragment of diacraft.wxs: the language packs of packaging/language-packs.txt, installed in `language-packs` beside
+  diacraft.exe and diacraft-cli.exe, one folder a language with its licence texts in `LICENCES`, where the programs look for them.
+
+  packaging/windows/make-msi.sh makes the fragment WiX is given from this file: the two lines below that hold only one word between two at-signs are replaced by the folders
+  and by the components of the packs of the build, after it has held the folder of the packs to the table (packaging/packs.sh). The command line gives WiX the folder:
+  -d PacksDir=<the folder of the packs>.
+
+  A component is one folder of files. Each has a value of its own under the person's registry for its key (a file in a person's own folders cannot be a component's key,
+  ICE38), a GUID that is made from the folder's name (so it never changes), and takes its folder away when the program is removed (ICE64). A newer version replaces them all
+  (MajorUpgrade in diacraft.wxs).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <DirectoryRef Id="LanguagePacksFolder">
+@DIRECTORIES@
+    </DirectoryRef>
+    <ComponentGroup Id="LanguagePacks">
+      <Component Id="LanguagePacksFolderComponent" Directory="LanguagePacksFolder" Guid="B1D0A0C2-5B0E-4E69-9B39-3B2F4E8F5B57">
+        <RemoveFolder Id="RemoveLanguagePacksFolder" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\DiaCraft\Setup" Name="LanguagePacks" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+@COMPONENTS@
+    </ComponentGroup>
+  </Fragment>
+</Wix>

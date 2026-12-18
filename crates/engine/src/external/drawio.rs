@@ -16,12 +16,10 @@
 //! budget of work in proportion to the bytes ([`WORK_PER_BYTE`]); its model within the memory a brief read may take. Only the first page is pasted; the others are
 //! read within the same budgets and named in a note.
 
-use std::sync::Arc;
+use diacraft_mxfile::{DrawioError, ErrorKind, Limits, Read as Drawing};
 
-use diacraft_mxfile::{ErrorKind, Limits, Read as Drawing};
-
-use super::{Content, External, Read};
-use crate::drawiofile::{Imported, finish, swap_library_shapes, what_changed};
+use super::Read;
+use crate::drawiofile::{Imported, finish_in_room, swap_library_shapes, what_changed};
 
 /// The most bytes of diagram XML a paste reads, as text or as HTML, encoded or not.
 pub const MAX_DRAWIO_BYTES: usize = 16 * 1024 * 1024;
@@ -102,37 +100,21 @@ pub(super) fn read(text: &str, form: Form) -> Result<Option<Read>, String> {
             decoded.as_str()
         }
     };
+    let refused = |e: DrawioError| crate::text::shown(&format!("the diagram on the clipboard cannot be pasted ({}): {}", e.class, e.words), 400);
     let reservation = crate::memory::reserve_read_brief();
     let limits = limits_for(xml.len(), reservation.bytes());
     let Drawing { mut doc, mut report } = match diacraft_mxfile::read(xml.as_bytes(), &limits) {
         Ok(read) => read,
         Err(e) if e.kind == ErrorKind::NotMine => return Ok(None),
-        Err(e) => return Err(crate::text::shown(&format!("the diagram on the clipboard cannot be pasted ({}): {}", e.class, e.words), 400)),
+        Err(e) => return Err(refused(e)),
     };
     // The library shapes the reader marked become instances of their masters, as an opened file's do (S-R50).
     swap_library_shapes(&mut doc, &mut report, reservation.bytes());
-    let finished = finish(&mut doc, &report);
+    let finished = finish_in_room(&mut doc, &report, reservation.bytes()).map_err(refused)?;
     let mut imported = Imported::from_report("", &report, &finished);
     // Every connector a paste routes is routed: that is no news, as it is for an opened file whose bends the person saw elsewhere.
     imported.routed = 0;
-    let mut notes = what_changed(&imported);
-    let Some(page) = doc.first_foreground_page().map(|page| page.id) else { return Ok(Some(Read::Nothing(None))) };
-    let others = doc.pages.iter().filter(|p| !p.background && p.id != page).count();
-    if others > 0 {
-        let s = if others == 1 { "" } else { "s" };
-        notes.push(format!(
-            "Only the first page of the diagram was pasted; {others} other page{s} {} left out.",
-            if others == 1 { "was" } else { "were" }
-        ));
-    }
-    let ids = crate::draw::page_shapes(&doc, page).map_err(|problem| problem.message)?;
-    if ids.is_empty() {
-        return Ok(Some(Read::Nothing(Some("the diagram on the clipboard holds no shapes".to_owned()))));
-    }
-    let refused = |why: String| format!("the diagram on the clipboard cannot be pasted: {why}");
-    let copy = crate::draw::copy_shapes(&doc, page, &ids).map_err(|problem| refused(problem.message))?;
-    let fragment = copy.to_fragment().map_err(|problem| refused(problem.message))?;
-    Ok(Some(Read::Content(Box::new(External { content: Content::Shapes(Arc::from(fragment)), notes }))))
+    super::first_page::shapes(&doc, what_changed(&imported), "diagram").map(Some)
 }
 
 #[cfg(test)]

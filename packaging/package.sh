@@ -13,6 +13,8 @@
 #             `stencils/`, the stencil files of the build, which `cargo xtask stencils` writes beside the built programs: a program reads the stencils outside
 #             the basic set from these files, so every download carries them, and the script stops, with the command that writes them, when the folder is not there or
 #             holds files that are not the build's (the stencil index names each with its size and SHA-256: packaging/stencils.sh).
+#             The folder of a desktop platform also holds `language-packs/`, the spelling dictionaries of packaging/language-packs.txt (`bash packaging/language-packs.sh fetch
+#             BIN_DIR/language-packs` writes it): every desktop download carries them, and the script stops when the folder is not there or does not hold the table's packs.
 #
 # Writes (the last line printed is the archive's path; macOS also writes a disk image, and prints its path before it):
 #   Linux    diacraft-NAME-linux-CPU.tar.gz      a folder holding both programs, the launcher entry, the icon, an install script, the licences (LICENSE-MIT,
@@ -117,6 +119,8 @@ linux)
     stage_documents "$dir/documents"
     # The stencil files beside the programs: a program run from the unpacked folder finds `stencils` there, and install.sh copies them to where an installed one looks.
     add_stencils "${bin_dirs[0]}/stencils" "$dir/stencils"
+    # The spelling dictionaries, one folder a language, where a program run from the unpacked folder finds them; install.sh copies them to where an installed one looks.
+    add_language_packs "${bin_dirs[0]}/language-packs" "$dir/language-packs"
     cp "$root/packaging/linux/install.sh" "$dir/install.sh"
     chmod 755 "$dir/install.sh"
     render_readme "$root/packaging/linux/README.txt" "$dir/README.txt"
@@ -147,6 +151,7 @@ windows)
     add_licences "$dir"
     # The stencil files beside the programs, where they look for them.
     add_stencils "${bin_dirs[0]}/stencils" "$dir/stencils"
+    add_language_packs "${bin_dirs[0]}/language-packs" "$dir/language-packs"
     need "$dir/diacraft.exe" "$dir/diacraft-cli.exe" "$dir/README.txt"
     need_licences "$dir"
     # The portable marker (owner ruling 2026-11-29): an empty file named `portable` beside the programs makes craft-settings keep the settings and the logs in
@@ -237,6 +242,8 @@ macos)
     # The stencil files go in the app's Resources too, one copy for the app and for the command line beside it (the fourth and fifth folders), and they are in the app
     # before it is signed: the signature covers its resources.
     add_stencils "${bin_dirs[0]}/stencils" "$app/Contents/Resources/stencils"
+    # The spelling dictionaries go the same way: in the app's Resources, before it is signed, and the command line beside the app finds them there.
+    add_language_packs "${bin_dirs[0]}/language-packs" "$app/Contents/Resources/language-packs"
     sign "$dir/diacraft-cli"
     sign "$app/Contents/MacOS/DiaCraft"
     sign "$app"

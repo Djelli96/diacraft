@@ -21,6 +21,10 @@ use crate::undo_label;
 /// The label of `edit.copy_drawio`, in one place: the window's menus and the help take it from the registry.
 pub const COPY_DRAWIO_LABEL: &str = "Copy as draw.io Diagram";
 
+/// The labels of the two copies as an Excalidraw scene, of the shapes selected and of the page, in one place as [`COPY_DRAWIO_LABEL`] is.
+pub const COPY_EXCALIDRAW_LABEL: &str = "Copy as Excalidraw";
+pub const COPY_PAGE_EXCALIDRAW_LABEL: &str = "Copy Page as Excalidraw";
+
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(
@@ -49,6 +53,28 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             copy_drawio
         ),
         cmd!(
+            "edit.copy_excalidraw",
+            COPY_EXCALIDRAW_LABEL,
+            ["Home", "Clipboard"],
+            None,
+            "ids: array of whole numbers, the shapes to copy (with everything inside them, and the label shapes tied to them): with none the copy is refused, since nothing is selected; \
+             page: whole number, optional, the id of the page (default: the first page holding all the shapes). The answer's text is the shapes as the JSON of an Excalidraw clipboard, as the \
+             editor's own copy writes it, elements how many elements it holds, and notes what could not be kept, in sentences: the window puts the text on the system clipboard, and the \
+             session's own copy is left as it was",
+            has_document,
+            copy_excalidraw
+        ),
+        cmd!(
+            "edit.copy_page_excalidraw",
+            COPY_PAGE_EXCALIDRAW_LABEL,
+            ["Home", "Clipboard"],
+            None,
+            "page: whole number, optional, the id of the page to copy whole, as file.export writes it into an .excalidraw file (default: the first page that is not a background). A page with \
+             nothing to copy is refused. The answer is that of edit.copy_excalidraw",
+            has_document,
+            copy_page_excalidraw
+        ),
+        cmd!(
             query "text.copy",
             "Copy Text",
             ["Home", "Clipboard"],
@@ -69,7 +95,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             Some("Cmd+X"),
             "ids: array of whole numbers, the shapes to cut: copied with everything they hold, then deleted as shape.delete does, in one undo step (glued connectors stay, with a free end). The shapes shape.delete keeps for their locks, \
              a locked member of a container or a locked item of a list among them, are copied and not removed, and are listed in the answer's locked, with says, the words of why, and copied counts the shapes put on the clipboard, and selected names the one shape to select after as shape.delete does \
-             (a cut that removes nothing is no undo step, and it still answers, because it copies. A cut of a flowchart's list of lanes that takes the frame along copies the frame with all it holds. A cut of a member of a container with Lock Container on is refused as its delete is, with nothing copied); \
+             (a cut that removes nothing is no undo step, and it still answers, because it copies. A cut of a flowchart's list of lanes that takes the frame along copies the frame with all it holds. A cut of a BPMN pool's frame copies the whole pool and removes what shape.delete removes of it. A cut of a member of a container with Lock Container on is refused as its delete is, with nothing copied); \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes); \
              copy_only: true or false, optional (default false), true copies what the cut copies and takes nothing off the page (no undo step), for a window that copies first; \
              keep_clipboard: true or false, optional (default false), true leaves the session's clipboard as it is, for that window cutting once the system clipboard has the copy (not with copy_only)",
@@ -128,6 +154,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "ids: array of whole numbers, the shapes to duplicate (with everything inside them): copied and pasted on the same page at once, \
              the clipboard left as it is; dx: number, optional, inches to the right of the originals (default 3% of the page's width); \
              dy: number, optional, inches up from the originals (default 3% of the page's width down); \
+             into_group: whole number, optional, the id of the group the copies were let go over by a Ctrl drag (the window sends it): the copies with IsDropSource 1 become its members \
+             when its IsDropTarget reads 1, as Add to Group adds them. A duplicate with no into_group joins nothing; \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
             has_document,
             duplicate
@@ -155,7 +183,7 @@ fn can_paste_external(s: &Session) -> std::result::Result<(), String> {
 }
 
 /// A paste can run when the document has something on its clipboard.
-fn can_paste(s: &Session) -> std::result::Result<(), String> {
+pub(super) fn can_paste(s: &Session) -> std::result::Result<(), String> {
     has_document(s)?;
     if s.clipboard().is_some_and(|c| !c.is_empty()) { Ok(()) } else { Err("the clipboard is empty".to_owned()) }
 }
@@ -274,6 +302,46 @@ fn copy_drawio(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(answer)
 }
 
+/// The shapes named as an Excalidraw clipboard → `{page, copied, elements, bytes, text, written, notes}`: the text its copy writes, and what was not
+/// kept. The document and the session's copy are not changed, as in [`copy_drawio`]. It never falls back to the page: [`copy_page_excalidraw`] is the copy of one.
+fn copy_excalidraw(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "edit.copy_excalidraw";
+    if names_nothing(p) {
+        return Err(bad(ID, "nothing is selected"));
+    }
+    let ids = required_ids(p, "ids", ID)?;
+    let page = target_page(s, p, &ids, ID)?;
+    scene_answer(s, ID, page, Some(&ids))
+}
+
+/// [`copy_excalidraw`] of every shape of a page but its guides, with the background pages it shows.
+fn copy_page_excalidraw(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "edit.copy_page_excalidraw";
+    let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
+    let page = match optional_whole(p, "page", ID)? {
+        Some(page) => page,
+        None => doc.first_foreground_page().map(|first| first.id).ok_or_else(|| bad(ID, "the document has no pages"))?,
+    };
+    scene_answer(s, ID, page, None)
+}
+
+fn scene_answer(s: &mut Session, cmd: &str, page: u32, ids: Option<&[u32]>) -> Result<Value> {
+    let copy = super::file::scene_copy(s, cmd, page, ids)?;
+    if copy.elements == 0 {
+        return Err(failed(cmd, if ids.is_some() { "the shapes have nothing to copy" } else { "the page has no shapes to copy" }));
+    }
+    s.clipboard_handed_over();
+    Ok(json!({
+        "page": page,
+        "copied": ids.map_or(copy.elements, <[u32]>::len),
+        "elements": copy.elements,
+        "bytes": copy.text.len(),
+        "text": copy.text,
+        "written": copy.written.to_json(),
+        "notes": crate::drawiofile::written::copied_words(&copy.written),
+    }))
+}
+
 /// **Why a Cut differs from a Delete**: a delete that the locks leave nothing to remove fails, while a cut of the same shapes answers `Ok`, because it still copies
 /// (the owner's ruling on Q37), so the clipboard changed and "nothing changed" does not hold. This is the lead's reading of the owner's ruling of 2026-12-05, which the owner
 /// may overrule: `false` turns it over, and the cut then fails with nothing copied.
@@ -332,7 +400,7 @@ fn cut(s: &mut Session, p: &Value) -> Result<Value> {
 
 /// What a paste or a duplicate answers: `{page, ids, created}`, and `notes`, words that say what it left out, only when there are some (a master it put back held references to parts
 /// of its file).
-fn paste_answer(page: u32, pasted: &draw::Pasted) -> Value {
+pub(super) fn paste_answer(page: u32, pasted: &draw::Pasted) -> Value {
     let mut answer = json!({ "page": page, "ids": pasted.ids, "created": pasted.created });
     if !pasted.notes.is_empty() {
         answer["notes"] = json!(pasted.notes);
@@ -477,10 +545,11 @@ fn paste_hyperlink(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// Copies the shapes and pastes them on the same page at once → `{page, ids, created}` as `edit.paste`.
-fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
+pub(super) fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.duplicate";
     let ids = required_ids(p, "ids", ID)?;
     let (dx, dy) = (optional_number(p, "dx", ID)?, optional_number(p, "dy", ID)?);
+    let into_group = super::params::optional_whole(p, "into_group", ID)?;
     let page = target_page(s, p, &ids, ID)?;
     let k = page_scale(s, page);
     // A distance given is in paper inches; one left out is the page's step, which is in drawing units already.
@@ -491,8 +560,13 @@ fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
     let pasted = s.edit(undo_label::DUPLICATE, |doc| {
         let pasted = draw::duplicate_shapes(doc, page, &ids, offset, above).map_err(|problem| problem.into_engine(ID))?;
         draw::fit_page(doc, page, &pasted.ids).map_err(|problem| problem.into_engine(ID))?;
-        Ok(pasted)
+        // Copies let go over a group that accepts drops join it: the window's Ctrl drag says which group.
+        let joined = super::group_drop::join_dropped(doc, page, into_group, &pasted.ids).map_err(|problem| problem.into_engine(ID))?;
+        Ok((pasted, joined))
     })?;
+    let (pasted, joined) = pasted;
     s.note_id(page, pasted.highest);
-    Ok(paste_answer(page, &pasted))
+    let mut out = paste_answer(page, &pasted);
+    super::group_drop::note_joined(&mut out, &joined);
+    Ok(out)
 }

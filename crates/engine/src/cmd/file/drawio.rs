@@ -150,7 +150,7 @@ pub(super) fn export_image(
 
 /// A stencil is not saved as a diagram, in a picture or not.
 pub(super) fn refuse_a_stencil(s: &Session, cmd: &str) -> Result<()> {
-    if s.source().is_some_and(OpenFile::is_stencil) { Err(refused_save(cmd, Why::StencilToDrawio, true)) } else { Ok(()) }
+    if s.is_stencil() { Err(refused_save(cmd, Why::StencilToDrawio, true)) } else { Ok(()) }
 }
 
 /// The end of an export: the summary says what was left out, a macro project among it, and names the file, which is then written.
@@ -181,7 +181,7 @@ fn file_of(cmd: &str, doc: &Document, compressed: bool) -> Result<DrawioSave> {
 }
 
 /// How many parts of the drawing are a macro project, of either format.
-fn macro_parts(doc: &Document) -> usize {
+pub(super) fn macro_parts(doc: &Document) -> usize {
     doc.parts.iter().filter(|part| is_macro_part(part)).count()
 }
 
@@ -191,6 +191,6 @@ fn variant_of(target: &Path) -> &'static str {
 }
 
 /// The name of the file at `path`, as the caller typed it, for the summary.
-fn name_of(path: &Path) -> String {
+pub(super) fn name_of(path: &Path) -> String {
     path.file_name().map(|name| shown(&name.to_string_lossy(), NAME_CHARS)).unwrap_or_default()
 }

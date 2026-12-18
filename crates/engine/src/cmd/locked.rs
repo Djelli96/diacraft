@@ -27,13 +27,13 @@ use crate::Session;
 use crate::draw::{self, layers};
 use crate::error::{Result, bad};
 
-/// The commands whose `id` names no shape: a page's (`page.*`), a master's (`master.alt_text`), a stencil's (`stencil.*`) or a help topic's (`help.topic`). Their `ids`, if they had any, would be shapes.
+/// The commands whose `id` names no shape: a page's (`page.*`), a style's (`style.rename`), a master's (`master.alt_text`), a stencil's (`stencil.*`) or a help topic's (`help.topic`). Their `ids`, if they had any, would be shapes.
 pub(crate) const ID_NAMES_NO_SHAPE: &[&str] =
-    &["page.rename", "page.duplicate", "page.delete", "page.move", "master.alt_text", "stencil.open", "stencil.close", "help.topic"];
+    &["page.rename", "page.duplicate", "page.delete", "page.move", "style.rename", "master.alt_text", "stencil.open", "stencil.close", "help.topic"];
 
 /// The commands that pass over a shape on a locked layer themselves (they change the others, name it in their answer's `skipped`, and are refused in the words of the lock when
 /// every shape they name is on one), so the registry does not refuse them for it.
-pub(crate) const PASSES_OVER_LOCKED: &[&str] = &["hyperlink.add", "shape.convert_to_group"];
+pub(crate) const PASSES_OVER_LOCKED: &[&str] = &["hyperlink.add", "shape.convert_to_group", "shape.update_alignment_box"];
 
 /// The commands that read, set and clear in one call, each with the keys that make a call a write: a call that gives none of them only reads, and a read changes nothing, so it is no
 /// edit of the shape it names (the alt text of a shape on a locked layer can be read: the window reads it, and so must a program). A key is given when the call has it and it is

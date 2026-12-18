@@ -431,7 +431,11 @@ fn a_removal_between_two_openings_leaves_the_file_the_rows_the_window_showed() {
     let held = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.path().join(recent::RECENT_LOCK)).unwrap();
     held.try_lock().unwrap();
     store.add(&a).unwrap();
-    assert!(store.flush().is_err(), "the write fails while another window holds the lock");
+    assert_eq!(
+        store.flush(),
+        Err("another DiaCraft window is changing the list of recent drawings; the change is written in a moment".to_owned()),
+        "the write fails while another window holds the lock"
+    );
     assert!(!recent_paths(&store).iter().any(|p| p == oldest.to_str().unwrap()), "the first opening pushed the oldest row off");
     assert!(store.remove(removed.to_str().unwrap()).unwrap());
     store.add(&a).unwrap();

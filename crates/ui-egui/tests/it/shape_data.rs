@@ -843,9 +843,9 @@ fn list_formats_of_a_number_has_examples_in_the_unit_of_the_page() {
     assert_eq!(listed_field(&mut w, id, "Size")["shown"], "3.14");
 }
 
-/// A new field of a type whose Language box is live shows the drawing's language, and OK writes it; a field whose box is greyed gets none.
+/// A new field of any type shows the drawing's language, and OK writes it; only a new date field holds `Calendar` 0.
 #[test]
-fn a_new_field_gets_the_drawings_language_when_its_box_is_live() {
+fn a_new_field_gets_the_drawings_language_whatever_its_type() {
     let (mut w, id) = window_with_a_shape();
     new_field(&mut w, "string");
     type_in_box(&mut w, "data.label", "Owner");
@@ -853,11 +853,17 @@ fn a_new_field_gets_the_drawings_language_when_its_box_is_live() {
     click_on(&mut w, "data.new");
     choose_type(&mut w, "number");
     type_in_box(&mut w, "data.label", "Qty");
+    click_on(&mut w, "data.new");
+    choose_type(&mut w, "date");
+    type_in_box(&mut w, "data.label", "Due");
     click_on(&mut w, "data.ok");
     let owner = listed_field(&mut w, id, "Owner");
-    assert_eq!((owner["lang_id"].as_str(), owner["calendar"].as_u64()), (Some("en-US"), Some(0)), "{owner}");
+    assert_eq!((owner["lang_id"].as_str(), owner["calendar"].is_null()), (Some("en-US"), true), "a string holds no calendar: {owner}");
     let qty = listed_field(&mut w, id, "Qty");
-    assert!(qty["lang_id"].is_null() || qty["lang_id"] == "", "a number gets no language: {qty}");
+    assert_eq!(qty["lang_id"], "en-US", "a number gets the drawing's language too: {qty}");
+    assert!(qty["calendar"].is_null(), "a number holds no calendar: {qty}");
+    let due = listed_field(&mut w, id, "Due");
+    assert_eq!((due["lang_id"].as_str(), due["calendar"].as_u64()), (Some("en-US"), Some(0)), "a date holds calendar 0: {due}");
 }
 
 /// The language is the drawing's own (`DocLangID`).

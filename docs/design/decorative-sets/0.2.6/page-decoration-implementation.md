@@ -83,9 +83,3 @@ and in paper on a dark one. The ochre ink that several palettes list appears in 
 | Harbor Sill | `borders-and-titles/folio-a-02.png` R3 C2 | `crates/engine/src/draw/decor/borders.rs`: `harbor_sill`, `harbor_sill_title` | original AI-assisted concept rebuilt in Rust |
 | Salt Cartouche | `borders-and-titles/folio-a-02.png` R3 C3 | `crates/engine/src/draw/decor/borders.rs`: `salt_cartouche`, `salt_cartouche_title` | original AI-assisted concept rebuilt in Rust |
 | Paper Anchorage | `borders-and-titles/folio-a-02.png` R3 C4 | `crates/engine/src/draw/decor/borders.rs`: `paper_anchorage`, `paper_anchorage_title` | original AI-assisted concept rebuilt in Rust |
-
-## Revision history
-
-| Date | Change | Summary |
-|---|---|---|
-| 2026-11-28 | major | The record of the 24 backgrounds and 24 borders |

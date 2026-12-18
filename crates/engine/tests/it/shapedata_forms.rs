@@ -1,5 +1,5 @@
 //! The `Property` cells **in the forms files hold them**. A language is a tag such as `en-US`, a date never set is a
-//! plain 0 and a set one ISO text with `DATE`, a calendar is one of MS-VSDX's fourteen numbers and a new field holds 0, the Ask on drop cell is `Verify`
+//! plain 0 and a set one ISO text with `DATE`, a calendar is one of MS-VSDX's fourteen numbers and a new date field holds 0, another new type none, the Ask on drop cell is `Verify`
 //! in a file and in a formula, and a `Type` outside the eight is kept as written and listed as unknown. The vector is a file written here from the spec's forms
 //! (`forms.vsdx`): every form is read as the spec says, and a VSDX save in place, a `.diacraft` and the after-save check keep each cell as it was written.
 
@@ -252,16 +252,19 @@ fn a_language_is_given_and_written_as_a_tag_and_a_number_a_file_holds_is_kept() 
     assert_eq!(field(&all, "Old")["lang_id"], "1033");
     define(&mut s, id, json!([{"row": "When"}, {"row": "Old", "label": "Older"}]));
     assert_eq!(value_of(&s, id, "Old", "LangID").as_deref(), Some("1033"), "kept as it was");
+    // A new field a caller gives no language is given none.
+    define(&mut s, id, json!([{"label": "Plain", "name": "Plain"}]));
+    assert_eq!(value_of(&s, id, "Plain", "LangID"), None, "no language given, none written");
 }
 
-/// A calendar is a number MS-VSDX lists (0 to 13), named; a new field holds 0; `shapedata.types` lists the fourteen.
+/// A calendar is a number MS-VSDX lists (0 to 13), named; a new date field holds 0 and another type holds none; `shapedata.types` lists the fourteen.
 #[test]
-fn a_calendar_is_one_of_the_fourteen_numbers_named_and_a_new_field_holds_0() {
+fn a_calendar_is_one_of_the_fourteen_numbers_named_and_a_new_date_field_holds_0() {
     let mut s = blank_session();
     let id = shape(&mut s);
     define(&mut s, id, json!([{"label": "Due", "name": "Due", "type": "date"}, {"label": "Text", "name": "Text"}]));
-    assert_eq!(cell(&s, id, "Due", "Calendar"), Some((None, Some("0".to_owned()), None)), "a new field holds 0, as every file's does");
-    assert_eq!(value_of(&s, id, "Text", "Calendar").as_deref(), Some("0"));
+    assert_eq!(cell(&s, id, "Due", "Calendar"), Some((None, Some("0".to_owned()), None)), "a new date field holds 0, as every file's does");
+    assert_eq!(value_of(&s, id, "Text", "Calendar"), None, "a new field of another type holds no calendar");
     let due = field(&fields(&mut s, id), "Due").clone();
     assert_eq!((due["calendar"].as_u64(), due["calendar_name"].as_str()), (Some(0), Some("Western")));
     define(&mut s, id, json!([{"row": "Due", "calendar": 13}, {"row": "Text"}]));

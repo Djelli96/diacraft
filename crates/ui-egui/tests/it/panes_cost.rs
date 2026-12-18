@@ -1,6 +1,8 @@
 //! The work the panes do on big drawings, **counted** and never timed (`diacraft_ui_egui::work`): a page of detailed shapes selected as a whole, and a
 //! document with thousands of masters. What each frame does is bounded by what the pane shows, and what depends on the drawing is done once for each revision.
 
+use egui::{Event, Modifiers, MouseWheelSource, MouseWheelUnit, TouchPhase, vec2};
+
 use diacraft_engine::Session;
 use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::render_worker::bundled_drawer;
@@ -8,10 +10,9 @@ use diacraft_ui_egui::work;
 use serde_json::json;
 
 use crate::fixture;
-use crate::support::{Rest, TempDir, Window, fast_window, run_command};
+use crate::support::{Rest, TempDir, Window, fast_window, move_to, run_command};
 
 const THUMB_POINT_BUDGET: usize = work::THUMB_POINT_BUDGET;
-const EXPLORER_ROWS_MAX: usize = work::EXPLORER_ROWS_MAX;
 
 fn window_of(dir: &TempDir, bytes: &[u8]) -> Window {
     let path = fixture::write(dir.path(), "big.vsdx", bytes);
@@ -85,8 +86,8 @@ fn size_and_position_and_pan_and_zoom_do_bounded_work_on_a_page_of_detailed_shap
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// A document with 6,000 masters: the tree is counted once for each revision in one pass that builds no name, only the branches that are unfolded build names
-/// and only the first rows of them, and the rest is said in one line.
+/// A document with 6,000 masters: the tree is counted once for each revision in one pass that builds no name, only the branches that are open read names (to
+/// sort them), and a caption is built for the rows in view alone, once for each revision.
 #[test]
 fn drawing_explorer_builds_only_the_rows_it_shows_and_once_for_each_revision() {
     let dir = TempDir::new("masters");
@@ -98,41 +99,57 @@ fn drawing_explorer_builds_only_the_rows_it_shows_and_once_for_each_revision() {
     let folded = work::work();
     assert_eq!(folded.explorer_scans, 1, "{folded:?}");
     assert_eq!(folded.explorer_names, 1, "only the page's name was built: the masters are folded");
+    assert_eq!(folded.explorer_sorted, 0, "{folded:?}");
     assert!(w.state().element("explorer.branch.masters").is_some());
-    assert!(w.state().element("explorer.more.masters").is_none());
     run_command(&mut w, "window.explorerBranch", json!({"branch": "masters", "open": true}));
     w.rest();
     frames(&mut w, 20);
     let open_now = work::work();
     assert_eq!(open_now.explorer_scans, 1, "unfolding a branch does not count the tree again: {open_now:?}");
-    assert_eq!(open_now.explorer_names, 1 + EXPLORER_ROWS_MAX, "the first rows of the masters and no more: {open_now:?}");
-    assert!(w.state().element("explorer.more.masters").is_some(), "the rest is said in a line");
-    // A new revision: counted again once, and the rows of the branches that are unfolded built again.
+    assert_eq!(open_now.explorer_sorted, 6_000, "the names of the open branch are read once to sort them: {open_now:?}");
+    assert!(open_now.explorer_names > 10 && open_now.explorer_names < 80, "captions for the rows in view alone: {open_now:?}");
+    // A new revision: counted and sorted again once, and the captions of the rows in view built again.
     run_command(&mut w, "page.add", json!({"name": "Second"}));
     w.rest();
     frames(&mut w, 10);
     let next = work::work();
     assert_eq!(next.explorer_scans, 2, "{next:?}");
-    assert_eq!(next.explorer_names, open_now.explorer_names + 2 + EXPLORER_ROWS_MAX, "{next:?}");
+    assert_eq!(next.explorer_sorted, 12_000, "{next:?}");
+    assert!(next.explorer_names < open_now.explorer_names + 80, "{next:?}");
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// A branch of more than the cap lists the cap and says how many it leaves out; a branch of fewer says nothing.
+/// Every master of a long branch is listed and none is left out: the last by name comes into view when the pane is scrolled to its end.
 #[test]
-fn a_branch_over_the_row_cap_lists_the_cap_and_says_how_many_it_leaves_out() {
-    use egui_kittest::kittest::Queryable;
-    let dir = TempDir::new("cap");
-    let mut w = window_of(&dir, &fixture::many_masters_vsdx(EXPLORER_ROWS_MAX as u32 + 25));
+fn a_long_branch_lists_every_row_and_draws_the_ones_in_view() {
+    let dir = TempDir::new("long");
+    let mut w = window_of(&dir, &fixture::many_masters_vsdx(325));
     open(&mut w, "drawing_explorer");
     run_command(&mut w, "window.explorerBranch", json!({"branch": "masters", "open": true}));
     w.rest();
-    w.get_by_label("25 more not listed");
-    let few = TempDir::new("under");
-    let mut small = window_of(&few, &fixture::many_masters_vsdx(40));
-    open(&mut small, "drawing_explorer");
-    run_command(&mut small, "window.explorerBranch", json!({"branch": "masters", "open": true}));
-    small.rest();
-    assert!(small.state().element("explorer.more.masters").is_none());
+    // "Master 99" sorts last as text.
+    assert!(w.state().element("explorer.master.99").is_none(), "out of view");
+    let at = w.state().element("pane.drawing_explorer").expect("the pane").rect.center();
+    for _ in 0..3 {
+        move_to(&mut w, at);
+    }
+    for _ in 0..80 {
+        w.input_mut().events.push(Event::MouseWheel {
+            unit: MouseWheelUnit::Line,
+            delta: vec2(0.0, -40.0),
+            modifiers: Modifiers::NONE,
+            phase: TouchPhase::Move,
+            source: MouseWheelSource::Unknown,
+        });
+        w.step();
+    }
+    // The scroll eases to its end over many frames, more than `rest` allows for a window that has stopped asking for one.
+    for _ in 0..60 {
+        w.step();
+    }
+    w.rest();
+    assert!(w.state().element("explorer.master.99").is_some(), "the last row is reached");
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// A page of 5,000 shapes (the most the scene reads): every one has a box in the picture, whatever their detail, and a drawing of simple shapes says nothing

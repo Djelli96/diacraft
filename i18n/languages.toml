@@ -1,0 +1,76 @@
+# The languages DiaCraft's window is offered in. One table per language, named by its code in lower case.
+#
+# `crates/i18n/build.rs` reads this file: a language with `app = "offered"` is built into the programs from
+# `app/locales/<code>/diacraft.tsv`, and a missing catalog stops the build. The keys:
+#
+#   name           the language's name in itself, as the Options list shows it
+#   scripts        the scripts the language is written in, as ISO 15924 codes
+#   rtl            true when the language is written from right to left; such a language is not offered yet
+#   app            "offered" (built in and listed in Options > Language) or "none"
+#   site           "published" or "none": whether the website has pages in the language
+#   model          the model that wrote the translation; present for an AI translation, and it is what turns on
+#                  the line "Translated with AI; corrections welcome" under the list
+#   translated_on  the date of the translation, YYYY-MM-DD
+
+[da]
+name = "Dansk"
+scripts = ["Latn"]
+rtl = false
+app = "offered"
+site = "none"
+model = "AI-assisted"
+translated_on = "2026-12-15"
+
+[de]
+name = "Deutsch"
+scripts = ["Latn"]
+rtl = false
+app = "offered"
+site = "none"
+model = "AI-assisted"
+translated_on = "2026-12-15"
+
+[es]
+name = "Español"
+scripts = ["Latn"]
+rtl = false
+app = "offered"
+site = "none"
+model = "AI-assisted"
+translated_on = "2026-12-15"
+
+[fr]
+name = "Français"
+scripts = ["Latn"]
+rtl = false
+app = "offered"
+site = "none"
+model = "AI-assisted"
+translated_on = "2026-12-15"
+
+[it]
+name = "Italiano"
+scripts = ["Latn"]
+rtl = false
+app = "offered"
+site = "none"
+model = "AI-assisted"
+translated_on = "2026-12-15"
+
+[pt-br]
+name = "Português (Brasil)"
+scripts = ["Latn"]
+rtl = false
+app = "offered"
+site = "none"
+model = "AI-assisted"
+translated_on = "2026-12-15"
+
+[sv]
+name = "Svenska"
+scripts = ["Latn"]
+rtl = false
+app = "offered"
+site = "none"
+model = "AI-assisted"
+translated_on = "2026-12-15"

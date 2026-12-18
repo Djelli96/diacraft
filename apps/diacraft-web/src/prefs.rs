@@ -4,7 +4,7 @@
 //! `diacraft.proofing.dictionaries/Custom.dic` and `diacraft.proofing.autocorrect/en.tsv` are the files (design 6.1). [`StorageHost`] is the [`PrefsHost`] over any [`Storage`];
 //! `web_prefs.rs` (`wasm32` only) is the `Storage` of the browser, and the tests give it a map. **A browser gives an origin about 5 MB for everything**, and other pages of the
 //! origin and other apps' keys share it, so DiaCraft takes at most [`WEB_PREFS_BYTES`] of it, counted over all of its keys (names and values), and refuses a write past that in
-//! words, with nothing changed. A file is text (a browser's storage holds strings): the word lists and the AutoCorrect lists DiaCraft writes are UTF-8, and bytes that are not
+//! words, with nothing changed (the keys of My Shapes, `my_shapes.rs`, are not counted: they have a budget of 2 MiB beside it). A file is text (a browser's storage holds strings): the word lists and the AutoCorrect lists DiaCraft writes are UTF-8, and bytes that are not
 //! are refused. Nothing here reads a key that is not DiaCraft's or sends anything anywhere.
 
 use diacraft_ui_egui::prefs_host::{FileHost, FileKind, FileName, PrefsError, PrefsHost};
@@ -72,7 +72,8 @@ impl<S: Storage> StorageHost<S> {
     fn taken_by_the_others(&self, key: &str) -> Result<usize, PrefsError> {
         let mut total = 0_usize;
         for name in self.storage.keys().map_err(Self::io)?.into_iter().take(MAX_KEYS) {
-            if name == key || !name.starts_with(KEY_PREFIX) {
+            // The keys of My Shapes have a budget of their own (`my_shapes.rs`): they are counted there and not here.
+            if name == key || !name.starts_with(KEY_PREFIX) || name.starts_with(crate::my_shapes::KEY_PREFIX) {
                 continue;
             }
             let value = self.storage.get(&name).map_err(Self::io)?.unwrap_or_default();
@@ -95,7 +96,7 @@ impl<S: Storage> StorageHost<S> {
 }
 
 /// `1 MiB`, `64 KiB`, `300 bytes`.
-fn size_words(bytes: usize) -> String {
+pub(crate) fn size_words(bytes: usize) -> String {
     if bytes >= 1 << 20 && bytes.is_multiple_of(1 << 20) {
         format!("{} MiB", bytes >> 20)
     } else if bytes >= 1 << 10 && bytes.is_multiple_of(1 << 10) {

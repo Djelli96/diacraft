@@ -30,9 +30,9 @@ The drawing is made from the diagram inside, and the picture around it is not ke
 
 - Every page, with its layers.
 - Shapes with their fill, line, shadow, locks and groups. A shape drawn by a stencil that the file holds keeps that outline and its connection points. Colours, line styles, text and pictures inside the stencil are not kept.
-- Connectors, glued to their shapes, with their line ends and labels. A connector that ends on another connector is glued to a connection point DiaCraft adds there, so its end follows. DiaCraft routes a right-angle connector that has no bends of its own.
+- Connectors, glued to their shapes, with their line ends and labels. A connector that ends on another connector is glued to a connection point DiaCraft adds there, so its end follows. DiaCraft routes a right-angle connector that has no bends of its own. A curved connector opens as the curve DiaCraft draws for its route, so it keeps its look when it is routed again.
 - Labels in their places. When a connector moves, its label stays as far along the line as the diagram had it, and as far to the side. A label you drag with [Text Block](ctl:TextBlockTool) stays where you put it. A label with a border keeps it as a box round its words.
-- The text of shapes and connectors, and their data, links and tooltips.
+- The text of shapes and connectors, and their data, links and tooltips. A link to a page follows that page when you rename it, as a link made in DiaCraft does.
 - Turned connector labels. A label turned within 3 degrees of its connector's line is laid exactly along the line, and follows it when the connector moves. A label turned further keeps its angle on the page, and a label with no turn stays level.
 - Pictures that the diagram holds itself, page colours and background pages. A page colour becomes a background page of its own.
 

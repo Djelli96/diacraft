@@ -53,13 +53,19 @@ pub const TABLE: &[(&str, Class)] = &[
     ("prefs", Class::Standalone),
     // The help layer: the format of the in-app help, its parser, catalogs, ranking and tables, with no DiaCraft type, so that it can move to craft-libs as `craft-help`.
     ("help", Class::Standalone),
-    // The desktop's system clipboard (CLIP.LIB): one item in several formats, with each system's client behind a safe API, no DiaCraft type, so that it can move to craft-libs. The window takes
+    // The languages the window is offered in: the built-in catalogs, the current language, the lookups and the choice of a language from the system's preferences, with no DiaCraft type
+    // and no window type, so that the window, the apps, the command line and the build tool reach one crate.
+    ("i18n", Class::Standalone),
+    // The desktop's system clipboard: one item in several formats, with each system's client behind a safe API, no DiaCraft type, so that it can move to craft-libs. The window takes
     // the item through a trait of its own and the desktop app hands it the client.
     ("clipboard", Class::Standalone),
     // L1: the document model and the font database
     ("doc", Class::Layer(1)),
     ("fonts", Class::Layer(1)),
     // L2: recalculation, text layout, shape operations, graph layout, connector routing, plug-ins, the ShapeSheet XML codec
+    // The spelling check over craft-proof: paragraphs, custom dictionaries and dictionary sources. It uses `doc` and `fonts` (layer 1) and the standalone
+    // `container` and `prefs`, and no document model, so that the window's live check and the engine's walk share it.
+    ("proof", Class::Layer(2)),
     ("calc", Class::Layer(2)),
     ("text", Class::Layer(2)),
     ("pathops", Class::Layer(2)),
@@ -83,6 +89,10 @@ pub const TABLE: &[(&str, Class)] = &[
     // inside the layer. Import only: the engine opens these files, and nothing writes them.
     ("mxfile", Class::Layer(3)),
     ("scenejson", Class::Layer(3)),
+    ("dot", Class::Layer(3)),
+    ("graphml", Class::Layer(3)),
+    ("bpmn", Class::Layer(3)),
+    ("mermaid", Class::Layer(3)),
     ("vsd", Class::Layer(3)),
     ("vdx", Class::Layer(3)),
     ("svg", Class::Layer(3)),
@@ -121,7 +131,7 @@ pub const TABLE: &[(&str, Class)] = &[
 /// `render` before `svg` and before `pdf`: the walk of a page is written once, in `render`, and an export writer implements its `Target`
 /// trait. The two writers do not use each other.
 ///
-/// `render` before `emf`: the EMF writer of a copy's picture (CLIP.EMF) is one more `Target` of the same walk, as the SVG and PDF writers are, and
+/// `render` before `emf`: the EMF writer of a copy's picture is one more `Target` of the same walk, as the SVG and PDF writers are, and
 /// uses neither of them.
 ///
 /// `text` before `calc`: `TEXTWIDTH` and `TEXTHEIGHT` are the size of the text laid out, so the evaluator lays it out with the text crate and does

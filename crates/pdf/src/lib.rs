@@ -30,6 +30,9 @@ mod print;
 mod target;
 mod text;
 
+#[cfg(kani)]
+mod kani_proofs;
+
 use craft_pdf::write::{self, Metadata, Writer, backend as krilla};
 use diacraft_color::Rgba;
 use diacraft_doc::Document;

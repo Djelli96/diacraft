@@ -73,7 +73,7 @@ fn read_back(path: &Path) -> Vec<usize> {
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------ the dialogs
 
-type Asked = Arc<Mutex<Vec<SaveRequest>>>;
+pub(crate) type Asked = Arc<Mutex<Vec<SaveRequest>>>;
 
 /// A Save dialog that answers each of `answers` in turn, remembering what it was asked; nothing once they are used up.
 fn save_picker(answers: Vec<Option<PathBuf>>, asked: &Asked) -> SavePicker {
@@ -90,7 +90,7 @@ fn open_picker(paths: Vec<PathBuf>) -> FilePicker {
     Arc::new(move || queue.lock().unwrap().pop_front())
 }
 
-fn export_picker(answer: PathBuf, asked: &Arc<Mutex<Vec<String>>>) -> ExportPicker {
+pub(crate) fn export_picker(answer: PathBuf, asked: &Arc<Mutex<Vec<String>>>) -> ExportPicker {
     let asked = Arc::clone(asked);
     Arc::new(move |suggestion| {
         asked.lock().unwrap().push(suggestion);
@@ -99,39 +99,39 @@ fn export_picker(answer: PathBuf, asked: &Arc<Mutex<Vec<String>>>) -> ExportPick
 }
 
 /// A window whose Open dialog answers `files` in turn and whose Save dialog answers `answers` in turn.
-fn window_with(files: Vec<PathBuf>, answers: Vec<Option<PathBuf>>, asked: &Asked) -> Window {
+pub(crate) fn window_with(files: Vec<PathBuf>, answers: Vec<Option<PathBuf>>, asked: &Asked) -> Window {
     let (open, save) = (open_picker(files), save_picker(answers, asked));
     edit_window_with([1280.0, 900.0], |app| app.with_file_picker(open).with_save_picker(save))
 }
 
 /// Ctrl+F12: the dialog answers, and the file it names is read and shown.
-fn open_with_the_dialog(w: &mut Window) {
+pub(crate) fn open_with_the_dialog(w: &mut Window) {
     key_without_waiting(w, Key::F12, ctrl());
     w.rest();
     assert!(w.state().open_error().is_none(), "{:?}", w.state().open_error());
 }
 
-fn extensions(request: &SaveRequest) -> Vec<&'static str> {
+pub(crate) fn extensions(request: &SaveRequest) -> Vec<&'static str> {
     request.kinds.iter().map(|k| k.extension).collect()
 }
 
-fn last(asked: &Asked) -> SaveRequest {
+pub(crate) fn last(asked: &Asked) -> SaveRequest {
     asked.lock().unwrap().last().expect("the Save dialog was asked").clone()
 }
 
 /// Ctrl+S, and the dialog and the save that follow.
-fn save(w: &mut Window) {
+pub(crate) fn save(w: &mut Window) {
     key_without_waiting(w, Key::S, ctrl());
     w.rest();
 }
 
-fn save_as(w: &mut Window) {
+pub(crate) fn save_as(w: &mut Window) {
     key_without_waiting(w, Key::S, ctrl_shift());
     w.rest();
 }
 
 /// The save note on the screen, as the window keeps it.
-fn note(w: &Window) -> Vec<String> {
+pub(crate) fn note(w: &Window) -> Vec<String> {
     w.state().save_note().map(<[String]>::to_vec).unwrap_or_default()
 }
 
@@ -146,7 +146,22 @@ fn a_new_drawing_is_offered_the_diagram_type_after_the_opendocument_kinds() {
     let request = last(&asked);
     assert_eq!(
         extensions(&request),
-        ["diacraft", "diacraft-template", "odg", "otg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"],
+        [
+            "diacraft",
+            "diacraft-template",
+            "odg",
+            "otg",
+            "drawio",
+            "drawio.svg",
+            "drawio.png",
+            "excalidraw",
+            "vsdx",
+            "vsdm",
+            "vssx",
+            "vssm",
+            "vstx",
+            "vstm"
+        ],
         "{request:?}"
     );
     assert_eq!(request.kinds.iter().find(|k| k.extension == "drawio").map(|k| k.label), Some(LABEL));
@@ -178,7 +193,22 @@ fn an_opened_diagram_is_offered_its_own_type_first_in_its_folder_and_a_new_drawi
     assert_eq!(request.name, "flow.drawio");
     assert_eq!(
         extensions(&request),
-        ["drawio", "diacraft", "diacraft-template", "odg", "otg", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+        [
+            "drawio",
+            "diacraft",
+            "diacraft-template",
+            "odg",
+            "otg",
+            "drawio.svg",
+            "drawio.png",
+            "excalidraw",
+            "vsdx",
+            "vsdm",
+            "vssx",
+            "vssm",
+            "vstx",
+            "vstm"
+        ]
     );
     assert_eq!(request.directory.as_deref(), Some(dir.path()), "in the folder the diagram came from");
     // A cancelled dialog changes nothing: the next Save asks the same.
@@ -400,7 +430,7 @@ fn a_macro_project_is_asked_about_and_leaving_it_out_writes_the_diagram() {
 // ------------------------------------------------------------------------------------------------------------------------------------------------ Export
 
 /// A drawing of two pages with a rectangle on the first, and the second on view.
-fn two_pages(w: &mut Window) {
+pub(crate) fn two_pages(w: &mut Window) {
     drag_tile_to(w, "Rectangle", 4.0, 4.0);
     let added = w.state_mut().execute("page.add", &json!({"name": "Detail"})).unwrap();
     let page = u32::try_from(added["id"].as_u64().unwrap()).unwrap();
@@ -408,7 +438,7 @@ fn two_pages(w: &mut Window) {
 }
 
 /// Export, through the dialog the window has, and what follows.
-fn export(w: &mut Window) {
+pub(crate) fn export(w: &mut Window) {
     let ctx = w.ctx.clone();
     w.state_mut().export_dialog(&ctx);
     w.rest();
@@ -585,6 +615,9 @@ fn the_name_cards_offer_the_type_in_its_place() {
         .map(|e| w.state().element(&format!("name_card.kind.{e}")).unwrap_or_else(|| panic!("{e}")).rect.top())
         .collect();
     assert!(order.windows(2).all(|p| p[0] < p[1]), "PNG, SVG, PDF, then the diagram: {order:?}");
+    for scene in ["excalidraw", "excalidraw.png", "excalidraw.svg"] {
+        assert!(w.state().element(&format!("name_card.kind.{scene}")).is_some(), "{scene}");
+    }
 }
 
 /// An export in the browser delivers a diagram of every page, with the summary in the card.
@@ -760,7 +793,7 @@ fn a_drawing_opened_from_an_image_is_offered_that_image_first() {
         assert_eq!(request.name, name);
         assert_eq!(
             extensions(&request),
-            [first, "drawio", "diacraft", "diacraft-template", "odg", "otg", other, "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"],
+            [first, "drawio", "diacraft", "diacraft-template", "odg", "otg", other, "excalidraw", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"],
             "{name}"
         );
         assert_eq!(request.directory.as_deref(), Some(dir.path()), "in the folder it came from");

@@ -8,7 +8,10 @@
 //! * **Only legal names and methods**. A part name is checked by the rules the reader applies: the name, as an item name, has to
 //!   come back from the reader as the same part. A name the reader would refuse, two names that compare equal, and a name that is a path
 //!   prefix of another are errors. The item name is the part name without its slash, with every byte outside ASCII, and every byte
-//!   that is not allowed in a part name, written as `%XX`.
+//!   that is not allowed in a part name, written as `%XX`. The names added are kept once each, in the order of the reader's prefix
+//!   check (`/` before every other byte), where a name is followed by every name under it: a new name is a prefix of another when the
+//!   name after it is under it, and has a prefix among the names when the name before it is above it, so the check holds the names and
+//!   nothing for their folders, however deep they are.
 //! * **A type for every part**. A part the content types stream gives no type to is an error and not a package a reader would
 //!   take for generic XML.
 //! * **Local and central headers agree**: name, flags, method, version, time, date, checksum and both sizes. No data descriptor, no
@@ -25,12 +28,14 @@
 //! sample files R28 counts store them, and everything else is deflated; a part that deflate does not make smaller is stored. A part over 4 MiB is
 //! deflated at the fast level, since a person waits for a save and the size of the file is not content.
 
-use std::collections::HashSet;
+use std::cmp::Ordering;
+use std::collections::BTreeSet;
 use std::fmt;
 
 use diacraft_container::ContainerError;
 use diacraft_container::zip::{Add, ArchiveWriter, Method, Pack, Workers};
 
+use crate::archive::{is_under, slash_first};
 use crate::content_types::{self, CONTENT_TYPES_ITEM, ContentTypes};
 use crate::error::OpcError;
 use crate::limits::{Limits, MAX_PART_NAME_BYTES};
@@ -97,13 +102,29 @@ impl std::error::Error for WriteError {}
 /// Extensions of parts that are stored and not deflated: pictures that are compressed already, and packages embedded whole.
 const STORED_EXTENSIONS: [&str; 14] = ["png", "jpg", "jpeg", "gif", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "docx", "xlsx", "pptx", "zip"];
 
+/// A folded part name, ordered as the reader's prefix check orders names: byte by byte with `/` before every other byte, so that a name is
+/// followed by every name under it.
+#[derive(Clone, PartialEq, Eq)]
+struct Folded(String);
+
+impl Ord for Folded {
+    fn cmp(&self, other: &Self) -> Ordering {
+        slash_first(&self.0, &other.0)
+    }
+}
+
+impl PartialOrd for Folded {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 /// A part that passed the checks of [`PackageWriter::add_with`], and what it is written as.
 struct Planned {
     /// The name of its item.
     item: String,
-    /// Its folded name, and the folded name of every folder above it.
-    folded: String,
-    folders: Vec<String>,
+    /// Its folded name.
+    folded: Folded,
     /// Whether it is deflated (stored all the same when that does not make it smaller) and not stored.
     deflated: bool,
 }
@@ -112,10 +133,9 @@ struct Planned {
 pub struct PackageWriter {
     archive: ArchiveWriter,
     types: ContentTypes,
-    /// The folded names of the parts added, for the duplicate and prefix rules.
-    names: HashSet<String>,
-    /// The folded name of every folder above a part added: a part may not have one of these as its name.
-    folders: HashSet<String>,
+    /// The folded names of the parts added, for the duplicate and prefix rules: no name is the prefix of another, so the one name that is
+    /// above a new name is the one before it, and the one that is under it is the one after it.
+    names: BTreeSet<Folded>,
 }
 
 impl PackageWriter {
@@ -123,7 +143,7 @@ impl PackageWriter {
     /// stream that does not read, or is not `Types`, is an error and nothing is written.
     pub fn new(content_types: &[u8]) -> Result<PackageWriter, WriteError> {
         let (types, _) = content_types::parse(content_types, &Limits::default()).map_err(WriteError::BadContentTypes)?;
-        let mut writer = PackageWriter { archive: ArchiveWriter::new(), types, names: HashSet::new(), folders: HashSet::new() };
+        let mut writer = PackageWriter { archive: ArchiveWriter::new(), types, names: BTreeSet::new() };
         writer.archive.add_smallest(CONTENT_TYPES_ITEM, content_types).map_err(|e| from_archive(e, CONTENT_TYPES_ITEM))?;
         Ok(writer)
     }
@@ -150,7 +170,6 @@ impl PackageWriter {
         };
         written.map_err(|e| from_archive(e, name))?;
         self.names.insert(planned.folded);
-        self.folders.extend(planned.folders);
         Ok(())
     }
 
@@ -166,7 +185,6 @@ impl PackageWriter {
                 Ok(next) => {
                     // The names of the parts of this call count at once, for the parts after them: the writer is not used again after an error.
                     self.names.insert(next.folded.clone());
-                    self.folders.extend(next.folders.iter().cloned());
                     planned.push(next);
                 }
                 Err(e) => {
@@ -198,34 +216,25 @@ impl PackageWriter {
             Ok(back) if back == name => {}
             _ => return Err(invalid()),
         }
-        let folded = fold(name);
+        let folded = Folded(fold(name));
         if self.names.contains(&folded) {
             return Err(WriteError::DuplicatePart { name: name.to_owned() });
         }
-        if self.folders.contains(&folded) {
+        // No name is the prefix of another, so a part that is a folder of this one is the name just before it, and a part that is under
+        // this one is the name just after it: nothing else sorts between a name and the names under it.
+        let part_above = self.names.range::<Folded, _>(..&folded).next_back().is_some_and(|before| is_under(&folded.0, &before.0));
+        let part_under = self.names.range::<Folded, _>(&folded..).next().is_some_and(|after| is_under(&after.0, &folded.0));
+        if part_above || part_under {
             return Err(WriteError::PartNamePrefix { name: name.to_owned() });
-        }
-        // Every folder above this part, from the name up: none may be a part.
-        let mut folders = Vec::new();
-        let mut path = folded.as_str();
-        while let Some((above, _)) = path.rsplit_once('/') {
-            if above.is_empty() {
-                break;
-            }
-            if self.names.contains(above) {
-                return Err(WriteError::PartNamePrefix { name: name.to_owned() });
-            }
-            folders.push(above.to_owned());
-            path = above;
         }
         if self.types.lookup(name).is_none() {
             return Err(WriteError::NoContentType { name: name.to_owned() });
         }
         let deflated = match deflate {
             Some(choice) => choice,
-            None => !is_stored_extension(&folded),
+            None => !is_stored_extension(&folded.0),
         };
-        Ok(Planned { item, folded, folders, deflated })
+        Ok(Planned { item, folded, deflated })
     }
 
     /// The central directory and the end record. The archive is complete.

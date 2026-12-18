@@ -32,6 +32,7 @@ use diacraft_engine::draw::data_graphic::data_fields::PageField;
 use diacraft_engine::draw::data_graphic::definition::{self, ItemType};
 use diacraft_engine::draw::data_graphic::{self, Design};
 use diacraft_engine::{EngineError, Session};
+use diacraft_i18n::{nc_, tc};
 use diacraft_render::{Renderer, View, page_paper_size};
 use egui::{ColorImage, Context, CornerRadius, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use serde_json::{Value, json};
@@ -39,6 +40,7 @@ use serde_json::{Value, json};
 use crate::app::DiacraftApp;
 use crate::ask::Card;
 use crate::help::ScreenTips as _;
+use crate::i18n::{ribbon_label, ribbon_label_in};
 use crate::ribbon::controls::{Cx, chosen};
 use crate::theme::{self, Tokens, size};
 use crate::widgets;
@@ -90,7 +92,8 @@ const DATA_BARS: [&str; 10] = [
     "Thermometer",
 ];
 /// The two tiles of Color by Value: the method each names, and its words (those of Edit Item's Coloring method list).
-const COLOUR_TILES: [(&str, &str); 2] = [("unique", "Each color represents a unique value"), ("range", "Each color represents a range of values")];
+const COLOUR_TILES: [(&str, &str); 2] =
+    [("unique", nc_!("ribbon", "Each color represents a unique value")), ("range", nc_!("ribbon", "Each color represents a range of values"))];
 
 /// The width the menu has for its tiles, in points.
 pub(crate) const WIDTH: f32 = COLUMNS as f32 * TILE.x + (COLUMNS as f32 - 1.0) * GAP + 16.0;
@@ -697,6 +700,9 @@ fn tile(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, selected: &Selected, field: 
     }
 }
 
+/// The context of the rows a catalog holds for a word of the data graphic menus that means another thing elsewhere on the ribbon (Callout).
+const OWN_ROWS: &str = "ribbon.data-graphic";
+
 fn heading(ui: &mut Ui, cx: Cx, text: &str) {
     ui.add(egui::Label::new(RichText::new(text).font(theme::font(size::LABEL)).color(cx.t.text_dim)).wrap());
 }
@@ -704,9 +710,10 @@ fn heading(ui: &mut Ui, cx: Cx, text: &str) {
 /// A heading of a group of tiles with how many tiles it has in brackets, as the census read the reference's; the window records it as an element so that a test can read it.
 fn counted(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, title: &str, count: usize) {
     ui.add_space(4.0);
-    let text = format!("{title} ({count})");
-    let said = ui.add(egui::Label::new(RichText::new(&text).font(theme::font(size::LABEL)).color(cx.t.text_dim)).wrap());
-    app.note(format!("menu.datagraphic.heading.{text}"), said.rect, false);
+    let shown = format!("{} ({count})", ribbon_label_in(OWN_ROWS, title));
+    let said = ui.add(egui::Label::new(RichText::new(shown).font(theme::font(size::LABEL)).color(cx.t.text_dim)).wrap());
+    // The element's name keeps the English heading: programs and tests find it in any language.
+    app.note(format!("menu.datagraphic.heading.{title} ({count})"), said.rect, false);
 }
 
 /// A row of the menu that is a button: its caption, whether it is the one on, and what a press does.
@@ -752,9 +759,9 @@ struct Frame {
 /// Why the tiles of `kind` for `field` are quiet, if they are.
 fn quiet_for(frame: &Frame, kind: ItemType, field: &PageField) -> Option<&'static str> {
     if !frame.can_give {
-        Some("not available now")
+        Some(tc!("ribbon", "not available now"))
     } else if kind == ItemType::DataBar && !field.number {
-        Some("choose a number or currency field")
+        Some(tc!("ribbon", "choose a number or currency field"))
     } else {
         None
     }
@@ -828,7 +835,7 @@ fn colour_tiles(app: &mut DiacraftApp, ctx: &Context, frame: &Frame, field: &Pag
         .iter()
         .map(|(method, words)| Tile {
             element: format!("style.color_by_value.{method}"),
-            name: (*words).to_owned(),
+            name: ribbon_label(words).to_owned(),
             picture: made.picture(),
             current: have && frame.selected.colouring_of(&frame.listing, &field.label) == Some(*method),
             quiet: quiet_for(frame, ItemType::ColorByValue, field),
@@ -839,7 +846,7 @@ fn colour_tiles(app: &mut DiacraftApp, ctx: &Context, frame: &Frame, field: &Pag
 
 /// The tiles of the drawing's data graphics.
 fn graphic_tiles(app: &mut DiacraftApp, ctx: &Context, frame: &Frame) -> Vec<Tile> {
-    let quiet = if frame.can_apply { None } else { Some("not available now") };
+    let quiet = if frame.can_apply { None } else { Some(tc!("ribbon", "not available now")) };
     let listing = frame.listing.clone();
     let mut tiles = Vec::new();
     for graphic in listing.graphics.iter().filter(|g| !g.hidden).take(MAX_GRAPHICS_SHOWN) {
@@ -862,9 +869,9 @@ fn design_tiles(app: &mut DiacraftApp, ctx: &Context, frame: &Frame) -> Vec<Tile
     let across = |points: f32| (points * frame.scale).round().clamp(16.0, 512.0) as u32;
     let pictures = app.data_graphic_pictures(ctx, (across(TILE.x - 4.0), across(TILE.y - 4.0)));
     let quiet = if !frame.can_apply {
-        Some("not available now")
+        Some(tc!("ribbon", "not available now"))
     } else if frame.selected.ids.is_empty() {
-        Some("select a shape")
+        Some(tc!("ribbon", "select a shape"))
     } else {
         None
     };
@@ -893,19 +900,19 @@ fn graphic_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, frame: &Frame, name:
     );
     let select = known("window.dataGraphicSelect") && frame.listing.users_of(name) > 0;
     let mut run: Option<(&str, Value)> = None;
-    if row(app, ui, cx, "menu.datagraphic.action.edit", "Edit...", edit, false) {
+    if row(app, ui, cx, "menu.datagraphic.action.edit", tc!("ribbon", "Edit..."), edit, false) {
         run = Some(("window.editDataGraphic", json!({"name": name})));
     }
-    if row(app, ui, cx, "menu.datagraphic.action.rename", "Rename...", rename, false) {
+    if row(app, ui, cx, "menu.datagraphic.action.rename", tc!("ribbon", "Rename..."), rename, false) {
         run = Some(("window.renameDataGraphic", json!({"name": name})));
     }
-    if row(app, ui, cx, "menu.datagraphic.action.duplicate", "Duplicate", duplicate, false) {
+    if row(app, ui, cx, "menu.datagraphic.action.duplicate", tc!("ribbon", "Duplicate"), duplicate, false) {
         run = Some(("data_graphic.duplicate", json!({"name": name})));
     }
-    if row(app, ui, cx, "menu.datagraphic.action.delete", "Delete", delete, false) {
+    if row(app, ui, cx, "menu.datagraphic.action.delete", tc!("ribbon", "Delete"), delete, false) {
         run = Some(("window.deleteDataGraphic", json!({"name": name})));
     }
-    if row(app, ui, cx, "menu.datagraphic.action.select", "Select Shapes that use this Graphic", select, false) {
+    if row(app, ui, cx, "menu.datagraphic.action.select", tc!("ribbon", "Select Shapes that use this Graphic"), select, false) {
         run = Some(("window.dataGraphicSelect", json!({"name": name})));
     }
     if let Some((command, params)) = run {
@@ -943,49 +950,54 @@ pub(crate) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, create_ro
     let ctx = ui.ctx().clone();
     let Some(field) = frame.field.clone() else {
         // No field: This Document holds No Data Graphic alone, and the headings of the types wait for a field.
-        heading(ui, cx, "Choose a field in Data Graphic Fields to give it a style: a callout, an icon set, a data bar or colours.");
-        group(app, ui, cx, &frame, "This Document", &[remove_tile(&frame)]);
+        heading(ui, cx, tc!("ribbon", "Choose a field in Data Graphic Fields to give it a style: a callout, an icon set, a data bar or colors."));
+        group(app, ui, cx, &frame, nc_!("ribbon", "This Document"), &[remove_tile(&frame)]);
         rest_of_menu(app, ui, cx, &ctx, &frame, create_row);
         return;
     };
-    heading(ui, cx, &format!("Field: {}", field.label));
+    heading(ui, cx, &tc!("ribbon", "Field: {name}").replace("{name}", &field.label));
     // This Document: No Data Graphic, then the styles the drawing's data graphics use.
     let mut here = vec![remove_tile(&frame)];
     for used in styles_in_use(&frame.listing) {
         here.extend(style_tile(app, &ctx, &frame, used, &field, true));
     }
-    group(app, ui, cx, &frame, "This Document", &here);
+    group(app, ui, cx, &frame, nc_!("ribbon", "This Document"), &here);
     // The census's headings and tiles, and after them the other styles the engine draws.
     let mut more = Vec::new();
-    for (title, kind) in [("Callout", ItemType::Text), ("Icon Set", ItemType::IconSet), ("Data Bar", ItemType::DataBar)] {
+    for (title, kind) in [
+        // i18n: The heading over the styles that write a field's value as text beside the shape.
+        (nc_!("ribbon.data-graphic", "Callout"), ItemType::Text),
+        (nc_!("ribbon", "Icon Set"), ItemType::IconSet),
+        (nc_!("ribbon", "Data Bar"), ItemType::DataBar),
+    ] {
         let (named, others) = census_split(kind);
         let tiles: Vec<Tile> = named.into_iter().filter_map(|style| style_tile(app, &ctx, &frame, (kind, style), &field, false)).collect();
         group(app, ui, cx, &frame, title, &tiles);
         more.extend(others.into_iter().filter_map(|style| style_tile(app, &ctx, &frame, (kind, style), &field, false)));
     }
     let colours = colour_tiles(app, &ctx, &frame, &field);
-    group(app, ui, cx, &frame, "Color by Value", &colours);
-    group(app, ui, cx, &frame, "More styles", &more);
+    group(app, ui, cx, &frame, nc_!("ribbon", "Color by Value"), &colours);
+    group(app, ui, cx, &frame, nc_!("ribbon", "More styles"), &more);
     rest_of_menu(app, ui, cx, &ctx, &frame, create_row);
 }
 
 /// No Data Graphic, the first tile of This Document: it takes the graphic off the shapes selected.
 fn remove_tile(frame: &Frame) -> Tile {
     let quiet = if !frame.can_apply {
-        Some("not available now")
+        Some(tc!("ribbon", "not available now"))
     } else if !frame.selected.has_graphic {
-        Some("select a shape that has a data graphic")
+        Some(tc!("ribbon", "select a shape that has a data graphic"))
     } else {
         None
     };
-    Tile { element: "none".to_owned(), name: "No Data Graphic".to_owned(), picture: None, current: false, quiet, gives: Gives::Remove }
+    Tile { element: "none".to_owned(), name: tc!("ribbon", "No Data Graphic").to_owned(), picture: None, current: false, quiet, gives: Gives::Remove }
 }
 
 /// Available Data Graphics, DiaCraft designs and Create New Data Graphic..., which the menu has with a field highlighted or without.
 fn rest_of_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctx: &Context, frame: &Frame, create_row: bool) {
     let graphics = graphic_tiles(app, ctx, frame);
     if !graphics.is_empty() {
-        group(app, ui, cx, frame, "Available Data Graphics", &graphics);
+        group(app, ui, cx, frame, nc_!("ribbon", "Available Data Graphics"), &graphics);
         let picked = app.ui.data_graphics.picked.clone().filter(|name| frame.listing.graphics.iter().any(|g| g.name.eq_ignore_ascii_case(name)));
         match picked {
             Some(name) => graphic_menu(app, ui, cx, frame, &name),
@@ -993,14 +1005,14 @@ fn rest_of_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctx: &Context, frame
         }
     }
     let designs = design_tiles(app, ctx, frame);
-    group(app, ui, cx, frame, "DiaCraft designs", &designs);
+    group(app, ui, cx, frame, nc_!("ribbon", "DiaCraft designs"), &designs);
     // The Advanced Data Graphics menu holds its own Create New Data Graphic... row under the body.
     if !create_row {
         return;
     }
     ui.add_space(4.0);
     let create = crate::commands::known("window.newDataGraphic") && app.command_enabled("window.newDataGraphic").is_ok();
-    if row(app, ui, cx, "menu.datagraphic.new", "Create New Data Graphic...", create, false) {
+    if row(app, ui, cx, "menu.datagraphic.new", tc!("ribbon", "Create New Data Graphic..."), create, false) {
         app.run_ribbon_params(ctx, "window.newDataGraphic", &json!({}));
         chosen(app, ui);
     }

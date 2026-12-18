@@ -40,6 +40,8 @@ Choose the theme again in the [Themes](ctl:ThemesGallery) gallery. That also set
 
 A drawing can hold colour sets of your own, with six accents, a dark colour, a light colour and a background. They are listed under **Custom**, above **Built-In**, in the [Colors](ctl:ThemeColorsGallery) menu of the drawing that holds them.
 
+The dark colour is also the theme's first text colour, and the light colour its first background colour. So a line, fill or text that the theme draws in either takes your colour. A set has no second dark or light colour, so those stay the theme's.
+
 ### Make a set
 
 1. Give the page a theme. Start from a theme close to the colours you want.

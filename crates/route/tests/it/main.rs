@@ -9,6 +9,7 @@
 mod hostile;
 mod oracle;
 mod props;
+mod stub;
 mod support;
 mod symmetry;
 mod units;

@@ -28,10 +28,14 @@
 //! **Copy and Cut of selected characters of a shape's text** give the system clipboard their rich form beside the plain text, from their keys and from
 //! Home > Copy and Cut (`text_copy.rs`).
 //!
+//! **A misspelled word is marked while the text is edited, and only then** (`crate::proof`): the engine says what is wrong with the text as it will be once it is sent
+//! ([`diacraft_engine::Session::check_editor_text`]), and the editor draws a wavy line under each word it names.
+//!
 //! **A text edit that is open is ended before anything else changes the drawing or leaves it**: a page change, Undo, Redo, Save,
 //! New, Open, the File view, an Export and the window's close all call [`DiacraftApp::commit_pending_text`] first, so a label being typed is
 //! never lost without asking.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use diacraft_engine::doc::{Document, Owner, TextPart};
@@ -47,19 +51,25 @@ use egui::{
 };
 use serde_json::json;
 
+use self::spelling::{follow_menu_asking, loading_line, undoes};
 use super::bidi_text::{self, EditorLook};
 use super::geom::{self, P};
 use super::gesture::Gesture;
 use super::group_text;
 use super::scene::Kind;
 use super::text_copy::{self, Asked, Watch};
+use super::text_menu;
 use super::text_view::{self, Board, Marks, Source, Target};
 use super::{Cx, LEAST_SIZE, Tool, inch};
 use crate::app::DiacraftApp;
 use crate::canvas::grid;
 use crate::canvas::page_drawing::{PageFrame, PageSettings};
 use crate::help::ScreenTips as _;
+use crate::proof::EditorMarks;
 use crate::theme::{self, Tokens, size};
+
+mod review;
+mod spelling;
 
 /// The most characters of a field's result a chip shows.
 const FIELD_CHARS: usize = 40;
@@ -120,6 +130,10 @@ pub(super) struct TextEditing {
     /// drawing it was read at: **the box opens on the text's place on the line** (`TxtPinX` and `TxtPinY`, which a connector DiaCraft routes keeps on its middle leg),
     /// and not at the middle of the box round the route, which is off the line where the route turns a corner. `None` until it is read.
     block: Option<(u64, Option<(P, P)>)>,
+    /// The words marked, and what the marks follow of the typing (`proof/marks.rs`).
+    proof: EditorMarks,
+    /// The text is shown for reading only, with a word selected, for the Spelling window (`review.rs`): it takes no key and sends nothing.
+    review: bool,
 }
 
 /// What the text edit of the box gave back in the last frame.
@@ -221,7 +235,7 @@ pub(super) fn storable(text: &str) -> String {
 }
 
 /// Whether a shape's text can hold `c`.
-pub(super) fn is_storable(c: char) -> bool {
+pub(crate) fn is_storable(c: char) -> bool {
     !(c.is_control() && !matches!(c, '\n' | '\t')) && !matches!(c, '\u{fffe}' | '\u{ffff}')
 }
 
@@ -313,6 +327,8 @@ impl DiacraftApp {
             look: None,
             look_of: None,
             block: None,
+            proof: EditorMarks::default(),
+            review: false,
         });
     }
 
@@ -453,6 +469,7 @@ impl DiacraftApp {
             id,
             unread,
             page,
+            proof: EditorMarks::of(&view.chars),
             original: view.chars.clone(),
             text: view.chars,
             fields: view.fields,
@@ -467,6 +484,7 @@ impl DiacraftApp {
             look: None,
             look_of: None,
             block: None,
+            review: false,
         });
     }
 
@@ -493,6 +511,16 @@ impl DiacraftApp {
     /// The id of the text field of the box that is open: how to tell the shape's box from any other text field that has the keyboard.
     pub(crate) fn text_box_field(&self) -> Option<Id> {
         self.ui.edit.text.as_ref().map(|editing| text_field_id(editing.id))
+    }
+
+    /// Where the box was drawn in the last frame.
+    pub(super) fn text_box_rect(&self) -> Option<Rect> {
+        self.ui.edit.text.as_ref().and_then(|editing| editing.rect)
+    }
+
+    /// The characters selected in the box, or to be selected in one that has not been drawn since it opened.
+    pub(crate) fn box_selection(&self) -> Option<(usize, usize)> {
+        self.ui.edit.text.as_ref().and_then(|editing| editing.selection.or(editing.initial))
     }
 
     /// The characters selected in the text box that is open, `(start, end)` counted in characters (a caret is `start == end`).
@@ -572,6 +600,11 @@ impl DiacraftApp {
         // The summary fields of the File view's Info page are typed text too: what a person has typed there is sent first.
         self.commit_info_edits();
         let Some(editing) = self.ui.edit.text.take() else { return };
+        // A reading view holds the text as it was when it opened: nothing of it is sent.
+        if editing.review {
+            self.ui.edit.text_canvas.forget_open();
+            return;
+        }
         let before = self.session.revision();
         let id = match editing.new {
             Some(new) => self.commit_new_text_box(editing.page, new, &editing.text),
@@ -613,7 +646,14 @@ impl DiacraftApp {
                 if one_d { self.text_block_bounds(page, id).unwrap_or(bounds) } else { bounds }
             }
         };
-        let escape = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+        // A reading view takes no key and no press of its own: the Spelling window over it ends it.
+        if self.ui.edit.text.as_ref().is_some_and(|editing| editing.review) {
+            self.draw_text_box(ctx, cx, bounds);
+            return;
+        }
+        // With the menu of the words or the mini toolbar open, Escape closes that and leaves the box.
+        let held = self.text_menu_up(ctx) || self.mini_open(ctx);
+        let escape = !held && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         let ctrl_enter = ctx.input_mut(|i| crate::shortcuts::consume_exact(i, Modifiers::COMMAND, Key::Enter));
         let press_at = ctx.input(|i| i.pointer.latest_pos());
         // A press away from the box ends the edit, **but not one on the ribbon's body or on something floating over the drawing (a menu, a
@@ -622,7 +662,10 @@ impl DiacraftApp {
         let on_ribbon = press_at.is_some_and(|p| self.ui.ribbon_body.is_some_and(|r| r.contains(p)));
         // So is a press on the title bar's search box or its magnifier: a command run from search goes on in the text.
         let on_search = press_at.is_some_and(|p| self.search_covers(p));
-        let away = pressed && !on_float && !on_ribbon && !on_search && press_at.is_some_and(|p| previous.is_some_and(|r| !r.contains(p)));
+        // So is a press on the status bar's language, which opens the Language window for the characters selected.
+        let on_language = press_at.is_some_and(|p| self.ui.status_language_rect.is_some_and(|r| r.contains(p)));
+        let away =
+            pressed && !on_float && !on_ribbon && !on_search && !on_language && press_at.is_some_and(|p| previous.is_some_and(|r| !r.contains(p)));
         if escape || ctrl_enter || away {
             self.commit_pending_text();
             return;
@@ -682,8 +725,11 @@ impl DiacraftApp {
     /// fields' chips under it. `bounds` is where the shape or the new box is on the page, for a block that cannot be laid out.
     fn draw_text_box(&mut self, ctx: &Context, cx: &Cx, bounds: (P, P)) {
         self.refresh_look();
-        // A menu a KeyTip opened has the keyboard while it is open, for its arrows (`keytips.rs`).
-        let in_a_menu = self.keytips_in_menu();
+        self.wake_when_a_dictionary_comes(ctx);
+        // A menu a KeyTip opened has the keyboard while it is open, for its arrows (`keytips.rs`), and so do the menu of the words and the mini toolbar.
+        let menu_up = self.text_menu_up(ctx);
+        let in_a_menu = self.keytips_in_menu() || menu_up || self.mini_has_focus(ctx);
+        let by_finger = self.ui.touch.in_use();
         let t = Tokens::get(ctx);
         let generation = self.ui.generation;
         let source = Source { session: &self.session, fonts: self.ui.format.shared.as_ref(), generation };
@@ -694,7 +740,8 @@ impl DiacraftApp {
         let field = text_field_id(editing.id);
         // Home > Copy or Cut asked the box: it is handed the key's event before anything here reads the input (`text_copy.rs`).
         let handed = editing.asked.take().map(|asked| asked.hand_over(ctx, field, editing.selection));
-        if !editing.fresh && ctx.input(|i| shows_caret(i, editing.rect)) {
+        let review = editing.review;
+        if !review && !editing.fresh && ctx.input(|i| shows_caret(i, editing.rect)) {
             editing.armed = true;
         }
         let fallback = Rect::from_two_pos(cx.screen_at(bounds.0), cx.screen_at(bounds.1));
@@ -703,11 +750,21 @@ impl DiacraftApp {
         // The box has the keyboard for as long as it is open (an area's first frame is a sizing pass that cannot take it).
         // (Unless another text field has it: the list of fonts has a box to type a name in, and the box would take the keyboard back.)
         let other_text_field = ctx.text_edit_focused() && ctx.memory(|m| m.focused()) != Some(field);
+        // egui leaves a caret in a box that loses the keyboard: the words selected are given back to it.
+        if !editing.fresh
+            && !ctx.memory(|m| m.has_focus(field))
+            && let Some(kept) = editing.selection
+        {
+            text_menu::select_again(ctx, field, kept);
+        }
         ctx.memory_mut(|m| {
-            if m.focused() != Some(field) && !other_text_field && !in_a_menu {
+            if menu_up || review {
+                m.surrender_focus(field);
+            } else if m.focused() != Some(field) && !other_text_field && !in_a_menu {
                 m.request_focus(field);
             }
         });
+        let first_frame = editing.fresh;
         if editing.fresh {
             let mut state = egui::text_edit::TextEditState::load(ctx, field).unwrap_or_default();
             let range = match editing.initial {
@@ -724,78 +781,93 @@ impl DiacraftApp {
         if let (Some(_), Some(shown)) = (look, editing.shown.as_ref()) {
             bidi_text::logical_home_and_end(ctx, field, &shown.galley);
         }
+        follow_menu_asking(ctx, editing);
         let mut shown_rect = None;
         let mut chips = Vec::new();
         // A copy or a cut of a shape's characters gives the system clipboard their rich form too (`text_copy.rs`); a new box has none.
         let watch = if editing.new.is_none() { Watch::of(ctx, &editing.text) } else { None };
         let mut taken = None;
         let ppi = cx.view.scale() as f32;
-        egui::Area::new(Id::unique("shape_text_area")).order(Order::Foreground).fixed_pos(block.left_top()).constrain(false).fade_in(false).show(
-            ctx,
-            |ui| {
-                ui.set_clip_rect(cx.area);
-                let width = block.width().max(1.0);
-                ui.set_min_width(width);
-                ui.set_max_width(width);
-                // egui paints the teal caret. The canvas paints the selection under the letters.
-                let visuals = ui.visuals_mut();
-                visuals.text_cursor.stroke = text_view::caret_stroke(&t, editing.armed);
-                visuals.selection.bg_fill = t.control_idle_fill;
-                visuals.selection.stroke = Stroke::NONE;
-                let mut light: Arc<[bool]> = Arc::from(Vec::new());
-                let out = {
-                    let mut layouter = |ui: &Ui, text: &dyn TextBuffer, wrap_width: f32| match canvas.lay_out(&source, target, text.as_str()) {
-                        Some(placed) => {
-                            let layout = text_view::galley(ui, text.as_str(), placed, look.as_ref(), ppi, t.control_idle_fill);
-                            light = layout.light;
-                            layout.galley
-                        }
-                        // A block that cannot be laid out: egui's own layout, seen.
-                        None => ui.fonts_mut(|fonts| {
-                            fonts.layout_job(LayoutJob::simple(text.as_str().to_owned(), FontId::proportional(size::LABEL), t.text, wrap_width))
-                        }),
-                    };
-                    TextEdit::multiline(&mut editing.text)
-                        .id(field)
-                        .frame(Frame::NONE)
-                        .margin(Margin::ZERO)
-                        .desired_width(width)
-                        .desired_rows(1)
-                        .char_limit(MAX_TEXT_CHARS)
-                        .layouter(&mut layouter)
-                        .show(ui)
+        let shown = editing.shown.as_ref().map(|shown| (&*shown.galley, shown.at));
+        let pressed_at = text_menu::selection_after_right_press(ctx, editing.rect, shown, editing.selection);
+        // The reading view stands under the Spelling window's card, which is in the foreground.
+        let order = if review { Order::Middle } else { Order::Foreground };
+        egui::Area::new(text_menu::text_area_id()).order(order).fixed_pos(block.left_top()).constrain(false).fade_in(false).show(ctx, |ui| {
+            ui.set_clip_rect(cx.area);
+            let width = block.width().max(1.0);
+            ui.set_min_width(width);
+            ui.set_max_width(width);
+            // egui paints the teal caret. The canvas paints the selection under the letters.
+            let visuals = ui.visuals_mut();
+            visuals.text_cursor.stroke = text_view::caret_stroke(&t, editing.armed);
+            visuals.selection.bg_fill = t.control_idle_fill;
+            visuals.selection.stroke = Stroke::NONE;
+            let mut light: Arc<[bool]> = Arc::from(Vec::new());
+            let out = {
+                let mut layouter = |ui: &Ui, text: &dyn TextBuffer, wrap_width: f32| match canvas.lay_out(&source, target, text.as_str()) {
+                    Some(placed) => {
+                        let layout = text_view::galley(ui, text.as_str(), placed, look.as_ref(), ppi, t.control_idle_fill);
+                        light = layout.light;
+                        layout.galley
+                    }
+                    // A block that cannot be laid out: egui's own layout, seen.
+                    None => ui.fonts_mut(|fonts| {
+                        fonts.layout_job(LayoutJob::simple(text.as_str().to_owned(), FontId::proportional(size::LABEL), t.text, wrap_width))
+                    }),
                 };
-                taken = watch.and_then(|watch| watch.taken(ui.ctx(), &editing.text, out.cursor_range));
-                out.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, "Shape text"));
-                // (Kept when the box is not focused for a frame, as it is in the one where a press on the ribbon takes the keyboard.)
-                if let Some(range) = out.cursor_range {
-                    editing.keep_selection(ui.ctx(), range);
-                }
-                // The block as it stands with what the box holds now: a block sized from its text moves as it is typed into.
-                let after = canvas.placed().map_or(block, |placed| placed.block(cx));
-                if after != block {
-                    ui.ctx().request_repaint();
-                }
-                // Where the galley's own origin is: the text edit paints it at `galley_pos` less the left of the galley's rectangle.
-                let origin = out.galley_pos - vec2(out.galley.rect.left(), 0.0) + (after.left_top() - block.left_top());
-                let caret = out.cursor_range.map(|range| range.primary);
-                // The area's initial sizing pass hides its widgets. Paint just the insertion point on its normal layer until TextEdit can paint it.
-                if ui.is_sizing_pass()
-                    && editing.armed
-                    && let Some(caret) = caret
-                {
-                    let rect = out.galley.pos_from_cursor(caret).translate(origin.to_vec2());
-                    let painter = ctx.layer_painter(ui.layer_id()).with_clip_rect(cx.area);
-                    egui::text_selection::visuals::paint_text_cursor(ui, &painter, rect, 0.0);
-                }
-                editing.shown = Some(Shown { galley: Arc::clone(&out.galley), at: origin, area: after, caret, light });
-                ui.add_space(4.0);
-                chips = field_chips(ui, &t, &editing.fields);
-                shown_rect = Some(ui.min_rect().union(after).expand2(vec2(4.0, 2.0)));
-            },
-        );
+                TextEdit::multiline(&mut editing.text)
+                    .id(field)
+                    .frame(Frame::NONE)
+                    .margin(Margin::ZERO)
+                    .desired_width(width)
+                    .desired_rows(1)
+                    .char_limit(MAX_TEXT_CHARS)
+                    .interactive(!review)
+                    .layouter(&mut layouter)
+                    .show(ui)
+            };
+            taken = watch.and_then(|watch| watch.taken(ui.ctx(), &editing.text, out.cursor_range));
+            out.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, "Shape text"));
+            // (Kept when the box is not focused for a frame, as it is in the one where a press on the ribbon takes the keyboard.)
+            if let Some(range) = out.cursor_range {
+                editing.keep_selection(ui.ctx(), range);
+            }
+            if let Some((from, to)) = pressed_at {
+                editing.keep_selection(ui.ctx(), CCursorRange::two(CCursor::new(from), CCursor::new(to)));
+                text_menu::select_again(ui.ctx(), field, (from, to));
+            }
+            let typing = !ui.ctx().input(|i| i.events.iter().any(undoes));
+            editing.proof.follow(&editing.text, editing.selection, typing);
+            // The block as it stands with what the box holds now: a block sized from its text moves as it is typed into.
+            let after = canvas.placed().map_or(block, |placed| placed.block(cx));
+            if after != block {
+                ui.ctx().request_repaint();
+            }
+            // Where the galley's own origin is: the text edit paints it at `galley_pos` less the left of the galley's rectangle.
+            let origin = out.galley_pos - vec2(out.galley.rect.left(), 0.0) + (after.left_top() - block.left_top());
+            let caret = out.cursor_range.map(|range| range.primary);
+            // The area's initial sizing pass hides its widgets. Paint just the insertion point on its normal layer until TextEdit can paint it.
+            if ui.is_sizing_pass()
+                && editing.armed
+                && let Some(caret) = caret
+            {
+                let rect = out.galley.pos_from_cursor(caret).translate(origin.to_vec2());
+                let painter = ctx.layer_painter(ui.layer_id()).with_clip_rect(cx.area);
+                egui::text_selection::visuals::paint_text_cursor(ui, &painter, rect, 0.0);
+            }
+            editing.shown = Some(Shown { galley: Arc::clone(&out.galley), at: origin, area: after, caret, light });
+            ui.add_space(4.0);
+            chips = field_chips(ui, &t, &editing.fields);
+            loading_line(ui, &t, &editing.proof);
+            shown_rect = Some(ui.min_rect().union(after).expand2(vec2(4.0, 2.0)));
+        });
         editing.rect = shown_rect;
+        // The words to mark are of the drawing as it will be once what the box holds now is sent: the one the letters are drawn from.
+        let drawn = canvas.lay_out(&source, target, &editing.text).map(|placed| (Arc::clone(&placed.doc), placed.shape));
         text_copy::take_back(ctx, handed);
+        if first_frame && by_finger {
+            crate::touch::hold_keyboard(ctx, field, block);
+        }
         if let Some(rect) = shown_rect {
             self.note("shape.text", rect, true);
         }
@@ -805,6 +877,7 @@ impl DiacraftApp {
         if let Some(taken) = taken {
             self.copy_label_text(ctx, &taken);
         }
+        self.mark_the_text(ctx, drawn);
     }
 
     /// Paints committed text still missing from the page's picture, then the open editor over it.
@@ -832,7 +905,8 @@ impl DiacraftApp {
             && editing.page == cx.page
             && let Some(shown) = &editing.shown
         {
-            let marks = Marks { galley: &shown.galley, at: shown.at, light: &shown.light, selection: editing.selection };
+            let spelling: Vec<Range<usize>> = editing.proof.shown().map(|mark| mark.chars.clone()).collect();
+            let marks = Marks { galley: &shown.galley, at: shown.at, light: &shown.light, selection: editing.selection, spelling: &spelling };
             edit.text_canvas.paint_open(&board, &marks);
         }
     }

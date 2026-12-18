@@ -21,6 +21,8 @@
 //!   ([`crate::stencil::MasterSpec::control_drag_writes`]), given the drag's local distance as asked (not held to an axis); those writes are made in its place, through the
 //!   ShapeSheet's write rules ([`super::sheet::apply`]). Silt Chain's Length is the one so far (the measured Greek border trial raised the outer height). The window's
 //!   gesture is the same for every shape.
+//! * **`UpdateAlignBox`.** With the cell 1, the box of the shape is fitted to what it draws when a handle is let go, in the same step (`align_box`): the
+//!   handle stays where it was put, and a shape Update Alignment Box would leave is left, with nothing said.
 //! * The drag is a command that names its shape: one on a locked layer is refused by the registry's rule. No `Protection` lock names a
 //!   control handle, and the ordinary resize locks do not stop a handle (shows a handle changing the height a resize lock holds).
 
@@ -32,6 +34,7 @@ use diacraft_formula::Expr;
 use diacraft_units::{Quantity, Unit};
 use serde_json::Value;
 
+use super::align_box;
 use super::read::Reader;
 use super::route::P;
 use super::{MAX_COORD, Problem, settle, units_per_inch};
@@ -326,6 +329,7 @@ pub fn move_control(doc: &mut Document, page: u32, id: u32, row: &RowAsk, to: To
     }
     let raw = (target.0 - handle.local.0, target.1 - handle.local.1);
     let mut guarded = Vec::new();
+    let mut dragged = None;
     let law = match law_writes(doc, page, id, &label, raw)? {
         Some((master, writes)) => {
             super::sheet::apply(doc, &writes, true)
@@ -336,21 +340,31 @@ pub fn move_control(doc: &mut Document, page: u32, id: u32, row: &RowAsk, to: To
             let to = constrained(&handle, target);
             let at = super::require_shape(doc, page, id)?;
             let sheet = SheetRef::Shape(at);
+            let mut axes = Vec::new();
             for (axis, size, from, now) in [("X", "Width", handle.local.0, to.0), ("Y", "Height", handle.local.1, to.1)] {
                 if (now - from).abs() <= SAME_PLACE {
                     continue;
                 }
                 let keeps = if axis == "X" { handle.x.keeps } else { handle.y.keeps };
-                if write_axis(doc, &sheet, &control_addr(&handle.row, axis), keeps, size, now)? == WriteOutcome::KeptGuarded {
+                let addr = control_addr(&handle.row, axis);
+                if write_axis(doc, &sheet, &addr, keeps, size, now)? == WriteOutcome::KeptGuarded {
                     guarded.push(axis);
+                } else {
+                    axes.push((addr, size, keeps));
                 }
             }
+            dragged = Some(align_box::Dragged { axes, at: to });
             if !super::sheet::changed_pages(&before, doc).is_empty() {
                 settle(doc, &before, page, &[id], &[])?;
             }
             None
         }
     };
+    // A shape whose `UpdateAlignBox` is set has its box fitted again when a handle of it is let go.
+    if doc != &before {
+        let at = super::require_shape(doc, page, id)?;
+        align_box::follow_handle(doc, page, id, &at, dragged.as_ref())?;
+    }
     let after = controls_of(doc, page, id)?;
     let now = after.handles.get(handle.index).map_or((handle.local, handle.at), |h| (h.local, h.at));
     let changed = doc != &before;
@@ -391,7 +405,14 @@ fn writes_of(answer: &Value) -> Result<Vec<super::sheet::Write>, Problem> {
 
 /// Writes one axis of a handle at `now` (drawing units) by its behaviour: a formula that keeps the behaviour, or a length; a `BOUND` or `SETATREF` cell takes
 /// the number through its own rule. → what the write did (a guard keeps the cell).
-fn write_axis(doc: &mut Document, sheet: &SheetRef, addr: &CellAddr, keeps: Keeps, size_cell: &str, now: f64) -> Result<WriteOutcome, Problem> {
+pub(crate) fn write_axis(
+    doc: &mut Document,
+    sheet: &SheetRef,
+    addr: &CellAddr,
+    keeps: Keeps,
+    size_cell: &str,
+    now: f64,
+) -> Result<WriteOutcome, Problem> {
     let size = Reader::new(doc).number(sheet, size_cell);
     let formula = if redirects(doc, sheet, addr) { None } else { placed_formula(keeps, size_cell, size, now) };
     let outcome = match formula {

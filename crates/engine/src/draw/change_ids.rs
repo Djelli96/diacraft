@@ -16,7 +16,10 @@
 //!   page's top level. **The `<name>.<id>!` form** reaches the shape whose whole name it is, whatever its `ID`, else the shape of that name and `ID` (   calc `refs.rs` `peer_place`).
 //!   It follows the changed shape it reached: as the new name when the shape took one, and, read by name and `ID`, with the new `ID` when the name
 //!   stays. A name is written as it is where it reads bare, else in single quotes ([`name_text`]); **where what is written would read another shape** (another shape holds that name,
-//!   or that name and new `ID` as its whole name), it is `Sheet.<new ID>` ([`Level::written`]);
+//!   or that name and new `ID` as its whole name), it is `Sheet.<new ID>` ([`Level::written`]). **A qualifier is read as the calculation reads it** (`diacraft_calc::shape_name_of`): the
+//!   names of all its segments, joined by points, are the name, so `'Big disc.v2'`, `Big disc.v2` and `A.B.7` are told alike; the name before the last point and the digits after it are
+//!   the name and `ID`. **An instance with no name of its own** is read by its master's stem and its `ID` (`Disc.7!`, R67 step 3) when no shape is read by the first two steps; its
+//!   `Move::stem` is the stem it had, and what read it names it `Sheet.<new ID>` ([`InstanceScan`]);
 //! * [`glue_rows`]: the page's `Connect` rows name the new `ID`s, as a connector's (`from_sheet`) or as the shape it is glued to (`to_sheet`);
 //! * [`other_pages`]: a cell of every other page whose formula names a changed shape by `Pages[<the page>]!Sheet.<old>!` or by `Pages[<the page>]!<its name>!` (a shape of the
 //!   page's top level) **is made the constant of the value it had** (census
@@ -26,6 +29,7 @@
 //!   writes such a formula). A formula of the changed shape's own page that names its page by `Pages[..]`, by `Sheet.<id>` or by name, is rewritten with the rest of the page
 //!   (not measured);
 //! * [`comment_anchors`]: a comment on a changed shape is on the new one.
+//! * [`follow_by_id`]: a shape a person renames keeps its `ID`, and every formula that read it by a name reads it by `Sheet.<ID>`.
 //! * [`follow_names`]: the Org Chart's swaps keep the `ID`s ([`super::change::change_shapes_keeping_ids`]) and give an automatic name again: what named a position by its old name,
 //!   on any page, names the new one (nothing is made a value: the `ID` is kept);
 //! * [`Follow::cell`]: a cell read of the old shape before the change and written after the renumbering (its shape data, the cells the new master's `ReplaceCopyCells` names)
@@ -40,24 +44,34 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Cell, CellAddr, Connect, Connects, Document, FormulaSlot, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, Page, ShapeList, ShapeRef, Sheet,
+    Cell, CellAddr, Connect, Connects, Document, FormulaSlot, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, Page, Shape, ShapeList, ShapeRef, Sheet,
 };
 use diacraft_formula::{Index, Qualifier, Segment};
 use diacraft_sort::SharedSort as _;
 
-use super::remap::{cells, frozen, sheet_refs, with_cells};
+use super::remap::{cells, frozen, may_name_by_id, sheet_refs, splice, with_cells};
 use super::{Problem, page_mut, shape_mut};
 
 /// The longest `ID` in digits (`u32::MAX` has ten).
 const MAX_DIGITS: usize = 10;
 
 /// A shape a change replaced: where it is, the `ID` it had and the one it takes, and the name a formula reached it by before the change (its `NameU`, else its `Name`). The shape
-/// at `at` holds the new name already.
+/// at `at` holds the new name already. A shape with no name of its own, an instance of a master, was read by its master's stem and its `ID`: `stem` is that stem, as it was
+/// before the change.
 pub(super) struct Move {
     pub(super) at: ShapeRef,
     pub(super) was: u32,
     pub(super) now: u32,
     pub(super) name: Option<Arc<str>>,
+    pub(super) stem: Option<Arc<str>>,
+}
+
+/// The stem of the master of a shape that has no name of its own (what `<stem>.<ID>!` reads it by); `None` for a shape with a name, or none of a master.
+pub(super) fn stem_of(doc: &Document, shape: &Shape) -> Option<Arc<str>> {
+    if shape.name_u.is_some() || shape.name.is_some() {
+        return None;
+    }
+    diacraft_calc::master_stem(doc.master(shape.master?)?)
 }
 
 /// What the changed shapes of page `page` are named by after [`renumber`], for a formula read before it and written after it.
@@ -106,13 +120,46 @@ pub(super) fn follow_names(doc: &mut Document, page: u32, moves: &[Move]) -> Res
         return Ok(());
     }
     let reached = resolved_names(doc, page, moves)?;
+    rename_formulas(doc, page, &reached)
+}
+
+/// The formulas of the page, and of the other pages by `Pages[..]`, name each shape `reached` holds as it says.
+fn rename_formulas(doc: &mut Document, page: u32, reached: &Reached) -> Result<(), Problem> {
     let names = PageNames::of(doc);
     let none = HashMap::new();
-    page_formulas(doc, page, &none, &names, &reached)?;
+    page_formulas(doc, page, &none, &names, reached)?;
     let others: Vec<u32> = doc.pages.iter().map(|p| p.id).filter(|id| *id != page).collect();
     for on in others {
         let hits = walk(doc, on, |_, sheet| sheet_rewritten(sheet, page, &none, &names, None, reached.get(&Vec::new())))?;
         write_sheets(doc, on, hits)?;
+    }
+    Ok(())
+}
+
+/// Makes every formula of the drawing that read the shape of `moved` by its name, or by its master's stem and `ID`, read it by `Sheet.<ID>`; the shape holds its
+/// new name already. `captured` is a whole name the shape takes and the `ID` of the shape of its level that read by it before: what read that shape goes on reading it by `Sheet.<ID>`.
+/// The document's sheet and the styles are read too, which name a shape of a page by `Pages[..]`.
+pub(super) fn follow_by_id(doc: &mut Document, page: u32, moved: &Move, captured: Option<(Arc<str>, u32)>) -> Result<(), Problem> {
+    let parent = moved.at.path.split_last().map(|(_, parent)| parent.to_vec()).unwrap_or_default();
+    let mut reached = resolved_names(doc, page, std::slice::from_ref(moved))?;
+    let level = reached.entry(parent).or_default();
+    level.by_sheet_id = true;
+    if let Some((name, id)) = captured {
+        level.renames = true;
+        level.captured.insert(name, id);
+    }
+    rename_formulas(doc, page, &reached)?;
+    let names = PageNames::of(doc);
+    let none = HashMap::new();
+    let top = reached.get(&Vec::new());
+    let next = |sheet: &Arc<Sheet>| sheet_rewritten(sheet, page, &none, &names, None, top);
+    if let Some(sheet) = next(&doc.sheet) {
+        doc.sheet = sheet;
+    }
+    let styles: Vec<(usize, Arc<Sheet>)> = doc.styles.iter().enumerate().filter_map(|(at, style)| next(&style.sheet).map(|s| (at, s))).collect();
+    for (at, sheet) in styles {
+        let style = doc.styles.get_mut(at).ok_or_else(|| Problem::failed("a style went away"))?;
+        Arc::make_mut(style).sheet = sheet;
     }
     Ok(())
 }
@@ -148,9 +195,15 @@ struct Level {
     others: HashSet<Arc<str>>,
     /// For each name a rewritten qualifier may be written with, the `ID` after the change of the first shape that holds it then.
     after: HashMap<Arc<str>, u32>,
+    /// By the master's stem and the `ID`: each changed shape that has no name of its own and that `<stem>.<ID>` reached, and the `ID` it has now.
+    instances: HashMap<(Arc<str>, u32), u32>,
     /// Whether a changed shape has another name than it had, and whether one has another `ID`: noted as each is added.
     renames: bool,
     renumbers: bool,
+    /// A changed shape is named by `Sheet.<ID>`, whatever its name (a person's rename).
+    by_sheet_id: bool,
+    /// Whole names that read another shape before the change and that a changed shape takes: the `ID` of the shape each read.
+    captured: HashMap<Arc<str>, u32>,
 }
 
 impl Level {
@@ -164,6 +217,12 @@ impl Level {
         self.by_id.insert((old, was), (now, id));
     }
 
+    /// Adds a changed shape with no name of its own that `<stem>.<ID>` reached: it is named by its new `ID` after the change.
+    fn add_instance(&mut self, stem: Arc<str>, was: u32, id: u32) {
+        self.renumbers = true;
+        self.instances.entry((stem, was)).or_insert(id);
+    }
+
     /// Whether a formula's text may name a changed shape of this level otherwise than by `Sheet.<id>`: a `!` where a name changed, a `<name>.<id>!` where an `ID` did.
     fn may_be_named_in(&self, source: &str) -> bool {
         (self.renames && source.contains('!')) || (self.renumbers && may_name_by_id(source))
@@ -174,29 +233,35 @@ impl Level {
         self.read(qualifier).is_some()
     }
 
-    /// The changed shape a formula's qualifier read before the change, as the calculation reads a name (`refs.rs` `peer_place`): `None` when it read none.
+    /// The changed shape a formula's qualifier read before the change, as the calculation reads a name (`refs.rs` `peer_place`, with the qualifier's name from
+    /// `diacraft_calc::shape_name_of`): `None` when it read none. **The three steps of R67**, each after the one before: the shape whose whole name it is, whatever its `ID`; the
+    /// shape named what stands before the last point whose `ID` is the digits after it; the instance with no name of its own whose master's stem and `ID` they are.
     fn read<'l>(&'l self, qualifier: &Qualifier) -> Option<Read<'l>> {
-        let Some((name, number)) = name_and_number(qualifier) else {
-            let name = shape_name(qualifier)?;
-            let (now, new) = self.first.get(name.as_str())?;
-            return Some(Read { by: name, was: None, now, new: *new });
-        };
-        // The whole name is read first, whatever the `ID`: a changed shape's, or another's.
-        let whole = format!("{name}.{number}");
+        let Qualifier::Path(segments) = qualifier else { return None };
+        let whole = diacraft_calc::shape_name_of(segments)?;
         if let Some((now, new)) = self.first.get(whole.as_str()) {
-            return Some(Read { by: whole, was: None, now, new: *new });
+            return Some(Read { by: whole, was: None, now: Some(now), new: *new });
         }
         if self.others.contains(whole.as_str()) {
             return None;
         }
-        let was = number.parse().ok()?;
-        let (now, new) = self.by_id.get(&(Arc::from(name), was))?;
-        Some(Read { by: name.to_owned(), was: Some(was), now, new: *new })
+        let (name, was) = diacraft_calc::name_and_id(&whole)?;
+        if let Some((now, new)) = self.by_id.get(&(Arc::from(name), was)) {
+            return Some(Read { by: name.to_owned(), was: Some(was), now: Some(now), new: *new });
+        }
+        let new = *self.instances.get(&(Arc::from(name), was))?;
+        Some(Read { by: whole, was: Some(was), now: None, new })
     }
 
     /// How a formula names the changed shape that is named `now` and numbered `new` after the change: by that name where it reads the shape, else by `Sheet.<ID>`.
     fn written(&self, now: &str, new: u32) -> String {
-        if self.after.get(now).is_some_and(|holder| *holder != new) { format!("Sheet.{new}") } else { name_text(now, new) }
+        if self.by_sheet_id || self.after.get(now).is_some_and(|holder| *holder != new) { format!("Sheet.{new}") } else { name_text(now, new) }
+    }
+
+    /// The `ID` of the shape a formula's qualifier read before a changed shape took its whole name.
+    fn captured_by(&self, qualifier: &Qualifier) -> Option<u32> {
+        let Qualifier::Path(segments) = qualifier else { return None };
+        self.captured.get(diacraft_calc::shape_name_of(segments)?.as_str()).copied()
     }
 }
 
@@ -206,25 +271,105 @@ struct Read<'l> {
     by: String,
     /// The `ID` the qualifier gave after the name, where the shape was read by both.
     was: Option<u32>,
-    /// The name and the `ID` the shape has now.
-    now: &'l Arc<str>,
+    /// The name the shape has now (`None` for one with no name of its own) and the `ID` it has now.
+    now: Option<&'l Arc<str>>,
     new: u32,
 }
 
 /// The changed shapes of one level: each one's place, its old name and new one, and its old `ID` and new one.
 type Changed = Vec<(u32, Arc<str>, Arc<str>, u32, u32)>;
 
+/// A changed shape of one level with no name of its own: its place, the stem of its master, its old `ID` and its new one.
+type Instance = (u32, Arc<str>, u32, u32);
+
+/// What decides, in the one walk of a level, whether `<stem>.<ID>` reads a changed shape with no name of its own (R67 step 3): it does when no shape holds the whole name `<stem>.<ID>`
+/// (step 1) and none is named `<stem>` with that `ID` (step 2), and no instance the change leaves alone comes before it with the same stem and `ID`.
+struct InstanceScan<'d> {
+    doc: &'d Document,
+    /// The stem and the old `ID` of each changed instance.
+    wanted: HashSet<(Arc<str>, u32)>,
+    /// The whole names `<stem>.<ID>` of those, and the pair each is made of.
+    wholes: HashMap<Arc<str>, (Arc<str>, u32)>,
+    /// The places of the changed shapes: they were what their old names say, and are not read as they are now.
+    moved: HashSet<u32>,
+    /// The pairs that step 1 or step 2 reads some shape by.
+    blocked: HashSet<(Arc<str>, u32)>,
+    /// The first place of an instance the change leaves alone, by its stem and `ID`.
+    first: HashMap<(Arc<str>, u32), u32>,
+    /// The stem of each master looked at.
+    stems: HashMap<u32, Option<Arc<str>>>,
+}
+
+impl<'d> InstanceScan<'d> {
+    fn new(doc: &'d Document, named: &Changed, instances: &[Instance]) -> Self {
+        let wanted: HashSet<(Arc<str>, u32)> = instances.iter().map(|(_, stem, was, _)| (Arc::clone(stem), *was)).collect();
+        let wholes: HashMap<Arc<str>, (Arc<str>, u32)> =
+            wanted.iter().map(|(stem, was)| (Arc::from(format!("{stem}.{was}")), (Arc::clone(stem), *was))).collect();
+        let moved = named.iter().map(|c| c.0).chain(instances.iter().map(|i| i.0)).collect();
+        let mut scan = InstanceScan { doc, wanted, wholes, moved, blocked: HashSet::new(), first: HashMap::new(), stems: HashMap::new() };
+        // A changed shape that has a name was read by its old name and `ID`.
+        for (_, old, _, was, _) in named {
+            scan.block(old, *was);
+        }
+        scan
+    }
+
+    /// Notes that a shape named `name` with `id` is read by step 1 or step 2 of the pair it makes.
+    fn block(&mut self, name: &Arc<str>, id: u32) {
+        if let Some(pair) = self.wholes.get(name) {
+            self.blocked.insert(pair.clone());
+        }
+        if self.wanted.contains(&(Arc::clone(name), id)) {
+            self.blocked.insert((Arc::clone(name), id));
+        }
+    }
+
+    /// Looks at the shape at `place` of the level.
+    fn note(&mut self, place: u32, shape: &Shape) {
+        if self.moved.contains(&place) {
+            return;
+        }
+        if let Some(name) = shape.name_u.as_ref().or(shape.name.as_ref()) {
+            self.block(name, shape.id);
+            return;
+        }
+        let Some(master) = shape.master else { return };
+        let doc = self.doc;
+        let stem = self.stems.entry(master).or_insert_with(|| doc.master(master).and_then(|m| diacraft_calc::master_stem(m))).clone();
+        if let Some(stem) = stem.filter(|stem| self.wanted.contains(&(Arc::clone(stem), shape.id))) {
+            self.first.entry((stem, shape.id)).or_insert(place);
+        }
+    }
+
+    /// Gives `level` the changed instances that `<stem>.<ID>` reads, the first of a pair where there are several.
+    fn finish(self, mut instances: Vec<Instance>, level: &mut Level) {
+        instances.shared_sort_by_key(|i| i.0);
+        for (place, stem, was, id) in instances {
+            let key = (stem, was);
+            if !self.blocked.contains(&key) && self.first.get(&key).is_none_or(|first| *first > place) {
+                level.add_instance(key.0, key.1, id);
+            }
+        }
+    }
+}
+
 fn resolved_names(doc: &Document, page: u32, moves: &[Move]) -> Result<Reached, Problem> {
-    // The changed shapes of each level: their places, their old names and their new ones.
-    let mut levels: HashMap<Vec<u32>, Changed> = HashMap::new();
+    // The changed shapes of each level: their places, their old names and their new ones, and those with no name.
+    let mut levels: HashMap<Vec<u32>, (Changed, Vec<Instance>)> = HashMap::new();
     for m in moves {
-        let (Some((place, parent)), Some(old)) = (m.at.path.split_last(), m.name.clone()) else { continue };
-        let Some(shape) = doc.shape(&m.at) else { continue };
-        let now = shape.name_u.clone().or_else(|| shape.name.clone()).unwrap_or_else(|| Arc::clone(&old));
-        levels.entry(parent.to_vec()).or_default().push((*place, old, now, m.was, m.now));
+        let Some((place, parent)) = m.at.path.split_last() else { continue };
+        match (m.name.clone(), m.stem.clone()) {
+            (Some(old), _) => {
+                let Some(shape) = doc.shape(&m.at) else { continue };
+                let now = shape.name_u.clone().or_else(|| shape.name.clone()).unwrap_or_else(|| Arc::clone(&old));
+                levels.entry(parent.to_vec()).or_default().0.push((*place, old, now, m.was, m.now));
+            }
+            (None, Some(stem)) => levels.entry(parent.to_vec()).or_default().1.push((*place, stem, m.was, m.now)),
+            (None, None) => {}
+        }
     }
     let mut out = Reached::new();
-    for (parent, mut changed) in levels {
+    for (parent, (mut changed, instances)) in levels {
         let list = if parent.is_empty() {
             &doc.page(page).ok_or_else(|| Problem::failed("the page went away"))?.shapes
         } else {
@@ -236,6 +381,7 @@ fn resolved_names(doc: &Document, page: u32, moves: &[Move]) -> Result<Reached, 
         let written: HashSet<Arc<str>> =
             changed.iter().flat_map(|(_, old, now, _, id)| [Arc::clone(now), Arc::from(format!("{old}.{id}"))]).collect();
         let places: HashMap<u32, u32> = changed.iter().map(|c| (c.0, c.4)).collect();
+        let mut scan = (!instances.is_empty()).then(|| InstanceScan::new(doc, &changed, &instances));
         // The first place a shape the change left alone holds each of the first names at, and the `ID` after the change of the first shape that holds each of the second.
         let mut first: HashMap<Arc<str>, u32> = HashMap::new();
         let mut after: HashMap<Arc<str>, u32> = HashMap::new();
@@ -243,6 +389,9 @@ fn resolved_names(doc: &Document, page: u32, moves: &[Move]) -> Result<Reached, 
             #[cfg(test)]
             super::NODES_WALKED.with(|c| c.set(c.get().saturating_add(1)));
             let (Some(shape), Ok(place)) = (list.get(at), u32::try_from(at)) else { break };
+            if let Some(scan) = scan.as_mut() {
+                scan.note(place, shape);
+            }
             let Some(name) = shape.name_u.as_ref().or(shape.name.as_ref()) else { continue };
             let id = match places.get(&place) {
                 Some(new) => *new,
@@ -265,6 +414,9 @@ fn resolved_names(doc: &Document, page: u32, moves: &[Move]) -> Result<Reached, 
             reached.add(old, was, now, id, alone);
         }
         reached.others = wholes.into_iter().filter(|whole| !reached.first.contains_key(whole) && first.contains_key(whole)).collect();
+        if let Some(scan) = scan {
+            scan.finish(instances, &mut reached);
+        }
         out.insert(parent, reached);
     }
     Ok(out)
@@ -300,7 +452,7 @@ impl PageNames {
 }
 
 /// Whether the text of a formula holds `needle` (lower-case ASCII) in any case.
-fn holds(source: &str, needle: &[u8]) -> bool {
+pub(super) fn holds(source: &str, needle: &[u8]) -> bool {
     source.as_bytes().windows(needle.len()).any(|w| w.eq_ignore_ascii_case(needle))
 }
 
@@ -330,46 +482,9 @@ pub(crate) fn page_sheet_refs(source: &str) -> Vec<(Index, usize, usize, u32)> {
     out
 }
 
-/// The name a one-part qualifier gives a shape (`Door`, `'Left Door'`, `'Door.7'`): `None` for one that is no name of a shape (`ThePage`, `Pages[..]`, a call, two parts).
-fn shape_name(qualifier: &Qualifier) -> Option<String> {
-    let Qualifier::Path(segments) = qualifier else { return None };
-    match segments.as_slice() {
-        [one] if one.index.is_none() && !["ThePage", "TheDoc", "Styles"].iter().any(|w| one.name.eq_ignore_ascii_case(w)) => {
-            Some(one.name.to_string())
-        }
-        _ => None,
-    }
-}
-
-/// The name and number of a qualifier of the `<name>.<number>` form (`Door.7`), as the calculation reads it. `Sheet.<id>` is not one.
-fn name_and_number(qualifier: &Qualifier) -> Option<(&str, &str)> {
-    let Qualifier::Path(segments) = qualifier else { return None };
-    match segments.as_slice() {
-        [one, number]
-            if one.index.is_none()
-                && number.index.is_none()
-                && !one.name.eq_ignore_ascii_case("Sheet")
-                && number.name.bytes().all(|b| b.is_ascii_digit()) =>
-        {
-            Some((&one.name, &number.name))
-        }
-        _ => None,
-    }
-}
-
 /// Whether a name reads as one part of a qualifier: a letter or `_` and then letters, digits and `_`.
 fn plain(name: &str) -> bool {
     name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
-/// Whether a text holds a point, digits and a `!`, as a `<name>.<id>!` reference does.
-fn may_name_by_id(source: &str) -> bool {
-    let bytes = source.as_bytes();
-    bytes.iter().enumerate().filter(|(_, b)| **b == b'!').any(|(bang, _)| {
-        let head = bytes.get(..bang).unwrap_or_default();
-        let digits = head.iter().rev().take_while(|b| b.is_ascii_digit()).count();
-        digits > 0 && head.len().checked_sub(digits.saturating_add(1)).and_then(|at| head.get(at)) == Some(&b'.')
-    })
 }
 
 /// The qualifier that names the shape of the name `name` and `ID` `id`, as a formula writes it before a `!`: the name as it is when it is [`plain`], or is a plain word, a point
@@ -390,17 +505,29 @@ fn name_text(name: &str, id: u32) -> String {
 /// The qualifier that names what the formula's `qualifier`, written `written`, reached among `level`, when the shape it reached has another name or, read by name and `ID`,
 /// another `ID`: `None` for one that reaches no changed shape and one that needs no change.
 fn new_qualifier(written: &str, qualifier: &Qualifier, level: &Level) -> Option<String> {
+    if let Some(id) = level.captured_by(qualifier) {
+        return Some(format!("Sheet.{id}"));
+    }
     let read = level.read(qualifier)?;
-    if **read.now != *read.by {
-        return Some(level.written(read.now, read.new));
+    // An instance with no name of its own is read by its master's stem, which the change may have made another: it is named by its new `ID`.
+    let Some(now) = read.now else { return Some(format!("Sheet.{}", read.new)) };
+    if **now != *read.by {
+        return Some(level.written(now, read.new));
     }
     // The name stays. A shape read by its name reads by it still; one read by name and `ID` takes the new `ID`, unless that makes another shape's whole name.
     if read.was? == read.new {
         return None;
     }
-    let (head, _) = written.trim_end().rsplit_once('.')?;
     let another = level.after.get(format!("{}.{}", read.by, read.new).as_str()).is_some_and(|holder| *holder != read.new);
-    Some(if another { format!("Sheet.{}", read.new) } else { format!("{head}.{}", read.new) })
+    if another { Some(format!("Sheet.{}", read.new)) } else { with_id(written, read.new) }
+}
+
+/// `written`, a qualifier that ends in the `ID` a shape was read by (`Door.7`, `'Big disc.v2.7'`), with `new` in its place.
+fn with_id(written: &str, new: u32) -> Option<String> {
+    let text = written.trim_end();
+    let (body, close) = text.strip_suffix('\'').map_or((text, ""), |body| (body, "'"));
+    let (head, _) = body.rsplit_once('.')?;
+    Some(format!("{head}.{new}{close}"))
 }
 
 /// Whether the segments of a qualifier are `Pages[<page>]`, naming page `page` as the calculation finds it.
@@ -441,22 +568,7 @@ fn renamed_refs(source: &str, page: u32, names: &PageNames, peers: Option<&Level
             edits.push((from, bang, text));
         }
     }
-    if edits.is_empty() {
-        return None;
-    }
-    edits.shared_sort_by_key(|e| e.0);
-    let mut out = String::with_capacity(source.len());
-    let mut copied = 0_usize;
-    for (start, end, text) in edits {
-        if start < copied {
-            continue;
-        }
-        out.push_str(source.get(copied..start)?);
-        out.push_str(&text);
-        copied = end;
-    }
-    out.push_str(source.get(copied..)?);
-    Some(out)
+    if edits.is_empty() { None } else { splice(source, edits) }
 }
 
 /// The formula of a cell of page `page` with each reference to a changed shape naming its new `ID`: `Sheet.<old>!`, and `Pages[<that page>]!Sheet.<old>!`. `None` when none
@@ -492,7 +604,7 @@ fn names_changed(source: &str, page: u32, map: &HashMap<u32, u32>, names: &PageN
     if page_sheet_refs(source).iter().any(|(index, _, _, id)| map.contains_key(id) && names.page(index) == Some(page)) {
         return true;
     }
-    let Some(top) = top.filter(|t| !t.by_id.is_empty()) else { return false };
+    let Some(top) = top.filter(|t| !t.by_id.is_empty() || !t.instances.is_empty()) else { return false };
     let Ok(spans) = diacraft_formula::reference_spans(source) else { return false };
     spans.iter().any(|span| match span.reference.qualifiers.as_slice() {
         [Qualifier::Path(on), shape] => names_page(on, page, names) && top.reaches(shape),
@@ -556,10 +668,10 @@ fn sheet_rewritten(
 }
 
 /// Sheets of a page that change: each by the path of its shape (`None` for the page's own sheet), and the sheet it becomes.
-type Rewrites = Vec<(Option<Vec<u32>>, Arc<Sheet>)>;
+pub(super) type Rewrites = Vec<(Option<Vec<u32>>, Arc<Sheet>)>;
 
 /// The sheets of page `on` that change ([`Rewrites`]), found in one walk of it.
-fn walk(doc: &Document, on: u32, rewrite: impl Fn(Option<&[u32]>, &Arc<Sheet>) -> Option<Arc<Sheet>>) -> Result<Rewrites, Problem> {
+pub(super) fn walk(doc: &Document, on: u32, mut rewrite: impl FnMut(Option<&[u32]>, &Arc<Sheet>) -> Option<Arc<Sheet>>) -> Result<Rewrites, Problem> {
     let p: &Page = doc.page(on).ok_or_else(|| Problem::failed("a page went away"))?;
     let mut hits: Rewrites = Vec::new();
     if let Some(sheet) = rewrite(None, &p.sheet) {
@@ -745,6 +857,7 @@ mod tests {
         assert_eq!(on("Door!Width+'Two Words'!Width"), None, "a name alone that stays");
         assert_eq!(on("Door.5!Width+Gate.5!Width+Sheet.7!Width"), None, "another ID, and `Sheet.<id>`");
         assert!(may_name_by_id("A.7!Width") && may_name_by_id("1+'A B'.12!Width"));
+        assert!(may_name_by_id("'A-B.7'!Width") && may_name_by_id("A B.7 !Width") && !may_name_by_id("'A.7x'!Width"));
         assert!(!may_name_by_id("A!Width") && !may_name_by_id("Prop.Cost+7!") && !may_name_by_id(".!x"));
     }
 
@@ -811,5 +924,59 @@ mod tests {
             .map(|(name, id)| name_text(name, id)),
             ["Ellipse.5", "Ellipse.5", "'it''s'", "'5a'", "'A.B'", "Door", "Sheet.7", "Sheet.7", "Sheet.4", "Styles.2"]
         );
+    }
+
+    /// A cell of shape `id` on page `page`.
+    fn cell_of(s: &crate::Session, page: u32, id: u32, name: &str) -> Cell {
+        let d = s.document().unwrap();
+        let at = d.find_shape(Owner::Page(page), id).unwrap();
+        d.shape(&at).unwrap().sheet.cell(name).unwrap().clone()
+    }
+
+    #[test]
+    fn a_formula_of_another_page_reading_an_unnamed_instance_becomes_its_value_when_change_shape_gives_it_a_new_id() {
+        use crate::Session;
+        use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape_with};
+        use serde_json::json;
+
+        let frame = |width: &str| {
+            format!(
+                r#"<Cell N="PinX" V="4"/><Cell N="PinY" V="4"/>{width}<Cell N="Height" V="1"/><Cell N="LocPinX" V="0.5"/><Cell N="LocPinY" V="0.5"/>"#
+            )
+        };
+        let master = shape_with(5, r#" Type="Shape""#, &frame(r#"<Cell N="Width" V="2"/>"#));
+        let instance = shape_with(7, r#" Type="Shape" Master="1""#, &frame(r#"<Cell N="Width" V="2"/>"#));
+        let other = shape_with(8, r#" NameU="Other" Name="Other" Type="Shape""#, &frame(r#"<Cell N="Width" V="3"/>"#));
+        let reader =
+            shape_with(9, r#" NameU="Reader" Name="Reader" Type="Shape""#, &frame(r#"<Cell N="Width" V="2" F="Pages[Page-1]!Disc.7!Width"/>"#));
+        let kept = shape_with(10, r#" NameU="Kept" Name="Kept" Type="Shape""#, &frame(r#"<Cell N="Width" V="3" F="Pages[Page-1]!Other!Width"/>"#));
+        let built = VsdxBuilder::new()
+            .master(MasterSpec::new(1, "Disc").shapes(&master))
+            .page(PageSpec::new(1, "Page-1").shapes(&format!("{instance}{other}")))
+            .page(PageSpec::new(2, "Page-2").shapes(&format!("{reader}{kept}")))
+            .build();
+        let path = std::env::temp_dir().join(format!("diacraft-change-ids-instance-{}.vsdx", std::process::id()));
+        std::fs::write(&path, &built).unwrap();
+        let mut s = Session::isolated();
+        s.execute("file.open", &json!({"path": path})).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        let before = cell_of(&s, 2, 9, "Width");
+        assert_eq!(before.formula.text(), Some("Pages[Page-1]!Disc.7!Width"));
+        assert_eq!(before.value.as_ref().and_then(diacraft_doc::Value::number), Some(2.0));
+
+        let changed = s.execute("shape.change", &json!({"ids": [7], "master": "ellipse"})).unwrap();
+        let now = changed["renumbered"][0]["now"].as_u64().unwrap();
+        assert_ne!(now, 7, "{changed}");
+        let after = cell_of(&s, 2, 9, "Width");
+        assert_eq!(after.formula.text(), None, "the formula of the other page is gone");
+        assert_eq!(after.value.as_ref().and_then(diacraft_doc::Value::number), Some(2.0), "the cell keeps its value as a constant");
+        assert_eq!(cell_of(&s, 2, 10, "Width").formula.text(), Some("Pages[Page-1]!Other!Width"), "a formula that reads another shape is untouched");
+        assert_eq!(cell_of(&s, 2, 10, "Width").value.as_ref().and_then(diacraft_doc::Value::number), Some(3.0));
+
+        s.execute("edit.undo", &json!({})).unwrap();
+        let undone = cell_of(&s, 2, 9, "Width");
+        assert_eq!(undone.formula.text(), Some("Pages[Page-1]!Disc.7!Width"), "one undo gives the formula back");
+        assert_eq!(undone.value.as_ref().and_then(diacraft_doc::Value::number), Some(2.0));
     }
 }

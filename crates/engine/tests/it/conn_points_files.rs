@@ -1,4 +1,4 @@
-//! CPDOUBLE.ODG: doubled and halved connection points and their marker, written to `.odg` and read back as written, and the same in VSDX and `.diacraft` (design §11; the spec's).
+//! Doubled and halved connection points and their marker, written to `.odg` and read back as written, and the same in VSDX and `.diacraft` (design §11; the spec's).
 //! Each case saves, reopens and holds §11.4's invariants: every `Connect` row's part names a row that exists, every
 //! `Connections` reference names a row that exists, the section is numbered from 0 with no gap, the marker names the same points with the same generations, the points of the edges that
 //! were not changed are where they were, every glued end is on its point, and **a halving after the reopen removes exactly the points it would have removed before the save**.
@@ -1099,7 +1099,7 @@ fn ends_in_cm(s: &Session) -> Vec<(String, [f64; 4])> {
         .collect()
 }
 
-/// Makes the files LibreOffice is asked to open (the check is a script outside the repository: `lo_check.py` and `lo_compare.py` in the run folder of CPDOUBLE.ODG): each case is a
+/// Makes the files LibreOffice is asked to open (the check is a script outside the repository: `lo_check.py` and `lo_compare.py` in the run folder): each case is a
 /// drawing saved as an `.odg`, with the ends its connectors have in the session. Run with `CPDOUBLE_LO_DIR` set to an empty folder:
 /// `cargo test -p diacraft-engine --test it write_the_files_for_libreoffice -- --ignored`.
 #[test]

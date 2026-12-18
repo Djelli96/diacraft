@@ -22,24 +22,32 @@ pub(super) fn is_web_page(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"))
 }
 
-/// What `pages` asked for.
-enum Pages {
-    /// Not given.
-    Left,
-    /// `all`.
+/// The pages `page` or `pages` asked for.
+pub(super) enum Asked {
+    /// Every page that is not a background: neither was given, or `pages` was `all`.
     All,
-    /// A list of page ids.
+    /// The pages with these ids.
     Ids(Vec<u32>),
 }
 
-/// `pages`: `all`, or a list of page ids.
-fn pages_of(p: &Value, cmd: &str) -> Result<Pages> {
-    match p.get("pages") {
-        None | Some(Value::Null) => Ok(Pages::Left),
-        Some(Value::String(word)) if word == "all" => Ok(Pages::All),
+impl Asked {
+    pub(super) fn pick(&self) -> Pick<'_> {
+        match self {
+            Asked::All => Pick::All,
+            Asked::Ids(ids) => Pick::Only(ids),
+        }
+    }
+}
+
+/// `page`, one page id, or `pages`, `all` or a list of at most `most` page ids.
+pub(super) fn pages_asked(p: &Value, cmd: &str, most: usize) -> Result<Asked> {
+    let page = optional_whole(p, "page", cmd)?;
+    let pages = match p.get("pages") {
+        None | Some(Value::Null) => return Ok(page.map_or(Asked::All, |id| Asked::Ids(vec![id]))),
+        Some(Value::String(word)) if word == "all" => Asked::All,
         Some(Value::Array(list)) => {
-            if list.len() > webpage::MAX_PAGE_LIST {
-                return Err(bad(cmd, format!("`pages` names more than {} pages", webpage::MAX_PAGE_LIST)));
+            if list.len() > most {
+                return Err(bad(cmd, format!("`pages` names more than {most} pages")));
             }
             let mut ids = Vec::with_capacity(list.len());
             for item in list {
@@ -49,10 +57,14 @@ fn pages_of(p: &Value, cmd: &str) -> Result<Pages> {
                     .ok_or_else(|| bad(cmd, "`pages` must be `all` or a list of page ids (whole numbers)"))?;
                 ids.push(id);
             }
-            Ok(Pages::Ids(ids))
+            Asked::Ids(ids)
         }
-        Some(_) => Err(bad(cmd, "`pages` must be `all` or a list of page ids (whole numbers)")),
+        Some(_) => return Err(bad(cmd, "`pages` must be `all` or a list of page ids (whole numbers)")),
+    };
+    if page.is_some() {
+        return Err(bad(cmd, "`page` and `pages` cannot be given together: `page` is one page, `pages` is `all` or a list of them"));
     }
+    Ok(pages)
 }
 
 /// The `true` or `false` `p` gives for `key`, or `default` when it is left out.
@@ -75,23 +87,14 @@ pub(super) fn export(s: &Session, cmd: &str, p: &Value, path: &Path, target: &Pa
             ));
         }
     }
-    let page = optional_whole(p, "page", cmd)?;
-    let pages = pages_of(p, cmd)?;
-    if page.is_some() && !matches!(pages, Pages::Left) {
-        return Err(bad(cmd, "`page` and `pages` cannot be given together: `page` is one page, `pages` is `all` or a list of them"));
-    }
+    let asked = pages_asked(p, cmd, webpage::MAX_PAGE_LIST)?;
     let details = flag_or(p, "details", cmd, true)?;
     let title = optional_text(p, "title", cmd)?.map(str::trim).filter(|t| !t.is_empty());
     if title.is_some_and(|t| t.chars().count() > MAX_TITLE_CHARS) {
         return Err(bad(cmd, format!("`title` is longer than {MAX_TITLE_CHARS} characters")));
     }
     let doc = s.document().ok_or_else(|| failed(cmd, "no document open"))?;
-    let one = page.map(|id| [id]);
-    let pick = match (&pages, &one) {
-        (Pages::Ids(ids), _) => Pick::Only(ids),
-        (_, Some(one)) => Pick::Only(one),
-        _ => Pick::All,
-    };
+    let pick = asked.pick();
     let chosen = webpage::pick_pages(doc, pick).map_err(|e| refusal(cmd, e))?;
     let first = chosen.first().map(|(_, name)| name.as_str()).unwrap_or_default();
     let title = title.map_or_else(|| webpage::default_title(s.path(), doc, first), str::to_owned);
@@ -111,8 +114,8 @@ pub(super) fn export(s: &Session, cmd: &str, p: &Value, path: &Path, target: &Pa
     }))
 }
 
-/// A refusal of the web page as the command words it.
-fn refusal(cmd: &str, failure: Failure) -> crate::EngineError {
+/// A refusal of the web page, or of the presentation, as the command words it.
+pub(super) fn refusal(cmd: &str, failure: Failure) -> crate::EngineError {
     match failure {
         Failure::Bad(msg) => bad(cmd, msg),
         Failure::Failed(msg) => failed(cmd, msg),

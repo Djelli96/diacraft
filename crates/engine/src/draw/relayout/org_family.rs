@@ -13,7 +13,12 @@
 //! * The words a position shows are its fields: the title on the group, the name on the `name` member. Where the group's text is fields alone,
 //!   or still its old master's, the new family's text replaces it (Compact shows the title over the name), and the new `name` member shows its own field; words a person typed over the group's fields stay as
 //!   they are; **a name typed on the name is the position's `Name` data, and a title typed on the title its `Title` data** (
-//!   `org_group::words_to_data`), which the new family shows, a Compact card's lines included.
+//!   `org_group::words_to_data`), which the new family shows, a Compact card's lines included. **Words the data cannot take** (a title or name of more than one line) go with the
+//!   position as typed to the new home of the word: the new `name` or `title` member's text, else the group's own text in place of the field that shows the word there, the text's other
+//!   fields kept (Spacious's department), with their marks (`Cp`, `Pp`, `Tp`), which name the rows the position keeps; from the group's text they go onto a Compact card's lines as
+//!   plain characters (`group_words`). Characters behind the field of another word (` (East)` behind Spacious's department) keep the group's text as typed from one of the ten families
+//!   to another, and go with the old text into a Compact card. A line of a Compact card holds [`MAX_LINE_CHARS`] characters at most, and a change of family that would give it more is
+//!   refused in words.
 //! * Owner ruling 2026-11-30, Q38-B (b). **The chart's family** is the page's user row `User.DiaCraftOrgFamily` (a family's id, read to
 //!   [`MAX_FAMILY_CHARS`] characters; a value that is no family's id is no choice), else the family all the page's positions of the ten families share, else Outline
 //!   ([`chart_family`]). **A drop** of a position master of the ten families is a drop of the master of the same kind in the chart's family, its Staff card where the family has
@@ -36,6 +41,8 @@ use crate::draw::{Problem, Reader, shape_mut, write_cells, write_length};
 use crate::stencil::hooks::{self, Kind, Look};
 use crate::stencil::orgchart::MARKER_ROW;
 use crate::stencil::{self, MasterSpec};
+
+mod group_words;
 
 /// What a change of family or of kind did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -230,22 +237,46 @@ fn member_of(doc: &Document, at: &ShapeRef, role: Role) -> Option<org_group::Mem
 
 /// The word `role` a person typed on its member of the position `at` that its data does not hold: the member's own text when that holds characters other than the position's data for the
 /// word (a Compact card's line, written from that data, is no typing). After [`org_group::words_to_data`] that is a word the data could not take only. `None` where the member shows its
-/// field, or the position has no such member.
-fn typed_word(doc: &Document, at: &ShapeRef, role: Role) -> Option<Text> {
-    let member = member_of(doc, at, role)?;
+/// field. A word with no member of its own (the title of the ten families) is the position's own text's, when it holds characters ([`group_words::typed`]), for the card that shows it at
+/// `target`.
+fn typed_word(doc: &Document, at: &ShapeRef, role: Role, target: group_words::Target) -> Option<Typed> {
+    let Some(member) = member_of(doc, at, role) else {
+        return group_words::typed(doc, at, role, target).map(|text| Typed { text, on_group: true });
+    };
     let text = doc.shape(&member.at)?.text.as_deref()?.clone();
     if fields_only(&text) {
         return None;
     }
-    (chars_of(&text) != data_words(doc, at, role)).then_some(text)
+    (chars_of(&text) != data_words(doc, at, role)).then_some(Typed { text, on_group: false })
 }
 
-/// Writes `text` on the member of the position `at` that holds the word `role`, where it has one: a word typed that the position's data could not take
-/// ([`org_group::words_to_data`]: a position with no such row) goes onto the new member, a Compact card's line included, which `compact_words` has written from the data.
-fn put_typed_word(doc: &mut Document, page: u32, at: &ShapeRef, role: Role, text: Text) -> Result<(), Problem> {
-    let Some(member) = member_of(doc, at, role) else { return Ok(()) };
+/// A word a person typed that the position's data could not take.
+struct Typed {
+    text: Text,
+    /// Whether it stood on the position's own text, in place of the field that shows it (the title of the ten families), and not on a member of its own.
+    on_group: bool,
+}
+
+/// Whether a position's own text becomes the new master's: it is the old master's or fields alone (`now`; `old` is the old master's text), or a word typed on it is taken off it
+/// (`typed`) to be put back where the new card shows that word.
+fn takes_masters_text(now: Option<&Text>, old: Option<&Text>, typed: &[Option<Typed>; 2]) -> bool {
+    typed.iter().flatten().any(|word| word.on_group) || now.is_none_or(|now| fields_only(now) || old.is_some_and(|old| same_form(old, now)))
+}
+
+/// Writes the word `role` typed on the position `at`, where the new card shows that word: a word the position's data could not take ([`org_group::words_to_data`]: a position with no
+/// such row, or words of more than one line) goes onto the new member, a Compact card's line included, which `compact_words` has written from the data; where the new card has no such
+/// member, onto the card's own text in place of the field that shows the word, its other fields kept.
+fn put_typed_word(doc: &mut Document, page: u32, at: &ShapeRef, role: Role, typed: Typed) -> Result<(), Problem> {
+    let Some(member) = member_of(doc, at, role) else {
+        // From a group's text to another's the marks go with the words; from a member's text they name that member's rows and are left.
+        let words = if typed.on_group { typed.text } else { group_words::plain(&chars_of(&typed.text)) };
+        return group_words::put(doc, page, at, role, &words);
+    };
+    if typed.on_group {
+        group_words::fit_line(doc.shape(at).map_or(0, |shape| shape.id), &typed.text)?;
+    }
     let shape = shape_mut(doc, page, &member.at.path).ok_or_else(|| Problem::failed("a member of the position went away"))?;
-    shape.text = Some(Arc::new(text));
+    shape.text = Some(Arc::new(typed.text));
     Ok(())
 }
 
@@ -280,7 +311,8 @@ fn swap(doc: &mut Document, page: u32, moves: &[(Position, &'static MasterSpec)]
         // A name or title that stands apart from the position's data (typed on a card whose file did not keep the two as one) is its data first, so that every
         // family shows it.
         org_group::words_to_data(doc, page, &position.at);
-        let typed = [Role::Name, Role::Title].map(|role| typed_word(doc, &position.at, role));
+        let target = group_words::Target::of(spec);
+        let typed = [Role::Name, Role::Title].map(|role| typed_word(doc, &position.at, role, target));
         let was_named = doc.shape(&position.at).and_then(|shape| shape.name_u.clone().or_else(|| shape.name.clone()));
         // The picture comes off the old frame (or the single shape) before the swap remakes the members, and goes onto the new frame after it.
         let taken = org_group::take_picture(doc, page, &position.at)?;
@@ -297,7 +329,7 @@ fn swap(doc: &mut Document, page: u32, moves: &[(Position, &'static MasterSpec)]
         touched.push(position.id);
         let at = place_of(doc, page, position)?;
         centres.push((position.id, at.clone(), centre_of(doc, &at)));
-        named.push(Move { at: at.clone(), was: position.id, now: position.id, name: was_named });
+        named.push(Move { at: at.clone(), was: position.id, now: position.id, name: was_named, stem: None });
         // The new family's size: the swap kept the old one as cells of the shape's own.
         let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the position went away"))?;
         {
@@ -308,7 +340,7 @@ fn swap(doc: &mut Document, page: u32, moves: &[(Position, &'static MasterSpec)]
         }
         // The new family's fields on the group (the title, or the Staff's name), where its words were the old master's (Compact's hidden word too) or fields alone; the
         // `name` member, made again from the new master, shows its own field.
-        if shape.text.as_deref().is_none_or(|now| fields_only(now) || old_text.as_ref().is_some_and(|old| same_form(old, now)))
+        if takes_masters_text(shape.text.as_deref(), old_text.as_ref(), &typed)
             && let Some((text, _)) = hooks::dressing(spec)
         {
             shape.text = Some(Arc::new(text));

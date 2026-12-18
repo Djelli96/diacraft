@@ -19,7 +19,7 @@ The arrow at the lower right of the group, [Ruler & Grid](ctl:RulerAndGridDialog
 
 ## Place a guide {#guides}
 
-A guide is a line across the drawing area that shapes snap and glue to, so that you can line them up.
+A guide is a line across the drawing area that shapes snap and glue to, so that you can line them up. A side or the middle of a shape lands on it, and so does a connection point that the shape has of its own: bring the point near the guide and the shape lands with the point on it, and goes with the guide when you move it. A side or a middle wins when it is as near as a point.
 
 1. Point at the top ruler for a horizontal guide, or the left ruler for a vertical one.
 2. Drag onto the page and let go where the guide should be.

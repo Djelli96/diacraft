@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use diacraft_doc::Document;
 use diacraft_engine::Session;
 use diacraft_engine::stencil::{MasterSpec, StencilSpec, find_stencil, stencils};
 use diacraft_odg::{WriteError, WriteOptions, write_with};
@@ -164,12 +165,16 @@ fn cases() -> Vec<Case> {
     cases
 }
 
-/// What the writer does with the drawing a case makes: the outcome, in words that group alike.
-fn outcome(case: &Case) -> (String, Option<WriteError>) {
+/// A new drawing with the case's construct in it.
+fn drawing(case: &Case) -> Session {
     let mut s = Session::isolated();
     run(&mut s, "file.new", json!({}));
     (case.1)(&mut s);
-    let doc = s.document().expect("a drawing");
+    s
+}
+
+/// What the writer from nothing does with `doc`: the outcome, in words that group alike.
+fn writer_outcome(doc: &Document) -> (String, Option<WriteError>) {
     match write_with(doc, None, &WriteOptions::default()) {
         Ok(written) => {
             let said: Vec<&'static str> = written.notes.iter().map(diacraft_odg::SaveNote::class).collect();
@@ -182,17 +187,24 @@ fn outcome(case: &Case) -> (String, Option<WriteError>) {
     }
 }
 
-/// No case ends as a fault of the writer, and the plain cases are written: the writer from nothing takes what the engine makes.
+/// Whether `error` is a fault of the writer itself (its own check fails, or it cannot make the package), not a refusal of what it is asked to write.
+fn is_fault(error: &WriteError) -> bool {
+    matches!(error, WriteError::SelfCheck(_) | WriteError::Mismatch(_) | WriteError::Package(_) | WriteError::Original(_))
+}
+
+/// What the writer does with the drawing a case makes.
+fn outcome(case: &Case) -> (String, Option<WriteError>) {
+    writer_outcome(drawing(case).document().expect("a drawing"))
+}
+
+/// No construct ends as a fault of the writer, and the plain ones are written: the writer from nothing takes what the engine makes. The masters of the built-in stencils,
+/// one dropped alone on each drawing, are held to the same law by the sweep of their stencil.
 #[test]
 fn no_drawing_the_engine_makes_ends_as_a_fault_of_the_model_writer() {
     let mut faults = Vec::new();
-    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
-    for case in cases() {
+    for case in construct_cases() {
         let (outcome, error) = outcome(&case);
-        *tally.entry(outcome.clone()).or_insert(0) += 1;
-        if let Some(e) = error
-            && matches!(e, WriteError::SelfCheck(_) | WriteError::Mismatch(_) | WriteError::Package(_) | WriteError::Original(_))
-        {
+        if error.as_ref().is_some_and(is_fault) {
             faults.push(format!("{}: {outcome}", case.0));
         }
         if matches!(case.0, "an empty drawing" | "a rectangle" | "a rectangle with a fill") {
@@ -200,16 +212,29 @@ fn no_drawing_the_engine_makes_ends_as_a_fault_of_the_model_writer() {
         }
     }
     assert!(faults.is_empty(), "faults of the writer: {faults:#?}");
-    assert!(tally.values().sum::<usize>() > 50, "the masters of the built-in stencils are among the cases: {tally:?}");
+}
+
+/// The sweeps drop the masters each stencil lists as its own. They are every built-in master that the constructs are not about, so no master is left to no sweep.
+#[test]
+fn the_sweeps_hold_every_built_in_master() {
+    let swept: BTreeSet<&str> = stencils().iter().flat_map(swept_masters).map(|m| m.id).collect();
+    let all: BTreeSet<&str> = diacraft_engine::stencil::all_masters().filter(|m| is_swept(m)).map(|m| m.id).collect();
+    assert!(all.len() > 50, "the masters of the built-in stencils are among the cases: {}", all.len());
+    let missing: Vec<&&str> = all.difference(&swept).collect();
+    assert!(missing.is_empty(), "masters no stencil sweep drops: {missing:?}");
+    let extra: Vec<&&str> = swept.difference(&all).collect();
+    assert!(extra.is_empty(), "masters the sweeps drop that are not built in: {extra:?}");
 }
 
 /// **What the engine does with each drawing** (the engine's own Save As `.odg`, which hands the writer the model with the engine's shapes flattened as a save into a file flattens
 /// its new ones): a case is written and read again, and the file is the same picture; or it is refused in words, with nothing written. The outcome of a case is its words.
 fn engine_outcome(case: &Case) -> (String, bool) {
+    engine_save(drawing(case))
+}
+
+/// [`engine_outcome`] of a drawing already made.
+fn engine_save(mut s: Session) -> (String, bool) {
     let dir = crate::native_common::Dir::new();
-    let mut s = Session::isolated();
-    run(&mut s, "file.new", json!({}));
-    (case.1)(&mut s);
     match s.execute("file.save_as", &json!({ "path": dir.path("x.odg") })) {
         Err(e) => {
             // A fault of the writer, not a refusal of what it is asked to write: a panic, a comparison of the file on record, a check that the bytes read back, or a package that cannot be made.
@@ -261,21 +286,28 @@ fn every_construct_the_engine_makes_is_saved_as_an_odg_by_the_engine_and_reads_b
 }
 
 /// **The sweep of one stencil.** Every master of the stencil, dropped alone, is saved as an `.odg` by the engine and reads back as the same picture, or is refused in words
-/// with nothing written: no master is refused for a reason that is a fault.
+/// with nothing written: no master is refused for a reason that is a fault. The writer from nothing, handed the same drawing as the model holds it, ends in no fault either.
 fn sweep(stencil: &str) {
     let spec = find_stencil(stencil).unwrap_or_else(|| panic!("no built-in stencil {stencil}"));
     let cases: Vec<Case> = swept_masters(spec).map(|m| master_case(m.id)).collect();
     assert!(!cases.is_empty(), "{stencil}: the sweep covers the stencil: {} masters", cases.len());
     let mut tally: BTreeMap<String, usize> = BTreeMap::new();
     let mut apart: Vec<&str> = Vec::new();
+    let mut faults = Vec::new();
     for case in &cases {
-        let (outcome, fault) = engine_outcome(case);
+        let s = drawing(case);
+        let (written, error) = writer_outcome(s.document().expect("a drawing"));
+        if error.as_ref().is_some_and(is_fault) {
+            faults.push(format!("{}: {written}", case.0));
+        }
+        let (outcome, fault) = engine_save(s);
         assert!(!fault, "{}: refused for a reason that is a fault: {outcome}", case.0);
         if outcome.contains("NOT the same picture") {
             apart.push(case.0);
         }
         *tally.entry(outcome).or_insert(0) += 1;
     }
+    assert!(faults.is_empty(), "{stencil}: faults of the writer: {faults:#?}");
     assert_eq!(tally.values().sum::<usize>(), cases.len());
     assert!(apart.is_empty(), "{stencil}: drawings that do not read back as the picture they were: {apart:?}; tally {tally:#?}");
 }

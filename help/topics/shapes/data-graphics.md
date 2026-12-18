@@ -109,7 +109,7 @@ A DiaCraft drawing, a VSDX file and an OpenDocument drawing keep your data graph
 
 - The shape becomes a group that holds one drawing for each item. It keeps its place, its text and its connectors.
 - Items stand at the positions the data graphic gives them: far right and middle unless you choose another. Several at one position stack, one under another. An item that stands outside the shape, far left, far right, above or below, keeps a small gap from it, 0.0625 inch, which the page holds in the row `msvDGCalloutGap` of its page sheet.
-- A **Text callout** whose Callout Width is 0 is as wide as its shape where both its places are inside the shape (Left, Center or Right across, Bottom, Middle or Top up), and at least 1.25 inches wide anywhere else. It follows the shape when you size it.
+- A **Text callout** whose Callout Width is 0 is as wide as its shape where both its places are inside the shape (Left, Center or Right across, Bottom, Middle or Top up). Anywhere else it is also at least 1.25 inches wide, or 30 mm on a metric drawing. It follows the shape when you size it.
 - A fill colour item colours the shape, and its text if you gave a text colour. The colour follows the value.
 - Changing the data graphic changes every shape that uses it. [Edit Data Graphic](cmd:data_graphic.edit) can instead give the change to some shapes only: they get a copy of their own.
 - [No Data Graphic](cmd:data_graphic.remove) takes it off and gives the shape its colours back. The shape stays a group.

@@ -1,7 +1,8 @@
 //! What a route goes round, and the Behavior commands (`shape.behavior`, `shape.set_behavior`). The rules are the design's section 1.2,
 //! and the owner's rulings of
-//! 2026-11-25: **Q2** (gluing a connector writes `ObjType` 1 on a shape that reads none of 1, 2 and 4) and **Q3** (DiaCraft's own masters of the basic, flowchart, organization
-//! chart and Gane-Sarson shapes hold `ObjType` 1, and containers, callouts, decorative shapes, arrows and text hold none), with item 2 as amended it and
+//! 2026-11-25: **Q2** (gluing a connector writes `ObjType` 1 on a shape that reads none of 1, 2 and 4) and **Q3** (DiaCraft's own masters of the flowchart, organization chart and
+//! Gane-Sarson shapes hold `ObjType` 1, and Basic Shapes, containers, callouts, decorative shapes, arrows and text hold none: the Basic Shapes part by the owner's ruling
+//! (a), item 1), with item 2 as amended it and
 //! built it: the Swimlane and Separator masters, the lanes, the phases and both lists of a cross-functional flowchart hold 4, and its frame holds 1.
 //!
 //! Every new cell is **saved and opened again in the three formats** (`.diacraft`, VSDX and `.odg`), from a new drawing (the model writers) and from a file edited and saved in its
@@ -101,8 +102,9 @@ fn the_flowchart_masters_hold_objtype_1() {
 }
 
 #[test]
-fn the_basic_org_chart_and_gane_sarson_masters_hold_objtype_1() {
-    all_hold("basic", Some(1.0), 10);
+fn the_org_chart_and_gane_sarson_masters_hold_objtype_1_and_the_basic_shapes_none() {
+    // Item 1: a basic shape leaves the setting to the application, as the reference's do, and is no obstacle until a connector is glued to it.
+    all_hold("basic", None, 10);
     // The positions; the team frame, the groups and the titles are no shape people join (M12: ObjType 4) and hold none.
     let positions: Vec<_> = dropped("orgchart")
         .into_iter()
@@ -504,7 +506,7 @@ fn set_behavior_takes_the_words_of_each_list_and_refuses_the_others_in_words() {
         (json!({"ids": [a], "placement": "front"}), "`placement` must be auto, route_around or none, not `front`"),
         (json!({"ids": [a], "plow": "some"}), "`plow` must be as_page, never or always, not `some`"),
         (json!({"ids": [a], "route_through_x": 1}), "`route_through_x` must be true or false"),
-        (json!({"ids": [a]}), "give at least one of placement, route_through_x, route_through_y, do_not_move, allow_on_top and plow"),
+        (json!({"ids": [a]}), "give at least one of placement, route_through_x, route_through_y, do_not_move, allow_on_top, plow, show_handles"),
         (json!({"ids": [], "placement": "auto"}), "`ids` must hold between 1 and"),
         (json!({"placement": "auto"}), "`ids` must be an array of shape ids"),
         (json!({"ids": [999], "placement": "auto"}), "page 1 has no shape 999"),

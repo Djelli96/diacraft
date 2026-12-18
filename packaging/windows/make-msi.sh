@@ -11,6 +11,9 @@
 #            files that are not the build's (packaging/stencils.sh). The names of the files are in a fragment of the installer's source that the script writes
 #            (packaging/windows/stencils.wxs is its template).
 #
+# BIN_DIR also holds `language-packs\`, the spelling dictionaries (`bash packaging/language-packs.sh fetch BIN_DIR/language-packs`): the installer puts them in `language-packs`
+# beside the programs, and the script stops when that folder is not there or does not hold the packs of the table (packaging/packs.sh).
+#
 # Writes OUT_DIR/diacraft-NAME-windows-CPU.msi (CPU is x64 or arm64, read from the programs, as WiX says them) and prints its path. The name follows the
 # downloads' (diacraft-<version>-windows-<cpu>), which also says what CPU it is for.
 #
@@ -95,7 +98,67 @@ if grep -q '@[A-Z]*@' "$stage/stencils.wxs"; then
     die "the stencil fragment has a word that nothing fills in: $(grep -o '@[A-Z]*@' "$stage/stencils.wxs" | head -n 1)"
 fi
 
-defines=(-d "Version=$version" -d "BinDir=$(win "$bin")" -d "RepoRoot=$(win "$root")" -d "IconFile=$(win "$stage/DiaCraft.ico")" -d "StencilDir=$(win "$bin/stencils")")
+# The language packs: held to the table, and each folder of files a component, in a fragment of the installer's source (packaging/windows/language-packs.wxs is its template).
+packs=$bin/language-packs
+check_language_packs "$packs" "the folder of the programs"
+pack_dirs=$stage/pack-directories.xml
+pack_components=$stage/pack-components.xml
+: >"$pack_dirs"
+: >"$pack_components"
+# A GUID made from a folder's name, so that it never changes from one release to the next: the first 32 digits of its SHA-256, with the version and variant a GUID has.
+folder_guid() { # folder_guid FOLDER_ID
+    local hex
+    hex=$(printf 'DiaCraft language pack folder: %s' "$1" | pack_sums | awk '{ print toupper($1) }')
+    printf '%s-%s-5%s-8%s-%s\n' "${hex:0:8}" "${hex:8:4}" "${hex:13:3}" "${hex:17:3}" "${hex:20:12}"
+}
+pack_number=0
+# pack_component ID LOCALE_PATH FILE...: the component of one folder of a pack.
+pack_component() { # pack_component FOLDER_ID FOLDER_PATH FILE...
+    local id=$1 path=$2 file
+    shift 2
+    {
+        printf '      <Component Id="%sComponent" Directory="%s" Guid="%s">\n' "$id" "$id" "$(folder_guid "$id")"
+        for file in "$@"; do
+            pack_number=$((pack_number + 1))
+            printf '        <File Id="PackFile_%s" Source="$(PacksDir)\\%s\\%s" />\n' "$pack_number" "$path" "$file"
+        done
+        printf '        <RemoveFolder Id="Remove%s" On="uninstall" />\n' "$id"
+        printf '        <RegistryValue Root="HKCU" Key="Software\\DiaCraft\\Setup" Name="%s" Type="integer" Value="1" KeyPath="yes" />\n' "$id"
+        printf '      </Component>\n'
+    } >>"$pack_components"
+}
+rows=$(pack_rows)
+while IFS=$'\t' read -r locale _ _ _ _ _ _ _ files; do
+    id=Pack_${locale//-/_}
+    licences=()
+    top=(pack.toml)
+    IFS=',' read -r -a entries <<<"$files"
+    for entry in "${entries[@]}"; do
+        dest=${entry%%=*}
+        case $dest in
+        LICENCES/*) licences+=("${dest#LICENCES/}") ;;
+        *) top+=("$dest") ;;
+        esac
+    done
+    {
+        printf '      <Directory Id="%s" Name="%s">\n' "$id" "$locale"
+        printf '        <Directory Id="%s_Licences" Name="LICENCES" />\n' "$id"
+        printf '      </Directory>\n'
+    } >>"$pack_dirs"
+    pack_component "$id" "$locale" "${top[@]}"
+    pack_component "${id}_Licences" "$locale\\LICENCES" ${licences[@]+"${licences[@]}"}
+done <<<"$rows"
+[ -f "$root/packaging/windows/language-packs.wxs" ] || die "missing $root/packaging/windows/language-packs.wxs"
+awk -v dirs="$pack_dirs" -v components="$pack_components" '
+    $0 == "@DIRECTORIES@" { while ((getline line < dirs) > 0) print line; close(dirs); next }
+    $0 == "@COMPONENTS@" { while ((getline line < components) > 0) print line; close(components); next }
+    { print }
+' "$root/packaging/windows/language-packs.wxs" >"$stage/language-packs.wxs"
+if grep -q '@[A-Z]*@' "$stage/language-packs.wxs"; then
+    die "the language pack fragment has a word that nothing fills in: $(grep -o '@[A-Z]*@' "$stage/language-packs.wxs" | head -n 1)"
+fi
+
+defines=(-d "Version=$version" -d "PacksDir=$(win "$packs")" -d "BinDir=$(win "$bin")" -d "RepoRoot=$(win "$root")" -d "IconFile=$(win "$stage/DiaCraft.ico")" -d "StencilDir=$(win "$bin/stencils")")
 case $repo_url in
 https://*) defines+=(-d "HomePage=$repo_url") ;;
 esac
@@ -103,6 +166,6 @@ esac
 msi=$out/diacraft-$name-windows-$(file_arch windows "$arch").msi
 rm -f "$msi"
 # -pdbtype none: no .wixpdb is written beside the installer. The installer's checks (ICE) run, which is what -sval would turn off.
-"$wix" build -nologo -arch "$wix_arch" -pdbtype none "${defines[@]}" -o "$(win "$msi")" "$(win "$stage/stencils.wxs")" "$(win "$root/packaging/windows/diacraft.wxs")" >&2
+"$wix" build -nologo -arch "$wix_arch" -pdbtype none "${defines[@]}" -o "$(win "$msi")" "$(win "$stage/stencils.wxs")" "$(win "$stage/language-packs.wxs")" "$(win "$root/packaging/windows/diacraft.wxs")" >&2
 [ -s "$msi" ] || die "the installer was not written: $msi"
 echo "$msi"

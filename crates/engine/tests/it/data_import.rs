@@ -12,6 +12,8 @@ use crate::native_common::Dir;
 use crate::shapedata::{refused, value_of};
 use crate::{blank_session, run, snapshot};
 
+mod named_range;
+
 const RELS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
 const DOC: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const SHEET: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -19,12 +21,20 @@ const SHEET: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 /// `ID,Name,Cost` with rows `1,Ann,12`, `2,Bo,20` and `3,Cy,7`.
 const COSTS: &str = "ID,Name,Cost\n1,Ann,12\n2,Bo,20\n3,Cy,7\n";
 
+/// The `definedName` elements of [`workbook`]: the named range `Prices`, which is `Data!A1:B3`.
+const PRICES: &str = r#"<definedName name="Prices">Data!$A$1:$B$3</definedName>"#;
+
 /// A workbook with the sheets `Data` and `Costs` and the named range `Prices`, which is `Data!A1:B3`. `rows` are the rows of `Data`.
 fn workbook(rows: &str) -> Vec<u8> {
+    workbook_with_names(rows, PRICES)
+}
+
+/// [`workbook`] with `names` as its `definedName` elements.
+fn workbook_with_names(rows: &str, names: &str) -> Vec<u8> {
     let mut zip = PackageWriter::new(br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>"#).unwrap();
     let root = format!(r#"<Relationships xmlns="{RELS}"><Relationship Id="w" Type="{DOC}/officeDocument" Target="book.xml"/></Relationships>"#);
     let book = format!(
-        r#"<workbook xmlns="{SHEET}" xmlns:r="{DOC}"><sheets><sheet name="Data" sheetId="1" r:id="a"/><sheet name="Costs" sheetId="2" r:id="b"/></sheets><definedNames><definedName name="Prices">Data!$A$1:$B$3</definedName></definedNames></workbook>"#
+        r#"<workbook xmlns="{SHEET}" xmlns:r="{DOC}"><sheets><sheet name="Data" sheetId="1" r:id="a"/><sheet name="Costs" sheetId="2" r:id="b"/></sheets><definedNames>{names}</definedNames></workbook>"#
     );
     let rels = format!(
         r#"<Relationships xmlns="{RELS}"><Relationship Id="a" Type="{DOC}/worksheet" Target="data.xml"/><Relationship Id="b" Type="{DOC}/worksheet" Target="costs.xml"/></Relationships>"#
@@ -319,7 +329,7 @@ fn an_import_is_one_undo_step_that_brings_the_new_tab_to_the_front() {
     assert_eq!(answer["changed"], json!(true));
     let after = snapshot(&s);
     assert_eq!(after.undo_steps, before.undo_steps + 1);
-    assert_eq!(after.next_undo.as_deref(), Some("Import Data"));
+    assert_eq!(after.next_undo.as_deref(), Some("Link Data to Shapes"));
     let listed = run(&mut s, "data.sets", json!({}));
     assert_eq!((&listed["order"], &listed["active"]), (&json!([1, 2]), &json!(2)));
     run(&mut s, "edit.undo", json!({}));

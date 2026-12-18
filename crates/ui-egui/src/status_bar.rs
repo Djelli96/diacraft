@@ -7,7 +7,8 @@
 //! reference application).
 //!
 //! **The language is the one gives** ([`DiacraftApp::status_language`]): of the run at the caret while a shape's text is
-//! edited, else of the first selected shape's first run, else of the drawing. A click on it does nothing: the Language dialog is not built.
+//! edited, else of the first selected shape's first run, else of the drawing. A click on it opens the Language window (`window.language`); a press on it does not
+//! end the text box that is open.
 //!
 //! **The Snap mark is DiaCraft's own** (the reference application's status bar has none, the list): the magnet and "Snap on" or "Snap
 //! off", read from the document's own Snap switch each frame, and a click is `snap.set` with the switch the other way, as the View tab's Snap box sends it.
@@ -36,8 +37,8 @@ use crate::widgets::{self, paint_button_bg, text_width, tip};
 /// The status bar's row height.
 pub const ROW_H: f32 = 26.0;
 
-/// The tip of the language: a click does nothing until the Language dialog is built.
-const LANGUAGE_TIP: &str = "The language of the text. The Language dialog comes later";
+/// The tip of the language, which a click on it follows.
+const LANGUAGE_TIP: &str = "The proofing language. Click to set the language of the selected text, or of the drawing";
 
 /// What the language was read for: the drawing's generation and revision, and the page, shape and character it is of, or `None` for the drawing's own.
 pub(crate) type LanguageKey = (u64, u64, Option<(u32, u32, Option<usize>)>);
@@ -92,6 +93,7 @@ impl DiacraftApp {
         let painter = ui.painter().with_clip_rect(area);
         let mut x = bar.left() + 2.0;
         let shown = self.status_bar_prefs();
+        self.ui.status_language_rect = None;
         if shown.page_number
             && let Some((n, of)) = self.page_position()
         {
@@ -163,11 +165,7 @@ impl DiacraftApp {
             if (language.is_some() || shown.macro_recording) && x + language_w + macro_w < area.right() {
                 if let Some(name) = &language {
                     painter.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, name, font.clone(), t.status_bar_text);
-                    let r = Rect::from_min_size(pos2(x, bar.top()), vec2(w, bar.height()));
-                    let resp = ui.interact(r, ui.scope_id().with("language"), Sense::hover());
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, name));
-                    self.note("status.language", r, true);
-                    resp.screen_tip(LANGUAGE_TIP);
+                    self.language_button(ui, Rect::from_min_size(pos2(x, bar.top()), vec2(w, bar.height())), name);
                     x += language_w;
                 }
                 if shown.macro_recording {
@@ -175,6 +173,19 @@ impl DiacraftApp {
                     self.quiet_button(ui, t, r, Icon::of(Base::Play), "Macro Recording", "status.macro");
                 }
             }
+        }
+    }
+
+    /// The language text's button: a click opens the Language window.
+    fn language_button(&mut self, ui: &mut Ui, r: Rect, name: &str) {
+        let resp = ui.interact(r, ui.scope_id().with("language"), Sense::click());
+        widgets::name_button(&resp, true, name);
+        self.ui.status_language_rect = Some(r);
+        self.note("status.language", r, true);
+        if resp.screen_tip(LANGUAGE_TIP).on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+            && let Err(e) = self.execute("window.language", &json!({}))
+        {
+            self.set_notice(&e.to_string());
         }
     }
 
@@ -348,7 +359,7 @@ impl DiacraftApp {
     }
 
     /// The Switch Windows button and the menu it opens above it (the menu of View, Window, Switch Windows): the open
-    /// drawing windows, the active one marked. DiaCraft has one, so the menu holds that one, and choosing it does nothing more. Quiet with no drawing open.
+    /// windows of the drawing, the one in front marked, and Close Window. Choosing a window brings it to the front. Quiet with no drawing open.
     fn switch_windows_button(&mut self, ui: &mut Ui, t: &Tokens, r: Rect) {
         const LABEL: &str = "Switch Windows";
         let enabled = self.session().document().is_some();
@@ -359,8 +370,7 @@ impl DiacraftApp {
         self.note("status.switch_windows", r, enabled);
         let resp = resp.screen_tip(tip(LABEL, enabled));
         if enabled {
-            let name = self.display_name();
-            egui::Popup::menu(&resp).align(egui::RectAlign::TOP_END).show(|ui| self.switch_windows_row(ui, t, &name));
+            egui::Popup::menu(&resp).align(egui::RectAlign::TOP_END).show(|ui| self.switch_windows_rows(ui, t));
         }
     }
 
@@ -494,7 +504,7 @@ impl DiacraftApp {
         let doc = self.session().document()?;
         // A shape that is not there any more (the selection is pruned a frame later) reads the drawing's language too.
         let of_run = of.and_then(|(page, id, at)| text_settings(doc, page, &[id], at).ok()?.into_iter().next());
-        let tag = of_run.and_then(|settings| lang::parse(&settings.language).ok()).unwrap_or_else(|| lang::document_language(doc, None));
+        let tag = of_run.and_then(|settings| lang::parse(&settings.language).ok()).unwrap_or_else(|| lang::reading_language(doc));
         Some(lang::english_name(&tag))
     }
 

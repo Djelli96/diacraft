@@ -374,13 +374,13 @@ fn master_ids_and_guids_are_global_but_display_names_are_scoped() {
     assert!(flowchart().iter().all(|m| m.guid().starts_with("{D1AC0002-")));
     assert!(
         masters().iter().filter(|m| !m.id.starts_with("decorative.")).all(|m| m.guid().starts_with("{D1AC0001-")),
-        "Basic Shapes keep the GUIDs they had"
+        "Basic Shapes keep their series"
     );
     assert!(
         masters().iter().filter(|m| m.id.starts_with("decorative.")).all(|m| m.guid().starts_with("{D1AC0004-")),
         "and a moved master keeps its own"
     );
-    assert_eq!(find_master("rectangle").map(MasterSpec::guid).as_deref(), Some("{D1AC0001-0000-4000-8000-000000000001}"));
+    assert_eq!(find_master("rectangle").map(MasterSpec::guid).as_deref(), Some("{D1AC0001-0000-4000-8000-000000000039}"));
     assert_eq!(find_master("process").map(MasterSpec::guid).as_deref(), Some("{D1AC0002-0000-4000-8000-000000000001}"));
 }
 
@@ -560,25 +560,78 @@ fn the_slants_and_round_ends_are_formulas_of_the_height_so_they_survive_a_wider_
     assert_eq!(formula("database", 2, "D"), "(Height*0.125)/(Height*0.5)", "the rim stays a half-ellipse as the box is resized");
 }
 
-#[test]
-fn each_flowchart_master_is_copied_in_once_beside_the_basic_ones() {
+/// The parts the catalogue's masters are cut into for the test of `ensure_master`, each a test of its own that nextest runs side by side: a part holds every master whose place in the
+/// catalogue leaves its number when divided by this count. The masters of the whole catalogue in one drawing take a test past what nextest allows it.
+const MASTER_PARTS: usize = 4;
+
+/// The masters one part takes, in the catalogue's order.
+fn masters_of_part(part: usize) -> impl Iterator<Item = &'static MasterSpec> {
+    all_masters().skip(part).step_by(MASTER_PARTS)
+}
+
+/// Every master of the part is copied into one drawing once, and a second copy of any of them adds nothing: each master has its own id (so a master is known by its `BaseID`, and no
+/// other master has it), a master that brings another (a composition line brings its line end) leaves that one in the drawing too, once, and the drawing's copy of a master has its name.
+fn each_master_of_a_part_is_copied_in_once(part: usize) {
     let mut doc = Document::new_blank();
     let mut ids = Vec::new();
-    for spec in all_masters() {
+    for spec in masters_of_part(part) {
         ids.push(ensure_master(&mut doc, spec).unwrap());
     }
-    let count = all_masters().count();
-    // A master that brings another (a composition line brings its line end) leaves that one in the document too, once.
-    let brought = all_masters().flat_map(|m| m.more.brings.iter()).collect::<std::collections::BTreeSet<_>>().len();
+    let count = masters_of_part(part).count();
+    let brought = masters_of_part(part).flat_map(|m| m.more.brings.iter()).collect::<std::collections::BTreeSet<_>>().len();
     assert_eq!(doc.masters.len(), count + brought);
     ids.sort_unstable();
     ids.dedup();
     assert_eq!(ids.len(), count, "every master has its own id");
-    for spec in all_masters() {
+    for spec in masters_of_part(part) {
         let again = ensure_master(&mut doc, spec).unwrap();
         assert_eq!(doc.master(again).unwrap().name.as_deref(), Some(spec.name));
     }
     assert_eq!(doc.masters.len(), count + brought, "nothing is added twice");
+}
+
+macro_rules! master_parts {
+    ($($part:ident => $k:literal),* $(,)?) => {
+        $(
+            mod $part {
+                #[test]
+                fn each_flowchart_master_is_copied_in_once_beside_the_basic_ones() {
+                    super::each_master_of_a_part_is_copied_in_once($k);
+                }
+            }
+        )*
+
+        /// The parts there is a test for.
+        const TESTED_PARTS: &[usize] = &[$($k),*];
+    };
+}
+
+master_parts! {
+    master_part_1 => 0,
+    master_part_2 => 1,
+    master_part_3 => 2,
+    master_part_4 => 3,
+}
+
+/// The parts together are the whole catalogue, each master once, and no two masters of the catalogue share the `BaseID` a drawing knows a master by: the one drawing of the whole catalogue
+/// (which the parts leave out, for its cost) would hold each of them under an id of its own.
+#[test]
+fn the_parts_hold_every_master_once_and_no_two_masters_share_the_identity_a_drawing_knows_them_by() {
+    assert_eq!(TESTED_PARTS, (0..MASTER_PARTS).collect::<Vec<_>>(), "a test for each part");
+    let mut walked = 0;
+    let mut ids = std::collections::BTreeSet::new();
+    for part in 0..MASTER_PARTS {
+        assert!(masters_of_part(part).next().is_some(), "part {part} holds a master");
+        for spec in masters_of_part(part) {
+            walked += 1;
+            ids.insert(spec.id);
+        }
+    }
+    let all = all_masters().count();
+    assert_eq!((walked, ids.len()), (all, all), "the parts hold the masters there are, each once");
+    let units = Units::of_drawing(Some(&Document::new_blank()));
+    let guids: std::collections::BTreeSet<String> = all_masters().map(|m| m.guid_for(units)).collect();
+    assert_eq!(guids.len(), all, "every master has an identity of its own");
 }
 
 // ---- which built-in stencils are open -------------------------------------------------------------------------------------------

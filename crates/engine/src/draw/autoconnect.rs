@@ -27,8 +27,9 @@
 //! **If the nearest such shape is joined to `from` already** by a connector (either way round) there is no neighbour: the click makes a copy, as an arrow does that has nothing to join,
 //! and never a second connector between the same two shapes; the shapes beyond are not looked at. [`autoconnect_join`] joins `from` to a shape that is there (a click's
 //! neighbour, or the shape a drag from an arrow was let go on) with the connector, from `from`'s point that faces the arrow to the nearest point of
-//! the other shape, or to the one a drag named. **A drawn line is joined too**, at the place of it nearest `from` (a connection point made there);
-//! a drawn line has no arrows of its own and is no neighbour of a click.
+//! the other shape, or to the one a drag named. **A drawn line is joined too**, by a **loose end**: the connector's end is a place, the point of the line's path
+//! nearest where the drag was let go (nearest the arrow when no place is given), with no connection point made on the line and nothing for the line's moves to follow. A drawn line has
+//! no arrows of its own and is no neighbour of a click.
 //!
 //! The owner's ruling of 2026-12-08: a Raised Bed takes no AutoConnect, since no connector joins one. It has no arrows, [`autoconnect`] and
 //! [`autoconnect_join`] refuse it in words, and [`neighbour`] never answers one.
@@ -40,6 +41,7 @@ use std::collections::HashMap;
 use diacraft_doc::Document;
 use diacraft_sort::SharedSort as _;
 
+use super::connector_glue::DrawnPath;
 use super::connectors::{ConnectorInfo, End, attach_connector_above};
 use super::garden::is_bed_at;
 use super::pen::oned::is_drawn_line_at;
@@ -347,23 +349,40 @@ pub fn neighbour(doc: &Document, page: u32, from: u32, dir: Dir) -> Option<u32> 
     (!joined(doc, page, from, nearest.2)).then_some(nearest.2)
 }
 
+/// The end of a connector let go on the drawn line at `at`: free, at the place of the line's path nearest `toward` (drawing units on the page), with no point made on the line.
+fn loose_on_line(reader: &Reader<'_>, page: u32, at: &diacraft_doc::ShapeRef, toward: P) -> Result<End, Problem> {
+    let k = super::units_per_inch(reader.doc(), page);
+    let path = DrawnPath::of(reader, at, k).ok_or_else(|| Problem::failed("the path of the line cannot be read, so no place on it is joined"))?;
+    let (place, _) = path.nearest(toward).ok_or_else(|| Problem::failed("the line has no path"))?;
+    Ok(End::Point { x: place.0, y: place.1 })
+}
+
 /// AutoConnect to a shape that is there: glues a connector from the connection point of shape `from` that faces the arrow `dir` to shape `to`, at its point `to_point` or
-/// at the one nearest the other end, and moves nothing. `above` is the session's `ID` floor. The result's `shape` is `to` and its `centre` the middle
-/// of `to`'s box.
-pub fn autoconnect_join(doc: &mut Document, page: u32, from: u32, dir: Dir, to: (u32, Option<u32>), above: u32) -> Result<AutoConnected, Problem> {
+/// at the one nearest the other end, and moves nothing. **A drawn line `to` that names no point is joined by a loose end**: the connector ends at the
+/// place of its path nearest `toward` (drawing units on the page; the arrow's side of `from` when none is given), and nothing is made on the line. `above` is the session's `ID` floor.
+/// The result's `shape` is `to` and its `centre` the middle of `to`'s box.
+pub fn autoconnect_join(
+    doc: &mut Document,
+    page: u32,
+    from: u32,
+    dir: Dir,
+    to: (u32, Option<u32>),
+    toward: Option<P>,
+    above: u32,
+) -> Result<AutoConnected, Problem> {
     require_page(doc, page)?;
     let (to, to_point) = to;
     if to == from {
         return Err(Problem::bad(format!("shape {from} cannot be joined to itself: `to` names another shape")));
     }
     let before = doc.clone();
-    let begin = {
+    let (begin, target) = {
         let reader = Reader::new(doc);
         let from_at = reader.find(page, from).ok_or_else(|| Problem::bad(format!("page {page} has no shape {from}")))?;
         let to_at = reader.find(page, to).ok_or_else(|| Problem::bad(format!("page {page} has no shape {to}")))?;
         for (id, at) in [(from, &from_at), (to, &to_at)] {
-            // A drawn line is joined too, at the place of it nearest the other end: every other one-dimensional shape is a connector, which AutoConnect
-            // does not join, and nothing is joined from one.
+            // A drawn line is joined too, by a loose end: every other one-dimensional shape is a connector, which AutoConnect does not join, and nothing is
+            // joined from one.
             if reader.is_one_d(&diacraft_doc::SheetRef::Shape(at.clone())) && !(id == to && is_drawn_line_at(&reader, at)) {
                 return Err(Problem::bad(format!("shape {id} is a connector: AutoConnect joins shapes")));
             }
@@ -373,9 +392,16 @@ pub fn autoconnect_join(doc: &mut Document, page: u32, from: u32, dir: Dir, to: 
         if !is_finite(source) {
             return Err(Problem::failed(format!("shape {from} has no box to join from")));
         }
-        facing(&reader, &from_at, dir, side_of(source, dir))
+        let facing_point = side_of(source, dir);
+        let target = if to_point.is_none() && is_drawn_line_at(&reader, &to_at) {
+            let wanted = toward.filter(|p| p.0.is_finite() && p.1.is_finite()).unwrap_or(facing_point);
+            loose_on_line(&reader, page, &to_at, wanted)?
+        } else {
+            End::Shape { id: to, point: to_point }
+        };
+        (facing(&reader, &from_at, dir, facing_point), target)
     };
-    let info = attach_connector_above(doc, page, &End::Shape { id: from, point: begin }, &End::Shape { id: to, point: to_point }, above)?;
+    let info = attach_connector_above(doc, page, &End::Shape { id: from, point: begin }, &target, above)?;
     settle(doc, &before, page, &[info.id], &[])?;
     let centre = {
         let reader = Reader::new(doc);

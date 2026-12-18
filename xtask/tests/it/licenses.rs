@@ -338,6 +338,28 @@ fn text_of<'a>(a: &'a Assembly, user: &str) -> Vec<&'a str> {
 }
 
 #[test]
+fn the_english_word_lists_are_noticed_in_the_desktop_programs_that_carry_craft_proof() {
+    let mit = mit_text("2020 Alice");
+    let (_dir, inputs) = registry("asm-words", &[("craft-proof", Some("MIT"), &[("LICENSE", mit.clone())])]);
+    let a = assemble(&inputs);
+    let text = render(&a, &inputs.builds);
+    assert!(text.contains("6. The English word lists") && text.contains("Copyright 2000-2026 by Kevin Atkinson"), "{text}");
+    assert!(text.contains("Moby Hyphenator II") && text.ends_with("End of the third-party licences.\n"), "{text}");
+
+    let (_dir, without) = registry("asm-no-words", &[("other", Some("MIT"), &[("LICENSE", mit)])]);
+    assert!(!render(&assemble(&without), &without.builds).contains("English word lists"));
+
+    let mut web = inputs.clone();
+    for build in &mut web.builds {
+        build.triple = "wasm32-unknown-unknown".to_owned();
+    }
+    let web_text = render(&assemble(&web), &web.builds);
+    assert!(!web_text.contains("English word lists") && !web_text.contains("Moby"), "the browser builds no list in");
+    assert!(web_text.contains("6. The English dictionaries the web version fetches"), "{web_text}");
+    assert!(web_text.contains("Copyright 2000-2026 by Kevin Atkinson"), "the words the site serves keep their notice");
+}
+
+#[test]
 fn a_dual_licensed_crate_is_listed_with_the_mit_text_and_not_the_apache_one() {
     let (_dir, inputs) =
         registry("asm-dual", &[("both", Some("MIT OR Apache-2.0"), &[("LICENSE-MIT", mit_text("2020 Alice")), ("LICENSE-APACHE", apache_text())])]);

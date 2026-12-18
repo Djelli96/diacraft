@@ -250,3 +250,20 @@ fn a_link_that_leads_out_of_a_root_is_not_followed_through_the_tools() {
     rule(&world, &server.run("file.save_as", json!({"path": world.p("write/away/x.diacraft")})).unwrap_err(), "--automation-write-root");
     assert!(!world.exists("outside/x.diacraft"));
 }
+
+/// A stencil the person opened from outside the read roots is not answered for by its path under the roots: `stencil.open` of a path outside every read root is told as outside
+/// whether or not anything is there, and whether or not the person has the file open (gaps A2: "a path outside every root is told as outside whether or not anything is there").
+#[test]
+fn a_stencil_the_person_opened_outside_the_roots_is_refused_by_its_path_under_them() {
+    let world = World::new();
+    let mut session = Session::new();
+    session.execute("file.new", &json!({})).unwrap();
+    // The person's own open, with no roots in force.
+    session.execute("stencil.open", &json!({"path": world.p("outside/stencil.diacraft-stencil")})).unwrap();
+    let mut server = Server { world: &world, backend: Backend::Headless(Box::new(session)), next: 1 };
+    let answer = server.run("stencil.open", json!({"path": world.p("outside/stencil.diacraft-stencil")}));
+    match answer {
+        Ok(text) => panic!("a path outside the read roots was answered: {text}"),
+        Err(words) => rule(&world, &words, "--automation-read-root"),
+    }
+}

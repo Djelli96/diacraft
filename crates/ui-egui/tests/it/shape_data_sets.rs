@@ -87,6 +87,11 @@ fn rows(w: &mut Window, id: u32) -> Vec<String> {
     answer["fields"].as_array().unwrap().iter().map(|f| f["row"].as_str().unwrap().to_owned()).collect()
 }
 
+/// Whether Remove existing data sets is ticked.
+fn remove_existing_ticked(w: &Window) -> bool {
+    w.state().window_state()["shapeDataSets"]["removeExisting"] == true
+}
+
 fn add_state(w: &Window) -> Value {
     w.state().window_state()["shapeData"]["addSet"].clone()
 }
@@ -143,10 +148,12 @@ fn apply_and_its_options_are_greyed_until_a_set_is_ticked() {
     for name in ["pane.sets.apply", "pane.sets.to_drawing", "pane.sets.to_stencil", "pane.sets.remove_existing"] {
         assert!(!live(&w, name), "{name} is greyed with no set ticked");
     }
+    assert!(!remove_existing_ticked(&w), "in a new window every box is clear");
     click_on(&mut w, "pane.sets.tick.0");
     for name in ["pane.sets.apply", "pane.sets.to_drawing", "pane.sets.remove_existing"] {
         assert!(live(&w, name), "{name} is live with a set ticked");
     }
+    assert!(remove_existing_ticked(&w), "ticking a set ticks Remove existing data sets");
     assert!(!live(&w, "pane.sets.to_stencil"), "a stencil of the person's own cannot be edited yet");
     // With nothing to apply to, Apply is greyed and the options stay live.
     select(&mut w, &[]);
@@ -339,7 +346,7 @@ fn apply_gives_the_other_shape_the_fields_and_delete_takes_them_back() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// Remove existing data sets sends `remove_existing`, which takes away the fields of the sets the shape had.
+/// Remove existing data sets sends `remove_existing`, which takes away the fields of the sets the shape had. The tick of a set has ticked it.
 #[test]
 fn remove_existing_data_sets_replaces_the_sets_a_shape_had() {
     let (mut w, a, b) = two_shapes();
@@ -349,9 +356,37 @@ fn remove_existing_data_sets_replaces_the_sets_a_shape_had() {
     run_command(&mut w, "shapedata.set_apply", json!({"sets": ["Asset"], "ids": [b]}));
     open_sets_pane(&mut w);
     click_on(&mut w, "pane.sets.tick.1");
-    click_on(&mut w, "pane.sets.remove_existing");
+    assert!(remove_existing_ticked(&w));
     click_on(&mut w, "pane.sets.apply");
     assert_eq!(rows(&mut w, b), ["Property1"]);
+    assert!(remove_existing_ticked(&w), "the marks stand as they were after Apply");
+}
+
+/// Remove existing data sets is ticked by the first tick; a person clears it, ticks a second set, and it stays clear; with every set unticked the next tick ticks it again.
+#[test]
+fn ticking_a_set_ticks_remove_existing_data_sets_when_no_other_was_ticked() {
+    let (mut w, a, b) = two_shapes();
+    run_command(&mut w, "shapedata.set_add", json!({"name": "Asset", "source": "shape", "shape": a}));
+    run_command(&mut w, "shapedata.set_add", json!({"name": "Other"}));
+    select(&mut w, &[b]);
+    open_sets_pane(&mut w);
+    assert!(!remove_existing_ticked(&w));
+    click_on(&mut w, "pane.sets.tick.0");
+    assert!(remove_existing_ticked(&w), "the first set ticked ticks it");
+    click_on(&mut w, "pane.sets.remove_existing");
+    assert!(!remove_existing_ticked(&w), "a click clears it and leaves the set ticked");
+    assert_eq!(w.state().window_state()["shapeDataSets"]["ticked"], json!(["Asset"]));
+    click_on(&mut w, "pane.sets.tick.1");
+    assert!(!remove_existing_ticked(&w), "a second set ticked after it was cleared leaves it clear");
+    click_on(&mut w, "pane.sets.apply");
+    assert!(!remove_existing_ticked(&w), "every mark stands as it was after Apply");
+    assert_eq!(rows(&mut w, b), ["Owner", "Property1"], "with it clear the sets are added to what the shape has");
+    click_on(&mut w, "pane.sets.tick.0");
+    click_on(&mut w, "pane.sets.tick.1");
+    assert!(!remove_existing_ticked(&w), "unticking leaves it as it is");
+    click_on(&mut w, "pane.sets.tick.1");
+    assert!(remove_existing_ticked(&w), "with no other set ticked the tick ticks it again");
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// Several sets ticked are applied together, in one undo step.
@@ -519,9 +554,9 @@ fn rename_edits_the_name_in_its_row() {
 
 // ---- Define... ------------------------------------------------------------------------------------------------------------------------------
 
-/// Define... opens the Define Shape Data dialog on the chosen set's fields; OK changes the set, in one step, and not the shapes it was applied to.
+/// Define... opens the Define Shape Data dialog on the chosen set's fields; OK changes the set and the shapes it was applied to, in one step.
 #[test]
-fn define_opens_the_dialog_on_the_sets_fields_and_ok_changes_only_the_set() {
+fn define_opens_the_dialog_on_the_sets_fields_and_ok_changes_the_set_and_its_shapes() {
     let (mut w, a, b) = two_shapes();
     run_command(&mut w, "shapedata.set_add", json!({"name": "Asset", "source": "shape", "shape": a}));
     run_command(&mut w, "shapedata.set_apply", json!({"sets": ["Asset"], "ids": [b]}));
@@ -539,7 +574,73 @@ fn define_opens_the_dialog_on_the_sets_fields_and_ok_changes_only_the_set() {
     assert_eq!(undo_steps(&w), steps + 1, "one step");
     assert_eq!(set_fields(&mut w, "Asset")[0]["label"], "Keeper");
     let shape = w.state_mut().execute("shapedata.list", &json!({"id": b})).unwrap();
-    assert_eq!(shape["fields"][0]["label"], "Owner", "the shape keeps what it was given");
+    assert_eq!(shape["fields"][0]["label"], "Keeper", "the shape the set was applied to follows it");
+    let source = w.state_mut().execute("shapedata.list", &json!({"id": a})).unwrap();
+    assert_eq!(source["fields"][0]["label"], "Owner", "the shape the set was made from does not");
+    run_command(&mut w, "edit.undo", json!({}));
+    let shape = w.state_mut().execute("shapedata.list", &json!({"id": b})).unwrap();
+    assert_eq!(
+        (shape["fields"][0]["label"].as_str(), set_fields(&mut w, "Asset")[0]["label"].as_str()),
+        (Some("Owner"), Some("Owner")),
+        "one Undo gives back both"
+    );
+}
+
+/// Last part: OK in the Define dialog of a set that a protected shape holds shows the message with only an OK, changes nothing and adds no undo step.
+#[test]
+fn define_on_a_set_a_protected_shape_holds_shows_the_message_and_changes_nothing() {
+    let (mut w, a, b) = two_shapes();
+    run_command(&mut w, "shapedata.set_add", json!({"name": "Asset", "source": "shape", "shape": a}));
+    run_command(&mut w, "shapedata.set_apply", json!({"sets": ["Asset"], "ids": [b]}));
+    protect(&mut w, b);
+    select(&mut w, &[]);
+    open_sets_pane(&mut w);
+    click_on(&mut w, "pane.sets.define");
+    type_over(&mut w, "data.label", "Keeper");
+    let steps = undo_steps(&w);
+    click_on(&mut w, "data.ok");
+    assert!(protected_message_is_up(&w), "a message with only an OK");
+    assert!(w.query_by_label_contains("Shape Data definitions are protected").is_some());
+    assert_eq!(undo_steps(&w), steps, "no undo step");
+    assert_eq!(set_fields(&mut w, "Asset")[0]["label"], "Owner", "the set is as it was");
+    click_on(&mut w, "setprotected.ok");
+    assert!(!drawn(&w, "setprotected.ok"));
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A refused field on a set a protected shape holds is said in the dialog, which stays open with the draft: the refusal is the field's, not the lock's.
+#[test]
+fn define_on_a_protected_set_with_a_refused_field_keeps_the_dialog_and_its_draft() {
+    let (mut w, a, b) = two_shapes();
+    run_command(&mut w, "shapedata.set_add", json!({"name": "Asset", "source": "shape", "shape": a}));
+    run_command(&mut w, "shapedata.set_apply", json!({"sets": ["Asset"], "ids": [b]}));
+    protect(&mut w, b);
+    select(&mut w, &[]);
+    open_sets_pane(&mut w);
+    click_on(&mut w, "pane.sets.define");
+    click_on(&mut w, "data.new");
+    type_over(&mut w, "data.label", "Cost");
+    click_on(&mut w, "data.type");
+    click_on(&mut w, "data.type.number");
+    type_over(&mut w, "data.value", "twelve");
+    let steps = undo_steps(&w);
+    click_on(&mut w, "data.ok");
+    let shape_data = w.state().window_state()["shapeData"].clone();
+    let state = shape_data["define"].clone();
+    assert!(!state.is_null(), "the dialog stays: {shape_data}");
+    assert!(state["error"].as_str().is_some_and(|e| e.contains("twelve")), "the field's error is said: {shape_data}");
+    assert!(drawn(&w, "data.error"));
+    assert!(!protected_message_is_up(&w), "the lock's message is not shown");
+    let fields = state["fields"].as_array().unwrap();
+    assert_eq!(fields.len(), 2, "the draft keeps its new field: {shape_data}");
+    assert_eq!(
+        (fields[1]["label"].as_str(), fields[1]["type"].as_str(), fields[1]["value"].as_str()),
+        (Some("Cost"), Some("number"), Some("twelve"))
+    );
+    assert_eq!(undo_steps(&w), steps, "no undo step");
+    assert_eq!(set_fields(&mut w, "Asset")[0]["label"], "Owner", "the set is as it was");
+    assert_eq!(rows(&mut w, b), ["Owner"], "the protected shape is as it was");
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// Cancel in the Define dialog of a set sends nothing, and New adds a field to the set on OK.
@@ -653,6 +754,12 @@ fn the_pane_and_its_dialogs_draw_in_a_wide_and_a_narrow_window() {
         protect(&mut w, id);
         click_on(&mut w, "pane.sets.delete");
         look(&mut w, &textures, &format!("{name}-10-protected-message"));
+        click_on(&mut w, "setprotected.ok");
+        // OK in the Define dialog of that set shows the same message, and the dialog is gone.
+        click_on(&mut w, "pane.sets.define");
+        type_over(&mut w, "data.label", "Keeper");
+        click_on(&mut w, "data.ok");
+        look(&mut w, &textures, &format!("{name}-11-define-protected-message"));
         click_on(&mut w, "setprotected.ok");
         assert_eq!(w.state().ui_panics(), 0);
     }

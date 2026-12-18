@@ -1,4 +1,4 @@
-//! The system clipboard a host gives the window (CLIP.LIB): the desktop app's, which holds one item in several formats where egui carries a text or an
+//! The system clipboard a host gives the window: the desktop app's, which holds one item in several formats where egui carries a text or an
 //! image, and says what it holds.
 //!
 //! A copy hands it one [`Item`] (`offer.rs`): the shapes in DiaCraft's format, the browser's custom format of them with its map, the pictures of the copy
@@ -33,7 +33,10 @@ pub use offer::{
     web_map_find, web_map_format,
 };
 pub use offer::{copy_item, page_picture_item};
-pub use special::{Listed, OneRead, PasteFormat, Snapshot, list_formats, list_formats_on, paste_format_words, read_format, read_format_on};
+pub use special::{
+    Listed, OneRead, PasteFormat, Snapshot, list_formats, list_formats_on, list_paste_formats, list_paste_formats_on, paste_format_words,
+    read_format, read_format_on,
+};
 pub(crate) use window::{Ask, Board, Cut, PageCopy, SystemCopy};
 
 /// Wakes the window once an answer can be had. Called once, from any thread.
@@ -109,6 +112,12 @@ pub trait SystemClipboard {
     /// when this host cannot list.
     fn list_formats(&mut self, _wake: Wake) -> Option<Box<dyn PendingAnswer<Result<Listed, String>>>> {
         None
+    }
+
+    /// Starts the listing of Paste Special's dialog (`special.rs`, [`list_paste_formats`]), which also reads a text to see whether it is a scene; a host that
+    /// cannot read one gives the plain listing.
+    fn list_paste_formats(&mut self, wake: Wake) -> Option<Box<dyn PendingAnswer<Result<Listed, String>>>> {
+        self.list_formats(wake)
     }
 
     /// Starts a read of `format` alone ([`read_format`]). With `snapshot`, the clipboard as it was listed, a clipboard that changed since gives

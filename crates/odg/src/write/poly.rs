@@ -192,7 +192,7 @@ pub(crate) fn outline_of(sheet: &Sheet, outer: &Affine, steps: &mut u64) -> Opti
 
 /// The curves of a `NURBSTo` row that is a composite of cubics (degree 3 and every weight 1: the row the Freeform tool writes), from the pen `from` to the row's end `to`, added to `out`:
 /// the Bezier pieces the renderer cuts it into, **each cut again where it turns on the page** ([`cubic_pieces`]). `None` for any other spline. Each control point is a step of `steps`.
-fn spline_pieces(row: &Row, (from, to): (Point, Point), size: Size, map: &Affine, out: &mut Vec<Seg>, steps: &mut u64) -> Option<()> {
+pub(super) fn spline_pieces(row: &Row, (from, to): (Point, Point), size: Size, map: &Affine, out: &mut Vec<Seg>, steps: &mut u64) -> Option<()> {
     let cell = row.cells.get("E")?;
     let text = cell.formula.text().or_else(|| cell.value.as_ref().map(Value::text))?;
     let nurbs = Nurbs::from_text(text).ok()?;

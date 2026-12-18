@@ -6,6 +6,11 @@ use crate::stencil::family_general::tables::FIGURE;
 use crate::stencil::family_general::tables::MASTER_NAMES;
 use crate::stencil::{ConnectorLook, LineEnd, MasterSpec, More, Outline, names, pt};
 
+/// **What every two-dimensional Basic Shapes master holds beside its drawing** (item 1, the owner's ruling (a)): no
+/// `ObjType`, which leaves the setting to the application, as the reference's masters do. A basic shape is then no obstacle until a connector is glued to it, so a
+/// route runs on through one that lands on it. The one place of that value: [`More::PLACEABLE`] would make every one placeable from the drop.
+const BASIC: More = More::NONE;
+
 #[allow(
     clippy::approx_constant,
     reason = "the spec records these places and directions to four or six decimals, and the table holds them as written"
@@ -19,7 +24,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 1),
         outline: FIGURE,
         points: &[pt(0.5, 0.0, 0.0, -1.0), pt(1.0, 0.5, 1.0, 0.0), pt(0.5, 1.0, 0.0, 1.0), pt(0.0, 0.5, -1.0, 0.0), pt(0.5, 0.5, 0.0, -1.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "square",
@@ -29,7 +34,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 2),
         outline: FIGURE,
         points: &[pt(0.0, 0.5, -1.0, 0.0), pt(1.0, 0.5, 1.0, 0.0), pt(0.5, 0.0, 0.0, -1.0), pt(0.5, 1.0, 0.0, 1.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "ellipse",
@@ -39,7 +44,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 3),
         outline: FIGURE,
         points: &[pt(0.5, 1.0, 0.0, 0.0), pt(0.5, 0.5, 0.0, -1.0), pt(0.0, 0.5, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "circle",
@@ -59,7 +64,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.8536, 0.8536, 0.0, 0.0),
             pt(0.1464, 0.8536, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "semi_circle",
@@ -69,7 +74,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 13),
         outline: FIGURE,
         points: &[pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.07, 0.5, 0.0, 0.0), pt(0.93, 0.5, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "semi_ellipse",
@@ -79,7 +84,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 14),
         outline: FIGURE,
         points: &[pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.15, 0.72, 0.0, 0.0), pt(0.85, 0.72, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "pointed_oval",
@@ -89,7 +94,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 15),
         outline: FIGURE,
         points: &[pt(0.0, 0.5, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "drop",
@@ -99,7 +104,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 16),
         outline: FIGURE,
         points: &[pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.0, 0.32, 0.0, 0.0), pt(1.0, 0.32, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "donut",
@@ -118,7 +123,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.8536, 0.8536, 0.0, 0.0),
             pt(0.1464, 0.8536, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "center_drag_circle",
@@ -148,7 +153,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 5),
         outline: FIGURE,
         points: &[pt(0.5, 0.3333, 0.0, -1.0), pt(0.0, 0.0, -0.965926, -0.258819), pt(1.0, 0.0, -0.99863, -0.052336), pt(0.5, 1.0, 0.0, 1.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "right_triangle",
@@ -163,7 +168,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.0, 0.0, -0.829038, -0.559193),
             pt(1.0, 0.0, 0.951057, -0.309017),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "rotated_triangle",
@@ -173,7 +178,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 19),
         outline: FIGURE,
         points: &[pt(1.0, 1.0, -1.0, 0.0), pt(0.0, 0.5, 1.0, 0.0), pt(1.0, 0.0, 0.0, -1.0), pt(0.6, 0.5, 0.0, 1.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "diamond",
@@ -183,7 +188,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 7),
         outline: FIGURE,
         points: &[pt(0.5, 0.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "parallelogram",
@@ -193,7 +198,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 11),
         outline: FIGURE,
         points: &[pt(0.05, 0.5, 0.0, 0.0), pt(0.95, 0.5, 0.0, 0.0), pt(0.45, 0.0, 0.0, 0.0), pt(0.55, 1.0, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "trapezoid",
@@ -203,7 +208,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 12),
         outline: FIGURE,
         points: &[pt(0.05, 0.5, 0.0, 0.0), pt(0.95, 0.5, 0.0, 0.0), pt(0.45, 0.0, 0.0, 0.0), pt(0.55, 1.0, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "pentagon",
@@ -220,7 +225,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(-0.0257, 0.618, -0.965926, 0.258819),
             pt(0.5, 1.0, 0.0, 1.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "hexagon",
@@ -238,7 +243,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.2113, 1.0, -0.994522, 0.104528),
             pt(0.7887, 1.0, -0.978148, 0.207912),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "heptagon",
@@ -257,7 +262,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.0887, 0.8019, -0.788011, 0.615661),
             pt(0.5, 1.0, 0.0, 1.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "octagon",
@@ -277,7 +282,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.2929, 1.0, -0.374607, 0.927184),
             pt(0.5, 0.5, 0.0, -1.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "decagon",
@@ -298,7 +303,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.6545, 1.0, 0.0, 0.0),
             pt(0.9045, 0.809, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "star_4",
@@ -317,7 +322,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.0, 0.5, 0.0, 0.0),
             pt(0.35, 0.65, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "decorative.star-5",
@@ -338,7 +343,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.0245, 0.6545, 0.0, 0.0),
             pt(0.391, 0.65, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "decorative.star-6",
@@ -361,7 +366,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.067, 0.75, 0.0, 0.0),
             pt(0.4134, 0.65, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "star_7",
@@ -386,7 +391,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.1091, 0.8117, 0.0, 0.0),
             pt(0.4278, 0.65, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "star_16",
@@ -429,7 +434,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.3087, 0.9619, 0.0, 0.0),
             pt(0.4204, 0.9, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "star_24",
@@ -488,7 +493,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.3706, 0.983, 0.0, 0.0),
             pt(0.4473, 0.9, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "star_32",
@@ -563,7 +568,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.4025, 0.9904, 0.0, 0.0),
             pt(0.4606, 0.9, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "rounded_rectangle",
@@ -582,7 +587,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.0293, 0.0391, 0.0, 0.0),
             pt(0.9707, 0.0391, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "round_corner_rectangle",
@@ -601,7 +606,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.0293, 0.0391, 0.0, 0.0),
             pt(0.9707, 0.0391, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "single_round_corner_rectangle",
@@ -620,7 +625,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.0, 0.0, 0.0, 0.0),
             pt(1.0, 0.0, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "round_same_side_corner_rectangle",
@@ -639,7 +644,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.0, 0.0, 0.0, 0.0),
             pt(1.0, 0.0, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "round_diagonal_corner_rectangle",
@@ -658,7 +663,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.0, 0.0, 0.0, 0.0),
             pt(0.9707, 0.0391, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "snip_corner_rectangle",
@@ -677,7 +682,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.05, 0.0667, 0.0, 0.0),
             pt(0.95, 0.0667, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "single_snip_corner_rectangle",
@@ -696,7 +701,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.0, 0.0, 0.0, 0.0),
             pt(1.0, 0.0, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "snip_same_side_corner_rectangle",
@@ -715,7 +720,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.0, 0.0, 0.0, 0.0),
             pt(1.0, 0.0, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "snip_diagonal_corner_rectangle",
@@ -734,7 +739,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.05, 0.0667, 0.0, 0.0),
             pt(1.0, 0.0, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "snip_and_round_single_corner_rectangle",
@@ -753,7 +758,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.0, 0.0, 0.0, 0.0),
             pt(1.0, 0.0, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "snip_and_round_corner_rectangle",
@@ -772,7 +777,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.05, 0.0667, 0.0, 0.0),
             pt(0.9707, 0.0391, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "cube",
@@ -789,7 +794,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.425, 0.0, 0.0, 0.0),
             pt(0.425, 0.8, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "can",
@@ -799,7 +804,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 39),
         outline: FIGURE,
         points: &[pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.5, 0.8, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "cone",
@@ -809,7 +814,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 40),
         outline: FIGURE,
         points: &[pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.0, 0.15, 0.0, 0.0), pt(1.0, 0.15, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "inverted_cone",
@@ -819,7 +824,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 41),
         outline: FIGURE,
         points: &[pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.0, 0.88, 0.0, 0.0), pt(1.0, 0.88, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "pyramid",
@@ -829,7 +834,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 42),
         outline: FIGURE,
         points: &[pt(0.0, 0.2, 0.0, 0.0), pt(0.572, 0.0, 0.0, 0.0), pt(1.0, 0.3287, 0.0, 0.0), pt(0.2757, 1.0, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "funnel",
@@ -839,7 +844,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 43),
         outline: FIGURE,
         points: &[pt(0.5, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(0.0, 0.88, 0.0, 0.0), pt(1.0, 0.88, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "frame",
@@ -849,7 +854,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 44),
         outline: FIGURE,
         points: &[pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "frame_corner",
@@ -866,7 +871,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.5, 0.9, 0.0, 0.0),
             pt(0.95, 0.95, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "l_shape",
@@ -883,7 +888,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.1, 1.0, 0.0, 0.0),
             pt(1.0, 0.1, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "diagonal_stripe",
@@ -893,7 +898,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 47),
         outline: FIGURE,
         points: &[pt(0.0, 0.1, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0), pt(0.9, 1.0, 0.0, 0.0), pt(0.4, 0.6, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "plaque",
@@ -903,7 +908,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 48),
         outline: FIGURE,
         points: &[pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "decorative.cross",
@@ -913,7 +918,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (4, 26),
         outline: FIGURE,
         points: &[pt(0.5, 0.5, 0.0, -1.0), pt(0.5, 0.0, 0.0, -1.0), pt(0.5, 1.0, 0.0, 1.0), pt(0.0, 0.5, -1.0, 0.0), pt(1.0, 0.5, 1.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "chevron",
@@ -923,7 +928,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 49),
         outline: FIGURE,
         points: &[pt(0.25, 0.0, 0.0, 0.0), pt(0.25, 1.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "gear",
@@ -942,7 +947,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.15, 0.85, 0.0, 0.0),
             pt(0.85, 0.85, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "no_symbol",
@@ -961,7 +966,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
             pt(0.8536, 0.8536, 0.0, 0.0),
             pt(0.1464, 0.8536, 0.0, 0.0),
         ],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "left_parenthesis",
@@ -971,7 +976,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 52),
         outline: FIGURE,
         points: &[pt(0.0, 0.82, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(0.0, 0.18, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "right_parenthesis",
@@ -981,7 +986,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 53),
         outline: FIGURE,
         points: &[pt(1.0, 0.82, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(1.0, 0.18, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "left_brace",
@@ -991,7 +996,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 54),
         outline: FIGURE,
         points: &[pt(0.5, 0.82, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0), pt(0.5, 0.18, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
     MasterSpec {
         id: "right_brace",
@@ -1001,6 +1006,6 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 58] = [
         identity: (1, 55),
         outline: FIGURE,
         points: &[pt(0.5, 0.82, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0), pt(0.5, 0.18, 0.0, 0.0)],
-        more: &More::PLACEABLE,
+        more: &BASIC,
     },
 ];

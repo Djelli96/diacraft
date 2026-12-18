@@ -31,6 +31,7 @@
 //! (`snippets/eframe-<hash>/inline0.js`) are not renamed: the hash in the folder's name is of a crate's name and version, and not of the file, so they are asked about on every visit
 //! (280 bytes).
 
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -185,7 +186,11 @@ pub(super) fn run(site: &Path, settings: &Settings, app_url: Option<String>, web
             root.join("dist").join("web")
         }
     };
-    assemble(root, &dist, &app_out, settings)?;
+    let language_data = language_data(std::env::var_os(LANGUAGE_DATA_VARIABLE), std::env::var_os(LANGUAGE_DATA_REQUIRED_VARIABLE))?;
+    if language_data.is_none() {
+        println!("site: app: no {LANGUAGE_DATA_VARIABLE}: the web app has no English dictionaries and proofs no English");
+    }
+    assemble(root, &dist, &app_out, settings, language_data.as_deref())?;
     stencil_dir::copy(&stencils, &app_out, &wanted)?;
     let report = check_with(&app_out, &wanted)?;
     for line in report.lines() {
@@ -204,6 +209,26 @@ pub(super) fn run(site: &Path, settings: &Settings, app_url: Option<String>, web
     println!("site: the pages are in {}", out.display());
     println!("site: the app, at the root of its own site, is in {}", app_out.display());
     Ok(())
+}
+
+/// The variable that names a checkout of the language data (craft-proof's build reads it too), and the one that says a release is being made, which must have it.
+const LANGUAGE_DATA_VARIABLE: &str = "CRAFT_I18N_DIR";
+const LANGUAGE_DATA_REQUIRED_VARIABLE: &str = "CRAFT_I18N_REQUIRED";
+
+/// The checkout of the language data the dictionaries are copied from: the folder `dir` names, when it names one. A release (`required` is `1`) must have it.
+pub(super) fn language_data(dir: Option<OsString>, required: Option<OsString>) -> Result<Option<PathBuf>, String> {
+    let dir = dir.filter(|dir| !dir.is_empty()).map(PathBuf::from);
+    if let Some(dir) = &dir
+        && !dir.join("language-data").is_dir()
+    {
+        return Err(format!("{}: {LANGUAGE_DATA_VARIABLE} is not a checkout of the language data: it has no language-data folder", dir.display()));
+    }
+    if dir.is_none() && required.is_some_and(|value| value.to_string_lossy().trim() == "1") {
+        return Err(format!(
+            "{LANGUAGE_DATA_REQUIRED_VARIABLE}=1 but {LANGUAGE_DATA_VARIABLE} is not set: a release serves the English dictionaries"
+        ));
+    }
+    Ok(dir)
 }
 
 /// The pages' folder and the app's are two folders, one for each Pages project: neither is the other or inside it, or one would deploy the other's files.
@@ -237,14 +262,21 @@ fn apart(out: &Path, app_out: &Path) -> Result<(), String> {
 fn build(root: &Path) -> Result<(), String> {
     let dir = root.join("apps").join("diacraft-web");
     eprintln!("$ trunk build --release --locked   (in apps/diacraft-web)");
-    let status = Command::new("trunk").current_dir(&dir).args(["build", "--release", "--locked"]).status().map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            "trunk is not installed: `cargo install --locked trunk` (docs/website.md, \"The web app\"), or give a finished build with --dist DIR"
-                .to_owned()
-        } else {
-            format!("trunk: failed to spawn: {e}")
-        }
-    })?;
+    // The language data is for the files the site serves: the module carries none of it, so the build of the module does not see the variables that would make it.
+    let status = Command::new("trunk")
+        .current_dir(&dir)
+        .args(["build", "--release", "--locked"])
+        .env_remove(LANGUAGE_DATA_VARIABLE)
+        .env_remove(LANGUAGE_DATA_REQUIRED_VARIABLE)
+        .status()
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                "trunk is not installed: `cargo install --locked trunk` (docs/website.md, \"The web app\"), or give a finished build with --dist DIR"
+                    .to_owned()
+            } else {
+                format!("trunk: failed to spawn: {e}")
+            }
+        })?;
     if status.success() { Ok(()) } else { Err(format!("trunk build exited with {status}")) }
 }
 
@@ -275,7 +307,7 @@ pub(super) fn assemble_pages(root: &Path, site: &Path, out: &Path, settings: &Se
 
 /// Makes the app's folder from the Trunk build in `dist`: the build copied into `app` (an empty folder), the start script moved into a file, the files Trunk hashed named again, the module in parts with
 /// the data beside it, the manifest, the loader and the app's own `_headers`.
-pub(super) fn assemble(root: &Path, dist: &Path, app: &Path, settings: &Settings) -> Result<(), String> {
+pub(super) fn assemble(root: &Path, dist: &Path, app: &Path, settings: &Settings, language_data: Option<&Path>) -> Result<(), String> {
     let start = dist.join("index.html");
     if !start.is_file() {
         return Err(format!("{}: no index.html there: is that the output of `trunk build --release` in apps/diacraft-web?", dist.display()));
@@ -296,7 +328,7 @@ pub(super) fn assemble(root: &Path, dist: &Path, app: &Path, settings: &Settings
     // The files Trunk hashed are named again by the SHA-256 of their bytes, so that every hashed name of the site is the hash of its own file.
     let html = rehash(app, &html)?;
     // The module in parts, the data beside it, the manifest, and the loader in place of Trunk's start script (`parts.rs`).
-    let html = parts::finish(root, app, &html)?;
+    let html = parts::finish(root, app, &html, language_data)?;
     // The tags a search engine and a social card read, from the page's own title and description and the settings: the app's own address, which a preview does not change.
     let html = seo::app_page(&html, settings)?;
     fs::write(&page, html).map_err(|e| format!("{}: {e}", page.display()))?;
@@ -703,6 +735,8 @@ pub(super) fn check_with(app: &Path, wanted: &[xtask::stencils::IndexFile]) -> R
                 web_manifest::check(&text, &names, app).map_err(|e| format!("app/{name}: {e}"))?;
             }
             Some("txt") if name.starts_with("assets/") || name == "robots.txt" => {}
+            // The English dictionaries and the interface catalogs the program fetches (`parts::rows`).
+            Some("aff" | "dic" | "tsv") if name.starts_with("assets/") => {}
             // The packed help file the Help pane fetches (`parts::ASSETS`).
             Some("md") if name.starts_with("assets/help-") => {}
             // A stencil file the page fetches (`stencil_dir::check` holds them to the index).

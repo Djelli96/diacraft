@@ -27,6 +27,10 @@
 //! normals and share rounding. The private marker-number and edge helpers have harnesses beside them. The whole marker printer and parser together,
 //! the path formula's section scan and fractional share text through the float formatter exceeded the pilot limits (120 to 180 s).
 //!
+//! **A harness beside the code it proves**, in a child module that reaches its private items: `theme/custom/kani_proofs.rs` (the characters a custom
+//! colour set's name may hold), `draw/decor/backgrounds/kani_proofs.rs` (the shares, places, lengths and radii of the Sketch Paper's marks) and
+//! `graphmlfile/plane/kani_proofs.rs` (a place of a GraphML file is a place of the page).
+//!
 //! **Not proved:** `container::cycles::closing` (its walk taken out over marks kept in an array, the ties among three shapes ran past 300 s with
 //! CaDiCaL and with Kissat, and CBMC out of 20 GB walked from every place: a loop of the stack inside a loop of the roots, the trap of `put_in_order`; the walk is as it was);
 //! `relayout::spacing::spread` (two intervals ran past 300 s: the sort of the intervals beside four floats); `effects::rounded` (through `powi`, which Kani over-approximates,

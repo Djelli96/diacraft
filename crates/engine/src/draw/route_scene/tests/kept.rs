@@ -24,9 +24,12 @@ fn session() -> Session {
     s
 }
 
+/// A Basic Shapes rectangle at (`x`, `y`) on page 1, made placeable (a basic shape holds no `ObjType`, item 1).
 fn drop_box(s: &mut Session, x: f64, y: f64) -> u32 {
     let made = s.execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": x, "y": y})).unwrap();
-    u32::try_from(made["id"].as_u64().unwrap()).unwrap()
+    let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
+    s.execute("shape.set_behavior", &json!({"ids": [id], "placement": "route_around"})).unwrap();
+    id
 }
 
 /// An entry that ends restores what was there, so a call that runs a call is not left with none; with none entered a call makes a scene of its own.
@@ -66,9 +69,10 @@ fn a_session_keeps_the_scene_between_edits_and_counts_its_bytes() {
     assert!(held > 0, "a scene is kept, and charged");
     let first = s.edit("again", |doc| Ok(reads_of_after(doc))).unwrap();
     assert_eq!(first.whole, 1, "the second edit finds the scene and reads the page no more");
-    s.execute("shape.move", &json!({"ids": [a], "dx": 0.5, "dy": 0.0})).unwrap();
+    // The scene is put right with the drawing each edit begins with: what the edit moves is what it is told.
     let after_move = s
         .edit("a move seen", |doc| {
+            crate::draw::move_shapes(doc, 1, &[a], 0.5, 0.0).map_err(|p| p.into_engine("test"))?;
             let changed = put_right(doc, 1);
             Ok((changed, reads_of(1)))
         })
@@ -161,8 +165,10 @@ fn an_undo_and_a_redo_put_the_scene_right_and_the_next_edit_is_not_told_of_them(
 fn a_command_that_failed_leaves_the_scene_the_drawings() {
     let mut s = session();
     let a = drop_box(&mut s, 2.0, 2.0);
-    let seen = s.edit("see", |doc| Ok(put_right(doc, 1))).unwrap();
-    assert_eq!(seen.obstacles.iter().map(|c| c.id).collect::<Vec<_>>(), vec![a], "a box dropped from the Basic Shapes stencil is an obstacle");
+    // The session's scene of the page is read from the drawing the edit began with, so the edit is told of nothing it did not do; the box is among its obstacles.
+    let seen = s.edit("see", |doc| Ok(with_scene(1, |scene| (scene.put_right(doc, 1, &mut plenty()), scene.obstacles().get(a).is_some())))).unwrap();
+    assert!(seen.0.obstacles.is_empty(), "{:?}", seen.0.obstacles);
+    assert!(seen.1, "a box made placeable is an obstacle");
     // An edit that moves a shape, lets the scene see it, and then fails: the document is put back.
     let failed = s.edit("fails after the scene saw it", |doc| -> crate::error::Result<()> {
         crate::draw::move_shapes(doc, 1, &[a], 3.0, 0.0).map_err(|p| p.into_engine("test"))?;
@@ -187,6 +193,22 @@ fn a_scene_a_panic_left_is_not_trusted() {
     assert_eq!(reads_of(1), Reads::default(), "the scene a panic left is gone: the next call has a scene that read nothing");
     put_right(&doc, 1);
     assert_eq!(reads_of(1).whole, 1, "and the scenes work again");
+}
+
+#[test]
+fn sync_does_not_read_a_scene_that_routing_never_used() {
+    let doc = super::build::page(row_of_boxes(1, 6), Vec::new());
+    let kept = KeptScenes::default();
+    let _in_use = InUse::enter(&kept);
+    // A round with no eligible connector visits the cache but does not refresh its scene.
+    with_scene(1, |_| {});
+    kept.sync(&doc);
+    assert_eq!(kept.len(), 0, "sync must not read a page that routing never asked for");
+    assert_eq!(kept.held_bytes(), 0);
+
+    let changed = with_scene(1, |scene| scene.put_right(&doc, 1, &mut plenty()));
+    assert_eq!(changed.obstacles.len(), 6);
+    assert_eq!(kept.len(), 1, "a scene that has read its page is kept");
 }
 
 /// The scenes of a session are kept within a number of bytes: past it the page used longest ago is let go, and the scene in use never is.

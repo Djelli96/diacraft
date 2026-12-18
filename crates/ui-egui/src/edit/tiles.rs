@@ -207,7 +207,7 @@ impl DiacraftApp {
                     None => ((sent(at.0), sent(at.1)), (!alt).then(|| self.drop_view(&cx))),
                 };
                 // A master that reached the page takes the keyboard with it: the search box stays as it is, and the keys that act on the drawing are the drawing's.
-                if self.drop_master(cx.page, master, centre, snap) {
+                if self.drop_master(cx.page, master, centre, snap, Some(at)) {
                     self.give_keyboard_to_drawing(&ctx);
                 }
             }
@@ -329,10 +329,23 @@ impl DiacraftApp {
         landing
     }
 
+    /// A master a finger puts on `page` at `centre` (paper inches), as one drop: snapped by the document's settings in the view `cx` when `cx` is given,
+    /// and where `centre` is when it is not. → whether a shape was made.
+    pub(crate) fn drop_by_finger(&mut self, page: u32, master: &MasterInfo, centre: P, cx: Option<&super::Cx>) -> bool {
+        let snap = cx.map(|cx| self.drop_view(cx));
+        // A finger that lets go over a group that takes drops is the pointer of that rule; a master put at the middle of the page by a tap has no finger over anything.
+        let pointer = cx.map(|_| centre);
+        self.drop_master(page, master, (sent(centre.0), sent(centre.1)), snap, pointer)
+    }
+
     /// Drops the master centred at `centre` on `page` and selects it; with `snap`, the engine snaps it by the document's settings in that view. → whether
     /// the drop made a shape. A drop that waits for its stencil's file is not made yet, and is followed when it is.
-    fn drop_master(&mut self, page: u32, master: &MasterInfo, centre: P, snap: Option<DropView>) -> bool {
-        let params = Self::drop_params(page, master, centre, snap);
+    fn drop_master(&mut self, page: u32, master: &MasterInfo, centre: P, snap: Option<DropView>, pointer: Option<P>) -> bool {
+        let mut params = Self::drop_params(page, master, centre, snap);
+        // A master let go over a group that takes drops joins it, in the same step as the drop: the group is the one under the pointer.
+        if let (Some(group), Some(map)) = (pointer.and_then(|at| self.group_under_drop(page, at)), params.as_object_mut()) {
+            map.insert("into_group".to_owned(), json!(group));
+        }
         let Some(answer) = self.run_drop("shape.drop", &params, PersonDrop::One { page }) else { return false };
         self.finish_drop(page, &answer)
     }
@@ -386,7 +399,7 @@ impl DiacraftApp {
         let snap = Some(self.drop_view(&cx));
         let places = self.free_places(page, &cx, masters.len());
         if let ([master], [at]) = (masters, places.as_slice()) {
-            self.drop_master(page, master, *at, snap);
+            self.drop_master(page, master, *at, snap, None);
             return;
         }
         let steps: Vec<Value> = masters
@@ -512,6 +525,8 @@ impl DiacraftApp {
             // The insertion bar of a classifier, over the ghost and the shapes.
             let place: Option<ListPlace> = self.ui.edit.tile_landing.as_ref().and_then(TileLanding::place);
             paint_places(&painter, &t, cx, place.as_slice());
+            // The group that will take the shape if the button comes up now.
+            self.paint_group_mark(&painter, &t, cx, self.group_under_drop(cx.page, cx.page_at(pointer)));
         }
         Some(rect)
     }

@@ -23,6 +23,11 @@ fn text_of(cell: Option<&Cell>) -> Option<String> {
     cell.and_then(|c| c.value.as_ref()).map(|v| v.text().to_owned())
 }
 
+/// The number a cell holds.
+fn number_of(cell: Option<&Cell>) -> Option<f64> {
+    cell.and_then(|c| c.value.as_ref()).and_then(|v| v.number())
+}
+
 /// The `LayerMember` of the shape named `name` on page `page`.
 fn layer_member(doc: &Document, page: usize, name: &str) -> Option<String> {
     let shape = doc.pages.get(page)?.shapes.iter().find(|s| s.name.as_deref() == Some(name))?;
@@ -145,7 +150,11 @@ fn a_group_that_gains_an_angle_or_a_flip_at_0_beside_another_cell_is_saved(save:
         sheet.cells.insert(CellName::new("Angle"), Cell::constant(Value::from_number(0.5).unwrap_or_else(|| Value::from_text("0.5"))));
         sheet.cells.insert(CellName::new("Comment"), comment());
     });
-    assert!(turned.as_ref().is_ok_and(|w| w.edited), "a turn: {:?}", turned.map(|w| w.edited));
+    let turned = turned.unwrap_or_else(|e| panic!("a turn was refused: {e}"));
+    assert!(turned.edited, "a turn is an edit");
+    let back = open_bytes(turned.bytes.clone());
+    let angle = back.doc.pages.get(0).and_then(|p| p.shapes.get(0)).and_then(|g| number_of(g.sheet.cell("Angle")));
+    assert_eq!(angle, Some(0.5), "the turn is written and reads back");
     let (_, formula) = group_saved(&o, save, &|sheet| {
         sheet.cells.insert(CellName::new("Angle"), Cell::read(Some("0 deg"), Some("0"), Some("DEG"), None, &mut 1_000));
         sheet.cells.insert(CellName::new("Comment"), comment());

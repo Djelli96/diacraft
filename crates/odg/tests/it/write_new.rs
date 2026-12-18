@@ -395,7 +395,7 @@ fn a_new_shape_that_cannot_be_written_is_refused_in_words_and_nothing_is_written
         },
         "16 MiB",
     );
-    // A shape that holds members is written as a group, and its own text in its face since ORG.GROUPS.ODG (`write_groups_face.rs`): no refusal. (Its frame that is not the box of its
+    // A shape that holds members is written as a group, and its own text in its face (`write_groups_face.rs`): no refusal. (Its frame that is not the box of its
     // members is no refusal: the group is written as its members and said in a note, `write_groups.rs`.)
 }
 
@@ -800,7 +800,7 @@ fn a_new_line_that_holds_what_a_draw_line_made_here_cannot_is_refused_each_by_it
     refused("a line style", sheet_words, try_line(&|s| Arc::make_mut(&mut s.sheet).links.line = Some(2)));
     refused("a fill style", sheet_words, try_line(&|s| Arc::make_mut(&mut s.sheet).links.fill = Some(2)));
     refused("a text style", sheet_words, try_line(&|s| Arc::make_mut(&mut s.sheet).links.text = Some(2)));
-    // A line with a member is refused as a group that is a line (a group's text is written in its face since ORG.GROUPS.ODG, and its frame that is not the box of its members is no
+    // A line with a member is refused as a group that is a line (a group's text is written in its face and its frame that is not the box of its members is no
     // refusal).
     refused(
         "a child and a text",

@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{Document, ForeignData, Media, Page, RawAttrs, Shape, ShapeList, Style};
+use diacraft_opc::dates::is_w3cdtf;
 use diacraft_opc::name::{fold, resolve};
 use diacraft_opc::xml::{El, Node};
 use diacraft_opc::{CONTENT_TYPES_ITEM, MAX_PACKAGE_XML_BYTES, MAX_RELATIONSHIPS, PackageWriter, item_name};
@@ -466,32 +467,7 @@ impl<'a> Book<'a> {
             self.held_rows.insert(fold(index), set);
             return Ok(None);
         };
-        let sc = Scope::empty().enter(&tree.root);
-        let mut existing: Option<String> = None;
-        'rows: for row in tree.root.elements() {
-            let rsc = sc.enter(row);
-            for rel in row.elements() {
-                let esc = rsc.enter(rel);
-                if let Some((attr, _)) = rel.attrs.iter().find(|(k, _)| esc.is_rel_id_attr(k)) {
-                    existing = Some(attr.clone());
-                    break 'rows;
-                }
-            }
-        }
-        let attr = match existing {
-            Some(attr) => attr,
-            None => {
-                if !tree.root.attrs.iter().any(|(k, _)| k == "xmlns:r") {
-                    tree.root.attrs.push(("xmlns:r".to_owned(), NS_REL.to_owned()));
-                }
-                "r:id".to_owned()
-            }
-        };
-        let prefix = tree.root.prefix().to_owned();
-        let rel = element("Rel", vec![(attr, id)], Vec::new());
-        let mut row = element("Solution", vec![("Name".to_owned(), solution.to_owned())], vec![Node::El(rel)]);
-        build::with_prefix(&mut row, &prefix);
-        tree.root.children.push(Node::El(row));
+        super::solution_rows::add_row(&mut tree, solution, id);
         let out = tree.bytes(index)?;
         self.patched.insert(fold(index), out);
         self.held_rows.insert(fold(index), set);
@@ -625,7 +601,13 @@ impl<'a> Book<'a> {
             Body::Pages => self.index_tree(true),
             Body::Masters => self.index_tree(false),
             Body::Windows => self.windows_tree(),
-            Body::Comments => Ok(Tree::new(crate::comments::root(&self.doc.comments))),
+            Body::Comments => {
+                let (root, left) = crate::comments::root_counted(&self.doc.comments);
+                if left > 0 {
+                    self.warn(crate::comments::left_out_words(left));
+                }
+                Ok(Tree::new(root))
+            }
             Body::Validation => Ok(Tree::new(crate::validation::root(&self.doc.validation))),
             Body::Core => self.core_tree(),
             Body::App => self.app_tree(),
@@ -750,7 +732,13 @@ impl<'a> Book<'a> {
         let now = self.now.as_deref();
         let copy = self.opts.new_copy && now.is_some();
         // The drawing's creation date when it holds one (a new drawing holds the time it was made), else the save's time for a drawing with no file.
-        let created = p.created.as_deref().or(if copy || self.fresh { now } else { None });
+        // **A creation date that is no date is no date the schema takes**: the save's time stands for it, as for one the drawing holds none of.
+        let created = match p.created.as_deref() {
+            Some(date) if is_w3cdtf(date) => Some(date),
+            Some(_) => now,
+            None if copy || self.fresh => now,
+            None => None,
+        };
         let modified = if (self.edited || copy || self.opts.save_as) && now.is_some() { now } else { p.modified.as_deref() };
         let rest = self.vsdx.and_then(|v| v.props_rest.iter().find(|(k, _)| &**k == "coreProperties").map(|(_, kept)| kept));
         let fields: &[(Arc<str>, diacraft_doc::Kept)] = self.vsdx.map_or(&[], |v| &v.props_rest);
@@ -1073,7 +1061,8 @@ impl<'a> Book<'a> {
         // `objects::baseline_parts`): a save that left a macro project out, or wrote objects of the other format as embeddings made from their files, holds the embeddings and not those files or that
         // project, and a caller that became this model (the engine after a save across) held an object shape that named an embedding it did not have, which the next save from the model wrote as a
         // relationship to nothing.
-        document.parts = super::objects::baseline_parts(self.doc, &self.natively_parts, &self.macros_dropped, self.made_embeddings());
+        let left_out: Vec<String> = self.macros_dropped.iter().chain(&self.unread_left).cloned().collect();
+        document.parts = super::objects::baseline_parts(self.doc, &self.natively_parts, &left_out, self.made_embeddings());
         if self.fresh {
             // The baseline of the next save into this file is the caller's model where the file holds more than it does: the `DocumentSettings` and the faces a new drawing's file is given beside what
             // the model has (as a save of a new drawing gives them, `mod.rs`), which an edit of the model would otherwise be told from.
@@ -1095,6 +1084,7 @@ impl<'a> Book<'a> {
             macros_dropped: self.macros_dropped,
             carried: self.carried_report,
             natively: self.natively_parts,
+            unread_data_left_out: !self.unread_left.is_empty(),
             as_written: None,
         })
     }

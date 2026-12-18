@@ -426,7 +426,7 @@ impl Drawer for Recording {
     }
 }
 
-fn recording() -> (MakeDrawer, Shown, Arc<Mutex<u32>>) {
+pub(crate) fn recording() -> (MakeDrawer, Shown, Arc<Mutex<u32>>) {
     let (last, drawn) = (Arc::new(Mutex::new(None)), Arc::new(Mutex::new(0)));
     let (kept, count) = (Arc::clone(&last), Arc::clone(&drawn));
     (Box::new(move || Box::new(Recording { renderer: Renderer::new(), last: kept, drawn: count })), last, drawn)

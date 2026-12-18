@@ -5,14 +5,14 @@
 //! that is an SVG with no editable form passes the HTML over as it passes the SVG over.
 //!
 //! **The HTML's text is taken up to 4 MiB of HTML**, and refused past that, **but for a diagram's model**: HTML whose text, as its first 64 KiB read, claims
-//! a model is read up to the diagram's own 16 MiB, as draw.io's desktop app leaves a large copy on the clipboard: its
+//! a model or a scene is read up to the diagram's own 16 MiB, as draw.io's desktop app leaves a large copy on the clipboard: its
 //! `HTML Format` on Windows holds the encoded model as the text of a `<span>`. A text that claims a model and is none is refused in the
-//! reader's words, as plain text that claims one is.
+//! reader's words, as plain text that claims one is. A scene in the HTML's text is taken as a diagram's model is.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 
-use super::{Kind, MAX_MARKUP_BYTES, Read, bitmap, drawio, svg, text};
+use super::{Kind, MAX_MARKUP_BYTES, Read, bitmap, drawio, mermaid, scene, svg, text};
 
 /// The most bytes of a header of `HTML Format` that are read: the lines are short, and a header longer than this is none.
 const MAX_HEADER_BYTES: usize = 4_096;
@@ -86,10 +86,8 @@ pub(super) fn document(bytes: &[u8]) -> Result<Read, String> {
 
 /// What a fragment of HTML makes: a diagram's model when it is one or its text is one, else its first picture, else its text.
 fn body(html: &str) -> Result<Read, String> {
-    // An item that holds the model itself, and not HTML.
-    if let Some(form) = drawio::claim(html)
-        && let Some(read) = drawio::read(html, form)?
-    {
+    // An item that holds the model or the scene itself, and not HTML.
+    if let Some(read) = claimed(html)? {
         return Ok(read);
     }
     let scan = diacraft_mxfile::html::scan_document(html);
@@ -105,17 +103,19 @@ fn body(html: &str) -> Result<Read, String> {
     // Any other HTML up to the cap of HTML whose text is taken.
     let cap = if scan.body.len() <= MAX_TEXT_HTML_BYTES {
         MAX_TEXT_HTML_BYTES
-    } else if starts_with_diagram(scan.body) {
+    } else if starts_with_a_drawing(scan.body) {
         drawio::MAX_DRAWIO_BYTES
     } else {
         return Err(format!("the HTML is larger than the {} MiB whose text is taken", MAX_TEXT_HTML_BYTES / (1024 * 1024)));
     };
     let words = words_of(scan.body, cap).ok_or_else(|| "the HTML is too complex to read".to_owned())?;
     let words = words.trim_matches(|c: char| c.is_whitespace());
-    // HTML whose text is a diagram's model, as an editor's copy of it can be.
-    if let Some(form) = drawio::claim(words)
-        && let Some(read) = drawio::read(words, form)?
-    {
+    // HTML whose text is a diagram's model or a scene, as an editor's copy of it can be.
+    if let Some(read) = claimed(words)? {
+        return Ok(read);
+    }
+    // An editor's copy writes the spaces of a program's text as no-break spaces.
+    if let Some(read) = mermaid::read(&words.replace('\u{a0}', " "))? {
         return Ok(read);
     }
     match text::pasted(words)? {
@@ -137,16 +137,26 @@ fn words_of(html: &str, cap: usize) -> Option<String> {
     Some(label.text().replace(diacraft_mxfile::html::LINE_BREAK, "\n"))
 }
 
-/// Whether the text of `html` claims a diagram's model as its start reads: only the first [`DIAGRAM_HEAD_BYTES`] of the HTML are read, so
+/// The shapes of a diagram's model or of a scene that `text` is, if it is one.
+fn claimed(text: &str) -> Result<Option<Read>, String> {
+    if let Some(form) = drawio::claim(text)
+        && let Some(read) = drawio::read(text, form)?
+    {
+        return Ok(Some(read));
+    }
+    scene::read(text)
+}
+
+/// Whether the text of `html` claims a diagram's model or a scene as its start reads: only the first [`DIAGRAM_HEAD_BYTES`] of the HTML are read, so
 /// that HTML too long for its text to be taken costs no more than that to refuse.
-fn starts_with_diagram(html: &str) -> bool {
+fn starts_with_a_drawing(html: &str) -> bool {
     let mut end = html.len().min(DIAGRAM_HEAD_BYTES);
     // A character is never more than four bytes: the loop ends within three steps.
     while end > 0 && !html.is_char_boundary(end) {
         end = end.saturating_sub(1);
     }
     let head = html.get(..end).unwrap_or_default();
-    words_of(head, DIAGRAM_HEAD_BYTES).is_some_and(|words| drawio::claim(&words).is_some())
+    words_of(head, DIAGRAM_HEAD_BYTES).is_some_and(|words| drawio::claim(&words).is_some() || scene::is_scene(words.trim().as_bytes()))
 }
 
 /// The picture of a `data:` address, `data:<type>;base64,<bytes>`: an SVG by the SVG reader.

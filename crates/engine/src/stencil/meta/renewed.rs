@@ -142,13 +142,13 @@ const RENEWED: [(&str, u16); 126] = [
     ("xfunc.swimlane", 8),
 ];
 
-/// **The masters 0.2.7 changed** (a master changed this way takes a new identity and keeps no old one, as rules; the org positions whose
-/// `name` member 0.2.7 unlocked; and the three tangent masters and Circular arrows; Crow's Foot's entities and attributes, which became lists and items; and 17 UML masters whose words moved into the part of the figure the spec names and whose stick figure was redrawn: the Use Case and Communication Actor, the Sequence Actor lifeline, the Loop, Optional, Alternative and Other fragment, the Subsystem, the State, State with internal behavior, Submachine state and Composite state, the three expanded Packages and the Node and Node Instance; and BPMN's Task, Sub-Process and Call Activity, whose plus box follows `BpmnActivityType`; and the Alternative fragment, which became a list, the Interaction operand, whose guard moved inside it, and the Node and Node Instance again, which got their keyword line; and the Node and Node Instance a third time with the Artifact, Deployment Spec and Component, their instances and UML Component's Component, which got their keyword lines, names with a field and underlined instance names): `(master id, the ordinal of its series it writes)`, the next free ordinals of the series, **in the order of the ids**. A master of [`RENEWED`]
+/// **The masters 0.2.7 and 0.2.8 changed** (a master changed this way takes a new identity and keeps no old one, as rules; the org positions whose
+/// `name` member 0.2.7 unlocked; and the three tangent masters and Circular arrows; Crow's Foot's entities and attributes, which became lists and items; and 17 UML masters whose words moved into the part of the figure the spec names and whose stick figure was redrawn: the Use Case and Communication Actor, the Sequence Actor lifeline, the Loop, Optional, Alternative and Other fragment, the Subsystem, the State, State with internal behavior, Submachine state and Composite state, the three expanded Packages and the Node and Node Instance; and BPMN's Task, Sub-Process and Call Activity, whose plus box follows `BpmnActivityType`; and BPMN's four activities, whose bottom markers stand in the order loop, compensation, plus and ad hoc and whose Shape Data rows follow their kind; and the Alternative fragment, which became a list, the Interaction operand, whose guard moved inside it, and the Node and Node Instance again, which got their keyword line; and the Node and Node Instance a third time with the Artifact, Deployment Spec and Component, their instances and UML Component's Component, which got their keyword lines, names with a field and underlined instance names; and BPMN's flows, Data Association and Message, whose line, ends and fill follow their kind): `(master id, the ordinal of its series it writes)`, the next free ordinals of the series, **in the order of the ids**. A master of [`RENEWED`]
 /// that is changed again is listed here too, and this ordinal is the one it writes.
 ///
 /// Seven of them write a higher ordinal than 0.2.7's first builds gave them, because 0.2.6's masters hold those and 0.2.6 is published first: IDEF0 connector (11), Process
 /// Steps' two simple captions (34 and 35), TQM's Result and Dynamic connector (57 and 58), Value Stream's Pull arrow 2 (34) and Junction number (34).
-const RESIZED: [(&str, u16); 335] = [
+const RESIZED: [(&str, u16); 338] = [
     ("annotations.box-callout", 40),
     ("annotations.break-line", 46),
     ("annotations.callout-bent", 41),
@@ -164,13 +164,16 @@ const RESIZED: [(&str, u16); 335] = [
     ("annotations.section-1", 50),
     ("annotations.section-2", 51),
     ("annotations.section-3", 52),
-    ("bpmn.association", 41),
-    ("bpmn.call-activity", 45),
-    ("bpmn.message-flow", 40),
+    ("bpmn.association", 57),
+    ("bpmn.call-activity", 48),
+    ("bpmn.data-association", 59),
+    ("bpmn.expanded-sub-process", 49),
+    ("bpmn.message", 58),
+    ("bpmn.message-flow", 56),
     ("bpmn.pool", 42),
-    ("bpmn.sequence-flow", 39),
-    ("bpmn.sub-process", 44),
-    ("bpmn.task", 43),
+    ("bpmn.sequence-flow", 55),
+    ("bpmn.sub-process", 47),
+    ("bpmn.task", 46),
     ("brainstorming.association-line", 6),
     ("brainstorming.dynamic-connector", 7),
     ("charting.1-d-word-balloon", 41),
@@ -491,6 +494,75 @@ const RESIZED: [(&str, u16); 335] = [
 const RESTYLED: [(&str, u16); 5] =
     [("uml-class.class", 42), ("uml-class.enumeration", 44), ("uml-class.interface", 43), ("uml-class.member", 45), ("uml-class.separator", 46)];
 
+/// **Basic Shapes' masters that hold no `ObjType`** (item 1; a master whose cells change under its identity takes a new one and keeps none
+/// of the old): `(master id, the ordinal of its series it writes)`, **in the order of the ids**. Each takes the next free ordinal of its series in the stencil's order: 57 to 110 of series 1,
+/// and 32 to 34 of series 4 for the 5-Point Star, the 6-Point Star and the Cross, which Basic Shapes holds. Center Drag Circle held no `ObjType` before and is not listed.
+const NO_OBJTYPE: [(&str, u16); 57] = [
+    ("can", 94),
+    ("chevron", 104),
+    ("circle", 60),
+    ("cone", 95),
+    ("cube", 93),
+    ("decagon", 76),
+    ("decorative.cross", 34),
+    ("decorative.star-5", 32),
+    ("decorative.star-6", 33),
+    ("diagonal_stripe", 102),
+    ("diamond", 69),
+    ("donut", 65),
+    ("drop", 64),
+    ("ellipse", 59),
+    ("frame", 99),
+    ("frame_corner", 100),
+    ("funnel", 98),
+    ("gear", 105),
+    ("heptagon", 74),
+    ("hexagon", 73),
+    ("inverted_cone", 96),
+    ("l_shape", 101),
+    ("left_brace", 109),
+    ("left_parenthesis", 107),
+    ("no_symbol", 106),
+    ("octagon", 75),
+    ("parallelogram", 70),
+    ("pentagon", 72),
+    ("plaque", 103),
+    ("pointed_oval", 63),
+    ("pyramid", 97),
+    ("rectangle", 57),
+    ("right_brace", 110),
+    ("right_parenthesis", 108),
+    ("right_triangle", 67),
+    ("rotated_triangle", 68),
+    ("round_corner_rectangle", 83),
+    ("round_diagonal_corner_rectangle", 86),
+    ("round_same_side_corner_rectangle", 85),
+    ("rounded_rectangle", 82),
+    ("semi_circle", 61),
+    ("semi_ellipse", 62),
+    ("single_round_corner_rectangle", 84),
+    ("single_snip_corner_rectangle", 88),
+    ("snip_and_round_corner_rectangle", 92),
+    ("snip_and_round_single_corner_rectangle", 91),
+    ("snip_corner_rectangle", 87),
+    ("snip_diagonal_corner_rectangle", 90),
+    ("snip_same_side_corner_rectangle", 89),
+    ("square", 58),
+    ("star_16", 79),
+    ("star_24", 80),
+    ("star_32", 81),
+    ("star_4", 77),
+    ("star_7", 78),
+    ("trapezoid", 71),
+    ("triangle", 66),
+];
+
+/// **The BPMN masters whose menu rows hold their sort keys** (M11): the Gateway, the three events
+/// and the Text Annotation each write a new identity, and none of before is kept. `(master id, the ordinal of its series it writes)`, **in the order of the ids**. The ordinals 46 to
+/// 49 of the series are the four activities' ([`RESIZED`]).
+const KEYED: [(&str, u16); 5] =
+    [("bpmn.end-event", 52), ("bpmn.gateway", 50), ("bpmn.intermediate-event", 53), ("bpmn.start-event", 51), ("bpmn.text-annotation", 54)];
+
 /// The ordinal [`RESIZED`] gives the master `id`, if it is one of the masters 0.2.7 changed.
 #[cfg(test)]
 pub(crate) fn resized_ordinal_of(id: &str) -> Option<u16> {
@@ -501,7 +573,7 @@ pub(crate) fn resized_ordinal_of(id: &str) -> Option<u16> {
 pub(super) fn ordinal_of(id: &str) -> Option<u16> {
     let in_list =
         |list: &[(&str, u16)]| list.binary_search_by_key(&id, |(held, _)| held).ok().and_then(|at| list.get(at)).map(|(_, ordinal)| *ordinal);
-    in_list(&RESTYLED).or_else(|| in_list(&RESIZED)).or_else(|| in_list(&RENEWED))
+    in_list(&NO_OBJTYPE).or_else(|| in_list(&KEYED)).or_else(|| in_list(&RESTYLED)).or_else(|| in_list(&RESIZED)).or_else(|| in_list(&RENEWED))
 }
 
 #[cfg(test)]
@@ -517,7 +589,7 @@ mod tests {
                 .iter()
                 .all(|(id, ordinal)| ordinal_of(id) == Some(RESIZED.iter().find(|(held, _)| held == id).map_or(*ordinal, |(_, later)| *later)))
         );
-        assert_eq!(ordinal_of("rectangle"), None);
+        assert_eq!(ordinal_of("center_drag_circle"), None);
     }
 
     #[test]
@@ -536,11 +608,11 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_restyled_master_writes_an_ordinal_of_its_series_that_no_other_master_declares_or_writes() {
-        assert!(RESTYLED.windows(2).all(|pair| pair[0].0 < pair[1].0), "sorted, no id twice");
+    /// Each master of `list`, which is in the order of the ids, writes its ordinal, and no other master of its series declares or writes that ordinal.
+    fn writes_free_ordinals(list: &[(&str, u16)]) {
+        assert!(list.windows(2).all(|pair| pair[0].0 < pair[1].0), "sorted, no id twice");
         let all: Vec<_> = crate::stencil::all_masters().collect();
-        for (id, ordinal) in RESTYLED {
+        for &(id, ordinal) in list {
             assert_eq!(ordinal_of(id), Some(ordinal), "{id}");
             let master = crate::stencil::find_master(id).unwrap_or_else(|| panic!("no master {id}"));
             let series = master.identity.0;
@@ -549,5 +621,21 @@ mod tests {
                 assert!(other.id == id || other.written_identity().1 != ordinal, "{id}: {} writes ordinal {ordinal} of series {series}", other.id);
             }
         }
+    }
+
+    #[test]
+    fn a_restyled_or_keyed_master_writes_an_ordinal_of_its_series_that_no_other_master_declares_or_writes() {
+        writes_free_ordinals(&RESTYLED);
+        writes_free_ordinals(&KEYED);
+    }
+
+    /// Item 1 changed every two-dimensional master of Basic Shapes but Center Drag Circle, which held no `ObjType` before either: each writes a new identity.
+    #[test]
+    fn a_basic_shape_that_holds_no_objtype_writes_an_ordinal_of_its_series_that_no_other_master_declares_or_writes() {
+        writes_free_ordinals(&NO_OBJTYPE);
+        let listed: std::collections::BTreeSet<&str> = NO_OBJTYPE.iter().map(|(id, _)| *id).collect();
+        let basic: std::collections::BTreeSet<&str> =
+            crate::stencil::basic::MASTERS.iter().map(|m| m.id).filter(|id| *id != "center_drag_circle").collect();
+        assert_eq!(listed, basic);
     }
 }

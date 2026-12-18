@@ -15,8 +15,12 @@ use crate::hyperlinks::edit_shape;
 use crate::shapedata::{cell, define, refused, set as type_value, value_of};
 use crate::{blank_session, run, snapshot};
 
+mod date_save;
 mod donor_graphic;
+mod drop_step;
 mod dropped_graphic;
+mod matching_rules;
+mod quick_link;
 
 fn row_cells(texts: &[&str]) -> Vec<Option<Box<str>>> {
     texts.iter().map(|t| (!t.is_empty()).then(|| Box::from(*t))).collect()
@@ -45,6 +49,12 @@ fn costs(s: &mut Session) -> u32 {
     )
 }
 
+/// The page a Letter sheet held on its long side: 11 by 8.5 inches.
+fn letter_landscape(s: &mut Session) {
+    run(s, "page.size", json!({"preset": "letter"}));
+    run(s, "page.orientation", json!({"orientation": "landscape"}));
+}
+
 fn rect(s: &mut Session, x: f64) -> u32 {
     drop_shape(s, "rectangle", x, 4.0)
 }
@@ -71,6 +81,12 @@ fn undo_name(s: &Session) -> Option<String> {
 
 fn graphics(s: &mut Session) -> Vec<Json> {
     run(s, "data_graphic.list", json!({"page": 1}))["graphics"].as_array().unwrap().clone()
+}
+
+/// How many shapes of page 1 show a data graphic, a design of the page or a data graphic of the drawing.
+fn shown(s: &mut Session) -> usize {
+    let listed = run(s, "data_graphic.list", json!({"page": 1}));
+    listed["graphics"].as_array().unwrap().len() + listed["shapes"].as_array().unwrap().len()
 }
 
 /// Turns the drawing's Apply after Linking Data off, as the menu's command will (`DataGraphicAfterLink` of the document sheet).
@@ -347,7 +363,7 @@ fn unlink_keeps_the_fields_and_their_values_and_marks_them_no_longer_linked() {
     let answer = run(&mut s, "data.unlink", json!({"shapes": [b]}));
     assert_eq!(answer["unlinked"], json!([{"set": set, "page": 1, "shape": b, "row": 2}]));
     assert_eq!(steps(&s), before + 1);
-    assert_eq!(undo_name(&s).as_deref(), Some("Unlink"));
+    assert_eq!(undo_name(&s).as_deref(), Some("Unlink Row from Shape"));
     assert_eq!(value(&s, b, "_VisDM_Name").as_deref(), Some("Bo"), "the value stays");
     assert_eq!(linked_flag(&s, b, "_VisDM_Name").as_deref(), Some("0"));
     assert!(linked_to(&mut s, set, 2).is_empty());
@@ -524,7 +540,7 @@ fn link_data_links_each_shape_whose_text_is_a_rows_value() {
     assert_eq!(answer["linked"], json!([{"shape": a, "row": 1}, {"shape": b, "row": 2}]));
     assert_eq!(answer["unmatched"], json!(1));
     assert_eq!(steps(&s), before + 1);
-    assert_eq!(undo_name(&s).as_deref(), Some("Link Rows to Shapes"));
+    assert_eq!(undo_name(&s).as_deref(), Some("Automatically Link"));
     assert!(linked_to(&mut s, set, 3).is_empty(), "C is not linked");
 
     run(&mut s, "data.link", json!({"set": set, "row": 3, "shapes": [a], "replace": true}));
@@ -602,8 +618,9 @@ fn link_data_refuses_rules_that_say_nothing() {
 
 #[test]
 fn rows_dropped_on_the_page_become_linked_rectangles_each_down_and_right_of_the_one_before_as_one_step() {
-    // And the name of the step as the census read them.
+    // And the name of the step as the census read them: 3 % of the 11 inches of a Letter page.
     let mut s = blank_session();
+    letter_landscape(&mut s);
     let set = costs(&mut s);
     let before = steps(&s);
     let answer = run(&mut s, "data.create_shapes", json!({"set": set, "rows": [1, 2, 3], "at": {"x": 2.0, "y": 6.0}}));
@@ -615,7 +632,7 @@ fn rows_dropped_on_the_page_become_linked_rectangles_each_down_and_right_of_the_
         assert_eq!(linked_to(&mut s, set, row), [*id]);
         assert_eq!(linked_flag(&s, *id, "_VisDM_ID").as_deref(), Some("1"));
     }
-    assert_places(&s, &ids, (2.0, 6.0), 0.25);
+    assert_places(&s, &ids, (2.0, 6.0), 0.33);
     run(&mut s, "edit.undo", json!({}));
     for id in &ids {
         assert!(doc(&s).find_shape(Owner::Page(1), *id).is_none(), "shape {id} is gone");
@@ -624,16 +641,18 @@ fn rows_dropped_on_the_page_become_linked_rectangles_each_down_and_right_of_the_
 }
 
 #[test]
-fn in_a_metric_drawing_each_dropped_shape_is_six_millimetres_down_and_right_of_the_one_before() {
-    // 28 and 29 pixels, then 56 and 57, at 120 DPI. The line does not turn after eight shapes.
+fn in_a_metric_drawing_each_dropped_shape_is_8_91_millimetres_down_and_right_of_the_one_before() {
+    // 3 % of the 297 mm of an A4 page in landscape. The line does not turn after eight shapes.
     let mut s = Session::isolated();
     run(&mut s, "file.new", json!({"units": "metric"}));
+    run(&mut s, "page.size", json!({"preset": "a4"}));
+    run(&mut s, "page.orientation", json!({"orientation": "landscape"}));
     let rows: Vec<[&str; 1]> = vec![["a"]; 9];
     let rows: Vec<&[&str]> = rows.iter().map(|r| &r[..]).collect();
     let set = import(&mut s, "many", &[("Key", ColumnType::String)], &rows);
     let answer = run(&mut s, "data.create_shapes", json!({"set": set, "rows": [3, 1, 2, 4, 5, 6, 7, 8, 9], "at": {"x": 1.0, "y": 7.0}}));
     let ids = ids_of(&answer);
-    assert_places(&s, &ids, (1.0, 7.0), 6.0 / 25.4);
+    assert_places(&s, &ids, (1.0, 7.0), 0.03 * 297.0 / 25.4);
     assert_eq!(linked_to(&mut s, set, 3), [ids[0]], "in the order the rows are given");
 }
 
@@ -641,12 +660,13 @@ fn in_a_metric_drawing_each_dropped_shape_is_six_millimetres_down_and_right_of_t
 fn one_row_dropped_on_the_page_is_a_step_of_its_own_name() {
     // One row dropped read Drop On Page, several read Drop Many Linked Shapes.
     let mut s = blank_session();
+    letter_landscape(&mut s);
     let set = costs(&mut s);
     let before = steps(&s);
     let ids = ids_of(&run(&mut s, "data.create_shapes", json!({"set": set, "rows": [2, 2], "at": {"x": 3.0, "y": 5.0}})));
     assert_eq!((ids.len(), steps(&s)), (1, before + 1));
     assert_eq!(undo_name(&s).as_deref(), Some("Drop On Page"));
-    assert_places(&s, &ids, (3.0, 5.0), 0.25);
+    assert_places(&s, &ids, (3.0, 5.0), 0.33);
     run(&mut s, "edit.undo", json!({}));
     assert!(linked_to(&mut s, set, 2).is_empty() && doc(&s).find_shape(Owner::Page(1), ids[0]).is_none(), "one Undo empties the page");
 }
@@ -674,7 +694,7 @@ fn create_shapes_uses_the_master_named_and_refuses_what_it_cannot_do() {
 
 #[test]
 fn a_linked_shape_with_no_data_graphic_gets_one_while_the_drawing_says_so() {
-    // A progress bar of the first number column when the page has none, in the link's own step.
+    // The data graphic of the data set when the page has no design, in the link's own step: Flags on the last text column and a Progress bar on the last number column.
     let mut s = blank_session();
     let set = costs(&mut s);
     let (a, b, c) = (rect(&mut s, 2.0), rect(&mut s, 5.0), rect(&mut s, 8.0));
@@ -682,12 +702,15 @@ fn a_linked_shape_with_no_data_graphic_gets_one_while_the_drawing_says_so() {
     let answer = link_row(&mut s, set, 1, &[a]);
     assert_eq!(answer["graphics"], json!([a]));
     assert_eq!(steps(&s), before + 1, "one step");
-    let made = graphics(&mut s);
-    assert_eq!(made.len(), 1);
+    assert!(graphics(&mut s).is_empty(), "no design of DiaCraft's own");
+    let listed = run(&mut s, "data_graphic.list", json!({"page": 1}));
     assert_eq!(
-        (made[0]["shape"].clone(), made[0]["design"].clone(), made[0]["field"].clone()),
-        (json!(a), json!("estuary-gauge"), json!("_VisDM_ID"))
+        listed["shapes"].as_array().unwrap().iter().map(|h| (h["shape"].clone(), h["definition"].clone())).collect::<Vec<_>>(),
+        [(json!(a), json!("Data - costs"))]
     );
+    let items: Vec<(Json, Json)> =
+        listed["definitions"][0]["items"].as_array().unwrap().iter().map(|i| (i["style"].clone(), i["field"].clone())).collect();
+    assert_eq!(items, [(json!("Flags"), json!("{Name}")), (json!("Progress bar"), json!("{Cost}"))]);
     run(&mut s, "edit.undo", json!({}));
     assert!(graphics(&mut s).is_empty() && linked_to(&mut s, set, 1).is_empty(), "undo takes the link and the graphic");
     run(&mut s, "edit.redo", json!({}));
@@ -695,22 +718,23 @@ fn a_linked_shape_with_no_data_graphic_gets_one_while_the_drawing_says_so() {
     run(&mut s, "data_graphic.apply", json!({"design": "reef-beads", "ids": [b]}));
     link_row(&mut s, set, 2, &[b, c]);
     let now = graphics(&mut s);
-    assert_eq!(now.len(), 3);
+    assert_eq!(now.len(), 2, "the two designs; the first shape shows the data set's graphic");
     let of = |shape: u32| now.iter().find(|g| g["shape"] == json!(shape)).map(|g| g["design"].clone()).unwrap();
     assert_eq!(of(b), json!("reef-beads"), "a shape that has a graphic keeps it");
     assert_eq!(of(c), json!("reef-beads"), "the design the page used last");
 }
 
 #[test]
-fn a_table_of_text_shows_text_and_a_drawing_that_says_no_gets_no_graphic() {
+fn a_table_of_text_shows_flags_and_a_drawing_that_says_no_gets_no_graphic() {
     let mut s = blank_session();
     let set = import(&mut s, "names", &[("Name", ColumnType::String)], &[&["Ann"], &["Bo"]]);
     let (a, b) = (rect(&mut s, 2.0), rect(&mut s, 5.0));
     link_row(&mut s, set, 1, &[a]);
-    assert_eq!(graphics(&mut s)[0]["design"], json!("sail-tag"));
+    let on = |s: &mut Session| run(s, "data_graphic.list", json!({"page": 1}))["shapes"].as_array().unwrap().len();
+    assert_eq!((graphics(&mut s).len(), on(&mut s)), (0, 1), "the data set's graphic, no design");
     no_graphics(&mut s);
     link_row(&mut s, set, 2, &[b]);
-    assert_eq!(graphics(&mut s).len(), 1);
+    assert_eq!(on(&mut s), 1, "the drawing says no");
 }
 
 #[test]
@@ -865,11 +889,11 @@ fn the_command_of_the_menu_item_turns_the_graphic_after_a_link_off_and_on() {
     run(&mut s, "data_graphic.after_link", json!({"on": false}));
     let answer = link_row(&mut s, set, 1, &[a]);
     assert!(answer["graphics"].as_array().is_none_or(Vec::is_empty), "the drawing says no: {answer}");
-    assert!(graphics(&mut s).is_empty());
+    assert_eq!(shown(&mut s), 0);
     run(&mut s, "data_graphic.after_link", json!({"on": true}));
     let answer = link_row(&mut s, set, 2, &[b]);
     assert_eq!(answer["graphics"], json!([b]), "and now it says yes");
     run(&mut s, "data_graphic.after_link", json!({}));
     link_row(&mut s, set, 3, &[c]);
-    assert_eq!(graphics(&mut s).len(), 1, "switched off again, the third shape has none");
+    assert_eq!(shown(&mut s), 1, "switched off again, the third shape has none");
 }

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use vectors::{VECTORS, Vector};
 
 use crate::Session;
-use crate::stencil::flowchart::b01_tests::{number, run};
+use crate::stencil::flowchart::b01_tests::{every_item, number, run};
 
 /// The eleven stencils and their titles (each spec's), in their order in More Shapes: each family in its reference family's place in the reference's list (owner ruling,
 /// 2026-11-29, option (b)).
@@ -506,7 +506,7 @@ fn change_position_type_swaps_the_master_for_the_kinds_master_of_the_same_family
     assert!(data.to_string().contains("Ann Lee"), "{data}");
     let w = number(&mut s, id, "Width") * 25.4;
     assert!((w - 31.75).abs() < 0.01, "the manager's own width: {w}");
-    let items = run(&mut s, "shape.actions", json!({"id": id}));
-    let ticked: Vec<&str> = items["items"].as_array().unwrap().iter().filter(|i| i["checked"] == true).map(|i| i["row"].as_str().unwrap()).collect();
+    let items = every_item(&run(&mut s, "shape.actions", json!({"id": id})));
+    let ticked: Vec<&str> = items.iter().filter(|i| i["checked"] == true).map(|i| i["row"].as_str().unwrap()).collect();
     assert_eq!(ticked, ["Manager"], "the new kind is ticked");
 }

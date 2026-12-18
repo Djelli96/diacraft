@@ -188,7 +188,7 @@ impl Dress {
         role: Role::Shape,
     };
 
-    /// The dress of a shape people join: `ObjType` 1 and nothing else. The masters of Basic Shapes, the Basic Flowchart and the Gane-Sarson shapes wear it (`More::PLACEABLE`).
+    /// The dress of a shape people join: `ObjType` 1 and nothing else. The masters of the Basic Flowchart and the Gane-Sarson shapes wear it (`More::PLACEABLE`).
     pub(crate) const PLACEABLE: Dress = Dress { obj_type: Some(1), ..Dress::NONE };
 
     /// The dress of a part of a structure: `ObjType` 4 and nothing else, as the reference's swimlane and separator masters hold (item 2). The Swimlane and the Separator of the

@@ -2,7 +2,7 @@
 id: open-a-drawing
 title: Open a drawing
 summary: Open a drawing, a template or a stencil file with the Open page, the Open dialog or a drop, and see what each type of file opens as.
-keywords: open, file, drawing, open dialog, browse, drop, drag, import, load, vsdx, vsdm, odg, otg, fodg, drawio, svg, diacraft, template, stencil, types, formats, ctrl+o, ctrl+f12
+keywords: open, file, drawing, open dialog, browse, drop, drag, import, load, vsdx, vsdm, odg, otg, fodg, drawio, svg, graphml, diacraft, template, stencil, types, formats, vdx, vsx, vtx, legacy xml, ctrl+o, ctrl+f12
 description: Open DiaCraft, VSDX, OpenDocument, .drawio and SVG files in DiaCraft from the Open page, the Open dialog or a drop, and see what each type opens as.
 ---
 DiaCraft opens its own files and the files of other diagram programs. Opening reads a file and never changes it: the file changes only when you save.
@@ -19,7 +19,7 @@ If the drawing you have open has unsaved changes, DiaCraft asks about them once 
 
 ## The types DiaCraft opens {#types}
 
-The Open dialog lists DiaCraft's own files first, then the VSDX and OpenDocument types, then `.drawio` and `.dio` diagrams, then SVG pictures, then scene JSON drawings, and last **All files**.
+The Open dialog lists DiaCraft's own files first, then the VSDX and OpenDocument types, then `.drawio` and `.dio` diagrams, then SVG pictures, then Excalidraw scenes, then DOT graphs, then GraphML graphs, then BPMN process models, then Mermaid flowcharts, then the legacy XML types (`.vdx`, `.vsx` and `.vtx`), and last **All files**.
 
 | The file | Opens as |
 |---|---|
@@ -28,11 +28,28 @@ The Open dialog lists DiaCraft's own files first, then the VSDX and OpenDocument
 | A stencil: `.diacraft-stencil`, `.vssx` or `.vssm` | The stencil file itself. To use its shapes in a drawing, open it in the Shapes window instead. |
 | A diagram: `.drawio`, `.dio`, `.drawio.svg` or `.drawio.png` | A new drawing, with a card that says what was left out. |
 | An SVG picture: `.svg` or `.svgz` | A new drawing with the picture in the middle of its page. |
-| A scene JSON drawing: `.excalidraw` or `.json` | A new drawing of editable shapes, with a card that says what was approximated or left out. See [Open a scene JSON drawing](topic:open-scene-json). |
+| An Excalidraw scene: `.excalidraw` or `.json` | A new drawing of editable shapes, with a card that says what was approximated or left out. See [Open an Excalidraw drawing](topic:open-scene-json). |
+| A DOT graph: `.dot` or `.gv` | A new drawing of editable shapes and glued connectors, with a card that says what was approximated or left out. See [Open a DOT graph](topic:open-dot-graphs). |
+| A GraphML graph: `.graphml` | A new drawing of editable shapes, containers and glued connectors, with a card that says what was approximated or left out. See [Open a GraphML file](topic:open-graphml-files). |
+| A BPMN 2.0 process model: `.bpmn` | A new drawing of BPMN shapes, pools and glued connectors, with a card that says what was approximated or left out. See [Open a BPMN model](topic:open-bpmn-models). |
+| A Mermaid flowchart: `.mmd` or `.mermaid` | A new drawing of editable shapes and glued connectors, with a card that says what was approximated or left out. See [Open or paste a Mermaid flowchart](topic:open-mermaid-flowcharts). |
+| A legacy XML drawing or template: `.vdx` or `.vtx` | A new drawing, with a card that says what was left out. See [Open a legacy XML drawing](#legacy-xml). |
+| A legacy XML stencil: `.vsx` | A new stencil with no file yet, with the same card. |
 
-DiaCraft reads what is in a file, not its name. A drawing whose name ends in another type still opens as what it is, so a file that the dialog does not list can be opened from **All files**. A file that is no drawing is refused in words.
+DiaCraft reads what is in a file, not its name. A drawing whose name ends in another type still opens as what it is, so a file that the dialog does not list can be opened from **All files**. DOT graphs, GraphML graphs, BPMN models and Mermaid flowcharts are the exceptions: their names end in `.dot` or `.gv`, in `.graphml`, in `.bpmn`, and in `.mmd` or `.mermaid`. A file that is no drawing is refused in words.
 
-See [DiaCraft's own files](topic:diacraft-files), [VSDX drawings, stencils and templates](topic:vsdx-files), [OpenDocument drawings](topic:opendocument-drawings), [Open a .drawio diagram](topic:open-drawio-diagrams), [Open a scene JSON drawing](topic:open-scene-json), [Make and change a template](topic:make-a-template) and [Open and use stencil files](topic:stencil-files).
+See [DiaCraft's own files](topic:diacraft-files), [VSDX drawings, stencils and templates](topic:vsdx-files), [OpenDocument drawings](topic:opendocument-drawings), [Open a .drawio diagram](topic:open-drawio-diagrams), [Open an Excalidraw drawing](topic:open-scene-json), [Open a DOT graph](topic:open-dot-graphs), [Open a GraphML file](topic:open-graphml-files), [Open a BPMN model](topic:open-bpmn-models), [Open or paste a Mermaid flowchart](topic:open-mermaid-flowcharts), [Make and change a template](topic:make-a-template) and [Open and use stencil files](topic:stencil-files).
+
+## Open a legacy XML drawing {#legacy-xml}
+
+The legacy XML drawing format came before VSDX. Its files end in `.vdx`, `.vsx` and `.vtx`.
+
+1. Choose **Browse**, and choose the file's type or **All files** in the dialog.
+2. Choose the file and then **Open**. A drawing or a template opens as a new drawing, and a stencil as a new stencil.
+3. Read the card. It counts what was left out, such as macros, embedded objects and Windows metafile pictures.
+4. Choose **Save** to keep the result. DiaCraft asks for a name and offers its own types and the VSDX types.
+
+DiaCraft does not write the legacy XML types, and the file you opened stays as it is. If the file is damaged, the message names the line and the column.
 
 ## Drop a file on the window {#drop}
 

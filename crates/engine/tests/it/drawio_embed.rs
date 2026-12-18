@@ -368,7 +368,7 @@ fn v8_the_names_that_are_images_and_the_names_that_are_not() {
     // A plain picture's name is no type a drawing is saved as, and its words list the images.
     for name in ["a.svg", "a.png"] {
         let words = refusal(s.execute("file.save_as", &json!({ "path": dir.path(name) })));
-        assert!(words.contains(".drawio.svg or .drawio.png"), "{words}");
+        assert!(words.contains(".drawio.svg, .drawio.png"), "{words}");
         assert!(!std::path::Path::new(&dir.path(name)).exists());
     }
     // A plain export stays a plain picture.

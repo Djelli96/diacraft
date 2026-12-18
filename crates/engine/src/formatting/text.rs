@@ -17,6 +17,8 @@
 //! | `case` | `Character` `Case`: normal 0, all capitals 1, initial capitals 2, and small capitals as bit 8 of `Style`; the text is not rewritten |
 //! | `direction` | `Paragraph` `Flags`: left to right 0, right to left 1 |
 //! | `vertical` | the shape's `TextDirection`: across 0, down 1 |
+//! | `language` | `Character` `LangID`: a language tag in canonical case, or `x-none` for no language |
+//! | `no_proofing` | the shape's `NoProofing`: 1 for Do not check spelling, 0 when cleared, on the shape and never on its runs |
 //!
 //! Our rule, from the files' own form: a bullet put on a paragraph whose `IndLeft` and `IndFirst` are both 0 also
 //! writes `IndLeft` 0.25 and `IndFirst` -0.25 inch, so that the bullet stands at the margin and every line of the text at a quarter inch, as the bulleted
@@ -138,6 +140,8 @@ pub struct TextFormat {
     pub position: Option<Position>,
     /// The language of the runs (`LangID`): a well-formed tag, written in its canonical case.
     pub language: Option<String>,
+    /// Whether the shape's text is left unchecked (`NoProofing`, Do not check spelling): one cell of each shape, not of a run, so a range names its shape.
+    pub no_proofing: Option<bool>,
     /// How see-through the runs' colour is (`ColorTrans`), in percent from 0 to 100.
     pub transparency: Option<f64>,
     /// How wide the glyphs are (`FontScale`), in percent from 1 to 600.
@@ -212,7 +216,11 @@ impl TextFormat {
 
     /// Whether it sets a cell of the text block, directly under the shape.
     fn block(&self) -> bool {
-        self.valign.is_some() || self.vertical.is_some() || self.default_tab.is_some() || self.margins.iter().any(Option::is_some)
+        self.valign.is_some()
+            || self.vertical.is_some()
+            || self.default_tab.is_some()
+            || self.no_proofing.is_some()
+            || self.margins.iter().any(Option::is_some)
     }
 
     /// Whether it sets nothing.
@@ -653,6 +661,9 @@ impl Work<'_, '_, '_> {
         }
         if let Some(step) = self.f.default_tab {
             real |= self.put_number(sheet, CellAddr::direct("DefaultTabStop"), 0.5, step, local);
+        }
+        if let Some(on) = self.f.no_proofing {
+            real |= local.put(self.doc, sheet, CellAddr::direct("NoProofing"), &New::whole(u32::from(on)));
         }
         for (name, points) in MARGIN_CELLS.into_iter().zip(self.f.margins) {
             if let Some(points) = points {

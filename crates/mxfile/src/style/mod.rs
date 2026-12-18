@@ -3,7 +3,7 @@
 //!
 //! * [`grammar`] splits a string into pieces in one pass (S-R1). [`defaults`] is what a shape and a connector have before their own style (S-R7), and [`named`] is the named styles
 //!   (S-R8). [`keys`] is the list of keys the importer reads, how each value is read (S-R5, with the built-in values of S-R9) and the two names that stand for text: `def(n)` and
-//!   `stencil(...)`. [`colour`] reads colours and colour keywords (S-R17), with the CSS names of `css_names`.
+//!   `stencil(...)`. [`colour`] reads colours and colour keywords (S-R17), with the CSS names of `diacraft-color`.
 //! * [`StyleCache::resolve`] gives the [`Style`] of a cell: the defaults of its [`CellKind`] (unless the string starts with `;`), then the pieces left to right, a named style's keys
 //!   copied in at its place, a value of `none` taking its key away (S-R4). **Each distinct style text is parsed once** and shared, however many cells use it, and every loop charges its
 //!   units (bytes of style text hashed and walked, pieces and named keys applied) to the read before it runs.
@@ -16,8 +16,6 @@
 //!
 //! A style's text is held once, in the [`Style`] that was made from it, and its text values (a picture's data URI, a stencil) are places in it: **a style is never expanded and no
 //! value is copied out of it whole**. `image=def(n)` and `shape=def(n)` are read as text; [`keys::def_ref`] says which `def` they name.
-
-mod css_names;
 
 pub mod colour;
 pub mod defaults;

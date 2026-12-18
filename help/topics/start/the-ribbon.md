@@ -2,7 +2,7 @@
 id: the-ribbon
 title: The ribbon and its tabs
 summary: Open a tab, use the keys of the ribbon, fold it away to the tab row, and use the menu a right click opens on it.
-keywords: ribbon, tab, tabs, collapse, fold, expand, quick access toolbar, customize, options, right click, menu, keytips, keyboard, alt, f10, access keys, language, display language, translation, german, french, spanish, italian, danish, swedish
+keywords: ribbon, tab, tabs, collapse, fold, expand, quick access toolbar, customize, options, right click, menu, keytips, keyboard, alt, f10, access keys, language, display language, translation, german, french, spanish, italian, danish, swedish, portuguese, interface language
 site: no
 ---
 The ribbon runs across the top of the window, under the title bar. Each tab opens a page of groups, and each group holds the controls for one kind of work.
@@ -10,22 +10,16 @@ The ribbon runs across the top of the window, under the title bar. Each tab open
 ## Open a tab
 Click a tab to show its groups. The tab you open stays until you choose another. If the window is too narrow to show all the tabs, open **More tabs** to choose one of the hidden tabs. A double click on a tab other than File folds the ribbon away to the tab row. Click a tab or **Expand the Ribbon** to show the groups again.
 
-## Show the tab names in another language {#language}
-The names of the tabs, and the controls **More tabs**, **Expand the Ribbon**, **Comments** and **Share**, can show in Danish, French, German, Italian, Spanish or Swedish. English is the default. The window has no control for this yet: you change one setting in the settings file by hand.
+## Show the ribbon in your language {#language}
+The ribbon, the mini toolbar and the right-click menu of the drawing can show in Brazilian Portuguese, Danish, French, German, Italian, Spanish or Swedish. DiaCraft starts in your system's language when it is one of these, and in English otherwise.
 
-1. Close DiaCraft.
-2. Open `config.toml` in a text editor. It is in DiaCraft's settings folder: `~/.config/diacraft/` on Linux, `~/Library/Application Support/diacraft/` on a Mac and `%APPDATA%\diacraft\` on Windows.
-3. Under `[interface]`, add the line `display_language` with the code of your language. If the file has no `[interface]` section, add the section too.
-4. Save the file and start DiaCraft again.
+1. Choose **File**, then **Options**, then **Language**.
+2. Under **Display language**, choose **Use the system's language** or a language by its own name.
+3. Choose **OK**. The window changes at once.
 
-```text
-[interface]
-display_language = "de"
-```
+See [Set DiaCraft's options](topic:options#language). The command [Display Language](cmd:window.displayLanguage) does the same for a program that drives the window. For one run, start DiaCraft with `--lang de` or the variable `DIACRAFT_LANG`; in the browser version, add `?lang=de` to the page's address. Neither is saved.
 
-The codes are `"da"` (Danish), `"fr"` (French), `"de"` (German), `"it"` (Italian), `"es"` (Spanish) and `"sv"` (Swedish). `"en"` is English, and `"auto"` follows the language of your system, with English when it is none of the six. Another language code shows English names. A value that is no language code, such as a word with a space in it, is set back to `"en"`, and the status bar says so once. The browser version reads the same line from the settings it keeps in the page's local storage, under the key `diacraft.config`.
-
-Only these names change. The groups and controls on the tabs, the rest of the window, the text of your drawing and its language stay in English for now.
+The mini toolbar, the right-click menu of the drawing, the Language and Proofing pages of Options and some dialogs change too. The rest of the window stays in English. The text of your drawing and its language do not change.
 
 ## Use the keyboard {#keytips}
 KeyTips are small boxes of one or two characters on the tabs, on File, on the buttons of the Quick Access Toolbar, on Search, and on the account, Share and the arrow that folds the ribbon away. Show them, then type what a box shows. How you show them depends on where DiaCraft runs:

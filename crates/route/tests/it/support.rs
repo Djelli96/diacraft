@@ -25,9 +25,9 @@ pub fn request(begin: End, end: End) -> Request {
     Request { begin, end, exempt: Vec::new(), glued: [None, None] }
 }
 
-/// Settings with one clearance in both directions, no spacing, and the engine's costs in inches.
+/// Settings with one clearance, and a stub as long, in both directions, no spacing, and the engine's costs in inches.
 pub fn settings(clearance: f64) -> Settings {
-    Settings { clearance: (clearance, clearance), spacing: (0.0, 0.0), margin: 1000.0, ..Settings::default() }
+    Settings { clearance: (clearance, clearance), stub: (clearance, clearance), spacing: (0.0, 0.0), margin: 1000.0, ..Settings::default() }
 }
 
 /// Routes with a budget of ten million steps.

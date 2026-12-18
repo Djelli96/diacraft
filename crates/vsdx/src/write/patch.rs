@@ -112,6 +112,7 @@ pub(super) fn refuse_a_new_picture(shape: &Shape) -> R<()> {
 fn patch_shape(el: &mut El, sc: &Scope, base: &Shape, now: &Shape) -> R<()> {
     sync_attrs(el, &shape_attrs(base), &shape_attrs(now));
     patch_sheet_children(el, sc, &base.sheet, &now.sheet)?;
+    super::date_formulas::add(&mut el.children, Some(&*base.sheet), &now.sheet);
     unsupported_unless(same_unknown_nodes(&base.passthrough, &now.passthrough), "a change to the unknown elements of a shape")?;
     unsupported_unless(
         base.data1 == now.data1 && base.data2 == now.data2 && base.data3 == now.data3,

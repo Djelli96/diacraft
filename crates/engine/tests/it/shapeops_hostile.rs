@@ -354,6 +354,107 @@ fn a_shape_of_a_million_million_million_is_refused_in_words_or_finished_and_noth
     }
 }
 
+thread_local! {
+    /// The panics on this thread since [`panics_in`] began counting them.
+    static PANICS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Runs `f` and counts the panics on this thread meanwhile, those the path library catches too: the web build aborts at the first.
+fn panics_in<T>(f: impl FnOnce() -> T) -> (T, u32) {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| PANICS.with(|p| p.set(p.get().saturating_add(1)))));
+    PANICS.with(|p| p.set(0));
+    let out = f();
+    drop(std::panic::take_hook());
+    std::panic::set_hook(previous);
+    (out, PANICS.with(std::cell::Cell::get))
+}
+
+// A fill the fuzzer found for the EMF writer (`crates/emf`, `plus.rs`), in its twips: a triangle whose cubic edge has its last handle on its end
+// point, so that the cubic is a straight line that runs through its end, 0.24 % of its length past it, and back.
+const PAST_START: (f64, f64) = (-1296.0, -309.6);
+const PAST_CORNER: (f64, f64) = (-1296.0, 1310.4);
+const PAST_HANDLE: (f64, f64) = (129.60000000000002, -115.20000000000002);
+const PAST_END: (f64, f64) = (0.0, 14.4);
+/// The triangle that fill fills: 1,296 wide and 1,620 tall.
+const PAST_AREA: f64 = 1296.0 * 1620.0 / 2.0;
+
+/// That fill as the path the library is given, closed.
+fn past_its_end_path() -> kurbo::BezPath {
+    let mut path = kurbo::BezPath::new();
+    path.move_to(PAST_START);
+    path.line_to(PAST_CORNER);
+    path.curve_to(PAST_HANDLE, PAST_END, PAST_END);
+    path.line_to(PAST_END);
+    path.close_path();
+    path
+}
+
+/// A row whose numbers are written as Rust writes them, which reads back to the bit.
+fn exact_row(ix: u32, kind: &str, cells: &[(&str, f64)]) -> Arc<Row> {
+    let text: Vec<(&str, String)> = cells.iter().map(|(name, v)| (*name, format!("{v}"))).collect();
+    let cells: Vec<(&str, &str)> = text.iter().map(|(name, v)| (*name, v.as_str())).collect();
+    row(ix, kind, &cells, &[])
+}
+
+/// A shape 2,048 inches square with its pin on its local pin, so that its rows' numbers are its page coordinates to the bit (a relative row's
+/// numbers are halved eleven times and doubled back).
+fn exact_shape(id: u32, rows: Vec<Arc<Row>>) -> Shape {
+    let mut shape = Build::new(id, 2048.0, 2048.0).pin(1024.0, 1024.0).build();
+    let mut section = Section::new("Geometry", Some(0));
+    for flag in ["NoFill", "NoLine", "NoShow", "NoSnap", "NoQuickDrag"] {
+        section.cells.insert(CellName::new(flag), Cell::constant(Value::from_text("0")));
+    }
+    section.rows = rows.into();
+    Arc::make_mut(&mut shape.sheet).sections.push(Arc::new(section));
+    shape
+}
+
+/// The path library's union of that fill, called as Union calls it (odd crossings, the engine's precision) and as the EMF writer does (non-zero,
+/// a tenth of a twip), is the triangle, and nothing panics on the way, not even a panic the library catches: the web build would end there.
+#[test]
+fn the_library_s_union_of_a_cubic_that_runs_past_its_end_and_back_makes_no_panic() {
+    let path = past_its_end_path();
+    for (rule, precision) in [(craft_pathops::FillRule::EvenOdd, 1.0e-5), (craft_pathops::FillRule::NonZero, 0.1)] {
+        let (united, panics) = panics_in(|| craft_pathops::try_unite_all_with(&[(&path, rule)], precision));
+        assert_eq!(panics, 0, "{rule:?}: {united:?}");
+        let got = craft_pathops::try_area(&united.unwrap(), craft_pathops::FillRule::EvenOdd).unwrap();
+        assert!((got / PAST_AREA - 1.0).abs() < 1.0e-9, "{rule:?}: {got}");
+    }
+}
+
+/// Union of that fill as a shape and a square, which together reach as far down and right as the fill reaches up and left, so that the middle of
+/// what is worked on is the origin and the numbers reach the library as they are: the triangle and the square, and nothing panics on the way.
+#[test]
+fn a_union_with_a_cubic_that_runs_past_its_end_and_back_makes_no_panic() {
+    let xy = |(x, y): (f64, f64)| [("X", x), ("Y", y)];
+    let rel = |(x, y): (f64, f64)| (x / 2048.0, y / 2048.0);
+    let (handle, end) = (rel(PAST_HANDLE), rel(PAST_END));
+    let fill = exact_shape(
+        1,
+        vec![
+            exact_row(1, "MoveTo", &xy(PAST_START)),
+            exact_row(2, "LineTo", &xy(PAST_CORNER)),
+            exact_row(3, "RelCubBezTo", &[("X", end.0), ("Y", end.1), ("A", handle.0), ("B", handle.1), ("C", end.0), ("D", end.1)]),
+            exact_row(4, "LineTo", &xy(PAST_END)),
+            exact_row(5, "LineTo", &xy(PAST_START)),
+        ],
+    );
+    let (low, right) = (-PAST_CORNER.1, -PAST_CORNER.0);
+    let corners = [(1000.0, low), (right, low), (right, -1000.0), (1000.0, -1000.0), (1000.0, low)];
+    let square =
+        exact_shape(2, corners.iter().enumerate().map(|(i, c)| exact_row(i as u32 + 1, if i == 0 { "MoveTo" } else { "LineTo" }, &xy(*c))).collect());
+    let mut s = numbered(vec![fill, square]);
+    let (result, panics) = panics_in(|| s.execute("shape.union", &json!({"ids": [1, 2]})));
+    assert_eq!(panics, 0, "{result:?}");
+    let id = made(&result.unwrap());
+    let d = doc(&s);
+    let want = PAST_AREA + (right - 1000.0) * (-1000.0 - low);
+    assert!((area(d, id) / want - 1.0).abs() < 1.0e-9, "{} against {want}", area(d, id));
+    assert_eq!(top(d), [id]);
+    check_session(&s).unwrap();
+}
+
 /// A number that is not a number: the cells read 0 and the shapes are as they read, or the command is refused in words. Not a panic.
 #[test]
 fn a_cell_that_is_not_a_number_is_read_as_the_engine_reads_it_and_nothing_panics() {

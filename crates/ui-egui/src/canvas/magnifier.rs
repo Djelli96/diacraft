@@ -5,12 +5,13 @@
 //!
 //! A gesture starts only with a press while both keys are held, over the drawing area, with no drag of the drawing under way and no dialog open.
 //! From the press until its button is released the pointer is the magnifier's: the drawing sees none of it, and a right click opens no menu.
-//! Escape or a change of page cancels the gesture. The magnifier keeps its button until release.
+//! Escape, a change of page or a change of window cancels the gesture. The magnifier keeps its button until release.
 
 use egui::{CornerRadius, CursorIcon, Key, PointerButton, Pos2, Rect, Stroke, StrokeKind, Ui};
 
 use super::view::{self, View};
 use crate::app::DiacraftApp;
+use crate::drawing_views::ViewId;
 use crate::theme::Tokens;
 
 /// How far the pointer may move from its press, in points, for the gesture still to be a click.
@@ -23,8 +24,8 @@ struct Gesture {
     start: Pos2,
     last: Pos2,
     moved: bool,
-    /// Drawing generation and page at press. After cancellation only the matching button release is awaited.
-    origin: Option<(u64, u32)>,
+    /// Drawing generation, page and window at press. After cancellation only the matching button release is awaited.
+    origin: Option<(u64, u32, ViewId)>,
     /// The views before and after a live pan. A later independent view change takes precedence over its rollback.
     pan: Option<(View, View)>,
 }
@@ -70,7 +71,7 @@ impl DiacraftApp {
     pub(super) fn magnifier_input(&mut self, ui: &Ui, t: &Tokens, response: &egui::Response, page: u32, area: Rect, view: &mut View) -> bool {
         let ctx = ui.ctx().clone();
         let id = gesture_id();
-        let current = (self.ui.generation, page);
+        let current = (self.ui.generation, page, self.ui.drawing_views.active());
         let (pointer, keys, escape) = ui.input(|i| (i.pointer.latest_pos(), held(i), i.key_pressed(Key::Escape)));
         let Some(mut g) = ctx.data(|d| d.get_temp::<Gesture>(id)) else {
             let pressed = ui.input(|i| [PointerButton::Primary, PointerButton::Secondary].into_iter().find(|b| i.pointer.button_pressed(*b)));
@@ -86,12 +87,12 @@ impl DiacraftApp {
         };
         let finished = ui.input(|i| i.pointer.button_released(g.button) || !i.pointer.button_down(g.button));
         if escape || g.origin != Some(current) {
-            if let Some((generation, origin_page)) = g.origin.take() {
-                if (generation, origin_page) == current {
+            if let Some((generation, origin_page, origin_view)) = g.origin.take() {
+                if (generation, origin_page, origin_view) == current {
                     g.restore_pan(view);
                 } else if generation == self.ui.generation
                     && self.session().document().is_some_and(|doc| doc.page(origin_page).is_some())
-                    && let Some(saved) = self.ui.views.get_mut(&origin_page)
+                    && let Some(saved) = self.saved_page_view(origin_view, origin_page)
                 {
                     g.restore_pan(saved);
                 }

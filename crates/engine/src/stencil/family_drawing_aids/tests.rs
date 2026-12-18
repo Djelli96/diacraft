@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use vectors::VECTORS;
 
 use crate::Session;
+use crate::stencil::flowchart::b01_tests::every_item;
 
 /// One master's vectors, from its M20 line and its stencil's order table.
 pub(super) struct Vector {
@@ -341,7 +342,7 @@ fn every_declared_menu_row_runs_once_in_one_undo_step() {
         let mut s = drawing("metric");
         let id = drop_at(&mut s, v.id, AT);
         let items = run(&mut s, "shape.actions", json!({"id": id, "page": 1}));
-        for item in items["items"].as_array().unwrap() {
+        for item in every_item(&items) {
             let (Some(row), Some(effect)) = (item["row"].as_str(), item["effect"].as_str()) else { continue };
             if item["disabled"].as_bool() == Some(true) {
                 continue;

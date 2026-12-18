@@ -798,6 +798,11 @@ fn apply_to(r: &mut Reader<'_>, doc: &mut Document, root: Option<&mut El>, packa
                     *slot = Some(Arc::from(text));
                 }
             }
+            // The isometric angles: one attribute, the texts apart by blanks.
+            if let Some(text) = child.attr("angles") {
+                r.take_bytes(text.len())?;
+                words.angles = text.split_whitespace().take(diacraft_doc::MAX_SNAP_ANGLES_READ).map(Arc::from).collect();
+            }
             doc.set_snap_words(&words);
         } else if csc.is(child, "docsheet") {
             let (cells, sections, gone) = delta_of(r, child, &csc)?;
@@ -1219,13 +1224,18 @@ fn children(doc: &Document, native: &Native, steps: &mut Steps, gate: &mut Gate<
     Ok(out)
 }
 
-/// The element that holds the Snap & Glue words of `DocumentSettings`: an attribute for each word the document has, and none when it has none.
+/// The element that holds the Snap & Glue words of `DocumentSettings`: an attribute for each word the document has, one for its isometric angles when it has any, and no
+/// element when it has none of them.
 fn words_el(words: &SnapWords) -> Option<El> {
-    let attrs: Vec<(String, String)> =
+    let mut attrs: Vec<(String, String)> =
         [("glue", &words.glue), ("snap", &words.snap), ("extensions", &words.extensions), ("dynamic-grid", &words.dynamic_grid)]
             .into_iter()
             .filter_map(|(name, word)| word.as_ref().map(|w| (name.to_owned(), w.to_string())))
             .collect();
+    if !words.angles.is_empty() {
+        // The texts apart by one blank: a text of blanks is no angle, and one with a blank in it is two.
+        attrs.push(("angles".to_owned(), words.angles.iter().map(|a| &**a).collect::<Vec<_>>().join(" ")));
+    }
     (!attrs.is_empty()).then(|| el("words", attrs, Vec::new()))
 }
 
@@ -1382,6 +1392,8 @@ fn small(doc: &Document, native: &Native, steps: &mut Steps, gate: &mut Gate<'_>
         out.push(e);
     }
     let mut seen: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
+    // The number a page has among the pages of its name for the entries of its groups is the reader's ([`page_nths`]); the `nth` of a page entry below counts in document order.
+    let group_nths = page_nths(doc);
     for (at, page) in doc.pages.iter().enumerate() {
         let Some(n) = native.pages.get(at) else { return Err(WriteError::Unsupported("a page the file does not hold")) };
         // A background page is found by its master page, a page by its name.
@@ -1425,7 +1437,7 @@ fn small(doc: &Document, native: &Native, steps: &mut Steps, gate: &mut Gate<'_>
             e.children.extend(marker_els(held, steps, gate)?);
             out.push(e);
         }
-        out.extend(group_entries(page, nth, steps, gate)?);
+        out.extend(group_entries(page, group_nths.get(at).copied().unwrap_or(1), steps, gate)?);
     }
     for (copy, of) in &native.copies {
         out.push(el("page", vec![("master".to_owned(), copy.clone()), ("copy-of".to_owned(), of.clone())], Vec::new()));
@@ -2016,17 +2028,21 @@ fn same_entries(now: Option<Vec<El>>, was: Option<Vec<El>>, steps: &mut Steps) -
     }
 }
 
-/// The number of each page of `doc` among the pages of its name, as the entries say it (`page-nth`, [`small`]).
+/// The number of each page of `doc` among the pages of its name, as the entries of its groups say it (`page-nth`, [`small`]): in the order the reader takes the pages, which is the
+/// background pages first, each kind in the order the model has it. A page and a background page of one name are told apart by it, and the groups of each reach the page they were written for.
 fn page_nths(doc: &Document) -> Vec<u32> {
     let mut seen: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
-    doc.pages
-        .iter()
-        .map(|page| {
+    let mut numbers: Vec<u32> = vec![1; doc.pages.len()];
+    for background in [true, false] {
+        for (at, page) in doc.pages.iter().enumerate().filter(|(_, page)| page.background == background) {
             let count = seen.entry(&*page.name).or_insert(0);
             *count = count.saturating_add(1);
-            *count
-        })
-        .collect()
+            if let Some(slot) = numbers.get_mut(at) {
+                *slot = *count;
+            }
+        }
+    }
+    numbers
 }
 
 /// Which page and which shape of the file, as it is now, each page and each shape of the model is. **The model's `ID`s are not the ones the file read again gives**: a

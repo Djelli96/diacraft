@@ -15,6 +15,7 @@ use std::collections::HashMap;
 
 use diacraft_engine::EngineError;
 use diacraft_engine::draw::container::swimlane_style::{self, FLOWCHART_STYLES};
+use diacraft_i18n::tc;
 use diacraft_render::{Renderer, View};
 use egui::{ColorImage, Context, CornerRadius, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use serde_json::{Map, Value, json};
@@ -67,8 +68,9 @@ const MAX_ASKED: usize = 4_096;
 /// What the tab knows of the page and the selection.
 #[derive(Debug, Default)]
 pub struct SwimlaneView {
-    /// The drawing's revision, the page and the selection this was read for.
-    key: Option<(u64, u32, Vec<u32>)>,
+    /// The drawing's generation and revision, the page and the selection this was read for: a session that is opened starts its revision again, so the revision alone
+    /// would match what was read for the drawing it replaced.
+    key: Option<(u64, u64, u32, Vec<u32>)>,
     /// The page has a structure of lanes.
     pub(crate) present: bool,
     /// How the lanes of the first structure lie: `horizontal` or `vertical`.
@@ -101,7 +103,7 @@ impl DiacraftApp {
             return;
         };
         let selection: Vec<u32> = self.selection().iter().copied().take(MAX_ASKED).collect();
-        let key = (self.session.revision(), page, selection.clone());
+        let key = (self.ui.generation, self.session.revision(), page, selection.clone());
         if self.ui.swimlane.key.as_ref() == Some(&key) {
             return;
         }
@@ -313,7 +315,7 @@ pub(crate) fn style_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     // The pixels a picture takes on this screen, so that it is as sharp as the screen is.
     let pixels = (STYLE_PICTURE.x * ui.ctx().pixels_per_point()).round().clamp(32.0, 512.0) as u32;
     let mut renderer = None;
-    ui.label(RichText::new("Styles").font(theme::font(size::LABEL)).color(cx.t.text_dim));
+    ui.label(RichText::new(tc!("ribbon", "Styles")).font(theme::font(size::LABEL)).color(cx.t.text_dim));
     for row in FLOWCHART_STYLES.chunks(STYLE_COLUMNS) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = STYLE_GAP;
@@ -356,7 +358,11 @@ pub(crate) fn style_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
                     painter.rect_stroke(rect, CornerRadius::same(4), Stroke::new(2.0, t.text), StrokeKind::Outside);
                 }
                 app.note(format!("menu.swimlane.style.{}", style.id), rect, enabled);
-                let resp = resp.menu_tip(if enabled { style.name.to_owned() } else { format!("{} (the page has no swimlanes)", style.name) });
+                let resp = resp.menu_tip(if enabled {
+                    style.name.to_owned()
+                } else {
+                    tc!("ribbon", "{name} (the page has no swimlanes)").replace("{name}", style.name)
+                });
                 if resp.clicked() && enabled {
                     app.run_ribbon_params(ui.ctx(), "window.swimlaneDo", &json!({"op": "style", "value": style.id}));
                     chosen(app, ui);

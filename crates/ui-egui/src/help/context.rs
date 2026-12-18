@@ -41,8 +41,11 @@ const fn tabbed(id: &'static str, tabs: &'static [&'static str]) -> Dialog {
 /// (`tests/it/help_map.rs` holds the list to the real dialogs).
 pub const DIALOGS: &[Dialog] = &[
     plain("add_shape_data_set"),
+    // Home, Arrange, Position, Array Shapes..., and View, Macros, Add-Ons, Extras.
+    plain("array_shapes"),
     plain("ask_shape_data"),
     plain("assign_layer"),
+    plain("behavior"),
     plain("callout_fields"),
     // New Data Graphic's question, asked by OK with shapes selected.
     plain("card_apply_new_graphic"),
@@ -79,6 +82,8 @@ pub const DIALOGS: &[Dialog] = &[
     // Configure Refresh of a data set, which the Refresh Data box and the External Data window's row menu open.
     plain("configure_refresh"),
     // The custom properties of the drawing, opened from File > Info.
+    // The Custom Dictionaries window of Options, Proofing.
+    plain("custom_dictionaries"),
     plain("custom_properties"),
     // Edit Data Graphic, and the same dialog titled New Data Graphic.
     plain("data_graphic_edit"),
@@ -88,20 +93,26 @@ pub const DIALOGS: &[Dialog] = &[
     // Custom Import's Data Selector; its boxes (Select Columns, Select Rows, Select Custom Range) are drawn in it.
     plain("data_selector"),
     plain("define_shape_data"),
+    // Home, Arrange, Position, More Distribute Options: the buttons that space three shapes or more, and the box that makes guides.
+    plain("distribute"),
     plain("field"),
     plain("find"),
     plain("fit_curve"),
     // Sub-address's Browse... of the Hyperlinks dialog: a page, a shape and a zoom.
     plain("hyperlink_target"),
     plain("hyperlinks"),
+    // The Language window of Review, Language and of the status bar's language.
+    plain("language"),
     plain("layer_properties"),
     plain("licenses_window"),
     // The Automatic Link wizard of Link Data.
     plain("link_data"),
+    // Home, Arrange, Position, Move Shapes..., and View, Macros, Add-Ons, Extras.
+    plain("move_shapes"),
     // New... of Layer Properties and of Assign to Layer.
     plain("new_layer"),
     plain("offset"),
-    tabbed("options", &["general", "save", "advanced", "customize-ribbon"]),
+    tabbed("options", &["general", "proofing", "save", "language", "advanced", "customize-ribbon"]),
     plain("org_arrange"),
     plain("page"),
     tabbed("page_setup", &["print-setup", "page-size", "drawing-scale", "page-properties", "layout-and-routing", "alt-text"]),
@@ -135,6 +146,8 @@ pub const DIALOGS: &[Dialog] = &[
     // Source Properties of a data set, from Data Source of the External Data window.
     plain("source_properties"),
     plain("spacing"),
+    // The Spelling window (F7, Review, Spelling).
+    plain("spelling"),
     plain("splash"),
     plain("symbol"),
     plain("template_setup"),
@@ -413,6 +426,10 @@ impl DiacraftApp {
         if starting("page-tab").any(|r| at.y >= r.top() && at.y <= r.bottom()) {
             return window("page_tabs");
         }
+        // The row of tabs of the drawing's windows, above the drawing area (`drawing_views/tabs.rs`).
+        if starting("view-tab").any(|r| at.y >= r.top() && at.y <= r.bottom()) {
+            return window("view_tabs");
+        }
         holds("canvas").then(|| Place::Window("canvas".to_owned()))
     }
 }
@@ -488,6 +505,13 @@ pub fn places_there() -> BTreeSet<String> {
     // The menu of a click on no shape draws its rows from its own table and not from a tab: its Grid submenu has rows in the map.
     for ctl in spec::EMPTY_CANVAS_MENU {
         ctl.walk(&mut |ctl| places.push(Place::Ribbon(ctl.id.to_owned())));
+    }
+    // The menu of an open text, and the mini toolbar's two strips, which draw their controls from tables of their own: the ones that have ids of their own have rows in the map.
+    for ctl in spec::TEXT_MENU {
+        ctl.walk(&mut |ctl| places.push(Place::Ribbon(ctl.id.to_owned())));
+    }
+    for place in crate::ribbon::mini_strip::shape_strip().iter().chain(crate::ribbon::mini_strip::text_strip()) {
+        place.ctl.walk(&mut |ctl| places.push(Place::Ribbon(ctl.id.to_owned())));
     }
     places.extend(dialog_places().chain(other_places()));
     places.extend(command_specs().iter().map(|c| c.id).chain(UI_COMMANDS.iter().map(|c| c.id)).map(|id| Place::Command(id.to_owned())));

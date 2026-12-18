@@ -827,7 +827,7 @@ fn item_member(on: &Around<'_>, n: usize, given: &mut HashSet<String>) -> Result
     // An item keeps its paper size when its shape is sized: a resize of a group stretches the numbers its members hold, and leaves a formula as it is. A Text callout whose
     // Callout Width is 0 is as wide as its shape and follows it: its width is a formula over the shape's.
     let across = if d.wide {
-        place::callout_width(&format!("Sheet.{}!Width", on.host), on.size.0, d.position, callout::WIDTH * drawing.k)
+        place::callout_width(&format!("Sheet.{}!Width", on.host), on.size.0, d.position, callout::least_width(drawing.units) * drawing.k)
     } else {
         (format!("{} in", crate::stencil::number_text(b.width)), b.width)
     };
@@ -879,7 +879,7 @@ fn plan(
     for d in &mut drawn {
         let (mut width, height) = d.look.size(drawing.units, drawing.k);
         if d.wide {
-            width = place::callout_width("", size.0, d.position, callout::WIDTH * drawing.k).1;
+            width = place::callout_width("", size.0, d.position, callout::least_width(drawing.units) * drawing.k).1;
         }
         let offset = d.look.way() * offset_step(drawing.units, drawing.k);
         d.first = ids.take(d.look.ids(doc, d.master))?;

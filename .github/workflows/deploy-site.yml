@@ -76,6 +76,8 @@ jobs:
     permissions:
       contents: read
     env:
+      CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+      CRAFT_I18N_REQUIRED: "1"
       TRUNK_VERSION: 0.22.2
       TRUNK_SHA256: 26fca8a9952e46cd7d8b8b9a2e2c1786c090fc14b8e10b6678ab4d0f9f1a385f
       WASM_BINDGEN_VERSION: 0.2.130
@@ -117,6 +119,16 @@ jobs:
 
       - name: Install trunk, wasm-bindgen and wasm-opt
         run: bash packaging/install-site-tools.sh
+
+      # The English dictionaries the web app fetches (the module carries none): from craft-i18n at the revision the programs of the release build in. CRAFT_I18N_REQUIRED stops
+      # `cargo xtask site --web` when the data is not there; the build of the module is not given these variables, so it carries none of the data.
+      - name: Check out the language data
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: 20467b63558f04fe075e83aaea501bd10f7fa684
+          path: craft-i18n
+          persist-credentials: false
 
       - name: Check the pages
         run: cargo xtask site

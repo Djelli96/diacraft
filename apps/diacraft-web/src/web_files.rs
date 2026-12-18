@@ -2,8 +2,8 @@
 //! download, or a write to the file the person chose). It exists on `wasm32` only, and is the one place besides `web.rs` that touches the DOM. `files.rs` holds what does not need a browser.
 //!
 //! **Everything stays on the reader's computer.** A file is read from the browser's `File` into the page's memory in pieces ([`files::chunks`]); nothing is sent anywhere, and the page makes no request. A file is
-//! judged from its **size** before a byte is read ([`diacraft_engine::memfs::admit`]: the rule `file.open` applies), so one the engine would refuse costs nothing, and the memory for the bytes is asked for
-//! with `try_reserve`, so one that cannot be had is told in words and not an abort.
+//! judged from its **size** before a byte is read ([`diacraft_engine::memfs::admit`]: the rule `file.open` applies), so one the engine would refuse costs nothing; one past the most of the reader its name
+//! tells is judged from its first 64 KiB ([`diacraft_engine::import::file_limit`]). The memory for the bytes is asked for with `try_reserve`, so one that cannot be had is told in words and not an abort.
 //!
 //! The window sees all this as a [`FileHost`]: a path in the engine's memory is what a choice answers with, and what a command wrote there is what is handed over. WebAssembly aborts on a panic, so nothing
 //! here may panic: every browser call that can fail is matched and its failure is words for the person.
@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
+use diacraft_engine::import::probe_length;
 use diacraft_engine::memfs::{self, Keep};
 use diacraft_ui_egui::{Delivered, DroppedFile, FileHost, Want, place};
 use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
@@ -139,8 +140,8 @@ fn types_entry(description: &str, extensions: &[&str]) -> Option<Object> {
 
 /// Reads `file` into the engine's memory under a name of its own ([`place`]) and answers the path, or the words for why not.
 ///
-/// The size is judged first, from `File.size`, and the room for the bytes is asked for before the first piece is read: a file the engine would refuse, or the page has no room for, is told in words and
-/// nothing is read.
+/// The size is judged first, from `File.size`: a file the engine would refuse, or the page has no room for, is told in words and nothing is read. A file past the most of the reader its name
+/// tells is judged from its first bytes, before there is room for the rest.
 async fn take_file(file: File, keep: Keep) -> Result<PathBuf, String> {
     let name = file.name();
     let size = files::size_of(file.size()).ok_or_else(|| files::unreadable(&name))?;
@@ -149,26 +150,41 @@ async fn take_file(file: File, keep: Keep) -> Result<PathBuf, String> {
     }
     let wanted = usize::try_from(size).map_err(|_| files::no_room(&name))?;
     let mut bytes: Vec<u8> = Vec::new();
-    bytes.try_reserve_exact(wanted).map_err(|_| files::no_room(&name))?;
-    for (start, end) in files::chunks(size) {
-        let piece = file.slice_with_f64_and_f64(start as f64, end as f64).map_err(|_| files::unreadable(&name))?;
-        let buffer = JsFuture::from(piece.array_buffer()).await.map_err(|_| files::unreadable(&name))?;
-        let array = Uint8Array::new(&buffer);
-        let length = usize::try_from(array.length()).map_err(|_| files::unreadable(&name))?;
-        // A file that changed while it was read has another size than it had: it is not taken (what it holds now is not what was judged).
-        if length as u64 != end - start {
-            return Err(files::unreadable(&name));
-        }
-        let at = bytes.len();
-        let Some(to) = at.checked_add(length) else { return Err(files::unreadable(&name)) };
-        // Within what was reserved: no allocation.
-        bytes.resize(to, 0);
-        let Some(room) = bytes.get_mut(at..to) else { return Err(files::unreadable(&name)) };
-        array.copy_to(room);
+    let probe = probe_length(&name, size);
+    bytes.try_reserve_exact(probe).map_err(|_| files::no_room(&name))?;
+    if probe > 0 {
+        append_piece(&file, &name, &mut bytes, (0, probe as u64)).await?;
+    }
+    if files::past_its_reader(&name, size, &bytes) {
+        return Err(files::refused(&name, diacraft_engine::OpenProblem::FileTooLarge));
+    }
+    bytes.try_reserve_exact(wanted.saturating_sub(probe)).map_err(|_| files::no_room(&name))?;
+    let read = probe as u64;
+    for (start, end) in files::chunks(size.saturating_sub(read)) {
+        append_piece(&file, &name, &mut bytes, (read + start, read + end)).await?;
     }
     let path = place(&name);
     memfs::put(&path, bytes, keep).map_err(|_| files::no_room(&name))?;
     Ok(path)
+}
+
+/// Reads the bytes of `file` from `start` to `end` after those in `bytes`, which has the room for them.
+async fn append_piece(file: &File, name: &str, bytes: &mut Vec<u8>, (start, end): (u64, u64)) -> Result<(), String> {
+    let piece = file.slice_with_f64_and_f64(start as f64, end as f64).map_err(|_| files::unreadable(name))?;
+    let buffer = JsFuture::from(piece.array_buffer()).await.map_err(|_| files::unreadable(name))?;
+    let array = Uint8Array::new(&buffer);
+    let length = usize::try_from(array.length()).map_err(|_| files::unreadable(name))?;
+    // A file that changed while it was read has another size than it had: it is not taken (what it holds now is not what was judged).
+    if length as u64 != end.saturating_sub(start) {
+        return Err(files::unreadable(name));
+    }
+    let at = bytes.len();
+    let Some(to) = at.checked_add(length) else { return Err(files::unreadable(name)) };
+    // Within what was reserved: no allocation.
+    bytes.resize(to, 0);
+    let Some(room) = bytes.get_mut(at..to) else { return Err(files::unreadable(name)) };
+    array.copy_to(room);
+    Ok(())
 }
 
 /// What `want` keeps its file as: a stencil stays while it is open (the window opens it again in each drawing it reads) and a table stays while its dialog reads it, the others are read once.

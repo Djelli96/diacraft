@@ -62,6 +62,33 @@ fn fails(s: &mut Session, params: Value) -> EngineError {
 }
 
 #[test]
+fn a_presentation_writes_all_and_only_foreground_pages_in_order() {
+    let dir = Dir::new();
+    let path = dir.path("slides.pptx");
+    let mut s = session_with_a_shape();
+    let background = run(&mut s, "page.add", json!({"name":"Backdrop","background":true}))["id"].clone();
+    run(&mut s, "page.background", json!({"page":2,"background":background}));
+    let before = untouched(&s);
+    let reply = run(&mut s, "file.export", json!({"path":path}));
+    assert_eq!(reply["format"], "pptx");
+    assert_eq!(reply["slides"], 2);
+    assert_eq!(reply["pages"], json!([{"id": 1, "name": "Page-1"}, {"id": 2, "name": "Second"}]));
+    assert_eq!(untouched(&s), before);
+    let package_bytes = std::fs::read(&path).unwrap();
+    let package = diacraft_opc::Package::read(&package_bytes, &diacraft_opc::Limits::default()).unwrap();
+    for (number, name) in [(1, "Page-1"), (2, "Second")] {
+        let slide = format!("/ppt/slides/slide{number}.xml");
+        let png = format!("/ppt/media/image{number}.png");
+        assert!(package.rels(&slide).unwrap().items.iter().any(|row| row.target.as_deref() == Some(png.as_str())));
+        assert!(std::str::from_utf8(package.part(&slide).unwrap()).unwrap().contains(name));
+        assert!(package.part(&png).unwrap().starts_with(b"\x89PNG\r\n\x1a\n"));
+    }
+    let refusal = fails(&mut s, json!({"path":path,"dpi":300}));
+    assert!(refusal.to_string().contains("not for a presentation"));
+    assert_eq!(std::fs::read(path).unwrap(), package_bytes);
+}
+
+#[test]
 fn a_page_is_written_as_each_format_and_the_drawing_is_not_touched() {
     let dir = Dir::new();
     let mut s = session_with_a_shape();
@@ -81,6 +108,20 @@ fn a_page_is_written_as_each_format_and_the_drawing_is_not_touched() {
     // Journaled, as a save is: it is a thing a macro may do.
     assert_eq!(s.journal().last().map(|(id, _)| id.as_str()), Some("file.export"));
     check_session(&s).unwrap();
+}
+
+#[test]
+fn excalidraw_export_writes_an_editable_page_without_changing_the_document() {
+    let dir = Dir::new();
+    let mut s = session_with_a_shape();
+    let before = untouched(&s);
+    let output = dir.path("scene.Excalidraw");
+    let result = run(&mut s, "file.export", json!({"path": output, "page": 1}));
+    let scene: Value = serde_json::from_slice(&std::fs::read(&output).unwrap()).unwrap();
+    assert_eq!(scene["type"], "excalidraw");
+    assert!(!scene["elements"].as_array().unwrap().is_empty());
+    assert_eq!(result["format"], "excalidraw");
+    assert_eq!(untouched(&s), before);
 }
 
 #[test]

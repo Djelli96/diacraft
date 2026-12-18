@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use diacraft_engine::doc::{Document, Master, Theme};
 use diacraft_engine::theme::{self as schemes, ListKind, PreviewRequest};
+use diacraft_i18n::tc;
 use diacraft_render::{Renderer, View, page_paper_size};
 use egui::{Align2, ColorImage, Context, CornerRadius, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use serde_json::{Value, json};
@@ -192,7 +193,11 @@ fn draw_tile(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, cell: Rect, tile: &Tile
         label_colour(t, tile.enabled),
     );
     app.note(&tile.element, rect, tile.enabled);
-    resp.clone().menu_tip(if tile.enabled { tile.name.to_owned() } else { format!("{} (apply a theme first)", tile.name) });
+    resp.clone().menu_tip(if tile.enabled {
+        tile.name.to_owned()
+    } else {
+        tc!("ribbon", "{name} (apply a theme first)").replace("{name}", tile.name)
+    });
     resp
 }
 
@@ -210,7 +215,7 @@ pub(super) fn tiles(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, kind: ListKind) 
     let pixels = (MENU_TILE.x * ui.ctx().pixels_per_point()).round().clamp(32.0, 512.0) as u32;
     app.keep_scheme_pictures(page, pixels);
     let mut renderer = None;
-    ui.label(RichText::new("Built-In").font(theme::font(size::GROUP)).color(cx.t.text_dim));
+    ui.label(RichText::new(tc!("ribbon", "Built-In")).font(theme::font(size::GROUP)).color(cx.t.text_dim));
     let columns = (((ui.available_width() + GAP) / (MENU_TILE.x + GAP)).floor() as usize).clamp(1, COLUMNS);
     for row in offered.chunks(columns) {
         ui.horizontal(|ui| {

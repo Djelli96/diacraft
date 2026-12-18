@@ -42,7 +42,7 @@ use std::sync::Arc;
 pub use ast::{BinaryOp, Call, CellRef, Expr, ImplicitMeasure, Index, Number, PERCENT_FUNCTION, Qualifier, Segment, UnaryOp};
 pub use currency::{CURRENCIES, Currency, currency_by_code, currency_by_id};
 pub use error::{ParseError, ParseErrorKind};
-pub use page_refs::{PageIndexSpan, page_index_spans};
+pub use page_refs::{PageIndexSpan, page_index_spans, page_index_text};
 
 /// The longest formula read, in bytes. The spec gives no limit; 1 MiB is far beyond what files hold
 /// and keeps the work and the tree of one cell bounded.

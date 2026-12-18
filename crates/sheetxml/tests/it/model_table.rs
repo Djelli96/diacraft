@@ -96,11 +96,13 @@ pub(super) fn context(name: &str, attrs: &str) -> Option<(Root, String)> {
         "data-link" => data_set(&format!("<QD:data-row id=\"0\"/><QD:data-link {attrs}/>")),
         "data-conflict" => data_set(&format!("<QD:data-conflict {attrs}/>")),
         "data-rule" => data_set(&format!("<QD:data-rule {attrs}/>")),
+        "data-markup" => data_set(&format!("<QD:data-markup {attrs}/>")),
         "color" => doc(&format!("<QD:color {attrs}/>")),
         "font" => doc(&format!("<QD:font {attrs}/>")),
         "style" => doc(&format!("<QD:style {attrs}/>")),
         "theme" => doc(&format!("<QD:theme {attrs}/>")),
         "part" => doc(&format!("<QD:part {attrs}/>")),
+        "vsdx-held" => doc(&format!("<QD:vsdx-held {attrs}/>")),
         "rel" => doc(&format!("<QD:vsdx-held><QD:rel {attrs}/></QD:vsdx-held>")),
         "content-type" => doc(&format!("<QD:vsdx-held><QD:content-type {attrs}/></QD:vsdx-held>")),
         "rest" => doc(&format!("<QD:ext><QD:vsdx><QD:rest {attrs}/></QD:vsdx></QD:ext>")),
@@ -161,6 +163,10 @@ pub(super) fn sample(element: &str, a: &AttrDef) -> String {
         ("data-set", "rowset") => "eA==",
         ("data-source", "kind") => "csv",
         ("data-rule", "target") => "text",
+        ("data-markup", "record") => "set",
+        ("data-markup", "target") => "text",
+        // A name and the value shown for it, with the tab between them.
+        ("data-markup", "unread") => "a&#9;1",
         // The ID the document's list gives a page or a master with no ID of its own.
         ("page" | "master", "id") => "0",
         _ => match a.kind {

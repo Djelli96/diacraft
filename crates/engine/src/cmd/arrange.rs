@@ -1,14 +1,14 @@
-//! Arrange: rotate, flip, drawing order and align. The rules are in `draw/arrange.rs` and `docs/editing-commands.md`.
+//! Arrange: rotate, flip, drawing order and align, and Array Shapes and Move Shapes. The rules are in `draw/arrange.rs`, `draw/array.rs` and `docs/editing-commands.md`.
 //!
 //! Angles are degrees, counterclockwise, as the Size & Position window shows them; the cells hold radians and the command turns them at its edge.
 
 use serde_json::{Value, json};
 
-use super::params::{optional_whole, page_for, required_ids, required_number, units_per_inch};
+use super::params::{optional_bool, optional_number, optional_whole, page_for, required_ids, required_number, units_per_inch};
 use super::snap_params;
 use super::{CommandSpec, has_document, required_text};
 use crate::Session;
-use crate::draw::{self, Align, FlipAxis, Stack, Turn};
+use crate::draw::{self, Align, ArrayGrid, Between, FlipAxis, Stack, Turn};
 use crate::error::{Result, bad, failed};
 use crate::undo_label;
 
@@ -16,7 +16,7 @@ use crate::undo_label;
 const MAX_DEGREES: f64 = 1.0e6;
 
 pub(super) fn specs() -> Vec<CommandSpec> {
-    vec![
+    let mut specs = vec![
         cmd!(
             "shape.rotate",
             "Rotate Shapes",
@@ -68,6 +68,48 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
             has_document,
             align
+        ),
+    ];
+    specs.extend(array_and_move_specs());
+    specs
+}
+
+/// Array Shapes and Move Shapes.
+fn array_and_move_specs() -> Vec<CommandSpec> {
+    vec![
+        cmd!(
+            "shape.array",
+            "Array Shapes",
+            ["Home", "Arrange"],
+            None,
+            "ids: array of whole numbers, the shapes to repeat in a grid, each with everything inside it, the first one named being the primary shape; \
+             rows: whole number, 1 or more, how many rows the array holds, the shapes named being in the first; \
+             row_spacing: number, inches, from row to row, above 0 up and below 0 down (the size of the number is the distance); \
+             columns: whole number, 1 or more, how many columns (rows and columns are not both 1); \
+             column_spacing: number, inches, from column to column, above 0 right and below 0 left; \
+             between: text, centers or edges, what a spacing measures: from one centre to the next, or from an edge to the nearest edge of the next (the upright box of everything named \
+             is then added to the spacing); \
+             match_rotation: true or false, rows run along the primary shape's own x axis and columns along its y axis, the box measured in those axes (the copies keep their angle either way); \
+             page: whole number, optional, the id of the page (default: the first page holding all the shapes). \
+             The shapes named stay, a copy of them all is made at every other place as shape.duplicate makes one, and the answer's ids are the copies, and selected names the copies alone",
+            has_document,
+            array
+        ),
+        cmd!(
+            "shape.move_by",
+            "Move Shapes",
+            ["Home", "Arrange"],
+            None,
+            "ids: array of whole numbers, the shapes to move; \
+             dx: number, optional, inches to the right (give dx and dy, or distance and angle); \
+             dy: number, optional, inches up, see dx; \
+             distance: number, optional, inches along angle (a negative one goes the other way), see dx; \
+             angle: number, optional, degrees counterclockwise from the right, see dx; \
+             duplicate: true or false, optional (default false), true moves a copy of the shapes as shape.duplicate makes it and leaves the originals; \
+             page: whole number, optional, the id of the page (default: the first page holding all the shapes). \
+             Without duplicate it moves as shape.move does, with its locks, glued connectors and containers, and a move of nothing is no undo step",
+            has_document,
+            move_by
         ),
     ]
 }
@@ -192,6 +234,92 @@ pub(super) fn order(s: &mut Session, p: &Value) -> Result<Value> {
         let moved = draw::order_shapes(doc, page, &ids, to).map_err(|problem| problem.into_engine(ID))?;
         Ok((json!({ "page": page, "moved": moved }), moved > 0))
     })
+}
+
+/// A whole number of 1 or more that `p` must give for `key`.
+fn count_of(p: &Value, key: &str, cmd: &str) -> Result<u32> {
+    let n = optional_whole(p, key, cmd)?.ok_or_else(|| bad(cmd, format!("missing `{key}`")))?;
+    if n == 0 {
+        return Err(bad(cmd, format!("`{key}` must be 1 or more")));
+    }
+    Ok(n)
+}
+
+/// The grid `p` asks of `shape.array` on a page with `k` drawing units to the paper inch.
+fn grid_of(p: &Value, k: f64, cmd: &str) -> Result<ArrayGrid> {
+    let (rows, columns) = (count_of(p, "rows", cmd)?, count_of(p, "columns", cmd)?);
+    if rows == 1 && columns == 1 {
+        return Err(bad(cmd, "an array has two places or more: give `rows` or `columns` above 1"));
+    }
+    let between = match required_text(p, "between", cmd)? {
+        "centers" => Between::Centers,
+        "edges" => Between::Edges,
+        _ => return Err(bad(cmd, "`between` must be `centers` or `edges`")),
+    };
+    Ok(ArrayGrid {
+        rows,
+        columns,
+        row_spacing: required_number(p, "row_spacing", cmd)? * k,
+        column_spacing: required_number(p, "column_spacing", cmd)? * k,
+        between,
+        match_rotation: optional_bool(p, "match_rotation", cmd)?.ok_or_else(|| bad(cmd, "missing `match_rotation`"))?,
+    })
+}
+
+/// Repeats shapes in a grid → `{page, ids, created, selected, notes?}`, one undo step.
+fn array(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "shape.array";
+    let ids = required_ids(p, "ids", ID)?;
+    let page = target_page(s, p, &ids, ID)?;
+    let k = s.document().map_or(1.0, |doc| units_per_inch(doc, page));
+    let grid = grid_of(p, k, ID)?;
+    let above = s.id_floor(page);
+    let pasted = s.edit(undo_label::ARRAY_SHAPES, |doc| {
+        let pasted = draw::array_shapes(doc, page, &ids, &grid, above).map_err(|problem| problem.into_engine(ID))?;
+        // A page with Auto Size on grows to take the copies in, once for them all (`draw/page_fit.rs`), in the same undo step.
+        draw::fit_page(doc, page, &pasted.ids).map_err(|problem| problem.into_engine(ID))?;
+        Ok(pasted)
+    })?;
+    s.note_id(page, pasted.highest);
+    // The copies alone are selected, the original not.
+    let mut out = super::clipboard::paste_answer(page, &pasted);
+    out["selected"] = json!(pasted.ids);
+    Ok(out)
+}
+
+/// How far `p` moves shapes, in paper inches: `dx` with `dy`, or `distance` with `angle`.
+fn offset_of(p: &Value, cmd: &str) -> Result<(f64, f64)> {
+    let (dx, dy) = (optional_number(p, "dx", cmd)?, optional_number(p, "dy", cmd)?);
+    let (distance, angle) = (optional_number(p, "distance", cmd)?, degrees(p, "angle", cmd)?);
+    let (dx, dy) = match (dx, dy, distance, angle) {
+        (Some(dx), Some(dy), None, None) => (dx, dy),
+        (None, None, Some(distance), Some(angle)) => {
+            let (sin, cos) = angle.to_radians().sin_cos();
+            (distance * cos, distance * sin)
+        }
+        _ => return Err(bad(cmd, "give `dx` with `dy`, or `distance` with `angle`")),
+    };
+    // The noise of the sines and cosines is taken off, so a quarter turn moves along one page axis.
+    let tidy = |x: f64| if x.abs() < draw::SAME_PLACE { 0.0 } else { x };
+    Ok((tidy(dx), tidy(dy)))
+}
+
+/// Moves shapes, or a copy of them, by a distance → what `shape.move` answers, or with `duplicate` what `shape.duplicate` does. One undo step.
+fn move_by(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "shape.move_by";
+    let ids = required_ids(p, "ids", ID)?;
+    let (dx, dy) = offset_of(p, ID)?;
+    let duplicate = optional_bool(p, "duplicate", ID)?.unwrap_or(false);
+    if duplicate && dx == 0.0 && dy == 0.0 {
+        return Err(bad(ID, "a copy at no distance would hide the original: give a distance"));
+    }
+    let page = target_page(s, p, &ids, ID)?;
+    let params = json!({ "ids": ids, "dx": dx, "dy": dy, "page": page });
+    let command = |s: &mut Session| {
+        if duplicate { super::clipboard::duplicate(s, &params) } else { super::shape::move_command(s, &params) }
+    };
+    // Inside a batch the batch's step holds it, as it holds the steps of the command that moves.
+    if s.in_group() { command(s) } else { s.grouped(undo_label::MOVE_SHAPES_BY, command) }
 }
 
 /// Aligns shapes to the first one named → `{page, moved, locked?, says?}`: how many moved, and the shapes their move locks held. When the locks held all that was

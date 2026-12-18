@@ -144,6 +144,49 @@ fn set_replaces_and_returns_the_old_element() {
 }
 
 #[test]
+fn removing_the_only_element_leaves_an_empty_list() {
+    let mut l = list(1);
+    assert_eq!(l.remove(0).map(|a| *a), Some(0));
+    assert!(l.is_empty());
+    assert_eq!(l, SharedVec::new());
+    assert!(l.is_same_list_as(&SharedVec::new()));
+}
+
+#[test]
+fn emptying_a_list_from_the_front_leaves_an_empty_list() {
+    let mut l = list(CHUNK + 1);
+    for _ in 0..CHUNK + 1 {
+        assert!(l.remove(0).is_some());
+    }
+    assert!(l.is_empty());
+    assert_eq!(l, SharedVec::new());
+    assert!(l.is_same_list_as(&SharedVec::new()));
+}
+
+#[test]
+fn insert_and_remove_at_every_place_read_as_the_same_operation_on_a_plain_vec() {
+    let n = 130;
+    let before = list(n);
+    let plain: Vec<usize> = (0..n).collect();
+    for at in 0..=n {
+        let mut l = before.clone();
+        let mut p = plain.clone();
+        l.insert(at, Arc::new(1_000)).unwrap();
+        p.insert(at, 1_000);
+        assert!(l.iter().map(|a| **a).eq(p.iter().copied()), "insert at {at}");
+        assert!(before.iter().map(|a| **a).eq(plain.iter().copied()), "insert at {at} left the list it was cloned from as before");
+    }
+    for at in 0..n {
+        let mut l = before.clone();
+        let mut p = plain.clone();
+        assert_eq!(l.remove(at).map(|a| *a), Some(at), "remove at {at}");
+        p.remove(at);
+        assert!(l.iter().map(|a| **a).eq(p.iter().copied()), "remove at {at}");
+        assert!(before.iter().map(|a| **a).eq(plain.iter().copied()), "remove at {at} left the list it was cloned from as before");
+    }
+}
+
+#[test]
 fn iteration_is_double_ended_and_exact() {
     let l = list(CHUNK * 2 + 9);
     let mut it = l.iter();

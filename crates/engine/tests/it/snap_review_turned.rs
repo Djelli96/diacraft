@@ -200,7 +200,7 @@ fn a_turned_shape_far_out_is_one_that_a_move_and_a_snap_see_alike() {
 
 // ---------------------------------------------------------------------------------------------------------------- the page budget's counts, said and kept
 
-/// A group 4 by 2 inches at (5, 5) turned 30 degrees, with `members` members that each draw a rectangle.
+/// A group 4 by 2 inches at (5, 5) turned 30 degrees, with `members` members that each draw a rectangle. It reads `IsSnapTarget` 0, one box: these tests count the boxes made of its paths.
 fn group_of(members: u32) -> ShapeBuilder {
     let mut g = ShapeBuilder::new(1)
         .group()
@@ -210,7 +210,8 @@ fn group_of(members: u32) -> ShapeBuilder {
         .cell("Height", "2")
         .cell("LocPinX", "2")
         .cell("LocPinY", "1")
-        .cell("Angle", &30.0_f64.to_radians().to_string());
+        .cell("Angle", &30.0_f64.to_radians().to_string())
+        .cell("IsSnapTarget", "0");
     for i in 0..members {
         let mut m = ShapeBuilder::new(2 + i)
             .cell("PinX", "2")

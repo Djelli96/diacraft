@@ -395,7 +395,7 @@ pub(super) fn outline(el: &El, name: &str, f: Frame, tolerance: f64, segments: &
 
 /// Whether the nonzero rule and the even-odd rule fill `path` differently, found by looking at a grid of points inside its box. `None` when
 /// looking would cost more than the path is worth.
-pub(super) fn rules_differ(path: &BezPath) -> Option<bool> {
+pub fn rules_differ(path: &BezPath) -> Option<bool> {
     const GRID: u32 = 24;
     const MOST_LOOKS: u64 = 4_000_000;
     let segments = path.elements().len() as u64;

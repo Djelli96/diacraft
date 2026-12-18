@@ -111,13 +111,13 @@ fn catalogue_identity_and_process_lookup_remain_compatible() {
             assert_eq!(declared(master), format!("{{D1AC000{series}-0000-4000-8000-{:012X}}}", ordinal + 1), "{id}");
         }
     }
-    // Pentagon (ordinal 56 of series 1), the 6-Point Star, Heart and Cross (24 to 26 of series 4), drawn anew since 0.2.5 (S-R8, S-R10), each have
-    // that identity alone.
+    // Pentagon (ordinal 56 of series 1), the 6-Point Star, Heart and Cross (24 to 26 of series 4) were drawn anew (S-R8, S-R10); Heart writes that
+    // identity alone, and the three Basic Shapes holds write the ordinals item 1 gave them (`meta/renewed.rs`), each alone.
     for (id, now) in [
-        ("pentagon", "{D1AC0001-0000-4000-8000-000000000038}"),
-        ("decorative.star-6", "{D1AC0004-0000-4000-8000-000000000018}"),
+        ("pentagon", "{D1AC0001-0000-4000-8000-000000000048}"),
+        ("decorative.star-6", "{D1AC0004-0000-4000-8000-000000000021}"),
         ("decorative.heart", "{D1AC0004-0000-4000-8000-000000000019}"),
-        ("decorative.cross", "{D1AC0004-0000-4000-8000-00000000001A}"),
+        ("decorative.cross", "{D1AC0004-0000-4000-8000-000000000022}"),
     ] {
         let master = find_master(id).unwrap();
         assert_eq!(master.guid(), now, "{id}");

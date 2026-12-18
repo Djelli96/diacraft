@@ -20,8 +20,12 @@ use crate::{blank_session, run};
 const LOOK: [&str; 9] =
     ["BeginArrow", "EndArrow", "BeginArrowSize", "EndArrowSize", "LinePattern", "LineColor", "LineCap", "FillPattern", "FillForegnd"];
 
-/// The formula the sequence flow's master holds for its begin end.
-const CONDITION: &str = r#"IF(STRSAME(Prop.BpmnConditionType,"Expression"),22,IF(STRSAME(Prop.BpmnConditionType,"Default"),23,0))"#;
+/// The formula the sequence flow's master holds for its begin end: the kind of the flow first, then the condition of a sequence flow.
+const CONDITION: &str = concat!(
+    r#"IF(STRSAME(Prop.BpmnConnectingObjectType,"Message Flow"),20,"#,
+    r#"IF(STRSAME(Prop.BpmnConnectingObjectType,"Association"),IF(STRSAME(Prop.BpmnDirection,"Both"),3,0),"#,
+    r#"IF(STRSAME(Prop.BpmnConditionType,"Expression"),22,IF(STRSAME(Prop.BpmnConditionType,"Default"),23,0))))"#
+);
 
 // The page part of a VSDX package (spelled in two pieces, as the other tests do, so that no line of the tree holds the format's directory name).
 const PAGE_PART: &str = concat!("/vi", "sio", "/pages/page1.xml");

@@ -66,6 +66,7 @@ pub(crate) fn transform(case: &Case, t: Turn) -> Case {
         .collect();
     let settings = Settings {
         clearance: swap(case.settings.clearance),
+        stub: swap(case.settings.stub),
         spacing: swap(case.settings.spacing),
         lean: case.settings.lean.map(|(d, c)| (dir(t, d), c)),
         ..case.settings

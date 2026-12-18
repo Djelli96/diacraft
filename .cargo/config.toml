@@ -1,6 +1,11 @@
 [alias]
 xtask = "run --package xtask --"
 
+# craft-proof embeds the hyphenation patterns of German, Polish, Portuguese, Italian and Russian unless told which languages to embed. DiaCraft hyphenates nothing, so
+# the build embeds English alone. It is read at build time, and a variable already set wins.
+[env]
+CRAFT_PROOF_EMBED = "en"
+
 # Windows. Pass `--target x86_64-pc-windows-msvc` (or `aarch64-pc-windows-msvc`, below) when you build: then these flags reach the program's own binaries
 # only, and the build scripts and procedural macros that Cargo builds for the host are left alone. Linux and macOS builds read none of this.
 #

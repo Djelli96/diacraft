@@ -517,7 +517,7 @@ fn replacement<'t>(
 }
 
 /// The diacraft id the automatic style of a shape carries, whether it says the shape's rows start at 0 with its first listed glue point
-/// (`diacraft:glue="own"`), and what it says the shape is a group's face of (`diacraft:face`, R45: its figure, or its words alone, ORG.GROUPS.ODG).
+/// (`diacraft:glue="own"`), and what it says the shape is a group's face of (`diacraft:face`, R45: its figure, or its words alone).
 /// The frame a flat drawing keeps on a group's own automatic style: the `box`, `frame` and `turn` attributes, read as an entry's are, with the same warnings for ones that do
 /// not read. `None` for a group of a package (its frame is its entry's), a style that is a common one, or one that keeps no frame.
 fn style_group_frame(r: &mut Reader, cx: &Cx<'_>, graphic: Option<usize>) -> Option<crate::write::groups::KeptFrame> {
@@ -535,7 +535,7 @@ fn style_dia(r: &mut Reader, cx: &Cx<'_>, attrs: &super::names::Attrs<'_>) -> (O
     cx.set.get(at).filter(|s| !s.common).map_or((None, false, None), |s| (s.dia.id, s.dia.glue_own, s.dia.face))
 }
 
-/// Whether a shape element met in pass 1 is its group's face (ORG.GROUPS.ODG): a custom shape of a modelled group whose own style carries a face mark (`marked`),
+/// Whether a shape element met in pass 1 is its group's face: a custom shape of a modelled group whose own style carries a face mark (`marked`),
 /// **the first such of the group** (`faced` holds the groups that have theirs). A second one is read as a shape of the group, and the read says so once for each (one face a group).
 fn face_of_element(
     r: &mut Reader,
@@ -628,8 +628,12 @@ fn glue_flipped<'t>(
     if !matches!(kind, Kindof::Custom | Kindof::Rect | Kindof::Ellipse | Kindof::Circle | Kindof::Frame) {
         return false;
     }
-    let turned =
-        attrs.peek(Ns::Draw, "transform").and_then(|text| read_transform(text, terms)).is_some_and(|t| t.map.a * t.map.d - t.map.b * t.map.c < 0.0);
+    let mut read = 0usize;
+    let turned = attrs
+        .peek(Ns::Draw, "transform")
+        .and_then(|text| read_transform(text, &mut read))
+        .is_some_and(|t| t.map.a * t.map.d - t.map.b * t.map.c < 0.0);
+    *terms += read;
     if kind != Kindof::Custom {
         let mirrors = if kind == Kindof::Frame { picture_mirrors(r, cx, names, el, attrs) } else { (false, false) };
         return turned != (mirrors.0 != mirrors.1);
@@ -703,8 +707,12 @@ fn placed_by_data<'t>(
     if frame && matches!(frame_shows(names, cx.package, el), FrameShows::Image(_)) {
         return Ok(None);
     }
-    let turned =
-        attrs.peek(Ns::Draw, "transform").and_then(|text| read_transform(text, terms)).is_some_and(|t| t.map.a * t.map.d - t.map.b * t.map.c < 0.0);
+    let mut read = 0usize;
+    let turned = attrs
+        .peek(Ns::Draw, "transform")
+        .and_then(|text| read_transform(text, &mut read))
+        .is_some_and(|t| t.map.a * t.map.d - t.map.b * t.map.c < 0.0);
+    *terms += read;
     let across = (x.unwrap_or(false), y.unwrap_or(turned) != turned);
     Ok((across != (false, false)).then_some(Placed { beside: frame && turned, across }))
 }
@@ -818,7 +826,7 @@ fn number<'t>(
                     }
                     (id, None, marked)
                 };
-                // A group's face (ORG.GROUPS.ODG): the first marked custom shape of a modelled group.
+                // A group's face: the first marked custom shape of a modelled group.
                 let face = face_of_element(r, marked, (kind, modelled, parent), &mut faced);
                 let name = attrs.peek(Ns::Draw, "name");
                 let at = order.len();
@@ -999,11 +1007,21 @@ pub(crate) struct Scope<'a, 't> {
     /// The glue DiaCraft's data carries for ends glued to a connector: put among `connects` once the page's shapes are numbered and read, those whose
     /// target the page holds.
     glued: Vec<diacraft_doc::Connect>,
+    /// The `ID`s of the page's modelled shapes, made at the first carried glue ([`Scope::modelled_ids`]).
+    modelled: Option<HashSet<u32>>,
     /// How deep in groups the shapes being read are.
     depth: usize,
     group_ordinal: Option<u32>,
     /// The ends of connectors that name another connector, glued to a row of it.
     onto: super::onto::Onto,
+}
+
+impl Scope<'_, '_> {
+    /// The `ID`s the page's modelled shapes have.
+    fn modelled_ids(&mut self) -> &HashSet<u32> {
+        let numbers = self.numbers;
+        self.modelled.get_or_insert_with(|| numbers.values().filter(|n| n.modelled).map(|n| n.id).collect())
+    }
 }
 
 /// What a `Connect` row costs the item cap: its place in the page's list and its two small names, by the law of the memory tests ([`super::cost::CONNECT`]; it was four items, about 190 bytes).
@@ -1057,12 +1075,14 @@ pub(crate) fn read_page<'t>(
         pass.sides.iter().filter_map(|(key, sides)| pass.numbers.get(key).filter(|n| n.modelled && !n.copy).map(|n| (n.id, *sides))).collect();
     // The ends that name another connector are glued to a row at the place the file draws them.
     let onto = super::onto::resolve(&pass.seen, &pass.names, |key| pass.numbers.get(&key).filter(|n| n.modelled).map(|n| n.id));
+    r.ring_steps(onto.steps);
     let mut sc = Scope {
         numbers: &pass.numbers,
         ids,
         index: PageShapes::new(source).with_sides(sides),
         connects: Vec::new(),
         glued: Vec::new(),
+        modelled: None,
         depth: 0,
         group_ordinal: None,
         onto,
@@ -1071,7 +1091,8 @@ pub(crate) fn read_page<'t>(
     // The glue DiaCraft's data carries is a `Connect` row of the page when the shape it names is on the page, and none when it is not (a shape of the file the data was made for is gone, or
     // the data was written by hand): one look in a set of the page's modelled `ID`s for the page, made when there is any glue.
     if !sc.glued.is_empty() {
-        let held: HashSet<u32> = pass.numbers.values().filter(|n| n.modelled).map(|n| n.id).collect();
+        sc.modelled_ids();
+        let held = sc.modelled.take().unwrap_or_default();
         let mut missing: u64 = 0;
         for connect in std::mem::take(&mut sc.glued) {
             if held.contains(&connect.to_sheet) {
@@ -1133,7 +1154,7 @@ fn read_level<'t>(
                     .copied()
                     .unwrap_or(Numbered { ordinal: 0, id: 0, copy: false, kind, modelled: false, bound: Binding::No, face: None });
                 match read_shape(r, names, cx, child, kind, pcx, sc, (ordinal, id, copy, bound))? {
-                    // A group's face (ORG.GROUPS.ODG) is the group's, and no shape of the level.
+                    // A group's face is the group's, and no shape of the level.
                     Some(built) if figure.is_some() => {
                         let group = sc.numbers.get(&(parent as *const El as usize)).map_or(0, |g| g.ordinal);
                         sc.index.note_face(ordinal, group);
@@ -1765,6 +1786,21 @@ fn keep_glue_held(tier2: &mut crate::ext::payload::Tier2, sheet: &Sheet, glue: &
     });
 }
 
+/// Gives each end whose carried glue holds the formula of point glue, as an end the markup glues has it, so that the end follows the shape it is
+/// glued to. An end whose cell holds a formula of its own, one whose target the page lacks and a part that names no connection row keep their cells.
+fn glue_carried_ends(r: &mut Reader, sheet: &mut Sheet, glue: &[crate::ext::payload::Glue], modelled: &HashSet<u32>) {
+    for end in glue.iter().filter(|end| modelled.contains(&end.to_sheet)) {
+        let row = end.to_part.and_then(|part| part.checked_sub(100)).filter(|row| (*row as usize) < diacraft_doc::MAX_ROWS_PER_SECTION);
+        let Some(row) = row else { continue };
+        let formula = connectors::glue_formula(end.to_sheet, row);
+        for name in if end.begin { ["BeginX", "BeginY"] } else { ["EndX", "EndY"] } {
+            if let Some(cell) = sheet.cells.get_mut(name).filter(|cell| matches!(cell.formula, diacraft_doc::FormulaSlot::Absent)) {
+                cell.formula = r.forms.cell(&formula, 0.0, None).formula;
+            }
+        }
+    }
+}
+
 /// What pass 1 saw of the connector `el` (at `key`): where its ends are in the file, and the shapes they name ([`super::onto`]). A connector with a `draw:transform`, with ends that are no
 /// lengths or with `draw:glue-point` elements of its own is not plain: no end is glued to it as to a line, and none of its ends is.
 fn connector_seen<'t>(names: &mut Names<'t>, el: &'t El, key: usize, attrs: &Attrs<'t>) -> super::onto::Seen<'t> {
@@ -2051,7 +2087,7 @@ fn read_shape<'t>(
     };
     // A group's frame is the box of its members: they are read first, and then measured in it.
     let mut members: Vec<Built> = Vec::new();
-    // The words a group's face holds (ORG.GROUPS.ODG), put on the group once its entry is.
+    // The words a group's face holds, put on the group once its entry is.
     let mut group_words: Option<FaceWords> = None;
     if kind == Kindof::Group {
         if sc.depth >= MOST_GROUP_DEPTH {
@@ -2241,6 +2277,9 @@ fn read_shape<'t>(
             keep_glue_held(&mut tier2, &sheet, &mut carried_glue);
             own_markers = shell_markers(r, tier2.vsdx.as_deref(), sc.depth)?;
             crate::ext::payload::apply(tier2, &mut shape, &mut sheet)?;
+            if !carried_glue.is_empty() {
+                glue_carried_ends(r, &mut sheet, &carried_glue, sc.modelled_ids());
+            }
             for end in carried_glue {
                 r.take_items(CONNECT_ITEMS)?;
                 sc.glued.push(end.connect(shape.id));
@@ -2616,7 +2655,7 @@ fn keep_group_frame(
     Ok(Some((w, h)))
 }
 
-/// **The words of a group's face** (ORG.GROUPS.ODG): its text and the rows that format it, which the face read as any custom shape is (its markup, and over it DiaCraft's data
+/// **The words of a group's face**: its text and the rows that format it, which the face read as any custom shape is (its markup, and over it DiaCraft's data
 /// of the words on its own style while the characters are the ones written).
 struct FaceWords {
     text: Arc<diacraft_doc::Text>,
@@ -2630,7 +2669,7 @@ fn face_words(face: &Built) -> Option<FaceWords> {
     Some(FaceWords { text: Arc::clone(text), sections })
 }
 
-/// **The group's words are its face's** (ORG.GROUPS.ODG), whether or not the group has an entry in DiaCraft's document file: the words are the file's own (tier 1), so another
+/// **The group's words are its face's**, whether or not the group has an entry in DiaCraft's document file: the words are the file's own (tier 1), so another
 /// program's edit of them stands, and DiaCraft's data of them rides on the face's style. The text and its rows go together: the group's `Character`, `Paragraph`, `Tabs` and `Field` sections, its
 /// entry's among them, give way to the face's, so that every marker of the text names a row the group holds. Each section taken is charged.
 fn put_face_words(r: &mut Reader, shape: &mut Shape, sheet: &mut Sheet, words: Option<FaceWords>) -> Result<(), OdgError> {
@@ -2670,7 +2709,7 @@ fn kept_group_frame(
         };
         return Ok((w, h, bounds, words));
     };
-    // **A group whose entry keeps no frame takes its face's** (ORG.GROUPS.ODG): the face is written on the group's frame, so a group the entry cannot keep the frame of (one a connector is glued
+    // **A group whose entry keeps no frame takes its face's**: the face is written on the group's frame, so a group the entry cannot keep the frame of (one a connector is glued
     // to whose frame is not its members' box, or one with no name of its own) reads back on it all the same, as an org chart position glued to its links does.
     let (w, h, bounds) = match (entry.frame, face.as_ref()) {
         // A turned frame that the box in its axes does not fit ([`turned::place`], which warned): the box stands upright.
@@ -2682,7 +2721,7 @@ fn kept_group_frame(
     Ok((w, h, bounds, words))
 }
 
-/// **The group on its face's frame** (ORG.GROUPS.ODG): the writer writes the face on the group's frame, so the group takes its size and its middle, its pin at the middle and the members
+/// **The group on its face's frame**: the writer writes the face on the group's frame, so the group takes its size and its middle, its pin at the middle and the members
 /// measured from its corner; the place the group takes in a group round it is the box of the face and the members. `None` for a face with a shear, which gives the group its box alone, and for a
 /// turned or flipped face, whose pose is the group's ([`turned::place`] reads it before this). Each cell put is charged.
 fn face_frame(
@@ -2724,7 +2763,7 @@ fn place_with_face(members: &[Built], bounds: Bounds, face: Bounds) -> Bounds {
     if members.is_empty() { face } else { bounds.union(face) }
 }
 
-/// The cells of a text's block and of its margins and alignment, which a group with no entry takes from its face (ORG.GROUPS.ODG): the face's `draw:text-areas` and turn, and its style's padding
+/// The cells of a text's block and of its margins and alignment, which a group with no entry takes from its face: the face's `draw:text-areas` and turn, and its style's padding
 /// and vertical alignment.
 const FACE_TEXT_CELLS: [&str; 12] = [
     "TxtPinX",
@@ -2741,7 +2780,7 @@ const FACE_TEXT_CELLS: [&str; 12] = [
     "VerticalAlign",
 ];
 
-/// **A group's face folded into the group** (ORG.GROUPS.ODG), for a group that has no entry in DiaCraft's document file: the face's frame is the group's (the
+/// **A group's face folded into the group**, for a group that has no entry in DiaCraft's document file: the face's frame is the group's (the
 /// writer writes it on the group's frame), so the group takes its size and its middle, its pin at the middle and the members measured from its corner. **A face of the group's figure**
 /// ([`FaceMark::Figure`]) gives its `Geometry` sections as the group's own, and the cells its own style gives that a shape's style says (`write::native_style_as`) as the group's look; **a text face**
 /// ([`FaceMark::Text`]) gives neither (its rectangle and its want of fill and line are no figure of the group's). Either gives the group its text's block, margins and alignment
@@ -4346,5 +4385,28 @@ mod tests {
         assert_eq!(plain, Some((1.0 / 2540.0, 2.0 / 2540.0, None)));
         assert!(parse_transform(&mut r, "translate(1e3 2)").is_none(), "a number as a length writes it: no exponent");
         assert!(parse_transform(&mut r, "skewX (0.2) translate (1cm 1cm)").is_some_and(|t| t.sheared));
+    }
+
+    /// The most terms one transform may hold belongs to that transform alone: a page whose earlier shapes hold more than that between them still reads a later
+    /// rectangle's flipping transform, so a connector glued to its point 1 ends on the right of the frame as drawn.
+    #[test]
+    fn a_transform_after_many_others_still_flips_the_glue_points_of_its_shape() {
+        let mut shapes = String::new();
+        for i in 0..33 {
+            shapes.push_str(&format!(
+                r#"<draw:rect draw:id="r{i}" xml:id="r{i}" draw:name="r{i}" svg:width="1cm" svg:height="1cm" draw:transform="rotate (0) translate (1cm 1cm)"><text:p/></draw:rect>"#
+            ));
+        }
+        shapes.push_str(
+            r#"<draw:rect draw:id="f" xml:id="f" draw:name="f" svg:width="3cm" svg:height="1.5cm" draw:transform="scale (-1 1) translate (10cm 5cm)"><text:p/></draw:rect>"#,
+        );
+        shapes.push_str(
+            r#"<draw:connector draw:name="c" draw:type="line" svg:x1="1cm" svg:y1="1cm" svg:x2="1cm" svg:y2="1cm" draw:end-shape="f" draw:end-glue-point="1"><text:p/></draw:connector>"#,
+        );
+        let (doc, _) = crate::read(&flat_drawing(&shapes), &crate::Limits::default()).expect("reads");
+        let page = doc.pages.get(0).expect("a page");
+        let connector = page.shapes.iter().find(|s| s.name.as_deref() == Some("c")).expect("the connector");
+        let end = page.connects.iter().find(|k| k.from_sheet == connector.id && k.from_cell.as_deref() == Some("EndX")).expect("a glued end");
+        assert_eq!(end.to_part, Some(101), "point 1 of a shape its transform flips is row 1, the drawn frame's right");
     }
 }

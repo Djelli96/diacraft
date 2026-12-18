@@ -29,7 +29,7 @@
 //! link under them, Third-party licences, is ours: it runs `app.licenses`, which hands the screen over to the window of `licenses.rs`. About alone has a
 //! second link on that row, GitHub, which opens the project's public repository as the licence names open their pages. **About adds the
 //! notice** ([`TRADEMARK`], owner 2026-11-23: the trademark line, that OpenDocument Format is an OASIS Standard, the marks of LibreOffice and OpenOffice, since 2026-11-25 those of
-//! ArchiMate, UML and BPMN, since 0.2.4 draw.io's, and who DiaCraft is not affiliated with), whole, in a zone of its own ([`LEGAL_ZONE`]): the clear corner over the picture's title, apart from the rows
+//! ArchiMate, UML and BPMN, since 0.2.4 draw.io's, and who DiaCraft is not affiliated with, then whose mark Excalidraw is, owner 2026-12-14), whole, in a zone of its own ([`LEGAL_ZONE`]): the clear corner over the picture's title, apart from the rows
 //! above, so it takes no room from them. Its text is laid out at `LEGAL_SIZE` and, if the face is so wide that it would not fit the corner, smaller (`fit_size`); it is never cut and
 //! never leaves the corner. The start splash, which is the same panel on a timer, does not show it.
 
@@ -82,9 +82,13 @@ pub const TEXT_ZONE: [f32; 4] = [24.0, 336.0, 232.0, 446.0];
 /// affiliated with or endorsed by their owners. Its first sentence is the one the notice began with.
 pub const TRADEMARK: &str = "Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd.";
 
+/// The notice of the Excalidraw mark, the words of NOTICE's line and of every page's footer (the owner, 2026-12-14: Excalidraw is named as the other programs are). About says
+/// it after [`TRADEMARK`] in the same paragraph.
+const EXCALIDRAW_NOTICE: &str = "Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.";
+
 /// Where the notice goes on the picture, in the picture's pixels (left, top, right, bottom): the clear corner over the title, as far from the picture's top and left
-/// edges as the text zone is from its left edge, and left of the flowchart's line (x 376) and box. A test holds the picture clear of art here.
-pub const LEGAL_ZONE: [f32; 4] = [24.0, 24.0, 352.0, 136.0];
+/// edges as the text zone is from its left edge, and 8 pixels short of the flowchart's line (x 376) and box. A test holds the picture clear of art here.
+pub const LEGAL_ZONE: [f32; 4] = [24.0, 24.0, 368.0, 136.0];
 
 /// The room kept round the panel when the window is too small for it, in points.
 const MARGIN: f32 = 16.0;
@@ -117,10 +121,9 @@ pub(crate) fn block_gaps(k: f32) -> f32 {
 
 /// The size for a text to be laid out at, from `start` down to `least` in steps of a twentieth: the first at which `height_at(size)` is at most `room`, or `least` when none of
 /// them is (or `start` when that is smaller than `least`). It never returns more than `start` or less than the smaller of the two, and a height that is not a number fits nothing.
-/// The notice is laid out at [`LEGAL_SIZE`] when its corner holds it. Since it names the marks of ArchiMate, UML and BPMN too (2026-11-25) it was one step smaller with the
-/// fonts of the tests (10.45 of the picture's pixels: 130 pixels tall at 11, in a corner of 112, measured at the six sizes of the tests), and since it names draw.io's too (0.2.4)
-/// it is two steps smaller (9.93: 120 pixels tall at 10.45 and 99 at 9.93, at five of the six sizes; the sixth, 480 by 320 points, keeps 10.45); a wider face makes it smaller
-/// still rather than longer than its corner, which would put it over the picture's title.
+/// The notice is laid out at [`LEGAL_SIZE`] when its corner holds it and smaller when it does not: with the fonts of the tests, two steps smaller (9.93 of the picture's pixels) at
+/// the panel's full size, and three steps at the most (9.43) at the six sizes of the tests. A wider face makes it smaller still rather than longer than its corner, which would put
+/// it over the picture's title.
 pub(crate) fn fit_size(start: f32, least: f32, room: f32, mut height_at: impl FnMut(f32) -> f32) -> f32 {
     let least = least.min(start);
     let mut size = start;
@@ -472,18 +475,24 @@ impl DiacraftApp {
             // The notice, About's alone: wrapped in its own zone, the clear corner over the picture's title, at the size that holds it whole in that zone.
             let legal = Rect::from_min_max(panel.min + vec2(LEGAL_ZONE[0], LEGAL_ZONE[1]) * k, panel.min + vec2(LEGAL_ZONE[2], LEGAL_ZONE[3]) * k);
             let (start, least) = ((LEGAL_SIZE * k).max(1.0), (LEGAL_LEAST_SIZE * k).max(1.0));
+            let notice = about_notice();
             let size = ui.fonts_mut(|f| {
                 fit_size(start, least, legal.height(), |size| {
-                    f.layout(TRADEMARK.to_owned(), FontId::proportional(size), t.splash_ink, legal.width()).size().y
+                    f.layout(notice.clone(), FontId::proportional(size), t.splash_ink, legal.width()).size().y
                 })
             });
             ui.scope_builder(UiBuilder::new().max_rect(legal).layout(Layout::top_down(Align::Min)), |ui| {
-                let label = Label::new(RichText::new(TRADEMARK).font(FontId::proportional(size)).color(t.splash_ink)).wrap().selectable(false);
+                let label = Label::new(RichText::new(notice).font(FontId::proportional(size)).color(t.splash_ink)).wrap().selectable(false);
                 let row = ui.add(label);
                 shown.rects.push(("splash.trademark", row.rect));
             });
         }
     }
+}
+
+/// The words of About's notice: the trademark line and then the Excalidraw notice, one paragraph.
+fn about_notice() -> String {
+    format!("{TRADEMARK} {EXCALIDRAW_NOTICE}")
 }
 
 /// What the panel says in the place of its picture while the picture is on its way (the web build fetches it).

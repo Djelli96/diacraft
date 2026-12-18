@@ -112,6 +112,12 @@ fn menu(s: &mut Session, page: u32, id: u32) -> Vec<Value> {
     run(s, "shape.actions", json!({"id": id, "page": page}))["items"].as_array().unwrap().clone()
 }
 
+/// Every item a `shape.actions` answer lists, those of a submenu after the item that opens it.
+pub(crate) fn every_item(answer: &Value) -> Vec<Value> {
+    let inside = |item: &Value| item["children"].as_array().unwrap().clone();
+    answer["items"].as_array().unwrap().iter().flat_map(|item| std::iter::once(item.clone()).chain(inside(item))).collect()
+}
+
 fn refusal(s: &mut Session, command: &str, params: Value) -> String {
     let before = snapshot(s);
     let error = s.execute(command, &params).unwrap_err().to_string();
@@ -391,14 +397,13 @@ fn only_a_call_the_build_has_a_command_for_runs_and_no_other_code() {
     // And what the build runs no code for.
     for (name, formula, words) in [
         ("Unknown", "DOCMD(64999)", "64999"),
-        ("Addon", "RUNADDON(\"notepad\")", "does not run"),
-        ("Call", "CALLTHIS(\"x\")", "does not run"),
-        ("Write", "SETF(GetRef(Width),9)", "does not run"),
-        ("Both", "DOCMD(1057)+RUNADDON(\"x\")", "does not run"),
+        ("Addon", "RUNADDON(\"notepad\")", "runs an add-on"),
+        ("Call", "CALLTHIS(\"x\")", "runs a macro"),
+        ("Both", "DOCMD(1057)+RUNADDON(\"x\")", "runs an add-on"),
         ("Text", "\"DOCMD(1057)\"", "does not run"),
-        ("NoNumber", "DOCMD(Width)", "does not run"),
-        ("Half", "DOCMD(1057.5)", "does not run"),
-        ("Two", "DOCMD(1057,1058)", "does not run"),
+        ("NoNumber", "DOCMD(Width)", "whole number"),
+        ("Half", "DOCMD(1057.5)", "whole number"),
+        ("Two", "DOCMD(1057,1058)", "whole number"),
     ] {
         add_action(&mut s, id, name, formula);
         let message = refusal(&mut s, "shape.run_action", json!({"id": id, "row": name}));

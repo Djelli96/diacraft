@@ -16,8 +16,9 @@
 //!   point on the **outline** (geometry), or a guide.
 //!
 //! **Strength** (snap strength): a target pulls from as many screen pixels as its [`Strength`] says
-//! (the document's own, six numbers from 0 to 999, `settings`), and where several pull, the stronger kind wins over a nearer weaker one: connection points, vertices,
-//! handles, intersections, guides, outlines, the alignment boxes and margins and spacings, the grid, the ruler (ours). **The grid and the ruler pull from
+//! (the document's own, six numbers from 0 to 999, `settings`), and where several pull, the kind that stands first wins over a nearer one that stands later: connection points, vertices,
+//! handles, intersections, extension points, guides, outlines, extension lines, the alignment boxes and margins and spacings, the grid, the ruler (ours). **A strength is how far its
+//! kind reaches and never where it stands in that order.** **The grid and the ruler pull from
 //! their own strengths** (5 and 4 pixels at first): a line farther than that from the shape leaves it where the pointer put it. (Before a change they pulled
 //! from any distance, the nearest line, and the alignment, margins and spacings pulled from 6 pixels: they are the Extensions slider's, 13 at first, R81.)
 //!
@@ -32,19 +33,25 @@
 //! to it, and a box placed on a guide point is held to it on both axes: the result names each guide it is held to ([`Snapped::holds`]), and the commands
 //! write the hold ([`hold::hold_shapes`]), so a shape follows its guide by recalculation. A point (a connector's end) is not held.
 //!
-//! **Not done**: shape extension lines and isometric angle lines (`SnapExtensions`, `SnapAngles`: P2), snapping to the shapes of a
-//! background page, the members of a group (a group is one box), and layers' own snap settings (`docs/gaps.md`).
+//! **Shape extension lines** ([`extend`]): a place (a drawing tool's, or the end of a line that is dragged) is pulled along the lines that run out from the shapes the pointer went
+//! over ([`Extras::hovered`]), worked out beside the page's targets (`offers.rs`).
+//!
+//! **Not done**: snapping to the shapes of a background page, the members of a group (a group is one box), and layers' own snap settings (`docs/gaps.md`).
 
 mod adapter;
+pub mod angles;
 pub mod dropped;
 #[cfg(test)]
 mod equal;
+pub mod extend;
 pub(crate) mod geometry;
 mod grid;
 pub mod guides;
 pub mod hold;
 pub mod index;
 pub mod label;
+mod members;
+mod offers;
 #[cfg(test)]
 mod oracle;
 #[cfg(test)]
@@ -54,12 +61,16 @@ mod turned_cost;
 mod osnap;
 mod page;
 pub mod reads;
+mod rooms;
 pub mod settings;
 pub mod subject;
 
 use diacraft_doc::Document;
 
+pub use angles::{Angles, MAX_ANGLES, NotAngles};
 pub use dropped::{DropMaster, DropPreview, drop_copy, drop_preview, dropped_points, dropped_points_of_file, size_on_paper};
+pub use extend::Extension;
+pub use extend::hover::{Hovered, Looked, MAX_HOVERED, Over, hover};
 pub(crate) use geometry::{Budget, Purpose, outline_for};
 pub use geometry::{
     MAX_BOX_MEMBERS, MAX_BUILD_ELEMENTS, MAX_BUILD_POINTS, MAX_BUILD_WORK, MAX_CONSTRUCTOR_BYTES, OutlineWork, PAGE_BUILD_BYTES, PAGE_BUILD_ELEMENTS,
@@ -186,6 +197,10 @@ pub enum Target {
     Angle,
     /// A whole number of the rotation handle's steps (a turn).
     AngleStep,
+    /// A shape extension line, or a curve run on from its end.
+    Extension,
+    /// A place of the shape extension options: an end or the middle of a segment, the centre of an ellipse.
+    ExtensionPoint,
 }
 
 impl Target {
@@ -206,6 +221,8 @@ impl Target {
             Target::Size => "size",
             Target::Angle => "angle",
             Target::AngleStep => "angle_step",
+            Target::Extension => "extension",
+            Target::ExtensionPoint => "extension_point",
         }
     }
 }
@@ -268,6 +285,8 @@ pub struct Hit {
     pub span: Option<(f64, f64)>,
     /// For a spacing, the size of the equal gap.
     pub gap: Option<f64>,
+    /// For an extension line or an extension point: which of the thirteen it is.
+    pub extension: Option<Extension>,
 }
 
 impl Hit {
@@ -296,6 +315,9 @@ pub enum SnapMark {
     /// A width or height of the resized box that another shape has too: `side` is the box's side, `matched` the other shape (its `ID` and side) that is nearest
     /// among those with that length, and `count` how many have it. `value` is the length and `label` its text.
     Size { value: f64, label: String, side: (P, P), matched: Option<(u32, (P, P))>, count: u32, hit: bool },
+    /// A shape extension line: what is drawn of it, dotted, from where it starts on the shape (`points`: the two ends of a line, the places along a curve, or the one place of an
+    /// extension point). `hit` says that the place was pulled to it; one that was not lies on it all the same, or is a stub of the newest source's, which shows where it may be followed.
+    Extension { kind: Extension, points: Vec<P>, shape: u32, hit: bool },
     /// The angle a turn comes to equals another shape's (`matched`) or is a whole number of steps (`step`, in degrees); `label` is its text.
     Angle { pivot: P, degrees: f64, label: String, matched: Option<u32>, step: Option<f64>, hit: bool },
 }
@@ -361,6 +383,12 @@ pub struct Snapped {
     /// The straight pieces the curves of the outlines were estimated to flatten into (`osnap::Pieces::charged`), worked out before any curve was flattened:
     /// a curve too big or too far from the pointer is not charged and is not flattened.
     pub flattened: usize,
+    /// The containers the query looked at to find the one the subject would join (the dynamic grid inside a container), at most [`crate::draw::container::MAX_ROOMS`].
+    pub rooms_looked: usize,
+    /// The pairs of a line guide and a connection point of the moving shapes the query weighed, at most [`MAX_GUIDES`] times [`MAX_OWN_POINTS`].
+    pub guide_pairs: usize,
+    /// The queries the call made of the library: those of the page's targets and the one of a container's room, at most [`MAX_LIBRARY_QUERIES`].
+    pub queries: usize,
     /// What building the outlines the queries read cost: constructor bytes and points, path elements, spline work, and the sections left out for their cost. The box of the
     /// moving shapes is paid for by another budget, and its cost is [`SubjectBounds::cost`].
     pub outline: OutlineWork,
@@ -414,6 +442,8 @@ pub struct Extras {
     /// The screen's device pixels to a point (a command's `snap.scaling`, the window's display scaling): the grid's lines a shape snaps to are the ones drawn at
     /// it. `None` is 1, 100% display scaling.
     pub scaling: Option<f64>,
+    /// The shapes the pointer came near ([`hover`]), whose extension lines a place is pulled along while the options for them are on. None for a box.
+    pub hovered: Hovered,
 }
 
 /// One press of an arrow key.

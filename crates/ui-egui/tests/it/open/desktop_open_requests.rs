@@ -323,3 +323,40 @@ fn a_dropped_picture_that_holds_a_diagram_opens_as_that_new_drawing() {
         assert!(w.state().session().path().is_none(), "{name}: a new drawing, with no file of its own");
     }
 }
+
+/// A new drawing with a shape, and so a master, and a master window of it with no changes of its own in front: what `master.edit` on the control channel leaves.
+fn changed_drawing_behind_a_master_window(w: &mut Window) {
+    run_command(w, "file.new", json!({}));
+    run_command(w, "shape.drop", json!({"page": 1, "master": "rectangle", "x": 2.0, "y": 2.0}));
+    let master = w.state().session().document().and_then(|doc| doc.masters.iter().next().map(|master| master.id)).expect("a master");
+    run_command(w, "master.edit", json!({"master": master}));
+    assert!(!w.state().session().is_dirty() && w.state().session().drawing_is_dirty(), "the window in front is clean and the drawing is not");
+}
+
+/// A file dropped while a master window is in front asks about the drawing behind it first: the open would take the whole session, the drawing and the window. Catches a drawing
+/// replaced without a word.
+#[test]
+fn a_dropped_file_with_a_master_window_in_front_asks_first() {
+    let dir = TempDir::new("drop-master");
+    let other = desktop_drawing(&dir, "other.diacraft", "Dropped");
+    let mut w = desktop_window(DocumentOpens::default(), DiacraftApp::new(Session::new(), None));
+    changed_drawing_behind_a_master_window(&mut w);
+    drop_path(&mut w, &other);
+    step_until(&mut w, 10, "the question", |w| w.state().prompt_open());
+    assert!(w.state().session().drawing_is_dirty() && w.state().session().path().is_none(), "nothing was opened");
+}
+
+/// The same for the file chosen with the Open dialog, which the File view's Browse button shows whatever window is in front.
+#[test]
+fn the_open_dialog_s_file_with_a_master_window_in_front_asks_first() {
+    let dir = TempDir::new("open-master");
+    let other = desktop_drawing(&dir, "other.diacraft", "Chosen");
+    let chosen = other.clone();
+    let app = DiacraftApp::new(Session::new(), None).with_file_picker(Arc::new(move || Some(chosen.clone())));
+    let mut w = desktop_window(DocumentOpens::default(), app);
+    changed_drawing_behind_a_master_window(&mut w);
+    let ctx = w.ctx.clone();
+    w.state_mut().pick_and_open(&ctx);
+    step_until(&mut w, 10, "the question", |w| w.state().prompt_open());
+    assert!(w.state().session().drawing_is_dirty() && w.state().session().path().is_none(), "nothing was opened");
+}

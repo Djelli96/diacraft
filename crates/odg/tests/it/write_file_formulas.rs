@@ -1,4 +1,4 @@
-//! ORG.GROUPS.ODG (follow-up for the masters): **a save into a file writes what a shape of the file was given by a formula, and keeps the formula.** An org chart family hides a
+//! Follow-up for the masters: **a save into a file writes what a shape of the file was given by a formula, and keeps the formula.** An org chart family hides a
 //! member's outline (`NoFill`, `NoShow`, by a constant or by a formula of the group's picture flag) and colours a run of its name by `RGB(r,g,b)`; a save into the `.odg` refused both ("a section
 //! that is not filled, not stroked or not shown", "a run's or a paragraph's cell that holds a formula"). The outline is written with its sets and a run's cell as the value
 //! it shows; a formula the markup cannot say rides in DiaCraft's data on the shape's style, and the file read again gives it back.

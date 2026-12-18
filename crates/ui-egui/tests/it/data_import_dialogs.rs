@@ -23,13 +23,23 @@ const SHEET: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 /// `ID,Name,Cost` with rows `1,Ann,12`, `2,Bo,20` and `3,Cy,7`.
 const COSTS: &str = "ID,Name,Cost\n1,Ann,12\n2,Bo,20\n3,Cy,7\n";
 
+mod named_range;
+
+/// The `definedName` elements of [`workbook`]: the named range `Prices`, which is `Data!A1:B3`.
+const PRICES: &str = r#"<definedName name="Prices">Data!$A$1:$B$3</definedName>"#;
+
 /// A workbook with the sheets `Data` (ID, Name, Cost and three rows) and `Notes`, and the named range `Prices`, which is `Data!A1:B3`.
 fn workbook() -> Vec<u8> {
+    workbook_with_names(PRICES)
+}
+
+/// [`workbook`] with `names` as its `definedName` elements.
+fn workbook_with_names(names: &str) -> Vec<u8> {
     let types = br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>"#;
     let mut zip = PackageWriter::new(types).unwrap();
     let root = format!(r#"<Relationships xmlns="{RELS}"><Relationship Id="w" Type="{DOC}/officeDocument" Target="book.xml"/></Relationships>"#);
     let book = format!(
-        r#"<workbook xmlns="{SHEET}" xmlns:r="{DOC}"><sheets><sheet name="Data" sheetId="1" r:id="a"/><sheet name="Notes" sheetId="2" r:id="b"/></sheets><definedNames><definedName name="Prices">Data!$A$1:$B$3</definedName></definedNames></workbook>"#
+        r#"<workbook xmlns="{SHEET}" xmlns:r="{DOC}"><sheets><sheet name="Data" sheetId="1" r:id="a"/><sheet name="Notes" sheetId="2" r:id="b"/></sheets><definedNames>{names}</definedNames></workbook>"#
     );
     let rels = format!(
         r#"<Relationships xmlns="{RELS}"><Relationship Id="a" Type="{DOC}/worksheet" Target="data.xml"/><Relationship Id="b" Type="{DOC}/worksheet" Target="notes.xml"/></Relationships>"#
@@ -538,33 +548,38 @@ fn quick_import_of_a_csv_makes_a_set_and_opens_the_window() {
     assert!(quick(&w).is_null());
 }
 
-/// The first column from the left in which a value is the text of a shape links the rows, and the linked shapes get a data graphic. Without the link command the
-/// box says that linking is not part of the build, and the data is imported all the same.
+/// The label of the step Undo would take back.
+fn next_undo(w: &Window) -> Option<String> {
+    w.state().session().history().and_then(|h| h.next_undo_label()).map(str::to_owned)
+}
+
+/// The first column from the left in which a value is the text of a shape links the rows, without regard to letter case or to blanks at the end, and the linked
+/// shapes get a data graphic. The import, the links and the graphics are one step of Undo, Quick Link.
 #[test]
 fn quick_import_links_the_shapes_whose_text_is_a_value() {
     let mut w = window();
     let mut ids = Vec::new();
-    for (text, x) in [("Ann", 2.0), ("Bo", 5.0), ("Nobody", 8.0)] {
+    for (text, x) in [("ann ", 2.0), ("BO", 5.0), ("Nobody", 8.0)] {
         let id = w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": x, "y": 4.0})).unwrap()["id"].as_u64().unwrap();
         run_command(&mut w, "shape.set_text", json!({"id": id, "text": text}));
         ids.push(id);
     }
     let dir = TempDir::new("selector");
     let path = file(&dir, "costs.csv", COSTS.as_bytes());
+    let before = w.state().session().history().map_or(0, |h| h.undo_len());
     quick_import(&mut w, &path);
     let st = quick(&w);
     assert_eq!(st["stage"], json!("done"), "{st}");
     let rows = w.state_mut().execute("data.rows", &json!({"set": 1})).unwrap();
     let linked: Vec<usize> = rows["rows"].as_array().unwrap().iter().map(|r| r["shapes"].as_array().unwrap().len()).collect();
-    if diacraft_engine::find_command("data.autolink").is_some() {
-        assert_eq!(st["phases"][2]["state"], json!("done"), "{st}");
-        assert_eq!(st["phases"][3]["state"], json!("done"), "{st}");
-        assert_eq!(linked, [1, 1, 0], "Ann and Bo, by the Name column; Nobody is no row's value");
-    } else {
-        assert_eq!(st["phases"][2]["state"], json!("skipped"), "{st}");
-        assert_eq!(st["phases"][3]["state"], json!("skipped"), "{st}");
-        assert_eq!(linked, [0, 0, 0]);
-    }
+    assert_eq!(st["phases"][2]["state"], json!("done"), "{st}");
+    assert_eq!(st["phases"][3]["state"], json!("done"), "{st}");
+    assert_eq!(linked, [1, 1, 0], "Ann and Bo, by the Name column; Nobody is no row's value");
+    let undo_len = w.state().session().history().map_or(0, |h| h.undo_len());
+    assert_eq!(undo_len, before + 1, "one step for the import, the links and the graphics");
+    assert_eq!(next_undo(&w).as_deref(), Some("Quick Link"));
+    run_command(&mut w, "edit.undo", json!({}));
+    assert!(data_sets(&mut w).is_empty(), "one Undo takes the data set and the links with it");
 }
 
 /// With no shape whose text is a value, nothing is linked and the box says so.
@@ -577,6 +592,7 @@ fn quick_import_with_no_matching_shape_links_nothing() {
     let st = quick(&w);
     assert_eq!(st["phases"][2]["state"], json!("skipped"), "{st}");
     assert_eq!(st["phases"][3]["state"], json!("skipped"), "{st}");
+    assert_eq!(next_undo(&w).as_deref(), Some("Link Data to Shapes"), "the import keeps its own step when nothing was linked");
 }
 
 /// A file that cannot be imported names itself and the reason, offers Custom Import, and changes nothing.

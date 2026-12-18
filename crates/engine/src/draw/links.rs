@@ -11,6 +11,7 @@
 //!   new row after the others. A set that changes nothing is no undo step. At most one link is the default, and a link needs an `Address` or a `SubAddress`.
 //! * A link with no `Address` goes to **this drawing**: its `SubAddress` names a page, or a shape of a page as `<page name>/<shape name>` (a shape's `Name` or
 //!   `NameU`) or `<page name>/Sheet.<id>`. The form is ours (only that a page or shape of this drawing is a target; Q8 asks what the dialog's Default does).
+//!   A sub-address that names a page is written as a reference to it, so that the text follows a rename of the page (`link_page_ref`).
 //! * A click follows **web (`http`, `https`), FTP (`ftp`, `ftps`) and mail (`mailto`) addresses, and the links of this drawing, and nothing else**: a `file:`
 //!   address, a path, another program's scheme (`javascript:`, `ms-msdt:`) or a script is refused in words, since a drawing from anywhere must not start a program by a click. Spaces in
 //!   an address go as `%20`. The `SubAddress` of a web address is the fragment, unless the address has one.
@@ -27,6 +28,7 @@
 use diacraft_doc::{CellAddr, CellEdit, Document, Owner, Resolver, Row, RowKey, SectionKey, ShapeList, ShapeRef, SheetRef, Value};
 use diacraft_sort::SharedSort as _;
 
+use super::link_page_ref::sub_address_edit;
 use super::worked::{RowView, Worked};
 use super::{Problem, require_shape, shape_mut, write_cells};
 
@@ -225,6 +227,12 @@ fn fresh_name(taken: &[String], made: &[String]) -> String {
     }
 }
 
+/// Whether a set that keeps the row `was` as `link` gives it an address, or takes the one it had: its sub-address is then a text, or a reference to a page, though the text stays. A
+/// sub-address held cut is left as it is, since writing it again would cut it in the drawing.
+fn address_turns(was: Option<&Link>, link: &Link) -> bool {
+    !link.cut && !link.sub_address.is_empty() && was.is_some_and(|was| was.address.trim().is_empty() != link.address.trim().is_empty())
+}
+
 /// What a set made of a shape's links, for the command's answer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SetOutcome {
@@ -304,11 +312,12 @@ pub fn set_links(doc: &mut Document, page: u32, id: u32, specs: &[LinkSpec]) -> 
     // The cells that change, in the order of the links.
     let sheet = SheetRef::Shape(at.clone());
     let mut writes: Vec<(SheetRef, CellAddr, CellEdit)> = Vec::new();
-    let mut put = |name: &str, cell: &str, text: &str| {
-        writes.push((sheet.clone(), CellAddr::in_row("Hyperlink", None, RowKey::name(name), cell), CellEdit::Value(Value::from_text(text))));
+    let mut put = |name: &str, cell: &str, edit: CellEdit| {
+        writes.push((sheet.clone(), CellAddr::in_row("Hyperlink", None, RowKey::name(name), cell), edit));
     };
     for (link, is_new) in &finals {
         let was = current.iter().find(|l| l.name == link.name);
+        let turns = address_turns(was, link);
         let strings = [
             ("Description", &link.description, was.map(|l| &l.description)),
             ("Address", &link.address, was.map(|l| &l.address)),
@@ -319,8 +328,10 @@ pub fn set_links(doc: &mut Document, page: u32, id: u32, specs: &[LinkSpec]) -> 
         for (cell, now, before) in strings {
             // A new row always has the three the dialog shows; the others only when they hold something.
             let always = *is_new && matches!(cell, "Description" | "Address" | "SubAddress");
-            if before != Some(now) && (always || !now.is_empty() || before.is_some()) {
-                put(&link.name, cell, now);
+            if (cell == "SubAddress" && turns) || (before != Some(now) && (always || !now.is_empty() || before.is_some())) {
+                // A sub-address that names a page of this drawing is a reference to the page.
+                let edit = if cell == "SubAddress" { sub_address_edit(doc, &link.address, now) } else { CellEdit::Value(Value::from_text(now)) };
+                put(&link.name, cell, edit);
             }
         }
         for (cell, now, before) in [
@@ -329,7 +340,7 @@ pub fn set_links(doc: &mut Document, page: u32, id: u32, specs: &[LinkSpec]) -> 
             ("Invisible", link.invisible, was.map(|l| l.invisible)),
         ] {
             if before != Some(now) && (now || before.is_some()) {
-                put(&link.name, cell, if now { "1" } else { "0" });
+                put(&link.name, cell, CellEdit::Value(Value::from_text(if now { "1" } else { "0" })));
             }
         }
     }
@@ -458,7 +469,7 @@ pub fn add_links(doc: &mut Document, page: u32, ids: &[u32], specs: &[LinkSpec])
     let takes_default = specs.iter().any(|s| s.default == Some(true));
     let mut writes: Vec<(SheetRef, CellAddr, CellEdit)> = Vec::new();
     for gain in &gains {
-        gain_writes(gain, specs, takes_default, &mut writes);
+        gain_writes(doc, gain, specs, takes_default, &mut writes);
         outcome.added = outcome.added.saturating_add(gain.names.len());
     }
     let changed: Vec<(SheetRef, CellAddr)> = writes.iter().map(|(s, a, _)| (s.clone(), a.clone())).collect();
@@ -506,30 +517,78 @@ fn plan_gains(doc: &Document, page: u32, ids: &[u32], count: usize) -> Result<(V
 
 /// The cells one shape's gain writes: the `Default` of its old default rows cleared when a new link is the default, and each new row's cells, the three the dialog shows always and
 /// the others when they hold something.
-fn gain_writes(gain: &Gain, specs: &[LinkSpec], takes_default: bool, writes: &mut Vec<(SheetRef, CellAddr, CellEdit)>) {
+fn gain_writes(doc: &Document, gain: &Gain, specs: &[LinkSpec], takes_default: bool, writes: &mut Vec<(SheetRef, CellAddr, CellEdit)>) {
     let sheet = SheetRef::Shape(gain.at.clone());
-    let mut put = |name: &str, cell: &str, text: &str| {
-        writes.push((sheet.clone(), CellAddr::in_row("Hyperlink", None, RowKey::name(name), cell), CellEdit::Value(Value::from_text(text))));
+    let mut put = |name: &str, cell: &str, edit: CellEdit| {
+        writes.push((sheet.clone(), CellAddr::in_row("Hyperlink", None, RowKey::name(name), cell), edit));
     };
+    let text_edit = |text: &str| CellEdit::Value(Value::from_text(text));
     if takes_default {
         for name in &gain.defaults {
-            put(name, "Default", "0");
+            put(name, "Default", text_edit("0"));
         }
     }
     for (spec, name) in specs.iter().zip(&gain.names) {
         let text = |t: &Option<String>| t.clone().unwrap_or_default();
-        put(name, "Description", &text(&spec.description));
-        put(name, "Address", &text(&spec.address));
-        put(name, "SubAddress", &text(&spec.sub_address));
+        put(name, "Description", text_edit(&text(&spec.description)));
+        put(name, "Address", text_edit(&text(&spec.address)));
+        put(name, "SubAddress", sub_address_edit(doc, &text(&spec.address), &text(&spec.sub_address)));
         for (cell, value) in [("ExtraInfo", &spec.extra_info), ("Frame", &spec.frame)] {
             if let Some(value) = value.as_deref().filter(|v| !v.is_empty()) {
-                put(name, cell, value);
+                put(name, cell, text_edit(value));
             }
         }
         for (cell, on) in [("NewWindow", spec.new_window), ("Default", spec.default), ("Invisible", spec.invisible)] {
             if on == Some(true) {
-                put(name, cell, "1");
+                put(name, cell, text_edit("1"));
             }
+        }
+    }
+}
+
+/// Writes every link of `doc` whose sub-address names a page of the drawing as the reference to the page, so that it follows a rename of the page; a link with an address or naming no page stays as it is.
+pub(crate) fn write_page_refs(doc: &mut Document) {
+    let mut writes = Vec::new();
+    for page in &doc.pages {
+        let mut path = Vec::new();
+        collect_page_links(doc, Owner::Page(page.id), &mut path, &page.shapes, &mut writes);
+    }
+    if !writes.is_empty() {
+        // A drawing read from a file holds no guarded cell, so writing a reference cannot be refused.
+        write_cells(doc, writes).ok();
+    }
+}
+
+/// Collects the sub-address writes for the links of `shapes` and their members, at `path` under `owner`.
+fn collect_page_links(doc: &Document, owner: Owner, path: &mut Vec<u32>, shapes: &ShapeList, writes: &mut Vec<(SheetRef, CellAddr, CellEdit)>) {
+    for (at, shape) in shapes.iter().enumerate() {
+        let Ok(step) = u32::try_from(at) else { break };
+        path.push(step);
+        let sheet = SheetRef::Shape(ShapeRef { owner, path: path.clone() });
+        collect_shape_links(doc, &sheet, shape, writes);
+        if !shape.children.is_empty() && path.len() < diacraft_doc::MAX_SHAPE_DEPTH {
+            collect_page_links(doc, owner, path, &shape.children, writes);
+        }
+        path.pop();
+    }
+}
+
+/// Collects the sub-address writes for the links of `shape`: the links that name a page of `doc` get the reference to the page.
+fn collect_shape_links(doc: &Document, sheet: &SheetRef, shape: &diacraft_doc::Shape, writes: &mut Vec<(SheetRef, CellAddr, CellEdit)>) {
+    let Some(section) = shape.sheet.sections.iter().find(|section| section.name.as_str() == "Hyperlink" && section.ix.is_none() && !section.del)
+    else {
+        return;
+    };
+    for row in section.rows.iter() {
+        let Some(name) = row.name.as_deref() else { continue };
+        if row.del {
+            continue;
+        }
+        let text = |cell: &str| row.cells.get(cell).and_then(|cell| cell.value.as_ref()).map(Value::text);
+        let Some(sub_address) = text("SubAddress") else { continue };
+        let edit = sub_address_edit(doc, text("Address").unwrap_or_default(), sub_address);
+        if matches!(edit, CellEdit::Formula { .. }) {
+            writes.push((sheet.clone(), CellAddr::in_row("Hyperlink", None, RowKey::name(name), "SubAddress"), edit));
         }
     }
 }
@@ -783,7 +842,7 @@ fn follow_address(address: &str, sub_address: &str) -> Result<Target, Problem> {
 }
 
 /// The shape of a page that a name or `Sheet.<id>` names.
-fn shape_named(doc: &Document, page: u32, text: &str) -> Option<u32> {
+pub(super) fn shape_named(doc: &Document, page: u32, text: &str) -> Option<u32> {
     if let Some(number) = text.strip_prefix("Sheet.").and_then(|n| n.parse::<u32>().ok())
         && doc.find_shape(Owner::Page(page), number).is_some()
     {
@@ -829,27 +888,44 @@ fn in_drawing(doc: &Document, sub_address: &str) -> Result<Target, Problem> {
     }
 }
 
+/// The page a sub-address of this drawing names and what follows the page's name.
+pub(super) struct PageNamed<'t> {
+    pub page: u32,
+    /// The text that names the page: the whole text, or what comes before the slash.
+    pub name: &'t str,
+    /// The text after the slash that ends the page's name (a shape's name or `Sheet.<id>`); `None` when the whole text names the page.
+    pub shape: Option<&'t str>,
+}
+
+/// The page `text` names: the whole text as the `Name` of the first page that has it, else the text before a slash. Every slash may be the one that ends the page's name, so the
+/// shape is the text after it; a page's name may hold a slash itself.
+pub(super) fn page_in<'t>(doc: &Document, text: &'t str) -> Option<PageNamed<'t>> {
+    let page_named = |name: &str| doc.pages.iter().find(|p| &*p.name == name).map(|p| p.id);
+    if let Some(page) = page_named(text) {
+        return Some(PageNamed { page, name: text, shape: None });
+    }
+    text.match_indices('/').take(64).find_map(|(at, _)| {
+        let (left, right) = (text.get(..at).unwrap_or(""), text.get(at + 1..).unwrap_or(""));
+        page_named(left).map(|page| PageNamed { page, name: left, shape: Some(right) })
+    })
+}
+
 /// [`in_drawing`], with a shape that is not on its page told apart from a page that is not in the drawing.
 fn look_in_drawing(doc: &Document, sub_address: &str) -> Result<InDrawing, Problem> {
     let text = sub_address.trim();
     if text.chars().any(is_hidden) {
         return Err(Problem::failed("the link's sub-address holds control characters or invisible marks, and is not followed"));
     }
-    let page_named = |name: &str| doc.pages.iter().find(|p| &*p.name == name).map(|p| p.id);
-    if let Some(page) = page_named(text) {
-        return Ok(InDrawing::Found(Target::Page { page }));
-    }
-    // Every slash may be the one that ends the page's name, so the shape is the text after it; a page's name may hold a slash itself.
-    for (at, _) in text.match_indices('/').take(64) {
-        let (left, right) = (text.get(..at).unwrap_or(""), text.get(at + 1..).unwrap_or(""));
-        if let Some(page) = page_named(left) {
-            return Ok(match shape_named(doc, page, right) {
-                Some(shape) => InDrawing::Found(Target::Shape { page, shape }),
-                None => InDrawing::NoShape { page, why: format!("page {} has no shape {}", crate::error::shown(left), crate::error::shown(right)) },
-            });
-        }
-    }
-    Err(Problem::failed(format!("this drawing has no page named {}", crate::error::shown(text))))
+    let Some(PageNamed { page, name, shape }) = page_in(doc, text) else {
+        return Err(Problem::failed(format!("this drawing has no page named {}", crate::error::shown(text))));
+    };
+    Ok(match shape {
+        None => InDrawing::Found(Target::Page { page }),
+        Some(shape) => match shape_named(doc, page, shape) {
+            Some(shape) => InDrawing::Found(Target::Shape { page, shape }),
+            None => InDrawing::NoShape { page, why: format!("page {} has no shape {}", crate::error::shown(name), crate::error::shown(shape)) },
+        },
+    })
 }
 
 /// The window's last check before an address is handed to the system: `url` is an address of [`OPEN_SCHEMES`] written exactly as a follow writes one, of at most

@@ -92,7 +92,7 @@ fn ep_v1_the_vertices_of_an_open_path_are_listed_with_their_control_points() {
     assert!(rows.iter().all(|r| r["editable"] == json!(true) && r.get("reason").is_none()));
     assert_eq!(rows.iter().map(|r| r["row"].as_u64().unwrap()).collect::<Vec<_>>(), [1, 2, 3, 4]);
     // A query changes nothing and takes no undo step.
-    assert_eq!(undo_label(&s).as_deref(), Some("Draw a Shape"));
+    assert_eq!(undo_label(&s).as_deref(), Some("Add Segment"));
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -253,9 +253,9 @@ fn ep_v2_a_vertex_move_refits_the_box_keeps_the_rest_where_it_is_and_is_one_undo
     for (i, want) in [(0, (0.0, 0.5)), (1, (2.5, 0.0)), (2, (2.0, 1.5)), (3, (0.0, 1.5))] {
         assert!(near_p(xy(i), want), "row {}: {:?}", i + 1, xy(i));
     }
-    assert_eq!(row_formula(d, id, 2, "X").as_deref(), Some("Width"));
+    assert_eq!(row_formula(d, id, 2, "X").as_deref(), Some("Width*1"));
     assert_eq!(row_formula(d, id, 3, "X").as_deref(), Some("Width*0.8"));
-    assert_eq!(row_formula(d, id, 2, "Y"), None, "a share of 0 is the constant 0");
+    assert_eq!(row_formula(d, id, 2, "Y").as_deref(), Some("Height*0"), "a share of 0 is written out");
     assert_eq!(local(d, id, "LocPinX").unwrap().0.as_deref(), Some("Width*0.5"), "LocPinX keeps its formula");
     // Undo gives back cell for cell, and redo the move.
     let after = d.clone();

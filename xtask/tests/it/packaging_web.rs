@@ -288,13 +288,54 @@ fn smoke_tools() -> bool {
     })
 }
 
+/// The files of the stand-in app that its manifest names as assets, as (key, path from the app's folder): the splash picture and help of [`APP_FILES`], a translation catalog, and the
+/// four pairs of English dictionaries.
+const ASSET_FILES: [(&str, &str); 11] = [
+    ("splash", "assets/diacraft-splash-0123456789abcdef.png"),
+    ("help-en", "assets/help-en-0123456789abcdef.md"),
+    ("catalog-da", "assets/catalog-da-0123456789abcdef.tsv"),
+    ("dict-en-us-aff", "assets/dict-en-us-0123456789abcdef.aff"),
+    ("dict-en-us-dic", "assets/dict-en-us-fedcba9876543210.dic"),
+    ("dict-en-gb-aff", "assets/dict-en-gb-0123456789abcdef.aff"),
+    ("dict-en-gb-dic", "assets/dict-en-gb-fedcba9876543210.dic"),
+    ("dict-en-ca-aff", "assets/dict-en-ca-0123456789abcdef.aff"),
+    ("dict-en-ca-dic", "assets/dict-en-ca-fedcba9876543210.dic"),
+    ("dict-en-au-aff", "assets/dict-en-au-0123456789abcdef.aff"),
+    ("dict-en-au-dic", "assets/dict-en-au-fedcba9876543210.dic"),
+];
+
+/// Writes `app/manifest.json` as `cargo xtask site --web` writes it for the files that are there: each asset of [`ASSET_FILES`] with its size and SHA-256.
+fn write_manifest(dir: &TempDir) {
+    let assets: Vec<String> = ASSET_FILES
+        .iter()
+        .filter(|(_, file)| dir.path().join("app").join(file).is_file())
+        .map(|(key, file)| {
+            let bytes = std::fs::read(dir.path().join("app").join(file)).unwrap();
+            format!(r#""{key}":{{"file":"{file}","bytes":{},"sha256":"{}"}}"#, bytes.len(), xtask::sha256(&bytes))
+        })
+        .collect();
+    dir.write(
+        "app/manifest.json",
+        &format!(
+            r#"{{"version":1,"glue":"diacraft-web-0123456789abcdef.js","module":{{"bytes":40,"parts":[{{"file":"parts/diacraft-web-1-0123456789abcdef.wasm","bytes":40,"sha256":"00"}}]}},"assets":{{{}}}}}"#,
+            assets.join(",")
+        ),
+    );
+}
+
 /// A folder of an app that the smoke test can serve: the loader's list of files names files that are there, and the web app manifest is the repository's own.
 fn served_app(dir: &TempDir) {
     app_folder(dir);
-    dir.write(
-        "app/manifest.json",
-        r#"{"version":1,"glue":"diacraft-web-0123456789abcdef.js","module":{"bytes":40,"parts":[{"file":"parts/diacraft-web-1-0123456789abcdef.wasm","bytes":40,"sha256":"00"}]},"assets":{"splash":{"file":"assets/diacraft-splash-0123456789abcdef.png","bytes":5,"sha256":"00"},"help-en":{"file":"assets/help-en-0123456789abcdef.md","bytes":5,"sha256":"00"}}}"#,
-    );
+    for (_, file) in ASSET_FILES {
+        let text = match file.rsplit_once('.').unwrap().1 {
+            "tsv" => "# a test catalog\n\tHome\tHjem\n",
+            "aff" => "SET UTF-8\nTRY abc\n",
+            "dic" => "2\nword/A\nother\n",
+            _ => continue,
+        };
+        dir.write(&format!("app/{file}"), text);
+    }
+    write_manifest(dir);
     dir.write_bytes("app/diacraft.webmanifest", &std::fs::read(xtask::root().join("apps/diacraft-web/diacraft.webmanifest")).unwrap());
 }
 
@@ -329,6 +370,10 @@ fn the_smoke_test_serves_the_zip_from_a_folder_and_finds_every_file_the_loader_n
         "/tools/diacraft/parts/diacraft-web-1-0123456789abcdef.wasm answered 200, application/wasm",
         "/tools/diacraft/assets/diacraft-splash-0123456789abcdef.png answered 200, image/png",
         "/tools/diacraft/assets/help-en-0123456789abcdef.md answered 200, text/markdown",
+        "/tools/diacraft/assets/catalog-da-0123456789abcdef.tsv answered 200, text/tab-separated-values",
+        "/tools/diacraft/assets/dict-en-us-0123456789abcdef.aff answered 200, text/plain",
+        "/tools/diacraft/assets/dict-en-au-fedcba9876543210.dic answered 200, text/plain",
+        "manifest.json names all four pairs of English dictionaries",
         "the root of the site holds nothing",
         "the web app manifest starts at ./ and has the scope ./ and no id",
         "no _headers in the zip",
@@ -365,6 +410,148 @@ fn the_smoke_test_serves_the_zip_from_a_folder_and_finds_every_file_the_loader_n
         smoke(&dir, "application/octet-stream")
     };
     assert!(again.status.success() && say(&again).contains("answered 200, application/octet-stream"), "{}", say(&again));
+}
+
+/// The page's own files: the stylesheet and the icon that `index.html` names beside it are fetched from the folder, and one the zip does not hold is a failure that names the file.
+#[test]
+fn the_smoke_test_fetches_the_files_the_page_names_beside_it() {
+    if !smoke_tools() {
+        return;
+    }
+    let dir = TempDir::new("web-smoke-page");
+    served_app(&dir);
+    dir.write(
+        "app/index.html",
+        "<!DOCTYPE html>\n<link rel=\"stylesheet\" href=\"./page.css\">\n<link rel=\"icon\" href=\"./icon-192.png\">\n<script type=\"module\" src=\"./start.js\"></script>\n",
+    );
+    dir.write("app/page.css", "the stylesheet\n");
+    let made = package("dev-test", &dir.path().join("out"), &dir.path().join("app"));
+    assert!(made.status.success(), "{}", say(&made));
+    let out = smoke(&dir, "application/wasm");
+    let text = say(&out);
+    assert!(out.status.success(), "{text}");
+    assert!(text.contains("/tools/diacraft/page.css answered 200, text/css"), "{text}");
+    assert!(text.contains("/tools/diacraft/icon-192.png answered 200, image/png"), "{text}");
+    // The same page without the stylesheet it names: the check fails and names the file.
+    std::fs::remove_file(dir.path().join("app/page.css")).unwrap();
+    std::fs::remove_dir_all(dir.path().join("out")).unwrap();
+    std::fs::remove_dir_all(dir.path().join("work")).unwrap();
+    let made = package("dev-test", &dir.path().join("out"), &dir.path().join("app"));
+    assert!(made.status.success(), "{}", say(&made));
+    let out = smoke(&dir, "application/wasm");
+    assert!(!out.status.success(), "the smoke test passed although the page's stylesheet is not in the zip: {}", say(&out));
+    assert!(say(&out).contains("/tools/diacraft/page.css answered 404"), "the smoke test did not name the page's missing stylesheet: {}", say(&out));
+}
+
+/// Runs the smoke test on the stand-in app after each change to its folder, and wants it to fail with each of the words.
+fn smoke_refuses(name: &str, cases: &[AssetCase]) {
+    for (what, change, wanted) in cases {
+        let dir = TempDir::new(name);
+        served_app(&dir);
+        change(&dir);
+        let made = package("dev-test", &dir.path().join("out"), &dir.path().join("app"));
+        assert!(made.status.success(), "{what}: {}", say(&made));
+        let out = smoke(&dir, "application/wasm");
+        assert!(!out.status.success(), "{what}: the smoke test passed: {}", say(&out));
+        for word in *wanted {
+            assert!(say(&out).contains(word), "{what}: the smoke test did not say `{word}`: {}", say(&out));
+        }
+    }
+}
+
+/// One case of [`smoke_refuses`]: what is wrong, the change to the app's folder that makes it so, and the words the smoke test must say.
+type AssetCase<'a> = (&'a str, &'a dyn Fn(&TempDir), &'a [&'a str]);
+
+/// Every asset the manifest names is held to the size and SHA-256 it gives: a file of other bytes, of another size, or left out, is refused by name.
+#[test]
+fn the_smoke_test_refuses_an_asset_that_is_not_the_one_the_manifest_names() {
+    if !smoke_tools() {
+        return;
+    }
+    let catalog = "assets/catalog-da-0123456789abcdef.tsv";
+    let dictionary = "assets/dict-en-gb-fedcba9876543210.dic";
+    let splash = "assets/diacraft-splash-0123456789abcdef.png";
+    let same_size = |dir: &TempDir, file: &str| {
+        let size = std::fs::metadata(dir.path().join("app").join(file)).unwrap().len();
+        dir.write_bytes(&format!("app/{file}"), &vec![b'#'; usize::try_from(size).unwrap()]);
+    };
+    smoke_refuses(
+        "web-smoke-assets",
+        &[
+            ("a catalog of other bytes", &|dir: &TempDir| same_size(dir, catalog), &[catalog, "has not the SHA-256 the manifest gives"]),
+            ("a splash picture of other bytes", &|dir: &TempDir| same_size(dir, splash), &[splash, "has not the SHA-256 the manifest gives"]),
+            (
+                "a dictionary of another size",
+                &|dir: &TempDir| dir.write(&format!("app/{dictionary}"), "2\nword\nother\nmore\n"),
+                &[dictionary, "bytes, and the manifest says"],
+            ),
+            (
+                "a dictionary the manifest names and the zip does not hold",
+                &|dir: &TempDir| std::fs::remove_file(dir.path().join("app").join(dictionary)).unwrap(),
+                &[dictionary, "answered 404"],
+            ),
+            (
+                "some of the English dictionaries and not all four pairs",
+                &|dir: &TempDir| {
+                    std::fs::remove_file(dir.path().join("app/assets/dict-en-au-0123456789abcdef.aff")).unwrap();
+                    write_manifest(dir);
+                },
+                &["names some of the English dictionaries and not all four pairs", "dict-en-au-aff"],
+            ),
+        ],
+    );
+}
+
+/// A file of the three new kinds is held to what its reader takes of it, even when its size and SHA-256 are the manifest's; and a kind the check does not know is still refused.
+#[test]
+fn the_smoke_test_refuses_an_asset_its_reader_would_not_take_and_a_kind_it_does_not_know() {
+    if !smoke_tools() {
+        return;
+    }
+    let catalog = "assets/catalog-da-0123456789abcdef.tsv";
+    let affix = "assets/dict-en-us-0123456789abcdef.aff";
+    let words = "assets/dict-en-us-fedcba9876543210.dic";
+    let written = |dir: &TempDir, file: &str, bytes: &[u8]| {
+        dir.write_bytes(&format!("app/{file}"), bytes);
+        write_manifest(dir);
+    };
+    smoke_refuses(
+        "web-smoke-readers",
+        &[
+            (
+                "a dictionary without its word count",
+                &|dir: &TempDir| written(dir, words, b"word/A\nother\n"),
+                &[words, "its first line is not the word count"],
+            ),
+            ("a dictionary with a count and no word", &|dir: &TempDir| written(dir, words, b"2\n\n"), &[words, "it holds no word"]),
+            (
+                "an affix file that says it is not UTF-8",
+                &|dir: &TempDir| written(dir, affix, b"SET KLINGON\n"),
+                &[affix, "its SET line names KLINGON, and the dictionaries of the web version are UTF-8"],
+            ),
+            ("an affix file that is not text", &|dir: &TempDir| written(dir, affix, b"SET UTF-8\n\xff\n"), &[affix, "it is not UTF-8 text"]),
+            ("a catalog with no row", &|dir: &TempDir| written(dir, catalog, b"# only a comment\n"), &[catalog, "it holds no row"]),
+            (
+                "a catalog that is not tab-separated",
+                &|dir: &TempDir| written(dir, catalog, b"# a catalog\nHome,Hjem\n"),
+                &[catalog, "its first row is not a context, a source text and a translation"],
+            ),
+            ("a catalog that is not text", &|dir: &TempDir| written(dir, catalog, b"\tHome\t\xff\n"), &[catalog, "it is not UTF-8 text"]),
+            (
+                "an asset of a kind the check does not know",
+                &|dir: &TempDir| {
+                    dir.write("app/assets/blob-0123456789abcdef.bin", "bytes");
+                    let listed = std::fs::read_to_string(dir.path().join("app/manifest.json")).unwrap().replacen(
+                        r#""assets":{"#,
+                        r#""assets":{"blob":{"file":"assets/blob-0123456789abcdef.bin","bytes":5,"sha256":"00"},"#,
+                        1,
+                    );
+                    dir.write("app/manifest.json", &listed);
+                },
+                &["manifest.json names assets/blob-0123456789abcdef.bin, a kind of file this check does not know"],
+            ),
+        ],
+    );
 }
 
 /// One case of the next test: what is wrong, the change that makes it so in the app's folder, and the words the script must say.

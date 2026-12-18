@@ -1,5 +1,5 @@
 //! The drawing tools' side of the engine: `shape.draw` draws a shape with the Rectangle, Ellipse, Line, Freeform, Arc or Pencil tool from the points of a drag, or carries
-//! a shape's path on from its end vertex, and `shape.close` closes an open path. The rules are named in `draw/pen`, `stencil/drawn.rs` and `docs/editing-commands.md`. A new shape with
+//! a shape's path on from its end vertex or its first, and `shape.close` closes an open path. The rules are named in `draw/pen`, `stencil/drawn.rs` and `docs/editing-commands.md`. A new shape with
 //! two ends (a line, an arc, a stroke of one segment) has each end that `begin` or `end` names glued to a connection point in the step that makes it.
 //!
 //! Lengths are paper inches on the page, as the other editing commands have them; the cells hold the page's drawing units, and the command turns them at its edge.
@@ -8,12 +8,12 @@ use diacraft_doc::Document;
 use serde_json::{Value, json};
 
 use super::params::{end_of, optional_number, optional_whole, page_for, units_per_inch};
-use super::{CommandSpec, has_document, required_text, required_u32};
+use super::{CommandSpec, has_document, optional_text, required_text, required_u32};
 use crate::Session;
-use crate::draw::pen::edit::{self, Ends};
+use crate::draw::pen::edit::{self, Ends, Side};
 use crate::draw::pen::{self, DEFAULT_SMOOTHING, DEFAULT_TOLERANCE, MAX_STROKE_POINTS, P, Settings, Tool};
 use crate::draw::{self, End, Problem, Which};
-use crate::error::{Result, bad, failed};
+use crate::error::{Result, bad, failed, shown};
 use crate::undo_label;
 
 /// The command's own name, which a drawing that is no 1-D shape keeps as its undo step's name.
@@ -35,8 +35,10 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              smoothing: number, optional, 0 to 1 (default 0.5), how much the freeform stroke is smoothed before the curve is fitted; \
              continue: whole number, optional, the id of a shape on the page whose open path goes on from its end vertex (the line, arc, freeform and pencil tools): the first point is \
              taken to be that vertex, and the shape's box grows to the new path; \
+             vertex: text, optional, start or end (default end), with continue: the vertex the path goes on from. From start the new segments come before the path and the stroke's last \
+             point is the path's new first vertex; \
              close: true or false, optional (default false), the last point is put on the first vertex of the path (the stroke's own with the pencil and freeform tools, the shape's with \
-             continue) and the path is closed and takes the fill; \
+             continue, the other vertex of it when vertex is start) and the path is closed and takes the fill; \
              begin: object, optional, {id, point}, the connection point the first end of the new shape is glued to in the same undo step: id a shape on the page, point the number of its \
              connection point from 0. Only a new shape with two ends takes it (a line, an arc, a pencil or freeform stroke of one segment), so it is refused for any other and with continue. \
              An end that cannot be glued (the shape or the point is not there, or the shape's layers allow no glue) stays where the points have it, and the result's notes say why; \
@@ -166,6 +168,19 @@ fn tied(points: &mut [P], at: Option<P>, to: Option<P>) {
     }
 }
 
+/// The vertex a path goes on from: `end` (the default) or `start`, and only with `continue`.
+fn side_of(p: &Value, cmd: &str, continuing: bool) -> Result<Side> {
+    let Some(word) = optional_text(p, "vertex", cmd)? else { return Ok(Side::End) };
+    if !continuing {
+        return Err(bad(cmd, "`vertex` is the vertex of a path that `continue` goes on from: give `continue` as well"));
+    }
+    match word.trim().to_ascii_lowercase().as_str() {
+        "end" => Ok(Side::End),
+        "start" => Ok(Side::Start),
+        _ => Err(bad(cmd, format!("`vertex` must be start or end, not `{}`", shown(word)))),
+    }
+}
+
 /// Draws a shape, or carries a path on → `{page, id, tool, rows, closed, continued, width, height}`: the size of the shape's box in inches. For each of `begin` and `end` given, the
 /// answer has the same key with the connection point the end was glued to, or null with the reason in `notes`.
 fn draw_command(s: &mut Session, p: &Value) -> Result<Value> {
@@ -183,6 +198,7 @@ fn draw_command(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let close = flag(p, "close", ID)?.unwrap_or(false);
     let continuing = optional_whole(p, "continue", ID)?;
+    let side = side_of(p, ID, continuing.is_some())?;
     let asked = asked_ends(p, ID)?;
     const TWO_ENDS: &str = "`begin` and `end` glue the two ends of a new line, arc or curve of one segment";
     // The rectangle and the ellipse tool make closed shapes, and a path that goes on has two segments: refused before anything is put on a point or fitted.
@@ -247,12 +263,13 @@ fn draw_command(s: &mut Session, p: &Value) -> Result<Value> {
                     format!("`continue` goes on from the end of a path with the line, arc, freeform or pencil tool, not the {}", tool.name()),
                 ));
             }
-            let made = s.edit(DRAW_A_SHAPE, |doc| {
-                let made = edit::continue_shape(doc, page, id, close, |ends: Ends| {
-                    // The stroke is tied to the end of the path, and with `close` to its start: both are in drawing units, the stroke in inches.
+            let made = s.edit(undo_label::ADD_SEGMENT, |doc| {
+                let made = edit::continue_shape(doc, page, id, side, close, |ends: Ends| {
+                    // The stroke is tied to the vertex it goes on from, and with `close` to the other one: both are in drawing units, the stroke in inches.
                     let inches = |q: P| (q.0 / k, q.1 / k);
+                    let (from, other) = ends.from(side);
                     let mut points = points;
-                    tied(&mut points, Some(inches(ends.end)), close.then(|| inches(ends.start)));
+                    tied(&mut points, Some(inches(from)), close.then(|| inches(other)));
                     let drawn = fit(&points)?;
                     // The rows without the move to the first point: the path is already there.
                     Ok(drawn.rows.into_iter().skip(1).collect())

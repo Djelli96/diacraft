@@ -130,6 +130,7 @@ pub mod el {
     pub const DATA_LINK: &str = "data-link";
     pub const DATA_CONFLICT: &str = "data-conflict";
     pub const DATA_RULE: &str = "data-rule";
+    pub const DATA_MARKUP: &str = "data-markup";
     pub const ODF_ROOT: &str = "root";
     pub const MANIFEST_ROW: &str = "manifest-row";
     pub const META: &str = "meta";
@@ -299,6 +300,9 @@ pub mod at {
     pub const HYPERLINK: &str = "hyperlink";
     pub const CELLS: &str = "cells";
     pub const ROW_REF: &str = "row";
+    pub const RECORD: &str = "record";
+    pub const UNREAD: &str = "unread";
+    pub const SETS_UNREAD: &str = "sets-unread";
     pub const REPEATED: &str = "repeated";
     /// The suffix of a text attribute whose text is base64.
     pub const B64_SUFFIX: &str = "-b64";
@@ -608,6 +612,7 @@ pub const ELEMENTS: &[ElDef] = &[
             el::DATA_SET,
             el::DATA_COLUMNS,
             el::DATA_COLUMN,
+            el::DATA_MARKUP,
             el::ODF_ROOT,
             el::MANIFEST_ROW,
             el::MASTER_PAGE_ATTRS,
@@ -630,7 +635,9 @@ pub const ELEMENTS: &[ElDef] = &[
             el::ISSUE,
             el::DATA_RECORDSETS,
             el::DATA_CONNECTIONS,
+            el::DATA_CONNECTION,
             el::DATA_SET,
+            el::DATA_MARKUP,
             el::STYLE,
             el::PAGE,
             el::MASTER,
@@ -814,7 +821,12 @@ pub const ELEMENTS: &[ElDef] = &[
         ],
         holds: "nothing",
     },
-    ElDef { name: el::VSDX_HELD, inside: &[el::DOCUMENT], attrs: &[], holds: "rel, content-type, props-rest and windows" },
+    ElDef {
+        name: el::VSDX_HELD,
+        inside: &[el::DOCUMENT],
+        attrs: &[flag(at::SETS_UNREAD, "the package holds shape data sets that were not read; no writer replaces them")],
+        holds: "rel, content-type, props-rest and windows",
+    },
     ElDef {
         name: el::CONTENT_TYPE,
         inside: &[el::VSDX_HELD],
@@ -963,7 +975,7 @@ pub const ELEMENTS: &[ElDef] = &[
         name: el::DATA_CONNECTION,
         inside: &[el::DATA_CONNECTIONS, el::DATA_SET],
         attrs: &[required(at::ID, Kind::U32, "the connection's number")],
-        holds: "attr, one for each other attribute of the connection, in order; a connection may hold a password",
+        holds: "attr, one for each other attribute of the connection, then kept for the nodes inside it, in order; a connection may hold a password",
     },
     ElDef {
         name: el::DATA_SORT,
@@ -1000,7 +1012,7 @@ pub const ELEMENTS: &[ElDef] = &[
             text(at::REL_ID, None, "the relationship ID of that part"),
             text(at::ROWSET, None, "the bytes of that part, in base64, kept for a read-only data set"),
         ],
-        holds: "attr and kept for what the file's record holds beside the rest, then data-source, data-connection, data-columns, data-row, data-link, data-conflict and data-rule, in order",
+        holds: "attr and kept for what the file's record holds beside the rest, then data-source, data-connection, data-columns, data-row, data-link, data-conflict, data-rule and data-markup, in order",
     },
     ElDef {
         name: el::DATA_SOURCE,
@@ -1100,6 +1112,28 @@ pub const ELEMENTS: &[ElDef] = &[
             text(at::LABEL, Some(""), "the label of the shape data field"),
         ],
         holds: "nothing",
+    },
+    ElDef {
+        name: el::DATA_MARKUP,
+        inside: &[el::DATA_SET],
+        attrs: &[
+            required_text(
+                at::RECORD,
+                "set, rel, columns, column, link, conflict, key, key-value or rule: the kind of the record of the file the markup is from",
+            ),
+            text(at::COLUMN, None, "the name of the column a column, key, key-value or rule record is of"),
+            u32_(at::ROW_REF, Some("0"), "the number of the row of a link, a conflict or a key value"),
+            u32_(at::PAGE_ID, Some("0"), "the ID of the page of a link or a conflict"),
+            u32_(at::SHAPE_ID, Some("0"), "the ID of the shape of a link or a conflict"),
+            text(at::TARGET, None, "what a rule compares with: text, name or field"),
+            text(at::LABEL, Some(""), "the label of the shape data field a rule compares with"),
+            text(
+                at::UNREAD,
+                None,
+                "the attributes of attr that are numbers read as none: each name and the value shown in its place, written as `cells`",
+            ),
+        ],
+        holds: "attr and kept for what the record holds that the model has no field for",
     },
     ElDef { name: el::ODF_ROOT, inside: &[el::ODF], attrs: &[text(at::NAME, Some(""), "the root element's name")], holds: "attr" },
     ElDef { name: el::MANIFEST_ROW, inside: &[el::ODF], attrs: &[text(at::NAME, Some(""), "the entry the row names")], holds: "attr" },

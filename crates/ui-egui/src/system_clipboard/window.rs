@@ -739,7 +739,7 @@ impl DiacraftApp {
         let answer = self.execute("edit.paste_external", &ask.params())?;
         let shapes = made(&answer);
         self.use_up_click(&shapes);
-        self.select(&shapes);
+        self.select_if_shown(ask.page, &shapes);
         let notes: Vec<&str> = answer.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
         if !notes.is_empty() {
             self.set_notice(&capitalised(&notes.join("; ")));
@@ -761,8 +761,16 @@ impl DiacraftApp {
         let answer = self.execute("edit.paste", &params)?;
         let shapes = made(&answer);
         self.use_up_click(&shapes);
-        self.select(&shapes);
+        self.select_if_shown(ask.page, &shapes);
         Ok(())
+    }
+
+    /// Selects `shapes` of `page` in the view in front, **only if that view shows the page**: a paste that waited for the system clipboard goes to the page it was asked for, and
+    /// the view in front may have gone to another page or another view meanwhile.
+    fn select_if_shown(&mut self, page: u32, shapes: &[u32]) {
+        if self.current_page() == Some(page) {
+            self.select(shapes);
+        }
     }
 }
 

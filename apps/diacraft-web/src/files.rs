@@ -26,6 +26,8 @@ pub const MAX_HANDLES: usize = 16;
 pub struct Turns {
     last: u64,
     newest: Vec<(PathBuf, u64)>,
+    /// The newest turn each file was given up on: at most [`MAX_HANDLES`] files, the one given up longest ago forgotten past that.
+    given_up: Vec<(PathBuf, u64)>,
 }
 
 impl Turns {
@@ -42,13 +44,21 @@ impl Turns {
 
     /// The window has given up on the hand-over of the file at `path`: its turn ends, as a later hand-over's would end it, and **a late answer of the browser (the permission, the open stream, a refusal)
     /// finds that it is no longer the newest and writes nothing**. The window holds one save of the drawing's file at a time (Save waits for the answer), so the newest hand-over of the path is the one
-    /// it gave up on.
+    /// it gave up on. The give-up is kept after the path's newest turn is forgotten, up to [`MAX_HANDLES`] files.
     pub fn give_up(&mut self, path: &Path) {
-        self.take(path);
+        let turn = self.take(path);
+        self.given_up.retain(|(known, _)| known != path);
+        self.given_up.push((path.to_path_buf(), turn));
+        if self.given_up.len() > MAX_HANDLES {
+            self.given_up.remove(0);
+        }
     }
 
-    /// Whether no later hand-over of the file at `path` has begun since `turn` was taken. A file that is forgotten has had none that is known of.
+    /// Whether no later hand-over of the file at `path` has begun since `turn` was taken, and `turn` was not given up on. A file that is forgotten has had none that is known of, unless it was given up.
     pub fn holds(&self, path: &Path, turn: u64) -> bool {
+        if self.given_up.iter().any(|(known, given_up)| known == path && turn <= *given_up) {
+            return false;
+        }
         self.newest.iter().find(|(known, _)| known == path).is_none_or(|(_, newest)| *newest == turn)
     }
 }
@@ -57,8 +67,8 @@ impl Turns {
 const MAX_ACCEPT_EXTENSION: usize = 16;
 
 /// The extensions of DiaCraft's own files, of VSDX and OpenDocument drawings, stencils and templates, and of draw.io diagrams (`.drawio` and `.dio`, as the desktop's Open dialog
-/// lists them), and the SVG types, which open as a new drawing holding one picture, and scene JSON (`.excalidraw` and `.json`): what `file.open` takes (a test holds this to the engine's own list).
-const DRAWING_EXTENSIONS: [&str; 18] = [
+/// lists them), and the SVG types, which open as a new drawing holding one picture, scene JSON (`.excalidraw` and `.json`), DOT graphs (`.dot` and `.gv`), GraphML graphs (`.graphml`), BPMN process models (`.bpmn`), Mermaid flowcharts (`.mmd` and `.mermaid`) and the legacy XML drawing format (`.vdx`, `.vsx` and `.vtx`): what `file.open` takes (a test holds this to the engine's own list).
+const DRAWING_EXTENSIONS: [&str; 27] = [
     "diacraft",
     "diacraft-template",
     "diacraft-stencil",
@@ -77,6 +87,15 @@ const DRAWING_EXTENSIONS: [&str; 18] = [
     "svgz",
     "excalidraw",
     "json",
+    "dot",
+    "gv",
+    "graphml",
+    "bpmn",
+    "mmd",
+    "mermaid",
+    "vdx",
+    "vsx",
+    "vtx",
 ];
 
 /// The extensions of the stencil files `stencil.open` takes.
@@ -95,6 +114,7 @@ pub fn extensions(want: Want) -> &'static [&'static str] {
         Want::DataWorkbook => &["xlsx", "xlsm"],
         Want::DataText => &["csv", "tsv", "txt"],
         Want::DataFile => &["xlsx", "xlsm", "csv", "tsv", "txt"],
+        Want::Dictionary => &["dic", "aff", "zip", "oxt"],
     }
 }
 
@@ -108,6 +128,7 @@ pub fn description(want: Want) -> &'static str {
         Want::DataWorkbook => "Excel workbooks",
         Want::DataText => "Text files",
         Want::DataFile => "Workbooks and text files",
+        Want::Dictionary => "Dictionaries",
     }
 }
 
@@ -127,13 +148,21 @@ pub fn mime_of(name: &str) -> &'static str {
     match std::path::Path::new(name).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
         Some("png") => "image/png",
         Some("svg") => "image/svg+xml",
+        Some("excalidraw") => "application/vnd.excalidraw+json",
         Some("pdf") => "application/pdf",
         // A shape report written as CSV: the media type the standard registers.
         Some("csv") => "text/csv",
         // A web page DiaCraft wrote; the download attribute saves it, the browser never shows it in place of the app.
         Some("html" | "htm") => "text/html",
+        Some("pptx") => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         _ => "application/octet-stream",
     }
+}
+
+/// Whether the file called `name`, `size` bytes long, is more than the reader its name tells takes, by its first bytes, `head`: as many as
+/// [`diacraft_engine::import::probe_length`] says, which is none for a file that is not.
+pub fn past_its_reader(name: &str, size: u64, head: &[u8]) -> bool {
+    diacraft_engine::import::file_limit(name, head).is_some_and(|limit| size > limit)
 }
 
 /// The ranges of a file of `size` bytes, a piece each, in order: `(start, end)` with `end` past the last byte, none empty, together all of the file and no byte twice.
@@ -197,6 +226,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_file_too_large_for_its_reader_is_told_from_its_first_bytes() {
+        for name in ["graph.gv", "graph.graphml", "order.bpmn", "flow.mmd", "plan.vdx", "shapes.vsx", "start.vtx"] {
+            let most = diacraft_engine::import::file_limit(name, b"").unwrap();
+            assert_eq!(diacraft_engine::import::probe_length(name, most), 0);
+            assert!(!past_its_reader(name, most, b""));
+            assert!((1..=64 * 1024).contains(&diacraft_engine::import::probe_length(name, most + 1)));
+            assert!(past_its_reader(name, most + 1, b"digraph { a -> b }"), "{name}");
+            assert!(!past_its_reader(name, most + 1, b"PK\x03\x04"), "a package under that name is a drawing");
+            assert!(!past_its_reader("plan.vsdx", most + 1, b"digraph { a -> b }"));
+        }
+    }
+
+    #[test]
     fn the_pieces_of_a_file_are_all_of_it_in_order_and_none_twice() {
         assert_eq!(chunks(0).count(), 0, "an empty file has no piece");
         assert_eq!(chunks(1).collect::<Vec<_>>(), [(0, 1)]);
@@ -240,8 +282,12 @@ mod tests {
         for extension in extensions(Want::Stencil) {
             assert!(names(stencil, extension), ".{extension} is not in the engine's doc of stencil.open: {stencil}");
         }
-        assert_eq!(extensions(Want::Drawing).len(), 18);
+        assert_eq!(extensions(Want::Drawing).len(), 27);
         assert!(extensions(Want::Drawing).contains(&"excalidraw") && extensions(Want::Drawing).contains(&"json"), "scene JSON");
+        assert!(extensions(Want::Drawing).contains(&"dot") && extensions(Want::Drawing).contains(&"gv"), "DOT graphs");
+        assert!(extensions(Want::Drawing).contains(&"graphml"), "GraphML graphs");
+        assert!(extensions(Want::Drawing).contains(&"bpmn"), "BPMN process models");
+        assert!(extensions(Want::Drawing).contains(&"mmd") && extensions(Want::Drawing).contains(&"mermaid"), "Mermaid flowcharts");
         assert!(extensions(Want::Picture).contains(&"png") && extensions(Want::Picture).contains(&"jpeg"));
         assert!(extensions(Want::Drawing).contains(&"svg") && extensions(Want::Drawing).contains(&"svgz"), "SVG-OPEN");
         assert!(extensions(Want::Picture).contains(&"svg") && extensions(Want::Picture).contains(&"svgz"), "PICTURE-SVG-UI");
@@ -279,10 +325,26 @@ mod tests {
         assert!(!Want::EmployeeTable.is_data() && !Want::Drawing.is_data());
     }
 
+    /// A dictionary is a Hunspell pair, chosen one file at a time, or an archive of pairs; the extensions are those `language.add_dictionary` names.
+    #[test]
+    fn the_chooser_of_a_dictionary_lists_the_two_files_of_a_pair_and_the_archives() {
+        assert_eq!(input_accept(Want::Dictionary), ".dic,.aff,.zip,.oxt");
+        assert_eq!(description(Want::Dictionary), "Dictionaries");
+        assert!(!Want::Dictionary.is_data());
+        let add = diacraft_engine::find_command("language.add_dictionary").map(|c| c.params).unwrap_or_default();
+        for extension in ["aff", "dic", "oxt"] {
+            assert!(add.contains(&format!(".{extension}")), ".{extension} is not in the engine's doc of language.add_dictionary: {add}");
+        }
+        assert_eq!(listable(extensions(Want::Dictionary)).len(), 4, "the File System Access API lists all four");
+    }
+
     #[test]
     fn the_accept_list_of_an_input_has_dots_and_commas() {
         assert!(input_accept(Want::Drawing).starts_with(".diacraft,.diacraft-template,"));
-        assert!(input_accept(Want::Drawing).ends_with(",.odg,.otg,.fodg,.drawio,.dio,.svg,.svgz,.excalidraw,.json"));
+        assert!(
+            input_accept(Want::Drawing)
+                .ends_with(",.odg,.otg,.fodg,.drawio,.dio,.svg,.svgz,.excalidraw,.json,.dot,.gv,.graphml,.bpmn,.mmd,.mermaid,.vdx,.vsx,.vtx")
+        );
         assert_eq!(input_accept(Want::Stencil), ".diacraft-stencil,.vssx,.vssm");
     }
 
@@ -303,6 +365,7 @@ mod tests {
         assert_eq!(mime_of("Asset report.CSV"), "text/csv");
         assert_eq!(mime_of("plan.html"), "text/html");
         assert_eq!(mime_of("Plan.HTM"), "text/html");
+        assert_eq!(mime_of("Deck.PPTX"), "application/vnd.openxmlformats-officedocument.presentationml.presentation");
         for other in ["plan.vsdx", "plan.diacraft", "plan.odg", "plan.drawio", "plan", ""] {
             assert_eq!(mime_of(other), "application/octet-stream", "{other}");
         }

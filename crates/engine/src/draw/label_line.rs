@@ -135,7 +135,7 @@ fn line_at(doc: &Document, connector: &SheetRef, turn: &TurnedLabel, steps: &mut
 }
 
 /// What `text` works out to on the cached cells of `sheet`, a number, within the steps left.
-fn measure(doc: &Document, sheet: &SheetRef, text: &str, steps: &mut u64) -> Option<f64> {
+pub(super) fn measure(doc: &Document, sheet: &SheetRef, text: &str, steps: &mut u64) -> Option<f64> {
     let options = EvalOptions { operands: OperandMode::Cached, ..crate::measure::eval_options() };
     let done = evaluate_text_with(doc, sheet, None, text, &options, &Budget { steps: *steps, bytes: Budget::DEFAULT_BYTES });
     *steps = steps.saturating_sub(done.steps);

@@ -5,7 +5,7 @@ summary: Run one of ten reports on the page, as a table or a CSV file: count its
 keywords: report, shape report, schedule, door schedule, window schedule, equipment list, valve list, table, inventory, count shapes, bill of materials, quantity, master name, shape data, csv, spreadsheet, export, comma separated
 site: no
 ---
-A shape report lists the shapes of one kind on the page, with their text and their Shape Data, one row each, or, in the Inventory report, counts all the shapes of the page by the master they come from. DiaCraft places the list on the page as a table that you can move, restyle and type in, or writes it as a CSV file that a spreadsheet opens.
+A shape report lists the shapes of one kind on the page, with their text and their Shape Data, one row each, or, in the Inventory report, counts the shapes of the page by the master they come from. DiaCraft places the list on the page as a table that you can move, restyle and type in, or writes it as a CSV file that a spreadsheet opens.
 
 ## Run a report
 
@@ -41,22 +41,25 @@ Programs can write the same file with [Export Shape Report to CSV](cmd:report.ex
 
 ## Count the shapes of a page {#inventory}
 
-The **Inventory** report counts the shapes of the page by the master each one comes from: one row for each master's name, under **Master Name**, with how many shapes of it the page holds, under **Quantity**. Use it for a bill of materials: how many valves, breakers or chairs a plan holds.
+The **Inventory** report counts the shapes of the page that come from a master: one row for each master's name, under **Master Name**, with how many shapes of it the page holds, under **Quantity**. Connectors count too. Use it for a bill of materials: how many valves, breakers or chairs a plan holds.
 
 - The rows go by name from A to Z. A name is read as text, so "16-Point Star" comes before "5-Point Star", and two names that differ only in capital letters are two rows, next to each other.
-- Shapes that come from no master share one last row, whose Master Name is empty: groups you made, connectors drawn with the Connector tool, shapes you drew, guides and pictures.
-- The shapes inside a group you made count one by one, and the group counts too. A shape that comes from a master counts once, even when it is made of several parts.
+- A connector drawn with the Connector tool counts in the row **Dynamic connector**, with the shapes of a master of that name. A line drawn with the Line tool does not count.
+- Shapes that come from no master are left out: shapes you drew with a tool, groups you made, text boxes, guides and pictures.
+- The shapes inside a group you made count one by one, and the group does not. A shape that comes from a master counts once, even when it is made of several parts.
 - Masters of the same name, brought in from two stencils say, share one row.
 - Report tables are not counted, nor the shapes of a background page. A shape on a hidden layer counts.
 - There is no total row.
 
 A CSV file of the Inventory has the two columns. With **All pages** it has a **Page** column first, and one line for each page and name. A table on the page keeps 500 rows; a CSV file keeps every name.
 
+When a page holds shapes but none of them counts, DiaCraft says so and adds what the Inventory counts, so that the page does not seem unread.
+
 ## The reports {#list}
 
 | Report | Lists the shapes whose data says they are |
 |---|---|
-| Inventory | every shape on the page, counted by its master |
+| Inventory | every shape on the page that comes from a master, and connectors, counted by master |
 | Door schedule | doors |
 | Window schedule | windows |
 | Space report | spaces |
@@ -69,7 +72,7 @@ A CSV file of the Inventory has the two columns. With **All pages** it has a **P
 
 Each report but the Inventory lists the shape's text first, then the Shape Data fields of its kind in a fixed order. A field that is hidden on a shape is left empty, except the space an asset belongs to in the Move report. These columns are DiaCraft's own choice and may change.
 
-The four lists for process drawings each start with **Displayed Text**, which is always there. In the Equipment, Pipeline and Instrument lists it is the shape's text or, when the shape has none, its tag, such as **E-1**; in the Valve list it is the valve's text, also when no valve has any. The Equipment list goes on with **Description**, **Manufacturer**, **Material** and **Model**. The Pipeline list goes on with **Description**, **Line Size**, **Schedule**, **Design Pressure**, **Design Temperature** and **Quantity**, which is 1 for each pipeline. The Instrument list goes on with **Description**, **Connection Size**, **Service**, **Manufacturer** and **Model**. The Valve list goes on with **Description**, **Line Size**, **Valve Class**, **Manufacturer** and **Model**. None of them has a tag column, and a field that holds nothing stays empty.
+The four lists for process drawings each start with **Displayed Text**, which is always there. It is the shape's text or, when the shape has none, its tag, such as **E-1**. A valve with no number has the tag **V-0**. It shows nothing there unless it has text of its own. The rows of these four lists go by **Displayed Text** from A to Z, not by the order of the page. Tags are read as text, so **E-10** comes before **E-2**. The Equipment list goes on with **Description**, **Manufacturer**, **Material** and **Model**. The Pipeline list goes on with **Description**, **Line Size**, **Schedule**, **Design Pressure**, **Design Temperature** and **Quantity**, which is 1 for each pipeline. The Instrument list goes on with **Description**, **Connection Size**, **Service**, **Manufacturer** and **Model**. The Valve list goes on with **Description**, **Line Size**, **Valve Class**, **Manufacturer** and **Model**. None of them has a tag column, and a field that holds nothing stays empty.
 
 ## Drop a report shape {#drop}
 

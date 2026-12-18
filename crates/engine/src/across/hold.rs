@@ -155,7 +155,7 @@ pub(crate) struct Left {
 }
 
 /// The part a relationship's target names, from the part the relationship comes from (absolute from the package's root, or relative to the source's folder, `.` and `..` resolved).
-fn resolve(source: &str, target: &str) -> Option<String> {
+pub(crate) fn resolve(source: &str, target: &str) -> Option<String> {
     let mut path: Vec<&str> = Vec::new();
     if !target.starts_with('/') {
         path.extend(source.split('/').filter(|s| !s.is_empty()));

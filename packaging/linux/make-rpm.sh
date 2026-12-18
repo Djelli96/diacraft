@@ -6,7 +6,7 @@
 #   NAME     what goes in the file name: the release's version (0.2.4), or a label for a test build. Letters, digits, `.`, `_` and `-` only. A tag (v0.2.4) is named
 #            as its version, with no `v` in the file name.
 #   OUT_DIR  where the package is written; created when it is not there.
-#   BIN_DIR  a folder holding the release programs `diacraft` and `diacraft-cli`, and `stencils/` beside them.
+#   BIN_DIR  a folder holding the release programs `diacraft` and `diacraft-cli`, `stencils/` and `language-packs/` beside them (`bash packaging/language-packs.sh fetch`).
 #
 # Writes OUT_DIR/diacraft-NAME-linux-CPU.rpm (CPU is x86_64 or aarch64, read from the programs, which is also the package's own architecture) and prints its path. The name follows
 # the downloads' (diacraft-<version>-linux-<cpu>), and not Fedora's own (diacraft-<version>-<release>.<arch>.rpm): dnf and rpm read the fields inside, never the file name.
@@ -163,6 +163,7 @@ install -m 644 "$root/packaging/linux/app.diacraft.desktop" "$share/applications
 stage_documents "$share"
 install -d -m 755 "$share/diacraft"
 add_stencils "$bin/stencils" "$share/diacraft/stencils"
+add_language_packs "$bin/language-packs" "$share/diacraft/language-packs"
 install -m 644 "$root/assets/branding/diacraft-icon-256.png" "$share/icons/hicolor/256x256/apps/app.diacraft.png"
 add_licences "$build"
 chmod 644 "$build"/LICENSE-MIT "$build"/LICENSE-APACHE "$build"/NOTICE "$build"/ATTRIBUTION.md "$build"/THIRD-PARTY-LICENSES.txt

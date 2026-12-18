@@ -8,9 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::data_sets::{
-    Column, ColumnType, DataSet, DataSetError, DataSets, LinkRule, LinkTarget, MAX_SHAPES_PER_DATA_COMMAND, Row as DataRow,
-};
+use diacraft_doc::data_sets::{Column, DataSet, DataSetError, DataSets, LinkRule, LinkTarget, MAX_SHAPES_PER_DATA_COMMAND, Row as DataRow};
 use diacraft_doc::{CellAddr, CellEdit, Document, ShapeRef, ShapeType, SheetRef, TextPart, Value, WriteOrigin};
 
 use super::data_graphic::definition::{self, Definition};
@@ -19,14 +17,13 @@ use super::scan::Named;
 use super::shapedata::{self, Kind, LinkWrite, LinkedValue, NewField, SeenRow};
 use super::{Problem, layers, require_page, require_shape_indexed, shown_parts};
 
+mod auto;
 mod dropped;
+
+pub(crate) use auto::{Auto, Quick, autolink, quick_link};
 
 /// The cell of the document sheet that holds "Apply after Linking Data to Shapes" (`features/data-graphics.md`).
 const AFTER_LINK_CELL: &str = "DataGraphicAfterLink";
-/// The design given to a newly linked shape when the page has no data graphic yet: a progress bar of a number.
-const BAR_DESIGN: &str = "estuary-gauge";
-/// And the one that shows a text.
-const TEXT_DESIGN: &str = "sail-tag";
 
 /// A refusal of the model, in its words.
 fn refused(error: DataSetError) -> Problem {
@@ -465,8 +462,14 @@ fn page_candidates(doc: &Document, page: u32) -> Result<(Vec<u32>, usize), Probl
     Ok((open, locked.len()))
 }
 
-/// What a shape holds that a pair of Link Data compares: its shown text, its name, or what its shown field of that label shows. `None` when there is nothing to compare, which matches
-/// no row.
+/// What a pair of Link Data compares of a text: its characters, each as its Unicode lowercase, without the white space at its end. Blanks at the start count. A text of blanks
+/// alone gives the empty text, which matches nothing.
+fn compared(text: &str) -> String {
+    text.trim_end().chars().flat_map(char::to_lowercase).collect()
+}
+
+/// What a shape holds that a pair of Link Data compares: its shown text, its name, or what its shown field of that label shows, each as [`compared`] makes it. `None` when there is nothing
+/// to compare, which matches no row.
 fn shape_side(doc: &Document, at: &ShapeRef, id: u32, rows: &[SeenRow], target: &LinkTarget) -> Option<String> {
     let text = match target {
         LinkTarget::Text => shown_parts(doc, at)
@@ -484,11 +487,12 @@ fn shape_side(doc: &Document, at: &ShapeRef, id: u32, rows: &[SeenRow], target: 
         }
         LinkTarget::Field(label) => rows.iter().find(|r| !r.invisible && r.label == **label)?.shown.clone(),
     };
+    let text = compared(&text);
     (!text.is_empty()).then_some(text)
 }
 
-/// The shapes of `page` that match a row of the set by every pair of `rules`: the value of the pair's column, as it is shown, equals what the shape holds, exactly. A shape that
-/// matches two rows takes the lowest row id. `named` are the shapes to look at, all top-level shapes when there are none. A shape linked to another row keeps it unless `replace`.
+/// The shapes of `page` that match a row of the set by every pair of `rules`: the value of the pair's column, as it is shown, equals what the shape holds, taking no account
+/// of letter case or of blanks at the end ([`compared`]). A shape that matches two rows takes the lowest row id. `named` are the shapes to look at, all top-level shapes when there are none. A shape linked to another row keeps it unless `replace`.
 /// `among` limits the rows a shape can match, as Autolink After Refresh does to the rows the refresh added.
 pub(crate) fn matching(
     doc: &Document,
@@ -507,10 +511,10 @@ pub(crate) fn matching(
             .ok_or_else(|| Problem::bad(DataSetError::NoSuchColumn { set: set_id, column: rule.column.chars().take(64).collect() }.to_string()))?;
         columns.push(column);
     }
-    // The rows by what their columns show: the lowest row id for each.
+    // The rows by what their columns show, as compared: the lowest row id for each.
     let mut by_values: HashMap<Vec<String>, u32> = HashMap::with_capacity(set.rows().len());
     for row in set.rows().iter().filter(|row| among.is_none_or(|ids| ids.contains(&row.id))) {
-        let shown: Vec<String> = columns.iter().map(|c| value_of(&set, row, c).shown(kind_of(c))).collect();
+        let shown: Vec<String> = columns.iter().map(|c| compared(&value_of(&set, row, c).shown(kind_of(c)))).collect();
         if shown.iter().all(|v| !v.is_empty()) {
             by_values.entry(shown).and_modify(|id| *id = (*id).min(row.id)).or_insert(row.id);
         }
@@ -650,28 +654,15 @@ type Key = (String, Option<String>, Option<(u64, u64)>);
 /// The shapes to give one graphic, by its key.
 type Groups = BTreeMap<Key, (Give, Vec<u32>)>;
 
-/// The first shown column of `set` that `shape`'s fields hold and `wanted` picks, as the window orders them.
-fn first_field<'a>(set: &DataSet, found: &[Option<&'a SeenRow>], wanted: impl Fn(ColumnType) -> bool) -> Option<&'a SeenRow> {
-    let by_identity: HashMap<&str, &SeenRow> = set.columns().iter().zip(found).filter_map(|(c, f)| f.map(|f| (&*c.identity, f))).collect();
-    set.columns_in_window().into_iter().filter(|c| c.visible && wanted(c.kind)).find_map(|c| by_identity.get(&*c.identity).copied())
-}
-
-/// The graphic a newly linked shape gets: the design applied last on the page, when the shape has the field it follows; else a progress bar of the first shown number or
-/// currency column, else the text of the first shown column. `None` for a shape with no field of the set.
-fn choose(set: &DataSet, rows: &[SeenRow], held: &HashSet<&str>, last: Option<&Choice>) -> Option<Choice> {
-    let found = fields_of(set, rows, held);
-    if let Some(&(design, ref field)) = last {
-        match (design.follows, field) {
-            (None, _) => return Some((design, None)),
-            (Some(_), Some(field)) if rows.iter().any(|r| r.name.eq_ignore_ascii_case(field)) => return Some((design, Some(field.clone()))),
-            _ => {}
-        }
+/// The graphic a newly linked shape gets from the design applied last on the page: that design, when the shape has the field it follows. `None` when the page has
+/// none or the shape lacks the field.
+fn last_design(rows: &[SeenRow], last: Option<&Choice>) -> Option<Choice> {
+    let &(design, ref field) = last?;
+    match (design.follows, field) {
+        (None, _) => Some((design, None)),
+        (Some(_), Some(field)) if rows.iter().any(|r| r.name.eq_ignore_ascii_case(field)) => Some((design, Some(field.clone()))),
+        _ => None,
     }
-    if let Some(number) = first_field(set, &found, |k| matches!(k, ColumnType::Number | ColumnType::Currency)) {
-        return data_graphic::design(BAR_DESIGN).map(|d| (d, Some(number.name.clone())));
-    }
-    let any = first_field(set, &found, |_| true)?;
-    data_graphic::design(TEXT_DESIGN).map(|d| (d, Some(any.name.clone())))
 }
 
 /// The graphics the shapes of a page show, and which shapes are linked to which row of a data set: what a shape newly linked to a row takes its graphic from.
@@ -729,21 +720,19 @@ struct Receiver {
 /// How a shape comes to be linked, which decides the graphic it gets when no shape linked to its row shows one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Linked {
-    /// The row was linked to a shape that was there: the design the page used last, else a built-in one (see [`choose`]).
+    /// The row was linked to a shape that was there: the design the page used last, else the data graphic of the data set (see [`dropped`]).
     ByHand,
     /// The shape was made from the row, dropped on the page: the data graphic of its data set (see [`dropped`]).
     Dropped,
 }
 
-/// The shapes of `shapes` that get a graphic: those that show none and have none of a definition, each with what `rule` gives a shape of its Shape Data rows, of which other data sets hold
-/// those named.
+/// The shapes of `shapes` that get a graphic: those that show none and have none of a definition, each with what `rule` gives a shape of its Shape Data rows.
 fn receivers(
     doc: &Document,
     page: u32,
-    set: &DataSet,
     shapes: &[u32],
     shown: &HashSet<u32>,
-    rule: impl Fn(&[SeenRow], &HashSet<&str>) -> Option<Give>,
+    rule: impl Fn(&[SeenRow]) -> Option<Give>,
 ) -> Result<Vec<Receiver>, Problem> {
     let mut found = Vec::new();
     for &shape in shapes.iter().filter(|s| !shown.contains(*s)) {
@@ -753,8 +742,7 @@ fn receivers(
             continue;
         }
         let rows = shapedata::seen_rows(doc, &at)?;
-        let held = held_by_others(&doc.data_sets, set.id(), page, shape, &rows);
-        let rule = rule(&rows, &held);
+        let rule = rule(&rows);
         found.push(Receiver { shape, rows, rule });
     }
     Ok(found)
@@ -794,9 +782,9 @@ pub(crate) fn graphics_after_link(doc: &mut Document, page: u32, set_id: u32, sh
     let graphics = data_graphic::list(doc, page, None)?;
     let shown: HashSet<u32> = graphics.iter().filter_map(|g| g.shape).chain(graphics.iter().map(|g| g.graphic)).collect();
     let last = graphics.iter().max_by_key(|g| g.graphic).and_then(|g| data_graphic::design(&g.design).map(|d| (d, g.field.clone())));
-    let of_set = if how == Linked::Dropped { dropped::graphic_of(&set).map(|made| Give::OfSet(Arc::new(made))) } else { None };
-    let wanting = receivers(doc, page, &set, shapes, &shown, |rows, held| match how {
-        Linked::ByHand => choose(&set, rows, held, last.as_ref()).map(Give::from),
+    let of_set = dropped::graphic_of(&set).map(|made| Give::OfSet(Arc::new(made)));
+    let wanting = receivers(doc, page, shapes, &shown, |rows| match how {
+        Linked::ByHand => last_design(rows, last.as_ref()).map(Give::from).or_else(|| of_set.clone()),
         Linked::Dropped => of_set.clone(),
     })?;
     if wanting.is_empty() {

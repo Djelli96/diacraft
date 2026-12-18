@@ -1,14 +1,31 @@
 //! The laws of the `paste_data` and `paste_diagram` targets, which the engine's tests include: another program's clipboard data read as a paste reads it. For
 //! `paste_data` the first byte chooses the kind; the rest is its data. A list of files is parsed and no file is read. For `paste_diagram` the first
-//! byte chooses the form a diagram's XML comes in and the rest follows the root, so that the reader of the model is reached on every input.
+//! byte chooses the form a diagram's XML or a scene's JSON comes in and the rest follows the root, so that the reader of each is reached on every input.
+
+pub mod convert;
+pub mod graph;
+pub mod scene;
 
 use diacraft_engine::draw::MAX_TEXT_CHARS;
 use diacraft_engine::draw::pictures::{MAX_PICTURE_BYTES, MAX_PICTURE_PIXELS};
 use diacraft_engine::external::{self, Content, Kind, MAX_FILES, Read};
 
 /// The kinds the first byte chooses among: every one that reads bytes alone.
-pub const KINDS: [Kind; 12] =
-    [Kind::Svg, Kind::Emf, Kind::Wmf, Kind::Png, Kind::Dib, Kind::Bmp, Kind::Tiff, Kind::Jpeg, Kind::CfHtml, Kind::Html, Kind::Rtf, Kind::Text];
+pub const KINDS: [Kind; 13] = [
+    Kind::Svg,
+    Kind::Emf,
+    Kind::Wmf,
+    Kind::Png,
+    Kind::Dib,
+    Kind::Bmp,
+    Kind::Tiff,
+    Kind::Jpeg,
+    Kind::Gif,
+    Kind::CfHtml,
+    Kind::Html,
+    Kind::Rtf,
+    Kind::Text,
+];
 
 /// The law over `input`.
 pub fn paste_data(input: &[u8]) {
@@ -29,18 +46,20 @@ pub fn paste_data(input: &[u8]) {
 }
 
 /// The heads `paste_diagram` puts before the fuzzer's bytes, and the kind each is read as: the model bare, after its first two cells, percent-encoded, as the text
-/// of HTML, as Windows' HTML, a file of pages, and the bytes alone.
-pub const DIAGRAM_HEADS: [(Kind, &str); 7] = [
+/// of HTML, as Windows' HTML, a file of pages, a scene's envelope as text and as the text of HTML, and the bytes alone.
+pub const DIAGRAM_HEADS: [(Kind, &str); 9] = [
     (Kind::Text, "<mxGraphModel><root><mxCell id=\"0\"/><mxCell id=\"1\" parent=\"0\"/>"),
     (Kind::Text, "<mxGraphModel>"),
     (Kind::Text, "%3CmxGraphModel%3E%3Croot%3E"),
     (Kind::Html, "<div>&lt;mxGraphModel&gt;&lt;root&gt;"),
     (Kind::Html, "<pre>%3CmxGraphModel%3E"),
     (Kind::Text, "<mxfile><diagram name=\"a\">"),
+    (Kind::Text, "{\"type\":\"excalidraw/clipboard\",\"elements\":["),
+    (Kind::Html, "<div>{&quot;type&quot;:&quot;excalidraw/clipboard&quot;,&quot;elements&quot;:["),
     (Kind::Text, ""),
 ];
 
-/// The law of `paste_diagram` over `input`: what a paste reads of a diagram's XML is shapes the clipboard's format holds within a copy's caps, text, nothing or a
+/// The law of `paste_diagram` over `input`: what a paste reads of a diagram's XML or a scene's JSON is shapes the clipboard's format holds within a copy's caps, text, nothing or a
 /// refusal, and never a panic.
 pub fn paste_diagram(input: &[u8]) {
     let Some((first, data)) = input.split_first() else { return };

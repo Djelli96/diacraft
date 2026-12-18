@@ -12,7 +12,8 @@
 //!   ([`machine_unavailable`]).
 //! - **`cargo xtask kani` proves them**: every harness of every crate, in parallel, each with a time limit. It takes minutes, so it is not
 //!   part of `ci`. A harness that fails, times out, or has a `kani::cover!` that no input reaches (the proof would then say nothing) fails
-//!   the command, and the output names it.
+//!   the command, and the output names it. When the memory cap of a run kills `kani-driver`, or a harness has no result, the harnesses without
+//!   one are proved again one at a time ([`recover`]), so that a crate loses one harness and not all of them.
 //!
 //! The version is pinned: Kani changes what it models (and how it words its output, which this module reads) between releases, so a
 //! proof is only as good as the release it was written and checked with.
@@ -23,6 +24,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::ci::Outcome;
+
+mod recover;
+
+pub use recover::{Proved, Runner, Step, alone_command, list_command, prove_crate, read_list};
 
 /// The Kani release the harnesses are written for and the gate runs.
 pub const VERSION: &str = "0.68.0";
@@ -169,8 +174,13 @@ pub struct Report {
     pub verified: Option<usize>,
     /// See `verified`.
     pub total: Option<usize>,
-    /// The harnesses Kani lists as failed, a timed-out one among them.
+    /// The harnesses Kani lists as failed, a timed-out one among them. A failed block counts too, so a run whose driver died before it wrote its summary
+    /// still names them.
     pub failed: Vec<String>,
+    /// The harnesses Kani began (a `Checking harness` line), in the order it began them.
+    pub started: Vec<String>,
+    /// The harnesses that have a result: a `VERIFICATION:-` line in a thread's block, or a name in the summary of failures.
+    pub finished: Vec<String>,
     /// The harnesses whose time ran out.
     pub timed_out: Vec<String>,
     /// The harnesses with a `kani::cover!` that no input reaches: such a proof may hold for no input at all.
@@ -207,6 +217,13 @@ fn completed(line: &str) -> Option<(usize, usize)> {
     Some((verified, total))
 }
 
+/// Adds `name` to `list` unless it is there: Kani names a failed harness twice, in its block and in its summary.
+fn push_new(list: &mut Vec<String>, name: &str) {
+    if !list.iter().any(|n| n == name) {
+        list.push(name.to_owned());
+    }
+}
+
 /// Reads the terse output of a proof run. A harness's result comes as a block that starts at a `Thread N:` line (the harness it belongs
 /// to is the one `Thread N: Checking harness ...` named), so each line is read against the thread that last spoke.
 pub fn read_report(output: &str) -> Report {
@@ -221,8 +238,18 @@ pub fn read_report(output: &str) -> Report {
         }
         if let Some(name) = checking(rest) {
             harness_of.insert(thread, name);
+            push_new(&mut report.started, name);
         } else if let Some(name) = rest.trim().strip_prefix("Verification failed for - ") {
-            report.failed.push(name.to_owned());
+            push_new(&mut report.failed, name);
+            push_new(&mut report.finished, name);
+        } else if let Some(verdict) = rest.trim().strip_prefix("VERIFICATION:- ") {
+            // The line that ends a harness's block, so the harness has its result.
+            if let Some(name) = harness_of.get(thread) {
+                push_new(&mut report.finished, name);
+                if verdict.starts_with("FAILED") {
+                    push_new(&mut report.failed, name);
+                }
+            }
         } else if let Some((n, m)) = cover_counts(rest) {
             if n < m {
                 report.unreached.extend(harness_of.get(thread).map(|h| (*h).to_owned()));
@@ -237,10 +264,25 @@ pub fn read_report(output: &str) -> Report {
     report
 }
 
-/// The verdict on a proof run of the crate in `dir`: `succeeded` is whether `cargo kani` exited successfully and `output` what it printed.
-/// `Ok` is the number of harnesses proved. The error names every harness that failed, timed out or has a cover that no input reaches.
-pub fn judge(dir: &str, succeeded: bool, output: &str) -> Result<usize, String> {
-    let report = read_report(output);
+impl Report {
+    /// Whether the run reached Kani's closing line and everything it printed adds up: the closing line counts the harnesses that were begun, and each of
+    /// them has a result. A run that is not whole lost something (the driver died, or a block never came), and must not be judged by what is left.
+    pub fn is_whole(&self) -> bool {
+        let (Some(verified), Some(total)) = (self.verified, self.total) else { return false };
+        self.started.len() == total
+            && self.finished.len() == total
+            && self.started.iter().all(|h| self.finished.contains(h))
+            && verified.checked_add(self.failed.len()) == Some(total)
+    }
+
+    /// The harnesses that have a result and passed it: the ones the run proved, apart from their covers.
+    pub fn passed(&self) -> impl Iterator<Item = &String> {
+        self.finished.iter().filter(|h| !self.failed.contains(h))
+    }
+}
+
+/// What a report says is wrong: the harnesses that failed, timed out, or have a `kani::cover!` that no input reaches. Empty when there is none.
+pub fn problems_of(report: &Report) -> Vec<String> {
     let mut problems: Vec<String> = Vec::new();
     let failed: Vec<&String> = report.failed.iter().filter(|f| !report.timed_out.contains(f)).collect();
     if !failed.is_empty() {
@@ -263,6 +305,14 @@ pub fn judge(dir: &str, succeeded: bool, output: &str) -> Result<usize, String> 
             unreached.iter().map(|h| h.as_str()).collect::<Vec<_>>().join(", ")
         ));
     }
+    problems
+}
+
+/// The verdict on a proof run of the crate in `dir`: `succeeded` is whether `cargo kani` exited successfully and `output` what it printed.
+/// `Ok` is the number of harnesses proved. The error names every harness that failed, timed out or has a cover that no input reaches.
+pub fn judge(dir: &str, succeeded: bool, output: &str) -> Result<usize, String> {
+    let report = read_report(output);
+    let mut problems = problems_of(&report);
     if problems.is_empty() && !succeeded {
         problems
             .push("`cargo kani` failed and named no harness: the crate did not compile, or Kani itself stopped (the output above says which)".into());
@@ -325,15 +375,79 @@ const NO_CRATES: &str = "no crate has a src/kani_proofs.rs";
 /// `cargo xtask kani`: proves every harness of every crate that has one, a crate after another with `jobs` of its harnesses at a time. Every
 /// crate is run, and the error lists each one that failed. A machine without Kani 0.68.0 fails with the install hint: the command was asked for.
 pub fn prove(jobs: usize) -> Result<Outcome, String> {
-    prove_with(this_machine_unavailable(), &crate::root(), jobs, &mut |dir, jobs| {
-        eprintln!("$ cargo kani --manifest-path {dir}/Cargo.toml -j {jobs} --output-format=terse --harness-timeout {HARNESS_TIMEOUT}");
-        run_copying(prove_command(dir, jobs), &mut std::io::stdout())
-    })
+    prove_with(this_machine_unavailable(), &crate::root(), jobs, &mut run_step)
+}
+
+/// One step of the proof of the crate in `dir` ([`Step`]), run for real: the command is shown as it starts, and the output of a proof run is copied to
+/// the screen as it arrives. The list is read and not shown: it is a table the run has no use for on screen.
+fn run_step(dir: &str, step: Step<'_>) -> RunResult {
+    match step {
+        Step::All(jobs) => {
+            eprintln!("$ cargo kani --manifest-path {dir}/Cargo.toml -j {jobs} --output-format=terse --harness-timeout {HARNESS_TIMEOUT}");
+            run_copying(prove_command(dir, jobs), &mut std::io::stdout())
+        }
+        Step::List => {
+            eprintln!("$ cargo kani --manifest-path {dir}/Cargo.toml list");
+            run_copying(list_command(dir), &mut std::io::sink())
+        }
+        Step::Alone(harness) => {
+            eprintln!(
+                "$ cargo kani --manifest-path {dir}/Cargo.toml -j 1 --output-format=terse --harness-timeout {HARNESS_TIMEOUT} --harness {harness} --exact"
+            );
+            run_copying(alone_command(dir, harness), &mut std::io::stdout())
+        }
+    }
+}
+
+/// What the proof of the crates came to: the harnesses proved, those of them that needed a run of their own (crate and harness), and the problem
+/// of each crate that was not proved.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Proof {
+    pub proved: usize,
+    pub alone: Vec<(String, String)>,
+    pub problems: Vec<String>,
+}
+
+/// Proves each crate of `crates` in turn ([`prove_crate`]), all of them whatever one comes to.
+pub fn prove_crates(crates: &[String], jobs: usize, run: &mut Runner<'_>) -> Proof {
+    let mut proof = Proof::default();
+    for dir in crates {
+        match prove_crate(dir, jobs, run) {
+            Ok(done) => {
+                proof.proved += done.harnesses;
+                proof.alone.extend(done.alone.into_iter().map(|harness| (dir.clone(), harness)));
+            }
+            Err(problem) => proof.problems.push(problem),
+        }
+    }
+    proof
+}
+
+/// What `cargo xtask kani` says when every crate is proved: the count, and the harnesses that needed a run of their own, by crate.
+pub fn summary(proof: &Proof, crates: &[String]) -> String {
+    let mut text = format!("kani: {} harnesses proved in {} crates ({})", proof.proved, crates.len(), crates.join(", "));
+    if !proof.alone.is_empty() {
+        let mut by_crate: Vec<(&str, Vec<&str>)> = Vec::new();
+        for (dir, harness) in &proof.alone {
+            match by_crate.iter_mut().find(|(d, _)| *d == dir.as_str()) {
+                Some((_, names)) => names.push(harness.as_str()),
+                None => by_crate.push((dir.as_str(), vec![harness.as_str()])),
+            }
+        }
+        let parts: Vec<String> = by_crate.iter().map(|(dir, names)| format!("{dir}: {}", names.join(", "))).collect();
+        text.push_str(&format!(
+            "\nkani: {} of them needed a run of their own, as the first run lost their results (memory, most likely): {}",
+            proof.alone.len(),
+            parts.join("; ")
+        ));
+    }
+    text
 }
 
 /// [`prove`] with what depends on the machine passed in, so that the tests can decide it: `why_not` is why Kani cannot be used ([`machine_unavailable`]),
-/// `root` the repository, and `run` proves the crate in a directory with a number of jobs and gives whether `cargo kani` succeeded and what it printed.
-pub fn prove_with(why_not: Option<String>, root: &Path, jobs: usize, run: &mut dyn FnMut(&str, usize) -> RunResult) -> Result<Outcome, String> {
+/// `root` the repository, and `run` does one step of the proof of the crate in a directory ([`Step`]) and gives whether `cargo kani` succeeded and what it
+/// printed.
+pub fn prove_with(why_not: Option<String>, root: &Path, jobs: usize, run: &mut Runner<'_>) -> Result<Outcome, String> {
     if let Some(why) = why_not {
         return Err(format!("cannot prove: {why}"));
     }
@@ -341,19 +455,12 @@ pub fn prove_with(why_not: Option<String>, root: &Path, jobs: usize, run: &mut d
     if crates.is_empty() {
         return Ok(Outcome::Skipped(NO_CRATES.into()));
     }
-    let mut proved = 0;
-    let mut problems = Vec::new();
-    for dir in &crates {
-        match run(dir, jobs).map_err(|e| format!("{dir}: {e}")).and_then(|(succeeded, printed)| judge(dir, succeeded, &printed)) {
-            Ok(n) => proved += n,
-            Err(problem) => problems.push(problem),
-        }
-    }
-    if problems.is_empty() {
-        println!("kani: {proved} harnesses proved in {} crates ({})", crates.len(), crates.join(", "));
+    let proof = prove_crates(&crates, jobs, run);
+    if proof.problems.is_empty() {
+        println!("{}", summary(&proof, &crates));
         return Ok(Outcome::Ok);
     }
-    Err(format!("kani: {} of {} crates not proved. {}", problems.len(), crates.len(), problems.join(". ")))
+    Err(format!("kani: {} of {} crates not proved. {}", proof.problems.len(), crates.len(), proof.problems.join(". ")))
 }
 
 /// The `kani check` step of `ci`: every harness is compiled by Kani's compiler, none is proved. Skipped without Kani 0.68.0, and when no crate has

@@ -1,4 +1,4 @@
-//! Re-Layout Page, Auto Space, Rotate Diagram, Spacing Options and page breaks: the commands behind the Design tab's Layout group, Home, Arrange, Position and
+//! Re-Layout Page, Auto Space, Rotate Diagram, Spacing Options and page breaks (Auto Align in `autoalign.rs`): the commands behind the Design tab's Layout group, Home, Arrange, Position and
 //! View, Show, Page Breaks. The rules are in `draw/relayout/` and `docs/editing-commands.md` ("Re-Layout Page, Auto Space and page breaks", "Rotate Diagram").
 //!
 //! Every length is in **paper inches**, as in the other editing commands; the page's cells hold drawing units and the command turns them at its edge. A page is named by `page`; left
@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::params::{optional_number, optional_whole, required_ids};
 use super::{CommandSpec, has_document, optional_text};
 use crate::Session;
-use crate::draw::relayout::{self, Current, Request, Way};
+use crate::draw::relayout::{self, Current, Request, Routing, Way};
 use crate::draw::{self, units_per_inch};
 use crate::error::{Result, bad, failed};
 use crate::stencil::number_text;
@@ -29,8 +29,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              (left, middle, right, top and bottom are taken for them): where a parent is over its children; \
              spacing: number, optional, paper inches, the space between shapes both ways (AvenueSizeX and AvenueSizeY of the page); spacing_x: number, optional, the space along x; spacing_y: number, optional, the space along y (these win over spacing); \
              block_x: number, optional, BlockSizeX in paper inches; block_y: number, optional, BlockSizeY; depth: whole number, optional, 0 to 3, PlaceDepth; flip: whole number, optional, 0 to 15, PlaceFlip (these are kept in the page for a file and the layout does not read them); \
-             connector_style: text, optional, right_angle or straight, the page's RouteStyle; appearance: text, optional, straight or curved, the page's LineRouteExt; \
-             apply_routing: true or false, optional (default false), the style and the appearance are written to every connector of the scope as well (a connector with no style given takes the page's); \
+             connector_style: text, optional, right_angle or straight, the style of the connectors, written only with apply_routing; appearance: text, optional, straight or curved, written the same way; \
+             apply_routing: true or false, optional (default false), writes the style and the appearance, each the one given or the page's: on the whole page to the page's RouteStyle and LineRouteExt, so that the connectors follow it \
+             and a connector that holds a style of its own keeps it, and with ids to the cells of the connectors of the selection (those named and those joining shapes named) and not to the page. With it false nothing of the routing style is written; \
              enlarge_page: true or false, optional, the page's ResizePage: the page is enlarged to take the drawing in, by whole sheets of its paper; \
              ids: array of whole numbers, optional, the shapes to lay out (default: every shape of the page); \
              page: whole number, optional, the id of the page (default: the first page that holds the shapes named, else the first page that is not a background). \
@@ -74,7 +75,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              and each pair of joined shapes keeps the gap between their edges; \
              ids: array of whole numbers, optional, the shapes selected (default: every joined set of the page, each turned about the middle of the box that holds its shapes, and each one that would cover a shape that stays pushed on until it is clear of it): \
              a shape named turns about the shape it hangs from (a connector leads from that one's begin to it), a shape not named that hangs below a turned one goes along without turning, \
-             a turned part that would cover a shape that stays goes on until it is clear of it too, and one shape named alone moves nothing; \
+             a turned part that would cover a shape that stays goes on until it is clear of it too, and a shape named with nothing upstream of it keeps its place; \
              page: whole number, optional, the id of the page. \
              A loose shape never moves, a connector whose two shapes turned about each other takes the sides that face each other (no end is glued again: an end glued to a connection point stays on the same point, and an end glued to the whole of a shape stays so), \
              the glued connectors are routed again, and every call is one undo step, Rotate Diagram or Flip Diagram, even when nothing moves. \
@@ -144,13 +145,13 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 }
 
 /// Whether some page of the drawing has a shape: what Re-Layout Page and Auto Space work on.
-fn has_shapes(s: &Session) -> std::result::Result<(), String> {
+pub(super) fn has_shapes(s: &Session) -> std::result::Result<(), String> {
     let doc = s.document().ok_or_else(|| "no document open".to_owned())?;
     if doc.pages.iter().any(|p| !p.shapes.is_empty()) { Ok(()) } else { Err("the drawing has no shapes to lay out".to_owned()) }
 }
 
 /// The page a call works on: the one named; else, for a call that names shapes, the first page that holds them all; else the first that is not a background.
-fn target_page(s: &Session, p: &Value, ids: Option<&[u32]>, cmd: &str) -> Result<u32> {
+pub(super) fn target_page(s: &Session, p: &Value, ids: Option<&[u32]>, cmd: &str) -> Result<u32> {
     let doc = s.document().ok_or_else(|| failed(cmd, "no document open"))?;
     let named = optional_whole(p, "page", cmd)?;
     match (named, ids) {
@@ -162,7 +163,7 @@ fn target_page(s: &Session, p: &Value, ids: Option<&[u32]>, cmd: &str) -> Result
 }
 
 /// The shapes `p` names under `ids`, if it names any.
-fn optional_ids(p: &Value, cmd: &str) -> Result<Option<Vec<u32>>> {
+pub(super) fn optional_ids(p: &Value, cmd: &str) -> Result<Option<Vec<u32>>> {
     match p.get("ids") {
         None | Some(Value::Null) => Ok(None),
         Some(_) => required_ids(p, "ids", cmd).map(Some),
@@ -178,7 +179,7 @@ fn optional_bool(p: &Value, key: &str, cmd: &str) -> Result<Option<bool>> {
 }
 
 /// A length in paper inches, more than 0 and within what the page may hold: in drawing units.
-fn length(p: &Value, key: &str, cmd: &str, k: f64) -> Result<Option<f64>> {
+pub(super) fn length(p: &Value, key: &str, cmd: &str, k: f64) -> Result<Option<f64>> {
     match optional_number(p, key, cmd)? {
         None => Ok(None),
         Some(v) if v > 0.0 && v * k <= draw::MAX_COORD => Ok(Some(v * k)),
@@ -195,12 +196,10 @@ fn small(p: &Value, key: &str, cmd: &str, most: u32) -> Result<Option<f64>> {
     }
 }
 
-/// The page's connector style and appearance as the cells hold them: `RouteStyle` (1 right angle, 2 straight) and `LineRouteExt` (1 straight, 2 curved).
-fn route_cells(p: &Value, cmd: &str, now: &Current, apply: bool) -> Result<Option<(f64, f64)>> {
+/// Where the call writes the connectors' style: with `apply_routing` true, the style and the appearance given, or the page's own, as the cells hold them: the style 1 right angle or 2
+/// straight, the appearance 1 straight or 2 curved. Without it, nothing, though the words given are checked.
+fn routing_of(p: &Value, cmd: &str, now: &Current) -> Result<Routing> {
     let (style, appearance) = (optional_text(p, "connector_style", cmd)?, optional_text(p, "appearance", cmd)?);
-    if style.is_none() && appearance.is_none() && !apply {
-        return Ok(None);
-    }
     let style = match style {
         Some("right_angle") => 1.0,
         Some("straight") => 2.0,
@@ -213,7 +212,7 @@ fn route_cells(p: &Value, cmd: &str, now: &Current, apply: bool) -> Result<Optio
         Some(_) => return Err(bad(cmd, "`appearance` must be straight or curved")),
         None => f64::from(now.route.1.max(1)),
     };
-    Ok(Some((style, appearance)))
+    Ok(if optional_bool(p, "apply_routing", cmd)?.unwrap_or(false) { Routing::Apply(style, appearance) } else { Routing::Keep })
 }
 
 /// The request of a call (`page.relayout`).
@@ -229,15 +228,15 @@ fn request(p: &Value, cmd: &str, now: &Current, k: f64) -> Result<Request> {
     }
     cells.extend(small(p, "depth", cmd, 3)?.map(|v| ("PlaceDepth", v)));
     cells.extend(small(p, "flip", cmd, 15)?.map(|v| ("PlaceFlip", v)));
-    let apply = optional_bool(p, "apply_routing", cmd)?.unwrap_or(false);
     Ok(Request {
         style,
         avenue: (x.unwrap_or(now.avenue.0), y.unwrap_or(now.avenue.1)),
         cells,
-        route: route_cells(p, cmd, now, apply)?,
-        apply_routing: apply,
+        routing: routing_of(p, cmd, now)?,
         resize_page: optional_bool(p, "enlarge_page", cmd)?,
         org: false,
+        keep_glue: false,
+        straight_bends: relayout::STRAIGHT_BENDS_AT_LANES,
     })
 }
 
@@ -276,7 +275,7 @@ fn relayout_page(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "page.relayout";
     let ids = optional_ids(p, ID)?;
     let page = target_page(s, p, ids.as_deref(), ID)?;
-    s.edit_if("Re-Layout Page", |doc| {
+    s.edit_if("Lay Out Shapes", |doc| {
         let before = doc.clone();
         let k = units_per_inch(doc, page);
         let now = relayout::current(doc, page).map_err(|e| e.into_engine(ID))?;
@@ -349,17 +348,21 @@ fn autospace(s: &mut Session, p: &Value) -> Result<Value> {
         if !done.changed && done.shapes == 0 && !done.locked.is_empty() {
             return Err(layer_refusal(ID, &done.locked, "spaced"));
         }
-        let out = json!({
-            "page": page,
-            "shapes": done.shapes,
-            "moved": done.moved,
-            "columns": done.columns,
-            "rows": done.rows,
-            "spacing": { "x": done.gap.0 / k, "y": done.gap.1 / k },
-            "locked": done.locked,
-            "inside_groups": done.inside_groups,
-        });
-        Ok((out, done.changed))
+        Ok((spaced_json(page, &done, k), done.changed))
+    })
+}
+
+/// What a spacing of page `page` did, as the answer of a call says it. `k` is the page's drawing units to the paper inch.
+pub(super) fn spaced_json(page: u32, done: &relayout::Spaced, k: f64) -> Value {
+    json!({
+        "page": page,
+        "shapes": done.shapes,
+        "moved": done.moved,
+        "columns": done.columns,
+        "rows": done.rows,
+        "spacing": { "x": done.gap.0 / k, "y": done.gap.1 / k },
+        "locked": done.locked,
+        "inside_groups": done.inside_groups,
     })
 }
 

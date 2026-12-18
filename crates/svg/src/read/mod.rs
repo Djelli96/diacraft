@@ -1,4 +1,4 @@
-//! Reading an SVG into editable ShapeSheet shapes, for pasting (CLIP.SVG).
+//! Reading an SVG into editable ShapeSheet shapes, for pasting.
 //!
 //! [`read`] takes the bytes of an SVG document and gives a [`Selection`]: a document of one page whose shapes are the drawing's, each one
 //! editable. Rectangles, circles, ellipses, lines, polylines, polygons and paths become shapes with their geometry; groups become groups;
@@ -14,14 +14,14 @@
 //! selector work are bounded by [`Limits`], whose ceilings no caller can raise; every coordinate is held to what a drawing may hold; and the
 //! walk is bounded in depth. Nothing panics.
 
-mod build;
+pub(crate) mod build;
 mod css;
 mod error;
-mod geometry;
+pub(crate) mod geometry;
 mod limits;
 mod paint;
-mod scene;
-mod style;
+pub(crate) mod scene;
+pub(crate) mod style;
 mod text;
 mod tidy;
 mod values;

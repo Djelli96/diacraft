@@ -44,7 +44,7 @@ diacraft-fonts = { workspace = true }
 diacraft-pdf = { workspace = true }
 diacraft-render = { workspace = true }
 diacraft-svg = { workspace = true }
-# The EMF picture of a copy (CLIP.EMF): the same walk written as an Enhanced Metafile, for the Windows clipboard.
+# The EMF picture of a copy: the same walk written as an Enhanced Metafile, for the Windows clipboard.
 diacraft-emf = { workspace = true }
 diacraft-units = { workspace = true }
 diacraft-vsdx = { workspace = true }
@@ -57,6 +57,17 @@ diacraft-sheetxml = { workspace = true }
 # draw.io files: `file.open` reads one by its bytes and opens it as a new drawing (`drawiofile`). Layer 3, a file format, as `odg` and `native` are.
 diacraft-mxfile = { workspace = true }
 diacraft-scenejson = { workspace = true }
+# DOT graphs: `file.open` reads one by its name and opens it as a new drawing (`dotfile`), whose nodes grow to the size the text crate sets their labels in.
+diacraft-dot = { workspace = true }
+diacraft-text = { workspace = true }
+# GraphML graphs: `file.open` reads one by its name and opens it as a new drawing (`graphmlfile`).
+diacraft-graphml = { workspace = true }
+# BPMN process models: `file.open` reads one by its name and opens it as a new drawing (`bpmnfile`).
+diacraft-bpmn = { workspace = true }
+# Mermaid flowcharts: `file.open` reads one by its name, and a paste by its first line, and makes a drawing of it (`mermaidfile`).
+diacraft-mermaid = { workspace = true }
+# Legacy XML drawings, stencils and templates (`legacyxmlfile`): `file.open` reads one by its root and opens it with no file; nothing writes them.
+diacraft-vdx = { workspace = true }
 # Data another program put on the system clipboard (`external/`): a metafile is read whole before it is pasted and a device-independent bitmap
 # decoded by the metafile reader; a TIFF is decoded and both are kept as PNG; HTML's embedded picture is a base64 `data:` address.
 diacraft-metafile = { workspace = true }
@@ -73,6 +84,9 @@ jiff = { workspace = true }
 craft-atomic = { workspace = true }
 # The person's settings: `config.toml`, the dictionaries and the AutoCorrect lists, saved atomically and bounded. The engine re-exports the crate as `prefs`.
 diacraft-prefs = { workspace = true }
+# The spelling check: the adapter over craft-proof with the proofing options, the person's word lists and the dictionary sources. The engine turns shapes into the paragraphs it checks.
+diacraft-proof = { workspace = true }
+diacraft-pptx = { workspace = true }
 # Path operations on kurbo paths: Union, Fragment, Intersect and Subtract work on the areas the shapes' paths fill.
 craft-pathops = { workspace = true }
 # Snapping on kurbo types: the targets of a page, the query, the marks. `snap/adapter.rs` is the engine's side of it.

@@ -34,13 +34,13 @@ The bar names a language, such as **English (United States)**:
 - With shapes selected, the language of the first selected shape's text.
 - With nothing selected, the drawing's own language.
 
-Text that is set to no language reads as the drawing's own language. A click on the language does nothing yet: the Language dialog comes later.
+Text that is set to no language reads as the drawing's own language. Click the language to set it: see [Set the language of text](topic:set-the-language).
 
 ## At the right {#right}
 
 - **Zoom to Fit**: fits the whole page in the window.
 - **Pan & Zoom Window**, shown only once you tick it in the [Customize Status Bar](topic:customize-the-status-bar) menu: opens and closes the [Pan & Zoom](topic:zoom-and-pan#pan-zoom) pane.
-- **Switch Windows**: lists the open drawing windows, with the one you are in marked. DiaCraft shows one drawing in a window, so the list holds that one.
+- **Switch Windows**: lists the windows of the drawing, with the one in front marked, and **Close Window**. Choose a name to show that window: see [Open a drawing in several windows](topic:windows-of-a-drawing).
 - **Presentation Mode**: shows the drawing full screen, a page at a time, as [F5](key:F5) does: see [Present a drawing full screen](topic:present-a-drawing).
 - **Zoom Out** and **Zoom In**, the minus and the plus, and the **zoom slider** between them: they zoom from 10% to 400%.
 - **The zoom percentage**: click it to open the Zoom dialog. See [Zoom and move around the page](topic:zoom-and-pan#dialog).

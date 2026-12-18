@@ -12,8 +12,9 @@
 //! no attribute and holds plain text, and its result is read back and **must be the tree the words were patched into**; if anything differs, the tree is
 //! written as before (a word that is added, taken out or written with a reference).
 
-use diacraft_doc::SnapWords;
-use diacraft_doc::{is_other_namespace, namespace_attribute};
+use std::sync::Arc;
+
+use diacraft_doc::{MAX_SNAP_ANGLES_READ, SnapWords, is_other_namespace, namespace_attribute};
 use diacraft_opc::xml::{self, El, Node, SpanKind, XmlLimits};
 use diacraft_sort::SharedSort as _;
 
@@ -24,8 +25,11 @@ use crate::ns::Scope;
 /// The element that holds the words.
 const SETTINGS: &str = "DocumentSettings";
 
-/// The words in the order files write them, with `SnapAngles` (which no command changes) in its place, so that an added word lands in the right
-/// slot among the children.
+/// The list of isometric angles, and an angle of it.
+const ANGLES: &str = "SnapAngles";
+const ANGLE: &str = "SnapAngle";
+
+/// The words in the order files write them, with the list of angles in its place, so that an added word lands in the right slot among the children.
 const ORDER: [&str; 5] = ["GlueSettings", "SnapSettings", "SnapExtensions", "SnapAngles", "DynamicGridEnabled"];
 
 /// A word's element name and the text the model gives it, for the four words the model holds.
@@ -49,18 +53,62 @@ fn text_of(el: &El) -> String {
         .collect()
 }
 
+/// The list of angles as an element: a `SnapAngle` for each, and an empty `SnapAngles` for none.
+fn angles_el(angles: &[Arc<str>]) -> El {
+    let children = angles.iter().map(|a| Node::El(element(ANGLE, Vec::new(), vec![Node::Text(a.to_string())]))).collect();
+    element(ANGLES, Vec::new(), children)
+}
+
+/// The texts of the angles a `SnapAngles` element lists, as the model reads them; `None` for one that holds something else than angles (an attribute, another element,
+/// an angle that is no plain text), which the model reads as no angle and nothing writes over.
+fn angles_in(list: &El, sc: &Scope) -> Option<Vec<String>> {
+    let plain = |n: &Node| match n {
+        Node::El(a) => sc.enter(a).is(a, ANGLE) && a.attrs.is_empty() && a.children.iter().all(|c| matches!(c, Node::Text(_) | Node::CData(_))),
+        Node::Text(t) => t.trim().is_empty(),
+        _ => false,
+    };
+    let angles = || list.children.iter().filter_map(|n| if let Node::El(a) = n { Some(text_of(a).trim().to_owned()) } else { None });
+    (list.attrs.is_empty() && list.children.iter().all(plain)).then(|| angles().take(MAX_SNAP_ANGLES_READ).collect())
+}
+
+/// Whether a list that says `held` (as [`angles_in`] gives it) says `angles`.
+fn says(held: Option<&[String]>, angles: &[Arc<str>]) -> bool {
+    held.unwrap_or_default().iter().map(String::as_str).eq(angles.iter().map(|a| &**a))
+}
+
+/// Brings the list of angles among `children` to say `angles`; a list that says them already is not touched, and neither is one that is no plain list.
+fn patch_angles(children: &mut Vec<Node>, sc: &Scope, prefix: &str, angles: &[Arc<str>]) {
+    let at = children.iter().position(|n| matches!(n, Node::El(e) if sc.enter(e).is(e, ANGLES)));
+    let mut made = angles_el(angles);
+    super::build::with_prefix(&mut made, prefix);
+    match at.and_then(|at| children.get_mut(at)) {
+        Some(Node::El(list)) => {
+            let held = angles_in(list, &sc.enter(list));
+            if held.is_some() && !says(held.as_deref(), angles) {
+                list.children = made.children;
+            }
+        }
+        _ if angles.is_empty() => {}
+        _ => {
+            let at = place_for(children, sc, ANGLES);
+            children.insert(at, Node::El(made));
+        }
+    }
+}
+
 /// The children of a new drawing's `DocumentSettings` for these words: the elements, in the order files write them, for the words the model has, with the
-/// empty `SnapAngles` between `SnapExtensions` and `DynamicGridEnabled` that every sample holds. None for a model with no word.
+/// `SnapAngles` between `SnapExtensions` and `DynamicGridEnabled` that every sample holds, empty for a drawing with no angle. None for a
+/// model with no word and no angle.
 pub(super) fn words_el(words: &SnapWords) -> Vec<Node> {
     let given = named(words);
-    if given.iter().all(|(_, text)| text.is_none()) {
+    if given.iter().all(|(_, text)| text.is_none()) && words.angles.is_empty() {
         return Vec::new();
     }
     ORDER
         .iter()
         .filter_map(|name| {
-            if *name == "SnapAngles" {
-                return Some(Node::El(element("SnapAngles", Vec::new(), Vec::new())));
+            if *name == ANGLES {
+                return Some(Node::El(angles_el(&words.angles)));
             }
             let text = given.iter().find(|(n, _)| n == name).and_then(|(_, text)| *text)?;
             Some(Node::El(element(name, Vec::new(), vec![Node::Text(text.to_owned())])))
@@ -129,9 +177,10 @@ pub(super) fn patch_words(root: &mut El, sc: &Scope, prefix: &str, words: &SnapW
         return Err(WriteError::Mismatch("the document's settings went away"));
     };
     let inner = sc.enter(settings);
-    if named(words).iter().any(|(name, _)| agreed(&settings.children, &inner, name).is_err()) {
+    if named(words).iter().any(|(name, _)| agreed(&settings.children, &inner, name).is_err()) || agreed(&settings.children, &inner, ANGLES).is_err() {
         return Ok(Patched::Left(LEFT));
     }
+    patch_angles(&mut settings.children, &inner, prefix, &words.angles);
     for (name, wanted) in named(words) {
         let child = settings.children.iter().position(|n| matches!(n, Node::El(e) if inner.enter(e).is(e, name)));
         match (child, wanted) {
@@ -203,6 +252,14 @@ pub(super) fn patch_bytes(bytes: &[u8], before: &Before, sc: &Scope, words: &Sna
         return None;
     }
     let inner = sc.enter(&before.settings);
+    // A list of angles that changed is the tree's.
+    let held = before.settings.children.iter().find_map(|n| match n {
+        Node::El(e) if inner.enter(e).is(e, ANGLES) => angles_in(e, &inner.enter(e)),
+        _ => None,
+    });
+    if !says(held.as_deref(), &words.angles) {
+        return None;
+    }
     let mut edits: Vec<(usize, usize, &str)> = Vec::new();
     for (name, wanted) in named(words) {
         let at = before.settings.children.iter().position(|n| matches!(n, Node::El(e) if inner.enter(e).is(e, name)));

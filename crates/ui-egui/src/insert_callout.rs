@@ -18,10 +18,23 @@ impl DiacraftApp {
     /// `callout.insert` of the style `style` (the first tile when `None`) on the page on view, for the shapes selected on it, or at the middle of the view when none is. The callouts made are the
     /// selection. → the engine's answer; a refusal is the engine's, in words.
     pub fn insert_callout(&mut self, style: Option<&str>) -> Result<Value> {
-        const ID: &str = "window.callout";
-        let page = self.current_page().ok_or_else(|| EngineError::BadParams { cmd: ID.to_owned(), msg: "no page is open".to_owned() })?;
         // A text box that is open ends first: what was typed is kept.
         self.commit_pending_text();
+        let params = self.callout_call(style)?;
+        let answer = self.execute("callout.insert", &params)?;
+        let made: Vec<u32> = answer
+            .get("ids")
+            .and_then(Value::as_array)
+            .map(|l| l.iter().filter_map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok())).collect())
+            .unwrap_or_default();
+        self.select(&made);
+        Ok(answer)
+    }
+
+    /// The `callout.insert` params that `window.callout` with `style` sends (the preview of a tile makes the same call).
+    pub(crate) fn callout_call(&mut self, style: Option<&str>) -> Result<Value> {
+        const ID: &str = "window.callout";
+        let page = self.current_page().ok_or_else(|| EngineError::BadParams { cmd: ID.to_owned(), msg: "no page is open".to_owned() })?;
         let mut params = json!({ "page": page });
         if let Some(map) = params.as_object_mut() {
             if let Some(style) = style {
@@ -40,13 +53,6 @@ impl DiacraftApp {
                 map.insert("ids".to_owned(), json!(selected));
             }
         }
-        let answer = self.execute("callout.insert", &params)?;
-        let made: Vec<u32> = answer
-            .get("ids")
-            .and_then(Value::as_array)
-            .map(|l| l.iter().filter_map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok())).collect())
-            .unwrap_or_default();
-        self.select(&made);
-        Ok(answer)
+        Ok(params)
     }
 }

@@ -1,13 +1,12 @@
 //! Re-Layout Page, Auto Space and the page breaks in the window: Design > Layout > Re-Layout Page and More Layout Options, Home > Arrange > Position > Auto Space,
-//! Spacing Options, Avoid Page Breaks and Move off Page Breaks, and View > Show > Page Breaks.
+//! Auto Align & Space (and Auto Align, the last item of Align), Spacing Options, Avoid Page Breaks and Move off Page Breaks, and View > Show > Page Breaks.
 //!
-//! The window is thin: every control sends the engine's command (`page.relayout`, `shape.autospace`, `page.spacing`, `page.avoid_page_breaks`, `shape.move_off_page_breaks`,
-//! `page_breaks.set`) for the shapes selected on the page on view, or for the whole page when none is (`window_scope`), and shows what the engine answers.
+//! The window is thin: every control sends the engine's command (`page.relayout`, `shape.autospace`, `shape.autoalign`, `shape.autoalign_space`, `page.spacing`, `page.avoid_page_breaks`,
+//! `shape.move_off_page_breaks`, `page_breaks.set`) for the shapes selected on the page on view, or for the whole page when none is (`window_scope`), and shows what the engine answers.
 //!
 //! * **The gallery** has the headings Flowchart (four tiles: top to bottom, bottom to top, left to right, right to left), Hierarchy (four), Compact Tree (four of the eight: the
 //!   others are in the dialog) , Radial and Circular, then More Layout Options. **Each tile is a picture of the layout it makes**, drawn from the engine's own layout of a small
-//!   sample diagram (`diacraft_layout`), so a tile cannot show a placement the command does not make. There is **no live preview** while the pointer is over a tile: a preview on the
-//!   page would be an edit and an undo step, as the Themes gallery's would (`ribbon/design.rs`); the tile's tooltip is its name.
+//!   sample diagram (`diacraft_layout`), so a tile cannot show a placement the command does not make. **The page shows the layout while the pointer rests on a tile** (`gallery_preview.rs`), on a copy of the drawing; the tile's tooltip is its name.
 //! * **The Configure Layout dialog** has Style, Direction (for a flowchart, a hierarchy and a compact tree), Alignment (for a hierarchy), Spacing in inches, the connectors'
 //!   Style and Appearance, the boxes **Apply routing style to connectors** and **Enlarge page to fit drawing**, **Apply settings to** Selection (greyed when nothing is selected) or
 //!   Current page, a **Preview** (the picture of the chosen style), and Apply, OK and Cancel. It works on a draft: nothing is sent until Apply or OK.
@@ -15,6 +14,7 @@
 //! * **Page Breaks** is a box of the View tab: dashed lines across the page where it passes the printer paper (`canvas.rs`), from the engine's `page.breaks`.
 
 use diacraft_engine::draw::relayout::{Current, current, page_breaks};
+use diacraft_i18n::{nc_, tc};
 use diacraft_layout::{Graph, Node, Settings, Style, layout};
 use egui::{Context, CornerRadius, Id, Key, Modifiers, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use serde_json::{Value, json};
@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 use crate::app::DiacraftApp;
 use crate::format::OnView;
 use crate::help::ScreenTips as _;
+use crate::i18n::ribbon_label;
 use crate::ribbon::controls::{Cx, chosen};
 use crate::theme::{self, Tokens, size};
 use crate::widgets;
@@ -37,34 +38,34 @@ pub struct Tile {
 /// The headings of the gallery and their tiles.
 pub const GALLERY: [(&str, &[Tile]); 5] = [
     (
-        "Flowchart",
+        nc_!("ribbon", "Flowchart"),
         &[
-            Tile { style: "flowchart", direction: Some("top_to_bottom"), name: "Flowchart, top to bottom" },
-            Tile { style: "flowchart", direction: Some("bottom_to_top"), name: "Flowchart, bottom to top" },
-            Tile { style: "flowchart", direction: Some("left_to_right"), name: "Flowchart, left to right" },
-            Tile { style: "flowchart", direction: Some("right_to_left"), name: "Flowchart, right to left" },
+            Tile { style: "flowchart", direction: Some("top_to_bottom"), name: nc_!("ribbon", "Flowchart, top to bottom") },
+            Tile { style: "flowchart", direction: Some("bottom_to_top"), name: nc_!("ribbon", "Flowchart, bottom to top") },
+            Tile { style: "flowchart", direction: Some("left_to_right"), name: nc_!("ribbon", "Flowchart, left to right") },
+            Tile { style: "flowchart", direction: Some("right_to_left"), name: nc_!("ribbon", "Flowchart, right to left") },
         ],
     ),
     (
-        "Hierarchy",
+        nc_!("ribbon", "Hierarchy"),
         &[
-            Tile { style: "hierarchy", direction: Some("top_to_bottom"), name: "Hierarchy, top to bottom" },
-            Tile { style: "hierarchy", direction: Some("bottom_to_top"), name: "Hierarchy, bottom to top" },
-            Tile { style: "hierarchy", direction: Some("left_to_right"), name: "Hierarchy, left to right" },
-            Tile { style: "hierarchy", direction: Some("right_to_left"), name: "Hierarchy, right to left" },
+            Tile { style: "hierarchy", direction: Some("top_to_bottom"), name: nc_!("ribbon", "Hierarchy, top to bottom") },
+            Tile { style: "hierarchy", direction: Some("bottom_to_top"), name: nc_!("ribbon", "Hierarchy, bottom to top") },
+            Tile { style: "hierarchy", direction: Some("left_to_right"), name: nc_!("ribbon", "Hierarchy, left to right") },
+            Tile { style: "hierarchy", direction: Some("right_to_left"), name: nc_!("ribbon", "Hierarchy, right to left") },
         ],
     ),
     (
-        "Compact Tree",
+        nc_!("ribbon", "Compact Tree"),
         &[
-            Tile { style: "compact_tree", direction: Some("down_right"), name: "Compact tree, down and right" },
-            Tile { style: "compact_tree", direction: Some("up_right"), name: "Compact tree, up and right" },
-            Tile { style: "compact_tree", direction: Some("right_down"), name: "Compact tree, right and down" },
-            Tile { style: "compact_tree", direction: Some("left_down"), name: "Compact tree, left and down" },
+            Tile { style: "compact_tree", direction: Some("down_right"), name: nc_!("ribbon", "Compact tree, down and right") },
+            Tile { style: "compact_tree", direction: Some("up_right"), name: nc_!("ribbon", "Compact tree, up and right") },
+            Tile { style: "compact_tree", direction: Some("right_down"), name: nc_!("ribbon", "Compact tree, right and down") },
+            Tile { style: "compact_tree", direction: Some("left_down"), name: nc_!("ribbon", "Compact tree, left and down") },
         ],
     ),
-    ("Radial", &[Tile { style: "radial", direction: None, name: "Radial" }]),
-    ("Circular", &[Tile { style: "circular", direction: None, name: "Circular" }]),
+    (nc_!("ribbon", "Radial"), &[Tile { style: "radial", direction: None, name: nc_!("ribbon", "Radial") }]),
+    (nc_!("ribbon", "Circular"), &[Tile { style: "circular", direction: None, name: nc_!("ribbon", "Circular") }]),
 ];
 
 /// The tiles in a row of the gallery, and a tile's size in points.
@@ -121,13 +122,13 @@ pub(crate) fn paint_style(painter: &Painter, rect: Rect, style: Style, t: &Token
 pub(crate) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     let enabled = app.command_enabled("window.relayout").is_ok();
     for (heading, tiles) in GALLERY {
-        ui.label(RichText::new(heading).font(theme::font(size::LABEL)).color(cx.t.text_dim));
+        ui.label(RichText::new(ribbon_label(heading)).font(theme::font(size::LABEL)).color(cx.t.text_dim));
         for row in tiles.chunks(COLUMNS) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 5.0;
                 for tile in row {
                     let (rect, resp) = ui.allocate_exact_size(TILE, if enabled { Sense::click() } else { Sense::hover() });
-                    widgets::name_button(&resp, enabled, tile.name);
+                    widgets::name_button(&resp, enabled, ribbon_label(tile.name));
                     let t = &cx.t;
                     ui.painter().rect_filled(rect, CornerRadius::same(3), t.input_fill);
                     if let Some(style) = style_of(tile.style, tile.direction, None) {
@@ -142,14 +143,16 @@ pub(crate) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
                         Stroke::new(1.0, t.input_border)
                     };
                     ui.painter().rect_stroke(rect, CornerRadius::same(3), ring, StrokeKind::Inside);
-                    resp.clone().menu_tip(if enabled { tile.name.to_owned() } else { format!("{} (nothing to lay out)", tile.name) });
+                    let name = ribbon_label(tile.name);
+                    resp.clone().menu_tip(if enabled {
+                        name.to_owned()
+                    } else {
+                        tc!("ribbon", "{name} (nothing to lay out)").replace("{name}", name)
+                    });
                     app.note(format!("menu.relayout.{}", tile_key(tile)), rect, enabled);
+                    app.offer_preview(ui.ctx(), &resp, enabled, "window.relayout", || tile_params(tile));
                     if resp.clicked() && enabled {
-                        let mut params = json!({"style": tile.style});
-                        if let (Some(map), Some(direction)) = (params.as_object_mut(), tile.direction) {
-                            map.insert("direction".to_owned(), json!(direction));
-                        }
-                        app.run_ribbon_params(ui.ctx(), "window.relayout", &params);
+                        app.run_ribbon_params(ui.ctx(), "window.relayout", &tile_params(tile));
                         chosen(app, ui);
                     }
                 }
@@ -158,6 +161,15 @@ pub(crate) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
         }
     }
     ui.separator();
+}
+
+/// The params a press on `tile` sends to `window.relayout`.
+fn tile_params(tile: &Tile) -> Value {
+    let mut params = json!({"style": tile.style});
+    if let (Some(map), Some(direction)) = (params.as_object_mut(), tile.direction) {
+        map.insert("direction".to_owned(), json!(direction));
+    }
+    params
 }
 
 /// The name a tile is known by to tests and agents: its style and its direction.
@@ -187,6 +199,19 @@ impl DiacraftApp {
 
     /// `window.relayout`: `page.relayout` of the selection, or of the page when nothing is selected, with the params the window command was given (a style, a direction...).
     pub(crate) fn window_relayout(&mut self, given: &serde_json::Map<String, Value>) -> diacraft_engine::Result<()> {
+        let (page, ids, params) = self.relayout_call(given)?;
+        self.commit_pending_text();
+        let before = self.session.revision();
+        let answer = self.execute("page.relayout", &params)?;
+        if self.session.revision() != before {
+            self.keep_preview(page, ids.as_deref().unwrap_or(&[]));
+        }
+        self.relayout_notice(&answer);
+        Ok(())
+    }
+
+    /// The page, the shapes (`None` for the whole page) and the `page.relayout` params that `window.relayout` with `given` sends (the preview of a tile makes the same call).
+    pub(crate) fn relayout_call(&mut self, given: &serde_json::Map<String, Value>) -> diacraft_engine::Result<(u32, Option<Vec<u32>>, Value)> {
         let (page, ids) = self
             .window_scope()
             .ok_or_else(|| diacraft_engine::EngineError::BadParams { cmd: "window.relayout".to_owned(), msg: "no document open".to_owned() })?;
@@ -195,32 +220,42 @@ impl DiacraftApp {
         if let Some(ids) = &ids {
             params.insert("ids".to_owned(), json!(ids));
         }
-        self.commit_pending_text();
-        let before = self.session.revision();
-        let answer = self.execute("page.relayout", &Value::Object(params))?;
-        if self.session.revision() != before {
-            self.keep_preview(page, ids.as_deref().unwrap_or(&[]));
-        }
-        self.relayout_notice(&answer);
-        Ok(())
+        Ok((page, ids, Value::Object(params)))
     }
 
-    /// `window.autoSpace`: `shape.autospace` of the selection or of the page.
-    pub(crate) fn window_autospace(&mut self) -> diacraft_engine::Result<()> {
-        let (page, ids) = self
-            .window_scope()
-            .ok_or_else(|| diacraft_engine::EngineError::BadParams { cmd: "window.autoSpace".to_owned(), msg: "no document open".to_owned() })?;
+    /// The engine command that `window.autoSpace`, `window.autoAlign` or `window.autoAlignAndSpace` (`id`) sends for the selection or the page, with the page, the shapes and the params
+    /// (the preview of a row makes the same call).
+    pub(crate) fn space_call(&mut self, id: &str) -> diacraft_engine::Result<(&'static str, u32, Option<Vec<u32>>, Value)> {
+        let command = match id {
+            "window.autoAlign" => "shape.autoalign",
+            "window.autoAlignAndSpace" => "shape.autoalign_space",
+            _ => "shape.autospace",
+        };
+        let (page, ids) =
+            self.window_scope().ok_or_else(|| diacraft_engine::EngineError::BadParams { cmd: id.to_owned(), msg: "no document open".to_owned() })?;
         let mut params = json!({"page": page});
         if let (Some(map), Some(ids)) = (params.as_object_mut(), &ids) {
             map.insert("ids".to_owned(), json!(ids));
         }
+        Ok((command, page, ids, params))
+    }
+
+    /// `window.autoSpace`, `window.autoAlign` and `window.autoAlignAndSpace` (`id`): the engine's command of the same name for the selection or the page.
+    pub(crate) fn window_space(&mut self, id: &str) -> diacraft_engine::Result<()> {
+        let along_connectors = matches!(id, "window.autoAlign" | "window.autoAlignAndSpace");
+        let (command, page, ids, params) = self.space_call(id)?;
         self.commit_pending_text();
         let before = self.session.revision();
-        let answer = self.execute("shape.autospace", &params)?;
+        let answer = self.execute(command, &params)?;
         if self.session.revision() != before {
             self.keep_preview(page, ids.as_deref().unwrap_or(&[]));
         }
         self.relayout_notice(&answer);
+        // A selection that no connector joins is left, and the person is told why: after the window command, which takes the notice
+        // before it away (`app.rs`).
+        if along_connectors && ids.is_some() && answer["shapes"] == 0 {
+            self.ui.change_note = Some("The shapes selected have no connectors between them, so there is nothing to line up.".to_owned());
+        }
         Ok(())
     }
 

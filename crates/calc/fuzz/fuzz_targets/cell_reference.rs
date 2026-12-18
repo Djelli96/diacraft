@@ -16,7 +16,8 @@
 //! **`page_index_spans`** reads the same text for where the index of each `Pages[..]` qualifier sits: in order, inside the text on character boundaries, each between a `[` and a `]`.
 //!
 //! **`reference_spans`** reads the same text for where each cell reference sits in it: the parser's error when it does not parse (the one `parse` gives), else spans
-//! inside the text on character boundaries in the order the references begin, each covering text that read alone is the reference it holds, with its segments inside it; and
+//! inside the text on character boundaries in the order the references begin, each covering text that read alone is the reference it holds (a name with spaces, which the second
+//! reading of a text finds, may read alone as an operation if a word operator stands in it), with its segments inside it; and
 //! **`Locator::locate`** finds the cell each of the first references names on the same document, within the same budget and never a panic, writing nothing.
 //!
 //! The recipe of a run by hand is in `docs/development.md` ("How a target is run by hand"); nothing here needs a corpus, and none is committed.
@@ -97,6 +98,9 @@ fuzz_target!(|data: &[u8]| {
                 let alone = all.get(span.start..span.end).expect("a span is on character boundaries");
                 match parse(alone).ast {
                     Ok(Expr::Ref(r)) => assert_eq!(*r, span.reference, "`{alone}` in `{all}`"),
+                    // A name with spaces is one name where the whole text fails to parse another way and the run of its words reaches back to the start of the formula or the last
+                    // operator; read alone, a text with a word operator in it (`Width GT Height!X`) parses the first way, as an operation.
+                    Ok(_) if alone.contains(' ') => {}
                     other => panic!("`{alone}` in `{all}` is no reference: {other:?}"),
                 }
                 assert_eq!(span.segments.len(), span.reference.path.len());

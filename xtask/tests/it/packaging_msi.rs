@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use crate::TempDir;
-use crate::packaging::{names, pe, programs, say, stencil_files};
+use crate::packaging::{PACKS, names, pe, programs, say, stencil_files};
 
 /// A stand-in for `wix`: it writes its arguments, one to a line, to `record`, keeps the icon it was given, and writes the installer it was asked for.
 const FAKE_WIX: &str = r#"#!/bin/sh
@@ -37,6 +37,7 @@ fn make_msi(dir: &TempDir, name: &str, wix: Option<&Path>) -> Output {
     command
         .env("PATH", "/usr/bin:/bin")
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
+        .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .env_remove("DIACRAFT_WIX")
         .arg(xtask::root().join("packaging/windows/make-msi.sh"))
         .arg(name)
@@ -58,6 +59,7 @@ fn the_wix_variable_of_a_windows_image_is_a_folder_and_not_the_program() {
     command
         .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
+        .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .env("WIX", dir.path().join("wix3-folder"))
         .env_remove("DIACRAFT_WIX")
         .arg(xtask::root().join("packaging/windows/make-msi.sh"))
@@ -212,7 +214,7 @@ fn the_installer_installs_every_stencil_file_in_a_folder_beside_the_programs() {
     let args = recorded(&dir);
     assert!(args.iter().any(|a| a.starts_with("StencilDir=") && a.ends_with("/bin/stencils")), "{args:?}");
     let sources: Vec<&String> = args.iter().filter(|a| a.ends_with(".wxs")).collect();
-    assert_eq!(sources.len(), 2, "the installer's source and the fragment of the stencil files: {args:?}");
+    assert_eq!(sources.len(), 3, "the installer's source and the fragments of the stencil files and of the language packs: {args:?}");
     assert!(
         sources.last().is_some_and(|a| a.ends_with("packaging/windows/diacraft.wxs")),
         "the installer's own source stays the last argument: {args:?}"
@@ -235,6 +237,57 @@ fn the_installer_installs_every_stencil_file_in_a_folder_beside_the_programs() {
     let out = make_msi(&dir, "0.2.0", Some(&wix));
     assert!(!out.status.success() && say(&out).contains("another size or SHA-256 than the index says"), "{}", say(&out));
     assert!(!dir.path().join("out").exists() || names(&dir.path().join("out")).is_empty(), "no installer is written");
+}
+
+/// The installer puts the language packs in `language-packs` beside the programs: one component for each folder of files, with a key under the person's registry, a GUID
+/// made from the folder's name and a `RemoveFolder`.
+#[test]
+fn the_installer_installs_every_language_pack_in_a_folder_beside_the_programs() {
+    let (dir, wix) = setup(0x8664);
+    let out = make_msi(&dir, "0.2.0", Some(&wix));
+    assert!(out.status.success(), "{}", say(&out));
+    let args = recorded(&dir);
+    assert!(args.iter().any(|a| a.starts_with("PacksDir=") && a.ends_with("/bin/language-packs")), "{args:?}");
+    let fragment = std::fs::read_to_string(dir.path().join("tools/language-packs.wxs")).unwrap();
+    assert!(!fragment.contains("@DIRECTORIES@") && !fragment.contains("@COMPONENTS@"), "{fragment}");
+    for (locale, licence) in PACKS {
+        let id = format!("Pack_{}", locale.replace('-', "_"));
+        assert!(fragment.contains(&format!(r#"<Directory Id="{id}" Name="{locale}">"#)), "{locale}: {fragment}");
+        let licence_file = format!(r"LICENCES\{licence}.txt");
+        for file in ["pack.toml", "spelling.aff", "spelling.dic", licence_file.as_str()] {
+            assert!(fragment.contains(&format!(r#"Source="$(PacksDir)\{locale}\{file}""#)), "{locale} {file}: {fragment}");
+        }
+        for component in [id.clone(), format!("{id}_Licences")] {
+            assert!(fragment.contains(&format!(r#"<RemoveFolder Id="Remove{component}" On="uninstall" />"#)), "{component}: {fragment}");
+            assert!(fragment.contains(&format!(r#"Name="{component}" Type="integer" Value="1" KeyPath="yes""#)), "{component}: {fragment}");
+        }
+    }
+    let guids = |text: &str| -> Vec<String> {
+        text.lines().filter_map(|l| l.split_once("Guid=\"").map(|(_, rest)| rest.split('"').next().unwrap().to_owned())).collect()
+    };
+    let first = guids(&fragment);
+    assert_eq!(first.len(), 1 + 2 * PACKS.len(), "the folder of the packs and two folders a pack: {fragment}");
+    for guid in &first {
+        let groups: Vec<usize> = guid.split('-').map(str::len).collect();
+        assert_eq!(groups, [8, 4, 4, 4, 12], "{guid}");
+        assert!(guid.bytes().all(|b| b == b'-' || b.is_ascii_digit() || (b'A'..=b'F').contains(&b)), "{guid}");
+    }
+    let mut unique = first.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), first.len(), "no two components share a GUID: {first:?}");
+    // The same folders give the same GUIDs from one build to the next.
+    let again = make_msi(&dir, "0.2.1", Some(&wix));
+    assert!(again.status.success(), "{}", say(&again));
+    assert_eq!(guids(&std::fs::read_to_string(dir.path().join("tools/language-packs.wxs")).unwrap()), first);
+    let source = read("packaging/windows/diacraft.wxs");
+    assert!(source.contains(r#"<Directory Id="LanguagePacksFolder" Name="language-packs" />"#), "the folder beside the programs");
+    assert!(source.contains(r#"<ComponentGroupRef Id="LanguagePacks" />"#), "the feature installs the packs");
+    // Packs that are not the table's are no installer.
+    std::fs::write(dir.path().join("bin/language-packs/fr/spelling.dic"), b"changed").unwrap();
+    let out = make_msi(&dir, "0.2.2", Some(&wix));
+    assert!(!out.status.success() && say(&out).contains("not the table's"), "{}", say(&out));
+    assert!(!dir.path().join("out/diacraft-0.2.2-windows-x64.msi").exists());
 }
 
 /// The workflows install one version of WiX, by the SHA-256 of its package: the release's and the CI workflow's are the same, and a version of WiX that asks for a fee

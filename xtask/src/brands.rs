@@ -102,8 +102,9 @@ pub const COMPARE_NOTICE: &str = "Visio is a trademark of the Microsoft group of
 
 /// The notice of the Excalidraw mark (the owner, 2026-12-14: "We should mention Excalidraw the same way we are mentioning the other apps"): the site names Excalidraw, whose
 /// drawings 0.2.7 opens, so every page's footer says, after [`TRADEMARK`] and in the same paragraph, whose mark the name is and that its owner does not make or endorse DiaCraft, and
-/// NOTICE says it on a line of its own. The owner is the company that runs Excalidraw (its own pages name Excalidraw s.r.o.), and the words are neutral, since Excalidraw's pages
-/// claim nothing more. The About box keeps [`TRADEMARK`] alone until the program names Excalidraw. The name is no vendor name of [`DENY`]: it is the program's file type, `.excalidraw`.
+/// NOTICE says it on a line of its own, and the About box says it after [`TRADEMARK`] (`crates/ui-egui/src/splash.rs` keeps the same words, and a test holds them together). The
+/// owner is the company that runs Excalidraw (its own pages name Excalidraw s.r.o.), and the words are neutral, since Excalidraw's pages claim nothing more. The name is no vendor
+/// name of [`DENY`]: it is the program's file type, `.excalidraw`.
 pub const EXCALIDRAW_NOTICE: &str =
     "Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.";
 
@@ -117,6 +118,8 @@ const FILE_COMMANDS: &str = "crates/engine/src/cmd/file.rs";
 const SAVE_DRAWIO: &str = "crates/engine/src/draw/diagram_copy/save.rs";
 /// The engine's clipboard commands (the label of `edit.copy_drawio`).
 const CLIPBOARD_COMMANDS: &str = "crates/engine/src/cmd/clipboard.rs";
+/// The ribbon's tables, which write the same label so that the list of translated words has it.
+const RIBBON_TABLES: &str = "crates/ui-egui/src/ribbon/spec.rs";
 /// The help topic of copy and paste.
 const COPY_HELP: &str = "help/topics/shapes/copy-and-paste.md";
 /// The help's tips.
@@ -172,6 +175,13 @@ pub const PRODUCT_USES: &[(&str, &str)] = &[
     (SAVE_KINDS, "Visio Template (.vstx)"),
     (SAVE_KINDS, "Visio Macro-Enabled Template (.vstm)"),
     (OPEN_DIALOG, "Visio and OpenDocument drawings, stencils and templates"),
+    // The owner, 2026-12-12 ((a)): the labels of the legacy XML drawing format's three types, in the Open dialog and in the command line's list of types.
+    (OPEN_DIALOG, "Visio 2003-2010 XML Drawing (.vdx)"),
+    (OPEN_DIALOG, "Visio 2003-2010 XML Stencil (.vsx)"),
+    (OPEN_DIALOG, "Visio 2003-2010 XML Template (.vtx)"),
+    (CLI_HELP, "Visio 2003-2010 XML Drawing (.vdx)"),
+    (CLI_HELP, "Visio 2003-2010 XML Stencil (.vsx)"),
+    (CLI_HELP, "Visio 2003-2010 XML Template (.vtx)"),
     // The owner, 2026-11-26 (read, Q1 settled): the Open dialog's filter for draw.io diagrams, and the words of `file.open`'s params doc that say what it opens
     // (the terms of the name: text that says truthfully that DiaCraft works with draw.io's files).
     (OPEN_DIALOG, "draw.io diagrams (*.drawio, *.dio)"),
@@ -191,6 +201,7 @@ pub const PRODUCT_USES: &[(&str, &str)] = &[
     // The owner, 2026-11-29 ((a)): the label of Copy as draw.io Diagram, in the one constant the engine's command, the window's command and its menus
     // read, and the help that names it: text that says truthfully that DiaCraft works with draw.io's diagrams. The About box's notice stays as it is.
     (CLIPBOARD_COMMANDS, "Copy as draw.io Diagram"),
+    (RIBBON_TABLES, "Copy as draw.io Diagram"),
     (COPY_HELP, "Copy as draw.io Diagram"),
     (COPY_HELP, "A diagram copied in draw.io pastes as shapes you can edit."),
     (HELP_TIPS, "diagram text that draw.io pastes as shapes you can edit"),

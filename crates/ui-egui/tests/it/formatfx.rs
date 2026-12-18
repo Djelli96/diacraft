@@ -23,21 +23,21 @@ fn is_enabled(w: &Window, name: &str) -> bool {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).enabled
 }
 
-fn click_on(w: &mut Window, name: &str) {
+pub(crate) fn click_on(w: &mut Window, name: &str) {
     let at = rect_of(w, name).center();
     click(w, at);
     w.rest();
 }
 
 /// Types `text` in the field `name` and ends it with Enter: one value, as a person types it.
-fn type_in(w: &mut Window, name: &str, text: &str) {
+pub(crate) fn type_in(w: &mut Window, name: &str, text: &str) {
     click_on(w, name);
     key(w, Key::A, ctrl());
     type_text(w, text);
     key(w, Key::Enter, Modifiers::NONE);
 }
 
-fn shown_in(w: &Window, name: &str) -> String {
+pub(crate) fn shown_in(w: &Window, name: &str) -> String {
     w.state().pane_field_text(name).unwrap_or_else(|| panic!("{name} was not drawn")).to_owned()
 }
 
@@ -693,6 +693,8 @@ fn the_line_section_has_begin_and_end_arrow_size_lists_that_send_one_command_eac
     }
     let l = look(&mut w, id);
     assert_eq!((l["begin_arrow_size"].as_u64(), l["end_arrow_size"].as_u64()), (Some(2), Some(2)), "Medium until one is chosen");
+    // The sizes are the last fields of the Line section, so that Fill is folded to bring them into the pane's view.
+    click_on(&mut w, "pane.format.fill.heading");
     click_on(&mut w, "pane.format.line.end_size");
     for n in 0..=6 {
         assert!(w.state().element(&format!("pane.format.line.end_size.{n}")).is_some(), "size {n} is in the list");

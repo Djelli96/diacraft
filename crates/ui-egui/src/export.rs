@@ -1,6 +1,6 @@
-//! Exporting from the window: a page as a picture, the drawing as a draw.io diagram, or its pages as one web page, with Export in the File view and in the View tab's Export group.
+//! Exporting from the window: a page as a picture, the drawing as a draw.io diagram, or its pages as one web page or one presentation, with Export in the File view and in the View tab's Export group.
 //!
-//! The person chooses a file with the app's native Save dialog (`ExportPicker`, filtered to the kinds the engine writes: PNG, SVG, PDF, a web page, a
+//! The person chooses a file with the app's native Save dialog (`ExportPicker`, filtered to the kinds the engine writes: PNG, SVG, PDF, a web page, a presentation, a
 //! draw.io diagram and a diagram inside an SVG or a PNG), and the window runs the engine's `file.export {path, page}` for the page on view. A diagram holds every page, so no `page` is passed for it (`/
 //! `), and what it could not keep is shown in the save note's card, in the engine's words (`save_note.rs`). **A web page** is asked about first, on the Save as Web Page card
 //! (`web_export.rs`): which pages, the title, the shape data, the text, and on the desktop whether to show it in the browser, which the window does after a good write. **The export is made off the UI thread**: it
@@ -22,15 +22,16 @@ use egui::Context;
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
+use crate::data_file::chooser_closed;
 use crate::save_kinds::{is_drawio, stem_of};
 
 /// What chooses the file to export to: the desktop app's native Save dialog, with the kinds as its filters. It is given the name to
 /// suggest (the drawing's, with `.png`), blocks until the person chooses or cancels, and answers the path or `None`.
 pub type ExportPicker = Arc<dyn Fn(String) -> Option<PathBuf> + Send + Sync>;
 
-/// The kinds of file the engine writes an export as, by extension: the pictures of a page, a web page of the drawing (`.htm` is its other name) and a diagram of the drawing. The Save
+/// The kinds of file the engine writes an export as, by extension: the pictures of a page, a web page of the drawing (`.htm` is its other name), a presentation of its pages and a diagram of the drawing. The Save
 /// dialog's filters and the window's check of a chosen name are these (a diagram called `.dio` is taken too).
-pub const EXPORT_EXTENSIONS: [&str; 6] = ["png", "svg", "pdf", "html", "htm", "drawio"];
+pub const EXPORT_EXTENSIONS: [&str; 8] = ["png", "svg", "pdf", "html", "htm", "pptx", "drawio", "excalidraw"];
 
 /// The extension a name chosen without one gets: a picture of the page the people can open anywhere.
 pub const DEFAULT_EXTENSION: &str = "png";
@@ -117,9 +118,10 @@ impl DiacraftApp {
         let (tx, rx) = channel();
         let wake = ctx.clone();
         let spawned = std::thread::Builder::new().name("diacraft-export-dialog".into()).spawn(move || {
-            // A dialog that panics is no file chosen.
-            let chosen = guard::catch_panic(|| picker(suggestion)).ok().flatten();
-            let _ = tx.send(chosen);
+            // A chooser that failed answers nothing, so that the window says it closed: an answer of no file would look like Cancel.
+            if let Ok(chosen) = guard::catch_panic(|| picker(suggestion)) {
+                let _ = tx.send(chosen);
+            }
             wake.request_repaint();
         });
         match spawned {
@@ -143,7 +145,11 @@ impl DiacraftApp {
                     self.exporting.pick = None;
                     self.export_to(ctx, path);
                 }
-                Ok(None) | Err(TryRecvError::Disconnected) => self.exporting.pick = None,
+                Ok(None) => self.exporting.pick = None,
+                Err(TryRecvError::Disconnected) => {
+                    self.exporting.pick = None;
+                    self.set_notice(chooser_closed());
+                }
                 Err(TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(250)),
             }
         }
@@ -223,6 +229,15 @@ impl DiacraftApp {
 
     /// Writes the page on view to `text`, whose file type is settled and which is not the drawing's own file, on a thread.
     pub(crate) fn export_text_to(&mut self, ctx: &Context, text: &str) {
+        let target = Path::new(text);
+        let name = shown(&target.file_name().map_or_else(|| "the picture".to_owned(), |n| n.to_string_lossy().into_owned()), 64);
+        // The copy of the drawing that writes the file does not know that it is a stencil: the drawing on view is asked here.
+        if diacraft_engine::file::ExcalidrawExport::of_path(target).is_some() && self.session().is_stencil() {
+            self.opening.banner = Some(format!("{name} was not exported: a stencil is not saved as an Excalidraw scene."));
+            self.release_file(target);
+            ctx.request_repaint();
+            return;
+        }
         // The picture is of the drawing with the label being typed in it (M1).
         self.commit_pending_text();
         let Some(params) = export_params(text, self.current_page()) else { return };
@@ -254,9 +269,9 @@ impl DiacraftApp {
     }
 }
 
-/// The parameters of the export to `text`. **A diagram holds every page, so it is given none**; a picture is of the page on view, and with no page there is nothing to export.
+/// The parameters of the export to `text`. **A diagram and a presentation hold every page, so they are given none**; a picture is of the page on view, and with no page there is nothing to export.
 fn export_params(text: &str, page: Option<u32>) -> Option<Value> {
-    if Path::new(text).extension().and_then(|e| e.to_str()).is_some_and(is_drawio) {
+    if Path::new(text).extension().and_then(|e| e.to_str()).is_some_and(|ext| is_drawio(ext) || ext.eq_ignore_ascii_case("pptx")) {
         return Some(json!({ "path": text }));
     }
     page.map(|page| json!({ "path": text, "page": page }))
@@ -290,7 +305,7 @@ pub(crate) fn own_file_text(name: &str) -> String {
 /// What the name the person chose ends in.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Chosen {
-    /// `.png`, `.svg`, `.pdf`, `.html`, `.htm`, `.drawio` or `.dio`, in any case.
+    /// `.png`, `.svg`, `.pdf`, `.html`, `.htm`, `.pptx`, `.drawio`, `.dio` or `.excalidraw`, in any case.
     Kind,
     /// No extension: the window adds the default.
     None,
@@ -308,21 +323,54 @@ pub(crate) fn chosen_extension(path: &Path) -> Chosen {
 /// What a person is told when the name they chose ends in something an export is not written as.
 pub(crate) fn other_extension_text(name: &str, extension: &str) -> String {
     format!(
-        "{name} was not exported: Export writes a PNG, SVG or PDF picture of a page, a .html web page of the drawing, or a .drawio copy of the drawing, and \".{extension}\" is none of them. Name the file with .png, .svg, .pdf, .html or .drawio."
+        "{name} was not exported: Export writes a PNG, SVG or PDF picture of a page, a .html web page or a .pptx presentation of the drawing, a .drawio copy of it or an .excalidraw scene of a page, and \".{extension}\" is none of them. Name the file with .png, .svg, .pdf, .html, .pptx, .drawio or .excalidraw."
     )
 }
 
-/// "Exported plan.png." and, when the page has things DiaCraft left out or drew approximately, how many kinds.
+/// "Exported plan.png.", which the browser puts its word on the download after, and, when the page has things DiaCraft left out or drew approximately, how many kinds. For a presentation, also which of its slides are hidden and how many custom
+/// properties it has no place for.
 pub(crate) fn exported_text(name: &str, done: &Value) -> String {
-    let kinds = done
-        .get("skipped")
-        .and_then(Value::as_array)
-        .map_or(0, |list| list.iter().filter(|s| s.get("kind").and_then(Value::as_str).is_some_and(|k| k != "Guide")).count());
-    match kinds {
-        0 => format!("Exported {name}."),
-        1 => format!("Exported {name}. One kind of thing on the page was left out or drawn approximately."),
-        n => format!("Exported {name}. {n} kinds of things on the page were left out or drawn approximately."),
+    let place = if done.get("slides").is_some() { "on the pages" } else { "on the page" };
+    let mut words = format!("Exported {name}.");
+    match skipped_kinds(done) {
+        0 => {}
+        1 => words.push_str(&format!(" One kind of thing {place} was left out or drawn approximately.")),
+        n => words.push_str(&format!(" {n} kinds of things {place} were left out or drawn approximately.")),
     }
+    for sentence in [hidden_slides_text(done), properties_left_out_text(done)].into_iter().flatten() {
+        words.push(' ');
+        words.push_str(&sentence);
+    }
+    words
+}
+
+/// Which pages of a presentation are marked hidden, with at most two names. `None` when none is.
+fn hidden_slides_text(done: &Value) -> Option<String> {
+    let hidden = done.get("hidden")?.as_array()?;
+    let name = |at: usize| hidden.get(at).and_then(|page| page.get("name")).and_then(Value::as_str).map(|name| shown(name, 64)).unwrap_or_default();
+    let names = match hidden.len() {
+        0 => return None,
+        1 => return Some(format!("One page is marked hidden, so its slide is hidden: {}.", name(0))),
+        2 => format!("{} and {}", name(0), name(1)),
+        n => format!("{}, {} and {} more", name(0), name(1), n.saturating_sub(2)),
+    };
+    Some(format!("{} pages are marked hidden, so their slides are hidden: {names}.", hidden.len()))
+}
+
+/// How many custom properties a presentation left out. `None` when it left out none. The answer names at most 20.
+fn properties_left_out_text(done: &Value) -> Option<String> {
+    match done.get("properties_left_out")?.as_array()?.len() {
+        0 => None,
+        1 => Some("One custom property was left out.".to_owned()),
+        n if n < 20 => Some(format!("{n} custom properties were left out.")),
+        _ => Some("20 or more custom properties were left out.".to_owned()),
+    }
+}
+
+fn skipped_kinds(done: &Value) -> usize {
+    done.get("skipped")
+        .and_then(Value::as_array)
+        .map_or(0, |list| list.iter().filter(|s| s.get("kind").and_then(Value::as_str).is_some_and(|k| k != "Guide")).count())
 }
 
 /// What a person is told when an export did not work: the engine's own words (they hold no path and no class), as a sentence.
@@ -401,7 +449,7 @@ mod tests {
         let bug = export_failure_text("a.pdf", &EngineError::Internal { cmd: "file.export".into(), msg: "index out of bounds: secret".into() });
         assert!(bug.contains("internal problem") && !bug.contains("secret"), "{bug}");
         let other = other_extension_text("plan.jpg", "jpg");
-        assert!(other.contains(".png, .svg, .pdf, .html or .drawio") && other.contains("plan.jpg"), "{other}");
+        assert!(other.contains(".png, .svg, .pdf, .html, .pptx, .drawio or .excalidraw") && other.contains("plan.jpg"), "{other}");
     }
 
     /// A diagram holds every page and is given none; a picture is of the page on view, and with no page there is nothing to export.
@@ -413,6 +461,7 @@ mod tests {
         }
         assert_eq!(export_params("a.png", Some(3)), Some(json!({ "path": "a.png", "page": 3 })));
         assert_eq!(export_params("a.png", None), None);
+        assert_eq!(export_params("deck.pptx", Some(3)), Some(json!({"path":"deck.pptx"})));
     }
 
     #[test]
@@ -421,5 +470,31 @@ mod tests {
         assert_eq!(exported_text("a.png", &done), "Exported a.png. One kind of thing on the page was left out or drawn approximately.");
         assert_eq!(exported_text("a.png", &json!({"skipped": []})), "Exported a.png.");
         assert_eq!(exported_text("a.png", &json!({})), "Exported a.png.");
+    }
+
+    /// The notice names at most two hidden pages and counts the properties left out.
+    #[test]
+    fn a_presentations_notice_says_which_slides_are_hidden() {
+        let pages = |names: &[&str]| names.iter().map(|name| json!({"id": 1, "name": name})).collect::<Vec<_>>();
+        let said = |hidden: &[&str], left_out: usize| {
+            exported_text("deck.pptx", &json!({"slides": 4, "hidden": pages(hidden), "properties_left_out": vec!["x"; left_out], "skipped": []}))
+        };
+        assert_eq!(said(&[], 0), "Exported deck.pptx.");
+        assert_eq!(said(&["Draft"], 0), "Exported deck.pptx. One page is marked hidden, so its slide is hidden: Draft.");
+        assert_eq!(
+            said(&["A", "B"], 1),
+            "Exported deck.pptx. 2 pages are marked hidden, so their slides are hidden: A and B. One custom property was left out."
+        );
+        assert_eq!(
+            said(&["A", "B", "C"], 2),
+            "Exported deck.pptx. 3 pages are marked hidden, so their slides are hidden: A, B and 1 more. 2 custom properties were left out."
+        );
+        assert_eq!(said(&[], 20), "Exported deck.pptx. 20 or more custom properties were left out.");
+        let approximate =
+            json!({"slides": 2, "hidden": [], "properties_left_out": [], "skipped": [{"kind": "MetafilePlaceholder", "count": 2, "first": "x"}]});
+        assert_eq!(
+            exported_text("deck.pptx", &approximate),
+            "Exported deck.pptx. One kind of thing on the pages was left out or drawn approximately."
+        );
     }
 }

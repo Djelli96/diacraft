@@ -91,8 +91,8 @@ fn quick_names(w: &mut Window, stencil: &str) -> Vec<String> {
 
 // ------------------------------------------------------------------------------------------------------------------------------- search
 
-/// Typing narrows the stencil on view as before; Enter searches every stencil, and the results are a stencil of their own, each stencil's matches under its name: the headings in
-/// the order of the names, four shapes under each until More results shows more.
+/// Typing narrows the stencil on view as before; Enter searches every stencil, and the results are a stencil of their own, each stencil's matches under its name: the headings of the
+/// open stencils first and the closed ones after, each run in the order of the names, four shapes under each until More results shows more.
 #[test]
 fn enter_in_the_box_searches_every_stencil_and_shows_the_results_under_the_stencils_names() {
     let mut w = window();
@@ -110,10 +110,19 @@ fn enter_in_the_box_searches_every_stencil_and_shows_the_results_under_the_stenc
     assert_eq!(s["stencil"], "search", "{s}");
     assert_eq!((s["shapeSearch"]["text"].as_str(), s["shapeSearch"]["mode"].as_str()), (Some("arrow"), Some("all")));
     assert_eq!(s["shapeFilter"], "arrow", "the box keeps the words");
-    // The headings stand in the order of the stencils' names, whether or not a stencil is open.
-    let first =
-        ["Annotations", "Arrow Shapes", "Basic Flowchart", "Basic Shapes", "Blocks", "Blocks Raised", "Blocks With Perspective", "BPMN Shapes"]
-            .map(str::to_owned);
+    // The open stencils' headings come first, then the closed ones, each run in the order of the names.
+    let first = [
+        "Arrow Shapes",
+        "Basic Flowchart",
+        "Basic Shapes",
+        "Gane-Sarson",
+        "Annotations",
+        "Blocks",
+        "Blocks Raised",
+        "Blocks With Perspective",
+        "BPMN Shapes",
+    ]
+    .map(str::to_owned);
     assert!(headings(&w).starts_with(&first), "{:?}", headings(&w));
     // Under a heading, its first four shapes in the order of their names.
     let tiles = every_tile_name(&w);
@@ -154,20 +163,20 @@ fn the_magnifier_searches_too_and_the_words_are_whole_words() {
     assert!(w.state().element("shapes.empty").is_some(), "the window says so");
     // The whole word finds it, with the box left as it is and searched again.
     run_command(&mut w, "shapes.search", json!({"text": "rectangle"}));
-    // The stencils in the order of their names, four shapes under each in the order of theirs. Basic Shapes' Rectangle shares its name with Drawing Tool Shapes' and Marketing
-    // Diagrams': tiles of one name are each named by their key.
+    // The open stencils' headings first and then the closed ones, each run in the order of their names, four shapes under each in the order of theirs. Basic Shapes' Rectangle
+    // shares its name with Drawing Tool Shapes' and Marketing Diagrams': tiles of one name are each named by their key.
     let keyed: Vec<String> = elements_named(&w, "shapes.tileId.").into_iter().map(|(name, ..)| name).collect();
     assert!(keyed.iter().any(|k| k == "shapes.tileId.rectangle") && keyed.iter().any(|k| k == "shapes.tileId.marketing.rectangle"), "{keyed:?}");
     assert_eq!(
         tile_names(&w),
         [
-            "Reference rectangle",
-            "Rounded Rectangle Banner 1",
-            "Rounded Rectangle Banner 2",
             "Process",
             "Round Corner Rectangle",
             "Round Diagonal Corner Rectangle",
             "Round Same Side Corner Rectangle",
+            "Reference rectangle",
+            "Rounded Rectangle Banner 1",
+            "Rounded Rectangle Banner 2",
             "Chamfered rectangle",
             "Diagonal rectangle",
             "Rounded rectangle",
@@ -232,10 +241,8 @@ fn all_of_the_words_is_the_default_and_any_is_a_mode() {
     run_command(&mut w, "shapes.search", json!({"text": "arrow decision"}));
     assert!(every_tile_name(&w).is_empty(), "no master is both");
     run_command(&mut w, "shapes.search", json!({"mode": "any"}));
-    // Right Arrow is past the first four of Arrow Shapes' heading: two presses of its More results show all of them.
-    for _ in 0..2 {
-        run_command(&mut w, "shapes.moreResults", json!({"stencil": "arrows"}));
-    }
+    // Right Arrow is past the first four of Arrow Shapes' heading: one press of its More results shows all of them.
+    run_command(&mut w, "shapes.moreResults", json!({"stencil": "arrows"}));
     // Basic Flowchart's Decision and UML Activity's, Audit's and Process Improvement's share the name: all are found, each a
     // tile of its own, noted by its master key when its name repeats.
     let tiles = every_tile_name(&w);
@@ -316,14 +323,17 @@ fn a_query_that_is_refused_says_so_in_the_status_bar_and_the_results_stay() {
 }
 
 #[test]
-fn the_results_are_in_the_order_of_the_names_whichever_stencils_are_open() {
+fn the_open_stencils_headings_come_first_whichever_stencils_are_open() {
     let mut w = window();
     run_command(&mut w, "shapes.search", json!({"text": "process"}));
-    let first = ["Audit Diagram Shapes", "Basic Flowchart", "Basic Shapes", "BPMN Shapes"].map(str::to_owned);
+    // Basic Flowchart, Basic Shapes and Gane-Sarson are open, and Audit Diagram Shapes and BPMN Shapes closed: the open ones come first, each run in the order of the names.
+    let first = ["Basic Flowchart", "Basic Shapes", "Gane-Sarson", "Audit Diagram Shapes", "BPMN Shapes"].map(str::to_owned);
     assert!(headings(&w).starts_with(&first), "{:?} {:?}", headings(&w), tile_names(&w));
-    // A template that closes the flowchart still finds it, in the same place: a stencil DiaCraft ships is searched whether or not it is open.
+    assert!(rect_of(&w, "shapes.group.Basic Shapes").max.y <= rect_of(&w, "shapes.group.Audit Diagram Shapes").min.y);
+    // A template that closes the flowchart and leaves Basic Shapes open shows the open one first, and the closed ones, the flowchart among them, after it.
     run_command(&mut w, "file.new", json!({"template": "c4_diagram"}));
     run_command(&mut w, "shapes.search", json!({"text": "process"}));
+    let first = ["Basic Shapes", "Audit Diagram Shapes", "Basic Flowchart", "BPMN Shapes"].map(str::to_owned);
     assert!(headings(&w).starts_with(&first), "{:?}", headings(&w));
 }
 
@@ -403,7 +413,7 @@ fn flower_lists_the_flowers_stencil_while_it_is_closed() {
 }
 
 /// Public issue #40: `plumbing` finds the shapes of Plumbing, none of which says the word in its name, by the stencil's subject words: one heading with its first
-/// four shapes, twenty after a press of More results and all twenty-two after a second.
+/// four shapes, and all twenty-two after one press of More results.
 #[test]
 fn a_stencils_subject_word_finds_its_shapes_under_its_heading() {
     let mut w = edit_window([1280.0, 1600.0]);
@@ -414,37 +424,35 @@ fn a_stencils_subject_word_finds_its_shapes_under_its_heading() {
     let four = ["Basin", "Basin(side)", "Bath", "Bath (side)"];
     assert_eq!(tile_names(&w), four);
     hit(&mut w, "shapes.moreResults.plumbing");
-    let twenty = tile_names(&w);
-    assert_eq!((twenty.len(), twenty.last().map(String::as_str)), (20, Some("Toilet 2")), "{twenty:?}");
-    assert_eq!(&twenty[..4], four, "the first four keep their places");
-    hit(&mut w, "shapes.moreResults.plumbing");
     let all = tile_names(&w);
     assert_eq!(all.len(), 22, "{all:?}");
+    assert_eq!(&all[..4], four, "the first four keep their places");
     assert_eq!(&all[20..], ["Towel rail", "Water surface"]);
     assert!(w.state().element("shapes.moreResults.plumbing").is_none());
 }
 
-/// The window's half: the headings stand in the order of the names, whatever order the person has put the stencils in.
+/// The window's half: the open stencils' headings come first, and within each run the headings stand in the order of the names, whatever order the person has put
+/// the stencils in.
 #[test]
 fn a_stencil_moved_to_the_top_of_the_titles_stands_in_its_place_by_name() {
     let mut w = window();
     run_command(&mut w, "stencil.open", json!({"id": "plumbing"}));
     run_command(&mut w, "shapes.moveStencil", json!({"id": "plumbing", "to": 0}));
     run_command(&mut w, "shapes.search", json!({"text": "circulator vessel", "mode": "any"}));
-    assert_eq!(headings(&w), ["Equipment - Heat Exchangers", "Equipment - Vessels", "HVAC Equipment", "Plumbing", "VHF-UHF-SHF"]);
-    assert!(rect_of(&w, "shapes.group.Equipment - Vessels").min.y < rect_of(&w, "shapes.group.Plumbing").min.y);
+    assert_eq!(headings(&w), ["Plumbing", "Equipment - Heat Exchangers", "Equipment - Vessels", "HVAC Equipment", "VHF-UHF-SHF"]);
+    assert!(rect_of(&w, "shapes.group.Plumbing").min.y < rect_of(&w, "shapes.group.Equipment - Heat Exchangers").min.y);
 }
 
-/// Four shapes to a heading, More results where it holds more, twenty after a press and all after a second; a new search starts every heading at four.
+/// Four shapes to a heading, More results where it holds more, every match after one press; a new search starts every heading at four.
 #[test]
-fn more_results_shows_twenty_then_the_rest_and_a_new_search_starts_at_four() {
+fn more_results_shows_every_match_and_a_new_search_starts_at_four() {
     let dir = TempDir::new("search-more");
     let mut w = edit_window([1280.0, 1600.0]);
     open_stencil_of(&mut w, &dir, "gadgets.vssx", &(1..=30).map(|n| format!("Gadget {n}")).collect::<Vec<_>>());
     open_stencil_of(&mut w, &dir, "widgets.vssx", &(1..=4).map(|n| format!("Widget {n}")).collect::<Vec<_>>());
     run_command(&mut w, "shapes.search", json!({"text": "gadget widget", "mode": "any"}));
-    // Conceptual Web Site Shapes' Page element is a widget by its search words.
-    assert_eq!(headings(&w), ["Conceptual Web Site Shapes", "gadgets", "widgets"]);
+    // The open files' headings come first, then Conceptual Web Site Shapes' Page element, a widget by its search words.
+    assert_eq!(headings(&w), ["gadgets", "widgets", "Conceptual Web Site Shapes"]);
     let named = |w: &Window, start: &str| tile_names(w).into_iter().filter(|name| name.starts_with(start)).collect::<Vec<_>>();
     let four = ["Gadget 1", "Gadget 10", "Gadget 11", "Gadget 12"];
     assert_eq!(named(&w, "Gadget"), four);
@@ -452,14 +460,13 @@ fn more_results_shows_twenty_then_the_rest_and_a_new_search_starts_at_four() {
     assert!(w.state().element("shapes.moreResults.file-1").is_some());
     assert!(w.state().element("shapes.moreResults.file-2").is_none(), "a heading of four has no More results");
     hit(&mut w, "shapes.moreResults.file-1");
-    let twenty = named(&w, "Gadget");
-    assert_eq!(twenty.len(), 20, "{twenty:?}");
-    assert_eq!(&twenty[..4], four, "the first four keep their places");
-    assert!(w.state().element("shapes.moreResults.file-1").is_some());
-    hit(&mut w, "shapes.moreResults.file-1");
-    assert_eq!(named(&w, "Gadget").len(), 30);
-    assert!(w.state().element("shapes.moreResults.file-1").is_none());
+    let all = named(&w, "Gadget");
+    assert_eq!(all.len(), 30, "{all:?}");
+    assert_eq!(&all[..4], four, "the first four keep their places");
+    assert!(w.state().element("shapes.moreResults.file-1").is_none(), "one press shows every match and takes the control away");
     // A program is told in words when a heading has nothing more, or is no heading.
+    let e = w.state_mut().execute("shapes.moreResults", &json!({"stencil": "file-1"})).unwrap_err().to_string();
+    assert!(e.contains("every search result"), "{e}");
     let e = w.state_mut().execute("shapes.moreResults", &json!({"stencil": "file-2"})).unwrap_err().to_string();
     assert!(e.contains("every search result"), "{e}");
     let e = w.state_mut().execute("shapes.moreResults", &json!({"stencil": "nothing"})).unwrap_err().to_string();
@@ -476,6 +483,21 @@ fn more_results_shows_twenty_then_the_rest_and_a_new_search_starts_at_four() {
     assert!(w.state().command_enabled("shapes.moreResults").is_err(), "no search, no more results");
 }
 
+/// A heading of some hundred tiles after one press reads the pictures of the tiles on view only: those below the fold stay boxes until they scroll in.
+#[test]
+fn a_heading_of_hundreds_reads_only_the_tiles_on_view() {
+    let dir = TempDir::new("search-many");
+    let mut w = edit_window([800.0, 520.0]);
+    open_stencil_of(&mut w, &dir, "gadgets.vssx", &(1..=200).map(|n| format!("Gadget {n}")).collect::<Vec<_>>());
+    run_command(&mut w, "shapes.search", json!({"text": "gadget"}));
+    run_command(&mut w, "shapes.moreResults", json!({"stencil": "file-1"}));
+    w.rest();
+    let shown: Vec<String> = tile_names(&w).into_iter().filter(|name| name.starts_with("Gadget ")).collect();
+    assert_eq!(shown.len(), 200, "one press shows every match of the heading");
+    assert_eq!(w.state().tile_art(Some("file-1"), "1"), Some("outline"), "the first tile is on view and read");
+    assert_eq!(w.state().tile_art(Some("file-1"), "200"), None, "a tile below the fold is not read");
+}
+
 /// More results takes the keyboard in the Tab order, and Enter and Space press it. Where the row goes with the press, the keyboard moves to the first shape it showed.
 #[test]
 fn more_results_takes_the_keyboard_and_enter_and_space_press_it() {
@@ -487,13 +509,17 @@ fn more_results_takes_the_keyboard_and_enter_and_space_press_it() {
     key(&mut w, Key::Tab, Modifiers::NONE);
     assert_eq!(state(&w)["shapesFocus"], "moreResults:file-1");
     key(&mut w, Key::Enter, Modifiers::NONE);
-    assert_eq!(tile_names(&w).len(), 20);
-    assert_eq!(state(&w)["shapesFocus"], "moreResults:file-1", "the row stays and keeps the keyboard");
+    assert_eq!(tile_names(&w).len(), 30, "one press shows every match");
+    // In the order of the names the fifth is Gadget 13.
+    assert_eq!(state(&w)["shapesFocus"], "tile:13", "the first shape the press showed");
+    assert!(w.state().session().document().unwrap().pages.get(0).unwrap().shapes.is_empty(), "no key reached the drawing");
+    // Space presses it too.
+    run_command(&mut w, "shapes.search", json!({"text": "gadget"}));
+    hit(&mut w, "shapes.tile.Gadget 1");
+    key(&mut w, Key::Tab, Modifiers::NONE);
     key(&mut w, Key::Space, Modifiers::NONE);
     w.rest();
-    assert_eq!(tile_names(&w).len(), 30);
-    // In the order of the names the twenty-first is Gadget 28.
-    assert_eq!(state(&w)["shapesFocus"], "tile:28", "the first shape the press showed");
+    assert_eq!(tile_names(&w).len(), 30, "Space shows every match");
     assert!(w.state().session().document().unwrap().pages.get(0).unwrap().shapes.is_empty(), "no key reached the drawing");
 }
 

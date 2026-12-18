@@ -24,6 +24,7 @@
 
 mod allow;
 mod apply;
+mod carry;
 mod catalogue;
 mod color_sets;
 mod composite;
@@ -46,6 +47,7 @@ pub use apply::{
     embellishment_of, follow_page_theme, follow_page_theme_all, follow_page_theme_refs, follow_work, new_shapes, reads_theme_style,
     reset_follow_work, selection_of, set_embellishment, set_scheme, set_scheme_within, set_variants, set_variants_within,
 };
+pub(crate) use carry::carry_parts;
 pub use catalogue::{CatalogueTheme, VARIANT_NAMES, by_scheme, catalogue, find};
 pub use color_sets::{ColorSet, FIRST_COLOR_SET_SCHEME, color_set_by_scheme, color_sets, find_color_set};
 pub use composite::ListKind;
@@ -58,6 +60,7 @@ pub use palette::{
     evaluate_picks, pick_colour, shade_label, shades,
 };
 pub use preview::{MAX_PREVIEW_SHAPES, PREVIEW_STEPS, Preview, PreviewChoice, Request as PreviewRequest, preview};
+pub(crate) use preview::{made as made_preview, shapes_up_to, within_shapes};
 pub use remove::{REMOVED_CELLS, Removed, can_remove_theme, remove_theme};
 pub use sample::scheme_sample;
 pub(crate) use schemes::theme_refusal;

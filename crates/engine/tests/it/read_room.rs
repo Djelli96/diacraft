@@ -312,7 +312,14 @@ fn every_way_a_file_is_read_gives_its_room_back_only_once_the_file_is_out_of_mem
             move || seen.set(Some(seen.get().unwrap_or(0).max(status_kib("RssAnon"))))
         };
         let result = diacraft_engine::memory::when_room_given_back(probe, || s.execute(cmd, &params));
-        assert!(result.is_err(), "{cmd} {params}: a junk file is refused, and was opened: {}", how(&result));
+        let words = how(&result);
+        assert!(result.is_err(), "{cmd} {params}: a junk file is refused, and was opened: {words}");
+        let unreadable = ["this file is damaged", "which is not opened", "is an OpenDocument drawing, not a template"];
+        assert!(unreadable.iter().any(|part| words.contains(part)), "{cmd} {params}: a junk file is refused as a file that cannot be read: {words}");
+        assert!(
+            !words.contains("not enough memory") && !words.contains("out_of_memory"),
+            "{cmd} {params}: the refusal is not for want of memory: {words}"
+        );
         let Some(at) = seen.get() else { panic!("{cmd} {params}: the read took no room and gave none back: {}", how(&result)) };
         let more = at.saturating_sub(before);
         if more > junk_kib / 2 {

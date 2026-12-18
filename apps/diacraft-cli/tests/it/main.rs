@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 mod allocator;
+mod bpmn;
 mod check_before;
 mod compare_changes;
 mod convert;
@@ -13,6 +14,7 @@ mod drawio;
 mod export;
 mod mcp;
 mod mcp_roots;
+mod mermaid;
 mod odg_flat;
 mod odg_note;
 mod odg_render;
@@ -136,4 +138,5 @@ pub fn assert_same_but_for_the_save_time(content: &Value) {
         assert!(time, "a difference besides the time of the save: {content}");
     }
 }
+mod legacy_xml;
 mod scenejson;

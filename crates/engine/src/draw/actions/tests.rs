@@ -1,11 +1,10 @@
-//! Held against its formulas: only the one call of an application command DiaCraft knows runs, whatever a file puts in a menu row, and the order of any sort keys is total.
+//! And the menu tree held against hostile rows, and the order of any sort keys, which is total.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use diacraft_doc::{Cell, CellAddr, RowKey};
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
-use proptest::prelude::*;
 
-use super::{Effect, MAX_ACTIONS, command_id, menu, order, sort_key};
+use super::{Effect, MAX_ACTIONS, Reason, item, menu, order, sort_key};
 
 /// A shape of `n` rows, each with a long label, an action formula far longer than a call needs and cells with no saved value that name one another, as a file written to hang a reader would.
 fn hostile_rows(n: usize) -> diacraft_doc::Document {
@@ -40,7 +39,7 @@ fn a_hostile_menu_is_read_within_its_budget() {
     assert!(items.len() <= MAX_ACTIONS);
     for item in &items {
         assert!(item.label.chars().count() <= 256, "the label is cut");
-        assert!(!item.enabled(), "a formula past the length of a call runs nothing");
+        assert_eq!(item.why, Some(Reason::NoEffect), "a command whose number is worked out runs nothing");
     }
     let past = hostile_rows(MAX_ACTIONS + 1);
     let started = std::time::Instant::now();
@@ -48,72 +47,116 @@ fn a_hostile_menu_is_read_within_its_budget() {
     assert!(started.elapsed().as_secs() < 5, "refused before a row is read: {:?}", started.elapsed());
 }
 
-proptest! {
-    #[test]
-    fn no_text_is_read_as_a_command_unless_it_calls_docmd(text in "[A-Za-z0-9()+\\-,.\"'!=& ]{0,80}") {
-        if command_id(&text).is_some() {
-            prop_assert!(text.to_ascii_uppercase().contains("DOCMD"), "{text}");
+/// A shape whose `Actions` rows are `rows`: the name of each, which is its text too, and its other cells.
+fn with_rows(rows: &[(&str, Vec<(&str, &str)>)]) -> diacraft_doc::Document {
+    let mut shape = ShapeBuilder::new(1).cell("Width", "1").cell("Height", "1");
+    for (name, cells) in rows {
+        let at = |cell: &str| CellAddr::in_row("Actions", None, RowKey::name(name), cell);
+        shape = shape
+            .set(at("Menu"), Cell::constant(diacraft_doc::Value::from_text(name)).with_unit("STR"))
+            .set(at("Action"), Cell::with_formula("DOCMD(1058)", None));
+        for (cell, value) in cells {
+            shape = shape.set(at(cell), Cell::constant(diacraft_doc::Value::from_text(value)));
         }
     }
-
-    #[test]
-    fn a_plain_call_gives_its_number(id in any::<u32>(), lead in prop::sample::select(vec!["", "=", "= "])) {
-        prop_assert_eq!(command_id(&format!("{lead}DOCMD({id})")), Some(id));
-    }
-
-    #[test]
-    fn a_formula_of_any_characters_is_no_panic(text in "\\PC{0,300}") {
-        let _ = command_id(&text);
-        let _ = sort_key(&text);
-    }
+    DocBuilder::new().page(1, PageBuilder::new().shape(shape)).build()
 }
 
+/// The menu as text: each item with those of its submenu in brackets.
+fn shown(doc: &diacraft_doc::Document) -> String {
+    let text = |item: &super::Item| {
+        let inside: Vec<&str> = item.submenu.iter().map(|child| child.label.as_str()).collect();
+        if inside.is_empty() { item.label.clone() } else { format!("{}({})", item.label, inside.join(" ")) }
+    };
+    menu(doc, 1, 1).unwrap().iter().map(text).collect::<Vec<_>>().join(" ")
+}
+
+const IN: (&str, &str) = ("FlyoutChild", "1");
+const HIDDEN: (&str, &str) = ("Invisible", "1");
+
+/// And the same menu with one of its items hidden: the rows are sorted before they go into submenus, hidden ones too.
 #[test]
-fn a_command_id_is_read_from_the_one_plain_call_and_nothing_else() {
-    for (formula, id) in [("DOCMD(1312)", 1312), ("docmd(1057)", 1057), ("=DOCMD( 1058 )", 1058), ("DOCMD(0)", 0), ("DOCMD(4294967295)", u32::MAX)] {
-        assert_eq!(command_id(formula), Some(id), "{formula}");
-    }
-    for formula in [
-        "",
-        "0",
-        "DOCMD",
-        "DOCMD()",
-        "DOCMD(,)",
-        "DOCMD(1,2)",
-        "DOCMD(-1)",
-        "DOCMD(1.5)",
-        "DOCMD(1312 IN)",
-        "DOCMD(\"1312\")",
-        "DOCMD(Width)",
-        "DOCMD(1312)+0",
-        "-DOCMD(1312)",
-        "DOCMD(1312)&\"x\"",
-        "IF(1,DOCMD(1312))",
-        "RUNADDON(\"x\")",
-        "CALLTHIS(\"x\")",
-        "RUNMACRO(\"x\")",
-        "SETF(GetRef(Width),9)",
-        "\"DOCMD(1312)\"",
-        "Sheet.1!DOCMD(1312)",
-        "DOCMD(4294967296)",
-        "DOCMD(1e400)",
-        "DOCMD(",
-        "DOCMD(1312) DOCMD(1312)",
+fn the_rows_are_sorted_before_they_go_into_submenus() {
+    let menu = |harl: &[(&'static str, &'static str)]| {
+        let top = |key| vec![("SortKey", key)];
+        let child = |key| vec![IN, ("SortKey", key)];
+        let hidden = [&top("C30")[..], harl].concat();
+        shown(&with_rows(&[
+            ("Tavrin", top("A0")),
+            ("One", child("A1")),
+            ("Mossel", top("B0")),
+            ("Two", child("B1")),
+            ("Quor", top("C2")),
+            ("Vell", child("C34")),
+            ("Brack", top("D1")),
+            ("Three", child("D2")),
+            ("Four", child("A2")),
+            ("Five", child("B2")),
+            ("Harl", hidden),
+            ("Six", child("C31")),
+        ]))
+    };
+    assert_eq!(menu(&[]), "Tavrin(One Four) Mossel(Two Five) Quor Harl(Six Vell) Brack(Three)");
+    assert_eq!(menu(&[HIDDEN]), "Tavrin(One Four) Mossel(Two Five) Quor Brack(Three)");
+}
+
+/// And what says of a hidden parent.
+#[test]
+fn the_rows_of_a_submenu_go_to_the_nearest_row_above_that_is_in_none() {
+    let none = Vec::new;
+    for (rows, want) in [
+        (vec![("A", none()), ("B", vec![IN]), ("C", vec![IN]), ("D", none()), ("E", vec![IN])], "A(B C) D(E)"),
+        (vec![("A", vec![IN]), ("B", vec![IN]), ("C", none()), ("D", vec![IN])], "A B C(D)"),
+        // The menu and each submenu go by their sort keys.
+        (
+            vec![("A", vec![("SortKey", "2")]), ("B", vec![IN, ("SortKey", "4")]), ("C", vec![IN, ("SortKey", "3")]), ("D", vec![("SortKey", "1")])],
+            "D A(C B)",
+        ),
+        // A hidden parent takes its submenu with it, and a hidden child leaves only itself out.
+        (vec![("A", vec![HIDDEN]), ("B", vec![IN]), ("C", none()), ("D", vec![IN, HIDDEN]), ("E", vec![IN])], "C(E)"),
+        (vec![("A", none()), ("B", vec![IN, HIDDEN])], "A"),
+        (vec![("%A", none()), ("%B", vec![IN]), ("C", vec![IN]), ("D", none())], "D A(C B)"),
+        // A child that sorts above every item stays on the menu.
+        (vec![("A", vec![("SortKey", "K1")]), ("B", vec![IN])], "B A"),
+        (Vec::new(), ""),
     ] {
-        assert_eq!(command_id(formula), None, "{formula}");
+        assert_eq!(shown(&with_rows(&rows)), want, "{rows:?}");
     }
 }
 
+/// An item with a submenu runs nothing itself, and nothing in a submenu that does not open can be chosen.
 #[test]
-fn a_formula_past_the_length_a_call_needs_is_not_parsed() {
-    let long = format!("DOCMD(1312){}", " ".repeat(1_000_000));
-    let started = std::time::Instant::now();
-    for _ in 0..1_000 {
-        assert_eq!(command_id(&long), None);
+fn an_item_with_a_submenu_opens_it_and_a_disabled_one_does_not() {
+    let doc = with_rows(&[("A", Vec::new()), ("B", vec![IN]), ("C", vec![("Disabled", "1")]), ("D", vec![IN])]);
+    let a = item(&doc, 1, 1, "a").unwrap();
+    assert_eq!((a.effect, a.why, a.submenu.len()), (None, None, 1));
+    assert_eq!(item(&doc, 1, 1, "B").unwrap().effect, Some(Effect::FlipHorizontal));
+    for row in ["C", "D"] {
+        assert_eq!(item(&doc, 1, 1, row).unwrap().why, Some(Reason::Disabled), "{row}");
     }
-    assert!(started.elapsed().as_secs() < 5, "refused by its length: {:?}", started.elapsed());
-    let nested = format!("{}1{}", "(".repeat(120), ")".repeat(120));
-    assert_eq!(command_id(&nested), None);
+    let hidden = with_rows(&[("A", vec![HIDDEN]), ("B", vec![IN])]);
+    for (row, words) in [("B", "not on the shape's menu"), ("Z", "has no menu row")] {
+        let refused = item(&hidden, 1, 1, row).unwrap_err().message;
+        assert!(refused.contains(words), "{row}: {refused}");
+    }
+}
+
+/// The formulas of a menu are read to a limit in all: past it an item does not run, and the ones before it do.
+#[test]
+fn the_formulas_of_a_menu_are_read_to_a_limit_in_all() {
+    let long = vec!["SETF(GETREF(Width),1)"; 400].join("+");
+    let wide = format!("MAX({})", vec![long.as_str(); 38].join(","));
+    let mut shape = ShapeBuilder::new(1).cell("Width", "1").cell("Height", "1");
+    for i in 0..40 {
+        let at = |cell: &str| CellAddr::in_row("Actions", None, RowKey::name(&format!("R{i}")), cell);
+        shape = shape
+            .set(at("Menu"), Cell::constant(diacraft_doc::Value::from_text("Row")).with_unit("STR"))
+            .set(at("Action"), Cell::with_formula(&wide, None));
+    }
+    let items = menu(&DocBuilder::new().page(1, PageBuilder::new().shape(shape)).build(), 1, 1).unwrap();
+    assert_eq!(items.len(), 40);
+    assert_eq!((items[0].effect, items[0].why), (Some(Effect::SetCells), None));
+    assert_eq!(items[39].why, Some(Reason::TooLong));
 }
 
 #[test]

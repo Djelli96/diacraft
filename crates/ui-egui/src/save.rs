@@ -50,15 +50,18 @@ use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::ask::{Card, Replacing, SaveAgain, SaveWithout, is_there};
+use crate::data_file::chooser_closed;
 use crate::save_kinds::{
-    DRAWIO_EXTENSION, DRAWIO_PNG, DRAWIO_SVG, SavePicker, SaveRequest, extension_of, is_diagram_image, is_drawio, kind_of, macro_twin, save_kinds,
-    stem_of,
+    DRAWIO_EXTENSION, DRAWIO_PNG, DRAWIO_SVG, EXCALIDRAW_EXTENSION, SavePicker, SaveRequest, extension_of, is_diagram_image, is_drawio, kind_of,
+    macro_twin, names_kind, save_kinds, stem_of,
 };
 use crate::theme::Tokens;
 
 /// The extension a name chosen without one gets, when the drawing has no file of a type to take it from: a new drawing is a `.diacraft` drawing, DiaCraft's own format and its
 /// default from 0.2. A drawing that was opened from a file, or saved to one, is saved as the type it has ([`DiacraftApp::own_extension`]).
 pub const DEFAULT_EXTENSION: &str = "diacraft";
+/// The extension a stencil that has no file of a type is saved with: DiaCraft's own stencil.
+const STENCIL_EXTENSION: &str = "diacraft-stencil";
 
 /// What the window does once the question about unsaved changes is answered.
 #[derive(Clone, Debug, PartialEq)]
@@ -90,44 +93,35 @@ pub(crate) struct DiagramOrigin {
     pub(crate) name: String,
     /// Whether the file stored its drawing compressed, so that a save of it keeps that form.
     pub(crate) compressed: bool,
-    /// The kind of image the diagram was inside, which Save offers first; `None` for a diagram file.
-    pub(crate) image: Option<&'static str>,
+    /// The type that Save offers first: the diagram's own, a diagram file, a diagram inside an image or an Excalidraw scene.
+    pub(crate) kind: &'static str,
 }
 
 impl DiagramOrigin {
     /// The origin a `file.open` result describes: a diagram opened as a new drawing, or `None` for any other file.
     fn of(result: &Value, from: Option<&Path>) -> Option<DiagramOrigin> {
-        let file = result.get("file")?;
-        let diagram = file.get("variant").and_then(Value::as_str) == Some(DRAWIO_EXTENSION)
-            && file.get("new_from_import").and_then(Value::as_bool) == Some(true);
+        let file = result.get("file").filter(|file| file.get("new_from_import").and_then(Value::as_bool) == Some(true))?;
         let form = file.get("form").and_then(Value::as_str);
-        diagram.then(|| DiagramOrigin {
-            name: from.and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-            compressed: form == Some("compressed"),
-            image: match form {
-                Some("svg") => Some(DRAWIO_SVG),
-                Some("png") => Some(DRAWIO_PNG),
-                _ => None,
-            },
-        })
+        let kind = match (file.get("variant").and_then(Value::as_str)?, form) {
+            (DRAWIO_EXTENSION, Some("svg")) => DRAWIO_SVG,
+            (DRAWIO_EXTENSION, Some("png")) => DRAWIO_PNG,
+            (DRAWIO_EXTENSION, _) => DRAWIO_EXTENSION,
+            (EXCALIDRAW_EXTENSION, _) => EXCALIDRAW_EXTENSION,
+            _ => return None,
+        };
+        let name = from.and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        Some(DiagramOrigin { name, compressed: form == Some("compressed"), kind })
     }
 }
 
-/// `name` as the name of a diagram: `<stem>.drawio`. A name that ends in `.drawio` stays, one that ends in `.dio` takes `.drawio`, and any other, a dotted stem among them, gets it added.
-/// A diagram inside an `image` is `<stem>.drawio.svg` or `<stem>.drawio.png`, the stem without a `.drawio` of its own.
-fn diagram_name(name: &str, image: Option<&str>) -> String {
-    let path = Path::new(name);
-    if let Some(image) = image {
-        let stem = match extension_of(name) {
-            Some(e) if is_drawio(e) => stem_of(name),
-            _ => name,
-        };
-        return format!("{stem}.{image}");
-    }
-    match path.extension().and_then(|e| e.to_str()) {
-        Some(e) if is_drawio(e) => path.with_extension(DRAWIO_EXTENSION).to_string_lossy().into_owned(),
-        _ => format!("{name}.{DRAWIO_EXTENSION}"),
-    }
+/// `name` as the name of a diagram of the type `kind`: `<stem>.drawio`. A name that ends in `.drawio` stays, one that ends in `.dio` takes `.drawio`, and any other, a dotted stem among
+/// them, gets it added. A diagram inside an image is `<stem>.drawio.svg` or `<stem>.drawio.png`, the stem without a `.drawio` of its own, and a scene `<stem>.excalidraw`.
+fn diagram_name(name: &str, kind: &str) -> String {
+    let typed = Path::new(name).extension().and_then(|e| e.to_str());
+    let is_typed = typed.is_some_and(|typed| names_kind(kind, typed) || is_diagram_image(kind) && is_drawio(typed));
+    // Its last part alone is the type here, whatever is before it.
+    let stem = typed.filter(|_| is_typed).and_then(|typed| name.get(..name.len().checked_sub(typed.len() + 1)?)).unwrap_or(name);
+    format!("{stem}.{kind}")
 }
 
 /// A Save dialog that changes only the last part of a name gives `flow.drawio.drawio` for `flow.drawio.svg` when the person picks the diagram type (and `flow.drawio.vsdx` for a VSDX
@@ -208,6 +202,12 @@ impl DiacraftApp {
         self.session.is_dirty() || self.save_delivery_pending() || self.saving.delivery_failed
     }
 
+    /// Whether closing the window, or replacing the drawing, would lose changes: [`DiacraftApp::is_dirty`] is the document in front, and a master window in front may be clean while
+    /// the drawing is not.
+    pub(crate) fn has_unsaved_work(&self) -> bool {
+        self.is_dirty() || self.session.drawing_is_dirty()
+    }
+
     /// Whether the question about unsaved changes is on the screen.
     pub fn prompt_open(&self) -> bool {
         self.saving.asking.is_some()
@@ -283,9 +283,10 @@ impl DiacraftApp {
         let (tx, rx) = channel();
         let wake = ctx.clone();
         let spawned = std::thread::Builder::new().name("diacraft-save-dialog".into()).spawn(move || {
-            // A dialog that panics is no file chosen.
-            let chosen = guard::catch_panic(|| picker(request)).ok().flatten();
-            let _ = tx.send(chosen);
+            // A chooser that failed answers nothing, so that the window says it closed: an answer of no file would look like Cancel.
+            if let Ok(chosen) = guard::catch_panic(|| picker(request)) {
+                let _ = tx.send(chosen);
+            }
             wake.request_repaint();
         });
         match spawned {
@@ -317,7 +318,9 @@ impl DiacraftApp {
         match self.session.source().filter(|f| f.format().is_some()).and_then(|f| f.extension()) {
             Some(extension) if is_drawio(extension) => DRAWIO_EXTENSION,
             Some(extension) => extension,
-            None if self.is_unsaved_diagram() => self.saving.diagram.as_ref().and_then(|d| d.image).unwrap_or(DRAWIO_EXTENSION),
+            None if self.is_unsaved_diagram() => self.saving.diagram.as_ref().map_or(DRAWIO_EXTENSION, |d| d.kind),
+            // A stencil that was opened as a new one has no file, and is saved as DiaCraft's own stencil.
+            None if self.session.is_stencil() => STENCIL_EXTENSION,
             None => DEFAULT_EXTENSION,
         }
     }
@@ -325,7 +328,7 @@ impl DiacraftApp {
     /// What the Save dialog is asked: [the name it starts with](DiacraftApp::suggested_file_name), and the kinds of file it offers, **the drawing's own first**: the dialog
     /// selects its first kind. Which kinds are offered is the engine's answer (`Session::save_as_allows`, [`save_kinds`]), and their order the design's.
     pub(crate) fn save_request(&self) -> SaveRequest {
-        let stencil = self.session.source().is_some_and(|f| f.is_stencil());
+        let stencil = self.session.is_stencil();
         SaveRequest {
             name: self.suggested_file_name(),
             kinds: save_kinds(self.own_extension(), stencil, |extension| self.session.save_as_allows(extension)),
@@ -335,20 +338,20 @@ impl DiacraftApp {
     }
 
     /// The name the Save dialog starts with: the drawing's own file name **with the extension of the type it is saved as** (`a.vsdx` of an `.odg` is `a.odg`), or, for a
-    /// drawing with no file, its name with `.diacraft` when it has no extension.
+    /// drawing with no file, its name with `.diacraft` unless it already ends in a type Save As accepts.
     pub(crate) fn suggested_file_name(&self) -> String {
         let name = self.display_name();
         // The title of a drawing made of a diagram is the file's stem, which may hold a dot of its own (`plan.v2`).
         if self.is_unsaved_diagram() {
-            return diagram_name(&name, self.saving.diagram.as_ref().and_then(|d| d.image));
+            return diagram_name(&name, self.own_extension());
         }
         let has_file = self.session.source().is_some_and(|f| f.is_named());
         let own = self.own_extension();
-        let path = std::path::Path::new(&name);
         if has_file && !name.is_empty() {
             return format!("{}.{own}", stem_of(&name));
         }
-        if path.extension().is_some() { name } else { format!("{name}.{own}") }
+        // A dot may be part of an imported title, as in `plan.v2.mmd`.
+        if extension_of(&name).is_some_and(|ext| self.session.save_as_allows(ext)) { name } else { format!("{name}.{own}") }
     }
 
     /// `file.save`, with `force` when the person has said to overwrite a file that changed on the disk. A file that changed is asked about.
@@ -410,6 +413,12 @@ impl DiacraftApp {
         let diagram = extension_of(text).is_some_and(|e| is_drawio(e) || is_diagram_image(e));
         if diagram && self.saving.diagram.as_ref().is_some_and(|d| d.compressed) {
             params.insert("compressed".to_owned(), json!(true));
+        }
+        // A scene holds one page: the one on view.
+        if extension_of(text).is_some_and(|e| names_kind(EXCALIDRAW_EXTENSION, e))
+            && let Some(page) = self.current_page()
+        {
+            params.insert("page".to_owned(), json!(page));
         }
         match self.execute("file.save_as", &Value::Object(params)) {
             Ok(done) => self.after_save(ctx, &done),
@@ -513,7 +522,8 @@ impl DiacraftApp {
         }
         self.set_drawing_notice(&format!("{head}{suffix}"));
         if let Some(then) = self.saving.after.take() {
-            self.proceed(ctx, then);
+            // A scene holds one page: a drawing with more of them is still not saved, and the question comes again.
+            self.ask_then(ctx, then);
         }
     }
 
@@ -580,9 +590,14 @@ impl DiacraftApp {
                 let path = mended(&self.saving.suggested, path);
                 self.save_to(ctx, path);
             }
-            Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+            Ok(None) => {
                 self.saving.pick = None;
                 self.saving.after = None;
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.saving.pick = None;
+                self.saving.after = None;
+                self.set_notice(chooser_closed());
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(250)),
         }
@@ -600,7 +615,7 @@ impl DiacraftApp {
             return;
         }
         self.commit_pending_text();
-        if self.is_dirty() {
+        if self.has_unsaved_work() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             if !self.a_card_waits() && !self.save_delivery_pending() {
                 self.saving.asking = Some(Then::Close);
@@ -625,7 +640,7 @@ impl DiacraftApp {
             self.finish_pane_edits_for_open(ctx);
         }
         self.commit_pending_text();
-        if self.is_dirty() {
+        if self.has_unsaved_work() {
             if self.a_card_waits() {
                 self.set_notice("A question is waiting for its answer: answer it first, and then ask again.");
                 return;
@@ -681,11 +696,23 @@ impl DiacraftApp {
         }
     }
 
+    /// Whether the drawing's own file is a scene that holds one page of it, and the drawing had others when it was saved.
+    fn lacks_pages(&self) -> bool {
+        self.session.source().and_then(diacraft_engine::file::OpenFile::scene).is_some_and(|scene| scene.lacks_pages)
+    }
+
     /// The answer to the question: Save, and then go on if it worked.
     fn answer_save(&mut self, ctx: &Context) {
         let Some(then) = self.saving.asking.take() else { return };
+        if !self.bring_the_drawing_to_save() {
+            if let Then::Open(path) = then {
+                // The browser staged these bytes for opening the drawing that was waiting on this save.
+                self.release_file(&path);
+            }
+            return;
+        }
         self.saving.after = Some(then);
-        if self.session.path().is_some() {
+        if self.session.path().is_some() && !self.lacks_pages() {
             self.save_in_place(ctx, false);
         } else {
             self.save_as(ctx);
@@ -696,23 +723,52 @@ impl DiacraftApp {
         }
     }
 
+    /// Before the Save of the question, which writes the drawing: a master window in front with no changes of its own gives way to it. One with changes stays in front, as writing
+    /// the drawing and going on would take the window's changes with it: the engine's words say why nothing is saved. → whether the drawing may be saved now.
+    fn bring_the_drawing_to_save(&mut self) -> bool {
+        if !self.session.is_dirty()
+            && self.session.drawing_is_dirty()
+            && let Err(why) = self.execute("document.activate", &json!({"document": "drawing"}))
+        {
+            self.set_notice(&why.to_string());
+            return false;
+        }
+        match self.command_enabled("file.save") {
+            Ok(()) => true,
+            Err(why) => {
+                self.set_notice(&why);
+                false
+            }
+        }
+    }
+
     /// The question about unsaved changes, over the window: three buttons, and a shade behind it that nothing under takes the pointer through.
     pub(crate) fn save_prompt(&mut self, ctx: &Context, t: Tokens) {
         let Some(then) = self.saving.asking.clone() else { return };
-        let name = self.display_name();
+        // The drawing's changes are what the question is about, whichever window is in front.
+        let name = if self.session.drawing_is_dirty() { self.drawing_name() } else { self.display_name() };
         let words = match then {
             Then::New | Then::Template(..) | Then::Sample(_) | Then::FinishWizard(_) => "A new drawing replaces this one.",
             Then::Open(_) | Then::OpenRecent(_) => "The file you chose replaces this drawing.",
             Then::OpenCopy(_) => "A copy of the file you chose replaces this drawing.",
             Then::Close => "DiaCraft is closing.",
         };
-        let heading = format!("Do you want to save changes to {name}?");
-        let detail = format!("{words} Changes that are not saved will be lost.");
+        // The drawing's own file is a scene of one page of it: no save into that file saves the others.
+        let one_page = self.lacks_pages();
+        let (heading, detail) = if one_page {
+            (
+                format!("Do you want to save the other pages of {name}?"),
+                format!("{words} {name} holds one page of this drawing. Save the drawing as another type of file to keep its other pages."),
+            )
+        } else {
+            (format!("Do you want to save changes to {name}?"), format!("{words} Changes that are not saved will be lost."))
+        };
+        let save = if one_page { "Save As..." } else { "Save" };
         let card = Card {
             id: "card_unsaved",
             heading: &heading,
             detail: &detail,
-            buttons: &[("Save", "prompt.save", true), ("Don't Save", "prompt.dont_save", true), ("Cancel", "prompt.cancel", true)],
+            buttons: &[(save, "prompt.save", true), ("Don't Save", "prompt.dont_save", true), ("Cancel", "prompt.cancel", true)],
             cancel: 2,
         };
         match self.show_card(ctx, t, &card) {
@@ -879,5 +935,60 @@ mod tests {
         clean.execute("file.new", &json!({})).expect("a drawing");
         close_asked(&mut clean, &ctx);
         assert_eq!(clean.saving.asking, None, "nothing to save: nothing is asked");
+    }
+
+    /// A window with a drawing that has unsaved changes and a master window of it, with no changes of its own, in front: what `master.edit` on the control channel leaves.
+    fn dirty_drawing_behind_a_clean_master_window() -> DiacraftApp {
+        let mut app = DiacraftApp::new(diacraft_engine::Session::new(), None);
+        app.execute("file.new", &json!({})).expect("a drawing");
+        app.execute("shape.drop", &json!({"page": 1, "master": "rectangle", "x": 2.0, "y": 2.0})).expect("an edit, and a master in the drawing");
+        let master = app.session().document().and_then(|doc| doc.masters.iter().next().map(|master| master.id)).expect("the drawing holds a master");
+        app.execute("master.edit", &json!({"master": master})).expect("a master window");
+        assert!(!app.session().is_dirty() && app.session().drawing_is_dirty(), "the window in front is clean and the drawing is not");
+        app
+    }
+
+    /// The close asks for the drawing, whichever window is in front. Catches a close that asks nothing because the window in front has no changes.
+    #[test]
+    fn a_close_with_a_clean_master_window_in_front_asks_for_the_drawing() {
+        let ctx = Context::default();
+        let mut app = dirty_drawing_behind_a_clean_master_window();
+        close_asked(&mut app, &ctx);
+        assert_eq!(app.saving.asking, Some(Then::Close));
+        assert!(!app.saving.may_close, "and nothing closed");
+    }
+
+    /// The same for what replaces the drawing (a file opened from the desktop, a dropped file, the Open dialog): none of them asks the engine whether a master window is open, and each
+    /// takes the whole session. Catches a drawing replaced without a word while a master window with no changes is in front.
+    #[test]
+    fn an_open_with_a_clean_master_window_in_front_asks_first() {
+        let ctx = Context::default();
+        let mut app = dirty_drawing_behind_a_clean_master_window();
+        app.ask_then(&ctx, Then::Open(PathBuf::from("other.vsdx")));
+        assert_eq!(app.saving.asking, Some(Then::Open(PathBuf::from("other.vsdx"))));
+    }
+
+    #[test]
+    fn a_save_chooser_that_fails_is_said_and_still_clears_what_waited_on_the_save() {
+        use std::sync::Arc;
+
+        let failing: SavePicker = Arc::new(|_| panic!("the dialog could not be started"));
+        let ctx = Context::default();
+        let mut app = DiacraftApp::new(diacraft_engine::Session::new(), None).with_save_picker(failing);
+        app.execute("file.new", &json!({})).expect("a drawing");
+        app.saving.after = Some(Then::Close);
+        app.save_as(&ctx);
+        assert!(app.save_dialog_open(), "the chooser is running");
+        for _ in 0..200 {
+            app.advance_save(&ctx);
+            if !app.save_dialog_open() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(app.notice(), Some("The file chooser closed."));
+        assert!(!app.save_dialog_open(), "no dialog is left waiting");
+        assert_eq!(app.saving.after, None, "a close that waited on the save stays called off");
+        assert!(!app.saving.may_close, "and nothing closed");
     }
 }

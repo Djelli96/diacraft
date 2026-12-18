@@ -1,11 +1,7 @@
-//! Quick Import: a small box that takes a file, then a progress box of four phases. It reads the file, imports its rows (`data.import`),
-//! brings up the External Data window, links rows to the shapes whose text is a value of the data (`data.autolink`), which gives the linked shapes a data graphic, and says how far it got.
-//! A file that cannot be imported says why, offers Custom Import and changes nothing. Each phase runs in a frame after the one that showed it.
+//! Quick Import: a small box that takes a file, then a progress box of four phases. It reads the file, imports its rows and links them to the
+//! shapes whose text is a value of the data in one step of Undo, **Quick Link** (`data.import` with `quick_link`, which gives the linked shapes a data graphic), brings up the External Data
+//! window, and says how far it got. A file that cannot be imported says why, offers Custom Import and changes nothing. Each phase shows in a frame after the one that showed the one before.
 
-use std::collections::HashSet;
-
-use diacraft_engine::doc::ShapeType;
-use diacraft_engine::draw::{TextField, shown_text_view};
 use egui::{Context, Id, Key, Modifiers, RichText, Ui, vec2};
 use serde_json::{Value, json};
 
@@ -13,13 +9,6 @@ use crate::app::DiacraftApp;
 use crate::data_file::{self, FileKind, PathBox, Seen, Wanted};
 use crate::data_selector::{self, Selector};
 use crate::theme::{self, Tokens, size};
-
-/// The command that links rows to shapes by their values.
-const AUTOLINK: &str = "data.autolink";
-
-/// The most rows of a data set, and the most shapes of a page, read to find the column to link by.
-const MOST_ROWS: usize = 16_384;
-const MOST_SHAPES: usize = 4_096;
 
 /// The phases of the progress box, in order.
 const PHASES: [&str; 4] = ["Identify source data", "Import rows", "Link data to diagram shapes", "Apply data graphics"];
@@ -108,14 +97,14 @@ pub(crate) struct Quick {
     next: usize,
     /// The data set made.
     set: Option<u32>,
-    /// How many shapes got a data graphic.
-    graphics: usize,
+    /// What the import's link did, as `data.import` answers it under `quick`: none when there was no page to link on.
+    linked: Option<Value>,
     message: Option<String>,
 }
 
 impl Quick {
     fn new() -> Quick {
-        Quick { stage: Stage::Box, file: PathBox::default(), phases: Default::default(), next: 0, set: None, graphics: 0, message: None }
+        Quick { stage: Stage::Box, file: PathBox::default(), phases: Default::default(), next: 0, set: None, linked: None, message: None }
     }
 
     /// Whether a chooser is open or the phases are running.
@@ -148,7 +137,7 @@ impl Quick {
         let ran = match n {
             0 => self.identify(app),
             1 => self.import_rows(app),
-            2 => Ok(self.link_rows(app)),
+            2 => Ok(self.link_rows()),
             _ => Ok(self.graphics_applied()),
         };
         match ran {
@@ -180,40 +169,37 @@ impl Quick {
     }
 
     fn import_rows(&mut self, app: &mut DiacraftApp) -> Result<Phase, String> {
-        let answer = app.execute("data.import", &self.params()).map_err(|e| data_file::words(&e))?;
+        let mut params = self.params();
+        // The rows are linked to the shapes of the page on view in the import's own step.
+        if let Some(page) = app.current_page() {
+            params["quick_link"] = json!(true);
+            params["page"] = json!(page);
+        }
+        let answer = app.execute("data.import", &params).map_err(|e| data_file::words(&e))?;
         self.set = answer["set"].as_u64().and_then(|n| u32::try_from(n).ok());
+        self.linked = answer.get("quick").cloned();
         app.imported_data_file(&self.file);
         app.set_notice(&data_selector::said_of_import(&answer, self.path()));
         app.show_external_data();
         Ok(Phase::done(format!("{} rows", answer["sets"][0]["rows"].as_u64().unwrap_or(0))))
     }
 
-    /// Links rows to the shapes of the page on view whose text is a value of the data. The import stands whatever comes of it.
-    fn link_rows(&mut self, app: &mut DiacraftApp) -> Phase {
-        if diacraft_engine::find_command(AUTOLINK).is_none() {
-            return Phase::skipped("This version does not link rows to shapes yet.");
+    /// What the link of the import did: the shapes of the page on view whose text is a value of the data were linked. The import stands whatever comes of it.
+    fn link_rows(&self) -> Phase {
+        let Some(quick) = &self.linked else { return Phase::skipped("There is no page to link on.") };
+        if let Some(words) = quick["refused"].as_str() {
+            return Phase { outcome: Outcome::Failed, words: words.to_owned() };
         }
-        let (Some(set), Some(page)) = (self.set, app.current_page()) else { return Phase::skipped("There is no page to link on.") };
-        let Some(column) = column_for_page(app, set, page) else {
-            return Phase::skipped("No shape on this page has a value of the data as its text.");
-        };
-        match app.execute(AUTOLINK, &json!({"set": set, "page": page, "rules": [{"column": column, "to": "text"}]})) {
-            Ok(answer) => {
-                let linked = answer["linked"].as_array().map_or(0, Vec::len);
-                self.graphics = answer["graphics"].as_array().map_or(0, Vec::len);
-                if linked == 0 {
-                    Phase::skipped("No shape was linked.")
-                } else {
-                    Phase::done(format!("{linked} {} linked by the column {column}", if linked == 1 { "shape" } else { "shapes" }))
-                }
-            }
-            Err(error) => Phase { outcome: Outcome::Failed, words: data_file::words(&error) },
+        let Some(column) = quick["column"].as_str() else { return Phase::skipped("No shape on this page has a value of the data as its text.") };
+        match quick["linked"].as_array().map_or(0, Vec::len) {
+            0 => Phase::skipped("No shape was linked."),
+            linked => Phase::done(format!("{linked} {} linked by the column {column}", if linked == 1 { "shape" } else { "shapes" })),
         }
     }
 
-    /// `data.autolink` gives the shapes it links their data graphic: this phase says how many got one.
+    /// The link gave the shapes it linked their data graphic: this phase says how many got one.
     fn graphics_applied(&self) -> Phase {
-        match self.graphics {
+        match self.linked.as_ref().and_then(|quick| quick["graphics"].as_array()).map_or(0, Vec::len) {
             0 => Phase::skipped("No shape got a data graphic."),
             1 => Phase::done("1 shape shows its data"),
             n => Phase::done(format!("{n} shapes show their data")),
@@ -368,55 +354,6 @@ fn named(words: &str, path: &str) -> String {
     if words.contains(&name) { words.to_owned() } else { format!("{name}: {words}") }
 }
 
-/// **The rule that picks the column Quick Import links by** (a project rule until the reference's own is read): the first column, from the left, in which at least one value is
-/// the text of a shape of the page. `rows` holds each row's values in the order of `columns`.
-fn column_to_link_by<'a>(columns: &'a [String], rows: &[Vec<String>], texts: &HashSet<String>) -> Option<&'a str> {
-    let shown = |n: usize| rows.iter().any(|row| row.get(n).is_some_and(|value| !value.is_empty() && texts.contains(value)));
-    columns.iter().enumerate().find(|(n, _)| shown(*n)).map(|(_, column)| column.as_str())
-}
-
-/// The text a shape shows: its characters, with each field's text where the field stands.
-fn shown_words(chars: &str, fields: &[TextField]) -> String {
-    let mut words = String::new();
-    let mut fields = fields.iter().peekable();
-    for (n, c) in chars.chars().enumerate() {
-        while let Some(field) = fields.next_if(|f| f.at <= n) {
-            words.push_str(&field.text);
-        }
-        words.push(c);
-    }
-    fields.for_each(|f| words.push_str(&f.text));
-    words
-}
-
-/// The texts of the shapes of page `page`, as Link Data compares them.
-fn shape_texts(app: &DiacraftApp, page: u32) -> HashSet<String> {
-    let Some(doc) = app.session().document() else { return HashSet::new() };
-    let Some(held) = doc.page(page) else { return HashSet::new() };
-    held.shapes
-        .iter()
-        .filter(|s| !s.del && s.kind != ShapeType::Guide)
-        .take(MOST_SHAPES)
-        .filter_map(|s| shown_text_view(doc, page, s.id))
-        .map(|view| shown_words(&view.chars, &view.fields))
-        .filter(|words| !words.is_empty())
-        .collect()
-}
-
-/// The identity of the column of data set `set` to link page `page` by, when there is one.
-fn column_for_page(app: &mut DiacraftApp, set: u32, page: u32) -> Option<String> {
-    let texts = shape_texts(app, page);
-    if texts.is_empty() {
-        return None;
-    }
-    let answer = app.execute("data.rows", &json!({"set": set, "count": MOST_ROWS})).ok()?;
-    let strings =
-        |value: &Value| -> Vec<String> { value.as_array().into_iter().flatten().map(|v| v.as_str().unwrap_or_default().to_owned()).collect() };
-    let columns = strings(&answer["columns"]);
-    let rows: Vec<Vec<String>> = answer["rows"].as_array().into_iter().flatten().map(|row| strings(&row["values"])).collect();
-    column_to_link_by(&columns, &rows, &texts).map(str::to_owned)
-}
-
 impl DiacraftApp {
     /// Opens Quick Import's box.
     pub(crate) fn open_quick_import(&mut self) {
@@ -475,31 +412,6 @@ impl DiacraftApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn strings(words: &[&str]) -> Vec<String> {
-        words.iter().map(|w| (*w).to_owned()).collect()
-    }
-
-    #[test]
-    fn the_first_column_from_the_left_with_a_shapes_text_is_linked_by() {
-        let columns = strings(&["ID", "Name", "Cost"]);
-        let rows = vec![strings(&["1", "Ann", "12"]), strings(&["2", "Bo", "20"]), strings(&["3", "", ""])];
-        let texts = |words: &[&str]| strings(words).into_iter().collect::<HashSet<_>>();
-        assert_eq!(column_to_link_by(&columns, &rows, &texts(&["Bo"])), Some("Name"));
-        assert_eq!(column_to_link_by(&columns, &rows, &texts(&["20", "Ann"])), Some("Name"), "the column on the left wins");
-        assert_eq!(column_to_link_by(&columns, &rows, &texts(&["2", "Ann"])), Some("ID"));
-        assert_eq!(column_to_link_by(&columns, &rows, &texts(&["bo"])), None, "the text is matched exactly");
-        assert_eq!(column_to_link_by(&columns, &rows, &texts(&[""])), None, "an empty value is nobody's text");
-    }
-
-    #[test]
-    fn a_shapes_text_is_read_with_its_fields_where_they_stand() {
-        let field = |at: usize, text: &str| TextField { at, ix: 0, text: text.to_owned() };
-        assert_eq!(shown_words("ab", &[]), "ab");
-        assert_eq!(shown_words("ab", &[field(0, "1"), field(1, "2")]), "1a2b");
-        assert_eq!(shown_words("ab", &[field(2, "!")]), "ab!");
-        assert_eq!(shown_words("", &[field(0, "x")]), "x");
-    }
 
     #[test]
     fn a_message_names_the_file_once() {

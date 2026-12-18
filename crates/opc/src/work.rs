@@ -19,7 +19,8 @@ mod on {
         NAME_BYTES.with(|c| c.set(0));
     }
 
-    /// The comparisons of two part names made by the check that no name is the prefix of another (its sort).
+    /// The comparisons of two part names made by the check that no name is the prefix of another: the reader's sort, and the writer's
+    /// search for the neighbours of a name.
     #[must_use]
     pub fn name_comparisons() -> u64 {
         NAME_COMPARISONS.with(Cell::get)

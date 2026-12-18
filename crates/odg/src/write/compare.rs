@@ -26,6 +26,7 @@ use super::own::{self, Frame, PageTurn, Pose};
 use super::route::{self, Route};
 use super::stylemap::{CellVal, PAGE_CELLS, PageEdit, StyleEdit};
 use super::{WriteError, WriteWork};
+use crate::ext::payload::Glue;
 use crate::index::{PageShapes, PageSource, ShapeIndex};
 use crate::limits::Limits;
 use crate::read::Affine;
@@ -143,7 +144,7 @@ pub(crate) struct ShapeDiff {
     pub sheet: std::sync::Arc<diacraft_doc::Sheet>,
     pub outer: Affine,
     /// The connection points the model now has, when they are other than the file's: the glue points the save writes into the shape's element so that another program has a point to
-    /// attach a connector to (CPDOUBLE.ODG).
+    /// attach a connector to.
     pub glue_rows: Option<PointsEdit>,
     /// What the save says of the shape's flips ([`Flip`]): `None` for a shape whose frame is not written again.
     pub flip: Option<Flip>,
@@ -156,7 +157,7 @@ pub(crate) struct ShapeDiff {
     pub inherited: bool,
 }
 
-/// What the model did to the connection points of a shape of the file (CPDOUBLE.ODG): the rows as glue points, as the model has them now, and as the file has them.
+/// What the model did to the connection points of a shape of the file: the rows as glue points, as the model has them now, and as the file has them.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PointsEdit {
     pub now: Vec<super::geometry::GluePoint>,
@@ -830,6 +831,10 @@ struct Pair<'a> {
     /// What the model did to the glue of this connector's two ends, the begin first: `None` for an end whose glue is as the file has it, `Some(None)` for one taken off its shape and
     /// `Some(Some(to))` for one glued to `to` now. The formulas of the end cells of such an end changed with it, and the connections say so.
     glue: [Option<Option<GlueTo>>; 2],
+    /// What the model glues the ends of this shape to, for a 1-D shape with data in the file or with an end glued anew to a shape the model made (`own::Tier2Edit::glue_now`).
+    glue_now: Option<Vec<Glue>>,
+    /// The shapes the model made that have two ends, which an end of a connector of the file may be glued to as to a connector.
+    new_one_d: &'a HashSet<u32>,
     /// The tier-2 items of the baseline shape that tier 3 found stale when the file was read (`PageShapes::stale`).
     stale: &'a [crate::ext::fingerprint::Key],
     /// The native outputs of the baseline shape's markup that its tier-2 items rest on, as the file had them (`PageShapes::natives`).
@@ -897,6 +902,7 @@ fn classify(pair: &Pair<'_>, work: &mut WriteWork) -> Result<Option<ShapeDiff>, 
     // and a plain place, are what the reader makes of the glue and the end's place written in the file. A copy in DiaCraft's extension would name a shape by the `ID` it has in the
     // session, which the file may number otherwise, so it is left out of what an edit carries and out of what the style carried before.
     let rebuilt: Vec<&'static str> = if connector { rebuilt_end_cells(&d.sheet, &pair.glue) } else { Vec::new() };
+    let onto = if connector { glued_onto_new(pair) } else { Vec::new() };
     let delta = delta.and_then(|mut carried| {
         for name in &rebuilt {
             carried.cells.remove(*name);
@@ -905,7 +911,7 @@ fn classify(pair: &Pair<'_>, work: &mut WriteWork) -> Result<Option<ShapeDiff>, 
         (!carried.is_empty()).then_some(carried)
     });
     let group = d.kind == ShapeType::Group;
-    // A group's own text is written in its face (ORG.GROUPS.ODG, `face_edit`): `own::shape_change` gives a group no text edit.
+    // A group's own text is written in its face (`face_edit`): `own::shape_change` gives a group no text edit.
     // A turn or a flip of a group of the file is written (the bullet on flips item 5): its members are written by their kinds, as any shape whose page pose changed is, and the
     // group's entry's `turn` follows.
     if group {
@@ -932,7 +938,7 @@ fn classify(pair: &Pair<'_>, work: &mut WriteWork) -> Result<Option<ShapeDiff>, 
     // a ribbon's panel) changes that figure's values, which reached `Editor::outline` with the group's element and were refused there. A modifier's change is left as it was, and its
     // members' outlines are their own elements' edits, as before.
     let geo = if group { geo.filter(|g| !g.modifiers.is_empty()).map(|g| own::GeoEdit { outline: false, ..g }) } else { geo };
-    // **An outline the file's path does not give back rides in DiaCraft's data** (ORG.GROUPS.ODG): a custom shape's section a formula hides or a coordinate a formula gives is written as the
+    // **An outline the file's path does not give back rides in DiaCraft's data**: a custom shape's section a formula hides or a coordinate a formula gives is written as the
     // path its values draw, and its sections are carried, formulas and all.
     let custom = || super::shapes::AsRead::of(b).is_ok_and(|read| read.element == "custom-shape");
     // (A line with no end is written by where it stands on the page, which is not asked here: its rows ride, as any the path does not give back. An outline the save cannot write is refused there.)
@@ -985,7 +991,7 @@ fn classify(pair: &Pair<'_>, work: &mut WriteWork) -> Result<Option<ShapeDiff>, 
     // the file may hold it as a polyline, whose glue DiaCraft's data carries, and that edit takes it out (`Tier2Edit::unglued`). For any other it is an edit that writes nothing.
     let fixed_unglued = pair.glue.iter().any(|end| matches!(end, Some(None)))
         && b.sheet.cell("ShapeRouteStyle").and_then(|c| c.value.as_ref()?.number()) == Some(16.0);
-    // The connection points the model changed, as glue points of the file (CPDOUBLE.ODG).
+    // The connection points the model changed, as glue points of the file.
     // (A connector's points are carried in DiaCraft's data, LibreOffice dropping the glue points of a `draw:connector`; a `draw:line` keeps them.)
     let glue_rows = if group || (one_d && connector) {
         None
@@ -1022,6 +1028,7 @@ fn classify(pair: &Pair<'_>, work: &mut WriteWork) -> Result<Option<ShapeDiff>, 
         && alt.is_none()
         && glue_rows.is_none()
         && !fixed_unglued
+        && onto.is_empty()
         && !pair.stamp
         // (The perspective's viewpoint moves with a size, which is a change of the frame above.)
         && matches!(extrusion, None | Some(super::extrude::ExtrusionEdit::Viewpoint))
@@ -1038,22 +1045,25 @@ fn classify(pair: &Pair<'_>, work: &mut WriteWork) -> Result<Option<ShapeDiff>, 
     let flipped = flip.as_ref().is_some_and(Flip::changed) || turned_in_data;
     // An extrusion written from values the shape takes from elsewhere gives it data, for the record.
     let recorded = inherited && extrusion.is_some();
-    let mut tier2 = (delta.is_some() || pair.in_file || copy_edit || flipped || pair.stamp || shadow || recorded).then(|| own::Tier2Edit {
-        id: pair.doc.id,
-        copy: pair.copy,
-        model: std::sync::Arc::new(d.clone()),
-        delta: delta.unwrap_or_default(),
-        stale: pair.stale.to_vec(),
-        outline: own::OutlineWrite::of(geo.as_ref()),
-        natives: pair.natives.clone(),
-        unglued: [false; 2],
-        rebuilt,
-        retext: text.is_some(),
-        stamp: pair.stamp,
-        extruded: Vec::new(),
-        record: None,
-        shadow,
-    });
+    let mut tier2 =
+        (delta.is_some() || pair.in_file || copy_edit || flipped || pair.stamp || shadow || recorded || !onto.is_empty()).then(|| own::Tier2Edit {
+            id: pair.doc.id,
+            copy: pair.copy,
+            model: std::sync::Arc::new(d.clone()),
+            delta: delta.unwrap_or_default(),
+            stale: pair.stale.to_vec(),
+            outline: own::OutlineWrite::of(geo.as_ref()),
+            natives: pair.natives.clone(),
+            unglued: [false; 2],
+            onto,
+            glue_now: pair.glue_now.clone(),
+            rebuilt,
+            retext: text.is_some(),
+            stamp: pair.stamp,
+            extruded: Vec::new(),
+            record: None,
+            shadow,
+        });
     // A dimension line of the page written from its second point to its first holds its ends in DiaCraft's data; one written in their own order holds none (the bullet on flips, item 6).
     // (A member of a group is measured as its markup says, whatever is carried.)
     if let Some(edit) = tier2.as_mut().filter(|_| matches!(frame, FrameChange::Ends(_)) && crate::read::is_dimension_line(&b.sheet)) {
@@ -1147,6 +1157,60 @@ fn with_segment_flips(was: &diacraft_doc::Sheet, now: &diacraft_doc::Sheet, delt
         own::carry(&mut delta, &cell, now.cells.get(&cell));
     }
     Some(delta)
+}
+
+/// The connections of a page's model by the shape they are from, indexed when a shape first asks.
+#[derive(Default)]
+struct ConnectsFrom<'a>(Option<HashMap<u32, Vec<&'a Connect>>>);
+
+impl<'a> ConnectsFrom<'a> {
+    /// What the model glues each end of the 1-D shape `shape` to, with the places the ends are drawn at on the page through `outer`: what DiaCraft's data may carry of its glue is held to it
+    /// An end with no place is left out. The connections of the page are looked at once, and those of the shape counted.
+    fn glue_of(&mut self, page: &'a Page, shape: &Shape, outer: &Affine, work: &mut WriteWork) -> Result<Vec<Glue>, WriteError> {
+        if self.0.is_none() {
+            work.charge_steps(page.connects.len())?;
+            let mut from: HashMap<u32, Vec<&Connect>> = HashMap::new();
+            for c in page.connects.iter() {
+                from.entry(c.from_sheet).or_default().push(c);
+            }
+            self.0 = Some(from);
+        }
+        let connects = self.0.as_ref().and_then(|from| from.get(&shape.id)).map_or(&[][..], Vec::as_slice);
+        work.charge_steps(connects.len())?;
+        let Some(ends) = own::ends(&shape.sheet, outer) else { return Ok(Vec::new()) };
+        Ok(connects
+            .iter()
+            .filter_map(|c| {
+                let begin = end_named(c.from_cell.as_deref())?;
+                let at = own::place_micro(ends[usize::from(!begin)])?;
+                let to_cell = c.to_cell.as_deref().unwrap_or_default().to_owned();
+                Some(Glue { begin, to_sheet: c.to_sheet, to_part: c.to_part, from_part: c.from_part, to_cell, at })
+            })
+            .collect())
+    }
+}
+
+/// The `ID`s of the shapes the model made that have two ends, when a connector of the file is glued to a point of a new shape: one look at each new shape.
+fn new_one_d_targets(page: &PageDiff, work: &mut WriteWork) -> Result<HashSet<u32>, WriteError> {
+    if !page.glue.iter().any(|g| g.to.is_some_and(|to| to.part >= 100 && matches!(to.at, Joined::New(_)))) {
+        return Ok(HashSet::new());
+    }
+    work.charge_steps(page.new.len())?;
+    Ok(page.new.iter().filter(|n| n.shape.sheet.cell("BeginX").is_some()).map(|n| n.shape.id).collect())
+}
+
+/// The ends of the connector of the file that the model glued anew to a point of a shape it made that has two ends: the glue the save carries in the connector's data if the writer
+/// writes that shape as a connector (the markup of LibreOffice cannot hold glue to one).
+fn glued_onto_new(pair: &Pair<'_>) -> Vec<Glue> {
+    pair.glue_now
+        .iter()
+        .flatten()
+        .filter(|g| {
+            let anew = pair.glue[usize::from(!g.begin)].flatten().is_some_and(|to| to.target == g.to_sheet && matches!(to.at, Joined::New(_)));
+            anew && g.to_part.is_some_and(|part| part >= 100) && pair.new_one_d.contains(&g.to_sheet)
+        })
+        .cloned()
+        .collect()
 }
 
 /// The cells of a connector's two ends, the begin's first: the cells the glue of an end feeds (`own::END_CELLS`, by end).
@@ -1247,7 +1311,7 @@ impl<'a> Fills<'a> {
 
 /// The route a connector has in the model: its `Geometry` section 0 on the page, or [`Route::Unreadable`].
 fn doc_route(pair: &Pair<'_>) -> Route {
-    route::of(&pair.doc.shape.sheet, &pair.doc.outer).map_or(Route::Unreadable, Route::Path)
+    route::drawn(&pair.doc.shape.sheet, &pair.doc.outer).map_or(Route::Unreadable, Route::Path)
 }
 
 /// Whether the ends of a connector are elsewhere on the page than the baseline had them: its own cells, or those of a group around it, moved them. **A change of the
@@ -1795,6 +1859,8 @@ fn compare_page(
     for edit in &page.glue {
         glue_of.entry(edit.ord).or_default()[usize::from(!edit.start)] = Some(edit.to);
     }
+    let mut connects_from = ConnectsFrom::default();
+    let new_one_d = new_one_d_targets(&page, work)?;
     // The shapes read as copies, by `ID`, indexed once (each is one look, charged as the page's other lookups are).
     work.order_steps = work.order_steps.saturating_add(tier2_in_file.copies().len() as u64);
     let copies: HashSet<u32> = tier2_in_file.copies().iter().copied().collect();
@@ -1816,6 +1882,12 @@ fn compare_page(
         let dh = page.grew_by();
         let in_file = tier2_in_file.has_tier2(b.id);
         let copy = copies.contains(&b.id);
+        let glued_anew = glue_of.get(&d.ord).is_some_and(|ends| ends.iter().flatten().flatten().any(|to| matches!(to.at, Joined::New(_))));
+        let glue_now = if d.shape.sheet.cell("BeginX").is_some() && (in_file || glued_anew) {
+            Some(connects_from.glue_of(doc, d.shape, &d.outer, work)?)
+        } else {
+            None
+        };
         let pair = Pair {
             base: b,
             doc: d,
@@ -1826,6 +1898,8 @@ fn compare_page(
             in_file,
             copy,
             glue: glue_of.get(&d.ord).copied().unwrap_or_default(),
+            new_one_d: &new_one_d,
+            glue_now,
             stale: tier2_in_file.stale(b.id),
             natives: tier2_in_file.natives(b.id),
             held: indexes.0,
@@ -1855,7 +1929,10 @@ fn compare_page(
                 }
                 crate::ext::native::turn_cells_on_page(&mut edit.delta.cells, d.outer_turn);
             }
-            if d.parent.is_some() && change.tier2.as_ref().is_some_and(|t| crate::ext::member_positions::any_formula(&t.delta.cells)) {
+            // A member of a group of the file, and a shape of the file put into a new group (its group is no node, but its `home` is not the page's).
+            if (d.parent.is_some() || d.home == Home::New)
+                && change.tier2.as_ref().is_some_and(|t| crate::ext::member_positions::any_formula(&t.delta.cells))
+            {
                 work.member_positions = true;
             }
             // The ends of this shape that lost their glue: a segment the file holds as a polyline carries its glue in DiaCraft's data, which the edit of its tier 2 takes them out of.
@@ -1967,7 +2044,7 @@ fn face_edit(
         return Ok(None);
     }
     let palette = |index: i64| pair.fills.palette(index);
-    // The group's own text is no edit of the group's element (`own::shape_change` gives a group none): its words changing is a change of its face (ORG.GROUPS.ODG).
+    // The group's own text is no edit of the group's element (`own::shape_change` gives a group none): its words changing is a change of its face.
     let same = matches!(own::shape_change(b, d, false, &palette, &mut work.cells_compared, &mut work.memory_room), own::ShapeChange::Same)
         && crate::ext::text_same(b.text.as_ref(), d.text.as_ref());
     if same && !pair.pose_may_differ {
@@ -2115,7 +2192,7 @@ fn unkept_in_file(
             continue;
         }
         let (Some(Span::Box(b)), Some(pose)) = (inside.get(i).copied(), own::pose_2d(&node.shape.sheet, &Affine::IDENTITY)) else { continue };
-        // A group with a face keeps its frame all the same: the face is written on it, and the reader puts the group back on it (ORG.GROUPS.ODG). A turned or flipped
+        // A group with a face keeps its frame all the same: the face is written on it, and the reader puts the group back on it. A turned or flipped
         // group whose turn has no place in the file is told too, whatever its frame is (the plan keeps the note off a group whose entry keeps its turn).
         if (!frame_is_box(&node.shape.sheet, pose.size, b) || !node.own_turn.is_some_and(PageTurn::is_upright))
             && super::groups::face_of(node.shape, figures.get(&(page_id, node.id)).map(|f| &**f)).is_none()

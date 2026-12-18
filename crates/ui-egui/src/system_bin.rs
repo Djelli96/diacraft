@@ -452,13 +452,15 @@ impl DiacraftApp {
                 // Not the end: the move follows. The page of the list says it too, since the File view covers the status bar, unless the warning below
                 // holds the place.
                 Ok(Answer::Copied(copy)) => {
-                    // Once the warning that the bin has not answered is shown, the copy's line must not take its place: it is the warning that says the
-                    // system may be asking a question behind this window (CodeRabbit p2-13 #4).
-                    if !moving.told {
-                        let words = format!("A safety copy of {} is in {}.", name_of(&moving.path), place_of(&copy));
-                        self.set_notice(&words);
-                        self.binning.said = Some(Outcome::Working(words));
-                    }
+                    // Once the warning that the bin has not answered is shown, it keeps the place, said again with where the copy is: it says that the
+                    // system may be asking a question behind this window.
+                    let words = if moving.told {
+                        self.unanswered_words(&moving, Some(&copy))
+                    } else {
+                        format!("A safety copy of {} is in {}.", name_of(&moving.path), place_of(&copy))
+                    };
+                    self.set_notice(&words);
+                    self.binning.said = Some(Outcome::Working(words));
                     moving.copy = Some(copy);
                 }
                 Ok(answer) => return self.bin_answered(ctx, &moving.path, answer),
@@ -484,18 +486,23 @@ impl DiacraftApp {
             return;
         }
         moving.told = true;
+        let words = self.unanswered_words(moving, moving.copy.as_deref());
+        self.set_notice(&words);
+        self.binning.said = Some(Outcome::Working(words));
+    }
+
+    /// The words of the warning that the bin has not answered, with where the safety copy is once the host has told it.
+    fn unanswered_words(&self, moving: &Moving, copy: Option<&Path>) -> String {
         let name = name_of(&moving.path);
         let bin = self.bin_name();
         let system = platform_system_name();
         let asked = format!(
             "The {bin} has not answered about {name} yet. {system} may be asking whether to delete it permanently, in a question that may be behind this window."
         );
-        let words = match &moving.copy {
+        match copy {
             Some(copy) => format!("{asked} A safety copy is kept in {}, whatever the answer.", place_of(copy)),
             None => asked,
-        };
-        self.set_notice(&words);
-        self.binning.said = Some(Outcome::Working(words));
+        }
     }
 
     /// What the work on the file at `path` ended with.

@@ -34,11 +34,17 @@ An SVG goes in as a picture, drawn as DiaCraft draws a pasted SVG. An SVGZ is un
 
 A copied SVG file pastes as a picture. SVG that a program puts on the clipboard pastes as shapes, as [Paste from other programs](topic:paste-from-other-programs) says.
 
-## Turn an SVG into shapes {#convert}
+## Turn a picture into shapes {#convert}
 
-1. Select the SVG pictures.
+An SVG, EMF or WMF picture holds lines, fills and text, so it can become shapes.
+
+1. Select the pictures.
 2. Choose Home, Arrange, Group, then [Convert to Group](ctl:ObjectsConvertToGroup), or right-click and choose Group, Convert to Group.
 
-Each picture becomes a group of shapes where it stood, with the groups of the SVG kept inside, in one step of Undo. You can edit the shapes, or [Ungroup](ctl:ObjectsUngroup) them. Data, links, comments and glue that reached the picture reach the group.
+Each picture becomes a group of shapes where it stood, in one step of Undo. The groups of an SVG are kept inside. You can edit the shapes, or [Ungroup](ctl:ObjectsUngroup) them. Data, links, comments and glue that reached the picture reach the group.
 
-Only SVG pictures convert. Other pictures stay pictures, as does a locked one, and the status bar says which and why. An SVG that holds content with no editable form, such as a picture inside it, a filter or a mask, stays a picture: nothing changes, and DiaCraft names what it holds.
+Pictures of other types, such as PNG and JPEG, stay pictures, as does a locked one. The status bar says which and why.
+
+- **An SVG** that holds content with no editable form, such as a picture inside it, a filter or a mask, stays a picture. Nothing changes, and DiaCraft names what it holds.
+- **An EMF or a WMF** always converts when it draws something. Each line, fill, text and picture in it becomes a shape of its own. The status bar counts what looks different, such as a clip that was dropped or letters that moved.
+- **An object** of another program, in a drawing you opened, becomes the shapes of the picture it shows. The object itself goes, and Undo brings it back.

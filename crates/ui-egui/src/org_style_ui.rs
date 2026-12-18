@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 
 use diacraft_engine::draw::relayout::org_style;
+use diacraft_i18n::{nc_, tc};
 use diacraft_render::{Renderer, View};
 use egui::{
     ColorImage, Context, CornerRadius, EventFilter, Id, Key, Modifiers, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui,
@@ -20,6 +21,7 @@ use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::help::ScreenTips as _;
+use crate::i18n::ribbon_label;
 use crate::ribbon::controls::{Cx, chosen};
 use crate::theme::{self, size};
 use crate::widgets;
@@ -76,7 +78,8 @@ impl DiacraftApp {
     /// The families the engine lists, asked once, after the default. A failure is not kept as the list: the next opening asks again.
     fn org_style_list(&mut self) -> Vec<(String, String)> {
         if self.ui.org_styles.list.is_empty() {
-            let mut list = vec![(org_style::DEFAULT.to_owned(), "Default".to_owned())];
+            // i18n: The first tile of Card Styles: the look of the template, with no style of the gallery.
+            let mut list = vec![(org_style::DEFAULT.to_owned(), nc_!("ribbon", "Default").to_owned())];
             match self.session.execute("orgchart.styles", &json!({})) {
                 Ok(answer) => {
                     for style in answer["styles"].as_array().into_iter().flatten() {
@@ -117,7 +120,7 @@ struct Tile<'a> {
 
 fn tile(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, enabled: bool, spec: &Tile<'_>) -> Id {
     let (rect, resp) = ui.allocate_exact_size(TILE, if enabled { Sense::click() } else { Sense::hover() });
-    widgets::name_toggle(&resp, enabled, spec.current, spec.name);
+    widgets::name_toggle(&resp, enabled, spec.current, ribbon_label(spec.name));
     let t = &cx.t;
     let painter = ui.painter();
     painter.rect_filled(rect, CornerRadius::same(3), if spec.current { t.accent_soft } else { t.input_fill });
@@ -131,7 +134,7 @@ fn tile(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, enabled: bool, spec: &Tile<'
         }
     }
     let colour = if enabled { t.text } else { t.text_disabled };
-    painter.text(pos2(rect.center().x, rect.bottom() - 9.0), egui::Align2::CENTER_CENTER, spec.name, theme::font(size::LABEL), colour);
+    painter.text(pos2(rect.center().x, rect.bottom() - 9.0), egui::Align2::CENTER_CENTER, ribbon_label(spec.name), theme::font(size::LABEL), colour);
     let ring = if spec.current {
         Stroke::new(2.0, t.accent)
     } else if resp.hovered() && enabled {
@@ -144,7 +147,8 @@ fn tile(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, enabled: bool, spec: &Tile<'
     if enabled && resp.has_focus() {
         painter.rect_stroke(rect, CornerRadius::same(4), Stroke::new(2.0, t.text), StrokeKind::Outside);
     }
-    resp.clone().menu_tip(if enabled { spec.name.to_owned() } else { format!("{} (the drawing has no org chart)", spec.name) });
+    let name = ribbon_label(spec.name);
+    resp.clone().menu_tip(if enabled { name.to_owned() } else { tc!("ribbon", "{name} (the drawing has no org chart)").replace("{name}", name) });
     app.note(format!("menu.orgchart.style.{}", spec.id), rect, enabled);
     if resp.clicked() && enabled {
         app.run_ribbon_params(ui.ctx(), "window.orgChartDo", &json!({"op": "style", "value": spec.id}));
@@ -197,7 +201,7 @@ pub(crate) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
         let picture = app.org_style_picture(ui.ctx(), &mut renderer, id, pixels);
         tiles.push(Tile { id, name, picture, current: worn.as_deref() == Some(id.as_str()) });
     }
-    ui.label(RichText::new("Styles").font(theme::font(size::LABEL)).color(cx.t.text_dim));
+    ui.label(RichText::new(tc!("ribbon", "Styles")).font(theme::font(size::LABEL)).color(cx.t.text_dim));
     if let Some(error) = app.ui.org_styles.error.clone() {
         ui.add_space(2.0);
         let said = ui.add(egui::Label::new(RichText::new(error).font(theme::font(size::LABEL)).color(cx.t.notice_text)).wrap());

@@ -404,7 +404,7 @@ impl EmfTarget {
     /// twips so that one unit is `twips` / 15 pixels on each axis. `twips` 1 gives the prologue's map back. The most `twips` is 202 and
     /// the longest side 19,200 pixels, so nothing wraps.
     pub(crate) fn set_text_units(&mut self, twips: u32) {
-        let extent = [self.width.saturating_mul(twips), self.height.saturating_mul(twips)];
+        let extent = text_extent(self.width, self.height, twips);
         self.out.simple(ty::SETVIEWPORTEXTEX, &extent);
     }
 
@@ -1316,6 +1316,12 @@ fn grow_box(b: [i32; 4], grow: i32) -> [i32; 4] {
     [b[0].saturating_sub(grow), b[1].saturating_sub(grow), b[2].saturating_add(grow), b[3].saturating_add(grow)]
 }
 
+/// The viewport extent of units of `twips` twips each: the picture's `width` and `height` in pixels each times `twips`, the
+/// largest `u32` past it.
+fn text_extent(width: u32, height: u32, twips: u32) -> [u32; 2] {
+    [width.saturating_mul(twips), height.saturating_mul(twips)]
+}
+
 impl Target for EmfTarget {
     fn to_px(&self) -> Affine {
         self.to_px
@@ -1405,3 +1411,5 @@ impl Target for EmfTarget {
 
 #[cfg(kani)]
 mod kani_k10;
+#[cfg(kani)]
+mod kani_k13;

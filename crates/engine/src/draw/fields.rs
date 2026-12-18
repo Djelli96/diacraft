@@ -232,13 +232,11 @@ pub const DATE_FORMATS: [(u32, &str); 14] = [
 ];
 
 /// The date pictures of the Shape Data format menu, in their order: the field picture codes 200 to 216, spelled out. A pick
-/// writes the picture between double braces, as the files hold a date field's. Three differ from the table, which does not show what the menu showed: code 201 has `d` where the
-/// table has `dd` (SDD D1: `October 3`, not `October 03`), and codes 213 and 214 have `h` and `mm` where the table has `H` and `m`, since the table's `H` is an hour of 24
-/// and its pictures show `17:00 PM` and `17:0:00 PM` where the menu showed `5:00 PM` and `5:00:00 PM`. All three are provisional until census ask 1 reads the text each entry writes:
-/// the flip is that text.
+/// writes the picture between double braces, as the files hold a date field's. Four differ from the table: code 201 has `d` where the table has `dd` (SDD D1: `October 3`, not
+/// `October 03`), code 208 has `d` where the table has `D`, and codes 213 and 214 have `h` and `mm` where the table has `H` and `m`, since the table's `H` is an hour of 24 and
+/// its pictures show `17:00 PM` and `17:0:00 PM` where the menu showed `5:00 PM` and `5:00:00 PM`.
 pub const SHAPE_DATE_PICTURES: [(u32, &str); 17] = [
     (200, "M/d/yyyy"),
-    // Provisional (census ask 1).
     (201, "dddd, MMMM d, yyyy"),
     (202, "MMMM d, yyyy"),
     (203, "M/d/yy"),
@@ -246,14 +244,12 @@ pub const SHAPE_DATE_PICTURES: [(u32, &str); 17] = [
     (205, "d-MMM-yy"),
     (206, "M.d.yyyy"),
     (207, "MMM. d, yy"),
-    (208, "D MMMM yyyy"),
+    (208, "d MMMM yyyy"),
     (209, "MMMM yy"),
     (210, "MMM-yy"),
     (211, "M/d/yyyy h:mm am/pm"),
     (212, "M/d/yyyy h:mm:ss am/pm"),
-    // Provisional (census ask 1).
     (213, "h:mm am/pm"),
-    // Provisional (census ask 1).
     (214, "h:mm:ss am/pm"),
     (215, "HH:mm"),
     (216, "HH:mm:ss"),

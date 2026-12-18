@@ -7,8 +7,8 @@
 //! * *The frame.* The box round what it draws: `PinX` and `PinY` the middle of the box, `Width` and `Height` its size, `LocPinX` and `LocPinY` the formulas `Width*0.5` and
 //!   `Height*0.5`, `Angle`, `FlipX`, `FlipY` and `ResizeMode` 0, and the seven cells of the text block with the formulas, so that it can hold
 //!   text and be resized, turned and flipped as any shape is.
-//! * *The path.* One `Geometry` section, whose rows are the tool's (`draw/pen`), each coordinate a share of the box (`Width*0.25`, the constant 0 for a share of 0, the bare `Width` for 1:
-//!   the way a master's rows are written, so that a resize takes the path with the box). `NoFill` is 0 for a closed path and 1 for an open one: "an open path shows the page through it
+//! * *The path.* One `Geometry` section, whose rows are the tool's (`draw/pen`), each coordinate a share of the box (`Width*0.25`, `Width*0` and `Width*1` for a share of 0 and 1, so that a
+//!   resize takes the path with the box). The Rectangle tool's rows are relative rows of plain numbers, and a path that comes back to its first vertex ends in a row that refers to the first. `NoFill` is 0 for a closed path and 1 for an open one: "an open path shows the page through it
 //!   and cannot take a fill", the other four flags 0.
 //! * *The look.* **Linked to the root style**, as the shapes of files are, so that a closed shape takes the style's fill and every shape its line: "a closed shape takes
 //!   the default fill; an open one has line only". The shape holds no fill or line cell of its own.

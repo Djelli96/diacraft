@@ -568,3 +568,31 @@ fn a_hyperlink_in_a_master_a_style_and_a_page_sheet_follows_the_page_and_a_link_
     assert_eq!(names_of(&same.bytes), each(&["page1", "page2"]));
     assert!(said(&same).is_empty(), "{:?}", same.warnings);
 }
+
+/// **The reference a link holds to its page follows the page too**: the formula names the new name, its value says it without a recalculation, and it is counted as a link.
+#[test]
+fn a_link_that_holds_a_reference_to_a_renamed_page_is_counted_as_a_link_and_names_the_new_name() {
+    use diacraft_doc::{Owner, RowKey, SectionKey};
+    let link = ShapeBuilder::new(1)
+        .row_formula("Hyperlink", None, RowKey::name("Row_1"), "SubAddress", "Pages[page2]!ThePage!PAGENAME()", "page2")
+        .row_formula("Hyperlink", None, RowKey::name("Row_2"), "SubAddress", "Pages[page2]!ThePage!PAGENAME()&\"/C\"", "page2/C");
+    let doc = DocBuilder::new()
+        .page(1, PageBuilder::new().name("page1").shape(link))
+        .page(2, PageBuilder::new().name("page2").shape(ShapeBuilder::new(1)))
+        .build();
+    let written = new_file(&doc);
+    let words = said(&written);
+    assert_eq!(words.len(), 1, "{:?}", written.warnings);
+    assert!(words[0].contains("2 hyperlinks that named such a page now name it by its new name"), "{}", words[0]);
+    assert!(!words[0].contains("formula"), "{}", words[0]);
+    let (read, _) = read_ok(&written.bytes);
+    let at = read.find_shape(Owner::Page(1), 1).expect("the shape");
+    let section = read.shape(&at).expect("the shape").sheet.section(&SectionKey::new("Hyperlink", None)).expect("the section");
+    for (row, formula, value) in
+        [("Row_1", "Pages[Page-2]!ThePage!PAGENAME()", "Page-2"), ("Row_2", "Pages[Page-2]!ThePage!PAGENAME()&\"/C\"", "Page-2/C")]
+    {
+        let cell = section.row(&RowKey::name(row)).expect("the row").cells.get("SubAddress").expect("the cell");
+        let diacraft_doc::FormulaSlot::Local(held) = &cell.formula else { panic!("{row}: no formula of its own: {cell:?}") };
+        assert_eq!((&*held.source, cell.value.as_ref().map(|v| v.text())), (formula, Some(value)), "{row}");
+    }
+}

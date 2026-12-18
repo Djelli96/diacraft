@@ -397,7 +397,7 @@ impl DiacraftApp {
         // The expanded Shapes panel registers its resize handle at this shared edge before the ruler.
         // Leave its grab band plus one point of clearance out of the ruler's interaction rectangle;
         // ruler painting still uses the full strip, and the minimised strip and a floating pane have no resize handle.
-        let left_start = if self.ui.shapes_collapsed || self.ui.stencils.pane.floating.is_some() {
+        let left_start = if self.ui.shapes_collapsed || self.ui.panes.floats.is_floating(crate::inner_window::Window::Shapes) {
             bounds.left()
         } else {
             (bounds.left() + ui.style().interaction.resize_grab_radius_side + 1.0).min(area.left())

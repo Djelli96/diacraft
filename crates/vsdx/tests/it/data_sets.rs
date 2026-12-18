@@ -1,11 +1,11 @@
-//! FEAT.LINKDATA.VSDX: the data parts of a package, read into the model and written from it (vectors).
+//! The data parts of a package, read into the model and written from it (vectors).
 //! Every file here is made in the test; none is a sample's bytes.
 
 use std::sync::Arc;
 
 use diacraft_doc::Document;
 use diacraft_doc::data_sets::{
-    Column, ColumnType, DataSet, DataSetError, Key, LinkReplace, LinkRule, LinkTarget, NewDataSet, ReadOnly, Source, SourceKind,
+    Column, ColumnType, DataSet, DataSetError, DataSets, Key, LinkReplace, LinkRule, LinkTarget, NewDataSet, ReadOnly, Source, SourceKind,
 };
 use diacraft_opc::Package;
 use diacraft_opc::xml::{El, XmlLimits, parse_with};
@@ -13,8 +13,11 @@ use diacraft_testkit::package::{NS_2012, NS_R, PageSpec, Pkg, VIS, VsdxBuilder, 
 use diacraft_vsdx::{Limits, OriginalBytes, Written, write_with};
 use proptest::prelude::*;
 
+use crate::canon_implied_rows::repacked;
 use crate::model_writer::{model_write, options, parts};
 use crate::{read_ok, read_with};
+
+mod rewrite;
 
 const CONNECTIONS: &str = "/visio/data/connections.xml";
 const RECORDSETS: &str = "/visio/data/recordsets.xml";
@@ -465,7 +468,7 @@ fn e7_a_link_to_a_missing_row_or_shape_and_a_repeated_row_are_left_out_with_a_no
 }
 
 #[test]
-fn a_text_files_options_and_the_link_replace_rule_come_back_from_diacrafts_own_part() {
+fn a_text_files_options_come_back_from_diacrafts_own_part_and_the_link_replace_rule_from_the_list() {
     let original = base().build();
     let (mut doc, _) = read_ok(&original);
     let id = add_costs(&mut doc, key(&["ID"]));
@@ -490,11 +493,13 @@ fn a_text_files_options_and_the_link_replace_rule_come_back_from_diacrafts_own_p
     assert_eq!(connection.attr("FileName"), Some("/home/a/data/costs.csv"));
     let string = connection.attr("ConnectionString").unwrap();
     assert!(string.contains("Data Source=/home/a/data;") && string.contains("text;HDR=NO;FMT=Delimited"), "{string}");
-    assert_eq!(connection.attr("Command"), Some("select * from `costs.csv`"));
+    assert_eq!(connection.attr("Command"), Some("select * from `costs#csv`"));
     let (back, _) = read_ok(&written.bytes);
     let set = back.data_sets.get(1).unwrap();
     assert_eq!(set.source(), Some(&source));
     assert_eq!(set.settings().replace_links, LinkReplace::Always);
+    assert_eq!(one(&xml(&written.bytes, RECORDSETS), "DataRecordSet").attr("ReplaceLinks"), Some("1"), "the rule is the list's");
+    assert!(parts(&written.bytes).values().all(|part| !String::from_utf8_lossy(part).contains("replace-links")), "no key of DiaCraft's own holds it");
 }
 
 #[test]
@@ -528,6 +533,217 @@ fn a_second_save_of_an_unchanged_drawing_changes_no_data_part() {
     }
 }
 
+// ------------------------------------------------------------------------------------------------------------ a text file's connection
+
+/// A file whose one data set reads a text file the way the reference's connection says it: `Data Source` the folder (left out when `data_source` is empty), `Text;HDR=Yes`, the table in
+/// `command`, and `file_name` in `FileName`.
+fn text_connection(file_name: &str, data_source: &str, command: &str) -> Vec<u8> {
+    let source = if data_source.is_empty() { String::new() } else { format!("Data Source={data_source};") };
+    let connections = format!(
+        r#"<DataConnections xmlns="{NS_2012}" NextID="2"><DataConnection ID="1" FileName="{file_name}" ConnectionString="Provider=Microsoft.ACE.OLEDB.12.0;{source}Extended Properties=&quot;Text;HDR=Yes&quot;;" Command="{command}"/></DataConnections>"# // brand-ok: a connection string the format holds
+    );
+    let extra = Pkg::new()
+        .part(CONNECTIONS, CT_CONNECTIONS, connections)
+        .rel(DOCUMENT, "rId92", &format!("{VIS}connections"), "data/connections.xml")
+        .part(RECORDSETS, CT_RECORDSETS, list_xml(&record_set("", REL, "")))
+        .rel(DOCUMENT, "rId93", &format!("{VIS}recordsets"), "data/recordsets.xml")
+        .part(ROWS1, CT_ROWS, ROWSET)
+        .rel(RECORDSETS, "rId1", &format!("{VIS}recordset"), "recordset1.xml");
+    base().with(extra).build()
+}
+
+/// The path of the text file the data set of `original` reads, with its headings flag and delimiter, and the data set's reading state.
+fn text_file_of(original: &[u8]) -> (Option<String>, Option<ReadOnly>) {
+    let (doc, _) = read_ok(original);
+    let set = doc.data_sets.get(1).unwrap();
+    let source = set.source().map(|s| {
+        assert_eq!((s.kind, s.headers, s.delimiter), (SourceKind::Csv, true, Some(',')));
+        s.path.to_string()
+    });
+    (source, set.read_only())
+}
+
+#[test]
+fn drs_v10_a_connection_file_in_file_name_is_not_the_text_file_and_the_folder_and_table_are() {
+    const FILE: &str = r"C:\lda\ld-a1.csv";
+    let odc = r"C:\lda\(Default) ld-a1#csv.odc";
+    for command in ["select * from `ld-a1#csv`", "select * from `ld-a1.csv`"] {
+        let original = text_connection(odc, r"C:\lda\", command);
+        assert_eq!(text_file_of(&original), (Some(FILE.to_owned()), None), "{command}");
+        // A save that changes the data set writes the connection as the file had it.
+        let (mut doc, _) = read_ok(&original);
+        Arc::make_mut(&mut doc.data_sets).rename(1, "Lda").unwrap();
+        let written = save_into(&doc, &original);
+        let connections = xml(&written.bytes, CONNECTIONS);
+        let connection = one(&connections, "DataConnection");
+        assert_eq!((connection.attr("FileName"), connection.attr("Command")), (Some(odc), Some(command)), "{command}");
+        assert_eq!(text_file_of(&written.bytes), (Some(FILE.to_owned()), None), "{command}: read again");
+    }
+}
+
+#[test]
+fn drs_v10_with_no_data_source_the_file_name_is_the_file_unless_it_is_a_connection_file() {
+    let named = text_connection(r"C:\lda\ld-a1.csv", "", "select * from `ld-a1.csv`");
+    assert_eq!(text_file_of(&named), (Some(r"C:\lda\ld-a1.csv".to_owned()), None));
+    let odc_alone = text_connection(r"C:\lda\(Default) ld-a1#csv.odc", "", "select * from `ld-a1#csv`");
+    let (doc, _) = read_ok(&odc_alone);
+    let set = doc.data_sets.get(1).unwrap();
+    assert_eq!((set.read_only(), set.source()), (Some(ReadOnly::Connection), None), "the connection file alone names no data");
+}
+
+#[test]
+fn drs_r7_a_text_files_command_writes_the_last_point_of_its_name_as_a_hash() {
+    for (path, table) in [("/home/a/data/costs.csv", "costs#csv"), ("/home/a/my.data/costs.v2.csv", "costs.v2#csv"), ("/home/a/costs", "costs")] {
+        let original = base().build();
+        let (mut doc, _) = read_ok(&original);
+        let id = add_costs(&mut doc, key(&["ID"]));
+        let source = Source {
+            kind: SourceKind::Csv,
+            path: path.into(),
+            selection: None,
+            named_range: false,
+            headers: true,
+            delimiter: Some(','),
+            encoding: None,
+            columns_kept: None,
+            rows_left_out: Vec::new(),
+        };
+        edit(&mut doc, id, |s| s.set_source(Some(source.clone())));
+        let written = save_into(&doc, &original);
+        let connections = xml(&written.bytes, CONNECTIONS);
+        let connection = one(&connections, "DataConnection");
+        let command = format!("select * from `{table}`");
+        assert_eq!((connection.attr("FileName"), connection.attr("Command")), (Some(path), Some(command.as_str())), "{path}");
+        // The folder and the table alone, with no part of DiaCraft's own and no `FileName` to help, name the same file.
+        let string = connection.attr("ConnectionString").unwrap();
+        let folder = string.split(';').find_map(|pair| pair.strip_prefix("Data Source=")).unwrap();
+        assert_eq!(text_file_of(&text_connection("", folder, &command)), (Some(path.to_owned()), None), "{path}");
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------------ the link replace rule
+
+/// A file whose one data set holds `ReplaceLinks="<value>"` (none when `value` is `None`), and the rule it reads as.
+fn with_replace_links(value: Option<&str>) -> (Vec<u8>, LinkReplace) {
+    let set = record_set("select * from `Costs$`", REL, LINKS);
+    let set = match value {
+        Some(v) => set.replacen(r#"Checksum="123""#, &format!(r#"Checksum="123" ReplaceLinks="{v}""#), 1),
+        None => set,
+    };
+    let original = with_parts(&list_xml(&set), "select * from `Costs$`", ROWSET);
+    let (doc, _) = read_ok(&original);
+    let rule = doc.data_sets.get(1).unwrap().settings().replace_links;
+    (original, rule)
+}
+
+/// The `ReplaceLinks` of the data set a save into `original` writes after `change`.
+fn saved_replace_links(original: &[u8], change: impl FnOnce(&mut DataSets)) -> Option<String> {
+    let (mut doc, _) = read_ok(original);
+    change(Arc::make_mut(&mut doc.data_sets));
+    let written = save_into(&doc, original);
+    let list = xml(&written.bytes, RECORDSETS);
+    let saved = one(&list, "DataRecordSet").attr("ReplaceLinks").map(str::to_owned);
+    let back = read_ok(&written.bytes).0.data_sets.get(1).unwrap().settings().replace_links;
+    assert_eq!(back, doc.data_sets.get(1).unwrap().settings().replace_links, "the rule reads back");
+    saved
+}
+
+/// A change of the data set that leaves the rule as it is.
+fn rename(sets: &mut DataSets) {
+    sets.rename(1, "Prices").unwrap();
+}
+
+/// A change of the rule.
+fn choose(rule: LinkReplace) -> impl FnOnce(&mut DataSets) {
+    move |sets| sets.get_mut(1).unwrap().settings_mut().replace_links = rule
+}
+
+#[test]
+fn drs_v9_the_link_replace_rule_is_written_as_replace_links_and_read_back() {
+    for (rule, written) in [(LinkReplace::Never, Some("0")), (LinkReplace::Prompt, None), (LinkReplace::Always, Some("1"))] {
+        let original = base().build();
+        let (mut doc, _) = read_ok(&original);
+        let id = add_costs(&mut doc, key(&["ID"]));
+        edit(&mut doc, id, |s| s.settings_mut().replace_links = rule);
+        for saved in [save_into(&doc, &original), model_write(&doc, false)] {
+            let list = xml(&saved.bytes, RECORDSETS);
+            assert_eq!(one(&list, "DataRecordSet").attr("ReplaceLinks"), written, "{rule:?}");
+            assert_eq!(read_ok(&saved.bytes).0.data_sets.get(1).unwrap().settings().replace_links, rule);
+        }
+    }
+}
+
+#[test]
+fn drs_v9_a_replace_links_of_a_file_reads_as_never_always_or_prompt() {
+    let reads = [
+        (Some("0"), LinkReplace::Never),
+        (Some("1"), LinkReplace::Always),
+        (Some("2"), LinkReplace::Prompt),
+        (None, LinkReplace::Prompt),
+        (Some("7"), LinkReplace::Prompt),
+    ];
+    for (value, rule) in reads {
+        assert_eq!(with_replace_links(value).1, rule, "{value:?}");
+    }
+}
+
+#[test]
+fn drs_v9_a_value_that_counts_as_prompt_is_written_back_while_the_rule_is_not_changed() {
+    for value in ["2", "7"] {
+        let (original, rule) = with_replace_links(Some(value));
+        assert_eq!(rule, LinkReplace::Prompt);
+        assert_eq!(saved_replace_links(&original, rename).as_deref(), Some(value), "{value}: a change of the name");
+        assert_eq!(saved_replace_links(&original, choose(LinkReplace::Never)).as_deref(), Some("0"), "{value}: a new choice replaces it");
+        assert_eq!(saved_replace_links(&original, choose(LinkReplace::Always)).as_deref(), Some("1"), "{value}");
+    }
+}
+
+#[test]
+fn drs_v9_a_new_choice_replaces_the_attribute_and_a_choice_not_changed_writes_what_was_read() {
+    let (never, rule) = with_replace_links(Some("0"));
+    assert_eq!(rule, LinkReplace::Never);
+    assert_eq!(saved_replace_links(&never, rename).as_deref(), Some("0"), "not changed");
+    assert_eq!(saved_replace_links(&never, choose(LinkReplace::Prompt)), None, "Prompt has no attribute");
+    assert_eq!(saved_replace_links(&never, choose(LinkReplace::Always)).as_deref(), Some("1"));
+    let (none, _) = with_replace_links(None);
+    assert_eq!(saved_replace_links(&none, choose(LinkReplace::Never)).as_deref(), Some("0"));
+}
+
+#[test]
+fn drs_v9_a_replace_links_key_of_diacrafts_own_part_is_neither_read_nor_written_again() {
+    // A file an older build saved holds the rule in the item of DiaCraft's own part, and its list has no `ReplaceLinks`.
+    let original = base().build();
+    let (mut doc, _) = read_ok(&original);
+    let id = add_costs(&mut doc, key(&["ID"]));
+    let csv = Source {
+        kind: SourceKind::Csv,
+        path: "/home/a/data/costs.csv".into(),
+        selection: None,
+        named_range: false,
+        headers: true,
+        delimiter: Some(','),
+        encoding: None,
+        columns_kept: None,
+        rows_left_out: Vec::new(),
+    };
+    edit(&mut doc, id, |s| s.set_source(Some(csv.clone())));
+    let old = repacked(&save_into(&doc, &original).bytes, |_, bytes| {
+        let text = String::from_utf8_lossy(bytes);
+        if text.contains(r#"kind="data-source""#) {
+            *bytes = text.replace(r#"kind="data-source""#, r#"kind="data-source" replace-links="never""#).into_bytes();
+        }
+    });
+    let holds_key = |bytes: &[u8]| parts(bytes).values().any(|part| String::from_utf8_lossy(part).contains("replace-links"));
+    assert!(holds_key(&old), "the file holds the old key");
+    let (mut doc, _) = read_ok(&old);
+    assert_eq!(doc.data_sets.get(1).unwrap().settings().replace_links, LinkReplace::Prompt, "the key is not read");
+    // A change of the item writes the part again, and the old key is not in it.
+    edit(&mut doc, 1, |s| s.set_source(Some(Source { delimiter: Some(';'), ..csv.clone() })));
+    let written = save_into(&doc, &old);
+    assert!(!holds_key(&written.bytes), "the key is not written again");
+    assert_eq!(read_ok(&written.bytes).0.data_sets.get(1).unwrap().source().map(|s| s.delimiter), Some(Some(';')));
+}
+
 // ------------------------------------------------------------------------------------------------------------ hostile files
 
 /// `n` data sets that name one part of rows, whose text has a run of `blanks` spaces in it.
@@ -537,14 +753,15 @@ fn sets_of_one_rows_part(n: u32, blanks: usize) -> Vec<u8> {
     with_parts(&list_xml(&sets), "select * from `Costs$`", &ROWSET.replace("<rs:data>", &format!("<rs:data>{}", " ".repeat(blanks))))
 }
 
-/// A part of rows is parsed for each data set that names it, so every parse comes out of the read's total of XML bytes: a small file cannot ask for 64 parses of 64 MB.
+/// A part of rows that many data sets name is parsed once, and that parse comes out of the read's total of XML bytes: a small file cannot ask for 64 parses of 64 MB.
 #[test]
-fn every_parse_of_a_part_of_rows_comes_out_of_the_reads_total_of_xml_bytes() {
+fn a_part_of_rows_that_data_sets_share_is_parsed_once_out_of_the_reads_total_of_xml_bytes() {
     let file = sets_of_one_rows_part(12, 1 << 20);
-    let (doc, report) = read_ok(&file);
+    // The part is a little over 1 MiB: 12 parses of it would be over 6 MiB, and one is not.
+    let (doc, report) = read_with(&file, &Limits { max_xml_bytes: 6 << 20, ..Limits::default() });
     assert_eq!(doc.data_sets.len(), 12, "within the total, data sets may share a part: {:?}", report.warnings);
 
-    let (doc, report) = read_with(&file, &Limits { max_xml_bytes: 6 << 20, ..Limits::default() });
+    let (doc, report) = read_with(&file, &Limits { max_xml_bytes: 1 << 20, ..Limits::default() });
     assert!(report.warning_counts.contains_key("data_sets_unreadable"), "{:?}", report.warnings);
     assert!(doc.data_sets.is_empty());
     assert!(

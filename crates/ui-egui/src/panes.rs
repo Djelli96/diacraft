@@ -14,8 +14,12 @@
 //! `view.pan`) and Drawing Explorer goes to a page (`page.select`). **What is only view state of a pane is not a command**: the Fill & Line and Effects
 //! tabs of Format Shape, and which sections of the Effects tab are open (`effect_sections.rs`).
 //!
+//! **A pane can float** (`inner_window.rs`): dragged out of the dock by its title and let go over the drawing, or by Float Window in its menu or `window.paneFloat`, it
+//! stands over the drawing in a frame of its own, moved by its title and sized by its edges, and a double-click on its title or Dock Window puts it back in a space of its
+//! own. A floating pane is open, and is in no space ([`PanesState::floats`]).
+//!
 //! Choices no specification settles (ours): the stack shares the dock's height equally among its spaces; a pane takes a space of its own at the bottom of the
-//! stack when it opens; the dock is as wide as the person drags it, from 200 points up to 45% of the window; a pane cannot float.
+//! stack when it opens; the dock is as wide as the person drags it, from 200 points up to 45% of the window; the Help pane stays docked.
 
 use egui::{Align2, CornerRadius, Frame, Rect, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
 use serde_json::Value;
@@ -23,6 +27,7 @@ use serde_json::Value;
 use crate::app::DiacraftApp;
 use crate::external_data::DataDock;
 use crate::help::ScreenTips as _;
+use crate::inner_window::{Floats, Window};
 use crate::theme::{self, Tokens, size};
 use crate::widgets::{self, label_colour, paint_button_bg, text_width};
 
@@ -39,9 +44,12 @@ mod format_fx;
 mod format_shape;
 mod issues;
 mod pan_zoom;
+mod rounding_presets;
+mod section_folds;
 mod shape_data;
 mod shape_data_sets;
 mod size_position;
+mod step_buttons;
 
 pub use explorer::Branch;
 pub(crate) use fields::FieldState;
@@ -161,6 +169,14 @@ impl Space {
 #[derive(Default)]
 pub struct PanesState {
     pub spaces: Vec<Space>,
+    /// The windows that float over the drawing, the Shapes window and the panes, and where each last stood (`inner_window.rs`). A pane that floats is open and in no space.
+    pub(crate) floats: Floats,
+    /// The menu buttons of the panes' headers the last frame drew, docked or floating, in the order F6 goes through them (`shapes_window/keys.rs`).
+    pub(crate) buttons: Vec<(Pane, egui::Id)>,
+    /// A menu a key opened is to give the keyboard to its first row.
+    pub(crate) focus_menu: bool,
+    /// The panes the dock drew in this frame: one that floats from its dock in the same frame is drawn floating in the next, so that none of its widgets is in two layers at once.
+    pub(crate) drawn_docked: Vec<Pane>,
     /// The number field being typed in, and the words about the one that was refused (`fields.rs`).
     pub(crate) fields: FieldState,
     /// The last answer of `shape.placement`, which Size & Position shows (`size_position.rs`).
@@ -199,25 +215,42 @@ const MAX_W: f32 = 460.0;
 const DEFAULT_W: f32 = 280.0;
 
 impl PanesState {
-    /// Whether `pane` is open.
+    /// Whether `pane` is open: in a space of the dock, or floating over the drawing.
     pub fn is_open(&self, pane: Pane) -> bool {
+        self.is_docked(pane) || self.floats.is_floating(Window::Pane(pane))
+    }
+
+    /// Whether `pane` is in a space of the dock.
+    pub fn is_docked(&self, pane: Pane) -> bool {
         self.spaces.iter().any(|s| s.panes.contains(&pane))
     }
 
-    /// The panes in the spaces from the top down, one list a space: what the window state says.
+    /// The panes in the spaces from the top down, one list a space: what the window state says. The panes that float are in [`PanesState::floats`].
     pub fn layout(&self) -> Vec<Vec<&'static str>> {
         self.spaces.iter().map(|s| s.panes.iter().map(|p| p.word()).collect()).collect()
     }
 
-    /// Opens `pane` in a space of its own at the bottom of the stack. A pane that is open stays where it is.
+    /// Opens `pane` in a space of its own at the bottom of the stack, or floating where it stood when it was closed while it floated. A pane that is open stays where it is.
     pub fn open(&mut self, pane: Pane) {
-        if !self.is_open(pane) {
+        if self.is_open(pane) {
+            return;
+        }
+        match self.floats.take_reopen(Window::Pane(pane)) {
+            Some(place) => self.floats.set(Window::Pane(pane), place),
+            None => self.spaces.push(Space { panes: vec![pane], active: 0 }),
+        }
+    }
+
+    /// Opens `pane` docked, in a space of its own at the bottom of the stack: a pane that floats is docked, and one that is docked stays where it is.
+    pub fn open_docked(&mut self, pane: Pane) {
+        self.floats.dock(Window::Pane(pane));
+        if !self.is_docked(pane) {
             self.spaces.push(Space { panes: vec![pane], active: 0 });
         }
     }
 
-    /// Closes `pane`: it leaves its space, and a space with nothing left goes.
-    pub fn close(&mut self, pane: Pane) {
+    /// Takes `pane` out of its space; a space with nothing left goes. A pane that floats is not touched.
+    pub fn leave_dock(&mut self, pane: Pane) {
         for space in &mut self.spaces {
             if let Some(at) = space.panes.iter().position(|p| *p == pane) {
                 space.panes.remove(at);
@@ -227,15 +260,22 @@ impl PanesState {
         self.spaces.retain(|s| !s.panes.is_empty());
     }
 
+    /// Closes `pane`: it leaves its space, and a space with nothing left goes. A pane closed while it floats floats again where it stood when it opens.
+    pub fn close(&mut self, pane: Pane) {
+        self.leave_dock(pane);
+        self.floats.close(Window::Pane(pane));
+    }
+
     /// Puts `pane` in the space `with` is in, as a tab and the one on top; or, with no `with`, in a space of its own at the bottom. `pane` is opened if it is not
-    /// open. → false when `with` is not open (nothing changes).
+    /// open, and a pane that floats is docked. → false when `with` is not docked (nothing changes).
     pub fn dock(&mut self, pane: Pane, with: Option<Pane>) -> bool {
         if let Some(with) = with
-            && (with == pane || !self.is_open(with))
+            && (with == pane || !self.is_docked(with))
         {
             return with == pane && self.is_open(pane);
         }
-        self.close(pane);
+        self.leave_dock(pane);
+        self.floats.dock(Window::Pane(pane));
         match with.and_then(|w| self.spaces.iter().position(|s| s.panes.contains(&w))) {
             Some(at) => {
                 if let Some(space) = self.spaces.get_mut(at) {
@@ -319,12 +359,12 @@ impl DiacraftApp {
             None => None,
             Some(w) => Some(Pane::from_name(w).ok_or_else(|| bad(format!("no pane `{}`", diacraft_engine::shown(w, 32))))?),
         };
-        // Docking the External Data window with a pane, or in a space of its own, moves it to the right dock. Nothing moves when the pane named is not open.
-        if pane == Pane::ExternalData && with.is_none_or(|w| w == pane || self.ui.panes.is_open(w)) {
+        // Docking the External Data window with a pane, or in a space of its own, moves it to the right dock. Nothing moves when the pane named is not docked.
+        if pane == Pane::ExternalData && with.is_none_or(|w| w == pane || self.ui.panes.is_docked(w)) {
             self.set_external_data_dock(DataDock::Right);
         }
         if !self.ui.panes.dock(pane, with) {
-            return Err(bad(format!("`{}` is not open, so a pane cannot share its space", with.map_or("", Pane::title))));
+            return Err(bad(format!("`{}` is not docked, so a pane cannot share its space", with.map_or("", Pane::title))));
         }
         Ok(())
     }
@@ -357,6 +397,8 @@ impl DiacraftApp {
     pub(crate) fn right_dock(&mut self, ui: &mut Ui, t: Tokens) {
         // Where the Help pane is, when this frame draws it.
         self.help_area(None);
+        self.ui.panes.buttons.clear();
+        self.ui.panes.drawn_docked.clear();
         self.ui.panes.fields.next_frame();
         self.ui.panes.alt.next_frame();
         self.ui.panes.access.next_frame();
@@ -405,6 +447,18 @@ impl DiacraftApp {
         let Some(space) = self.ui.panes.spaces.get(index).cloned() else { return };
         let Some(pane) = space.on_top() else { return };
         let tabs = if space.panes.len() > 1 { TABS_H } else { 0.0 };
+        self.ui.panes.floats.note_docked(Window::Pane(pane), rect.size());
+        self.ui.panes.drawn_docked.push(pane);
+        self.draw_pane(ui, t, pane, rect, tabs);
+        if tabs > 0.0 {
+            let row = Rect::from_min_max(pos2(rect.left(), rect.bottom() - tabs), rect.max);
+            self.pane_tabs(ui, t, index, &space, row);
+        }
+    }
+
+    /// A pane in `rect`, in its space of the dock or in a window of its own: its header and its body, and `tabs` points under them for the tab row of a space that holds
+    /// several panes.
+    pub(crate) fn draw_pane(&mut self, ui: &mut Ui, t: &Tokens, pane: Pane, rect: Rect, tabs: f32) {
         let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
         let body = Rect::from_min_max(pos2(rect.left(), head.bottom()), pos2(rect.right(), (rect.bottom() - tabs).max(head.bottom())));
         // The Help pane has a bar that stays and a topic that scrolls under it, so it lays itself out (`help/pane.rs`), in a ui whose ids do not change when it is
@@ -419,14 +473,10 @@ impl DiacraftApp {
                 inner.set_clip_rect(whole);
                 self.help_space(&mut inner, t, whole);
             }
-            if tabs > 0.0 {
-                let row = Rect::from_min_max(pos2(rect.left(), rect.bottom() - tabs), rect.max);
-                self.pane_tabs(ui, t, index, &space, row);
-            }
             return;
         }
         self.note(format!("pane.{}", pane.word()), rect, true);
-        self.pane_head(ui, t, pane, head);
+        self.pane_head(ui, t, pane, head, rect);
         let mut inner = ui.new_child(UiBuilder::new().max_rect(body.shrink2(vec2(0.0, 0.0))));
         inner.set_clip_rect(body);
         // The External Data window has a list that scrolls and tabs of its own, so it lays itself out (`external_data/`).
@@ -456,10 +506,6 @@ impl DiacraftApp {
                 });
             });
         }
-        if tabs > 0.0 {
-            let row = Rect::from_min_max(pos2(rect.left(), rect.bottom() - tabs), rect.max);
-            self.pane_tabs(ui, t, index, &space, row);
-        }
     }
 
     /// The Help pane in `area`: its header and its body. Noted as `pane.help`.
@@ -467,14 +513,14 @@ impl DiacraftApp {
         let head = Rect::from_min_size(area.min, vec2(area.width(), HEAD_H));
         let body = Rect::from_min_max(pos2(area.left(), head.bottom()), pos2(area.right(), area.bottom().max(head.bottom())));
         self.note(format!("pane.{}", Pane::Help.word()), area, true);
-        self.pane_head(ui, t, Pane::Help, head);
+        self.pane_head(ui, t, Pane::Help, head, area);
         let mut inner = ui.new_child(UiBuilder::new().max_rect(body));
         inner.set_clip_rect(body);
         self.help_pane_body(&mut inner, t, body);
     }
 
-    /// The title, the menu of the docking choices and the close button.
-    fn pane_head(&mut self, ui: &mut Ui, t: &Tokens, pane: Pane, head: Rect) {
+    /// The title, the menu of the docking choices and the close button. `whole` is the pane's rectangle, which its title drags out of the dock or about the drawing.
+    fn pane_head(&mut self, ui: &mut Ui, t: &Tokens, pane: Pane, head: Rect, whole: Rect) {
         ui.painter().rect_filled(head, 0.0, t.panel_header_fill);
         ui.painter().hline(head.x_range(), head.bottom(), Stroke::new(1.0, t.separator));
         let close = Rect::from_center_size(pos2(head.right() - 16.0, head.center().y), vec2(22.0, 22.0));
@@ -493,9 +539,10 @@ impl DiacraftApp {
         }
         ui.painter().text(pos2(head.left() + 10.0, head.center().y), Align2::LEFT_CENTER, &shown, font, t.text);
         let title_rect = Rect::from_min_max(head.min, pos2(menu.left() - 2.0, head.max.y));
-        let resp = ui.interact(title_rect, ui.scope_id().with(("pane_title", pane.word())), Sense::hover());
+        let resp = ui.interact(title_rect, ui.scope_id().with(("pane_title", pane.word())), Sense::click_and_drag());
         widgets::name_button(&resp, true, &title);
         self.note(format!("pane.{}.title", pane.word()), title_rect, true);
+        self.title_gesture(ui, &resp, Window::Pane(pane), whole);
         // The docking menu.
         let resp = ui.interact(menu, ui.scope_id().with(("pane_menu", pane.word())), Sense::click());
         let words = format!("{} options", pane.title());
@@ -505,6 +552,7 @@ impl DiacraftApp {
             ui.painter().circle_filled(menu.center() + vec2(dx, 0.0), 1.4, t.text_dim);
         }
         self.note(format!("pane.{}.menu", pane.word()), menu, true);
+        self.ui.panes.buttons.push((pane, resp.id));
         self.pane_menu(&resp.screen_tip(words), pane);
         // The close button, an X drawn in code.
         let resp = ui.interact(close, ui.scope_id().with(("pane_close", pane.word())), Sense::click());
@@ -545,7 +593,16 @@ impl DiacraftApp {
             }
             let layout = self.ui.panes.spaces.clone();
             let shared = layout.iter().find(|s| s.panes.contains(&pane)).is_some_and(|s| s.panes.len() > 1);
-            let others: Vec<Pane> = Pane::ALL.into_iter().filter(|p| *p != pane && self.ui.panes.is_open(*p)).collect();
+            let floating = self.ui.panes.floats.is_floating(Window::Pane(pane));
+            // Float Window, or Dock Window for a pane that floats (`inner_window.rs`).
+            if Window::Pane(pane).can_float() {
+                let (name, words) = if floating { ("pane.menu.dock", "Dock Window") } else { ("pane.menu.float", "Float Window") };
+                if self.pane_menu_row(ui, &t, name, words, true) {
+                    chosen = Some(Choice::Float(!floating));
+                }
+                ui.separator();
+            }
+            let others: Vec<Pane> = Pane::ALL.into_iter().filter(|p| *p != pane && self.ui.panes.is_docked(*p)).collect();
             for other in others {
                 let words = format!("Share a space with {}", other.title());
                 if self.pane_menu_row(ui, &t, &format!("pane.menu.share.{}", other.word()), &words, true) {
@@ -555,11 +612,11 @@ impl DiacraftApp {
             if self.pane_menu_row(ui, &t, "pane.menu.own", "Take a space of its own", shared) {
                 chosen = Some(Choice::Own);
             }
-            let at = layout.iter().position(|s| s.panes.contains(&pane)).unwrap_or(0);
-            if self.pane_menu_row(ui, &t, "pane.menu.up", "Move the space up", at > 0) {
+            let at = layout.iter().position(|s| s.panes.contains(&pane));
+            if self.pane_menu_row(ui, &t, "pane.menu.up", "Move the space up", at.is_some_and(|at| at > 0)) {
                 chosen = Some(Choice::Up);
             }
-            if self.pane_menu_row(ui, &t, "pane.menu.down", "Move the space down", at + 1 < layout.len()) {
+            if self.pane_menu_row(ui, &t, "pane.menu.down", "Move the space down", at.is_some_and(|at| at + 1 < layout.len())) {
                 chosen = Some(Choice::Down);
             }
             if pane == Pane::ExternalData {
@@ -575,6 +632,7 @@ impl DiacraftApp {
         let sent = match chosen {
             Some(Choice::Share(other)) => Some(("window.paneDock", serde_json::json!({ "pane": pane.word(), "with": other.word() }))),
             Some(Choice::Own) => Some(("window.paneDock", serde_json::json!({ "pane": pane.word() }))),
+            Some(Choice::Float(on)) => Some(("window.paneFloat", serde_json::json!({ "pane": pane.word(), "floating": on }))),
             Some(Choice::Up) => Some(("window.paneMove", serde_json::json!({ "pane": pane.word(), "up": true }))),
             Some(Choice::Down) => Some(("window.paneMove", serde_json::json!({ "pane": pane.word(), "up": false }))),
             None => None,
@@ -587,6 +645,9 @@ impl DiacraftApp {
     fn pane_menu_row(&mut self, ui: &mut Ui, t: &Tokens, name: &str, label: &str, enabled: bool) -> bool {
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), if enabled { Sense::click() } else { Sense::hover() });
         widgets::name_button(&resp, enabled, label);
+        if enabled && std::mem::take(&mut self.ui.panes.focus_menu) {
+            resp.request_focus();
+        }
         paint_button_bg(ui, rect, &resp, enabled, false, t, 3);
         ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, label, theme::font(size::LABEL), label_colour(t, enabled));
         self.note(name.to_owned(), rect, enabled);
@@ -627,6 +688,8 @@ impl DiacraftApp {
         #[cfg(not(target_arch = "wasm32"))]
         self.retire_recovery();
         self.ui.generation = self.ui.generation.wrapping_add(1);
+        // The drawing's other views were of the one that is gone: the view in front stays, as the only one (`drawing_views.rs`).
+        self.close_other_views();
         self.close_wizard();
         // A new or an opened drawing closes stencils: the sessions that draw their tiles must not keep their models alive.
         self.ui.stencils.forget_scratch();
@@ -670,6 +733,8 @@ impl DiacraftApp {
 enum Choice {
     Share(Pane),
     Own,
+    /// Float Window (true) or Dock Window (false).
+    Float(bool),
     Up,
     Down,
 }

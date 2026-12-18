@@ -1988,3 +1988,20 @@ fn timed_crafted_inputs_cost_no_more_than_a_million_plain_shapes() {
     // name would be a thousand times it.
     assert!(took <= stamp_yard * 2, "stamp_cells took {took:?}, the yardstick {stamp_yard:?}");
 }
+
+#[test]
+fn a_part_that_holds_a_blob_for_kept_content_says_its_number_and_no_other_part_does() {
+    let bytes: Arc<[u8]> = Arc::from(&b"picture"[..]);
+    let part = Part::of_kept_blob(7, "blobs/7.png", "image/png", Arc::clone(&bytes));
+    assert_eq!((part.format, part.role), (Format::Native, PartRole::Other));
+    assert_eq!(part.kept_blob(), Some(7));
+    assert_eq!(part.manifest.get(diacraft_doc::KEPT_BLOB), Some("7"));
+    assert!(Arc::ptr_eq(&part.bytes, &bytes));
+    // It is the format and the attribute together: a part of another format that says the same, and a part of a role this version does not know, are not one.
+    assert_eq!(Part { format: Format::Vsdx, ..part.clone() }.kept_blob(), None);
+    assert_eq!(Part { manifest: RawAttrs::from_pairs([("role", "annotation")]), ..part.clone() }.kept_blob(), None);
+    for said in ["", "x", "-1", "4294967296", "1.5"] {
+        assert_eq!(Part { manifest: RawAttrs::from_pairs([(diacraft_doc::KEPT_BLOB, said)]), ..part.clone() }.kept_blob(), None, "{said:?}");
+    }
+    assert_eq!(Part::of_kept_blob(u32::MAX, "blobs/x.bin", "", Arc::clone(&bytes)).kept_blob(), Some(u32::MAX));
+}

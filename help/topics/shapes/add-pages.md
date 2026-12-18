@@ -17,7 +17,7 @@ Click [New Page](ctl:BlankPageInsertMenu), or choose [Blank Page](ctl:BlankPageI
 - is called Page-2, Page-3 and so on, by the next number no page has;
 - shows at once.
 
-[Shift+F11](key:Shift+F11) adds a page the same way, and so does **Insert Page**, the plus at the end of the page tabs.
+[Shift+F11](key:Shift+F11) adds a page the same way, and so does **Insert Page**, the plus at the end of the page tabs. On a background page, all of them add a page that is not a background and has none of its own.
 
 ## A background page {#background}
 
@@ -25,7 +25,7 @@ Click [New Page](ctl:BlankPageInsertMenu), or choose [Blank Page](ctl:BlankPageI
 
 ## A copy of the page {#duplicate}
 
-[Duplicate This Page](ctl:DuplicateThisPage) copies the page on view, with its shapes, the connectors between them, its layers and its setup. The copy comes right after the page, is called by the next name a new page would have, such as Page-5 when Page-1 to Page-4 are taken, and shows at once. A copy of a background page is a background page, called by the next VBackground name.
+[Duplicate This Page](ctl:DuplicateThisPage) copies the page on view, with its shapes, the connectors between them, its layers and its setup. The copy comes right after the page, is called by the next name a new page would have, such as Page-5 when Page-1 to Page-4 are taken, and shows at once. A copy of a background page is a background page. It is called Background-3 or the like and comes after the other background pages.
 
 ## Undo and names {#undo}
 

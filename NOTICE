@@ -3,8 +3,8 @@ Copyright (c) 2026 the DiaCraft contributors.
 Licensed under the MIT License or the Apache License, Version 2.0, at your option
 (LICENSE-MIT, LICENSE-APACHE).
 
-The ribbon catalogues in i18n/ui/ are original AI-assisted translations of DiaCraft's own
-interface labels, offered under the project's terms to the extent rights apply.
+The catalogs and glossaries in i18n/app/locales/ are original AI-assisted translations of DiaCraft's
+own interface texts, offered under the project's terms to the extent rights apply.
 
 Trademarks
 
@@ -180,6 +180,70 @@ DiaCraft ships and draws the masters of its Icons for Kubernetes stencil from, i
 with its strokes and dashes drawn as their outlines and the light grey #eeeeee drawn as white, and its words as a label. DiaCraft takes neither the set's
 generated stencil nor its pictures, nor the Kubernetes logo. Kubernetes is a registered trademark of The Linux Foundation; DiaCraft is not affiliated
 with or endorsed by The Linux Foundation.
+
+English spelling data. The programs that check spelling read English through craft-proof (storytold/craft-libs, taken from its fork intergrado/craft-libs,
+MIT OR Apache-2.0). A release builds in the SCOWL Hunspell dictionaries of American, British, Canadian and Australian English (https://wordlist.aspell.net, Copyright
+2000-2026 by Kevin Atkinson, with the Ispell BSD licence of the affix files and Benjamin Titze's notice for the Australian data), unchanged, from the language data of
+craft-i18n. Their licence text is docs/licenses/language/SCOWL-LICENCE.txt, and it is in THIRD-PARTY-LICENSES.txt. craft-proof also carries the Moby Hyphenator II word list
+by Grady Ward (Project Gutenberg eBook #3204), which is in the public domain, and a list of modern words, MIT OR Apache-2.0. None of these files is in this repository.
+
+Spelling dictionaries. Every desktop download carries Hunspell dictionaries beside the programs, one folder a language under language-packs, as packaging/language-packs.txt
+lists them, with the licence texts of each in its LICENCES folder. Each dictionary is a separate work under its own licence, shipped beside DiaCraft as data and not linked
+into it; DiaCraft stays under MIT OR Apache-2.0 and does not change their words. They come from the craft-i18n release language-packs-2
+(https://github.com/storytold/craft-i18n) and, for Mongolian, from https://github.com/bataak/dict-mn. Under MPL-2.0: the Spanish dictionaries, French, Hungarian,
+Slovak, Serbian, Brazilian Portuguese and Mongolian. Under MPL-1.1, each a named exception: European Portuguese and Danish. Under the GNU GPL: German (version 2 or 3)
+and Italian (version 3). Under the GNU LGPL version 3: Swedish. Under BSD-style licences: Dutch, Lithuanian and Russian (Alexander I. Lebedev). Under Apache-2.0:
+Persian and Polish. Under MIT: Turkish (Harun Reşit Zafer). Georgian, under MIT and CC-BY-4.0, is made by Gabriel Margiani from the word lists of Dato Bumbeishvili
+(https://github.com/bumbeishvili/GeoWordsDatabase, MIT) and of Kevin Scannell's Crúbadán project (http://crubadan.org/, CC-BY-4.0).
+
+X.Org colour names. The X11 colour table of the `diacraft-color` crate (crates/color/src/x11_names/table.rs), which every build holds to read the colours of DOT graphs,
+is made from the file rgb.txt of X.Org's rgb (https://gitlab.freedesktop.org/xorg/app/rgb), commit 0d2caecebf0e2a10994c22960921f366dd98d19a. DiaCraft changes it: the names
+are in lower case without their spaces, each name is kept once, and `gray` and `grey` have the value Graphviz gives them. The two notices of the file are kept here, as they ask:
+
+  Copyright 1985, 1989, 1998  The Open Group
+
+  Permission to use, copy, modify, distribute, and sell this software and its
+  documentation for any purpose is hereby granted without fee, provided that
+  the above copyright notice appear in all copies and that both that
+  copyright notice and this permission notice appear in supporting
+  documentation.
+
+  The above copyright notice and this permission notice shall be included
+  in all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+  OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+  MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+  IN NO EVENT SHALL THE OPEN GROUP BE LIABLE FOR ANY CLAIM, DAMAGES OR
+  OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+  OTHER DEALINGS IN THE SOFTWARE.
+
+  Except as contained in this notice, the name of The Open Group shall
+  not be used in advertising or otherwise to promote the sale, use or
+  other dealings in this Software without prior written authorization
+  from The Open Group.
+
+  Copyright (c) 1994, 2008, Oracle and/or its affiliates.
+
+  Permission is hereby granted, free of charge, to any person obtaining a
+  copy of this software and associated documentation files (the "Software"),
+  to deal in the Software without restriction, including without limitation
+  the rights to use, copy, modify, merge, publish, distribute, sublicense,
+  and/or sell copies of the Software, and to permit persons to whom the
+  Software is furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice (including the next
+  paragraph) shall be included in all copies or substantial portions of the
+  Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+  THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+  DEALINGS IN THE SOFTWARE.
 
 Unicode data (ICU and CLDR). The language tables of the `diacraft-doc` crate (crates/doc/src/lang/lcid.rs, names.rs, quotes.rs, scripts.rs and weekdays.rs,
 made by `cargo xtask langdata`) are made from data of Unicode, Inc. under the Unicode License V3 (SPDX Unicode-3.0): the pairs of LCID numbers and language tags

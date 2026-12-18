@@ -1,0 +1,196 @@
+# The core terms of DiaCraft's French translation. A row is: the English term, the French term, the reason for the choice, separated by tabs.
+# Written for DiaCraft from the plain meaning of each English term and from everyday French. No other program's translation was read.
+# A translation keeps to these terms. The programs do not read this file. The note on style is in docs/translating.md.
+shape	forme	The everyday word for a figure on a page.
+drawing	dessin	What a person draws. The Draw tab has the same word, as the place where one draws.
+diagram	diagramme	The structured picture a drawing holds. Kept apart from "dessin", the file and its pages.
+page	page	The same word in French.
+background	arrière-plan	The everyday word for what stands behind.
+background page	page d’arrière-plan	A page that stands behind another.
+master	forme mère	The shape that others are made from. "Mère" is the usual French image for an original (carte mère, fenêtre mère). "Modèle" is kept for a template.
+stencil	gabarit	A set of ready shapes to draw from, as the drafting tool of that name. "Pochoir" is a painting tool.
+template	modèle	The everyday word for a document to start from.
+connector	connecteur	A line that joins two shapes. The same root as the English word.
+connection point	point de connexion	The point of a shape a connector ties to.
+glue	collage	The literal word: a connector stays stuck to its shape. The verb "coller" also means to paste, as in everyday French.
+snap	magnétisme	The usual image in French drawing programs: a shape is pulled to a place as by a magnet.
+snap to grid	grille magnétique	The common French phrase for a grid that pulls shapes to it.
+grid	grille	The everyday word for the lines of the page that shapes snap to.
+ruler	règle	The everyday word.
+guide	repère	The everyday word in drawing programs for a line to align to.
+layer	calque	The everyday word in drawing programs for a sheet of shapes shown or hidden together.
+container	conteneur	The common word in computing for a thing that holds others.
+callout	annotation	A note added to a drawing to explain a part of it. It fits a box with a pointer and a plain label beside a shape alike. "Bulle" would name the speech bubble only, and "légende" is kept for a legend.
+legend	légende	The key that explains the signs of a picture.
+swimlane	couloir	A lane of a process diagram. The everyday word for a lane in a pool.
+separator	séparateur	The line that parts the phases of swimlanes.
+flowchart	logigramme	The everyday word for a diagram of steps and decisions. "Organigramme" alone is an org chart.
+cross-functional flowchart	logigramme interfonctionnel	A flowchart across the functions of an organisation.
+org chart	organigramme	The everyday word for the chart of an organisation.
+position (in an org chart)	poste	A job in an organisation, not a place on the page.
+subordinate	subordonné	The plain word for a person who reports to another.
+subprocess	sous-processus	A process inside another.
+workflow	flux de travail	The common French phrase.
+theme	thème	The same word in French.
+variant	variante	A version of a theme.
+variation	variation	A ready setting of an effect. Kept apart from "variante".
+style	style	The same word in French.
+quick style	style rapide	A style given in one click.
+design (a ready-made look)	design	A French word. "Modèle" is kept for a template and "motif" for a pattern.
+embellishment	ornementation	How much decoration the shapes of a theme carry.
+effect	effet	The same root.
+shadow	ombre	The everyday word.
+reflection	reflet	The everyday word for a mirror image.
+glow	lueur	A soft light around a shape.
+soft edges	bords adoucis	Edges that fade out.
+bevel	biseau	The woodworking word, as in English.
+3-D rotation	rotation 3D	French writes "3D" with no hyphen.
+fill	remplissage	What fills a shape.
+line	ligne	One word for the line tool and for the line round a shape. "Trait" would not name the tool.
+weight	épaisseur	How thick a line is. "Thickness" has the same word.
+dash	tiret	The everyday word for a short stroke.
+dot	point	The everyday word.
+close (of dashes)	serré	Dashes set near each other.
+wide (of dashes)	espacé	Dashes set far apart.
+gradient	dégradé	The everyday word for one colour running into another.
+pattern	motif	A repeated figure that fills a shape.
+lattice	treillis	Crossed lines, as a garden trellis.
+speckle	moucheté	Covered in small spots.
+transparency	transparence	The same root.
+arrow	flèche	The everyday word.
+line end	extrémité	The end of a line, and the mark drawn there.
+open head	pointe ouverte	An arrow head of two strokes, not filled in.
+hollow	vide	Of a mark that is drawn in outline and not filled.
+crossbar	barre transversale	A short stroke across the line.
+fork	fourche	Strokes that spread from the line, as the tines of a fork.
+disc	disque	A filled circle.
+diamond	losange	The geometric name. "Diamant" is the stone.
+bullet	puce	The French name of the mark that starts an item of a list.
+check mark	coche	The everyday word for a tick.
+font	police	The everyday word for a typeface.
+bold	gras	The French name of the look.
+italic	italique	The French name of the look.
+underline	souligné	The French name of the look.
+strikethrough	barré	The French name of the look.
+case	casse	The printing word for capitals and small letters.
+small caps	petites majuscules	Plainer than the printing term "petites capitales".
+indent	retrait	The usual word for the space before a paragraph.
+paragraph	paragraphe	The same word in French.
+text box	zone de texte	A box that holds text.
+text block	bloc de texte	The area of a shape its text stands in.
+text ruler	règle de texte	The ruler over a text being edited, with its indents and tab stops.
+reconvert	reconvertir	To turn text already entered back into the choices of an input method. The plain verb with "re".
+ribbon	ruban	The French word for a ribbon, a long strip: the plain meaning of the English word, and a strip is what it is.
+tab	onglet	The everyday word.
+pane	volet	A panel at the side of a window.
+window	fenêtre	The everyday word.
+dialog	boîte de dialogue	The usual French phrase.
+toolbar	barre d’outils	The usual French phrase.
+Quick Access Toolbar	barre d’outils d’accès rapide	A plain description: a toolbar for quick access.
+mini toolbar	mini barre d’outils	A small toolbar.
+ScreenTip	infobulle	The dictionary word for the note shown when the pointer rests on a control.
+clipboard	presse-papiers	The French word for it, always with an s.
+cut	couper	The everyday verb.
+copy	copier	The everyday verb.
+paste	coller	The everyday verb.
+duplicate	dupliquer	To make a second one.
+delete	supprimer	The thing is gone.
+remove	retirer	The thing is taken off or out, and still exists.
+insert	insérer	The everyday verb, for a button and for a group named by what its buttons do. The tab is "Insertion".
+add	ajouter	The everyday verb.
+create	créer	The everyday verb.
+edit	modifier	To change what a thing holds.
+change (one for another)	changer de	One thing takes the place of another.
+find	rechercher	The usual verb for a search.
+replace	remplacer	The everyday verb.
+select	sélectionner	The usual verb.
+show	afficher	The usual verb for putting on the screen.
+hide	masquer	The usual verb for taking off the screen.
+view (the tab)	affichage	What is shown, and how.
+view (a way to look)	vue	One way of looking at the drawing.
+align	aligner	The same root.
+arrange	organiser	To put in order.
+layout	disposition	How shapes are set out on a page. "Mise en page" is Page Setup.
+re-layout	redisposer	To set out again.
+page setup	mise en page	The usual phrase for the size and margins of a page.
+routing	routage	The common word in computing for choosing a path.
+reroute	rerouter	To choose the path again.
+line jump	saut au croisement	The small hop where two connectors cross. "Saut de ligne" is a line break in text.
+page break	saut de page	The usual phrase for where one printed sheet ends.
+group (to)	grouper	To make one of several.
+ungroup	dégrouper	The plain opposite of "grouper".
+format painter	copier la mise en forme	A plain description of what the tool does.
+alt text	texte alternatif	The literal words, and the term of French accessibility rules.
+bring to front	mettre au premier plan	In front of all the others.
+send to back	mettre à l’arrière-plan	Behind all the others.
+bring forward	avancer	One step to the front.
+send backward	reculer	One step to the back.
+rotate	faire pivoter	To turn about a point.
+flip	retourner	To turn over.
+data graphic	graphique de données	A picture of a shape's data.
+data bar	barre de données	A bar whose length shows a number.
+icon set	jeu d’icônes	A set of small pictures.
+field	champ	The usual word for one named piece of data.
+row	ligne	A row of data or of a table.
+shape data	données de forme	The data a shape holds.
+link	lien	What joins a shape to a row of data, or to an address.
+link (to)	lier	To make a link.
+unlink	délier	The opposite of "lier".
+hyperlink	lien hypertexte	The usual phrase.
+refresh	actualiser	To bring up to date.
+import	importer	The same root.
+export	exporter	The same root.
+rule set	jeu de règles	A set of rules.
+issue	problème	What a check finds wrong.
+check (to)	vérifier	The everyday verb.
+proofing	vérification	Short for the checking of a text's language.
+spelling	orthographe	The everyday word.
+thesaurus	synonymes	What a person looks for there. Short.
+comment	commentaire	A note left on the drawing.
+feedback	avis	What a person thinks of the program. "Commentaires" is taken.
+picture	image	The everyday word.
+icon	icône	The same root.
+chart	graphique	A picture of numbers.
+ShapeSheet	ShapeSheet	The name of the table of a shape's cells, kept as it is. Feminine, as "feuille".
+formula	formule	The same root.
+macro	macro	A French word.
+add-in	complément	A part added to the program.
+add-on	module complémentaire	An extra program run from the drawing.
+developer (the tab)	développement	A tab is named by what is done there.
+design (the tab)	conception	A tab is named by what is done there.
+pen	stylo	The everyday word.
+ink	encre	The everyday word.
+eraser	gomme	The everyday word.
+default	par défaut	The usual phrase.
+custom	personnalisé	Made by the person.
+built-in	intégré	Part of the program.
+options	options	The same word in French.
+settings	paramètres	The usual word.
+display language	langue d’affichage	The language the window is shown in.
+editing language	langue d’édition	A language a person writes in.
+regional format	format régional	How a region writes dates and numbers.
+dictionary	dictionnaire	The everyday word.
+header and footer	en-tête et pied de page	The usual phrase.
+Esc (the key)	Échap	As a French keyboard labels the key.
+grid (a fill pattern)	quadrillage	A pattern of small squares. "Grille" is kept for the grid of the page.
+solid (a line)	continue	A line with no dashes: "ligne continue".
+solid (a fill)	uni	A fill of one colour with no pattern.
+center (the command)	centrer	The command that centres the paragraphs of a text.
+center (a place)	centre	The place between left and right in a list of places.
+insert (the tab)	insertion	A tab is named by what is done there, as "Conception" and "Affichage" are.
+custom dictionary	dictionnaire personnel	A dictionary the person keeps.
+word list	liste de mots	The words of one custom dictionary.
+suggestion	suggestion	A word the spelling check offers.
+repeated word	mot répété	A word written twice in a row.
+AutoCorrect	correction automatique	A plain description of what it does; the name another program gave the feature is not taken.
+distribute	répartir	To spread shapes evenly; the noun is "répartition". "Disposition" is the layout.
+gap	espace	The room between two shapes.
+edge	bord	The side of a shape. "Marge" is a margin.
+array (of shapes)	matrice	Copies of a shape in rows and columns.
+right-click menu	menu contextuel	The everyday word for the menu a right click opens.
+file chooser	sélecteur de fichiers	The system's window in which a file is chosen.
+general (a page of Options)	généralités	A page is named by a noun: what fits no other page.
+save (a page of Options)	enregistrement	A page is named by a noun: the saving of a drawing. « Enregistrer » is the command.
+advanced (a page of Options)	options avancées	A page is named by a noun: the settings few people change.
+Quick Access Toolbar (a page of Options)	barre d’accès rapide	Shortened from « barre d’outils d’accès rapide », which is wider than the list of pages.
+Trust Center	centre de confiance	Word for word: the place where a person says what is trusted.

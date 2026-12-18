@@ -34,6 +34,8 @@ pub struct ShapeText {
     /// For each character of the shape's editable text (its characters, fields and markers left out), the laid character it starts at, and one entry more for the end of the
     /// text. The laid characters are the ones [`diacraft_text::Line::chars`] counts.
     pub chars: Vec<usize>,
+    /// The text that was laid out, with its formats: the characters that [`diacraft_text::Line::chars`] counts are those of the runs, one after the other.
+    pub runs: Arc<Vec<diacraft_text::Run>>,
 }
 
 impl Renderer {
@@ -42,7 +44,13 @@ impl Renderer {
     /// start in. `None` for a page or shape that is not there, a block whose size or place is not a number, or a bug met while laying it out.
     pub fn shape_text(&mut self, doc: &Document, page: PageId, id: u32) -> Option<ShapeText> {
         let at = doc.find_shape(Owner::Page(page), id)?;
-        match catch_unwind(AssertUnwindSafe(|| self.lay_out_shape(doc, page, &at))) {
+        self.shape_text_at(doc, page, &at)
+    }
+
+    /// [`Renderer::shape_text`] of the shape at `at`, for a caller that knows its place: a shape of `page`, or a member of a master that an instance on the page leaves out, whose
+    /// [`ShapeText::to_paper`] is then the one of the master's own page.
+    pub fn shape_text_at(&mut self, doc: &Document, page: PageId, at: &ShapeRef) -> Option<ShapeText> {
+        match catch_unwind(AssertUnwindSafe(|| self.lay_out_shape(doc, page, at))) {
             Ok(text) => text,
             Err(_) => {
                 self.caches.clear();

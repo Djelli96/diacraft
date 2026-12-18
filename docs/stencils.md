@@ -405,9 +405,3 @@ The counts leave out:
 | Residential Equipment | 11 |
 | Residential Electrical Clipart | 11 |
 | The four Infographics stencils | 74 |
-
-## Revision history
-
-| Date | Change | Summary |
-|---|---|---|
-| 2026-12-15 | major | Created; the stencil catalogue moved here from the README as a list (the owner, 2026-12-15) |

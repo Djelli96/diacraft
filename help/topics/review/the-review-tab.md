@@ -1,15 +1,15 @@
 ---
 id: the-review-tab
 title: The Review tab
-summary: What the Review tab does: the accessibility check, comments and shape reports, and which controls, such as spelling and translation, are not available yet.
+summary: What the Review tab does: spelling, the accessibility check, comments and shape reports, and which controls, such as translation, are not available yet.
 keywords: review tab, review, accessibility, comments, reports, shape reports, spelling, spell check, thesaurus, research, translate, language, proofing, ink, not available
-description: The Review tab checks a drawing's accessibility, holds its comments and runs shape reports. Spelling, translation and ink are not available yet.
+description: The Review tab checks the spelling and accessibility of a drawing, holds its comments and runs shape reports. Translation and ink are not available yet.
 ---
 The Review tab is for looking a drawing over before you share it: checking that everyone can read it, discussing it with others, and listing what it holds. Its groups, from the left:
 
 ## Proofing {#proofing}
 
-**Spelling**, **Research** and **Thesaurus** are not available yet: DiaCraft does not check the spelling of a drawing's text.
+[Spelling](ctl:Spelling) goes through the misspelled and repeated words of the drawing. See [Check spelling](topic:check-spelling). **Research** and **Thesaurus** are not available yet.
 
 ## Accessibility {#accessibility}
 
@@ -17,7 +17,7 @@ The Review tab is for looking a drawing over before you share it: checking that 
 
 ## Language {#language}
 
-**Translate** and the **Language** menu, with **Set Proofing Language...** and **Language Preferences...**, are not available yet.
+The **Language** menu has [Set Proofing Language](ctl:SetLanguage), which marks text as being in a language, and [Language Preferences](ctl:LanguagePreferences), which keeps your editing languages. See [Set the language of text](topic:set-the-language). **Translate** is not available yet.
 
 ## Comments {#comments}
 

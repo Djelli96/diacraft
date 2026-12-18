@@ -544,6 +544,7 @@ kinds! {
     a_data_row_is_charged_what_it_costs: "data-row", 8_193, ["data-row"];
     a_data_link_is_charged_what_it_costs: "data-link", 2_049, ["data-link"];
     a_data_conflict_is_charged_what_it_costs: "data-conflict", 16_385, ["data-conflict"];
+    a_data_markup_is_charged_what_it_costs: "data-markup", 16_385, ["data-markup"];
     a_row_left_out_is_charged_what_it_costs: "data-left-out", 8_193, ["data-left-out"];
     a_rest_entry_is_charged_what_it_costs: "rest", 16_385, ["rest"];
     an_odf_root_is_charged_what_it_costs: "root", 16_385, ["root"];

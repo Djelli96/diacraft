@@ -318,7 +318,7 @@ fn png_media(png: Vec<u8>) -> Arc<Media> {
 }
 
 /// The size a WebP says it has, read from its header.
-fn webp_size(bytes: &[u8]) -> Option<(u32, u32)> {
+pub(crate) fn webp_size(bytes: &[u8]) -> Option<(u32, u32)> {
     catch_unwind(AssertUnwindSafe(|| image_webp::WebPDecoder::new(Cursor::new(bytes)).ok().map(|d| d.dimensions()))).ok().flatten()
 }
 

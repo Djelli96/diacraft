@@ -1,0 +1,175 @@
+# The Danish glossary: the terms the Danish rows of diacraft.tsv use, each with the reason for the choice.
+# Chosen from the plain meaning of DiaCraft's English texts and from common Danish usage. No other program's translation was read.
+# A row is: the English term, the Danish term, the reason, separated by tabs.
+shape	figur	The everyday word for a drawn figure. "Form" also means a paper form and a mould.
+master	master	The word is in use in Danish for an original that copies are made from.
+stencil	stencil	A Danish word for a sheet of ready-made figures to draw from. "Skabelon" is kept for templates.
+ShapeSheet	ShapeSheet	A name programs and formulas share. It stays as it is in every language.
+connector	forbindelse	The line that joins two figures is their connection. It gives "forbindelsespunkt" a matching word.
+connection point	forbindelsespunkt	The point a connection is attached to.
+AutoConnect	automatisk forbindelse	Says what the option does: figures are connected automatically.
+glue	lim	The plain word. A connection is glued to a figure.
+snap	fastgør	A figure that snaps is fastened to the grid or a line.
+page	side	The everyday word.
+background page	baggrundsside	A page that lies behind another page.
+background	baggrund	The everyday word.
+page break	sideskift	Where one printed page ends and the next begins.
+page setup	sideopsætning	The set-up of the page: size and direction.
+orientation	orientering	Upright or lying down, for a page and for swimlanes. "Retning" is kept for direction.
+portrait	stående	The everyday word for an upright sheet.
+landscape	liggende	The everyday word for a sheet on its side.
+direction	retning	The way text or a diagram runs.
+layer	lag	The everyday word.
+container	beholder	A box that holds figures. The word of the contributed tab name, kept.
+callout	forklaring	A note tied to a figure that explains it. The word fits a drawn callout of any form and the data graphic that is a plain label beside the figure. It is no word for a speech bubble.
+legend	signaturforklaring	The key to the signs of a diagram. It keeps "forklaring" for callouts.
+theme	tema	The everyday word.
+variant	variant	The everyday word.
+embellishment	udsmykning	How much decoration a theme adds.
+style	stil	A look given to a figure. "Typografi" is about type only.
+quick styles	hurtige stile	Word for word. Styles that are one press away.
+drawing	tegning	The everyday word for what a person draws.
+diagram	diagram	The everyday word.
+chart	graf	A picture of numbers. "Diagram" is taken by the drawing itself.
+flowchart	rutediagram	The Danish word for a diagram of steps and decisions.
+cross-functional flowchart	tværfunktionelt rutediagram	A flowchart across functions. The contributed tab name, kept.
+org chart	organisationsdiagram	The contributed tab name, kept. A diagram of an organisation.
+swimlane	svømmebane	The lane of a swimming pool, as in English.
+lane	bane	Short for swimlane.
+separator	skillelinje	The line that parts the phases of a flowchart.
+subordinates	underordnede	The people below a position in an organisation.
+position type	stillingstype	The kind of job a card of an org chart stands for. "Placering" is where a thing is.
+position	placering	Where a thing is placed.
+subprocess	delproces	A part of a process.
+workflow	arbejdsproces	The steps of a piece of work.
+issue	problem	What a check of a diagram finds.
+rule set	regelsæt	A set of rules a diagram is checked by.
+text block	tekstblok	The block of text a figure holds.
+text box	tekstboks	A box drawn to hold text.
+font	skrifttype	The everyday word. A compound takes "skrift-": "skriftstørrelse", "skriftfarve".
+font size	skriftstørrelse	The size of the type.
+bold	fed	The everyday word of printing.
+italic	kursiv	The everyday word of printing.
+underline	understreget	Names the state of the text, as "fed" and "kursiv" do.
+strikethrough	gennemstreget	Names the state of the text.
+small caps	kapitæler	The word of printing for small capital letters.
+paragraph	afsnit	The everyday word. "Paragraf" is the sign of a law.
+bullet	punkttegn	The sign before a point of a list.
+indent	indrykning	The word of printing.
+justify	lige margener	Text with both margins straight.
+fill	udfyldning	What fills the inside of a figure.
+line	linje	One word for the drawn line, the line tool and the outline of a figure.
+weight	tykkelse	How thick a line is.
+dash	streg	A short stroke of a broken line.
+dot	prik	A point of a broken line.
+dashes	stiplinger	The broken patterns of a line, as a whole. One stroke of a pattern is "streg".
+solid (a fill)	massiv	A fill of one colour with no pattern.
+arrow	pil	The everyday word.
+crossbar	tværstreg	A stroke across the end of a line.
+disc	skive	A filled circle at the end of a line.
+fork	gaffel	The three-pronged end of a line.
+open head	åben pilespids	An arrow head drawn as two strokes.
+hollow	hul	An end that is drawn in outline.
+pattern	mønster	The everyday word.
+gradient	farveovergang	A plain word for one colour passing into another.
+lattice	krydsskravering	Crossed hatching. "Gitter" is kept for the grid.
+speckle	spættet	Covered with small spots.
+transparency	gennemsigtighed	The everyday word.
+effects	effekter	The everyday word.
+shadow	skygge	The everyday word.
+reflection	refleksion	A mirror image under a figure. "Spejlvend" is kept for flipping.
+glow	glød	The everyday word.
+soft edges	bløde kanter	The everyday words.
+bevel	affasning	The craftsman's word for a slanted edge.
+rotate	rotér	The everyday word for turning a figure.
+flip	spejlvend	To turn a figure into its mirror image.
+align	justér	To bring figures or text into line.
+center (the command)	centrér	The command that centres the paragraphs of a text: an imperative, as "Justér til venstre" is.
+arrange	arrangér	To put figures in order.
+group	gruppér	The command and the menu share a label: the verb names both.
+ungroup	opdel gruppe	To part a group into its figures.
+bring to front	placér forrest	Says where the figure ends up.
+send to back	placér bagest	Says where the figure ends up.
+select	markér	The everyday word for picking figures to work on. "Vælg" is for a choice in a list.
+selection	markering	What is selected.
+clipboard	udklipsholder	The everyday word.
+cut	klip	The everyday word.
+copy	kopiér	The everyday word.
+paste	sæt ind	Keeps "indsæt" for Insert, which is a tab of its own.
+insert	indsæt	The contributed tab name, kept.
+duplicate	duplikér	To make a second one in place.
+delete	slet	The everyday word.
+find	søg	The everyday word for looking for a text.
+replace	erstat	The everyday word.
+format painter	formatpensel	Word for word: a brush ("pensel") that carries a format from one figure to another.
+options	indstillinger	The everyday word for what a person can set.
+ribbon	båndet	"Bånd" is the dictionary word for a ribbon, and it describes the thing: a band of commands across the top of the window. The contributed rows use it too.
+tab	fane	The contributed word, kept.
+quick access toolbar	værktøjslinjen Hurtig adgang	Word for word: a toolbar ("værktøjslinje") that gives quick access ("hurtig adgang") to the commands a person wants close.
+task pane	opgaverude	Word for word: "opgave" is a task and "rude" is a pane of glass. A pane at the side of the window.
+window	vindue	The everyday word.
+ruler	lineal	The everyday word.
+text ruler	tekstlineal	One word, as the note says for a compound: the ruler ("lineal") of a text ("tekst").
+grid	gitter	The everyday word for crossing lines.
+guide	hjælpelinje	A line that helps to place figures.
+zoom	zoom	Kept from English, as people say it.
+layout	layout	Kept from English, as people say it.
+design	design	Kept from English, as people say it.
+link	link	Kept from English, as people say it.
+link data	sammenkæd data	To chain rows of data to figures. It is told apart from a link to a page.
+data graphic	datagrafik	A picture of a figure's data.
+data bar	databjælke	A bar whose length shows a number.
+icon set	ikonsæt	A set of icons that stand for values.
+shape data	figurdata	The data a figure holds.
+field	felt	The everyday word.
+refresh	opdatér	To bring data up to date.
+import	importér	The everyday word.
+export	eksportér	The everyday word.
+proofing	korrektur	The reading of a text for mistakes.
+spelling	stavekontrol	The check of spelling.
+thesaurus	synonymordbog	A dictionary of words that mean the same.
+display language	visningssprog	The language the window is shown in.
+editing language	redigeringssprog	The language a text is written and checked in.
+comment	kommentar	The everyday word.
+macro	makro	The Danish spelling.
+ScreenTip	skærmtip	Word for word: a tip shown on the screen.
+mini toolbar	miniværktøjslinje	Word for word: a small toolbar.
+add-in	tilføjelsesprogram	A program added to another.
+controls	kontrolelementer	The buttons and boxes placed on a drawing.
+operations	operationer	What is done to the outlines of figures. "Handling" is kept for a figure's action.
+union	foren	To make one figure of several.
+fragment	fragmentér	To cut figures into their pieces.
+intersect	find fællesmængde	To keep what the figures have in common.
+subtract	træk fra	To take one figure out of another.
+trim	beskær	To cut lines where they cross.
+offset	forskyd	To make an outline at a distance from another.
+ink	håndtegning, håndskrift	What is drawn or written by hand with a pen.
+pen	pen	The everyday word.
+picture	billede	The everyday word.
+icon	ikon	The Danish spelling.
+symbol	symbol	The everyday word.
+size	størrelse	The everyday word.
+margins	margener	The everyday word.
+heading	overskrift	The everyday word.
+convert	konvertér	The word Danish uses for turning a thing into another kind. A command, so the imperative with its accent.
+reconvert	konvertér igen	To let the input method convert the marked words once more: "convert" with "igen" (again), in plain words.
+solid (a line)	ubrudt	A line with no dashes.
+center (a place)	midt	The place between left and right in a list of places; in the Distribute Shapes dialog the button is "Midte".
+none (no bullet, no line end)	ingen	One word in both places, each with a row of its own.
+dictionary	ordbog	The everyday word for the list of words a spelling check knows.
+custom dictionary	brugerordbog	A dictionary the person keeps: "bruger" (user) and "ordbog".
+word list	ordliste	The words of one custom dictionary.
+suggestion	forslag	A word the spelling check offers.
+repeated word	gentaget ord	A word written twice in a row.
+AutoCorrect	automatisk rettelse	A plain description of what it does; the name another program gave the feature is not taken.
+distribute	fordel	The plain verb for spreading figures evenly; the noun is "fordeling".
+gap	mellemrum	The room between two figures.
+edge	kant	The side of a figure.
+array (of shapes)	matrix	Copies of a figure in rows and columns.
+right-click menu	højreklikmenu	The menu a right click opens, in plain words.
+file chooser	filvælger	The system's window in which a file is chosen.
+general (a page of Options)	generelt	What fits no other page. The neuter form, as a heading takes it.
+save (a page of Options)	lagring	The page is named by a noun, as a name is: the settings of saving. "Gem" is the command.
+advanced (a page of Options)	avanceret	The settings few people change.
+Quick Access Toolbar (a page of Options)	Hurtig adgang	The toolbar's own name alone: "værktøjslinjen Hurtig adgang" is wider than the list of pages.
+Trust Center	tillidscenter	Word for word: the place ("center") where a person says what is trusted ("tillid").

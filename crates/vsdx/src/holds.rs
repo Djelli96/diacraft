@@ -26,6 +26,11 @@ const OBJECT_FOLDERS: [&str; 2] = ["/visio/embeddings/", "/visio/activex/"]; // 
 const MODELLED: [&str; 7] =
     ["/visio/pages/", "/visio/masters/", "/visio/theme/", "/visio/media/", "/visio/data/", "/docprops/", "/visio/document.xml"]; // brand-ok: part names the format defines
 
+/// Whether a media type is that of a VBA project or starts with it, compared without regard to ASCII letter case.
+pub(crate) fn is_macro_type(media_type: &str) -> bool {
+    media_type.as_bytes().get(..VBA_CONTENT_TYPE.len()).is_some_and(|start| start.eq_ignore_ascii_case(VBA_CONTENT_TYPE.as_bytes()))
+}
+
 /// What a package holds. See the [module documentation](self).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Holds {
@@ -117,7 +122,7 @@ pub fn holds_counted(bytes: &[u8], limits: &Limits) -> Result<(Holds, HoldsWork)
         if lower.ends_with(".rels") {
             continue;
         }
-        let is_vba = pkg.content_type(name).is_some_and(|t| t.starts_with(VBA_CONTENT_TYPE));
+        let is_vba = pkg.content_type(name).is_some_and(is_macro_type);
         if is_vba {
             add(&mut found, &mut seen, name);
         } else if OBJECT_FOLDERS.iter().any(|f| lower.starts_with(f)) {
@@ -150,3 +155,6 @@ pub fn holds_of(doc: &diacraft_doc::Document) -> Holds {
     }
     found
 }
+
+#[cfg(test)]
+mod tests;

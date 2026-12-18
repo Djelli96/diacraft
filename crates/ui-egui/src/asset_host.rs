@@ -12,6 +12,8 @@
 
 use std::sync::Arc;
 
+use diacraft_engine::proof::English;
+use diacraft_i18n::CATALOG_ASSETS;
 use egui::Context;
 
 use crate::app::DiacraftApp;
@@ -32,24 +34,93 @@ pub enum Asset {
     ImportedFile,
     /// The help topics in English, packed in one file (`help/mod.rs`): asked for when the Help pane first draws. The desktop programs carry the topics themselves.
     Help,
+    /// One file of the Hunspell pair of an English (`proof/fetched_dictionaries.rs`): asked for when text in that English is edited. The desktop programs carry the Englishes.
+    Dictionary(English, DictionaryFile),
+    /// The interface catalog of the language at this place of [`CATALOG_ASSETS`] (`i18n/fetched.rs`): asked for when the window shows that language. The desktop programs
+    /// carry the catalogs.
+    Catalog(u8),
+}
+
+/// Which file of a Hunspell pair.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DictionaryFile {
+    /// The affix rules (`.aff`).
+    Aff,
+    /// The words (`.dic`).
+    Dic,
+}
+
+/// Where the English dictionaries of a window with an [`AssetHost`] come from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EnglishDictionaries {
+    /// The program carries them: nothing is fetched.
+    #[default]
+    InProgram,
+    /// The program carries none and the host fetches them ([`Asset::Dictionary`]).
+    Fetched,
+    /// The program carries none and the host has none: English is not proofed.
+    Unavailable,
+}
+
+/// The assets that are neither a dictionary nor a catalog.
+const FILES: [Asset; 9] = [
+    Asset::Splash,
+    Asset::Cover,
+    Asset::Licenses,
+    Asset::EmptyStart,
+    Asset::EmptySearch,
+    Asset::EmptyQuickShapes,
+    Asset::NoStencils,
+    Asset::ImportedFile,
+    Asset::Help,
+];
+
+/// The number of assets: the files, two for each English and one for each catalog.
+const COUNT: usize = FILES.len() + 2 * English::ALL.len() + CATALOG_ASSETS.len();
+
+const fn every_asset() -> [Asset; COUNT] {
+    let mut all = [Asset::Splash; COUNT];
+    let mut at = 0;
+    while at < FILES.len() {
+        all[at] = FILES[at];
+        at += 1;
+    }
+    let mut english = 0;
+    while english < English::ALL.len() {
+        all[at] = Asset::Dictionary(English::ALL[english], DictionaryFile::Aff);
+        all[at + 1] = Asset::Dictionary(English::ALL[english], DictionaryFile::Dic);
+        at += 2;
+        english += 1;
+    }
+    let mut catalog = 0;
+    while catalog < CATALOG_ASSETS.len() {
+        all[at] = Asset::Catalog(catalog as u8);
+        at += 1;
+        catalog += 1;
+    }
+    all
 }
 
 impl Asset {
     /// Every asset.
-    pub const ALL: [Asset; 9] = [
-        Asset::Splash,
-        Asset::Cover,
-        Asset::Licenses,
-        Asset::EmptyStart,
-        Asset::EmptySearch,
-        Asset::EmptyQuickShapes,
-        Asset::NoStencils,
-        Asset::ImportedFile,
-        Asset::Help,
-    ];
+    pub const ALL: [Asset; COUNT] = every_asset();
+
+    /// The asset of the interface catalog of the offered language `code`.
+    pub fn catalog(code: &str) -> Option<Asset> {
+        let at = CATALOG_ASSETS.iter().position(|(offered, _)| *offered == code)?;
+        u8::try_from(at).ok().map(Asset::Catalog)
+    }
+
+    /// The code of the language a catalog is of.
+    pub fn catalog_code(self) -> Option<&'static str> {
+        match self {
+            Asset::Catalog(at) => CATALOG_ASSETS.get(usize::from(at)).map(|(code, _)| *code),
+            _ => None,
+        }
+    }
 
     /// The name the manifest of the web build gives it (`manifest.json` at the app's root, "assets").
-    pub const fn key(self) -> &'static str {
+    pub fn key(self) -> &'static str {
         match self {
             Asset::Splash => "splash",
             Asset::Cover => "cover",
@@ -60,6 +131,8 @@ impl Asset {
             Asset::NoStencils => "no-stencils",
             Asset::ImportedFile => "imported-file",
             Asset::Help => "help-en",
+            Asset::Dictionary(english, file) => dictionary_key(english, file),
+            Asset::Catalog(at) => CATALOG_ASSETS.get(usize::from(at)).map_or("catalog", |(_, key)| *key),
         }
     }
 
@@ -78,6 +151,10 @@ impl Asset {
             Asset::EmptyStart | Asset::EmptySearch | Asset::EmptyQuickShapes | Asset::NoStencils | Asset::ImportedFile => 64 << 10,
             // The cap of a language's topics together (`diacraft_help::MAX_BUNDLE_BYTES`).
             Asset::Help => 4 << 20,
+            // An affix file is some kilobytes, a word list some hundred: the limits keep a response that is not the file from filling the page.
+            Asset::Dictionary(_, DictionaryFile::Aff) => 64 << 10,
+            Asset::Dictionary(_, DictionaryFile::Dic) => 4 << 20,
+            Asset::Catalog(_) => 512 << 10,
         }
     }
 
@@ -89,7 +166,22 @@ impl Asset {
             Asset::Licenses => "the list of third-party licences",
             Asset::EmptyStart | Asset::EmptySearch | Asset::EmptyQuickShapes | Asset::NoStencils | Asset::ImportedFile => "the illustration",
             Asset::Help => "the help",
+            Asset::Dictionary(..) => "the English dictionary",
+            Asset::Catalog(_) => "the translation",
         }
+    }
+}
+
+const fn dictionary_key(english: English, file: DictionaryFile) -> &'static str {
+    match (english, file) {
+        (English::UnitedStates, DictionaryFile::Aff) => "dict-en-us-aff",
+        (English::UnitedStates, DictionaryFile::Dic) => "dict-en-us-dic",
+        (English::Britain, DictionaryFile::Aff) => "dict-en-gb-aff",
+        (English::Britain, DictionaryFile::Dic) => "dict-en-gb-dic",
+        (English::Canada, DictionaryFile::Aff) => "dict-en-ca-aff",
+        (English::Canada, DictionaryFile::Dic) => "dict-en-ca-dic",
+        (English::Australia, DictionaryFile::Aff) => "dict-en-au-aff",
+        (English::Australia, DictionaryFile::Dic) => "dict-en-au-dic",
     }
 }
 
@@ -137,6 +229,11 @@ pub trait AssetHost: Send + Sync {
     /// Where `asset` stands. An asset nobody has asked for is [`Fetch::Waiting`].
     fn state(&self, asset: Asset) -> Fetch;
 
+    /// Where the English dictionaries of the window come from. A host of a program that carries them says nothing.
+    fn english_dictionaries(&self) -> EnglishDictionaries {
+        EnglishDictionaries::InProgram
+    }
+
     /// The window has taken what it needs from `asset` (a picture decoded into a texture, a list broken into rows): the host may let the bytes go. A later [`AssetHost::want`] gets it again.
     fn release(&self, asset: Asset) {
         let _ = asset;
@@ -158,6 +255,11 @@ impl Source {
             }
             None => embedded(asset),
         }
+    }
+
+    /// Where the English dictionaries come from.
+    pub(crate) fn english_dictionaries(&self) -> EnglishDictionaries {
+        self.0.as_ref().map_or(EnglishDictionaries::InProgram, |host| host.english_dictionaries())
     }
 
     /// Where `asset` stands **without asking for it**: the host's answer as it is (an asset nobody has asked for is waiting, and stays so), else the program's own copy. For a window that
@@ -182,6 +284,7 @@ impl DiacraftApp {
     /// carries none of them.
     pub fn with_asset_host(mut self, host: Arc<dyn AssetHost>) -> DiacraftApp {
         self.assets = Source(Some(host));
+        self.offer_fetched_dictionaries();
         self
     }
 
@@ -218,6 +321,8 @@ fn embedded(asset: Asset) -> Fetch {
             });
             Fetch::Ready(Bytes::Shared(packed.clone()))
         }
+        // The desktop programs read their Englishes and catalogs where they carry them, and never ask for them as assets.
+        Asset::Dictionary(..) | Asset::Catalog(_) => Fetch::Failed(format!("this build does not fetch {}", asset.words())),
     }
 }
 
@@ -239,10 +344,41 @@ mod tests {
         assert_eq!(Asset::from_key(""), None);
         assert_eq!(Asset::from_key("Splash"), None, "the manifest's keys are exact");
         let keys: Vec<_> = Asset::ALL.iter().map(|a| a.key()).collect();
-        assert_eq!(
-            keys,
-            ["splash", "cover", "licenses", "empty-start", "empty-search", "empty-quick-shapes", "no-stencils", "imported-file", "help-en"]
-        );
+        let mut wanted = vec![
+            "splash",
+            "cover",
+            "licenses",
+            "empty-start",
+            "empty-search",
+            "empty-quick-shapes",
+            "no-stencils",
+            "imported-file",
+            "help-en",
+            "dict-en-us-aff",
+            "dict-en-us-dic",
+            "dict-en-gb-aff",
+            "dict-en-gb-dic",
+            "dict-en-ca-aff",
+            "dict-en-ca-dic",
+            "dict-en-au-aff",
+            "dict-en-au-dic",
+        ];
+        wanted.extend(CATALOG_ASSETS.iter().map(|(_, key)| *key));
+        assert_eq!(keys, wanted);
+        let mut once = keys.clone();
+        once.sort_unstable();
+        once.dedup();
+        assert_eq!(once.len(), keys.len(), "no two assets share a key");
+    }
+
+    #[test]
+    fn a_catalog_asset_is_found_by_the_code_of_its_language() {
+        for (code, _) in CATALOG_ASSETS {
+            let asset = Asset::catalog(code).expect("an offered language has a catalog asset");
+            assert_eq!(asset.catalog_code(), Some(*code));
+        }
+        assert_eq!(Asset::catalog("tlh"), None);
+        assert_eq!(Asset::Help.catalog_code(), None);
     }
 
     #[test]
@@ -269,12 +405,15 @@ mod tests {
 
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
-    fn a_window_with_no_host_has_every_asset_from_the_program() {
+    fn a_window_with_no_host_has_every_file_from_the_program_and_fetches_no_dictionary_or_catalog() {
         let app = DiacraftApp::new(diacraft_engine::Session::new(), None);
         let ctx = Context::default();
         for asset in Asset::ALL {
             match app.asset_source().get(&ctx, asset) {
                 Fetch::Ready(bytes) => assert!(!bytes.as_slice().is_empty(), "{asset:?}"),
+                Fetch::Failed(words) if matches!(asset, Asset::Dictionary(..) | Asset::Catalog(_)) => {
+                    assert!(words.contains("does not fetch"), "{asset:?}: {words}");
+                }
                 other => panic!("{asset:?}: {other:?}"),
             }
         }

@@ -1,4 +1,4 @@
-//! DiaCraft EMF: a part of a page written as an Enhanced Metafile (CLIP.EMF), so that a copy of shapes pastes into
+//! DiaCraft EMF: a part of a page written as an Enhanced Metafile, so that a copy of shapes pastes into
 //! Windows programs as a vector picture at its true size.
 //!
 //! [`export_area`] draws the part of a page through the same walk the window uses (`diacraft_render`), onto a writer that implements the

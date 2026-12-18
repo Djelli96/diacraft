@@ -99,7 +99,7 @@ pub(super) fn finish(glyph: &Glyph, kind: Kind, below: Option<f64>, grouped: boo
         }
         return;
     };
-    // The group holds its own words (the owner's rulings of 2026-11-30 (icons and cursors as groups) and ORG.GROUPS.ODG): it is the text edit target,
+    // The group holds its own words (the owner's rulings of 2026-11-30 (icons and cursors as groups)): it is the text edit target,
     // so typing on it stays on it, and no part holds a text block. A Wireframe master's caption reads the group's own Reposition Text handle and angle;
     // a cursor's text is the whole shape, as its default block is.
     match kind {

@@ -22,10 +22,12 @@ name = "diacraft"
 path = "src/main.rs"
 
 [dependencies]
-# The system clipboard (`src/system_clipboard.rs`, CLIP.LIB): one item in several formats, which egui does not carry.
+# The system clipboard (`src/system_clipboard.rs`): one item in several formats, which egui does not carry.
 diacraft-clipboard = { workspace = true }
 diacraft-engine = { workspace = true }
 diacraft-fonts = { workspace = true }
+# The languages the window is offered in: `--lang` is checked against them, and the system's preferences are read for the window.
+diacraft-i18n = { workspace = true }
 diacraft-ui-egui = { workspace = true }
 # Decides who draws the window frame, the desktop or the app, as the other craft apps do.
 craft-window = { workspace = true }

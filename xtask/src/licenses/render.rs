@@ -7,9 +7,13 @@ use std::fmt::Write as _;
 
 use super::assemble::{Assembly, Build, Entry, Text};
 use super::classify::standard_text;
+use super::packs::Pack;
 use super::policy::{RUST_HOLDERS, rewrite_addresses};
 
 const RULE: &str = "================================================================================";
+/// The licence of the SCOWL English dictionaries, the upstream text of craft-i18n's `language-data/en-us/LICENCE-SCOWL.txt`. The words themselves are build inputs from
+/// craft-i18n and are not kept here; the text travels with the programs, so it is (`docs/licenses/language/`).
+const SCOWL_LICENCE: &str = include_str!("../../../docs/licenses/language/SCOWL-LICENCE.txt");
 /// The licence of the DejaVu Sans faces every build carries (`crates/fonts/faces/dejavu/`), as the release gives it.
 const DEJAVU_LICENCE: &str = include_str!("../../../docs/licenses/fonts/DejaVu-LICENSE.txt");
 /// The columns prose is broken at, so that the window (which breaks lines at 100) shows the lines as they are.
@@ -197,7 +201,70 @@ fn write_all(s: &mut String, a: &Assembly, builds: &[Build]) -> std::fmt::Result
         ),
     )?;
     writeln!(s, "{}\n", DEJAVU_LICENCE.trim_end())?;
-    writeln!(s, "{RULE}\nEnd of the third-party licences.")
+    // The browser build carries neither word list: it fetches its dictionaries, so its notice is about the files its site serves.
+    if a.entries.iter().any(|e| e.name == "craft-proof") {
+        if web { fetched_dictionaries(s)? } else { word_lists(s)? }
+    }
+    s.push_str(&end());
+    Ok(())
+}
+
+/// The last lines of the notices.
+pub(crate) fn end() -> String {
+    format!("{RULE}\nEnd of the third-party licences.\n")
+}
+
+/// The section of the dictionaries that lie beside the programs of a desktop download, numbered `number`.
+pub(crate) fn packs_section(number: u32, packs: &[Pack]) -> String {
+    let mut s = String::new();
+    // Writing to a `String` does not fail.
+    let _ = write_packs(&mut s, number, packs);
+    s
+}
+
+fn write_packs(s: &mut String, number: u32, packs: &[Pack]) -> std::fmt::Result {
+    writeln!(s, "{RULE}\n{number}. The spelling dictionaries beside the programs\n{RULE}\n")?;
+    para(
+        s,
+        "Every desktop download holds Hunspell dictionaries in its folder language-packs, one folder a language. Each dictionary is a separate work under its own licence. It \
+         is shipped beside the programs as data and is not linked into them, so DiaCraft itself stays under MIT OR Apache-2.0. The licence texts of each pack are in its \
+         LICENCES folder, and its words are unchanged. The web version and the MCP bundles carry none.",
+    )?;
+    for pack in packs {
+        writeln!(s, "  {}: {}", pack.locale, pack.licence)?;
+        writeln!(s, "      {}", pack.upstream)?;
+    }
+    writeln!(s)
+}
+
+/// The English word lists a desktop program carries through craft-proof, which the crate's own licence does not cover.
+fn word_lists(s: &mut String) -> std::fmt::Result {
+    writeln!(s, "{RULE}\n6. The English word lists\n{RULE}\n")?;
+    para(
+        s,
+        "The programs check English spelling with word lists that craft-proof builds in. A release carries the SCOWL Hunspell dictionaries of American, British, Canadian \
+         and Australian English (https://wordlist.aspell.net), unchanged, from the language data of craft-i18n (https://github.com/storytold/craft-i18n). Their licence, the \
+         Ispell BSD licence of the affix files and the notice for the Australian data follow (docs/licenses/language/SCOWL-LICENCE.txt).",
+    )?;
+    para(
+        s,
+        "Every program also carries the word list built into craft-proof: the Moby Hyphenator II list by Grady Ward (Project Gutenberg eBook #3204), which is in the public \
+         domain, and craft-proof's own supplement of modern words, which is under the crate's licence, MIT OR Apache-2.0.",
+    )?;
+    writeln!(s, "{}\n", SCOWL_LICENCE.trim_end())
+}
+
+/// The English dictionaries the web version fetches from its own site, under the licence of the words.
+fn fetched_dictionaries(s: &mut String) -> std::fmt::Result {
+    writeln!(s, "{RULE}\n6. The English dictionaries the web version fetches\n{RULE}\n")?;
+    para(
+        s,
+        "The web version checks English spelling with the SCOWL Hunspell dictionaries of American, British, Canadian and Australian English (https://wordlist.aspell.net), \
+         unchanged, which its own site serves as files and the program fetches when a drawing needs them. They come from the language data of craft-i18n \
+         (https://github.com/storytold/craft-i18n). Their licence, the Ispell BSD licence of the affix files and the notice for the Australian data follow \
+         (docs/licenses/language/SCOWL-LICENCE.txt).",
+    )?;
+    writeln!(s, "{}\n", SCOWL_LICENCE.trim_end())
 }
 
 /// One paragraph of prose, broken into lines of at most [`PROSE`] columns, and a blank line after it.

@@ -4,6 +4,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use diacraft_calc::{Budget, Changes, PageNames, PartNames};
 use diacraft_doc::{CellAddr, Document, Lookup, Owner, Resolver, SectionKey, ShapeRef, SheetRef, Value};
+use diacraft_route::Work;
 
 use crate::calc_index::{changes_between, commit_changed};
 
@@ -12,9 +13,11 @@ use super::connectors::{Planned, Routed, plan_route, plan_squared, write_planned
 use super::glue;
 use super::jumps;
 use super::label;
+use super::obstacle_detour::{Lanes, ObstacleRouting};
 use super::read::Reader;
 use super::refit::{Left, MAX_LEFT_LISTED};
 use super::reroute::{EndIndex, Fate, connectors_to_route};
+use super::route_scene::with_scene;
 use super::scan::Located;
 use super::shapes::subtree_ids;
 use super::sheet::{changed_pages, comparison_base, moves_shape};
@@ -279,9 +282,14 @@ fn route_after_sharing(
     EDIT.with(|edit| {
         if let Some(edit) = edit.borrow_mut().as_mut() {
             edit.tries = edit.tries.saturating_sub(rerouted.attempted);
-            for id in rerouted.left {
+            let said = rerouted
+                .left
+                .into_iter()
+                .map(|id| Left::not_routed(page, id))
+                .chain(rerouted.not_around.into_iter().map(|id| Left::not_around(page, id)));
+            for one in said {
                 if edit.left.len() < MAX_LEFT_LISTED {
-                    edit.left.push(Left::not_routed(page, id));
+                    edit.left.push(one);
                 } else {
                     edit.unlisted = edit.unlisted.saturating_add(1);
                 }
@@ -341,6 +349,35 @@ fn grant(left: usize, want: usize) -> (usize, usize) {
 thread_local! {
     /// How many calls that settle an edit are running one inside another on this thread ([`CallScope`]).
     static CALL_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// The routing work left to the edit, for every way past other shapes of every call of it.
+    static OBSTACLE_STEPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// The lanes a layout kept for the connectors of a page, while it routes them ([`with_lanes`]).
+    static LANES: std::cell::RefCell<Option<(u32, std::rc::Rc<Lanes>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// **The routing work of one edit**: every put right of the page's scene and every search for a way past other shapes of every call of the edit, in steps of `diacraft_route::Work`.
+/// The routes after it get the first try, and the answer says them. One search also has the router's own cap.
+pub const MAX_WORK_PER_EDIT: u64 = 50_000_000;
+
+/// Runs `f` with `lanes` for the routes it makes on page `page`: a layout's (`relayout.rs`). A call inside it keeps them.
+pub(super) fn with_lanes<R>(page: u32, lanes: Lanes, f: impl FnOnce() -> R) -> R {
+    let held = LANES.with(|held| held.replace(Some((page, std::rc::Rc::new(lanes)))));
+    let out = f();
+    LANES.with(|now| *now.borrow_mut() = held);
+    out
+}
+
+/// Runs `f` with the routing work the edit has left, and takes off what it spent.
+pub(super) fn with_edit_work<R>(f: impl FnOnce(&mut Work) -> R) -> R {
+    let mut work = Work::new(OBSTACLE_STEPS.with(std::cell::Cell::get));
+    let out = f(&mut work);
+    OBSTACLE_STEPS.with(|left| left.set(work.left()));
+    out
+}
+
+/// The lanes kept for page `page`, if a layout is routing it.
+fn lanes_of(page: u32) -> Option<std::rc::Rc<Lanes>> {
+    LANES.with(|held| held.borrow().as_ref().filter(|(on, _)| *on == page).map(|(_, lanes)| std::rc::Rc::clone(lanes)))
 }
 
 /// For as long as it lives, the call that settles an edit is running (`settle`, a commit, the routing of the connectors, a refit): **the outermost one of a call outside an edit gives the shapes
@@ -353,6 +390,7 @@ impl CallScope {
         let depth = CALL_DEPTH.with(std::cell::Cell::get);
         if depth == 0 && EDIT.with(|edit| edit.borrow().is_none()) {
             FIELD_SHAPES.with(|left| left.set(super::fields::MAX_AUTO_SHAPES));
+            OBSTACLE_STEPS.with(|left| left.set(MAX_WORK_PER_EDIT));
         }
         CALL_DEPTH.with(|d| d.set(depth.saturating_add(1)));
         CallScope
@@ -409,6 +447,7 @@ impl EditRoutes {
         });
         if entered {
             FIELD_SHAPES.with(|left| left.set(super::fields::MAX_AUTO_SHAPES));
+            OBSTACLE_STEPS.with(|left| left.set(MAX_WORK_PER_EDIT));
         }
         EditRoutes { entered }
     }
@@ -454,6 +493,8 @@ pub(super) struct Rerouted {
     pub attempted: usize,
     /// How many of the connectors tried came back with a route that was written.
     pub routed: usize,
+    /// The connectors routed without going round other shapes, since the edit's routing work ran out.
+    pub not_around: Vec<u32>,
 }
 
 /// [`route_after`] within what `routing` allows: the recalculations it makes take their steps off, **whether or not they finish** (a call that routes again has only what the steps before it left), a
@@ -504,11 +545,13 @@ pub(super) fn route_after_within(
         reach.iter().copied().chain(extra.iter().copied()).chain(forced.iter().copied()).chain(pending.iter().map(|next| next.id)).collect();
     let mut glued = connector_glue::Follow::new(doc, page, &located, &interest);
     let mut limit_left = limit;
+    let mut extra_points_left = super::hand::MAX_EXTRA_POINTS;
     let mut left: Vec<u32> = Vec::new();
     let (mut attempted, mut rounds) = (0usize, 0usize);
     let mut routed_ids: Vec<u32> = Vec::new();
     let mut routed_plans: Vec<Planned> = Vec::new();
     let mut label_cells: Vec<(SheetRef, CellAddr)> = Vec::new();
+    let mut given_up: Vec<u32> = Vec::new();
     loop {
         rounds += 1;
         let (to_route, later) = match glued.as_ref() {
@@ -529,7 +572,7 @@ pub(super) fn route_after_within(
         // The tests of the fixed routes set to reroute as needed or on crossover, the routes and the labels are worked out on one reading of the page as it is before any
         // connector is routed again here (a route reads its connector, the page's cells and the shapes its ends are glued to, which no other route or label writes), and
         // then written.
-        let (mut plans, labels) = {
+        let mut plan = |mut detours: Option<ObstacleRouting<'_>>| -> Result<_, Problem> {
             let reader = Reader::new(doc);
             let mut plans = Vec::new();
             let mut labels = Vec::new();
@@ -537,7 +580,7 @@ pub(super) fn route_after_within(
             let old = Reader::new(before);
             for next in tried {
                 let Some(at) = located.get(&next.id) else { continue };
-                let (planned, bend_fraction) = match index.fate(&reader, &located, &old, next) {
+                let (planned, bend_fraction) = match index.fate(&reader, &located, &old, next, &mut extra_points_left) {
                     Fate::Stays => continue,
                     Fate::Square(moved) if moved.same_rows => {
                         // The native route's endpoint formulas already drew it in the new frame. Its pin and baseline still need that frame.
@@ -548,21 +591,34 @@ pub(super) fn route_after_within(
                     }
                     Fate::Square(moved) => (plan_squared(&reader, next.id, at, moved.route.points), moved.bend_fraction),
                     // A connector routed again because a leg crossed a shape it is glued to keeps the setting that asked for it.
-                    Fate::Route => (plan_route(&reader, page, next.id, at, next.check, &mut index, &located)?, None),
+                    Fate::Route => (plan_route(&reader, page, next, at, &mut index, &located, detours.as_mut())?, None),
                 };
                 if let Some(plan) = planned {
                     labels.extend(super::hand::bend_write(&reader, at, bend_fraction));
                     match anchors.and_then(|held| held.get(&plan.id)) {
                         Some(anchor) => labels.extend(label::anchored_writes(&reader, &plan.at, &plan.routed, anchor)),
-                        None => labels.extend(label::writes_for(&reader, &plan.at, &plan.routed, plan.routed.ours, Some(&old))),
+                        None => labels.extend(label::writes_placed(&reader, &plan.at, &plan.routed, plan.routed.ours, Some(&old), plan.label_at)),
                     }
                     plans.push(plan);
                 }
             }
-            (plans, labels)
+            Ok((plans, labels))
         };
+        // A way past other shapes is looked for in an edit's routes, and in no import's (an import routes as `connector.reset` does, and keeps the places its file gives the labels).
+        let available = OBSTACLE_STEPS.with(std::cell::Cell::get);
+        let (mut plans, labels) = if tried.is_empty() || anchors.is_some() || available == 0 {
+            plan(None)?
+        } else {
+            let mut work = Work::new(available);
+            let lanes = lanes_of(page);
+            let result = with_scene(page, |scene| plan(Some(ObstacleRouting::new(scene, &mut work, lanes.as_deref()))));
+            OBSTACLE_STEPS.with(|left| left.set(work.left()));
+            result?
+        };
+        given_up.extend(plans.iter().filter(|plan| plan.given_up).map(|plan| plan.id));
+        let framed: Vec<(SheetRef, CellAddr)> = plans.iter().flat_map(Planned::frame_written).collect();
         write_planned(doc, page, &mut plans)?;
-        let round_cells: Vec<(SheetRef, CellAddr)> = labels.iter().map(|(sheet, write)| (sheet.clone(), write.addr.clone())).collect();
+        let round_cells: Vec<(SheetRef, CellAddr)> = labels.iter().map(|(sheet, write)| (sheet.clone(), write.addr.clone())).chain(framed).collect();
         label::write(doc, labels)?;
         crate::drawiofile::room::observe(doc)?;
         routed_ids.extend(plans.iter().map(|plan| plan.id));
@@ -592,7 +648,7 @@ pub(super) fn route_after_within(
         }
         pending = later;
         let next_round: BTreeSet<u32> = follow_up.next_round(doc, page, &targets, &moved);
-        if !next_round.is_empty() && limit_left > 0 {
+        if !next_round.is_empty() {
             let reached: BTreeSet<u32> = targets.iter().chain(&next_round).copied().collect();
             let mut found = connectors_to_route(doc, before, page, &reached, &[], &[], &[], &mut located)?;
             found.retain(|next| next_round.contains(&next.id) && !pending.iter().any(|held| held.id == next.id));
@@ -620,7 +676,9 @@ pub(super) fn route_after_within(
             Ok(()) | Err(_) => {}
         }
     }
-    Ok(Rerouted { left, attempted, routed: routed_ids.len() })
+    given_up.sort_unstable();
+    given_up.dedup();
+    Ok(Rerouted { left, attempted, routed: routed_ids.len(), not_around: given_up })
 }
 
 /// What the routing of an import did on a page: the connectors tried, and how many of them were given a route.
@@ -828,7 +886,7 @@ pub(super) fn settle_cells(doc: &mut Document, page: u32, changed: Vec<(SheetRef
 
 /// [`settle_cells`] for the cells of several pages (a replacement over a drawing): each page's cells are worked out in a commit of its own, and the connectors glued to the shapes that
 /// any of them moved are routed again **within one budget of steps for the call** ([`route_recalculated_pages`]), not a budget for each page. `was` is the drawing before the call's writes.
-pub(super) fn settle_cells_on_pages(doc: &mut Document, was: &Document, pages: Vec<(u32, Vec<(SheetRef, CellAddr)>)>) -> Result<(), Problem> {
+pub(crate) fn settle_cells_on_pages(doc: &mut Document, was: &Document, pages: Vec<(u32, Vec<(SheetRef, CellAddr)>)>) -> Result<(), Problem> {
     for (page, changed) in pages {
         work_out_cells(doc, page, changed)?;
     }
@@ -1258,5 +1316,150 @@ mod tests {
         page.connects = diacraft_doc::Connects::new();
         assert_eq!(recalculated_shapes(&was, &now, 1), Vec::<u32>::new(), "no glue");
         assert_eq!(recalculated_shapes(&was, &now, 9), Vec::<u32>::new(), "no page 9");
+    }
+
+    /// Boxes 10 and 11 at (1, 1) and (5, 1), a connector 12 of ours between them, and a connector 13 of ours whose end is glued to a point of 12's own path.
+    fn connector_on_connector() -> Document {
+        use diacraft_doc::{Connect, Connects, RowKey};
+        use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+
+        let boxed = |id: u32, x: &str| ShapeBuilder::new(id).cell("PinX", x).cell("PinY", "1").cell("Width", "2").cell("Height", "1");
+        let wire = |id: u32, begin: (&str, &str), end: (&str, &str), pin: &str| {
+            ShapeBuilder::new(id)
+                .cell("BeginX", begin.0)
+                .cell("BeginY", begin.1)
+                .cell("EndX", end.0)
+                .cell("EndY", end.1)
+                .cell("Width", "4")
+                .cell("Height", "0")
+                .cell("PinX", pin)
+                .cell("PinY", "1")
+                .row_cell("User", None, RowKey::name("DiaCraftRoute"), "Value", "1")
+        };
+        let through = wire(12, ("1", "1"), ("5", "1"), "3").row_cell("Connection", None, RowKey::Ix(0), "X", "2").row_cell(
+            "Connection",
+            None,
+            RowKey::Ix(0),
+            "Y",
+            "0",
+        );
+        let hanging = wire(13, ("3", "3"), ("3", "2"), "3");
+        let mut doc = DocBuilder::new().page(1, PageBuilder::new().shape(boxed(10, "1")).shape(boxed(11, "5")).shape(through).shape(hanging)).build();
+        let page = doc.pages.get_mut(0).map(std::sync::Arc::make_mut).unwrap();
+        page.connects = Connects::from_vec(vec![
+            Connect {
+                from_sheet: 12,
+                from_cell: Some(std::sync::Arc::from("BeginX")),
+                to_sheet: 10,
+                to_cell: Some(std::sync::Arc::from("Connections.X1")),
+                to_part: Some(100),
+                ..Connect::default()
+            },
+            Connect {
+                from_sheet: 13,
+                from_cell: Some(std::sync::Arc::from("EndX")),
+                to_sheet: 12,
+                to_cell: Some(std::sync::Arc::from("Connections.X1")),
+                to_part: Some(100),
+                ..Connect::default()
+            },
+        ]);
+        doc
+    }
+
+    /// A connector glued to one that the last try of the edit routs is still named among the connectors the edit left, and not dropped.
+    #[test]
+    fn a_connector_glued_to_the_one_routed_by_the_last_try_is_said_and_not_dropped() {
+        let mut doc = connector_on_connector();
+        let routes = EditRoutes::enter_with(1);
+        crate::draw::move_shapes(&mut doc, 1, &[10], 0.0, 0.5).unwrap();
+        let (left, unlisted) = routes.take_left();
+        assert_eq!(unlisted, 0, "{left:?}");
+        assert_eq!(left.iter().map(|left| (left.id, left.kind)).collect::<Vec<_>>(), vec![(13, "connector")], "{left:?}");
+    }
+
+    /// A session with boxes A at (3, 4) and B at (9, 4) and a placeable box W between them, A and B joined by connector K glued to the whole of each: K goes round W.
+    fn walled() -> (crate::Session, u32, u32) {
+        let mut s = crate::Session::new();
+        s.execute("file.new", &serde_json::json!({})).unwrap();
+        let drop = |s: &mut crate::Session, x: f64| {
+            let made = s.execute("shape.drop", &serde_json::json!({"master": "rectangle", "page": 1, "x": x, "y": 4.0})).unwrap();
+            u32::try_from(made["id"].as_u64().unwrap()).unwrap()
+        };
+        let (a, b, w) = (drop(&mut s, 3.0), drop(&mut s, 9.0), drop(&mut s, 6.0));
+        s.execute("shape.set_behavior", &serde_json::json!({"ids": [w], "placement": "route_around"})).unwrap();
+        let k = s.execute("connector.add", &serde_json::json!({"from": {"id": a}, "to": {"id": b}})).unwrap();
+        (s, a, u32::try_from(k["id"].as_u64().unwrap()).unwrap())
+    }
+
+    /// A connector routed when the edit's routing work has run out takes the first route, and is said.
+    #[test]
+    fn a_connector_routed_past_the_edits_routing_work_takes_the_first_route_and_is_said() {
+        let (s, _, k) = walled();
+        let mut doc = s.document().unwrap().clone();
+        let before = doc.clone();
+        let _call = CallScope::enter();
+        OBSTACLE_STEPS.with(|left| left.set(10));
+        let mut steps = Budget::DEFAULT_STEPS;
+        let routing = Routing { steps: &mut steps, limit: 10, strict: false, anchors: None, follow: &[] };
+        let done = route_after_within(&mut doc, &before, 1, &[], &[], &[k], routing).unwrap();
+        assert_eq!(done.not_around, vec![k]);
+        OBSTACLE_STEPS.with(|left| left.set(MAX_WORK_PER_EDIT));
+        let mut steps = Budget::DEFAULT_STEPS;
+        let routing = Routing { steps: &mut steps, limit: 10, strict: false, anchors: None, follow: &[] };
+        assert!(route_after_within(&mut doc, &before, 1, &[], &[], &[k], routing).unwrap().not_around.is_empty());
+    }
+
+    /// The routing work of each move of a drag on a page of `n` other boxes and `n` other connectors, and the steps of the evaluator, after the first move: what the edit took off
+    /// [`MAX_WORK_PER_EDIT`].
+    fn drag(n: u32) -> Vec<u64> {
+        use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+        let (mut s, a, _) = walled();
+        let mut page = PageBuilder::new();
+        for i in 0..n {
+            let (x, y) = (f64::from(i % 50) * 0.5, 20.0 + f64::from(i / 50));
+            page = page.shape(
+                ShapeBuilder::new(10_000 + i)
+                    .cell("PinX", &x.to_string())
+                    .cell("PinY", &y.to_string())
+                    .cell("Width", "0.25")
+                    .cell("Height", "0.25")
+                    .cell("ObjType", "1"),
+            );
+            let line = ShapeBuilder::new(20_000 + i)
+                .cell("BeginX", &x.to_string())
+                .cell("BeginY", &(y + 0.4).to_string())
+                .cell("EndX", &(x + 0.3).to_string())
+                .cell("EndY", &(y + 0.4).to_string())
+                .set(super::super::read::route_marker(), diacraft_doc::Cell::constant(Value::from_text("1")));
+            page = page.shape(line);
+        }
+        let more = DocBuilder::new().page(1, page).build();
+        s.edit("a crowded page", |doc| {
+            let held = super::super::page_mut(doc, 1).unwrap();
+            for shape in more.pages.iter().next().unwrap().shapes.iter() {
+                held.shapes.push(std::sync::Arc::clone(shape));
+            }
+            Ok(())
+        })
+        .unwrap();
+        (0..4)
+            .map(|_| {
+                s.execute("shape.move", &serde_json::json!({"ids": [a], "dx": 0.0, "dy": 0.25})).unwrap();
+                MAX_WORK_PER_EDIT - OBSTACLE_STEPS.with(std::cell::Cell::get)
+            })
+            .collect()
+    }
+
+    /// On a page of thousands of shapes and connectors, which the edit that made it read whole (its landings are looked for), each move of a drag costs the walk
+    /// of the page's shapes and the reads of what it changed: it grows with the page by the walk alone, and no move reads the page whole again.
+    #[test]
+    fn a_drag_on_a_large_page_walks_it_each_move_and_reads_only_what_changed() {
+        let (small, large) = (drag(1_000), drag(2_000));
+        eprintln!("routing work of four moves: {small:?} on 2,000 more shapes, {large:?} on 4,000");
+        for (later, more) in small.iter().zip(&large) {
+            assert!(more - later <= 2 * 2_000 + 500, "the walk of the 2,000 more shapes and little else: {small:?} {large:?}");
+            assert!(*later <= small[0] + 500 && *more <= large[0] + 500, "no move reads the page whole: {small:?} {large:?}");
+        }
     }
 }

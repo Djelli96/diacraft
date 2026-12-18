@@ -42,7 +42,10 @@ use super::route::P;
 use crate::stencil::number_text;
 
 /// The colour of a label's background.
-const LABEL_BACKGROUND: &str = "#FFFFFF";
+pub(crate) const LABEL_BACKGROUND: &str = "#FFFFFF";
+
+/// The `TxtAngle` that keeps a label upright however its connector lies.
+pub(crate) const UPRIGHT: &str = "IF(FlipX=FlipY,1,-1)*(0 deg-Angle)";
 
 /// How far a cell may be from the value wanted and be left as it is.
 const SAME: f64 = 1.0e-9;
@@ -120,11 +123,7 @@ fn angle_edit(formula: Option<&str>, held: f64, routed: &Routed, ours: bool) -> 
         return None;
     }
     let value = Value::from_text(&number_text(angle));
-    if ours {
-        Some(CellEdit::Value(value))
-    } else {
-        Some(CellEdit::Formula { formula: diacraft_formula::parse("IF(FlipX=FlipY,1,-1)*(0 deg-Angle)").into(), value: Some(value) })
-    }
+    if ours { Some(CellEdit::Value(value)) } else { Some(CellEdit::Formula { formula: diacraft_formula::parse(UPRIGHT).into(), value: Some(value) }) }
 }
 
 #[derive(PartialEq, Eq)]
@@ -180,6 +179,19 @@ pub(crate) fn place(
 /// already. Read before anything is written, so that the labels of every connector an edit routed are worked out on one reading of the page (a label
 /// reads its connector's own cells, which no other connector's route or label writes).
 pub(crate) fn writes_for(reader: &Reader<'_>, at: &ShapeRef, routed: &Routed, ours: bool, before: Option<&Reader<'_>>) -> Vec<(SheetRef, CellWrite)> {
+    writes_placed(reader, at, routed, ours, before, None)
+}
+
+/// [`writes_for`] with the label's middle at `chosen`, on the page, where the route alone would put it elsewhere: the place a route past other shapes keeps clear (`obstacle_detour/spot.rs`).
+/// The place is not recorded as one a person gave it.
+pub(crate) fn writes_placed(
+    reader: &Reader<'_>,
+    at: &ShapeRef,
+    routed: &Routed,
+    ours: bool,
+    before: Option<&Reader<'_>>,
+    chosen: Option<P>,
+) -> Vec<(SheetRef, CellWrite)> {
     let Some(shape) = reader.doc().shape(at) else { return Vec::new() };
     if !ours && shape.text.is_none() {
         return Vec::new();
@@ -190,7 +202,9 @@ pub(crate) fn writes_for(reader: &Reader<'_>, at: &ShapeRef, routed: &Routed, ou
     let pins = PINS.map(|(name, creation)| (CellAddr::direct(name), pin_cell(reader, &sheet, name, creation)));
     let handles: Vec<&CellAddr> = pins.iter().filter_map(|(pin, to)| to.as_ref().filter(|to| *to != pin)).collect();
     let handle_stays = !handles.is_empty() && before.is_some_and(|old| handle_stays(old, reader, at, &sheet, routed, &handles));
-    let centre = if !handles.is_empty() {
+    let centre = if let Some(chosen) = chosen.filter(|_| handles.is_empty()) {
+        Some(chosen)
+    } else if !handles.is_empty() {
         // The handle's place is a person's or the file's: it goes with the route, and no anchor of the label's is read or recorded.
         match before.and_then(|old| legacy_position(old, &sheet)) {
             Some((fraction, left)) => native_point(&routed.points, fraction, left),
@@ -330,6 +344,63 @@ fn own_cell(expr: &Expr) -> Option<CellAddr> {
         Expr::Ref(_) => diacraft_calc::cell_address(&diacraft_formula::print(expr)).ok(),
         _ => None,
     }
+}
+
+/// Where a route puts a connector's own label, and how large it is: what a route past other shapes needs to keep it clear of them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Own {
+    along: Along,
+    /// The width and the height of the text, in drawing units.
+    pub(crate) size: P,
+}
+
+/// Where along its route a label stands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Along {
+    /// A share of the route's length and a distance to the left of it.
+    Share(f64, f64),
+    /// The middle of the middle leg.
+    MiddleLeg,
+}
+
+impl Own {
+    /// Where the label stands on the route through `points`.
+    pub(crate) fn place(&self, points: &[P]) -> Option<P> {
+        match self.along {
+            Along::Share(fraction, left) => native_point(points, fraction, left),
+            Along::MiddleLeg => middle_of(points),
+        }
+    }
+}
+
+/// The most steps of the evaluator one label's size takes.
+const SIZE_STEPS: u64 = 100_000;
+
+/// The label of the connector at `at` as a route places it. `None` for a connector with no text, a label a person or a file placed (a handle that drives the pin, an imported
+/// anchor), and a text that cannot be measured.
+pub(crate) fn own(reader: &Reader<'_>, at: &ShapeRef) -> Option<Own> {
+    let shape = reader.doc().shape(at)?;
+    let shown = |part: &diacraft_doc::TextPart| match part {
+        diacraft_doc::TextPart::Chars(chars) | diacraft_doc::TextPart::Fld { text: chars, .. } => !chars.trim().is_empty(),
+        _ => false,
+    };
+    if !shape.text.as_ref().is_some_and(|text| text.parts.iter().any(shown)) || Anchored::from_sheet(&shape.sheet).is_some() {
+        return None;
+    }
+    let sheet = SheetRef::Shape(at.clone());
+    if PINS.iter().any(|(name, creation)| pin_cell(reader, &sheet, name, creation).is_none_or(|cell| cell != CellAddr::direct(name))) {
+        return None;
+    }
+    let along = if native_text(reader, at, &sheet) {
+        let (fraction, left) = saved_position(&shape.sheet).unwrap_or((0.5, 0.0));
+        Along::Share(fraction, left)
+    } else {
+        Along::MiddleLeg
+    };
+    let mut steps = SIZE_STEPS;
+    let width = super::label_line::measure(reader.doc(), &sheet, "TEXTWIDTH(TheText)", &mut steps)?;
+    let height = super::label_line::measure(reader.doc(), &sheet, "TEXTHEIGHT(TheText,TEXTWIDTH(TheText))", &mut steps)?;
+    (width > 0.0 && height > 0.0).then_some(Own { along, size: (width, height) })
 }
 
 const FRACTION: &str = "DiaCraftTextFraction";

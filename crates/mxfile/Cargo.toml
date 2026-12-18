@@ -10,16 +10,18 @@ publish = false
 [lints]
 workspace = true
 
-# Layer 3, a file format. It reads the file through the container (layer 0, standalone: the bounded XML tree and the bounded inflate) and builds the document model
-# (layer 1). It never uses `odg`, `vsdx` or `native`, crates of its own layer: no chain inside the layer. Every dependency builds for wasm32.
+# Layer 3, a file format. It reads the file through the container (layer 0, standalone: the bounded XML tree, the bounded inflate and the character references of a label),
+# looks colour names up in `color` (layer 0) and builds the document model (layer 1). It never uses `odg`, `vsdx` or `native`, crates of its own layer: no chain inside the layer. Every dependency builds for wasm32.
 # The admission harnesses model only the unused wording of a refused budget.
 [package.metadata.kani.flags]
 unstable = ["stubbing"]
 
 [dependencies]
+diacraft-color = { workspace = true }
 diacraft-sort = { workspace = true }
 diacraft-container = { workspace = true }
 diacraft-doc = { workspace = true }
+diacraft-formula = { workspace = true }
 # The writer of files deflates a compressed page and a stencil (`write_file.rs`), with the pure-Rust backend the container inflates with.
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 

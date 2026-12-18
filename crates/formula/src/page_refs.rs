@@ -53,6 +53,12 @@ pub fn page_index_spans(source: &str) -> Vec<PageIndexSpan> {
     out
 }
 
+/// The index that names the page `name` in `Pages` + this: with its brackets, bare (`[Site-2]`) when it reads back as the same name and in single quotes with a quote inside doubled
+/// (`['2']`, `['It''s']`) when it does not. A name past the longest the parser reads gives text that does not parse, which the caller finds out by parsing the formula it builds.
+pub fn page_index_text(name: &str) -> String {
+    crate::print::index_text(&Index::Name(name.into()))
+}
+
 /// Whether a word that starts at `at` starts a qualifier: nothing before it joins it to a name or a path.
 fn starts_qualifier(bytes: &[u8], at: usize) -> bool {
     match at.checked_sub(1).and_then(|before| bytes.get(before)) {

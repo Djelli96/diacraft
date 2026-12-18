@@ -1,0 +1,18 @@
+[package]
+name = "diacraft-pptx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Bounded presentation writer for drawing exports"
+publish = false
+
+[dependencies]
+diacraft-container = { workspace = true }
+diacraft-opc = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true

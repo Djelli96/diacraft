@@ -1,5 +1,5 @@
-//! Pasted SVG (the owner's ruling that a pasted SVG becomes editable shapes): the shapes of the SVG reader (`diacraft_svg::read`,
-//! CLIP.SVG), taken as a copy of the shapes of a drawing of its own in the shapes format, so that a paste brings them as it brings another drawing's
+//! Pasted SVG (the owner's ruling that a pasted SVG becomes editable shapes): the shapes of the SVG reader (`diacraft_svg::read`),
+//! taken as a copy of the shapes of a drawing of its own in the shapes format, so that a paste brings them as it brings another drawing's
 //! **An SVG whose root carries [`PAGE_PICTURE_ATTRIBUTE`] is passed over** (ours): it is the SVG of Copy Page as Picture, which is a
 //! picture, so the paste takes the bitmap or the metafile beside it ([`Read::Skipped`]). An SVG that is not one, or draws nothing, lets the next format be tried. **Content with no editable mapping passes it over**
 //! ([`Read::Skipped`]): the next format, such as the picture a program offers beside it, is tried, and the reader's words are said only

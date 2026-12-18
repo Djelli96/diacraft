@@ -52,7 +52,8 @@ fn every_download_holds_the_files_that_job_made_put_beside_the_programs_before_t
             vec!["target/aarch64-apple-darwin/release/stencils", "target/x86_64-apple-darwin/release/stencils"],
         ),
     ] {
-        assert_eq!(value(&header(RELEASE, job), "needs"), "[plan, draft, stencils]", "{job}");
+        // The three desktop jobs wait for the language packs too (`language_packs.rs`).
+        assert_eq!(value(&header(RELEASE, job), "needs"), "[plan, draft, stencils, packs]", "{job}");
         let wanted: Vec<(String, String)> = folders.iter().map(|folder| (artifact.clone(), (*folder).to_owned())).collect();
         assert_eq!(taken(RELEASE, job), wanted, "{job}");
         let names: Vec<String> = steps(RELEASE, job).into_iter().map(|(name, _)| name).collect();

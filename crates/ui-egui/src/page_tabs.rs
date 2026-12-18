@@ -9,13 +9,14 @@
 
 use std::time::Duration;
 
+use diacraft_engine::shown;
 use diacraft_engine::stencil::Units;
-use diacraft_engine::{shown, undo_label};
 use egui::text::CCursorRange;
 use egui::{Align2, CornerRadius, Frame, Id, Key, Rect, Sense, Stroke, TextEdit, Ui, UiBuilder, pos2, vec2};
 use serde_json::json;
 
 use crate::app::DiacraftApp;
+use crate::edit::keyboard_menu::{MenuAgain, opened_again};
 use crate::help::ScreenTips as _;
 use crate::icons::{self, Base, Icon};
 use crate::theme::{self, Tokens, size};
@@ -34,6 +35,7 @@ pub struct TabsState {
     drag: Option<TabDrag>,
     rename: Option<Rename>,
     transfer: Option<(u32, Duration)>,
+    menu: Option<MenuAgain>,
 }
 
 /// How long shapes being moved rest over a tab before the drawing area shows that page.
@@ -267,7 +269,9 @@ impl DiacraftApp {
     fn page_tab_menu(&mut self, tab: &egui::Response, id: u32) {
         let t = Tokens::get(&tab.ctx);
         let mut chosen: Option<&'static str> = None;
-        egui::Popup::context_menu(tab).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
+        let popup = egui::Popup::context_menu(tab).close_behavior(egui::PopupCloseBehavior::CloseOnClick);
+        let popup = opened_again(popup, tab, &mut self.ui.tabs.menu);
+        popup.show(|ui| {
             // As wide as its rows and no wider: a popup's room is the screen's, and a row that took it all would make the menu as wide.
             ui.set_width(MENU_WIDTH);
             let rows = [
@@ -291,7 +295,7 @@ impl DiacraftApp {
         });
         let Some(action) = chosen else { return };
         let result = match action {
-            "Insert" => self.insert_page_like(id),
+            "Insert" => self.open_insert_page_setup(id),
             "Delete" => self.execute("page.delete", &json!({ "id": id })).map(|answer| {
                 self.ui.views.remove(&id);
                 self.say_unassigned(&answer);
@@ -351,8 +355,8 @@ impl DiacraftApp {
     }
 
     /// Adds a page after the others with the setup of page `like` (`page.add {like}`) and shows it → the new page's id. `page.select` is no undo step, so the page's own step is
-    /// the one Undo takes ("New Page"). Shift+F11, Insert's New Page and Blank Page and the page tabs' plus all add their page this way; a page tab's Insert puts its page
-    /// after its tab ([`Self::insert_page_like`]).
+    /// the one Undo takes ("New Page"). Shift+F11, Insert's New Page and Blank Page and the page tabs' plus all add their page this way; a page tab's Insert opens Page
+    /// Setup first and puts its page after its tab (`page_setup.rs`, `open_insert_page_setup`).
     pub(crate) fn add_page_like_and_show(&mut self, like: u32) -> diacraft_engine::Result<u32> {
         let made = self.execute("page.add", &json!({ "like": like }))?;
         let new = made.get("id").and_then(serde_json::Value::as_u64).and_then(|n| u32::try_from(n).ok());
@@ -398,24 +402,6 @@ impl DiacraftApp {
             resp.clone().menu_tip(format!("{label} ({why})"));
         }
         resp.clicked() && enabled
-    }
-
-    /// Insert: a page that has the setup and the background page of page `id`, **put right after that tab's page** (census: `page.add {like, after}`; a
-    /// background page's tab has no place among the pages that are not backgrounds, so its Insert puts the page after the last of them, as the plus does), in one undo step, "Insert Page"
-    /// Which is shown, and the Page Setup dialog on its Page Properties. **Ours**: the reference app opens the dialog first and makes the page when it is closed, which needs
-    /// a page that does not exist yet; here the page is made first (Undo takes it away).
-    fn insert_page_like(&mut self, id: u32) -> diacraft_engine::Result<()> {
-        let foreground = self.session().document().and_then(|doc| doc.page(id)).is_some_and(|page| !page.background);
-        let params = if foreground { json!({ "like": id, "after": id }) } else { json!({ "like": id }) };
-        let made =
-            self.execute("command.batch", &json!({ "commands": [{ "command": "page.add", "params": params }], "label": undo_label::INSERT_PAGE }))?;
-        let new = made["results"][0]["id"].as_u64().and_then(|n| u32::try_from(n).ok());
-        let Some(new) = new else {
-            return Err(diacraft_engine::EngineError::Internal { cmd: "page.add".to_owned(), msg: "the page just added is missing".to_owned() });
-        };
-        self.execute("page.select", &json!({ "id": new }))?;
-        self.open_page_setup(crate::page_setup::DialogTab::PageProperties, Some(new))?;
-        Ok(())
     }
 
     /// The box a page's name is typed in, over its tab. Enter or a click away keeps the name (`page.rename`), Escape leaves it as it was.

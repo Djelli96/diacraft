@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Weak, mpsc};
+use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::time::Duration;
 
 use diacraft_engine::doc::Document;
@@ -21,17 +21,35 @@ use store::{Deadline, Record, Slot, Snapshot};
 /// marked retired, which the next start removes without offering it.
 const EXIT_WAIT: Duration = Duration::from_secs(2);
 
+/// How long after a scan that failed the next one starts, on the window's clock. The copies are still on disk, and what stopped the scan (another window that holds the
+/// store for a long time, a folder that is not there yet) may be over.
+const SCAN_RETRY: Duration = Duration::from_secs(30);
+
+/// How many times the scan of the store is tried in all: the failure of the last is said, and the next start lists the copies.
+const SCAN_TRIES: u8 = 3;
+
+/// How a job is put on a thread of its own: [`start_thread`], or what a test puts in its place.
+type Starter = fn(Box<dyn FnOnce() + Send>) -> std::io::Result<()>;
+
+/// Runs `job` on a thread of its own.
+fn start_thread(job: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+    std::thread::Builder::new().name("diacraft-recovery".to_owned()).spawn(job).map(drop)
+}
+
 enum Finished {
+    /// A job that found nothing to work on: its copy's folder was not handed to it.
+    Nothing,
     Scan(Result<Vec<Record>, String>),
     Write {
         slot: Slot,
         version: Weak<Document>,
         result: Result<(), String>,
     },
-    /// The drawing of a copy, read and locked: boxed, as it holds a whole model.
+    /// The drawing of a copy, read and locked: boxed, as it holds a whole model. `gone`: the read failed because the copy was no longer there.
     Read {
         record: Record,
         result: Box<Result<(std::fs::File, diacraft_engine::recovery::Recovered), String>>,
+        gone: bool,
     },
     Discard {
         path: PathBuf,
@@ -52,11 +70,17 @@ pub(crate) struct Recovery {
     saved_version: Weak<Document>,
     records: Vec<Record>,
     scan: bool,
+    /// When a scan that failed starts again, on the window's clock.
+    scan_retry: Option<Duration>,
+    /// How many scans have failed since one answered.
+    scan_failures: u8,
     offers_open: bool,
     opened_record: Option<(Record, std::fs::File)>,
     error: Option<String>,
     /// How long a closing window waits for the store: `None` is [`EXIT_WAIT`], and a test sets a number of its own.
     exit_wait: Option<Duration>,
+    /// How a job is started: `None` is [`start_thread`].
+    starter: Option<Starter>,
     cleaning: Cleaning,
 }
 
@@ -121,16 +145,21 @@ impl DiacraftApp {
         self.retire_recovery_by(Removal::Later);
     }
 
-    /// The window is closing, with no save: its copy is taken away before this returns, as the process may end as soon as the window does and a thread would end
+    /// The window is closing: its copy is taken away before this returns, as the process may end as soon as the window does and a thread would end
     /// with it. The marker is written first, as for any retirement. Every step waits for the store's lock until the same time, `EXIT_WAIT` from now, and a copy
     /// that is still locked then stays marked retired: the next start takes it away and offers nothing.
+    ///
+    /// **A drawing with unsaved changes keeps its copy when no question was answered** (a program's `app.quit`, or any way the window ends that asked nothing): nobody said to
+    /// throw it away, and the next start offers it. An answer to the question is `may_close` ([`DiacraftApp::watch_close`]).
     pub(crate) fn retire_recovery_at_exit(&mut self) {
         let until = Deadline::after(self.recovery.exit_wait.unwrap_or(EXIT_WAIT));
-        // A copy that is being written has its slot with the worker. The marker keeps the write from publishing, and the slot comes back when the write ends.
-        let writing = self.recovery.slot_path.is_some() && self.recovery.slot.is_none();
-        self.retire_recovery_by(Removal::Before(until));
-        if writing {
-            self.take_back_slot(until);
+        if self.saving.may_close || !self.session.drawing_is_dirty() {
+            // A copy that is being written has its slot with the worker. The marker keeps the write from publishing, and the slot comes back when the write ends.
+            let writing = self.recovery.slot_path.is_some() && self.recovery.slot.is_none();
+            self.retire_recovery_by(Removal::Before(until));
+            if writing {
+                self.take_back_slot(until);
+            }
         }
         // The removals a save or a new drawing began on threads of their own are waited for too: they would end with the process.
         if !self.recovery.cleaning.wait(until) {
@@ -182,19 +211,25 @@ impl DiacraftApp {
         }
     }
 
-    fn recovery_work(&mut self, ctx: &Context, work: impl FnOnce() -> Finished + Send + 'static) {
+    /// Starts `work` on a thread of its own: whether it started. A job that did not start is dropped with what it held.
+    fn recovery_work(&mut self, ctx: &Context, work: impl FnOnce() -> Finished + Send + 'static) -> bool {
         let (send, receive) = mpsc::channel();
         let wake = ctx.clone();
-        let result = std::thread::Builder::new().name("diacraft-recovery".to_owned()).spawn(move || {
+        let job = Box::new(move || {
             let result = work();
             // The window may have closed while its snapshot was being written.
             let _ = send.send(result);
             wake.request_repaint();
         });
-        if result.is_ok() {
-            self.recovery.worker = Some(receive);
-        } else {
-            self.set_notice("The recovery worker could not start.");
+        match self.recovery.starter.unwrap_or(start_thread)(job) {
+            Ok(()) => {
+                self.recovery.worker = Some(receive);
+                true
+            }
+            Err(_) => {
+                self.set_notice("The recovery worker could not start.");
+                false
+            }
         }
     }
 
@@ -213,13 +248,15 @@ impl DiacraftApp {
                 Err(mpsc::TryRecvError::Empty) => {}
             }
         }
+        self.rescan_when_due(ctx);
         if self.recovery.scan {
             self.recovery.scan = false;
             self.recovery_work(ctx, move || Finished::Scan(store::list(&root).map_err(|why| why.to_string())));
             return;
         }
         let interval = self.recovery_interval();
-        if !self.session().is_dirty() {
+        // The drawing's own changes decide, whichever document is active: a master window with no changes holds none of the drawing's.
+        if !self.session().drawing_is_dirty() {
             self.retire_recovery();
             return;
         }
@@ -247,16 +284,39 @@ impl DiacraftApp {
         self.write_checkpoint(ctx, root, now);
     }
 
+    /// Starts the scan that follows a failed one when its time has come, and asks for the frame that finds it so when it has not.
+    fn rescan_when_due(&mut self, ctx: &Context) {
+        let Some(at) = self.recovery.scan_retry else { return };
+        match at.checked_sub(self.clock.now()).filter(|left| !left.is_zero()) {
+            Some(left) => ctx.request_repaint_after(left),
+            None if self.recovery.worker.is_none() => {
+                self.recovery.scan_retry = None;
+                self.recovery.scan = true;
+            }
+            None => {}
+        }
+    }
+
+    /// A scan failed: it is tried again [`SCAN_RETRY`] later, up to [`SCAN_TRIES`] scans in all, and the failure of the last is said.
+    fn scan_failed(&mut self, error: &str) {
+        self.recovery.scan_failures = self.recovery.scan_failures.saturating_add(1);
+        if self.recovery.scan_failures < SCAN_TRIES {
+            self.recovery.scan_retry = Some(self.clock.now().saturating_add(SCAN_RETRY));
+        } else {
+            self.set_notice(&format!("Recovery copies could not be listed: {error}"));
+        }
+    }
+
     /// Writes a copy of the drawing on a worker when it changed since the last one: the interval is over and no worker is busy.
     fn write_checkpoint(&mut self, ctx: &Context, root: PathBuf, now: Duration) {
-        let version = self.session().document_version();
+        let version = self.session().drawing_version();
         if version.ptr_eq(&self.recovery.saved_version) {
             return;
         }
         let Some(capture) = self.session().recovery_capture() else { return };
         let snapshot = Snapshot {
-            title: diacraft_engine::shown(&self.display_name(), 128),
-            original: self.session().path().and_then(Path::to_str).map(|name| diacraft_engine::shown(name, 2048)),
+            title: diacraft_engine::shown(&self.drawing_name(), 128),
+            original: self.session().drawing_path().and_then(Path::to_str).map(|name| diacraft_engine::shown(name, 2048)),
             saved: self
                 .session()
                 .now()
@@ -278,24 +338,33 @@ impl DiacraftApp {
                 return;
             }
         };
-        let mut slot = slot;
         self.recovery.slot_path = Some(slot.path().to_path_buf());
-        self.recovery_work(ctx, move || {
+        // The slot goes to the job through a place that the window keeps a hold of: a job that does not start is dropped, and the slot with it, which would leave the copy in
+        // its folder with no window to retire it, and the next copy in a folder of its own.
+        let handed = Arc::new(Mutex::new(Some(slot)));
+        let job_slot = Arc::clone(&handed);
+        let started = self.recovery_work(ctx, move || {
+            let Some(mut slot) = take_slot(&job_slot) else { return Finished::Nothing };
             let result = diacraft_engine::guard::catch_panic(|| {
                 slot.write(&snapshot, |path| capture.write(path).map_err(std::io::Error::other)).map_err(|why| why.to_string())
             })
             .unwrap_or_else(Err);
             Finished::Write { slot, version, result }
         });
+        if !started {
+            self.recovery.slot = take_slot(&handed);
+        }
     }
 
     fn recovery_finished(&mut self, finished: Finished) {
         match finished {
+            Finished::Nothing => {}
             Finished::Scan(Ok(records)) => {
+                self.recovery.scan_failures = 0;
                 self.recovery.offers_open = !records.is_empty();
                 self.recovery.records = records;
             }
-            Finished::Scan(Err(error)) => self.set_notice(&format!("Recovery copies could not be listed: {error}")),
+            Finished::Scan(Err(error)) => self.scan_failed(&error),
             Finished::Write { slot, version, result } => {
                 if self.recovery.slot_path.as_deref() != Some(slot.path()) {
                     self.recovery.purge(slot, Removal::Later);
@@ -307,8 +376,8 @@ impl DiacraftApp {
                     Err(error) => self.set_notice(&format!("Recovery copy could not be written: {error}")),
                 }
             }
-            Finished::Read { record, result } => match *result {
-                Ok((lock, recovered)) if !self.session().is_dirty() => {
+            Finished::Read { record, result, gone } => match *result {
+                Ok((lock, recovered)) if !self.session().drawing_is_dirty() => {
                     let name = record.info.as_ref().map_or("Drawing", |info| info.title.as_str());
                     match self.session.accept_recovery(recovered) {
                         Ok(()) => {
@@ -324,18 +393,29 @@ impl DiacraftApp {
                     }
                 }
                 Ok(_) => self.recovery.error = Some("Save or close the drawing on view before opening a recovery copy.".to_owned()),
-                Err(error) => self.recovery.error = Some(error),
+                Err(error) => {
+                    // A copy that another window took away while its row was shown: the row goes, and the card with it when it was the last.
+                    if gone {
+                        self.drop_row(&record.drawing);
+                        if !self.recovery.offers_open {
+                            self.set_notice(&error);
+                        }
+                    }
+                    self.recovery.error = Some(error);
+                }
             },
             Finished::Discard { path, result } => match result {
-                Ok(()) => {
-                    self.recovery.records.retain(|record| record.drawing != path);
-                    // The card closes when nothing is left to show; it is never opened from here, as Later may have closed it while the copy went.
-                    if self.recovery.records.is_empty() {
-                        self.recovery.offers_open = false;
-                    }
-                }
+                Ok(()) => self.drop_row(&path),
                 Err(error) => self.recovery.error = Some(error),
             },
+        }
+    }
+
+    /// Takes the row of the copy `drawing` off the list. The card closes when nothing is left to show; it is never opened from here, as Later may have closed it while the copy went.
+    fn drop_row(&mut self, drawing: &Path) {
+        self.recovery.records.retain(|record| record.drawing != drawing);
+        if self.recovery.records.is_empty() {
+            self.recovery.offers_open = false;
         }
     }
 
@@ -345,7 +425,7 @@ impl DiacraftApp {
         }
         let Some(root) = self.recovery.root.clone() else { return };
         let busy = self.recovery.worker.is_some();
-        let dirty = self.session().is_dirty();
+        let dirty = self.session().drawing_is_dirty();
         let (now, zone) = (self.recent().now(), self.time_zone());
         let width = (ctx.content_rect().width() - 60.0).clamp(280.0, 480.0);
         let mut selected = None;
@@ -384,22 +464,32 @@ impl DiacraftApp {
             && let Some(record) = self.recovery.records.get(index).cloned()
         {
             self.recovery.error = None;
-            self.recovery_work(ctx, move || {
-                if discard {
-                    let result = store::discard(&root, &record).map_err(|why| why.to_string());
-                    Finished::Discard { path: record.drawing, result }
-                } else {
-                    let result = diacraft_engine::guard::catch_panic(|| {
-                        let lock = store::lease(&root, &record).map_err(|why| why.to_string())?;
-                        let drawing = diacraft_engine::recovery::read(&record.drawing)?;
-                        Ok((lock, drawing))
-                    })
-                    .unwrap_or_else(Err);
-                    Finished::Read { record, result: Box::new(result) }
-                }
-            });
+            self.recovery_work(ctx, move || if discard { discard_copy(&root, record) } else { open_copy(&root, record) });
         }
     }
+}
+
+/// Takes the slot out of the place it was handed in.
+fn take_slot(place: &Mutex<Option<Slot>>) -> Option<Slot> {
+    place.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
+}
+
+/// What a press of Discard does, on the worker: a copy that is gone already is discarded.
+fn discard_copy(root: &Path, record: Record) -> Finished {
+    let result = store::discard(root, &record).map_err(|why| why.to_string());
+    Finished::Discard { path: record.drawing, result }
+}
+
+/// What a press of Open does, on the worker: takes the copy's lease and reads it, and says when the copy was no longer there.
+fn open_copy(root: &Path, record: Record) -> Finished {
+    let result = diacraft_engine::guard::catch_panic(|| {
+        let lock = store::lease(root, &record).map_err(|why| why.to_string())?;
+        let drawing = diacraft_engine::recovery::read(&record.drawing)?;
+        Ok((lock, drawing))
+    })
+    .unwrap_or_else(Err);
+    let gone = result.is_err() && store::is_gone(&record);
+    Finished::Read { record, result: Box::new(result), gone }
 }
 
 /// Words of the card in its font and the theme's colour of text.

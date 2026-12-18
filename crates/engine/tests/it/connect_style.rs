@@ -6,6 +6,7 @@ use diacraft_geom::kurbo::{PathEl, Size, flatten};
 use diacraft_geom::{GeomRow, Nurbs, build_paths};
 use serde_json::json;
 
+use crate::drawio_save_shapes::{reopen, save};
 use crate::edit::{doc, drop_shape, geometry, id_of, route};
 use crate::{Snapshot, blank_session, check_session, run, snapshot};
 
@@ -41,6 +42,16 @@ pub(crate) fn z_pair() -> (diacraft_engine::Session, u32, u32, u32) {
     let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 6.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     (s, a, b, c)
+}
+
+/// The `NURBS(...)` constructor of the connector's `NURBSTo` row.
+fn constructor(d: &Document, id: u32) -> String {
+    let sheet = SheetRef::Shape(d.find_shape(Owner::Page(1), id).unwrap());
+    let res = Resolver::new(d);
+    let rows = res.effective_rows(&sheet, &SectionKey::new("Geometry", Some(0))).unwrap();
+    let row = rows.iter().find(|r| r.row_type.as_deref() == Some("NURBSTo")).unwrap();
+    let cell = row.cells.iter().find(|(n, _)| n.as_str() == "E").and_then(|(_, r)| r.value.cell?.value.as_ref()).unwrap();
+    cell.text().to_owned()
 }
 
 fn kinds(d: &Document, id: u32) -> Vec<String> {
@@ -138,6 +149,7 @@ fn curved_lines_are_a_spline_from_the_begin_to_the_end_that_leaves_and_arrives_a
     let d = doc(&s);
     assert_eq!((cell(d, c, "ShapeRouteStyle"), cell(d, c, "ConLineRouteExt")), (Some(1.0), Some(2.0)), "Curved lines");
     assert_eq!(kinds(d, c), ["MoveTo", "NURBSTo"], "A curve is NURBSTo rows");
+    assert!(constructor(d, c).contains(",3,1,1,"), "Degree 3, in lengths: {}", constructor(d, c));
     // The Z through (3.75, 4), (6, 4), (6, 6), (8.25, 6): the spline starts and ends there, is level at both ends and passes the middle of the cross leg.
     let curve = drawn(d, c);
     assert!(near_point(curve[0], (3.75, 4.0)) && near_point(*curve.last().unwrap(), (8.25, 6.0)), "{:?} .. {:?}", curve[0], curve.last());
@@ -149,7 +161,9 @@ fn curved_lines_are_a_spline_from_the_begin_to_the_end_that_leaves_and_arrives_a
     // It follows a shape that moves, and is a curve still.
     run(&mut s, "shape.move", json!({"ids": [2], "dx": 0.0, "dy": -2.0}));
     let d = doc(&s);
-    assert_eq!(kinds(d, c), ["MoveTo", "LineTo"], "ends level with each other are a line");
+    assert_eq!(kinds(d, c), ["MoveTo", "NURBSTo"], "A straight curved connector is a cubic too");
+    let level = drawn(d, c);
+    assert!(level.iter().all(|p| (p.1 - 4.0).abs() < 1.0e-6), "and draws the straight line: {level:?}");
     run(&mut s, "shape.move", json!({"ids": [2], "dx": 1.0, "dy": 3.0}));
     assert_eq!(kinds(doc(&s), c), ["MoveTo", "NURBSTo"]);
     assert_eq!(check_session(&s), Ok(()));
@@ -166,12 +180,168 @@ fn a_curve_of_a_route_with_a_detour_is_still_a_clamped_curve_through_its_ends() 
     let d = doc(&s);
     let curve = drawn(d, c);
     assert!(near_point(curve[0], (3.75, 4.0)) && near_point(*curve.last().unwrap(), (9.75, 4.0)), "{:?} .. {:?}", curve[0], curve.last());
-    // It rounds the corners of the hook round B, and does not cut into B (its top is 4.5).
+    // It rounds the corners of the hook round B (its top is 4.5) and goes round it. The cubic of may clip the corner of the shape it ends on, a long top leg beside a short
+    // end leg taking it in by 0.03 in (item 1 accepts that the curve touches), and no deeper.
     let corners = diacraft_engine::draw::shape_corners(d, 1, b).unwrap();
     let (x0, x1) = (corners.iter().map(|p| p.0).fold(f64::INFINITY, f64::min), corners.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max));
     let (y0, y1) = (corners.iter().map(|p| p.1).fold(f64::INFINITY, f64::min), corners.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max));
-    assert!(curve.iter().all(|p| !(p.0 > x0 + 1e-3 && p.0 < x1 - 1e-3 && p.1 > y0 + 1e-3 && p.1 < y1 - 1e-3)), "the curve is outside B: {curve:?}");
+    let deepest = curve.iter().map(|p| (p.0 - x0).min(x1 - p.0).min(p.1 - y0).min(y1 - p.1)).fold(f64::NEG_INFINITY, f64::max);
+    assert!(deepest < 0.05, "the curve goes {deepest} in into B: {curve:?}");
     assert!(curve.iter().any(|p| p.1 > 4.5), "and goes over it");
+}
+
+/// A curved connector from A's right point to B's left point, B moved down to the height of A: one straight leg, which is a cubic.
+fn level_curve() -> (diacraft_engine::Session, u32, u32) {
+    let (mut s, _, b, c) = z_pair();
+    run(&mut s, "connector.style", json!({"style": "curved", "ids": [c]}));
+    run(&mut s, "shape.move", json!({"ids": [b], "dx": 0.0, "dy": -2.0}));
+    assert_eq!(kinds(doc(&s), c), ["MoveTo", "NURBSTo"]);
+    (s, b, c)
+}
+
+#[test]
+fn a_curved_connector_of_one_straight_leg_is_read_as_that_leg() {
+    let (mut s, b, c) = level_curve();
+    let said = run(&mut s, "connector.path", json!({"id": c}));
+    assert_eq!(said["style"], "curved");
+    assert_eq!(said["points"].as_array().map(Vec::len), Some(2), "{said}");
+    // The three-leg curve has no corners to give.
+    run(&mut s, "shape.move", json!({"ids": [b], "dx": 0.0, "dy": 2.0}));
+    assert!(run(&mut s, "connector.path", json!({"id": c}))["points"].is_null());
+}
+
+#[test]
+fn a_straight_curved_connector_set_never_to_reroute_still_follows_its_shapes() {
+    let (mut s, b, c) = level_curve();
+    run(&mut s, "connector.reroute", json!({"ids": [c], "mode": "never"}));
+    run(&mut s, "shape.move", json!({"ids": [b], "dx": 1.0, "dy": 1.5}));
+    let d = doc(&s);
+    let line = drawn(d, c);
+    let (begin, end) = ((cell(d, c, "BeginX").unwrap(), cell(d, c, "BeginY").unwrap()), (cell(d, c, "EndX").unwrap(), cell(d, c, "EndY").unwrap()));
+    assert!(near_point(line[0], begin) && near_point(*line.last().unwrap(), end), "{line:?} {begin:?} {end:?}");
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// The control points of a curved connector's `MoveTo` and `NURBSTo` rows, on the page.
+fn control_points_on_page(d: &Document, id: u32) -> Vec<P> {
+    let rows = geometry(d, id);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    let nurbs = Nurbs::from_text(&constructor(d, id)).unwrap();
+    let local: Vec<P> = std::iter::once((rows[0].1, rows[0].2))
+        .chain(nurbs.points.iter().map(|p| (p.x, p.y)))
+        .chain(std::iter::once((rows[1].1, rows[1].2)))
+        .collect();
+    let pose = diacraft_engine::draw::Pose {
+        pin: (cell(d, id, "PinX").unwrap(), cell(d, id, "PinY").unwrap()),
+        loc: (cell(d, id, "LocPinX").unwrap(), cell(d, id, "LocPinY").unwrap()),
+        angle: cell(d, id, "Angle").unwrap(),
+        flip_x: false,
+        flip_y: false,
+    };
+    local.into_iter().map(|p| pose.up(p)).collect()
+}
+
+/// A curved connector set never to reroute keeps its points as a right-angle one does, and draws the cubic of them.
+fn fixed_curve_follows(one_bend: bool) {
+    let build = |curved: bool| {
+        let mut s = blank_session();
+        let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+        let (b, point) =
+            if one_bend { (drop_shape(&mut s, "legacy.rectangle", 9.0, 7.0), 2) } else { (drop_shape(&mut s, "legacy.rectangle", 9.0, 6.0), 1) };
+        let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": point}})));
+        if curved {
+            run(&mut s, "connector.style", json!({"style": "curved", "ids": [c]}));
+        }
+        run(&mut s, "connector.reroute", json!({"ids": [c], "mode": "never"}));
+        run(&mut s, "shape.move", json!({"ids": [b], "dx": 1.0, "dy": 1.0}));
+        (s, c)
+    };
+    let expected: Vec<P> =
+        if one_bend { vec![(3.75, 4.0), (10.0, 4.0), (10.0, 7.5)] } else { vec![(3.75, 4.0), (6.0, 4.0), (6.0, 7.0), (9.25, 7.0)] };
+    let (right, rc) = build(false);
+    let right_route = route(doc(&right), rc);
+    assert!(
+        right_route.len() == expected.len() && right_route.iter().zip(&expected).all(|(a, b)| near_point(*a, *b)),
+        "the right-angle route: {right_route:?}"
+    );
+    let (curve, c) = build(true);
+    let d = doc(&curve);
+    assert_eq!(kinds(d, c), ["MoveTo", "NURBSTo"], "one cubic");
+    let nurbs = Nurbs::from_text(&constructor(d, c)).unwrap();
+    assert_eq!(nurbs.degree, 3.0, "degree 3");
+    let (begin, end) = ((cell(d, c, "BeginX").unwrap(), cell(d, c, "BeginY").unwrap()), (cell(d, c, "EndX").unwrap(), cell(d, c, "EndY").unwrap()));
+    assert!(near_point(begin, expected[0]) && near_point(end, *expected.last().unwrap()), "the ends are on the moved shapes: {begin:?} {end:?}");
+    let drawn_curve = drawn(d, c);
+    assert!(near_point(drawn_curve[0], begin) && near_point(*drawn_curve.last().unwrap(), end), "{:?} .. {:?}", drawn_curve[0], drawn_curve.last());
+    let control = control_points_on_page(d, c);
+    for corner in &right_route[1..right_route.len() - 1] {
+        assert!(control.iter().any(|p| near_point(*p, *corner)), "control points {control:?} do not hold the corner {corner:?}");
+    }
+    let expected_control = if one_bend {
+        let between = |a: P, b: P, share: f64| (a.0 + (b.0 - a.0) * share, a.1 + (b.1 - a.1) * share);
+        let (a, corner, b) = (right_route[0], right_route[1], right_route[2]);
+        vec![a, between(a, corner, 0.25), corner, between(corner, b, 0.75), b]
+    } else {
+        right_route.clone()
+    };
+    assert!(
+        control.len() == expected_control.len() && control.iter().zip(&expected_control).all(|(p, q)| near_point(*p, *q)),
+        "the control points are the cubic of the right-angle route's points: {control:?}, expected {expected_control:?}"
+    );
+    let line = diacraft_engine::draw::curved_line(&right_route);
+    assert!(
+        line.iter().all(|p| distance_to(&drawn_curve, *p) < 0.01),
+        "the curve is the cubic of the right-angle route's points: {drawn_curve:?} {line:?}"
+    );
+    assert_eq!(check_session(&curve), Ok(()));
+}
+
+#[test]
+fn a_curved_connector_set_never_with_one_bend_follows_its_shapes_as_a_cubic() {
+    fixed_curve_follows(true);
+}
+
+#[test]
+fn a_curved_connector_set_never_with_two_bends_follows_its_shapes_as_a_cubic() {
+    fixed_curve_follows(false);
+}
+
+#[test]
+fn a_drawio_copy_of_a_curve_holds_the_routes_points_and_not_the_curves_own() {
+    let (mut s, _, _) = level_curve();
+    let dir = crate::edit_foreign::Dir::new();
+    let path = dir.path("curve.drawio");
+    run(&mut s, "file.save_as", json!({"path": path}));
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("curved=1"), "{text}");
+    assert!(!text.contains(r#"as="points""#), "the quarter points are the curve's, not the route's: {text}");
+}
+
+/// The waypoints of the one connector of the draw.io file `xml`, as its `mxPoint` elements.
+fn waypoints(xml: &str) -> Vec<&str> {
+    xml.split(r#"<Array as="points">"#)
+        .skip(1)
+        .filter_map(|rest| rest.split("</Array>").next())
+        .flat_map(|list| list.split("<mxPoint").skip(1))
+        .collect()
+}
+
+#[test]
+fn a_drawio_copy_of_a_curve_of_one_bend_holds_its_corner_and_reopens_through_it() {
+    let mut s = blank_session();
+    let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 7.0);
+    // A's right point to B's lower one: a route of one bend.
+    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 2}})));
+    assert_eq!(run(&mut s, "connector.path", json!({"id": c}))["points"].as_array().map(Vec::len), Some(3), "one bend");
+    run(&mut s, "connector.style", json!({"style": "curved", "ids": [c]}));
+    let (xml, _) = save(doc(&s));
+    assert!(xml.contains("curved=1"), "{xml}");
+    let corner = waypoints(&xml);
+    assert_eq!(corner.len(), 1, "the corner, and no quarter point of its legs: {xml}");
+    let (again, _) = save(&reopen(&xml));
+    assert!(again.contains("curved=1"), "{again}");
+    assert_eq!(waypoints(&again), corner, "opened again, the route goes through the one corner: {again}");
 }
 
 #[test]

@@ -344,6 +344,29 @@ fn a_resize_keeps_its_name_until_the_census_reads_it() {
 }
 
 #[test]
+fn a_placed_two_d_shape_is_named_size_and_position_two_d() {
+    let mut s = blank_session();
+    let a = drop_shape(&mut s, "rectangle", 3.0, 3.0);
+    run(&mut s, "shape.place", json!({"ids": [a], "y": 5.0}));
+    assert_eq!(last(&s), "Size & Position 2-D");
+    assert_eq!(undo(&mut s), "Size & Position 2-D", "edit.undo answers the same name");
+    assert_eq!(redo(&mut s), "Size & Position 2-D");
+    check_session(&s).unwrap();
+}
+
+#[test]
+fn a_placed_one_d_shape_or_a_mixed_place_keeps_set_position() {
+    let mut s = blank_session();
+    let a = drop_shape(&mut s, "rectangle", 3.0, 3.0);
+    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 1.0, "y": 1.0}, "to": {"x": 4.0, "y": 1.0}})));
+    run(&mut s, "shape.place", json!({"ids": [c], "y": 2.0}));
+    assert_eq!(last(&s), "Set position", "a connector is one-dimensional");
+    run(&mut s, "shape.place", json!({"ids": [a, c], "x": 6.0}));
+    assert_eq!(last(&s), "Set position", "shapes of both kinds in one step");
+    check_session(&s).unwrap();
+}
+
+#[test]
 fn a_control_handle_a_connector_leg_and_a_context_command_take_the_references_names() {
     let (mut s, class) = class_page();
     run(&mut s, "shape.move_control", json!({"id": class, "page": 1, "row": "Row_1", "dx": mm(20.0), "dy": 0.0}));

@@ -1,17 +1,13 @@
 //! The Activity Type items convert the activity (vectors): a Task set to Collapsed Sub-Process draws, offers and holds what a Sub-Process does,
 //! and a Sub-Process or a Call Activity set to Task what a Task does.
 
+use super::menus::{SUB_PROCESS, TASK, listed, menu};
 use super::*;
-
-/// A shape's own menu items while it is a task, and while it is a collapsed sub-process. DiaCraft lists a menu in the order of its rows, so Activity Type comes before Call and before
-/// Boundary.
-const TASK_MENU: [&str; 5] = ["Loop", "Task Type", "Compensation", "Activity Type", "Call"];
-const SUB_PROCESS_MENU: [&str; 5] = ["Loop", "Ad-Hoc", "Compensation", "Activity Type", "Boundary"];
 
 /// The words of `BpmnTaskType` that draw a marker.
 const MARKED_TYPES: [&str; 8] = ["Service", "Receive", "Send", "User", "Script", "Manual", "Instantiating Receive", "Business Rule"];
 
-fn choose(s: &mut Session, id: u32, row: &str) -> Value {
+pub(super) fn choose(s: &mut Session, id: u32, row: &str) -> Value {
     run(s, "shape.run_action", json!({ "id": id, "row": row }))
 }
 
@@ -32,29 +28,6 @@ fn word(s: &mut Session, id: u32, row: &str) -> String {
 
 fn item(s: &Session, id: u32, row: &str) -> draw::actions::Item {
     draw::actions::item(s.document().unwrap(), first_page(s), id, row).unwrap()
-}
-
-/// The shape's menu: its own items, each with the labels of the rows in its flyout (a row whose `FlyoutChild` is true goes under the item before it).
-fn menu(s: &mut Session, id: u32) -> Vec<(String, Vec<String>)> {
-    let items = draw::actions::menu(s.document().unwrap(), first_page(s), id).unwrap();
-    let mut tree: Vec<(String, Vec<String>)> = Vec::new();
-    for found in items {
-        if truth(s, id, &format!("Actions.{}.FlyoutChild", found.row)) {
-            tree.last_mut().expect("a row of a flyout follows an item").1.push(found.label);
-        } else {
-            tree.push((found.label, Vec::new()));
-        }
-    }
-    tree
-}
-
-fn own_items(tree: &[(String, Vec<String>)]) -> Vec<&str> {
-    tree.iter().map(|(label, _)| label.as_str()).collect()
-}
-
-fn flyout<'a>(tree: &'a [(String, Vec<String>)], of: &str) -> Vec<&'a str> {
-    let (_, rows) = tree.iter().find(|(label, _)| label == of).unwrap_or_else(|| panic!("no item {of}: {tree:?}"));
-    rows.iter().map(String::as_str).collect()
 }
 
 /// The picture of a freshly dropped `master` with these Shape Data rows set.
@@ -115,11 +88,8 @@ fn the_loop_of_a_converted_task_stands_left_of_the_plus_box() {
 
 #[test]
 fn a_converted_task_offers_the_items_of_a_sub_process() {
-    let (mut s, shape) = converted_task();
-    let tree = menu(&mut s, shape);
-    assert_eq!(own_items(&tree), SUB_PROCESS_MENU);
-    assert_eq!(flyout(&tree, "Boundary"), ["Default", "Event", "Call"]);
-    assert_eq!(flyout(&tree, "Compensation"), ["Transaction"]);
+    let (s, shape) = converted_task();
+    assert_eq!(menu(&s, shape), listed(SUB_PROCESS));
     assert!(!item(&s, shape, "BoundaryCall").begins_group, "Call is in Boundary's flyout and starts no group");
 }
 
@@ -143,10 +113,18 @@ fn a_converted_task_set_back_to_task_shows_its_task_type_marker_and_its_own_item
     let (mut s, shape) = converted_task();
     choose(&mut s, shape, "Task");
     assert_eq!(difference(&dropped("bpmn.task", &[("BpmnTaskType", "Service")]), &picture(&s)), None, "the gear is back and the plus gone");
-    assert_eq!(own_items(&menu(&mut s, shape)), TASK_MENU);
+    assert_eq!(menu(&s, shape), listed(TASK));
 }
 
-/// The ad hoc tilde joins the bottom row (loop, tilde, compensation, plus) and the Event boundary is dotted.
+/// The centre of each named marker, in inches from the Task's left edge (the box is 1 inch wide).
+fn stands_at(s: &Session, shape: u32, markers: &[(&str, f64)]) {
+    for (name, want) in markers {
+        let x = place(s, shape, name);
+        assert!((x - want).abs() < 1e-6, "the {name} marker stands at {want}, not {x}");
+    }
+}
+
+/// The ad hoc tilde stands to the right of the plus box, and the Event boundary is dotted.
 #[test]
 fn a_converted_task_takes_the_ad_hoc_marker_and_the_event_border() {
     let (mut s, shape) = converted_task();
@@ -154,15 +132,90 @@ fn a_converted_task_takes_the_ad_hoc_marker_and_the_event_border() {
     choose(&mut s, shape, "AdHoc");
     let tilde = difference(&before, &picture(&s)).expect("the ad hoc tilde shows");
     assert!(within(tilde, at::bottom_row(), 0.02), "in the bottom row: {tilde:?}");
+    stands_at(&s, shape, &[("Collapsed", 0.4), ("Ad hoc", 0.6)]);
     assert_eq!(runs_along(&picture(&s), 0.375, (-0.35, 0.35)), 1, "the border is still solid");
     choose(&mut s, shape, "BoundaryEvent");
     let runs = runs_along(&picture(&s), 0.375, (-0.35, 0.35));
     assert!(runs >= 7, "the border is dotted: {runs} runs");
-    choose(&mut s, shape, "StandardLoop");
-    choose(&mut s, shape, "Compensation");
-    let row = ["Loop", "Ad hoc", "Compensation", "Collapsed"].map(|name| place(&s, shape, name));
-    for (at, (x, want)) in row.iter().zip([0.2, 0.4, 0.6, 0.8]).enumerate() {
-        assert!((x - want).abs() < 1e-6, "marker {at} of {row:?} stands at {want}");
+}
+
+/// Loop, compensation, plus and ad hoc tilde, left to right; as a Task, the loop and the compensation marker stay.
+#[test]
+fn the_four_bottom_markers_stand_in_order_and_a_task_keeps_only_the_first_two() {
+    let (mut s, shape) = converted_task();
+    for row in ["StandardLoop", "Compensation", "AdHoc"] {
+        choose(&mut s, shape, row);
+    }
+    stands_at(&s, shape, &[("Loop", 0.2), ("Compensation", 0.4), ("Collapsed", 0.6), ("Ad hoc", 0.8)]);
+    choose(&mut s, shape, "Task");
+    stands_at(&s, shape, &[("Loop", 0.4), ("Compensation", 0.6)]);
+    let without_tilde = dropped("bpmn.task", &[("BpmnTaskType", "Service"), ("BpmnLoopType", "Standard"), ("BpmnIsForCompensation", "true")]);
+    assert_eq!(difference(&without_tilde, &picture(&s)), None, "no plus box and no tilde are drawn on a Task");
+    assert!(item(&s, shape, "Compensation").checked, "Compensation is still ticked");
+    assert!(truth(&mut s, shape, "Prop.BpmnAdHoc"), "the Ad-Hoc row keeps its word");
+}
+
+/// A Task draws no ad hoc tilde, whatever `BpmnAdHoc` holds; made a sub-process again it draws it.
+#[test]
+fn a_task_draws_no_ad_hoc_tilde_and_keeps_the_word_for_a_sub_process() {
+    for master in ["bpmn.task", "bpmn.sub-process", "bpmn.call-activity"] {
+        let (mut s, shape) = one(master);
+        choose(&mut s, shape, "Task");
+        let as_task = picture(&s);
+        set_data(&mut s, shape, "BpmnAdHoc", json!(true));
+        assert_eq!(difference(&as_task, &picture(&s)), None, "{master}: a Task draws no tilde");
+        assert!(truth(&mut s, shape, "Prop.BpmnAdHoc"), "{master}: the row is set");
+        choose(&mut s, shape, "CollapsedSubProcess");
+        let row_with_tilde = dropped("bpmn.sub-process", &[("BpmnAdHoc", "true")]);
+        assert!(same_in(&row_with_tilde, &picture(&s), at::bottom_row()), "{master}: a sub-process draws it again");
+    }
+}
+
+// ---- the Shape Data rows follow the kind --------------------------------------------------------------------------------------
+
+/// The labels the Shape Data window lists for a shape, and the items of its BoundaryType list.
+fn shape_data(s: &mut Session, id: u32) -> (Vec<String>, Vec<String>) {
+    let listed = run(s, "shapedata.list", json!({ "id": id }));
+    let fields = listed["fields"].as_array().expect("fields");
+    let labels = fields.iter().map(|f| f["label"].as_str().unwrap_or_default().to_owned()).collect();
+    let boundary = fields.iter().find(|f| f["row"] == "BpmnBoundaryType").expect("the BoundaryType field");
+    let items = boundary["items"].as_array().expect("a list").iter().map(|i| i.as_str().unwrap_or_default().to_owned()).collect();
+    (labels, items)
+}
+
+/// What the Shape Data window shows a sub-process and a task.
+fn rows_of_a_sub_process() -> (Vec<String>, Vec<String>) {
+    let labels = ["Categories", "Documentation", "LoopType", "SubProcessType", "IsForCompensation", "AdHoc", "BoundaryType"];
+    (labels.map(str::to_owned).to_vec(), ["Default", "Call", "Event", "Transaction"].map(str::to_owned).to_vec())
+}
+
+fn rows_of_a_task() -> (Vec<String>, Vec<String>) {
+    let labels = ["Categories", "Documentation", "LoopType", "TaskType", "IsForCompensation", "BoundaryType"];
+    (labels.map(str::to_owned).to_vec(), ["Default", "Call"].map(str::to_owned).to_vec())
+}
+
+#[test]
+fn a_converted_task_lists_the_shape_data_of_a_sub_process_and_back_as_a_task_its_own() {
+    let (mut s, shape) = converted_task();
+    assert_eq!(shape_data(&mut s, shape), rows_of_a_sub_process());
+    choose(&mut s, shape, "Task");
+    assert_eq!(shape_data(&mut s, shape), rows_of_a_task());
+    set_data(&mut s, shape, "BpmnActivityType", json!("Sub-Process"));
+    assert_eq!(shape_data(&mut s, shape), rows_of_a_sub_process(), "the row decides, however it is set");
+}
+
+/// The three activities follow the row the same way, as dropped and converted.
+#[test]
+fn the_shape_data_of_every_activity_follows_its_activity_type() {
+    let dropped_as =
+        [("bpmn.task", rows_of_a_task()), ("bpmn.sub-process", rows_of_a_sub_process()), ("bpmn.call-activity", rows_of_a_sub_process())];
+    for (master, want) in dropped_as {
+        let (mut s, shape) = one(master);
+        assert_eq!(shape_data(&mut s, shape), want, "{master}: as dropped");
+        for (row, after) in [("CollapsedSubProcess", rows_of_a_sub_process()), ("Task", rows_of_a_task())] {
+            choose(&mut s, shape, row);
+            assert_eq!(shape_data(&mut s, shape), after, "{master}: after {row}");
+        }
     }
 }
 
@@ -176,9 +229,7 @@ fn a_sub_process_or_a_call_activity_set_to_task_draws_offers_and_holds_what_a_ta
         choose(&mut s, shape, "Task");
         assert_eq!(difference(&dropped("bpmn.task", &[("BpmnBoundaryType", boundary)]), &picture(&s)), None, "{master}: it draws as a Task");
         assert_eq!(word(&mut s, shape, "BpmnBoundaryType"), boundary, "{master}: the border is kept");
-        let tree = menu(&mut s, shape);
-        assert_eq!(own_items(&tree), TASK_MENU, "{master}");
-        assert_eq!(flyout(&tree, "Compensation"), Vec::<&str>::new(), "{master}: no Transaction");
+        assert_eq!(menu(&s, shape), listed(TASK), "{master}");
         assert!(item(&s, shape, "BoundaryCall").begins_group, "{master}: Call is an item of its own, in a group of its own");
         assert!(!truth(&mut s, shape, "Prop.BpmnIsCollapsed"), "{master}");
     }
@@ -222,10 +273,10 @@ fn the_menu_of_an_activity_follows_its_activity_type_row() {
     assert_eq!(ticks(&s), (false, true));
     set_data(&mut s, shape, "BpmnActivityType", json!("Task"));
     assert_eq!(ticks(&s), (true, false));
-    assert_eq!(own_items(&menu(&mut s, shape)), TASK_MENU);
+    assert_eq!(menu(&s, shape), listed(TASK));
     set_data(&mut s, shape, "BpmnActivityType", json!("Sub-Process"));
     assert_eq!(ticks(&s), (false, true));
-    assert_eq!(own_items(&menu(&mut s, shape)), SUB_PROCESS_MENU);
+    assert_eq!(menu(&s, shape), listed(SUB_PROCESS));
 }
 
 #[test]
@@ -247,11 +298,11 @@ fn a_converted_task_keeps_its_menu_through_a_save_and_can_be_converted_back() {
         let mut again = Session::new();
         run(&mut again, "file.open", json!({ "path": path }));
         let shape = again.document().unwrap().pages.get(0).unwrap().shapes.get(0).unwrap().id;
-        let tree = menu(&mut again, shape);
-        assert_eq!(own_items(&tree), SUB_PROCESS_MENU, "{name}");
-        assert_eq!(flyout(&tree, "Boundary"), ["Default", "Event", "Call"], "{name}");
+        assert_eq!(menu(&again, shape), listed(SUB_PROCESS), "{name}");
+        assert_eq!(shape_data(&mut again, shape), rows_of_a_sub_process(), "{name}: the Shape Data rows");
         choose(&mut again, shape, "Task");
-        assert_eq!(own_items(&menu(&mut again, shape)), TASK_MENU, "{name}");
+        assert_eq!(shape_data(&mut again, shape), rows_of_a_task(), "{name}: and after the conversion");
+        assert_eq!(menu(&again, shape), listed(TASK), "{name}");
         assert!(item(&again, shape, "BoundaryCall").begins_group, "{name}");
         assert!(!truth(&mut again, shape, "Prop.BpmnIsCollapsed"), "{name}");
     }

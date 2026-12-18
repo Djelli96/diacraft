@@ -1,26 +1,28 @@
 //! A report written to a CSV file.
 //!
 //! The scan is the run's (`scan.rs`, [`walk_page`]): the same definitions, the same matching and the same columns, so a file holds the rows a table would.
+//! The four process lists take their order from [`matches_by_text`]: each page's records go by Displayed Text, and the pages keep the drawing's order.
 //! What differs is what is kept. **A cell is not cut at the table's 160 characters**: it is plain text whole, and the file's writer (`diacraft_data::Writer`)
 //! cuts a field at the length a spreadsheet's cell holds and counts it. The scan reads one page, or every foreground page in order (a background page is
 //! not read), with a **Page** column first for the latter. Every record goes into the writer as it is made, so the rows are never held twice. The heading
 //! is the report's columns, written before the first record.
 //!
 //! **Inventory** counts each page's shapes by kind (`inventory.rs`) and writes a record for each kind once the page is read: the kinds of a page in
-//! name order, the row of the shapes with no master's name last, and with every page a record for each page and kind. `matched` counts the shapes counted.
+//! name order, and with every page a record for each page and kind. `matched` counts the shapes counted.
 //!
 //! **Caps**: [`MAX_EXPORT_PAGE_SHAPES`] shapes read on a page, [`MAX_EXPORT_SHAPES`] in all, [`MAX_EXPORT_RECORDS`] records and
 //! [`MAX_EXPORT_BYTES`] bytes in the file. Past one the scan stops and the file holds the records kept; the answer says which cap in its notes, and a note is never
 //! written into the file.
 
 use diacraft_data::{Error as DataError, Separator, Writer};
-use diacraft_doc::{Document, Page};
+use diacraft_doc::{Document, Page, ShapeRef};
 
 use super::defs::{Column, Report, Rows};
 use super::inventory::Tally;
-use super::scan::{Cells, End, MAX_REPORT_SHAPES, Reads, cell, columns_of, fields_at, plain_whole, unread_note, walk_page};
-use crate::draw::Problem;
+use super::inventory::with_what_it_counts;
+use super::scan::{Cells, End, MAX_REPORT_SHAPES, Reads, cell, columns_of, fields_at, matches_by_text, plain_whole, unread_note, walk_page};
 use crate::draw::worked::Worked;
+use crate::draw::{Problem, Reader};
 
 /// The most shapes an export reads on one page.
 pub const MAX_EXPORT_PAGE_SHAPES: usize = MAX_REPORT_SHAPES;
@@ -161,11 +163,42 @@ fn write_kinds(
     Ok(true)
 }
 
+/// The record of the shape at `at`: the page's `name` first with every page, then a cell for each column, whole.
+fn record_of(doc: &Document, worked: &Worked<'_>, at: &ShapeRef, columns: &[Column], name: Option<&str>, unread: &mut usize) -> Vec<String> {
+    let fields = fields_at(doc, at, unread);
+    let mut record: Vec<String> = Vec::with_capacity(columns.len().saturating_add(1));
+    if let Some(name) = name {
+        record.push(name.to_owned());
+    }
+    record.extend(columns.iter().map(|c| cell(worked, at, &fields, c, Cells::Whole)));
+    record
+}
+
+/// Writes the records of `matches` in their order, until a cap stops the export. → whether to go on to the next page.
+fn write_matches(
+    writer: &mut Writer,
+    matches: &[ShapeRef],
+    mut record: impl FnMut(&ShapeRef) -> Vec<String>,
+    limits: Limits,
+    out: &mut Exported,
+) -> Result<bool, DataError> {
+    for here in matches {
+        out.matched = out.matched.saturating_add(1);
+        match write_record(writer, &record(here), limits, out) {
+            Wrote::Kept => {}
+            Wrote::Capped => return Ok(false),
+            Wrote::Broken(e) => return Err(e),
+        }
+    }
+    Ok(true)
+}
+
 /// Reads `scope` of `doc` for `report` and writes the file, with the caps in `limits`.
 pub fn export(doc: &Document, scope: Scope, report: &Report, separator: Separator, limits: Limits) -> Result<Exported, Problem> {
     let all = matches!(scope, Scope::AllPages);
     let pages = pages_of(doc, scope)?;
-    let worked = Worked::new(doc);
+    let reader = Reader::new(doc);
+    let worked = reader.worked();
     let failed = |e: DataError| Problem::failed(format!("the file could not be made: {e}"));
     let mut writer = Writer::new(separator, limits.bytes).map_err(failed)?;
     let mut reads = Reads { page_cap: limits.page_shapes, total_cap: limits.shapes, total: 0 };
@@ -178,34 +211,36 @@ pub fn export(doc: &Document, scope: Scope, report: &Report, separator: Separato
         out.pages = out.pages.saturating_add(1);
         let name = plain_whole(&page.name);
         let mut tally = Tally::default();
-        let end = walk_page(&worked, page.id, &page.shapes, report, &mut reads, |here, shape| {
-            if report.rows == Rows::ByMaster {
-                tally.add(shape);
-                return true;
-            }
-            out.matched = out.matched.saturating_add(1);
-            let fields = fields_at(doc, here, &mut unread);
-            let mut record: Vec<String> = Vec::with_capacity(columns.len().saturating_add(1));
-            if all {
-                record.push(name.clone());
-            }
-            record.extend(columns.iter().map(|c| cell(&worked, here, &fields, c, Cells::Whole)));
-            match write_record(&mut writer, &record, limits, &mut out) {
-                Wrote::Kept => true,
-                Wrote::Capped => false,
-                Wrote::Broken(e) => {
-                    broken = Some(e);
-                    false
+        let page_name = all.then_some(name.as_str());
+        let end = if report.rows == Rows::EachShapeByText {
+            let (matches, end) = matches_by_text(worked, page.id, &page.shapes, report, &mut reads);
+            let record = |here: &ShapeRef| record_of(doc, worked, here, &columns, page_name, &mut unread);
+            if write_matches(&mut writer, &matches, record, limits, &mut out).map_err(failed)? { end } else { End::Stopped }
+        } else {
+            walk_page(worked, page.id, &page.shapes, report, &mut reads, |here, shape| {
+                if report.rows == Rows::ByMaster {
+                    tally.add(&reader, here, shape);
+                    return true;
                 }
-            }
-        });
+                out.matched = out.matched.saturating_add(1);
+                let record = record_of(doc, worked, here, &columns, page_name, &mut unread);
+                match write_record(&mut writer, &record, limits, &mut out) {
+                    Wrote::Kept => true,
+                    Wrote::Capped => false,
+                    Wrote::Broken(e) => {
+                        broken = Some(e);
+                        false
+                    }
+                }
+            })
+        };
         if let Some(e) = broken.take() {
             return Err(failed(e));
         }
         // Inventory's records of the page, once it is read: what was counted, a cap met included.
         if report.rows == Rows::ByMaster {
             out.matched = out.matched.saturating_add(tally.counted());
-            let going_on = write_kinds(doc, &mut writer, &tally, all.then_some(name.as_str()), limits, &mut out).map_err(failed)?;
+            let going_on = write_kinds(doc, &mut writer, &tally, page_name, limits, &mut out).map_err(failed)?;
             if !going_on {
                 break;
             }
@@ -258,10 +293,12 @@ pub fn export(doc: &Document, scope: Scope, report: &Report, separator: Separato
     Ok(out)
 }
 
-/// The words a run that matches nothing answers, in the form of `report.run`'s: the report's name in quotes, and nothing was written.
-pub fn nothing_matched(report: &Report, scope: Scope) -> String {
-    match scope {
+/// The words an export that matches nothing answers, when the scan read `read` shapes, in the form of `report.run`'s: the report's name in quotes, and
+/// nothing was written.
+pub fn nothing_matched(report: &Report, scope: Scope, read: usize) -> String {
+    let words = match scope {
         Scope::Page(_) => format!("No shape on the page matches the report \"{}\", so no file was written.", report.name),
         Scope::AllPages => format!("No shape on any page matches the report \"{}\", so no file was written.", report.name),
-    }
+    };
+    with_what_it_counts(report, read, words)
 }

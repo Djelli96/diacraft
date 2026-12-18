@@ -41,25 +41,43 @@ fn a_spacing_is_clamped_to_one_paper_inch_and_a_bad_one_is_the_roots() {
     }
 }
 
-/// On a page of drawing scale 1, `LineToNodeX` of -0.2 is a clearance of 0.125 beside upright legs, 0 is none, 3 is 1; with a drawing scale of 10 inches to the page's 1, 3 is 3; a page with no
+/// On a page of drawing scale 1, `LineToNodeX` of -0.2 is a stub of 0.125 beside upright legs, 0 is none, 3 is 1; with a drawing scale of 10 inches to the page's 1, 3 is 3; a page with no
 /// `LineToNodeY` and a root holding 0.0984251969 is that beside level legs.
 #[test]
-fn the_clearance_is_the_pages_cell_clamped_in_drawing_units() {
+fn the_stub_is_the_pages_connector_to_shape_cell_clamped_in_drawing_units() {
     let root = [("LineToNodeX", "0.125"), ("LineToNodeY", "0.0984251969")];
-    assert_eq!(settings_of(&[("LineToNodeX", "-0.2")], &root).clearance.0, 0.125, "below 0 is the root's US value");
-    assert_eq!(settings_of(&[("LineToNodeX", "0")], &root).clearance.0, 0.0, "0 is a leg along a box's edge");
-    assert_eq!(settings_of(&[("LineToNodeX", "3")], &root).clearance.0, 1.0, "over one paper inch is one");
+    assert_eq!(settings_of(&[("LineToNodeX", "-0.2")], &root).stub.0, 0.125, "below 0 is the root's US value");
+    assert_eq!(settings_of(&[("LineToNodeX", "0")], &root).stub.0, 0.0, "0 is a leg along a box's edge");
+    assert_eq!(settings_of(&[("LineToNodeX", "3")], &root).stub.0, 1.0, "over one paper inch is one");
     assert_eq!(
-        settings_of(&[("LineToNodeX", "3"), ("PageScale", "1"), ("DrawingScale", "10")], &root).clearance.0,
+        settings_of(&[("LineToNodeX", "3"), ("PageScale", "1"), ("DrawingScale", "10")], &root).stub.0,
         3.0,
         "a paper inch is ten drawing units"
     );
-    assert_eq!(settings_of(&[("LineToNodeX", "30"), ("PageScale", "1"), ("DrawingScale", "10")], &root).clearance.0, 10.0);
+    assert_eq!(settings_of(&[("LineToNodeX", "30"), ("PageScale", "1"), ("DrawingScale", "10")], &root).stub.0, 10.0);
     let metric = settings_of(&[("LineToNodeX", "0.25")], &root);
-    assert_eq!(metric.clearance, (0.25, 0.0984251969), "the page's own X and the root's Y");
-    assert_eq!(settings_of(&[], &[]).clearance, (0.125, 0.125), "found nowhere: the root's US value");
+    assert_eq!(metric.stub, (0.25, 0.0984251969), "the page's own X and the root's Y");
+    assert_eq!(settings_of(&[], &[]).stub, (0.125, 0.125), "found nowhere: the root's US value");
     let spaced = settings_of(&[("LineToLineX", "0.2"), ("LineToLineY", "7")], &root);
-    assert_eq!(spaced.spacing, (0.2, 1.0), "the spacing is read and clamped as the clearance is");
+    assert_eq!(spaced.spacing, (0.2, 1.0), "the spacing is read and clamped as the stub is");
+}
+
+/// A route keeps half of `AvenueSize` from a shape it goes round, whatever `LineToNode` is, each in its own direction, and the clamp to one paper inch comes first.
+#[test]
+fn the_clearance_is_half_the_space_between_shapes_whatever_the_connector_to_shape_distance() {
+    let root = [("LineToNodeX", "0.125"), ("LineToNodeY", "0.125"), ("AvenueSizeX", "0.375"), ("AvenueSizeY", "0.375")];
+    assert_eq!(settings_of(&[], &root).clearance, (0.1875, 0.1875), "a new drawing: half of 0.375, not 0.125");
+    assert_eq!(settings_of(&[], &[]).clearance, (0.1875, 0.1875), "found nowhere: the root's US values");
+    let flowchart = settings_of(&[("AvenueSizeX", "0.5"), ("AvenueSizeY", "0.5")], &root);
+    assert_eq!((flowchart.clearance, flowchart.stub), ((0.25, 0.25), (0.125, 0.125)), "a flowchart page: a quarter inch, and the stub as it was");
+    let wide = settings_of(&[("LineToNodeX", "0.5"), ("LineToNodeY", "0.0625")], &root);
+    assert_eq!((wide.clearance, wide.stub), ((0.1875, 0.1875), (0.5, 0.0625)), "half of the space each way; the stub takes LineToNode");
+    assert_eq!(settings_of(&[("AvenueSizeX", "3"), ("AvenueSizeY", "1")], &root).clearance, (0.5, 0.5), "over one paper inch is one, and half of it");
+    assert_eq!(
+        settings_of(&[("AvenueSizeX", "3.75"), ("PageScale", "1"), ("DrawingScale", "10")], &root).clearance.0,
+        1.875,
+        "half of the drawing units of the cell, on a page whose paper inch is ten"
+    );
 }
 
 /// The costs are paper inches times the page's scale, the near cost per unit is 1, and the first area reaches one paper inch past the ends.

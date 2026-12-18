@@ -12,7 +12,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::data_sets::{LinkReplace, SourceKind};
+use diacraft_doc::data_sets::SourceKind;
 use diacraft_doc::standin::Original;
 use diacraft_doc::{Document, Format, MAX_SHAPE_DEPTH, Part, RawElement, RawNode, Shape, ShapeList};
 use diacraft_opc::xml::{El, Node};
@@ -464,24 +464,16 @@ fn shape_items(list: &ShapeList, kind: Kind, of: u32, sheets: &mut Sheets, stamp
     Ok(())
 }
 
-/// What a VSDX file cannot say of where a data set's rows came from: a text file's delimiter, encoding and full path, what an import kept, and the link replace rule.
+/// What a VSDX file cannot say of where a data set's rows came from: a text file's delimiter, encoding and full path, and what an import kept.
 /// Refresh Data's "show on file open" is the drawing's, and the file has no place for it either: every item says it when it is on.
 fn data_source_items(doc: &Document, b: &mut Built) -> R<()> {
     let on_open = doc.data_sets.window().refresh_on_open;
     for set in doc.data_sets.iter() {
         let Some(source) = set.source() else { continue };
-        let rule = set.settings().replace_links;
-        let says_more = on_open
-            || source.kind == SourceKind::Csv
-            || source.columns_kept.is_some()
-            || !source.rows_left_out.is_empty()
-            || rule != LinkReplace::Prompt;
+        let says_more = on_open || source.kind == SourceKind::Csv || source.columns_kept.is_some() || !source.rows_left_out.is_empty();
         let Some(texts) = crate::data_parts::connection_texts(set).filter(|_| says_more) else { continue };
         let fragment = diacraft_sheetxml::model::encode_data_source(source).map_err(refused)?;
         let mut keys = vec![("id", set.id().to_string())];
-        if rule != LinkReplace::Prompt {
-            keys.push(("replace-links", rule.word().to_owned()));
-        }
         if on_open {
             keys.push(("refresh-on-open", "1".to_owned()));
         }

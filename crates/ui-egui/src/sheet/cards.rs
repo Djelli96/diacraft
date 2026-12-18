@@ -19,6 +19,7 @@ use std::sync::Arc;
 use diacraft_engine::doc::{DISPLAY_ORDER, SheetKind};
 use diacraft_engine::sheetview::Place;
 use diacraft_engine::{Result, shown};
+use diacraft_i18n::tc;
 use egui::text::LayoutJob;
 use egui::{
     Align2, Color32, Context, CornerRadius, FontId, Galley, Id, Key, Modifiers, Rect, RichText, Role, Sense, Stroke, StrokeKind, TextBuffer,
@@ -60,7 +61,7 @@ pub fn sections_menu(app: &mut DiacraftApp, ui: &mut Ui, t: &Tokens) {
     ui.set_min_width(220.0);
     if rows.is_empty() {
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
-        let words = "No ShapeSheet is open";
+        let words = tc!("ribbon", "No ShapeSheet is open");
         resp.widget_info(|| WidgetInfo::labeled(Role::Label, true, words));
         ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, words, theme::font(size::LABEL), t.text_dim);
         return;

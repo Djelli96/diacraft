@@ -14,6 +14,8 @@ use crate::native_common::Dir;
 use crate::shapedata::{cell, refused, set as type_value, value_of, with_rows};
 use crate::{blank_session, run, snapshot};
 
+mod left_out;
+
 /// `ID,Name,Cost` with rows `1,Ann,12`, `2,Bo,20` and `3,Cy,7`.
 const COSTS: &str = "ID,Name,Cost\n1,Ann,12\n2,Bo,20\n3,Cy,7\n";
 /// The file: the rows in another order, `3` and `2` with other costs, and a row `4`.
@@ -140,6 +142,10 @@ fn deleted_row(set: u32, shape: u32, row: u32) -> Value {
     json!({"set": set, "page": 1, "shape": shape, "row": row, "kind": "deleted_row", "rows": []})
 }
 
+fn deleted_row_on(page: u32, set: u32, shape: u32, row: u32) -> Value {
+    json!({"set": set, "page": page, "shape": shape, "row": row, "kind": "deleted_row", "rows": []})
+}
+
 fn repeated_row(set: u32, shape: u32, row: u32, candidates: &[u32]) -> Value {
     json!({"set": set, "page": 1, "shape": shape, "row": row, "kind": "repeated_row", "rows": candidates})
 }
@@ -161,6 +167,10 @@ fn number(s: &Session, id: u32, name: &str) -> f64 {
 
 fn exists(s: &Session, id: u32) -> bool {
     doc(s).find_shape(Owner::Page(1), id).is_some()
+}
+
+fn exists_on(s: &Session, page: u32, id: u32) -> bool {
+    doc(s).find_shape(Owner::Page(page), id).is_some()
 }
 
 // ------------------------------------------------------------------------------------------------------------ matching the rows
@@ -453,6 +463,47 @@ fn delete_shape_deletes_the_shape_asked_and_delete_all_deletes_every_one_listed_
     run(&mut c.s, "edit.undo", json!({}));
     assert!(exists(&c.s, a) && exists(&c.s, twin));
     assert_eq!(conflicts(&mut c.s).len(), 2);
+}
+
+/// Two pages with a shape in conflict on each, linked to rows 1 and 2.
+fn two_pages_in_conflict() -> (Costs, u32, u32, u32) {
+    let mut c = costs();
+    let first = c.linked(1);
+    let second_page = number_of(&run(&mut c.s, "page.add", json!({"name": "Second"}))["id"]);
+    let second = number_of(&run(&mut c.s, "shape.drop", json!({"master": "rectangle", "page": second_page, "x": 2.0, "y": 4.0}))["id"]);
+    run(&mut c.s, "data.link", json!({"set": c.set, "row": 2, "shapes": [second], "page": second_page}));
+    c.file("ID,Name,Cost\n3,Cy,7\n");
+    c.refresh();
+    assert_eq!(conflicts(&mut c.s), [deleted_row(c.set, first, 1), deleted_row_on(second_page, c.set, second, 2)]);
+    (c, second_page, first, second)
+}
+
+#[test]
+fn delete_all_passes_over_a_page_whose_conflicting_shape_is_locked_and_takes_the_others_in_one_step() {
+    let (mut c, second_page, first, second) = two_pages_in_conflict();
+    run(&mut c.s, "shape.protect", json!({"ids": [first], "page": 1, "locks": {"delete": true}}));
+    let before = steps(&c.s);
+    let answer = run(&mut c.s, "data.resolve", json!({"set": c.set, "action": "delete"}));
+    assert_eq!(answer["resolved"], json!([{"page": second_page, "shape": second}]));
+    assert_eq!(answer["conflicts"], json!(1));
+    assert!(exists(&c.s, first), "the locked shape stays");
+    assert!(!exists_on(&c.s, second_page, second), "the shape of the other page went");
+    assert_eq!(conflicts(&mut c.s), [deleted_row(c.set, first, 1)]);
+    assert_eq!(steps(&c.s), before + 1);
+    run(&mut c.s, "edit.undo", json!({}));
+    assert!(exists(&c.s, first) && exists_on(&c.s, second_page, second));
+    assert_eq!(conflicts(&mut c.s), [deleted_row(c.set, first, 1), deleted_row_on(second_page, c.set, second, 2)]);
+}
+
+#[test]
+fn delete_all_is_refused_when_every_conflicting_shape_is_locked() {
+    let (mut c, second_page, first, second) = two_pages_in_conflict();
+    run(&mut c.s, "shape.protect", json!({"ids": [first], "page": 1, "locks": {"delete": true}}));
+    run(&mut c.s, "shape.protect", json!({"ids": [second], "page": second_page, "locks": {"delete": true}}));
+    let why = refused(&mut c.s, "data.resolve", json!({"set": c.set, "action": "delete"}));
+    assert!(why.contains("locked against deletion") && why.contains("not deleted"), "{why}");
+    assert!(exists(&c.s, first) && exists_on(&c.s, second_page, second));
+    assert_eq!(conflicts(&mut c.s), [deleted_row(c.set, first, 1), deleted_row_on(second_page, c.set, second, 2)]);
 }
 
 #[test]

@@ -72,7 +72,7 @@ pub(super) enum Baseline {
 
 /// Which side of the anchor point a text goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Anchor {
+pub enum Anchor {
     Start,
     Middle,
     End,

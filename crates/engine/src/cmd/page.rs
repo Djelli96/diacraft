@@ -20,7 +20,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              like: whole number, optional, the id of a page whose setup (size, orientation, scale, units, shadow, ruler and grid) the new page copies, and, when that page is a foreground page, whose background page the new page takes; \
              after: whole number, optional, the id of a page that is not a background, which the new page is put right after (default: after the last page that is not a background), and a background page has no place among them, so `after` with `background` is refused; \
              background: true or false, optional (default false), the new page is a background page, kept with the background pages before the pages that are not backgrounds, and the pages that are not backgrounds name it in Page Setup",
-            has_document,
+            super::documents::can_edit_pages,
             add
         ),
         cmd!(
@@ -37,8 +37,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Duplicate Page",
             ["Page"],
             None,
-            "id: whole number, optional, the id of the page to copy (default: the first page that is not a background): the copy has its shapes, connections, layers and page cells, is named as a new page is (\"Page-N\" for a page that is not a background, \"VBackground-N\" for a background page, as `page.add` names one), is put right after it, and is a background page when it is",
-            has_document,
+            "id: whole number, optional, the id of the page to copy (default: the first page that is not a background): the copy has its shapes, connections, layers and page cells, and is a background page when the source is. A copy of a page that is not a background is named as a new page is (\"Page-N\") and put right after it. A copy of a background page is named \"Background-N\" (the number of background pages plus one, or the next no page is called by) and put after the last background page",
+            super::documents::can_edit_pages,
             duplicate
         ),
     ]
@@ -114,7 +114,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-/// Puts a copy of a page right after it → `{id, name, from}`: the new page's `ID` and name (the name a new page would take), and the `ID` of the page it is a copy of.
+/// Puts a copy of a page after it → `{id, name, from}`: the new page's `ID` and name (which also says where the copy goes), and the `ID` of the page it is a copy of.
 /// One undo step, "Duplicate Page" (census).
 fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "page.duplicate";

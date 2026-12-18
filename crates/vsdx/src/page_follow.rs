@@ -13,7 +13,8 @@
 //! **The links of a drawing follow the page too**. A link with no `Address` goes to a page of this drawing: its `SubAddress` is the page's name, or the page's name, a slash and a shape
 //! A `SubAddress` that is plain text (a cell with no formula of its own) and names a page the writer renamed is written with the page's new name,
 //! the blanks round it and the text after a slash kept; the page is found by its name as a click finds it, the first page with the name (and, after that, by its universal name, as the formulas do), against the pages as they
-//! were. The `SubAddress` of a link with an address (the fragment of a web address) is not a page's name and is left. A `SubAddress` that is a formula is a formula like any other. An `.odg`'s own page links
+//! were. The `SubAddress` of a link with an address (the fragment of a web address) is not a page's name and is left. A `SubAddress` that is a formula, as a link DiaCraft makes is, is rewritten as a formula is
+//! and counted as a link, its value naming the new name too. An `.odg`'s own page links
 //! are markup and follow in `page_hrefs.rs`.
 
 use std::collections::HashMap;
@@ -221,6 +222,11 @@ struct Renames<'a> {
     targets: &'a Targets,
 }
 
+/// Whether `addr` is the `SubAddress` of a `Hyperlink` row.
+fn is_sub_address(addr: &CellAddr) -> bool {
+    addr.row.is_some() && addr.section.as_ref().is_some_and(|section| section.name.as_str() == "Hyperlink") && addr.cell.as_str() == "SubAddress"
+}
+
 /// The writes that make the formulas and the links of `sheet` follow the pages that were renamed, appended to `found`.
 fn follow_sheet(at: &dyn Fn() -> SheetRef, sheet: &Sheet, renames: &Renames<'_>, found: &mut Found) {
     let mut place: Option<SheetRef> = None;
@@ -232,9 +238,15 @@ fn follow_sheet(at: &dyn Fn() -> SheetRef, sheet: &Sheet, renames: &Renames<'_>,
         if formula.ast.is_ok() && rewritten.ast.is_err() {
             continue;
         }
-        let next = Cell { formula: FormulaSlot::Local(Arc::new(rewritten)), ..cell.clone() };
+        let mut next = Cell { formula: FormulaSlot::Local(Arc::new(rewritten)), ..cell.clone() };
+        // A link's sub-address is a link: it is counted as one, and its value names the new name as a plain one does, whether or not the cells are worked out after the save.
+        let link = is_sub_address(&addr);
+        if link && let Some(new) = cell.value.as_ref().and_then(|value| renames.targets.followed(value.text())) {
+            next.value = Some(Value::from_text(&new));
+        }
         let sheet_ref = place.get_or_insert_with(at).clone();
-        found.formulas.push((sheet_ref, CellWrite { addr, edit: CellEdit::Cell(next), origin: WriteOrigin::AutomationForce }));
+        let list = if link { &mut found.links } else { &mut found.formulas };
+        list.push((sheet_ref, CellWrite { addr, edit: CellEdit::Cell(next), origin: WriteOrigin::AutomationForce }));
     }
     for (addr, next) in link_cells(sheet, renames.targets) {
         let sheet_ref = place.get_or_insert_with(at).clone();

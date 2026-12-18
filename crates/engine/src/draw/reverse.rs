@@ -965,7 +965,7 @@ mod tests {
     #[test]
     fn a_clamped_spline_walked_back_draws_the_same_curve_whatever_its_degree_and_weights() {
         let pen = pt(0.0, 0.0);
-        // The quadratic spline of a curved connector: four control points, knots 0, 0, 0, 1, 2 and two more 2.
+        // A quadratic spline: four control points, knots 0, 0, 0, 1, 2 and two more 2.
         let quadratic = spline(
             2.0,
             &[((2.0, 0.0), 0.0, 1.0), ((2.0, 2.0), 0.0, 1.0)],

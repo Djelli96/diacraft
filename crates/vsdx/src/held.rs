@@ -108,6 +108,8 @@ pub(crate) struct HeldState {
     /// `VsdxHeld::props_rest`, and `DocProps::custom`.
     pub props_rest: Vec<(Arc<str>, Kept)>,
     pub custom: Vec<CustomProp>,
+    /// `VsdxHeld::shape_data_sets_unread`.
+    pub sets_unread: bool,
     /// `VsdxHeld::windows`.
     pub windows: Option<Arc<diacraft_doc::RawElement>>,
     /// The index and the part of DiaCraft's solution, when the model rebuilds both (`Reader::read_diacraft`).
@@ -577,6 +579,7 @@ impl<'p> Reader<'p> {
             content_types,
             props_rest: std::mem::take(&mut self.held.props_rest),
             windows: self.held.windows.take(),
+            shape_data_sets_unread: self.held.sets_unread,
         }));
         self.give_bytes(price::with_margin(scratch));
         let tables = std::mem::take(&mut self.held.scratch);

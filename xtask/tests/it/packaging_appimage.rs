@@ -32,6 +32,7 @@ fn run(dir: &TempDir, name: &str, tool: Option<&Path>, runtime: Option<&Path>) -
     command
         .env("PATH", "/usr/bin:/bin")
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
+        .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .env_remove("APPIMAGETOOL")
         .env_remove("APPIMAGE_RUNTIME")
         .arg(xtask::root().join("packaging/linux/make-appimage.sh"))
@@ -211,6 +212,7 @@ fn the_tool_and_the_runtime_given_by_relative_paths_are_passed_on_as_absolute_on
         .current_dir(dir.path())
         .env("PATH", "/usr/bin:/bin")
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
+        .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .env("APPIMAGETOOL", "tools/appimagetool")
         .env("APPIMAGE_RUNTIME", "tools/runtime")
         .arg(xtask::root().join("packaging/linux/make-appimage.sh"))

@@ -107,11 +107,17 @@ pub fn file_address(path: &std::path::Path) -> Result<String, String> {
         return Err("the file is not a plain file".to_owned());
     }
     let url = url::Url::from_file_path(path).map_err(|()| "the file's place is not one a browser can be given".to_owned())?;
-    let address = url.as_str().to_owned();
-    if address.len() > MAX_OPEN_BYTES.saturating_mul(2) || !address.starts_with("file:///") {
+    file_address_of(&url)
+}
+
+/// The text a browser is handed for `page`, the `file:` URL that `url` made of a web page's path. A page on a network share (`\\server\share\page.html`) has a host
+/// (`file://server/share/page.html`), as a page on this machine has none (`file:///home/me/page.html`). Refused in words: another scheme, and an address that is too long.
+pub fn file_address_of(page: &url::Url) -> Result<String, String> {
+    let address = page.as_str();
+    if page.scheme() != "file" || address.len() > MAX_OPEN_BYTES.saturating_mul(2) {
         return Err("the file's address is not one a browser can be given".to_owned());
     }
-    Ok(address)
+    Ok(address.to_owned())
 }
 
 /// With a token, the helper; else `webbrowser` in this process.

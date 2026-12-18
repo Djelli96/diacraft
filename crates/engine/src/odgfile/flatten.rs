@@ -230,7 +230,7 @@ pub(crate) const MOST_STYLE_STEPS: usize = 64;
 /// The cells that qualify the text, which the writer has no attribute for.
 const TEXT_FORMAT_CELLS: [&str; 3] = ["TextBkgnd", "TextBkgndTrans", "TextDirection"];
 
-/// The sections of a text's rows, which a group's face holds with the group's words (ORG.GROUPS.ODG).
+/// The sections of a text's rows, which a group's face holds with the group's words.
 const TEXT_ROW_SECTIONS: [&str; 4] = ["Character", "Paragraph", "Tabs", "Field"];
 
 /// The cells that place the text block and qualify the text, which a shape that shows a text takes from its master when it holds none of its own.
@@ -1491,7 +1491,7 @@ impl Flattener<'_, '_, '_> {
             master_shape: shape.master_shape,
             del: false,
             sheet: Arc::new(sheet),
-            // A group's own text is carried as it is: the writer writes it in the group's face, one more member of the group (ORG.GROUPS.ODG), from the words
+            // A group's own text is carried as it is: the writer writes it in the group's face, one more member of the group, from the words
             // [`Flattener::figure`] resolves; it is never dropped without a word (review).
             text: shape.text.clone(),
             data1: shape.data1.clone(),
@@ -2305,7 +2305,7 @@ impl Flattener<'_, '_, '_> {
         }
     }
 
-    /// **The figure and the words the group `shape` at `at` draws itself** ([`group_figures`]; ORG.GROUPS.ODG): a shape of the group's `ID` whose sheet holds its frame and turn, its
+    /// **The figure and the words the group `shape` at `at` draws itself** ([`group_figures`]): a shape of the group's `ID` whose sheet holds its frame and turn, its
     /// `DisplayMode`, its style cells as a shape's are made ([`Self::style_cells`], a 2-D shape's) and its `Geometry` sections merged with its master's ([`Self::sections`]), each cell the value it works
     /// out to; and, **for a group that shows words**, whose text is those words (its own, or its master's: [`Self::through_master`]) and whose sheet holds the rows that format them (its own `Character`,
     /// `Paragraph`, `Tabs` and `Field` rows with the master's that the text names laid under them, with their formulas) and the cells of its text block, margins and alignment as the values they work out
@@ -2591,7 +2591,7 @@ fn constants_with(
     work.tick(1)?;
     // A colour cell the file already says the value of holds the file's own formula (a colour DiaCraft wrote with its `RGB(r,g,b)` beside the attribute):
     // it is left as it is, so the formula and its fingerprint stay. A value the file does not say is the person's, and the writer takes a constant for it.
-    // **A group's own colours stay as they are** (ORG.GROUPS.ODG): its cells are written whole in its entry in DiaCraft's document file, the formula beside the
+    // **A group's own colours stay as they are**: its cells are written whole in its entry in DiaCraft's document file, the formula beside the
     // value, and its face takes the value; a group read from a file and saved into it lost the `RGB(r,g,b)` an org chart family gives it, and the save was an edit of nothing.
     let own_colours: &[&str] = if shape.has_members() { &[] } else { &COLOUR_CELLS };
     let swapped: Vec<(CellName, Cell)> = own_colours
@@ -2605,7 +2605,7 @@ fn constants_with(
             (!held.native_cell_is(shape.id, name, &constant)).then(|| (CellName::new(name), constant))
         })
         .collect();
-    // **The colours of the runs stay as they are** (ORG.GROUPS.ODG): a `Character` row's `RGB(r,g,b)` was made a constant, since the writer refused a run's cell that holds a formula; it writes
+    // **The colours of the runs stay as they are**: a `Character` row's `RGB(r,g,b)` was made a constant, since the writer refused a run's cell that holds a formula; it writes
     // the value now and carries the formula in DiaCraft's data, so the formula a person or a master gave a run comes back (an org chart name's colour, read from a file and saved into it, lost its
     // formula and made the save an edit of nothing).
     // The label cells of a connector with no text.

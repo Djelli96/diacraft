@@ -9,7 +9,9 @@
 //! The reader of a BMP's headers (`bmp.rs`) and the bevel type a cell's number is drawn as (`bevel::bevel_type`); and, in `bevel.rs` too, the colour
 //! of a lit face (`Shading::colour`), the veil over a picture on it (`veil`) and the light on a face, its share, its gloss and a normal that is no number (`Shading::light`);
 //! and, in `print/header_footer/kani_proofs.rs`, the strip a printed header or footer takes from the paper (`reserved`) and the cap of a position's
-//! text once its fields are filled (`fill_within`, which `expand_within` collects into a string).
+//! text once its fields are filled (`fill_within`, which `expand_within` collects into a string); in `sketch/kani_proofs.rs`, the clamps of a sketch's cells
+//! (`Cells::clamped`) and the points a path needs (`Sketcher::count_points`); and, in `par/kani_proofs.rs`, the pixels a band holds for masked
+//! layers (`masked_pixels`).
 //!
 //! **Not proved:** that two shapes of one seed get different seeds (`seed_for` keeps the top 32 bits of a 64-bit mix, so two keys may share them, rarely, as
 //! says; that the 64-bit mix tells keys apart is `splitmix64` being a bijection, whose proof is an equivalence of two chains of multipliers, the second-circuit trap).

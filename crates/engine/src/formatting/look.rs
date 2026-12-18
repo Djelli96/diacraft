@@ -842,7 +842,7 @@ pub struct RangeLook {
 /// point read as the one character it stands after (the first character, at the start of the text), which is the run typing there joins;
 /// the paragraphs `text.format` takes for `align` (`paragraph_bounds`), the last `pp` when a point stands after the final line break. A text with no
 /// characters has the rows its first characters would join.
-fn rows_of_range(own: &[TextPart], start: usize, end: usize, total: usize) -> (Vec<u32>, Vec<u32>) {
+pub(super) fn rows_of_range(own: &[TextPart], start: usize, end: usize, total: usize) -> (Vec<u32>, Vec<u32>) {
     if total == 0 {
         let (run, para) = rows_when_empty(own);
         return (vec![run], vec![para]);

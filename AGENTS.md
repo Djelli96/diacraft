@@ -10,6 +10,7 @@ These rules come before any task, instruction or deadline. [`CONTRIBUTING.md`](C
 
 1. Read `ROADMAP.md`, then `docs/gaps.md` (the ranked work list), `docs/roadmap.md` and `docs/architecture.md`.
 2. `docs/development.md` lists the tools and the gates, and `docs/editing-commands.md` what each command does.
+3. New code follows `docs/code-conventions.md`, and new text `docs/writing-style.md`. Do not move or reformat what is already there for them.
 
 ## Where behaviour and code may come from
 
@@ -142,7 +143,7 @@ by behaviour, not by whether a menu item exists. Scores err low and each number 
   `cargo xtask ci` runs the whole gate; CI runs it on every pull request, and the maintainer runs it in full before anything is
   pushed to `main`.
 - **Kani** (`cargo xtask kani`) proves properties wherever it can handle the code: integer code, byte code, and small functions of 1
-  to 3 floats. Harnesses live in a crate's `src/kani_proofs.rs`, behind `#[cfg(kani)]`. A proof that fails on our code is a bug.
+  to 3 floats. Harnesses live in a `kani_proofs.rs` beside the module they prove, behind `#[cfg(kani)]` (`docs/code-conventions.md`). A proof that fails on our code is a bug.
 - New or changed fuzz targets get a run of 10 minutes before they merge (`docs/development.md`, "Fuzzing").
 - One change per commit, its message starting with what it changes. Add explicit paths only, never `git add -A`.
 
@@ -163,15 +164,15 @@ by behaviour, not by whether a menu item exists. Scores err low and each number 
 
 Follow the templates in `docs/progress-doc-templates.md`. A status line, `> **Last reviewed:** YYYY-MM-DD` under the H1, is kept by
 the ten scored progress docs alone, and says only when their scores were last checked against evidence. The other docs have none, and
-no status line holds an edit date, a list of changes or a history: git records when a doc changed and what changed. Every
-doc ends with its revision table. When a change lands, update in the same change the docs it touches: the area row in
+no status line holds an edit date, a list of changes or a history: git records when a doc changed and what changed. No page has
+a revision table: git and the changelog hold the history. When a change lands, update in the same change the docs it touches: the area row in
 `docs/target-app-parity.md`, the entry in `docs/gaps.md`, the checklist row, the milestone row in `docs/roadmap.md`, and `ROADMAP.md`
 when a headline number moves. Keep the README's status in step. `cargo xtask docs` and `cargo xtask parity --check` check part of this.
 
 **Help stays in step with the program.** A change that adds or changes a command, a control, a dialog (or a tab of one) or a pane updates `help/` in the same change:
 the topic that covers it, its row in `help/tips.tsv` and its row in `help/map.tsv` (`help/README.md` has the format and the writing rules). `cargo xtask help check`, a
 step of `cargo xtask ci`, holds the files to those rules with the very parser the program reads them with. Help is written from the program as it is, in our own words,
-and names no other product but in the exact texts of `PRODUCT_USES`.
+and names no other product but in the exact texts of `PRODUCT_USES` (`docs/writing-style.md`, "Other programs in help topics").
 
 ## Contributor credits
 

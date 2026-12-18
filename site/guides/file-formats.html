@@ -103,26 +103,29 @@
         </section>
         <section id="scene-json">
           <h2>Open an Excalidraw drawing</h2>
-          <p>Choose File → Open and select an Excalidraw <code>.excalidraw</code> file, or a <code>.json</code> file that holds an Excalidraw scene or shapes copied in Excalidraw. It opens as a new drawing of shapes you can edit, with its text, groups, arrows, freehand strokes and pictures, and a card lists what was approximated. Save As gives it a file of its own, first offered as <code>.diacraft</code>; DiaCraft does not write Excalidraw files. See Open a scene JSON drawing.</p>
+          <p>Choose File → Open and select an Excalidraw <code>.excalidraw</code> file, or a <code>.json</code> file that holds an Excalidraw scene or shapes copied in Excalidraw. It opens as a new drawing of shapes you can edit, with its text, groups, arrows, freehand strokes and pictures, and a card lists what was approximated. Save As gives it a file of its own, first offered as an Excalidraw scene; choose <code>.diacraft</code> to keep everything you add. See Open an Excalidraw drawing and Save a page as an Excalidraw scene.</p>
         </section>
         <section id="another-format">
           <h2>Choose another format</h2>
-          <p>Choose <strong>File → Save As</strong> and pick a type. Select <code>.diacraft</code> to keep editing in DiaCraft’s native format, or save a VSDX drawing as an OpenDocument drawing and an OpenDocument drawing as a VSDX type. Where the new type cannot hold part of a drawing, the save tells you what, in words. To share a finished page, use <strong>File → Export</strong> for PNG, SVG or PDF, or for a <code>.drawio</code> copy of the whole drawing.</p>
+          <p>Choose <strong>File → Save As</strong> and pick a type. Select <code>.diacraft</code> to keep editing in DiaCraft’s native format, or save a VSDX drawing as an OpenDocument drawing and an OpenDocument drawing as a VSDX type. Where the new type cannot hold part of a drawing, the save tells you what, in words. To share a finished page, use <strong>File → Export</strong> for PNG, SVG, PDF or an Excalidraw scene, or for a <code>.drawio</code> copy of the whole drawing.</p>
           <div class="table-scroll" tabindex="0" role="group" aria-label="What each drawing can be saved as">
             <table>
               <thead>
                 <tr><th scope="col">The drawing came from</th><th scope="col">Save writes</th><th scope="col">Save As can write</th></tr>
               </thead>
               <tbody>
-                <tr><th scope="row">A VSDX drawing, <code>.vsdx</code> or <code>.vsdm</code></th><td>The same file</td><td>Any of the six VSDX types, a <code>.diacraft</code> file, <code>.drawio</code>, <code>.odg</code> or <code>.otg</code></td></tr>
-                <tr><th scope="row">A draw.io diagram you opened, <code>.drawio</code> or <code>.dio</code></th><td>A new file, first offered as <code>.drawio</code></td><td>A <code>.drawio</code>, <code>.diacraft</code>, VSDX or OpenDocument drawing</td></tr>
-                <tr><th scope="row">A drawing you saved as <code>.drawio</code></th><td>The same file</td><td>A <code>.drawio</code>, <code>.diacraft</code>, VSDX or OpenDocument drawing</td></tr>
-                <tr><th scope="row">An OpenDocument drawing, <code>.odg</code></th><td>The same file</td><td><code>.odg</code>, <code>.otg</code>, a <code>.diacraft</code> file, <code>.drawio</code> or a VSDX type</td></tr>
-                <tr><th scope="row">A flat OpenDocument drawing, <code>.fodg</code></th><td>The same flat file</td><td>A <code>.diacraft</code> file, <code>.drawio</code>, <code>.odg</code>, <code>.otg</code> or a VSDX type</td></tr>
-                <tr><th scope="row">A DiaCraft drawing, <code>.diacraft</code></th><td>The same file</td><td>The three <code>.diacraft</code> kinds, the six VSDX types, <code>.drawio</code>, <code>.odg</code> or <code>.otg</code></td></tr>
+                <tr><th scope="row">A VSDX drawing, <code>.vsdx</code> or <code>.vsdm</code></th><td>The same file</td><td>Any of the six VSDX types, a <code>.diacraft</code> file, <code>.drawio</code>, <code>.excalidraw</code>, <code>.odg</code> or <code>.otg</code></td></tr>
+                <tr><th scope="row">A draw.io diagram you opened, <code>.drawio</code> or <code>.dio</code></th><td>A new file, first offered as <code>.drawio</code></td><td>A <code>.drawio</code>, <code>.diacraft</code>, <code>.excalidraw</code>, VSDX or OpenDocument drawing</td></tr>
+                <tr><th scope="row">A drawing you saved as <code>.drawio</code></th><td>The same file</td><td>A <code>.drawio</code>, <code>.diacraft</code>, <code>.excalidraw</code>, VSDX or OpenDocument drawing</td></tr>
+                <tr><th scope="row">An Excalidraw scene you opened, <code>.excalidraw</code> or <code>.json</code></th><td>A new file, first offered as <code>.excalidraw</code></td><td>An <code>.excalidraw</code>, <code>.diacraft</code>, <code>.drawio</code>, VSDX or OpenDocument drawing</td></tr>
+                <tr><th scope="row">A drawing you saved as <code>.excalidraw</code></th><td>The same file, with one page</td><td>An <code>.excalidraw</code>, <code>.diacraft</code>, <code>.drawio</code>, VSDX or OpenDocument drawing</td></tr>
+                <tr><th scope="row">An OpenDocument drawing, <code>.odg</code></th><td>The same file</td><td><code>.odg</code>, <code>.otg</code>, a <code>.diacraft</code> file, <code>.drawio</code>, <code>.excalidraw</code> or a VSDX type</td></tr>
+                <tr><th scope="row">A flat OpenDocument drawing, <code>.fodg</code></th><td>The same flat file</td><td>A <code>.diacraft</code> file, <code>.drawio</code>, <code>.excalidraw</code>, <code>.odg</code>, <code>.otg</code> or a VSDX type</td></tr>
+                <tr><th scope="row">A DiaCraft drawing, <code>.diacraft</code></th><td>The same file</td><td>The three <code>.diacraft</code> kinds, the six VSDX types, <code>.drawio</code>, <code>.excalidraw</code>, <code>.odg</code> or <code>.otg</code></td></tr>
               </tbody>
             </table>
           </div>
+          <p>An <code>.excalidraw</code> file holds one page. Save As writes the page on view, and Save writes that page again.</p>
           <p>A stencil is never saved as an OpenDocument file. <a href="/guides/command-line.html">Convert a drawing from the command line</a></p>
         </section>
       </article>

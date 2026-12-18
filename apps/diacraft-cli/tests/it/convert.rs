@@ -21,7 +21,7 @@ const VBA_REL: &str = "http://schemas.microsoft.com/office/2006/relationships/vb
 /// Every type `convert` writes, as the help names it.
 const DRAWING_TYPES: [&str; 12] =
     ["diacraft", "diacraft-stencil", "diacraft-template", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "drawio"];
-const PICTURE_TYPES: [&str; 3] = ["png", "svg", "pdf"];
+const PICTURE_TYPES: [&str; 7] = ["png", "svg", "pdf", "pptx", "excalidraw", "excalidraw.png", "excalidraw.svg"];
 
 /// A drawing of one page of three shapes (a box with geometry, a text and formula cells each: `typical_shape`) and a master. The names a person made up are `Secret`.
 fn vsdx() -> Vec<u8> {
@@ -62,6 +62,81 @@ fn converted(input: &Path, out: &Path, extra: &[&str]) -> Value {
     line
 }
 
+#[test]
+fn convert_to_excalidraw_uses_the_requested_page_and_leaves_the_input_alone() {
+    let dir = TempDir::new("excalidraw-convert");
+    let input = dir.path("scene-source.vsdx");
+    let source = vsdx();
+    std::fs::write(&input, &source).unwrap();
+    let out = dir.path("page.excalidraw");
+    let answer = converted(&input, &out, &["--page", "2"]);
+    assert_eq!(answer["format"], "excalidraw");
+    assert_eq!(answer["page"]["name"], "Second page");
+    let scene: Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+    assert_eq!(scene["type"], "excalidraw");
+    assert_eq!(std::fs::read(input).unwrap(), source);
+}
+
+/// One page as an Excalidraw scene, by `convert` and by `export`, alone and inside a picture: the line counts what it could not keep, standard error says it in the engine's words, and the options
+/// are those of the form.
+#[test]
+fn a_scene_is_one_page_with_its_summary_on_standard_error() {
+    let dir = TempDir::new("excalidraw-summary");
+    let input = made_by_the_engine(&dir, "a.diacraft");
+    let out = dir.path("b.excalidraw");
+    let (line, run) = convert(&input, &out, &[]);
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    assert_eq!((&line["in"], &line["format"], &line["variant"]), (&json!("diacraft"), &json!("excalidraw"), &json!("excalidraw")), "{line}");
+    assert_eq!(line["bytes"].as_u64(), Some(std::fs::metadata(&out).unwrap().len()), "{line}");
+    let said = text(&run.stderr);
+    let first = "\u{201c}b.excalidraw\u{201d} keeps how its page looks. Formulas, master shapes, shape data and layers are not in it.";
+    assert!(said.lines().any(|l| l == first) && said.lines().any(|l| l.starts_with("1 other page was not saved: ")), "{said}");
+
+    for (name, variant, options) in [
+        ("c.Excalidraw.PNG", "excalidraw_png", &["--dpi", "48", "--transparent"][..]),
+        ("d.excalidraw.svg", "excalidraw_svg", &["--text", "outlines"]),
+    ] {
+        let out = dir.path(name);
+        let mut args = vec!["export", s(&input), "--out", s(&out), "--page", "2"];
+        args.extend_from_slice(options);
+        let run = cli(&args, None);
+        assert!(run.status.success(), "{name}: {}", text(&run.stderr));
+        let line = &json_lines(&run.stdout)[0];
+        assert_eq!((&line["variant"], line["width"].is_number()), (&json!(variant), true), "{line}");
+        assert!(text(&run.stderr).contains("keeps how its page looks"), "{}", text(&run.stderr));
+    }
+    for (name, options) in [
+        ("e.excalidraw", ["--dpi", "96"]),
+        ("e.excalidraw", ["--text", "text"]),
+        ("e.excalidraw.svg", ["--dpi", "96"]),
+        ("e.excalidraw.png", ["--text", "text"]),
+    ] {
+        let (line, run) = convert(&input, &dir.path(name), &options);
+        assert_eq!((run.status.code(), line), (Some(2), Value::Null), "{name} {options:?}: {}", text(&run.stderr));
+    }
+    let (_, run) = convert(&input, &dir.path("e.excalidraw"), &["--page", "9"]);
+    assert_eq!(run.status.code(), Some(1));
+    assert!(text(&run.stderr).contains("the drawing has 2 pages: there is no page 9"), "{}", text(&run.stderr));
+    assert_eq!(files_in(&dir).len(), 4, "{:?}", files_in(&dir));
+}
+
+/// A scene that is converted to a scene keeps the ids of its elements, and the line says what its open approximated.
+#[test]
+fn a_scene_converts_to_a_scene_with_its_own_ids() {
+    let dir = TempDir::new("excalidraw-again");
+    let input = dir.path("a.excalidraw");
+    std::fs::write(
+        &input,
+        br#"{"type":"excalidraw","version":2,"elements":[{"id":"mine","type":"ellipse","x":5,"y":5,"width":40,"height":30,"seed":12}]}"#,
+    )
+    .unwrap();
+    let out = dir.path("b.excalidraw");
+    let line = converted(&input, &out, &[]);
+    assert_eq!((&line["in"], line["imported"].is_object()), (&json!("excalidraw"), true), "{line}");
+    let scene: Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+    assert_eq!((&scene["elements"][0]["id"], &scene["elements"][0]["seed"]), (&json!("mine"), &json!(12)));
+}
+
 /// The names of the files in the folder, sorted: what a failed or a finished run left.
 fn files_in(dir: &TempDir) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir.path("")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
@@ -81,6 +156,19 @@ fn variant_of(path: &Path) -> Value {
     let mut session = Session::new();
     let opened = session.execute("file.open", &json!({ "path": path, "edit_template": true })).unwrap();
     opened["file"]["variant"].clone()
+}
+
+#[test]
+fn pptx_convert_reports_the_native_template_input_type() {
+    let dir = TempDir::new("conv-pptx-template");
+    let source = dir.path("plan.diacraft-template");
+    let mut session = Session::new();
+    session.execute("file.new", &json!({})).unwrap();
+    session.execute("file.save_as", &json!({"path":source})).unwrap();
+    let output = converted(&source, &dir.path("plan.pptx"), &[]);
+    assert_eq!(output["in"], "diacraft-template");
+    assert_eq!(output["format"], "pptx");
+    assert_eq!(output["slides"], 1);
 }
 
 /// A drawing the engine wrote: a new drawing with a rectangle, an ellipse and a second page, saved as `name` (by its extension), through `run`.
@@ -240,6 +328,27 @@ fn the_type_comes_from_the_extension_in_any_case() {
     let named_wrong = dir.write("looks.png", &vsdx());
     let line = converted(&named_wrong, &dir.path("D.vssx"), &[]);
     assert_eq!(line["in"], "vsdx");
+    let package = dir.write("looks.gv", &vsdx());
+    assert_eq!(converted(&package, &dir.path("E.svg"), &[])["in"], "vsdx");
+    let graph = dir.write("graph.DOT", b"digraph { a -> b }");
+    assert_eq!(converted(&graph, &dir.path("F.svg"), &[])["in"], "dot");
+}
+
+/// A cluster's name is text of the file, and the line and the sentences name the class and its count alone.
+#[test]
+fn a_cluster_name_is_not_repeated_in_the_line_or_the_sentences() {
+    let dir = TempDir::new("conv-dot-cases");
+    let input = dir.write("cluster.dot", br#"digraph { subgraph "Secret-Cluster-Name" { cluster=true; a; } b; a -> b }"#);
+    for (command, name) in [("convert", "convert.svg"), ("export", "export.svg")] {
+        let out = dir.path(name);
+        let run = cli(&[command, s(&input), "--out", s(&out)], None);
+        assert!(run.status.success(), "{command}: {}", text(&run.stderr));
+        let line = json_lines(&run.stdout).remove(0);
+        let note = &line["imported"]["notes"][0];
+        assert_eq!((note["class"].clone(), note["count"].clone()), (json!("dot_clusters_unframed"), json!(1)), "{command}: {line}");
+        let said = format!("{}\n{}", text(&run.stdout), text(&run.stderr));
+        assert!(!said.contains("Secret-Cluster-Name"), "{command} repeats the cluster's name: {said}");
+    }
 }
 
 /// A file that was there is replaced, whole, and a failed run leaves no temporary file.
@@ -718,6 +827,7 @@ fn the_types_convert_names_are_the_types_the_engine_allows_for_some_drawing() {
         "emf",
         "txt",
         "drawio",
+        "excalidraw",
         "dio",
     ];
     let help = text(&cli(&["--help"], None).stdout);
@@ -732,7 +842,8 @@ fn the_types_convert_names_are_the_types_the_engine_allows_for_some_drawing() {
         // `.dio` is another name of `.drawio` (W-R1): taken where typed, listed once.
         let written = DRAWING_TYPES.contains(&extension) || extension == "dio";
         let named = written || picture;
-        assert_eq!(allowed, written, ".{extension}: the engine's answer and the list differ");
+        // A scene is one page, so `convert` writes it as `export` does, with `--page`, though a Save As writes it too.
+        assert_eq!(allowed, written || extension == "excalidraw", ".{extension}: the engine's answer and the list differ");
         // A name that holds the type is taken by the line (the engine may refuse the save, which is not a mistake in the line).
         let run = cli(&["convert", s(&input), "--out", s(&dir.path(&format!("probe.{extension}")))], None);
         let mistaken = run.status.code() == Some(2) && text(&run.stderr).contains("--out must end in");
@@ -938,4 +1049,30 @@ fn drawio_refusals_at_the_command_line() {
     refused(&macros, "m.drawio", "a .drawio file cannot hold");
     let line = converted(&macros, &dir.path("m.drawio"), &["--drop-macros"]);
     assert_eq!(line["macros_dropped"], 1, "{line}");
+}
+
+#[test]
+fn graphml_uses_the_editable_convert_and_picture_export_doors() {
+    let dir = TempDir::new("graphml-cli");
+    let input = dir.write(
+        "workshop.graphml",
+        br#"<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+       <graph edgedefault="directed">
+         <node id="Valves"/><node id="Record"/><edge source="Valves" target="Record"/><hyperedge id="Spill"/>
+       </graph>
+    </graphml>"#,
+    );
+    let native = dir.path("editable.diacraft");
+    let info = converted(&input, &native, &[]);
+    assert_eq!(info["in"], "graphml");
+    assert_eq!(variant_of(&native), "diacraft");
+    let counted = json!([{"class": "graphml_hyperedge_dropped", "count": 1, "cases": []}]);
+    assert_eq!(info["imported"]["notes"], counted, "a case may be text of the file, and the line holds none");
+    let out = dir.path("preview.png");
+    let run = cli(&["export", s(&input), "--out", s(&out)], None);
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    let line = json_lines(&run.stdout).remove(0);
+    assert_eq!(line["format"], "png");
+    assert_eq!(line["imported"]["notes"], counted, "{line}");
+    assert!(std::fs::read(out).unwrap().starts_with(b"\x89PNG\r\n\x1a\n"));
 }

@@ -13,6 +13,124 @@ const COLLAPSED: &str = "STRSAME(Prop.BpmnActivityType,\"Sub-Process\")";
 const NOT_COLLAPSED: &str = "NOT(STRSAME(Prop.BpmnActivityType,\"Sub-Process\"))";
 /// The Activity Type item that says Task is ticked while the row says so.
 const IS_TASK: &str = "STRSAME(Prop.BpmnActivityType,\"Task\")";
+/// The Shape Data rows an activity shows follow its kind: a sub-process hides Task Type and shows Sub-Process Type and Ad Hoc, a task the other way round.
+const ACTIVITY_ROWS_HIDDEN: &[(&str, &str)] = &[("BpmnTaskType", COLLAPSED), ("BpmnSubProcessType", NOT_COLLAPSED), ("BpmnAdHoc", NOT_COLLAPSED)];
+/// The Boundary list of an activity: a sub-process offers Event and Transaction besides Default and Call.
+const ACTIVITY_LISTS: &[(&str, &str)] =
+    &[("BpmnBoundaryType", "IF(STRSAME(Prop.BpmnActivityType,\"Sub-Process\"),\"Default;Call;Event;Transaction\",\"Default;Call\")")];
+
+/// The sort keys of the menu rows of an activity, the Expanded Sub-Process and the Call Activity too (M11). Its other rows, Resize with Text and Set to Default
+/// Size, have none.
+const KEYS_ACTIVITY: [(&str, &str); 26] = [
+    ("Loop", "L0"),
+    ("NoLoop", "L1"),
+    ("StandardLoop", "L2"),
+    ("ParallelLoop", "L3"),
+    ("SequentialLoop", "L4"),
+    ("TriggerResult", "TT0"),
+    ("NoTaskType", "TT1"),
+    ("Service", "TT2"),
+    ("Receive", "TT3"),
+    ("Send", "TT4"),
+    ("InstantiatingReceive", "TT5"),
+    ("Manual", "TT6"),
+    ("BusinessRule", "TT7"),
+    ("User", "TT8"),
+    ("Script", "TT9"),
+    ("AdHoc", "U1"),
+    ("Compensation", "U2"),
+    ("Boundary", "U30"),
+    ("BoundaryDefault", "U31"),
+    ("BoundaryCall", "U32"),
+    ("BoundaryEvent", "U33"),
+    ("Transaction", "U34"),
+    ("Collapsed", "U4"),
+    ("ActivityType", "V1"),
+    ("Task", "V2"),
+    ("CollapsedSubProcess", "V4"),
+];
+/// The sort keys of a gateway's menu rows (M11).
+const KEYS_GATEWAY: [(&str, &str); 9] = [
+    ("Type", "GT0"),
+    ("ExclusiveData", "GT1"),
+    ("ExclusiveDataWithMarker", "GT2"),
+    ("ExclusiveEvent", "GT3"),
+    ("ExclusiveInstantiate", "GT4"),
+    ("ParallelInstantiate", "GT5"),
+    ("Inclusive", "GT6"),
+    ("Parallel", "GT7"),
+    ("Complex", "GT8"),
+];
+/// The sort keys of the menu rows of the three events (M11).
+const KEYS_EVENT: [(&str, &str); 21] = [
+    ("EventType", "E0"),
+    ("Start", "E1"),
+    ("StartNonInterrupting", "E2"),
+    ("Intermediate", "E3"),
+    ("IntermediateNonInterrupting", "E4"),
+    ("IntermediateThrowing", "E5"),
+    ("End", "E6"),
+    ("TriggerResult", "T00"),
+    ("NoTriggerResult", "T01"),
+    ("Message", "T02"),
+    ("Timer", "T03"),
+    ("Error", "T04"),
+    ("Cancel", "T05"),
+    ("Compensation", "T06"),
+    ("Conditional", "T07"),
+    ("Link", "T08"),
+    ("Signal", "T09"),
+    ("Terminate", "T10"),
+    ("Multiple", "T11"),
+    ("Escalation", "T12"),
+    ("ParallelMultiple", "T13"),
+];
+/// The Shape Data rows an event never shows; the trigger row of its type follows `BpmnEventType` (`kinds.rs`).
+const EVENT_ROWS_HIDDEN: &[&str] = &[
+    "BpmnId",
+    "BpmnName",
+    "BpmnTriggerOrResult",
+    "BpmnEventDetailType",
+    "BpmnElementType",
+    "BpmnTriggerOrResult_Start_NonInterrupting",
+    "BpmnTriggerOrResult_Intermediate_NonInterrupting",
+];
+
+/// The sort keys of the Text Annotation's menu rows (M11).
+const KEYS_TEXT_ANNOTATION: [(&str, &str); 32] = [
+    ("CalloutStyleRoot", "00"),
+    ("CStyle1", "01"),
+    ("CStyle2", "02"),
+    ("CStyle3", "03"),
+    ("CStyle4", "04"),
+    ("CStyle5", "05"),
+    ("CStyle8", "06"),
+    ("CStyle14", "07"),
+    ("CStyle11", "08"),
+    ("CStyle6", "09"),
+    ("CStyle9", "10"),
+    ("CStyle15", "11"),
+    ("CStyle12", "12"),
+    ("CStyle19", "13"),
+    ("CStyle10", "14"),
+    ("CStyle16", "15"),
+    ("CStyle13", "16"),
+    ("CStyle20", "17"),
+    ("CStyle7", "18"),
+    ("CStyle17", "19"),
+    ("CStyle18", "20"),
+    ("OrientationRoot", "30"),
+    ("OrientTop", "31"),
+    ("OrientBottom", "32"),
+    ("OrientLeft", "33"),
+    ("OrientRight", "34"),
+    ("OrientAuto", "35"),
+    ("LeaderRoot", "40"),
+    ("LeaderHidden", "41"),
+    ("LeaderCenter", "42"),
+    ("LeaderMidpoints", "43"),
+    ("ResizeWithText", "50"),
+];
 
 /// Task (bpmn.task): the drop size in inches (M5).
 pub(in crate::stencil) const SIZE_TASK: (f64, f64) = (1.0, 0.75);
@@ -967,8 +1085,13 @@ pub(in crate::stencil) static DATA_MESSAGE: [FieldDef; 6] = [
     FieldDef { row: "BpmnInitiating", label: "Initiating", kind: FieldKind::Boolean, value: "1", prompt: "" },
 ];
 static ACTIONS_MESSAGE: [ActionRow; 1] = [ActionRow::new("Initiating", "Initiating").does(Behaviour::Toggle { cell: Local::Prop("BpmnInitiating") })];
-static USER_MESSAGE: [UserRow; 2] =
-    [UserRow { name: "msvShapeCategories", value: UserValue::Text("Message") }, UserRow { name: "HasText", value: UserValue::Formula("FALSE") }];
+/// The last row is DiaCraft's own: the theme's light fill, which `FillForegnd` reads while the message is initiating (a formula in that cell that named the theme would not be kept by an
+/// `.odg`).
+static USER_MESSAGE: [UserRow; 3] = [
+    UserRow { name: "msvShapeCategories", value: UserValue::Text("Message") },
+    UserRow { name: "HasText", value: UserValue::Formula("FALSE") },
+    UserRow { name: "DiaCraftLightFill", value: UserValue::Formula("THEMEVAL(\"FillColor\",RGB(255,255,255))") },
+];
 pub(in crate::stencil) static POINTS_MESSAGE: [Point; 3] =
     [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0)];
 static CATALOG_MESSAGE: Catalog = Catalog {
@@ -1659,13 +1782,13 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
             "BpmnActivityType",
             "BpmnScript",
             "BpmnInstantiate",
-            "BpmnSubProcessType",
             "BpmnIsCollapsed",
             "BpmnIsATransaction",
             "BpmnElementType",
-            "BpmnAdHoc",
             "BpmnAdHocOrdering",
         ],
+        hidden_data_when: ACTIVITY_ROWS_HIDDEN,
+        data_formats_when: ACTIVITY_LISTS,
         checks: &[
             ("AdHoc", "Prop.BpmnAdHoc"),
             ("Compensation", "Prop.BpmnIsForCompensation"),
@@ -1675,6 +1798,7 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         ],
         flyout_when: &[("BoundaryCall", COLLAPSED)],
         begins_when: &[("BoundaryCall", NOT_COLLAPSED)],
+        keys: &KEYS_ACTIVITY,
         ..Extra::NONE
     },
     Extra {
@@ -1704,6 +1828,7 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
             ),
             ("ExclusiveEvent", "AND(STRSAME(Prop.BpmnGatewayType,\"Exclusive\"),STRSAME(Prop.BpmnExclusiveType,\"Event\"))"),
         ],
+        keys: &KEYS_GATEWAY,
         ..Extra::NONE
     },
     Extra {
@@ -1732,18 +1857,10 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
             "ParallelMultiple",
         ],
         begins: &["TriggerResult"],
-        hidden_data: &[
-            "BpmnId",
-            "BpmnName",
-            "BpmnTriggerOrResult",
-            "BpmnTriggerOrResult_Intermediate",
-            "BpmnTriggerOrResult_End_Throwing",
-            "BpmnTriggerOrResult_End",
-            "BpmnEventDetailType",
-            "BpmnElementType",
-            "BpmnTriggerOrResult_Start_NonInterrupting",
-            "BpmnTriggerOrResult_Intermediate_NonInterrupting",
-        ],
+        hidden_data: EVENT_ROWS_HIDDEN,
+        hidden_data_when: super::kinds::EVENT_ROWS,
+        invisible_when: super::kinds::EVENT_MENU,
+        keys: &KEYS_EVENT,
         ..Extra::NONE
     },
     Extra {
@@ -1772,18 +1889,10 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
             "ParallelMultiple",
         ],
         begins: &["TriggerResult"],
-        hidden_data: &[
-            "BpmnId",
-            "BpmnName",
-            "BpmnTriggerOrResult",
-            "BpmnTriggerOrResult_Start",
-            "BpmnTriggerOrResult_Intermediate",
-            "BpmnTriggerOrResult_End_Throwing",
-            "BpmnEventDetailType",
-            "BpmnElementType",
-            "BpmnTriggerOrResult_Start_NonInterrupting",
-            "BpmnTriggerOrResult_Intermediate_NonInterrupting",
-        ],
+        hidden_data: EVENT_ROWS_HIDDEN,
+        hidden_data_when: super::kinds::EVENT_ROWS,
+        invisible_when: super::kinds::EVENT_MENU,
+        keys: &KEYS_EVENT,
         ..Extra::NONE
     },
     Extra {
@@ -1812,18 +1921,10 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
             "ParallelMultiple",
         ],
         begins: &["TriggerResult"],
-        hidden_data: &[
-            "BpmnId",
-            "BpmnName",
-            "BpmnTriggerOrResult",
-            "BpmnTriggerOrResult_Start",
-            "BpmnTriggerOrResult_End_Throwing",
-            "BpmnTriggerOrResult_End",
-            "BpmnEventDetailType",
-            "BpmnElementType",
-            "BpmnTriggerOrResult_Start_NonInterrupting",
-            "BpmnTriggerOrResult_Intermediate_NonInterrupting",
-        ],
+        hidden_data: EVENT_ROWS_HIDDEN,
+        hidden_data_when: super::kinds::EVENT_ROWS,
+        invisible_when: super::kinds::EVENT_MENU,
+        keys: &KEYS_EVENT,
         ..Extra::NONE
     },
     Extra {
@@ -1856,7 +1957,6 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
             "BpmnId",
             "BpmnName",
             "BpmnActivityType",
-            "BpmnTaskType",
             "BpmnScript",
             "BpmnInstantiate",
             "BpmnIsCollapsed",
@@ -1864,6 +1964,8 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
             "BpmnElementType",
             "BpmnAdHocOrdering",
         ],
+        hidden_data_when: ACTIVITY_ROWS_HIDDEN,
+        data_formats_when: ACTIVITY_LISTS,
         checks: &[
             ("AdHoc", "Prop.BpmnAdHoc"),
             ("Compensation", "Prop.BpmnIsForCompensation"),
@@ -1873,6 +1975,7 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         ],
         flyout_when: &[("BoundaryCall", COLLAPSED)],
         begins_when: &[("BoundaryCall", NOT_COLLAPSED)],
+        keys: &KEYS_ACTIVITY,
         ..Extra::NONE
     },
     Extra {
@@ -1914,6 +2017,8 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
             "BpmnAdHocOrdering",
         ],
         checks: &[("AdHoc", "Prop.BpmnAdHoc"), ("Compensation", "Prop.BpmnIsForCompensation"), ("Transaction", "Prop.BpmnIsATransaction")],
+        keys: &KEYS_ACTIVITY,
+        x_moves: super::kinds::EXPANDED_MARKERS,
         ..Extra::NONE
     },
     Extra {
@@ -1946,7 +2051,6 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
             "BpmnId",
             "BpmnName",
             "BpmnActivityType",
-            "BpmnTaskType",
             "BpmnScript",
             "BpmnInstantiate",
             "BpmnIsCollapsed",
@@ -1954,6 +2058,8 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
             "BpmnElementType",
             "BpmnAdHocOrdering",
         ],
+        hidden_data_when: ACTIVITY_ROWS_HIDDEN,
+        data_formats_when: ACTIVITY_LISTS,
         checks: &[
             ("AdHoc", "Prop.BpmnAdHoc"),
             ("Compensation", "Prop.BpmnIsForCompensation"),
@@ -1963,6 +2069,7 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         ],
         flyout_when: &[("BoundaryCall", COLLAPSED)],
         begins_when: &[("BoundaryCall", NOT_COLLAPSED)],
+        keys: &KEYS_ACTIVITY,
         ..Extra::NONE
     },
     Extra {
@@ -2049,6 +2156,7 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
             "BpmnCategoryRef",
             "BpmnElementType",
         ],
+        keys: &KEYS_TEXT_ANNOTATION,
         ..Extra::NONE
     },
     Extra {
@@ -2093,7 +2201,9 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         align: (1, 1),
         flyout: &["ConditionNone", "ConditionExpression", "ConditionDefault", "DirectionNone", "DirectionOne", "DirectionBoth"],
         begins: &["ConditionType", "Direction"],
-        hidden_data: &["BpmnId", "BpmnName", "BpmnDirection", "BpmnElementType"],
+        hidden_data: &["BpmnId", "BpmnName", "BpmnElementType"],
+        hidden_data_when: super::kinds::FLOW_ROWS,
+        invisible_when: super::kinds::FLOW_MENU,
         ..Extra::NONE
     },
     Extra {
@@ -2102,7 +2212,9 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         align: (1, 1),
         flyout: &["ConditionNone", "ConditionExpression", "ConditionDefault", "DirectionNone", "DirectionOne", "DirectionBoth"],
         begins: &["ConditionType", "Direction"],
-        hidden_data: &["BpmnId", "BpmnName", "BpmnConditionType", "BpmnDirection", "BpmnElementType"],
+        hidden_data: &["BpmnId", "BpmnName", "BpmnElementType"],
+        hidden_data_when: super::kinds::FLOW_ROWS,
+        invisible_when: super::kinds::FLOW_MENU,
         ..Extra::NONE
     },
     Extra {
@@ -2111,7 +2223,9 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         align: (1, 1),
         flyout: &["ConditionNone", "ConditionExpression", "ConditionDefault", "DirectionNone", "DirectionOne", "DirectionBoth"],
         begins: &["ConditionType", "Direction"],
-        hidden_data: &["BpmnId", "BpmnName", "BpmnConditionType", "BpmnElementType"],
+        hidden_data: &["BpmnId", "BpmnName", "BpmnElementType"],
+        hidden_data_when: super::kinds::FLOW_ROWS,
+        invisible_when: super::kinds::FLOW_MENU,
         ..Extra::NONE
     },
     Extra {
@@ -2120,7 +2234,9 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         align: (1, 1),
         flyout: &["ConditionNone", "ConditionExpression", "ConditionDefault", "DirectionNone", "DirectionOne", "DirectionBoth"],
         begins: &["ConditionType", "Direction"],
-        hidden_data: &["BpmnId", "BpmnName", "BpmnConditionType", "BpmnElementType"],
+        hidden_data: &["BpmnId", "BpmnName", "BpmnElementType"],
+        hidden_data_when: super::kinds::FLOW_ROWS,
+        invisible_when: super::kinds::FLOW_MENU,
         ..Extra::NONE
     },
 ];

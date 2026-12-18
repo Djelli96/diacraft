@@ -8,11 +8,12 @@
 //! **Three looks.** The pointer's tile has an accent ring inside it, the keyboard's tile a dashed ring round it, and the tile of the callout selected (the one shape selected, when it is a callout of a
 //! tile) a heavier ring, a corner mark and, to a screen reader, "pressed". Choosing a tile adds another callout; it never changes the design of the one selected.
 //!
-//! **No live preview.** Pointing at a tile names the callout in a tooltip and nothing more: a preview on the page would be an edit and an undo step (as the Themes gallery's, `design.rs`).
+//! **The page shows the callout while the pointer rests on a tile** (`gallery_preview.rs`), made on a copy of the drawing where a press would put it.
 
 use diacraft_engine::draw::callout_preview::{preview, preview_page};
 use diacraft_engine::draw::callouts;
 use diacraft_engine::stencil::{CALLOUT_STYLES, CalloutStyle};
+use diacraft_i18n::tc;
 use egui::{ColorImage, Context, CornerRadius, Rect, RichText, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use serde_json::json;
 
@@ -158,8 +159,9 @@ fn tile(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, look: Look) {
         let corners = vec![outer.left_top(), outer.right_top(), outer.right_bottom(), outer.left_bottom(), outer.left_top()];
         painter.extend(Shape::dashed_line(&corners, Stroke::new(1.5, t.accent), 4.0, 2.5));
     }
-    resp.clone().menu_tip(if look.enabled { look.name.to_owned() } else { format!("{} (no document open)", look.name) });
+    resp.clone().menu_tip(if look.enabled { look.name.to_owned() } else { tc!("ribbon", "{name} (no document open)").replace("{name}", look.name) });
     app.note(format!("menu.callout.{}", look.id), rect, look.enabled);
+    app.offer_preview(ui.ctx(), &resp, look.enabled, "window.callout", || json!({"style": look.id}));
     if resp.clicked() && look.enabled {
         app.run_ribbon_params(ui.ctx(), "window.callout", &json!({"style": look.id}));
         chosen(app, ui);
@@ -179,7 +181,7 @@ pub(super) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
         if design {
             ui.add_space(4.0);
             ui.separator();
-            ui.label(RichText::new("Decorative").font(theme::font(size::LABEL)).color(cx.t.text_dim));
+            ui.label(RichText::new(tc!("ribbon", "Decorative")).font(theme::font(size::LABEL)).color(cx.t.text_dim));
         }
         let (columns, tile_size) = if design { (DESIGN_COLUMNS, DESIGN_TILE) } else { (COLUMNS, TILE) };
         for row in set.chunks(columns) {

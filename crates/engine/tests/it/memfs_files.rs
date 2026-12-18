@@ -62,6 +62,43 @@ fn take(path: &Path) -> Vec<u8> {
     memfs::take(path).unwrap_or_else(|| panic!("the command wrote no file at {path:?}"))
 }
 
+/// A package under a graph's name is the drawing it holds in the browser too, however large, and a graph past the most its reader takes is refused there.
+#[test]
+fn dot_open_keeps_a_large_native_package_in_the_browser() {
+    use std::sync::Arc;
+
+    use diacraft_doc::{Document, Format, Part, PartRole, RawAttrs};
+
+    let _memory = Memory::on();
+    let mut doc = Document::new_blank();
+    // A stored embedding makes the package exceed the DOT limit without a binary fixture.
+    let mut data = b"PK\x03\x04".to_vec();
+    data.resize(diacraft_dot::MAX_FILE_BYTES + 1, 0);
+    doc.parts.push(Arc::new(Part {
+        format: Format::Native,
+        name: Arc::from("embeddings/large.bin"),
+        media_type: Arc::from("application/octet-stream"),
+        role: PartRole::Other,
+        manifest: RawAttrs::default(),
+        rels: Arc::new(Vec::new()),
+        bytes: Arc::from(data),
+    }));
+    let bytes = diacraft_native::write(&doc, &Default::default(), None, &Default::default()).unwrap().bytes;
+    assert!(bytes.len() > diacraft_dot::MAX_FILE_BYTES);
+    let mut s = Session::isolated();
+    let answer = open(&mut s, "document.gv", bytes);
+    assert_eq!(answer["file"]["variant"], "diacraft");
+    assert_eq!(s.document().unwrap().parts.len(), 1);
+
+    let large = place("large.gv");
+    let mut graph = b"digraph { a -> b }".to_vec();
+    graph.resize(diacraft_dot::MAX_FILE_BYTES + 1, b' ');
+    memfs::put(&large, graph, Keep::Once).unwrap();
+    let refused = s.execute("file.open", &json!({ "path": text(&large) })).unwrap_err();
+    assert!(matches!(refused, EngineError::CannotOpen { problem: OpenProblem::FileTooLarge, .. }), "{refused}");
+    assert_eq!(s.document().unwrap().parts.len(), 1, "the open drawing stays");
+}
+
 #[test]
 fn a_drawing_is_opened_edited_saved_and_opened_again_without_a_disk() {
     let _memory = Memory::on();

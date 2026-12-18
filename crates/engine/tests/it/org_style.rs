@@ -1129,7 +1129,7 @@ fn an_odg_of_a_styled_chart_keeps_the_family_the_people_and_the_links_and_says_w
         let mut opened_plain = opened(&plain);
         let bytes = dir.read("plain.odg");
         apply(&mut opened_plain, style);
-        // An `.odg` saved into itself takes every family since ORG.GROUPS.ODG (an outline with its sets, a run's colour of a formula); a family it could not write would be refused in words with the file left as it was.
+        // An `.odg` saved into itself takes every family (an outline with its sets, a run's colour of a formula); a family it could not write would be refused in words with the file left as it was.
         match opened_plain.execute("file.save", &json!({})) {
             Ok(_) => {
                 assert!(SAVED_INTO_AN_ODG.contains(&style), "{style} is saved into the file now: add it to the list and to the docs");

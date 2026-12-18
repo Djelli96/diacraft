@@ -67,7 +67,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              interval: whole number, optional, refresh every this many minutes, 1 to 1440, or 0 for never; \
              overwrite: true or false, optional, whether a refresh also writes the fields a person typed over (Overwrite user changes to shape data); \
              key: text or array of texts, optional, row_order, or the identities of the columns that together tell the rows apart; \
-             source: object, optional, another file for the same data set (Change Data Source), {kind, path or bytes, selection, headers, delimiter, encoding} as data.import takes them. \
+             source: object, optional, another file for the same data set (Change Data Source), {kind, path or bytes, selection, named_range, headers, delimiter, encoding} as data.import takes them. \
              The columns are matched by their identity and the file is not applied until the next data.refresh. \
              Give set and at least one other. One undo step called Configure Data Refresh, none when nothing changes. Answers {changed, sets}",
             has_data_set,
@@ -101,8 +101,10 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             None,
             "set: whole number, the id of a data set as data.sets lists it; \
              action: text, delete (delete the shape) or keep (keep it with its values and no link) for a shape whose row is gone, row (link it to the row given) or ignore_all (unlink every shape in conflict of two rows with one key) for the other; \
-             shape: whole number, optional, the shape in conflict, left out for delete and keep means every shape of the set whose row is gone; \
+             shape: whole number, optional, the shape in conflict, left out for delete and keep with no shapes means every shape of the set whose row is gone; \
              page: whole number, optional, the id of the page of the shape (default: the page where the set has a conflict of that shape); \
+             shapes: array of at most 4096 {page, shape} objects, optional, with action delete or keep and no shape or page, the only shapes to act on, as data.conflicts lists them. \
+             A listed shape with no such conflict is passed over, and an empty array or none means every shape of the set whose row is gone; \
              row: whole number, optional, with action row the id of the row to link the shape to, one of those data.conflicts lists. \
              One undo step, called Delete Conflict for keep and Resolve Conflict for the others. Answers {changed, resolved, conflicts, sets}, where resolved lists {page, shape} and conflicts counts those left in the set",
             has_data_set,
@@ -181,6 +183,7 @@ fn request_of<'a>(source: &'a Source, bytes: Option<&'a str>) -> Request<'a> {
             None => Input::Path(&source.path),
         },
         selection: source.selection.as_deref(),
+        named_range: source.named_range && source.selection.is_some(),
         headers: source.headers,
         delimiter: source.delimiter,
         encoding: source.encoding.as_deref().and_then(Encoding::from_name),
@@ -500,9 +503,9 @@ struct Picked {
 /// Reads the file the object `value` names for the columns of `set`, and makes the source the set keeps for it: the columns are matched by identity. The key `key`, which
 /// the set will have, must be in it.
 fn new_source(set: &DataSet, key: &Key, value: &Value, cmd: &str) -> Result<Picked> {
-    let wrong = || bad(cmd, "`source` must be an object {kind, path or bytes, selection, headers, delimiter, encoding}");
+    let wrong = || bad(cmd, "`source` must be an object {kind, path or bytes, selection, named_range, headers, delimiter, encoding}");
     let Value::Object(object) = value else { return Err(wrong()) };
-    const KEYS: [&str; 7] = ["kind", "path", "bytes", "selection", "headers", "delimiter", "encoding"];
+    const KEYS: [&str; 8] = ["kind", "path", "bytes", "selection", "named_range", "headers", "delimiter", "encoding"];
     if object.keys().any(|k| !KEYS.contains(&k.as_str())) {
         return Err(wrong());
     }
@@ -571,7 +574,14 @@ fn rekeyed_source(s: &Session, set: &DataSet, key: &Key, picked: Option<&Picked>
     let rows = match picked {
         Some(picked) => &picked.read.rows,
         None => {
-            if !can_read(&source.path) || !s.data_files().trusts(&source.path) {
+            if !can_read(&source.path) {
+                // A program that holds no path (the browser) reads the file only when it is handed over, which refreshing first does not do.
+                return Err(failed(
+                    cmd,
+                    "the rows left out at import can only be told apart again by reading the file, and this program has no path to read it from: choose the file again with Change Data Source",
+                ));
+            }
+            if !s.data_files().trusts(&source.path) {
                 return Err(failed(cmd, "the rows left out at import can only be told apart again by reading the file: refresh the data set first"));
             }
             own = read_again(&request_of(source, None), set).map_err(|said| failed(cmd, said))?.1.rows;
@@ -795,6 +805,44 @@ fn targets(set: &DataSet, action: Action, shape: Option<u32>, page: Option<u32>,
     Ok(found)
 }
 
+/// The shapes a call lists as `{page, shape}` for `shapes`, no more than an answer of `data.conflicts` lists. None when it is left out, `null` or empty. Other keys of an entry are ignored.
+/// A list goes with Delete Shape and Keep Shape, in place of `shape` and `page`.
+fn listed_shapes(p: &Value, action: Action, one: bool, cmd: &str) -> Result<Vec<(u32, u32)>> {
+    let items = match p.get("shapes") {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Array(items)) => items,
+        Some(_) => return Err(bad(cmd, "`shapes` must be an array of {page, shape} objects")),
+    };
+    if items.len() > MOST_CONFLICTS {
+        return Err(bad(cmd, format!("`shapes` holds at most {MOST_CONFLICTS} shapes")));
+    }
+    if !items.is_empty() {
+        if !matches!(action, Action::Delete | Action::Keep) {
+            return Err(bad(cmd, "`shapes` goes with `action` delete or keep"));
+        }
+        if one {
+            return Err(bad(cmd, "`shapes` takes the place of `shape` and `page`"));
+        }
+    }
+    items
+        .iter()
+        .map(|item| match (optional_whole(item, "page", cmd)?, optional_whole(item, "shape", cmd)?) {
+            (Some(page), Some(shape)) => Ok((page, shape)),
+            _ => Err(bad(cmd, "each entry of `shapes` needs `page` and `shape`")),
+        })
+        .collect()
+}
+
+/// The conflicts of `set` that `action` resolves among the shapes `wanted`, one for each. A listed shape with none, one an earlier call for another data set deleted, say, is passed over.
+fn listed_targets(set: &DataSet, action: Action, wanted: &[(u32, u32)], cmd: &str) -> Result<Vec<Conflict>> {
+    let mut left: HashSet<(u32, u32)> = wanted.iter().copied().collect();
+    let found: Vec<Conflict> = set.conflicts().iter().filter(|c| c.kind == action.resolves() && left.remove(&(c.page, c.shape))).copied().collect();
+    if found.is_empty() {
+        return Err(failed(cmd, "the data set has no conflict that this resolves"));
+    }
+    Ok(found)
+}
+
 /// Deletes the shapes, as Delete does, in the one undo step. → the shapes that are gone: one a lock keeps stays in conflict.
 fn delete_shapes(s: &mut Session, at: &[(u32, u32)], cmd: &str) -> Result<Vec<(u32, u32)>> {
     let delete = find_command("shape.delete").ok_or_else(|| failed(cmd, "there is no command that deletes a shape"))?;
@@ -802,8 +850,26 @@ fn delete_shapes(s: &mut Session, at: &[(u32, u32)], cmd: &str) -> Result<Vec<(u
     for &(page, shape) in at {
         pages.entry(page).or_default().push(shape);
     }
+    // A page whose named shapes the locks all keep is passed over, where `shape.delete` refuses the page whole. Any other refusal still stops the call.
+    let doc = the_document(s, cmd)?;
+    let held_by_locks: HashSet<u32> = pages
+        .iter()
+        .filter(|&(page, ids)| {
+            protect::deletable_for(doc, *page, ids, "deleted").is_ok_and(|split| split.taken().is_empty() && !split.passed.is_empty())
+        })
+        .map(|(&page, _)| page)
+        .collect();
     let run = |s: &mut Session| -> Result<()> {
+        let mut tried = false;
         for (page, ids) in &pages {
+            if held_by_locks.contains(page) {
+                continue;
+            }
+            s.run_spec(delete, &json!({"page": page, "ids": ids}))?;
+            tried = true;
+        }
+        // Nothing could go: let Delete refuse the first page in its own words.
+        if !tried && let Some((page, ids)) = pages.iter().next() {
             s.run_spec(delete, &json!({"page": page, "ids": ids}))?;
         }
         Ok(())
@@ -826,6 +892,7 @@ fn resolve(s: &mut Session, p: &Value) -> Result<Value> {
     let shape = optional_whole(p, "shape", ID)?;
     let page = optional_whole(p, "page", ID)?;
     let row = optional_whole(p, "row", ID)?;
+    let listed = listed_shapes(p, action, shape.is_some() || page.is_some(), ID)?;
     match (action, shape, row) {
         (Action::Row, None, _) | (Action::Row, _, None) => return Err(bad(ID, "`action` row needs `shape` and `row`")),
         (Action::IgnoreAll, Some(_), _) => return Err(bad(ID, "`ignore_all` takes no `shape`: it is for every shape in conflict")),
@@ -834,7 +901,7 @@ fn resolve(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let doc = the_document(s, ID)?;
     let set = data_set(&doc.data_sets, id, ID)?;
-    let found = targets(set, action, shape, page, ID)?;
+    let found = if listed.is_empty() { targets(set, action, shape, page, ID)? } else { listed_targets(set, action, &listed, ID)? };
     let at: Vec<(u32, u32)> = found.iter().map(|c| (c.page, c.shape)).collect();
     if let (Action::Row, Some(row), Some(conflict)) = (action, row, found.first())
         && !candidates(set, conflict).contains(&row)
@@ -971,6 +1038,78 @@ mod tests {
             let answer = ask(&mut session, "data.resolve", &json!({"set": 1, "action": action}));
             assert_eq!(answer["resolved"], json!([{"page": 1, "shape": 1}, {"page": 1, "shape": 2}]), "{action}");
             assert_eq!(answer["conflicts"], json!(0), "{action}");
+        }
+    }
+
+    fn deleted(shape: u32) -> Conflict {
+        Conflict { row: 9, page: 1, shape, kind: ConflictKind::RowDeleted }
+    }
+
+    fn shapes_on(session: &Session) -> Vec<u32> {
+        session.document().unwrap().page(1).unwrap().shapes.iter().map(|shape| shape.id).collect()
+    }
+
+    /// Delete and keep act on the shapes a call lists and on no other, however often it names one.
+    #[test]
+    fn delete_and_keep_act_on_the_listed_shapes_only() {
+        for action in ["delete", "keep"] {
+            let mut session = drawing(3, 1, vec![deleted(1), deleted(2), deleted(3)]);
+            let listed = json!([{"page": 1, "shape": 3}, {"page": 1, "shape": 1}, {"page": 1, "shape": 1}]);
+            let answer = ask(&mut session, "data.resolve", &json!({"set": 1, "action": action, "shapes": listed}));
+            assert_eq!(answer["resolved"], json!([{"page": 1, "shape": 1}, {"page": 1, "shape": 3}]), "{action}");
+            assert_eq!(answer["conflicts"], json!(1), "{action}");
+            let left = if action == "delete" { vec![2] } else { vec![1, 2, 3] };
+            assert_eq!(shapes_on(&session), left, "{action}");
+        }
+    }
+
+    #[test]
+    fn a_list_left_out_null_or_empty_means_every_shape_whose_row_is_gone() {
+        for list in [None, Some(Value::Null), Some(json!([]))] {
+            let mut session = drawing(3, 1, vec![deleted(1), deleted(2), deleted(3)]);
+            let mut params = json!({"set": 1, "action": "keep"});
+            if let Some(list) = list.clone() {
+                params["shapes"] = list;
+            }
+            let answer = ask(&mut session, "data.resolve", &params);
+            assert_eq!(answer["conflicts"], json!(0), "{list:?}");
+        }
+    }
+
+    /// A listed shape that has no conflict the action resolves, gone by an earlier call for another set, say, is passed over: the answer says which were resolved.
+    #[test]
+    fn a_listed_shape_with_no_such_conflict_is_passed_over() {
+        let mut session = drawing(3, 2, vec![deleted(1), repeated(2)]);
+        let listed = json!([{"page": 1, "shape": 1}, {"page": 1, "shape": 2}, {"page": 1, "shape": 3}, {"page": 7, "shape": 1}]);
+        let answer = ask(&mut session, "data.resolve", &json!({"set": 1, "action": "delete", "shapes": listed}));
+        assert_eq!(answer["resolved"], json!([{"page": 1, "shape": 1}]));
+        assert_eq!((answer["conflicts"].clone(), shapes_on(&session)), (json!(1), vec![2, 3]));
+        let none = session.execute("data.resolve", &json!({"set": 1, "action": "delete", "shapes": [{"page": 1, "shape": 3}]}));
+        assert!(none.unwrap_err().to_string().contains("no conflict that this resolves"));
+    }
+
+    #[test]
+    fn a_list_that_cannot_be_read_or_does_not_go_with_the_call_is_refused() {
+        let one = json!([{"page": 1, "shape": 1}]);
+        let too_many = Value::Array((1..=4_097).map(|shape| json!({"page": 1, "shape": shape})).collect());
+        for (params, words) in [
+            (json!({"action": "delete", "shapes": 1}), "`shapes` must be an array"),
+            (json!({"action": "delete", "shapes": [1]}), "each entry of `shapes` needs `page` and `shape`"),
+            (json!({"action": "delete", "shapes": [{"page": 1}]}), "each entry of `shapes` needs `page` and `shape`"),
+            (json!({"action": "delete", "shapes": [{"page": -1, "shape": 1}]}), "`page` must be a whole number"),
+            (json!({"action": "delete", "shapes": too_many}), "at most 4096"),
+            (json!({"action": "keep", "shapes": one, "shape": 1}), "takes the place of `shape` and `page`"),
+            (json!({"action": "keep", "shapes": one, "page": 1}), "takes the place of `shape` and `page`"),
+            (json!({"action": "ignore_all", "shapes": one}), "`shapes` goes with `action` delete or keep"),
+            (json!({"action": "row", "shapes": one, "shape": 1, "row": 1}), "`shapes` goes with `action` delete or keep"),
+        ] {
+            let mut session = drawing(2, 2, vec![deleted(1), repeated(2)]);
+            let mut call = params.clone();
+            call["set"] = json!(1);
+            let said = session.execute("data.resolve", &call).unwrap_err().to_string();
+            assert!(said.contains(words), "{said:?} does not say {words:?} for {call}");
+            assert_eq!(shapes_on(&session), vec![1, 2]);
+            assert_eq!(ask(&mut session, "data.conflicts", &json!({}))["conflict_count"], json!(2));
         }
     }
 }

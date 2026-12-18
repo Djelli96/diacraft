@@ -103,6 +103,18 @@ fn text_tokens_are_readable_on_their_bars() {
     }
 }
 
+/// The wavy line under a misspelled word is red and can be told from what it lies on, the white page and the canvas around it, at 3 to 1 or more in both themes.
+#[test]
+fn the_mark_of_a_misspelled_word_is_red_and_reads_in_both_themes() {
+    for (theme, t) in [("light", Tokens::light()), ("dark", Tokens::dark())] {
+        assert!(t.proof_mark.r() > 2 * t.proof_mark.g() && t.proof_mark.r() > 2 * t.proof_mark.b(), "{theme}: the mark is red: {:?}", t.proof_mark);
+        for (what, ground) in [("page", t.page_fill), ("canvas", t.canvas_fill)] {
+            let ratio = contrast(t.proof_mark, ground);
+            assert!(ratio >= 3.0, "{theme} mark on the {what}: {ratio:.2} is under 3");
+        }
+    }
+}
+
 /// The ShapeSheet window's four tokens (design 10): the text of an own cell, of a cell that reads its default and of an error read at 4.5 to 1 or more on the sheet's ground in
 /// both themes, and the background of a cell the last commit changed holds all three and the ordinary text at that ratio too.
 #[test]

@@ -250,15 +250,21 @@ impl DiacraftApp {
         ids.is_empty() || diacraft_engine::theme::themes_allowed(doc, page, &ids)
     }
 
-    /// The engine command `engine` with `params` and the shapes selected on the page on view, as `format.shape` sends `shape.format`: what was typed in a label is sent first
-    /// and its box opens again after.
-    fn selection_command(&mut self, window_id: &str, engine: &str, mut params: Map<String, Value>) -> Result<()> {
+    /// `params` with the shapes selected on the page on view and the page, as a command on the selection is sent (the preview of a row sends the same).
+    pub(crate) fn selection_params(&mut self, window_id: &str, mut params: Map<String, Value>) -> Result<Value> {
         let (page, ids) = self.selection_target(window_id)?;
         params.insert("ids".to_owned(), json!(ids));
         params.insert("page".to_owned(), json!(page));
+        Ok(Value::Object(params))
+    }
+
+    /// The engine command `engine` with `params` and the shapes selected on the page on view, as `format.shape` sends `shape.format`: what was typed in a label is sent first
+    /// and its box opens again after.
+    fn selection_command(&mut self, window_id: &str, engine: &str, params: Map<String, Value>) -> Result<()> {
+        let params = self.selection_params(window_id, params)?;
         let open = self.open_text_selection();
         self.commit_pending_text();
-        let done = self.execute(engine, &Value::Object(params)).map(|_| ());
+        let done = self.execute(engine, &params).map(|_| ());
         if let Some(open) = open {
             self.reopen_text(open.page, open.id, open.range);
         }

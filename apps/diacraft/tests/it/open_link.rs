@@ -414,6 +414,19 @@ mod helper {
     }
 }
 
+/// A web page on a network share has a host in its address, `file://server/share/page.html`, which `url` makes of `\\server\share\page.html`: it is given to the browser as a page on this
+/// machine is. Catches a share's page refused because its address has a host.
+#[test]
+fn a_web_page_on_a_network_share_has_a_file_address_with_a_host() {
+    use diacraft_desktop::open_link::file_address_of;
+    let share = url::Url::parse("file://server/share/page.html").unwrap();
+    assert_eq!(file_address_of(&share), Ok("file://server/share/page.html".to_owned()));
+    let local = url::Url::parse("file:///home/me/page.html").unwrap();
+    assert_eq!(file_address_of(&local), Ok("file:///home/me/page.html".to_owned()));
+    let web = url::Url::parse("https://example.org/page.html").unwrap();
+    assert_eq!(file_address_of(&web), Err("the file's address is not one a browser can be given".to_owned()), "only a `file:` address is a page's");
+}
+
 /// The web page the window wrote is shown through a `file:` address `url` makes from its path, and nothing but a plain `.html` or `.htm` file at a full path is.
 #[test]
 fn a_web_page_the_window_wrote_has_a_file_address_and_nothing_else_does() {

@@ -2,7 +2,7 @@
 
 use diacraft_testkit::package::{PageSpec, VsdxBuilder, shape, web_page_drawing};
 
-use crate::{TempDir, cli, json_lines, s, text};
+use crate::{TempDir, cli, cli_env, json_lines, s, text};
 
 /// A 4 by 3 inch page with a red box, [1, 3] x [1, 2] in paper inches, and a label.
 fn drawing() -> Vec<u8> {
@@ -118,6 +118,31 @@ fn a_diacraft_file_is_exported_as_the_drawing_it_was_saved_from() {
     let stderr = text(&run.stderr);
     assert!(stderr.contains("cannot open the drawing") && stderr.contains("the ZIP archive is damaged"), "{stderr}");
     assert!(!stderr.contains("cut.diacraft"), "{stderr}");
+}
+
+/// A file past the most its name's reader takes is refused before it is read whole, with no cap of the command line's own.
+#[test]
+fn a_file_too_large_for_its_names_reader_is_refused_by_its_first_bytes() {
+    let dir = TempDir::new("export-large");
+    let files: [(&str, &[u8], u64); 5] = [
+        ("large.gv", b"digraph { a -> b }", 16 << 20),
+        ("large.graphml", b"<graphml>", 16 << 20),
+        ("large.bpmn", b"<definitions/>", 16 << 20),
+        ("large.vdx", b"<other/>", 64 << 20),
+        ("large.mmd", b"flowchart LR", 1 << 20),
+    ];
+    for (name, start, most) in files {
+        let file = dir.write(name, start);
+        std::fs::OpenOptions::new().write(true).open(&file).unwrap().set_len(most + 1).unwrap();
+        for command in ["export", "convert"] {
+            let out = dir.path("large.svg");
+            let run = cli(&[command, s(&file), "--out", s(&out)], None);
+            let stderr = text(&run.stderr);
+            assert_eq!(run.status.code(), Some(1), "{stderr}");
+            assert!(stderr.contains(&format!("larger than {most} bytes")), "{name} {command}: {stderr}");
+            assert!(!out.exists());
+        }
+    }
 }
 
 /// `--bundled-fonts` reads nothing from the machine, and without it the faces are the machine's: a label set in Carlito and drawn as outlines
@@ -400,4 +425,34 @@ fn a_web_page_takes_one_page_and_the_text_option_and_refuses_the_choices_of_a_pi
     let run = cli(&["convert", s(&drawing), "--out", s(&none)], None);
     assert_eq!(run.status.code(), Some(2), "{}", text(&run.stderr));
     assert!(!none.exists());
+}
+
+/// `export plan.vsdx --out deck.pptx` writes a slide for each page, `--page N` the one it counts, with the time `SOURCE_DATE_EPOCH` gives, and prints one line.
+#[test]
+fn a_presentation_is_written_with_every_page_or_the_one_asked_for() {
+    let dir = TempDir::new("export-pptx");
+    let drawing = dir.write("plan.vsdx", &web_page_drawing());
+    let out = dir.path("deck.pptx");
+    let export = |args: &[&str]| {
+        let run = cli_env(&[&["export", s(&drawing), "--out", s(&out)], args].concat(), None, &[("SOURCE_DATE_EPOCH", "1797100200")]);
+        assert!(run.status.success(), "{}", text(&run.stderr));
+        let mut lines = json_lines(&run.stdout);
+        assert_eq!(lines.len(), 1);
+        let bytes = std::fs::read(&out).unwrap();
+        assert_eq!(lines[0]["bytes"].as_u64(), Some(bytes.len() as u64));
+        (lines.remove(0), diacraft_opc::Package::read(&bytes, &diacraft_opc::Limits::default()).unwrap())
+    };
+    let (line, package) = export(&[]);
+    assert_eq!((line["format"].as_str(), line["out"].as_str()), (Some("pptx"), Some(s(&out))));
+    assert_eq!(line["slides"], 2);
+    assert_eq!(line["pages"], serde_json::json!([{"id": 1, "name": "Ground"}, {"id": 2, "name": "First"}]));
+    assert_eq!(line["hidden"], serde_json::json!([]));
+    let core = text(package.part("/docProps/core.xml").unwrap());
+    assert!(core.contains(">2026-12-12T18:30:00Z</dcterms:modified>"), "{core}");
+    let (line, package) = export(&["--page", "2"]);
+    assert_eq!(line["pages"], serde_json::json!([{"id": 2, "name": "First"}]));
+    assert!(package.part("/ppt/slides/slide2.xml").is_none());
+    let run = cli(&["export", s(&drawing), "--page", "9", "--out", s(&out)], None);
+    assert_eq!(run.status.code(), Some(1), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("there is no page 9"), "{}", text(&run.stderr));
 }

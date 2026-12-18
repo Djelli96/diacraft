@@ -684,7 +684,9 @@ fn pull_of(case: &Case, target: Target) -> Option<f64> {
     let s = &case.settings.strength;
     let points = match target {
         Target::Guide => s.guides,
-        Target::Alignment | Target::PageMargin | Target::Spacing | Target::Size | Target::Angle => s.extensions,
+        Target::Alignment | Target::PageMargin | Target::Spacing | Target::Size | Target::Angle | Target::Extension | Target::ExtensionPoint => {
+            s.extensions
+        }
         Target::Outline | Target::Intersection => s.geometry,
         Target::ConnectionPoint | Target::Vertex | Target::Handle => s.points,
         Target::Grid => s.grid,
@@ -1009,6 +1011,7 @@ fn the_tolerance_far_from_the_origin_is_a_few_steps_and_never_a_hundredth_of_an_
             point: None,
             span: None,
             gap: None,
+            extension: None,
         }],
         ..Snapped::default()
     };
@@ -1478,7 +1481,7 @@ fn measure_the_read_of_all_frames_of_a_hundred_thousand_shapes() {
 // ------------------------------------------------------------------------------------------------------------------ the classes of L9, each on a case made by hand
 
 fn hit(target: Target, axis: Option<Axis>, line: f64, anchor: Anchor, shape: Option<u32>) -> Hit {
-    Hit { target, axis, normal: None, line, at: None, anchor, shape, point: None, span: None, gap: None }
+    Hit { target, axis, normal: None, line, at: None, anchor, shape, point: None, span: None, gap: None, extension: None }
 }
 
 fn result(dx: f64, dy: f64, hits: Vec<Hit>) -> Snapped {

@@ -582,7 +582,7 @@ fn svg_text_origin(root: &El, word: &str) -> Option<(f64, f64)> {
     root.elements().find_map(|e| svg_text_origin(e, word))
 }
 
-/// CLIP.EMF: the EMF of a copy of a 2 in by 1 in rectangle is the PNG's size, its frame that size at 96 to the inch, and it reads back with the
+/// The EMF of a copy of a 2 in by 1 in rectangle is the PNG's size, its frame that size at 96 to the inch, and it reads back with the
 /// reader: the rectangle 192 by 96 pixels, red, its 1 pt line, and its label as text where the SVG puts it.
 #[test]
 fn v11_the_emf_of_a_copy_is_its_true_size_and_reads_back() {

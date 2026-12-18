@@ -30,6 +30,7 @@ fn make_rpm_with(name: &str, out: &Path, bin: &Path, env: &[(&str, &str)]) -> Ou
     Command::new("bash")
         .env("PATH", "/usr/bin:/bin")
         .env("DIACRAFT_STENCIL_INDEX", index_of(bin))
+        .env("DIACRAFT_LANGUAGE_PACKS_TABLE", index_of(bin).join("language-packs.txt"))
         .envs(env.iter().copied())
         .args([xtask::root().join("packaging/linux/make-rpm.sh").to_str().unwrap(), name])
         .arg(out)
@@ -119,6 +120,7 @@ fn make_rpm_listing(dir: &TempDir, name: &str, env: &[(&str, &str)]) -> Output {
     Command::new("bash")
         .env("PATH", format!("{}:/usr/bin:/bin", dir.path().join("tools").display()))
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
+        .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .envs(env.iter().copied())
         .arg(xtask::root().join("packaging/linux/make-rpm.sh"))
         .arg(name)
@@ -353,6 +355,7 @@ fn an_rpm_is_refused_for_programs_that_name_a_library_it_does_not_cover() {
     let out = Command::new("bash")
         .env("PATH", format!("{}:/usr/bin:/bin", dir.path().join("tools").display()))
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
+        .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .arg(xtask::root().join("packaging/linux/make-rpm.sh"))
         .args(["0.2.0"])
         .arg(dir.path().join("out"))
@@ -409,6 +412,7 @@ fn every_library_the_programs_load_by_name_is_known_and_a_build_on_fedora_that_r
         let out = Command::new("bash")
             .env("PATH", format!("{}:/usr/bin:/bin", dir.path().join("tools").display()))
             .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
+            .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
             .arg(xtask::root().join("packaging/linux/make-rpm.sh"))
             .arg("0.2.0")
             .arg(dir.path().join("out"))
@@ -427,6 +431,7 @@ fn script_with_spec(dir: &TempDir, spec: &str) -> std::path::PathBuf {
     for file in [
         "packaging/common.sh",
         "packaging/stencils.sh",
+        "packaging/packs.sh",
         "packaging/linux/make-rpm.sh",
         "packaging/linux/documents",
         "packaging/linux/app.diacraft.desktop",
@@ -474,6 +479,7 @@ fn a_library_the_spec_names_is_found_however_long_the_list_of_names_is() {
     let out = Command::new("bash")
         .env("PATH", format!("{}:/usr/bin:/bin", dir.path().join("tools").display()))
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
+        .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .arg(&script)
         .arg("0.2.0")
         .arg(dir.path().join("out"))
@@ -489,6 +495,7 @@ fn a_library_the_spec_names_is_found_however_long_the_list_of_names_is() {
     let out = Command::new("bash")
         .env("PATH", format!("{}:/usr/bin:/bin", dir.path().join("tools").display()))
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
+        .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .arg(&script)
         .arg("0.2.0")
         .arg(dir.path().join("out2"))

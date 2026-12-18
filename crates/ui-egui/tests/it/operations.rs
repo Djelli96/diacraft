@@ -318,7 +318,7 @@ fn an_entry_is_enabled_only_when_the_engine_says_its_operation_can_run() {
             ("Join", false),
             ("Trim", true),
             ("Offset", true),
-            ("UpdateAlignmentBox", false)
+            ("UpdateAlignmentBox", true)
         ]
     );
     let words = w.state().command_enabled("operations.join").unwrap_err();
@@ -326,7 +326,7 @@ fn an_entry_is_enabled_only_when_the_engine_says_its_operation_can_run() {
     let words = w.state().command_enabled("operations.union").unwrap_err();
     assert!(words.contains("Union needs two shapes at least"), "{words}");
 
-    // Two: all eight; the one that is not built stays quiet.
+    // Two: all nine.
     click_with(&mut w, B_ONLY, Modifiers::SHIFT);
     assert_eq!(
         menu_enabled(&mut w),
@@ -339,7 +339,7 @@ fn an_entry_is_enabled_only_when_the_engine_says_its_operation_can_run() {
             ("Join", true),
             ("Trim", true),
             ("Offset", true),
-            ("UpdateAlignmentBox", false)
+            ("UpdateAlignmentBox", true)
         ]
     );
 
@@ -393,7 +393,7 @@ fn with_no_drawing_open_no_operation_can_run() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// A group in the selection is refused, in the engine's words.
+/// A group in the selection is refused, in the engine's words, by the entries that need areas. Update Alignment Box takes a group, so the button stays live.
 #[test]
 fn a_selection_with_a_group_greys_the_entries_that_need_areas() {
     let dir = TempDir::new("ops-group");
@@ -401,12 +401,12 @@ fn a_selection_with_a_group_greys_the_entries_that_need_areas() {
     let mut w = wide(&dir, &[two_squares(), group].concat());
     run_command(&mut w, "edit.select", json!({"ids": [1, 10]}));
     assert_eq!(w.state().selection(), [1, 10]);
-    assert!(!w.state().element("ribbon.Developer.OperationsMenu").unwrap().enabled, "no entry can run: the button is quiet");
+    assert!(w.state().element("ribbon.Developer.OperationsMenu").unwrap().enabled, "Update Alignment Box can run: the button is live");
+    assert_eq!(w.state().command_enabled("operations.updateAlignmentBox"), Ok(()));
     for op in ["union", "combine", "fragment", "intersect", "subtract", "offset", "offsetDialog", "fitCurve", "fitCurveDialog"] {
         let words = w.state().command_enabled(&format!("operations.{op}")).unwrap_err();
         assert!(words.contains("is a group"), "{op}: {words}");
     }
-    // The button's tooltip is the first of them: a person who cannot open the menu is told why.
 }
 
 // ---- Join and Trim ----------------------------------------------------------------------------------------------------------------------------
@@ -477,30 +477,65 @@ fn trim_of_two_lines_that_meet_end_to_end_cuts_nothing_and_makes_two_shapes() {
     assert_eq!(undo_steps(&w), (steps.0 + 1, 0));
 }
 
-// ---- the entries that are not built ----------------------------------------------------------------------------------------------------------
+// ---- Update Alignment Box --------------------------------------------------------------------------------------------------------------------
 
-/// Update Alignment Box is drawn in the menu and quiet, and a click on it does nothing; hovering it says it is not available yet, in the words a quiet button of the ribbon
-/// uses (one wording for a control that is not built: the tip's reason).
+/// A square whose path is half again as wide as its box, filled: Update Alignment Box has a box to fit.
+fn sticking_out(id: u32, x: f64, y: f64) -> String {
+    shape(id, &[placed(x, y, 2.0, 2.0), cell("FillPattern", "1"), cell("FillForegnd", RED), rectangle(3.0, 2.0)].concat())
+}
+
+/// The last row of the Operations menu runs `shape.update_alignment_box` on the shapes selected, which stay selected, as one undo step, from the
+/// Developer tab's menu and from the Draw tab's.
 #[test]
-fn the_entry_that_is_not_built_stays_quiet_and_says_so_as_a_quiet_button_does() {
-    let dir = TempDir::new("ops-later");
-    let mut w = wide(&dir, &two_squares());
-    select_a_then_b(&mut w);
+fn update_alignment_box_runs_from_either_operations_menu_and_keeps_the_selection() {
+    for (tab, button) in [("Developer", "ribbon.Developer.OperationsMenu"), ("Draw", "ribbon.Draw.DrawShapeOperations")] {
+        let dir = TempDir::new("ops-align");
+        let shapes = sticking_out(1, 3.0, 3.0);
+        let mut w = if tab == "Developer" { wide(&dir, &shapes) } else { draw_window(&dir, &shapes, WIDE) };
+        run_command(&mut w, "edit.select", json!({"ids": [1]}));
+        let steps = undo_steps(&w);
+        hit(&mut w, button);
+        assert!(w.state().element(&menu_row("UpdateAlignmentBox")).is_some_and(|e| e.enabled), "{tab}");
+        hit(&mut w, &menu_row("UpdateAlignmentBox"));
+        assert!(w.state().notice().is_none(), "{tab}: {:?}", w.state().notice());
+        assert_eq!(frame_of(&w, 1), (3.0, 3.0, 3.0, 2.0), "{tab}: the box is the path's");
+        assert_eq!(undo_steps(&w), (steps.0 + 1, 0), "{tab}: one step");
+        assert_eq!(w.state().selection(), [1], "{tab}: the shape stays selected");
+        // Again: the box fits, and there is no step and nothing to say.
+        hit(&mut w, button);
+        hit(&mut w, &menu_row("UpdateAlignmentBox"));
+        assert_eq!(undo_steps(&w), (steps.0 + 1, 0), "{tab}");
+        assert!(w.state().notice().is_none(), "{tab}: {:?}", w.state().notice());
+        assert_eq!(w.state().ui_panics(), 0);
+    }
+}
+
+/// What the engine leaves as it is, it says in the status bar; with every shape left the call is refused in the words of the first, and the drawing is as it was.
+#[test]
+fn update_alignment_box_says_what_it_left_as_it_is() {
+    let dir = TempDir::new("ops-align-left");
+    let held = shape(2, &[placed(6.0, 3.0, 2.0, 2.0), cell("LockCalcWH", "1"), rectangle(3.0, 2.0)].concat());
+    let mut w = wide(&dir, &[sticking_out(1, 3.0, 3.0), held].concat());
+    run_command(&mut w, "edit.select", json!({"ids": [1, 2]}));
+    run_from_menu(&mut w, "UpdateAlignmentBox");
+    let said = w.state().notice().unwrap_or_default().to_owned();
+    assert!(said.contains("LockCalcWH"), "{said}");
+    assert_eq!(frame_of(&w, 1), (3.0, 3.0, 3.0, 2.0));
+    assert_eq!(frame_of(&w, 2), (6.0, 3.0, 2.0, 2.0));
+    run_command(&mut w, "edit.select", json!({"ids": [2]}));
     let steps = undo_steps(&w);
-    let op = "UpdateAlignmentBox";
-    hit(&mut w, "ribbon.Developer.OperationsMenu");
-    let row = w.state().element(&menu_row(op)).unwrap_or_else(|| panic!("{op} is drawn")).clone();
-    assert!(!row.enabled, "{op}");
-    click(&mut w, row.rect.center());
-    w.rest();
-    assert!(w.state().element(&menu_row(op)).is_none(), "{op}: a click closes the menu, as a click on any row does");
-    assert!(w.state().notice().is_none(), "{op}: and says nothing");
-    assert_eq!((undo_steps(&w), shape_ids(&w)), (steps, vec![1, 2]), "nothing was done");
-    hit(&mut w, "ribbon.Developer.OperationsMenu");
-    assert_eq!(hovered_words(&mut w, &menu_row(op)), ["Not available yet"], "{op}");
-    hit(&mut w, "ribbon.Developer.OperationsMenu");
-    // A quiet button of the ribbon with no command says it in the same words.
-    assert_eq!(hovered_words(&mut w, "ribbon.Developer.MacroSecurity"), ["Not available yet"]);
+    run_from_menu(&mut w, "UpdateAlignmentBox");
+    let said = w.state().notice().unwrap_or_default().to_owned();
+    assert!(said.contains("LockCalcWH"), "{said}");
+    assert_eq!(undo_steps(&w), steps);
+}
+
+/// With nothing selected the row cannot run, in the window's words.
+#[test]
+fn update_alignment_box_needs_a_shape_selected() {
+    let dir = TempDir::new("ops-align-none");
+    let w = wide(&dir, &two_squares());
+    assert_eq!(w.state().command_enabled("operations.updateAlignmentBox"), Err("nothing is selected".to_owned()));
 }
 
 /// A quiet entry of the seven says why, in the engine's words, in its tooltip; one that works has none.
@@ -748,13 +783,15 @@ fn the_developer_tab_is_turned_on_in_file_options_customize_ribbon() {
     assert_eq!(w.state().options_dialog_tab(), Some("Customize Ribbon"));
     assert!(w.state().window_state()["backstage"].is_null());
     assert_eq!(w.state().window_state()["options"], "Customize Ribbon");
-    // Only General, Save, Advanced and Customize Ribbon work in the list, and only the Developer box in the page.
-    for section in ["Proofing", "Language", "Accessibility", "Quick Access Toolbar", "Add-ins", "Trust Center"] {
+    // Only General, Proofing, Save, Language, Advanced and Customize Ribbon work in the list, and only the Developer box in the page.
+    for section in ["Accessibility", "Quick Access Toolbar", "Add-ins", "Trust Center"] {
         assert!(!w.state().element(&format!("options.section.{section}")).unwrap().enabled, "{section}");
     }
     assert!(w.state().element("options.section.Customize Ribbon").unwrap().enabled);
+    assert!(w.state().element("options.section.Language").unwrap().enabled);
+    assert!(w.state().element("options.section.Proofing").unwrap().enabled);
     // A quiet section says so in the ribbon's one wording for a control that is not built.
-    assert_eq!(hovered_words(&mut w, "options.section.Proofing"), ["Proofing (not available yet)"]);
+    assert_eq!(hovered_words(&mut w, "options.section.Accessibility"), ["Accessibility (not available yet)"]);
     for tab in ["Home", "Insert", "Draw", "Design", "Data", "Process", "Review", "View", "Help"] {
         assert!(!w.state().element(&format!("options.tab.{tab}")).unwrap().enabled, "{tab} always shows");
     }
@@ -792,7 +829,7 @@ fn the_developer_tab_is_turned_on_in_file_options_customize_ribbon() {
     run_command(&mut w, "window.options", json!({"tab": "Customize Ribbon"}));
     run_command(&mut w, "window.options", json!({"close": true}));
     assert!(w.state().options_dialog_tab().is_none());
-    let refused = w.state_mut().execute("window.options", &json!({"tab": "Proofing"})).unwrap_err().to_string();
+    let refused = w.state_mut().execute("window.options", &json!({"tab": "Accessibility"})).unwrap_err().to_string();
     assert!(refused.contains("Customize Ribbon"), "{refused}");
     assert_eq!(w.state().ui_panics(), 0);
 }
@@ -986,7 +1023,8 @@ fn the_draw_tab_has_an_operations_menu_with_the_items_of_the_developer_tabs() {
             "operations.join",
             "operations.trim",
             "operations.offsetDialog",
-            "operations.fitCurveDialog"
+            "operations.fitCurveDialog",
+            "operations.updateAlignmentBox"
         ]
     );
 
@@ -1034,7 +1072,7 @@ fn the_draw_tabs_operations_menu_is_enabled_as_the_developer_tabs_is() {
     // What those states are, so that two empty answers do not agree by chance.
     assert_eq!(
         seen,
-        [("nothing", false, 0), ("A", true, 3), ("A, B", true, 8), ("a locked A, B", true, 2), ("B, a locked A", true, 1), ("A, a group", false, 0)]
+        [("nothing", false, 0), ("A", true, 4), ("A, B", true, 9), ("a locked A, B", true, 3), ("B, a locked A", true, 2), ("A, a group", true, 1)]
     );
 }
 
@@ -1071,23 +1109,6 @@ fn each_of_the_five_runs_from_the_draw_tab() {
         assert_eq!(shape_ids(&w), [1, 2], "{op}");
         assert_eq!(w.state().ui_panics(), 0, "{op}");
     }
-}
-
-/// The row that is not built is as quiet on the Draw tab as on the Developer tab, with the same words on hover, and a click on it runs nothing.
-#[test]
-fn the_row_that_is_not_built_is_quiet_on_the_draw_tab_too() {
-    let dir = TempDir::new("ops-draw-later");
-    let mut w = draw_window(&dir, &two_squares(), WIDE);
-    select_a_then_b(&mut w);
-    let steps = undo_steps(&w);
-    let op = "UpdateAlignmentBox";
-    hit(&mut w, "ribbon.Draw.DrawShapeOperations");
-    assert_eq!(hovered_words(&mut w, &menu_row(op)), ["Not available yet"], "{op}");
-    let at = w.state().element(&menu_row(op)).unwrap().rect.center();
-    click(&mut w, at);
-    w.rest();
-    assert!(w.state().element(&menu_row(op)).is_none(), "{op}: a click closes the menu");
-    assert_eq!((undo_steps(&w), shape_ids(&w)), (steps, vec![1, 2]), "nothing was done");
 }
 
 /// The Draw tab with its new group and the menu open fits at narrow and wide windows, as the Developer tab does: the five groups do not lie on one another and

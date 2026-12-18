@@ -31,6 +31,12 @@
 //!   output and a ratio of output to input, charged before each chunk is kept, with the bytes made counted in [`Work::inflated`]. Every inflate of bytes that are
 //!   not an archive's entries has this one home.
 //!
+//! * [`entity`] decodes the character references of a label's markup (`&amp;`, `&#946;`), for the readers whose labels are HTML or text that may hold one.
+//!
+//! * [`text`] tells the characters a label leaves out because they could make it read as another: those that turn text round, and the two noncharacters.
+//!
+//! * [`notes`] counts what a reader of another program's file did not keep as it was, by class and with the first cases of each, for the sentences a person is told.
+//!
 //! * [`canon`] is the content check: whether two packages say the same thing, under the rules of the design's section 4.3 (spacing,
 //!   attribute order, prefixes and comments ignored; numbers by value where a format says; keyed siblings as sets), configured by each
 //!   format's own lists.
@@ -48,10 +54,14 @@
 use std::fmt;
 
 pub mod canon;
+pub mod entity;
 pub mod inflate;
 pub mod limits;
+pub mod notes;
 pub mod par;
+pub mod png_text;
 pub mod spare;
+pub mod text;
 pub mod work;
 pub mod xml;
 mod xml_out;

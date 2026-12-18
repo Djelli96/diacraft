@@ -25,7 +25,7 @@ use super::disk::{self, OpenOptions, Precheck};
 use super::files::{Edit, FileHost, FileKind, FileName, PrefsError};
 use super::host::{MemoryHost, PrefsHost};
 use super::locale::LocaleSource;
-use super::sections::{EnginePrefs, LanguagePrefs, Prefs};
+use super::sections::{EnginePrefs, LanguagePrefs, Prefs, ProofingPrefs};
 use super::text::{HostStore, Saved};
 use super::words::{self, WordError, WordFile};
 use crate::shown;
@@ -73,6 +73,8 @@ pub struct Tick {
 pub enum ProfileChange {
     /// The engine's sections are now these (a command changed an option or a list); the keys that differ are written.
     Sections(Box<EnginePrefs>),
+    /// The proofing section is now this one (a command changed a proofing option or the list of dictionaries); the other sections stay as the profile has them.
+    Proofing(Box<ProofingPrefs>),
     /// A word added to a dictionary, merged into the file as it is now.
     AddWord { file: FileName, word: String },
     /// A word removed from a dictionary, merged into the file as it is now.
@@ -272,6 +274,12 @@ impl<T: Prefs> Profile<T> {
         self.persistent
     }
 
+    /// The editing languages a program hands to its session so that a new drawing is made in the first: the person's, when the settings are kept, and none for a run in memory
+    /// (`DIACRAFT_NO_PREFS`, an empty `DIACRAFT_CONFIG_DIR`), which makes new drawings in `en-US` whatever the system's language is.
+    pub fn session_languages(&self) -> Vec<String> {
+        if self.persistent { self.get().engine().language.editing.clone() } else { Vec::new() }
+    }
+
     /// Why the profile will not save, when it will not: a file from a newer build, a folder that cannot be written. A change still lives for the run.
     pub fn read_only(&self) -> Option<&str> {
         match &self.config {
@@ -451,6 +459,11 @@ impl<T: Prefs> Profile<T> {
                 self.ensure_writable()?;
                 let now = (**now).clone();
                 Ok(self.update(|t| *t.engine_mut() = now))
+            }
+            ProfileChange::Proofing(now) => {
+                self.ensure_writable()?;
+                let now = (**now).clone();
+                Ok(self.update(|t| t.engine_mut().proofing = now))
             }
             ProfileChange::AddWord { file, word } => self.add_word(file, word),
             ProfileChange::RemoveWord { file, word } => self.remove_word(file, word),

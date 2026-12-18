@@ -5,7 +5,7 @@ use super::model_diff::first_difference;
 use super::model_util::*;
 use diacraft_doc::{Document, Passthrough, Placed};
 use diacraft_sheetxml::model::vocab;
-use diacraft_testkit::model::{ModelSize, any_document};
+use diacraft_testkit::model::{ModelSize, any_document, fixture_documents_without_masters, fixture_master_documents, without_derived_theme_data};
 use proptest::prelude::*;
 
 fn cases_from_env(name: &str, default: u32) -> u32 {
@@ -187,14 +187,20 @@ fn two_processes_encode_the_same_bytes() {
     assert_eq!(mine, theirs);
 }
 
-/// Models the repository's own code makes (every built-in master, each template, the rich VSDX package as the reader gives it, a session's drawing): what a
-/// reader or a command makes and no generator does. They come back as they were, but for the derived data of their themes, which is never stored.
+/// Models the repository's own code makes that hold no built-in master of their own making (each template, the rich VSDX package as the reader gives it, a session's
+/// drawing): what a reader or a command makes and no generator does. They come back as they were, but for the derived data of their themes, which is never stored.
 #[test]
 fn documents_the_repository_makes_come_back() {
-    use diacraft_testkit::model::{fixture_documents, without_derived_theme_data};
-    let documents = fixture_documents();
+    let documents = fixture_documents_without_masters();
     assert!(documents.len() >= 6, "{} fixtures", documents.len());
-    for (name, doc) in &documents {
+    each_document_comes_back(&documents);
+    assert!(documents.iter().any(|(n, d)| n.starts_with("template") && !d.themes.is_empty()), "a template with a theme is among them");
+}
+
+/// Each of `documents` comes back as it was, but for the derived data of its theme, which is never stored, and its bytes are a fixed point after one read.
+fn each_document_comes_back(documents: &[(String, Document)]) {
+    assert!(!documents.is_empty(), "there are documents to take");
+    for (name, doc) in documents {
         let stripped = without_derived_theme_data(doc);
         let back = round_trip(doc);
         assert!(back == stripped, "{name}: {}", first_difference(&back, &stripped).unwrap_or_default());
@@ -202,6 +208,39 @@ fn documents_the_repository_makes_come_back() {
         // A fixed point of the bytes, too.
         assert_eq!(pack(&back).document, pack(&stripped).document, "{name}");
     }
-    assert!(documents.iter().any(|(n, d)| n.starts_with("template") && !d.themes.is_empty()), "a template with a theme is among them");
+}
+
+/// The built-in masters' drawings are taken in this many groups, one test each, which nextest runs side by side: together they take every drawing once.
+const MASTER_GROUPS: usize = 6;
+
+#[test]
+fn the_built_in_masters_come_back_group_1() {
+    let documents = fixture_master_documents(0, MASTER_GROUPS);
     assert!(documents.iter().any(|(_, d)| d.masters.len() > 20), "the built-in masters are among them");
+    each_document_comes_back(&documents);
+}
+
+#[test]
+fn the_built_in_masters_come_back_group_2() {
+    each_document_comes_back(&fixture_master_documents(1, MASTER_GROUPS));
+}
+
+#[test]
+fn the_built_in_masters_come_back_group_3() {
+    each_document_comes_back(&fixture_master_documents(2, MASTER_GROUPS));
+}
+
+#[test]
+fn the_built_in_masters_come_back_group_4() {
+    each_document_comes_back(&fixture_master_documents(3, MASTER_GROUPS));
+}
+
+#[test]
+fn the_built_in_masters_come_back_group_5() {
+    each_document_comes_back(&fixture_master_documents(4, MASTER_GROUPS));
+}
+
+#[test]
+fn the_built_in_masters_come_back_group_6() {
+    each_document_comes_back(&fixture_master_documents(5, MASTER_GROUPS));
 }

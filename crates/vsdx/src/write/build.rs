@@ -395,6 +395,7 @@ pub(super) fn shape_el(s: &Shape, depth: usize) -> Result<El, WriteError> {
     // The shape's own kept content (unknown XML read from a file and kept for the save) is counted before anything of the shape is made.
     take_kept(&[&s.passthrough, &s.sheet.passthrough])?;
     let mut typed = sheet_nodes(&s.sheet);
+    super::date_formulas::add(&mut typed, None, &s.sheet);
     if let Some(t) = &s.text {
         if let Some(rest) = rest_of(&t.ext, "Text") {
             take_kept_attrs(rest)?;

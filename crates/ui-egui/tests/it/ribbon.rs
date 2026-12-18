@@ -70,24 +70,25 @@ fn the_drawn_tab_row_follows_the_table() {
 #[test]
 fn ribbon_tab_labels_follow_the_interface_language_without_renaming_controls() {
     let host = Arc::new(MemoryHost::default());
-    host.write_config("schema_version = 1\n[interface]\ndisplay_language = \"de-DE\"\n").unwrap();
+    host.write_config("schema_version = 1\n[interface]\nlanguage = \"de-DE\"\n").unwrap();
     let (profile, _) = Profile::<WindowPrefs>::open_host(host, LocaleSource::Fixed(None));
     let app = DiacraftApp::new(diacraft_engine::Session::new(), None).with_prefs(profile);
     let mut w = crate::support::window(app, [1280.0, 720.0]);
 
+    // Draw, not Insert: German has one word for Insert and for Paste, so the Insert tab and the Paste button share a name.
     w.get_by_label("Datei");
-    w.get_by_label("Einfügen");
+    w.get_by_label("Zeichnen");
     assert!(w.state().element("tab.File").is_some());
-    assert!(w.state().element("tab.Insert").is_some());
-    w.get_by_label("Einfügen").click();
+    assert!(w.state().element("tab.Draw").is_some());
+    w.get_by_label("Zeichnen").click();
     w.step();
-    assert_eq!(w.state().window_state()["tab"], "Insert");
+    assert_eq!(w.state().window_state()["tab"], "Draw");
 }
 
 /// A profile on a host of its own whose interface language is `language`; the file needs no note.
 fn profile_in(language: &str) -> (Arc<MemoryHost>, Profile<WindowPrefs>) {
     let host = Arc::new(MemoryHost::default());
-    host.set_config(&format!("schema_version = 1\n[interface]\ndisplay_language = \"{language}\"\n"));
+    host.set_config(&format!("schema_version = 1\n[interface]\nlanguage = \"{language}\"\n"));
     let (profile, report) = Profile::<WindowPrefs>::open_host(host.clone(), LocaleSource::Fixed(None));
     assert!(report.notes.is_empty(), "{:?}", report.notes);
     (host, profile)
@@ -105,7 +106,7 @@ fn a_translated_row_keeps_its_keytips_and_the_names_programs_read() {
     };
     let mut english = linux_window(WIDE);
     let mut german = linux_window_with(WIDE, |app| app.with_prefs(profile_in("de").1));
-    for label in ["Datei", "Einfügen", "Kommentare", "Teilen"] {
+    for label in ["Datei", "Zeichnen", "Kommentare", "Teilen"] {
         german.get_by_label(label);
     }
     for name in ["tab.File", "tab.Insert", "tab_end.Comments", "tab_end.Share"] {
@@ -115,7 +116,7 @@ fn a_translated_row_keeps_its_keytips_and_the_names_programs_read() {
     assert_eq!(german.state().window_state()["tab"], "Insert");
     let mut folded = linux_window_with(WIDE, |app| app.with_prefs(profile_in("de").1));
     run_command(&mut folded, "window.ribbon", serde_json::json!({"collapsed": true}));
-    folded.get_by_label("Menüband ausklappen");
+    folded.get_by_label("Befehlsleiste ausklappen");
     assert!(folded.state().element("ribbon.expand").is_some());
 }
 
@@ -148,7 +149,7 @@ fn the_display_language_is_kept_when_the_settings_are_saved() {
     w.state_mut().set_search_collapsed(true);
     w.state_mut().prefs_mut().expect("the window has its settings").flush().unwrap();
     let text = host.config_text().unwrap();
-    assert!(text.contains("display_language = \"sv\"") && text.contains("collapse_search = true"), "{text}");
+    assert!(text.contains("language = \"sv\"") && text.contains("collapse_search = true"), "{text}");
     let (again, report) = Profile::<WindowPrefs>::open_host(host, LocaleSource::Fixed(None));
     assert!(report.notes.is_empty(), "{:?}", report.notes);
     let next = crate::support::window(DiacraftApp::new(diacraft_engine::Session::new(), None).with_prefs(again), [1280.0, 720.0]);
@@ -300,6 +301,8 @@ fn every_control_that_names_a_command_names_a_registered_one() {
 #[test]
 fn a_control_is_enabled_only_if_a_command_is_wired_to_it() {
     let mut window = drawing_window([2400.0, 800.0]);
+    // A right-to-left and an East Asian language show the direction buttons and Vertical Text, which this walk expects (`lang_ui.rs`).
+    run_command(&mut window, "language.editing", json!({"languages": ["en-US", "ar-SA", "ja-JP"]}));
     let mut enabled_seen = Vec::new();
     // Developer, Org Chart, Container Format and Cross-Functional Flowchart are not on the row until their object is there (the last two are tested in `container.rs` and `swimlane.rs`).
     for tab in all_tabs()
@@ -407,6 +410,8 @@ fn a_control_is_enabled_only_if_a_command_is_wired_to_it() {
         "IssuesWindow",
         // View, Show, Page Breaks is a box of the drawing; the Position menu and Re-Layout Page wait for a shape.
         "ShowPageBreaks",
+        // Review, Language: Set Proofing Language and Language Preferences open their windows.
+        "LanguageCommands",
         // Review, Reports, Shape Reports opens the Reports dialog wherever there is a drawing.
         "ShapeReports",
         // Review, Compare, Compare Drawings opens the dialog of Compare Drawings wherever there is a drawing.
@@ -450,6 +455,9 @@ fn a_control_is_enabled_only_if_a_command_is_wired_to_it() {
         "LineColorGallery",
         // Help, Help opens the Help pane, with or without a drawing.
         "Help",
+        // View, Window: New Window opens another window of the drawing and Switch Windows lists the windows, wherever there is a drawing.
+        "WindowNew",
+        "WindowSwitchWindowsMenuWord",
     ] {
         assert!(enabled_seen.contains(&id), "{id} should work: {enabled_seen:?}");
     }
@@ -458,8 +466,9 @@ fn a_control_is_enabled_only_if_a_command_is_wired_to_it() {
     // gallery, which waits for a theme, 71, the Help tab's Help button 72, its Contact Support, Feedback, Show Training, What's New and About DiaCraft
     // 77, the Review tab's Compare Drawings 78, Process, Check Diagram and Issues Window 80, the Data tab's External Data
     // Window box 81, its Quick Import and Custom Import 83, Refresh All, whose menu holds Autolink After Refresh
-    // 84, its Advanced Data Graphics menu 85, and Data, Display Data, Insert Legend 86.
-    assert_eq!(enabled_seen.len(), 86, "{enabled_seen:?}");
+    // 84, its Advanced Data Graphics menu 85, Data, Display Data, Insert Legend 86, and View, Window, New Window and
+    // Switch Windows 88, Review's Language menu 89, and its Spelling button 90.
+    assert_eq!(enabled_seen.len(), 90, "{enabled_seen:?}");
 }
 
 /// A disabled control says so to assistive technology too, and an enabled one does not.

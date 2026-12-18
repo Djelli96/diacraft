@@ -17,7 +17,31 @@ pub const MAX_FILE_BYTES: u64 = 128 * 1024 * 1024;
 pub const MAX_LIST_BYTES: usize = 1024 * 1024;
 
 /// The file types of drawings, told by their names: they are not read.
-const DRAWINGS: [&str; 11] = ["diacraft", "vsdx", "vsdm", "vssx", "vssm", "vstx", "odg", "otg", "drawio", "vsd", "vdx"];
+const DRAWINGS: [&str; 23] = [
+    "diacraft",
+    "diacraft-stencil",
+    "diacraft-template",
+    "vsdx",
+    "vsdm",
+    "vssx",
+    "vssm",
+    "vstx",
+    "vstm",
+    "odg",
+    "otg",
+    "fodg",
+    "drawio",
+    "dio",
+    "vsd",
+    "vdx",
+    "vsx",
+    "vtx",
+    "excalidraw",
+    "graphml",
+    "dot",
+    "gv",
+    "bpmn",
+];
 
 /// A picture a pasted list named.
 #[derive(Clone, Debug, PartialEq)]
@@ -198,8 +222,8 @@ fn read_all(paths: Vec<PathBuf>, refused: usize) -> Result<Read, String> {
         match pictures::read_picture(bytes) {
             Ok(taken) => {
                 let name = name_of(&path);
-                // An SVG that is held and shown as a placeholder says why, as an insertion of it does, and so does a BMP whose every pixel is see-through.
-                if let (pictures::Format::Svg, Some(why)) = (taken.info.format, &taken.note) {
+                // A picture that is held and shown as a placeholder says why, as an insertion of it does, and so does a BMP whose every pixel is see-through.
+                if let Some(why) = &taken.note {
                     held.push(format!("{name}: {why}"));
                 } else if taken.info.format == pictures::Format::Bmp && pictures::has_no_visible_pixels(&taken.bytes) {
                     held.push(format!("{name}: {}", pictures::NO_VISIBLE_PIXELS_NOTE));

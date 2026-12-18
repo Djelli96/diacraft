@@ -2,8 +2,9 @@
 //!
 //! **What it is.** For one page, what the router needs and the cells would otherwise be read for at every edit: each shape a route may go round, as the router's
 //! [`Obstacles`], and the legs of the page's connectors, as its [`Wires`], with the glue of their ends, their setting and their style; and the page's routing cells.
-//! Nothing here routes. [`Scene::put_right`] makes the scene the drawing's, [`Scene::obstacles`] and [`Scene::wires`] are what a search is given, [`Scene::set_legs`] lets a
-//! route made in an edit be a wire to the next, and [`Scene::settings`] gives the router the page's clearances and spacings, its costs in drawing units and the one paper
+//! Nothing here routes. [`Scene::put_right`] makes the scene the drawing's. The engine's first detour search consumes [`Scene::obstacles`]; [`Scene::wires`] is for wire spacing.
+//! [`Scene::set_legs`] lets a
+//! route made in an edit be a wire to the next, and [`Scene::settings`] gives the router the page's clearance, stub and spacings, its costs in drawing units and the one paper
 //! inch its first area reaches past the ends (`diacraft_route::Settings::margin`).
 //!
 //! **How it stays right: nothing depends on it being right** (as `calc_index` does for the readers of the page). Every time it is put right, the page's top-level shapes are
@@ -45,10 +46,7 @@
 //! **What it holds** is counted by [`Scene::held_bytes`] (the counts of what it keeps at the prices of `route_scene/price.rs`, pinned by tests and measured by an ignored one), and
 //! is charged to the session's hold on the process's ledger (`kept.rs`).
 
-#![allow(
-    dead_code,
-    reason = "used by the routing of connectors and by the trigger that routes again, which are not built yet: until then the scene is kept and counted by the session and read by its tests"
-)]
+#![allow(dead_code, reason = "the spacing between connectors reads the wires and the settings' spacings, and is not built yet")]
 
 mod kept;
 mod price;
@@ -66,7 +64,6 @@ use super::obstacle::ObstacleFacts;
 use super::reroute::Reroute;
 use super::style::PathStyle;
 
-#[allow(unused_imports, reason = "with_scene is the call the routing of connectors and its trigger make; until then the tests make it")]
 pub(crate) use kept::{InUse, KeptScenes, with_scene};
 
 /// The most two-dimensional top-level shapes and group members the scene reads as obstacle candidates, in page order (the snap index's `MAX_INDEXED`). A shape past it is no
@@ -86,6 +83,8 @@ pub const MAX_SCENE_CONNECT_ROWS: usize = 400_000;
 /// What a scene reads at most (the numbers above; a test gives smaller ones to see each cap met).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Caps {
+    /// False for a scene that only supplies obstacles.
+    pub read_wires: bool,
     pub shapes: usize,
     pub lines: usize,
     pub route_rows: usize,
@@ -96,6 +95,7 @@ pub(crate) struct Caps {
 impl Default for Caps {
     fn default() -> Caps {
         Caps {
+            read_wires: true,
             shapes: MAX_SCENE_SHAPES,
             lines: MAX_SCENE_LINES,
             route_rows: MAX_SCENE_ROUTE_ROWS,
@@ -107,6 +107,8 @@ impl Default for Caps {
 
 /// The root's US value of a spacing, in drawing units, for one that is not a number or is below 0.
 const DEFAULT_SPACING: f64 = 0.125;
+/// The root's US value of the space between shapes (`AvenueSize`), in drawing units, which a scene that has read no page holds.
+const DEFAULT_BETWEEN_SHAPES: f64 = 0.375;
 /// The costs of item 6, in paper inches: a bend, a crossing of a wire's leg. The near cost is per unit of length and a lean is later.
 const BEND_INCHES: f64 = 0.5;
 const CROSS_INCHES: f64 = 0.25;
@@ -281,7 +283,10 @@ impl Inputs {
 /// The page's routing cells as the router is given them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct PageCells {
+    /// What a route keeps from a shape it goes round: half of `AvenueSize`.
     clearance: (f64, f64),
+    /// The stub of an end: `LineToNode`.
+    stub: (f64, f64),
     spacing: (f64, f64),
     separate: Separate,
     overlap: Overlap,
@@ -383,6 +388,21 @@ pub(crate) struct Scene {
     /// The work ran out in a put right: the scene is not the drawing's.
     broken: bool,
     reads: Reads,
+    /// What the put rights reported since [`Scene::take_pending`] was last called: the obstacles an edit moved, for the end of the edit.
+    pending: Vec<ChangedObstacle>,
+    /// More than [`MAX_PENDING`] were reported, or a put right read the page for the first time: what moved is not all known.
+    pending_cut: bool,
+}
+
+/// The most changes of obstacles a scene keeps for the end of an edit: past it the landings of the edit are not looked for.
+const MAX_PENDING: usize = 4 * MAX_SCENE_SHAPES;
+
+/// The changes of obstacles an edit made, from the box each was settled on before the edit to the box it has after it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Pending {
+    pub obstacles: Vec<ChangedObstacle>,
+    /// Too many changes were reported to be kept: they are not all here.
+    pub cut: bool,
 }
 
 impl Scene {
@@ -401,7 +421,8 @@ impl Scene {
             connects: Mark(None),
             connects_cut: false,
             cells: PageCells {
-                clearance: (DEFAULT_SPACING, DEFAULT_SPACING),
+                clearance: (DEFAULT_BETWEEN_SHAPES / 2.0, DEFAULT_BETWEEN_SHAPES / 2.0),
+                stub: (DEFAULT_SPACING, DEFAULT_SPACING),
                 spacing: (DEFAULT_SPACING, DEFAULT_SPACING),
                 separate: Separate::Unrelated,
                 overlap: Overlap::Related,
@@ -419,6 +440,8 @@ impl Scene {
             collided: false,
             broken: false,
             reads: Reads::default(),
+            pending: Vec::new(),
+            pending_cut: false,
         }
     }
 
@@ -442,7 +465,33 @@ impl Scene {
     /// Makes the scene the drawing's (see the module's "How it stays right"): what differs from what the scene read, by pointer, is read again, and what is gone is taken out. Every
     /// pointer walked, shape looked at, `Connect` row passed and route row read is a step of `work`. → the obstacles that changed (see "What it reports"); work that ran out says so.
     pub(crate) fn put_right(&mut self, doc: &Document, page: u32, work: &mut Work) -> Changed {
-        self.put_right_in(doc, page, work)
+        // A first reading says what is there, and nothing of what moved.
+        let first = self.inputs.is_none();
+        let changed = self.put_right_in(doc, page, work);
+        if first || self.pending.len().saturating_add(changed.obstacles.len()) > MAX_PENDING {
+            self.pending_cut = true;
+        } else {
+            self.pending.extend(changed.obstacles.iter().copied());
+        }
+        changed
+    }
+
+    /// What the put rights reported since this was last asked, each obstacle once, from the box it was first reported from to the one it was last: taken, so that it is said once.
+    pub(crate) fn take_pending(&mut self) -> Pending {
+        let mut merged: Vec<ChangedObstacle> = Vec::with_capacity(self.pending.len());
+        let mut at: HashMap<u32, usize> = HashMap::new();
+        for change in std::mem::take(&mut self.pending) {
+            match at.get(&change.id).and_then(|&i| merged.get_mut(i)) {
+                Some(held) => held.new = change.new,
+                None => {
+                    at.insert(change.id, merged.len());
+                    merged.push(change);
+                }
+            }
+        }
+        merged.retain(|change| change.old != change.new);
+        merged.sort_by_key(|change| change.id);
+        Pending { obstacles: merged, cut: std::mem::take(&mut self.pending_cut) }
     }
 
     /// Makes `legs` the legs of connector `id`, so that the connectors routed after it in the edit see them (those routed before are wires to those routed after). The
@@ -458,6 +507,7 @@ impl Scene {
         let k = self.cells.per_inch;
         Settings {
             clearance: self.cells.clearance,
+            stub: self.cells.stub,
             spacing: self.cells.spacing,
             bend: BEND_INCHES * k,
             cross: CROSS_INCHES * k,

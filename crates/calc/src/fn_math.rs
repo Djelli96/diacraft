@@ -154,11 +154,19 @@ fn bitnot(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Valu
 }
 
 /// A number made a whole multiple of `multiple`, by `step`, with a fuzz so that a quotient a rounding error left just off a whole number
-/// (`0.3 / 0.1`) counts as that number: "a number already on a multiple stays there". The fuzz, a relative 1E-12, is ours.
+/// (`0.3 / 0.1`) counts as that number: "a number already on a multiple stays there". The fuzz, four units of `f64::EPSILON`
+/// relative to the whole number, is DiaCraft's own; from 2^49 up it is still at least a half.
 fn quotient(n: f64, m: f64) -> f64 {
-    let r = n / m;
+    snapped(n / m)
+}
+
+/// The fuzz of `CEILING` and `FLOOR`, through [`quotient`], and of `ROUND` and `TRUNC`: `r`, or the whole number nearest it when `r` is within
+/// four units of `f64::EPSILON` relative to that number (from 2^49 up, still at least a half). It joins a number a rounding error left a hair off
+/// a whole number (`0.29 * 100` is 28.999999999999996). Its own function so that the fuzz can be checked apart from the division or scaling that
+/// makes it.
+fn snapped(r: f64) -> f64 {
     let whole = r.round();
-    if (r - whole).abs() <= 1e-12 * whole.abs().max(1.0) { whole } else { r }
+    if (r - whole).abs() <= 4.0 * f64::EPSILON * whole.abs().max(1.0) { whole } else { r }
 }
 
 /// The number a result of [`to_multiple`] is: `x` shown in the unit and dimension `like` carries. Not [`unbasis`]: `CEILING` and `FLOOR` do not follow
@@ -319,19 +327,13 @@ fn round_to(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>, lowes
             // No overflow from scaling: a number that large has no digits to cut.
             x
         } else {
-            apply(snap(scaled)) / scale
+            apply(snapped(scaled)) / scale
         }
     } else {
         let scale = 10f64.powi((-digits) as i32);
-        if !scale.is_finite() { if truncate { 0.0 } else { x } } else { apply(snap(x / scale)) * scale }
+        if !scale.is_finite() { if truncate { 0.0 } else { x } } else { apply(snapped(x / scale)) * scale }
     };
     unbasis(number, result)
-}
-
-/// A scaled number that a rounding error left a hair off a whole number is that whole number (`0.29 * 100` is 28.999999999999996).
-fn snap(r: f64) -> f64 {
-    let whole = r.round();
-    if (r - whole).abs() <= 1e-12 * whole.abs().max(1.0) { whole } else { r }
 }
 
 fn round(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Value {
@@ -714,3 +716,6 @@ mod tests {
 
 #[cfg(kani)]
 mod kani_k12;
+
+#[cfg(kani)]
+mod kani_k11;

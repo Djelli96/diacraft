@@ -677,7 +677,7 @@ pub(super) fn out_dir_with(module: &[u8]) -> Dir {
     let root = repo();
     root.write(&format!("dist/web/{TRUNK_WASM}"), module);
     let out = Dir::new("out");
-    app::assemble(root.path(), &root.path().join("dist/web"), out.path(), &settings("https://app.example.invalid")).unwrap();
+    app::assemble(root.path(), &root.path().join("dist/web"), out.path(), &settings("https://app.example.invalid"), None).unwrap();
     out
 }
 
@@ -686,8 +686,8 @@ fn a_finished_app_folder_passes_and_reports_each_file_with_its_size() {
     let out = out_dir();
     let report = app::check(out.path()).unwrap();
     let names: Vec<&str> = report.files.iter().map(|(n, _)| n.as_str()).collect();
-    // The names with a hash in them are told by their shape: the module is one part (it is a header), and the data is nine files; the search files are the three beside the page, and the page for a missing file is one more.
-    assert_eq!(names.len(), 26, "{names:?}");
+    // The names with a hash in them are told by their shape: the module is one part (it is a header), and the data is nine files and one for each catalog; the search files are the three beside the page, and the page for a missing file is one more.
+    assert_eq!(names.len(), 26 + diacraft_i18n::CATALOG_ASSETS.len(), "{names:?}");
     for plain in [
         ".well-known/mcp-registry-auth",
         "404.html",
@@ -968,8 +968,8 @@ fn the_check_fails_on_a_module_that_has_a_shared_memory_and_the_build_on_one_tha
     // A module that is an error page saved under its name does not get as far as being cut.
     let root = repo();
     root.write(&format!("dist/web/{TRUNK_WASM}"), "<html>Not found</html>");
-    let error =
-        app::assemble(root.path(), &root.path().join("dist/web"), &root.path().join("out"), &settings("https://app.example.invalid")).unwrap_err();
+    let error = app::assemble(root.path(), &root.path().join("dist/web"), &root.path().join("out"), &settings("https://app.example.invalid"), None)
+        .unwrap_err();
     assert!(error.contains("not a WebAssembly module"), "{error}");
 }
 
@@ -1078,6 +1078,9 @@ pub(super) fn repo() -> Dir {
     root.write("help/topics/start/home.md", "---\nid: home\ntitle: DiaCraft help\nsummary: The home.\nunlisted: yes\nsite: no\n---\nHelp.\n");
     root.write("help/topics/start/use-help.md", "---\nid: use-help\ntitle: Use help\nsummary: How.\nsite: no\n---\nRead.\n");
     root.write("THIRD-PARTY-LICENSES-WEB.txt", "DiaCraft: third-party licences (the web build)\n");
+    for (code, _) in diacraft_i18n::CATALOG_ASSETS {
+        root.write(&format!("i18n/app/locales/{code}/diacraft.tsv"), format!("ribbon\tHome\t{code}\n"));
+    }
     // The stencil index the module carries, the generator's folder of the files it names (`--stencils`), and the module with its names (`--module`).
     super::stencil_dir_tests::index_folder(&root, "crates/engine/stencil-index");
     super::stencil_dir_tests::generator_folder(&root, "gen");
@@ -1117,7 +1120,7 @@ pub(super) fn png(w: u32, h: u32) -> Vec<u8> {
 pub(super) const LOADER: &str = "// the loader\nconst manifest = await (await fetch('./manifest.json')).json();\nconst glue = await import(new URL(manifest.glue, location.href).href);\nawait glue.default({ module_or_path: new Response(new ReadableStream({}), { headers: { 'Content-Type': 'application/wasm' } }) });\n";
 
 pub(super) fn assemble(root: &Dir, out: &str) -> Result<(), String> {
-    app::assemble(root.path(), &root.path().join("dist/web"), &root.path().join(out), &settings("https://app.example.invalid"))
+    app::assemble(root.path(), &root.path().join("dist/web"), &root.path().join(out), &settings("https://app.example.invalid"), None)
 }
 
 /// The settings the pages of [`repo`] are made for: their own address, and the app's at the address of a site of its own.
@@ -1444,11 +1447,12 @@ fn a_hashed_file_the_page_does_not_name_two_that_come_to_one_name_and_too_many_a
 fn a_finished_folder_reports_what_is_kept_for_good_and_what_is_asked_about() {
     let out = out_dir();
     let report = app::check(out.path()).unwrap();
-    // The module's one part, the nine assets, the glue, the style and the icon are named by their hash; the page, the page for a missing file, the loader, the manifests, their icons, the snippet, `robots.txt`, `sitemap.xml` and the share picture are not.
+    // The module's one part, the nine assets, the catalogs, the glue, the style and the icon are named by their hash; the page, the page for a missing file, the loader, the manifests, their icons, the snippet, `robots.txt`, `sitemap.xml` and the share picture are not.
     // Both pages are sent with the app's policy.
-    assert_eq!(report.caching, super::cache::Summary { kept: 13, revalidated: 12, pages: 2 }, "{report:?}");
+    let kept = 13 + diacraft_i18n::CATALOG_ASSETS.len();
+    assert_eq!(report.caching, super::cache::Summary { kept, revalidated: 12, pages: 2 }, "{report:?}");
     assert!(
-        report.lines().iter().any(|l| l.contains("13 files named by their own hash are kept for a year, 12 are asked about")),
+        report.lines().iter().any(|l| l.contains(&format!("{kept} files named by their own hash are kept for a year, 12 are asked about"))),
         "{:?}",
         report.lines()
     );

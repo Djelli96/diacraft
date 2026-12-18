@@ -1,4 +1,4 @@
-//! The law of the fuzz target `svg_read` (CLIP.SVG): bytes become an SVG document, the body of one, or a recipe of elements, and the
+//! The law of the fuzz target `svg_read`: bytes become an SVG document, the body of one, or a recipe of elements, and the
 //! reader of pasted SVG is held to its contract on them, with the real limits and with small ones that reach each cap.
 //!
 //! **The input.** The first byte picks what the rest is: 0, the bytes as a document; 1, the bytes as what stands inside an `svg` element;

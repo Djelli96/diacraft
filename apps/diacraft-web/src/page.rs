@@ -65,6 +65,36 @@ pub fn with_prefs_in_browser(app: DiacraftApp, host: std::sync::Arc<dyn diacraft
     app.with_launch_page().with_update_notice()
 }
 
+/// The longest query of the page's address that is read for the language, in bytes.
+const MOST_QUERY_BYTES: usize = 2048;
+
+/// The language the page's address asks for (`?lang=de`): `auto` or the code of an offered language, in lower case; `None` when the address asks none, or asks for one
+/// that is not offered. `query` is `location.search`, with or without its `?`, and only its first [`MOST_QUERY_BYTES`] bytes count.
+pub fn language_of_query(query: &str) -> Option<String> {
+    let query = query.strip_prefix('?').unwrap_or(query);
+    let asked = query.get(..query.floor_char_boundary(MOST_QUERY_BYTES)).unwrap_or_default();
+    let value = asked.split('&').find_map(|pair| pair.strip_prefix("lang="))?;
+    let code = value.to_ascii_lowercase();
+    let offered = code == diacraft_i18n::AUTO || diacraft_i18n::catalogs().offered().iter().any(|info| info.code == code);
+    offered.then_some(code)
+}
+
+/// `app` with the browser's preferred languages (`navigator.languages`), which the choice `auto` follows, and with the language the page's address asks for, which is used
+/// for this visit and saved nowhere. The page calls this after [`with_prefs_in_browser`].
+pub fn with_languages(app: DiacraftApp, preferred: Vec<String>, query: &str) -> DiacraftApp {
+    let app = app.with_system_languages(preferred);
+    match language_of_query(query) {
+        Some(code) => app.with_language_override(code),
+        None => app,
+    }
+}
+
+/// `app` with My Shapes kept in `store`, which in the browser is the page's `localStorage` (`my_shapes::BrowserStore`): the stencils a person keeps, within a budget of their own. The
+/// page makes this one in the browser, and the tests make theirs over a map.
+pub fn with_my_shapes_in_browser(app: DiacraftApp, store: std::sync::Arc<dyn diacraft_engine::prefs::MyShapesStore>) -> DiacraftApp {
+    app.with_my_shapes_store(store)
+}
+
 /// The lines shown when the page has no canvas to draw on.
 pub fn missing_canvas() -> Vec<String> {
     vec![

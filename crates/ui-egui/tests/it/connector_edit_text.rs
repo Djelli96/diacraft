@@ -144,13 +144,14 @@ fn the_connector_menu_holds_edit_text_after_delete_and_before_bring_to_front() {
     let row = CONNECTOR_MENU.get(delete + 1).unwrap_or_else(|| panic!("CONNECTOR_MENU ends at Delete"));
     assert_eq!((row.id, row.label, row.command), ("ConnectorEditText", "Edit Text", Some("window.editText")));
     assert_eq!(ids.get(delete + 2), Some(&"ConnectorBringToFront"), "Bring to Front follows Edit Text: {ids:?}");
-    // The rows in the order, with DiaCraft's own Copy as draw.io Diagram after Copy.
+    // The rows in the order, with DiaCraft's own copies for other editors after Copy.
     assert_eq!(
-        &ids[..8],
+        &ids[..9],
         [
             "ConnectorCut",
             "ConnectorCopy",
             "ConnectorCopyDrawio",
+            "ConnectorCopyExcalidraw",
             "ConnectorPaste",
             "ConnectorDelete",
             "ConnectorEditText",

@@ -14,17 +14,17 @@ use super::*;
 /// Masters of every group of series and the identity each has: Basic Shapes and the Basic Flowchart, every other library of the first batches, the two-digit series of the second batch,
 /// the Embellishments at series 40 and the hidden line end. A master that was renewed or rebuilt holds the one it writes now, which still spells its series.
 const IDENTITIES: [(&str, &str); 17] = [
-    ("rectangle", "{D1AC0001-0000-4000-8000-000000000001}"),
-    ("trapezoid", "{D1AC0001-0000-4000-8000-00000000000C}"),
+    ("rectangle", "{D1AC0001-0000-4000-8000-000000000039}"),
+    ("trapezoid", "{D1AC0001-0000-4000-8000-000000000047}"),
     ("process", "{D1AC0002-0000-4000-8000-000000000001}"),
-    ("decorative.star-5", "{D1AC0004-0000-4000-8000-000000000001}"),
+    ("decorative.star-5", "{D1AC0004-0000-4000-8000-000000000020}"),
     ("arrows.right", "{D1AC0005-0000-4000-8000-000000000025}"),
     ("gane-sarson.data-flow", "{D1AC0006-0000-4000-8000-000000000009}"),
     ("xfunc.separator", "{D1AC0007-0000-4000-8000-000000000009}"),
     ("orgchart.vacancy", "{D1AC0008-0000-4000-8000-000000000018}"),
     ("uml-usecase.actor", "{D1AC000A-0000-4000-8000-000000000019}"),
     ("uml-sequence.lifeline", "{D1AC000B-0000-4000-8000-000000000014}"),
-    ("bpmn.task", "{D1AC000F-0000-4000-8000-00000000002B}"),
+    ("bpmn.task", "{D1AC000F-0000-4000-8000-00000000002E}"),
     ("network.router", "{D1AC0011-0000-4000-8000-000000000001}"),
     ("computers.storage", "{D1AC0012-0000-4000-8000-000000000029}"),
     ("chen.entity", "{D1AC0015-0000-4000-8000-00000000000C}"),
@@ -325,7 +325,7 @@ fn the_identity_guard_names_a_shared_identity_and_a_taken_namespace_and_no_serie
 #[test]
 fn the_high_series_fixtures_are_the_whole_catalogue_while_installed_and_leave_the_shipped_one_as_it_was() {
     // The identity of Rectangle's US size.
-    let rectangle = "{D1AC0001-0001-4000-8000-000000000001}";
+    let rectangle = "{D1AC0001-0001-4000-8000-000000000039}";
     let shipped = all_masters().count();
     let shipped_is_read = move || {
         assert_eq!(all_masters().count(), shipped);

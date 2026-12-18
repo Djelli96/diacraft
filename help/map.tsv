@@ -29,6 +29,9 @@ cmd:edit.paste_hyperlink	paste-as-hyperlink
 ribbon:PasteDuplicate	copy-and-paste#copy	
 cmd:edit.copy	copy-and-paste#copy	
 cmd:edit.copy_drawio	copy-and-paste#diagram-text	
+cmd:edit.copy_excalidraw	copy-and-paste#excalidraw	the selection
+cmd:edit.copy_page_excalidraw	copy-and-paste#excalidraw	the page on view
+ribbon:CanvasCopyPageExcalidraw	copy-and-paste#excalidraw	the right-click menu of empty paper
 cmd:edit.cut	copy-and-paste#copy	
 cmd:text.copy	copy-to-other-programs#label-text	
 cmd:edit.paste	copy-between-drawings#between	
@@ -96,9 +99,11 @@ cmd:shapes.moreResults	shapes-window#search	More results under a heading of the 
 cmd:stencil.reset	shapes-window#quick	Reset Stencil
 cmd:stencil.add_quick	shapes-window#quick	Add to Quick Shapes
 cmd:stencil.remove_quick	shapes-window#quick	Remove from Quick Shapes
-cmd:window.shapesFloat	shapes-window#window	floating and docking
+cmd:window.paneFloat	task-panes#float	floating and docking a pane or the Shapes window
 cmd:window.shapesTips	shapes-window#window	the tile tips
 cmd:window.screentipStyle	options#general	Options, General, ScreenTip style
+cmd:window.displayLanguage	options#language	Options, Language, Display language
+cmd:window.regionalFormat	options#language	Options, Language, Regional format
 cmd:window.otherTips	options#advanced	Options, Advanced, Show other ScreenTips
 cmd:window.tipKeys	options#advanced	Options, Advanced, Show shortcut keys in ScreenTips
 cmd:window.collapseSearch	options#general	Options, General, Collapse the Search box by default
@@ -211,6 +216,9 @@ cmd:shape.move_control	control-handles#drag	the drag of a control handle
 cmd:shape.move	shapes-that-do-not-move#stops	a move of shapes, which leaves a locked shape on its locked axis
 cmd:shape.place	shapes-that-do-not-move#stops	the X and Y of Size & Position, which leave a locked shape on its locked axis
 cmd:shape.align	align-and-space-shapes#align	
+cmd:shape.distribute	align-and-space-shapes#distribute	
+cmd:shape.array	array-and-move-shapes#array	
+cmd:shape.move_by	array-and-move-shapes#move	
 cmd:edit.paste_external	paste-from-other-programs	
 ribbon:BlankPageInsertMenu	add-pages#blank	
 ribbon:InsertPage	cross-functional-flowcharts#insert	the Cross-Functional Flowchart tab's Page
@@ -244,6 +252,11 @@ dialog:protection	protect-shapes#dialog	the Protection dialog
 cmd:window.protection	protect-shapes#dialog	opens the Protection dialog
 cmd:shape.protect	protect-shapes#boxes	sets the locks
 cmd:shape.protection	protect-shapes#boxes	lists the locks
+ribbon:ShapeBehavior	group-behavior#dialog	the Behavior dialog
+dialog:behavior	group-behavior#dialog	the Behavior dialog
+cmd:window.behavior	group-behavior#dialog	opens the Behavior dialog
+cmd:shape.behavior	group-behavior#boxes	lists the boxes of the Behavior tab
+cmd:shape.set_behavior	group-behavior#boxes	sets the boxes of the Behavior tab
 cmd:shape.resize	locked-shapes#size	a resize, which keeps what a size lock holds
 cmd:shape.size	locked-shapes#size	the Width and Height of Size & Position, which keep what a size lock holds
 cmd:shape.flip	rotate-and-flip-shapes#menu	
@@ -288,11 +301,21 @@ dialog:screen_tip	shape-menu-and-data#screen-tip	The ScreenTip dialog
 cmd:window.screenTip	shape-menu-and-data#screen-tip	Edit one shape's ScreenTip
 cmd:shape.screen_tip	shape-menu-and-data#screen-tip	Read a shape's ScreenTip
 cmd:shape.set_screen_tip	shape-menu-and-data#screen-tip	Set or clear a shape's ScreenTip
+cmd:connector.reset	connectors-and-line-jumps#obstacles	Reset Connector and route around shapes
 ribbon:HyperlinkInsert	add-hyperlinks	
 cmd:hyperlink.add	add-hyperlinks#several	
 cmd:hyperlink.set	add-hyperlinks#one	
 cmd:window.followLink	add-hyperlinks#follow	
 ribbon:ViewFullScreenView	present-a-drawing	the View tab's Presentation Mode
+ribbon:WindowNew	windows-of-a-drawing#new	the View tab's New Window
+ribbon:WindowSwitchWindowsMenuWord	windows-of-a-drawing#switch	the View tab's Switch Windows and its list of windows
+ribbon:WindowCloseWindow	windows-of-a-drawing#close	the last row of the Switch Windows list
+cmd:window.newView	windows-of-a-drawing#new	opens another window of the drawing
+cmd:window.showView	windows-of-a-drawing#switch	shows a window of the drawing
+cmd:window.nextView	windows-of-a-drawing#switch	shows the next window
+cmd:window.previousView	windows-of-a-drawing#switch	shows the window before
+cmd:window.closeView	windows-of-a-drawing#close	closes a window of the drawing
+window:view_tabs	windows-of-a-drawing#tabs	the row of tabs above the drawing, one for each window
 cmd:window.presentation	present-a-drawing	F5 and the status bar's button
 dialog:page	present-a-drawing#goto	the Page dialog of Go To's Page...
 ribbon:FontDialog	format-text#font	
@@ -310,7 +333,7 @@ backstage:Home	reopen-drawings#home	Home's Open section and its recent drawings
 backstage:Open	reopen-drawings#open-page	The Open page: Recent, This PC and Browse
 cmd:window.openView	reopen-drawings#open-page	
 cmd:window.recent	reopen-drawings#what	
-cmd:file.open	open-a-drawing#open	the Open dialog (Ctrl+F12), and the Open page's Browse
+cmd:file.open	open-a-drawing#open	the Open dialog (Ctrl+F12), and the Open page's Browse, including import of DOT and GraphML graphs, BPMN models and Mermaid flowcharts
 cmd:window.recentNumber	manage-the-recent-list#number	Options, Advanced, Show this number of Recent Documents
 cmd:window.newScreenOnLaunch	start-from-template#at-start	Options, Advanced, Show New screen on launch
 group:GroupFont	text-font	
@@ -372,7 +395,7 @@ cmd:file.export	export-a-picture#export	Export, in the File view and as Picture 
 ribbon:PictureInsertFromFile	pictures#insert	Insert, Pictures
 cmd:insert.picture	pictures#insert	
 cmd:window.dropFiles	pictures#drop	does what a drop does
-cmd:shape.convert_to_group	pictures#convert	Convert to Group of an SVG picture
+cmd:shape.convert_to_group	pictures#convert	Convert to Group of a picture
 ribbon:ObjectsConvertToGroup	pictures#convert	Home, Arrange, Group and the shape menu
 ribbon:ShapeEffectsMenu	shape-effects	
 ribbon:ObjectEffectShadowGallery	shape-effects#shadow	
@@ -430,6 +453,7 @@ dialog:options/general	options#general	the General page
 dialog:options/customize-ribbon	options#customize-ribbon	the Customize Ribbon page
 dialog:options/advanced	options#advanced	the Advanced page
 dialog:options/save	options#save	the Save page
+dialog:options/language	options#language	the Language page
 dialog:snap_glue	snap-and-glue	the Snap & Glue dialog
 dialog:snap_glue/general	snap-and-glue#general	the General tab
 dialog:snap_glue/advanced	snap-and-glue#advanced	the Advanced tab
@@ -456,6 +480,9 @@ dialog:card_delete_data_set	shape-data-sets#delete	the question before a shape d
 dialog:card_shape_data_protected	shape-data-sets#protected	the message that a shape's Shape Data definitions are protected
 dialog:relayout	configure-layout	the Configure Layout dialog
 dialog:spacing	configure-layout#spacing	the Spacing Options dialog
+dialog:distribute	align-and-space-shapes#distribute-dialog	the Distribute Shapes dialog
+dialog:array_shapes	array-and-move-shapes#array-dialog	the Array Shapes dialog
+dialog:move_shapes	array-and-move-shapes#move-dialog	the Move Shapes dialog
 dialog:reorder_pages	page-tabs#reorder	the Reorder Pages dialog
 dialog:callout_fields	callouts#data	the Configure Callout dialog
 dialog:hyperlinks	add-hyperlinks	the Hyperlinks dialog
@@ -488,6 +515,10 @@ cmd:window.developer	options#customize-ribbon	the Developer box of Options, Cust
 cmd:window.developerMode	options#advanced	Options, Advanced, Run in developer mode
 cmd:window.enableAutoConnect	options#advanced	the AutoConnect setting, which has no box yet
 cmd:window.explorerBranch	drawing-explorer#tree	a branch of Drawing Explorer
+cmd:window.explorerPick	drawing-explorer#select	a click on a shape's row
+cmd:window.explorerRename	drawing-explorer#rename	F2 on a row
+cmd:shape.rename	drawing-explorer#rename	the Shape Name command and F2 on a shape's row
+cmd:style.rename	drawing-explorer#rename	F2 on a style's row
 cmd:window.freeformSmoothing	options#advanced	the Freeform tool's smoothing, which has no box yet
 cmd:window.selectPartially	options#advanced	Options, Advanced, Select shapes partially within area
 cmd:window.shapeFilter	shapes-window#search	the stencil's filter
@@ -617,9 +648,11 @@ ribbon:FillTransparencyMore	fill-shapes#transparency
 ribbon:FillDialog	fill-shapes#options	
 ribbon:LineColorGallery	format-lines	
 ribbon:LineWeightGallery	format-lines#weight	
+ribbon:LineWeightMore	format-lines#weight	
 ribbon:LineTransparencyMenu	format-lines#transparency	
 ribbon:LineTransparencyMore	format-lines#transparency	
 ribbon:LinePatternGallery	format-lines#dashes	
+ribbon:LineDashesMore	format-lines#dashes	
 ribbon:LineArrowsGallery	format-lines#arrows	
 ribbon:BeginArrowMenu	format-lines#arrows	
 ribbon:EndArrowMenu	format-lines#arrows	
@@ -638,9 +671,18 @@ ribbon:AlignShapesRight	align-and-space-shapes#align
 ribbon:AlignShapesTop	align-and-space-shapes#align	
 ribbon:AlignShapesMiddle	align-and-space-shapes#align	
 ribbon:AlignShapesBottom	align-and-space-shapes#align	
+ribbon:AutoAlign	align-and-space-shapes#auto-align	
 ribbon:PositionMenu	align-and-space-shapes#auto-space	
 ribbon:AutoSpace	align-and-space-shapes#auto-space	
+ribbon:AutoAlignAndSpace	align-and-space-shapes#auto-align	
 ribbon:SpacingOptionsDialog	align-and-space-shapes#spacing	
+ribbon:DistributeCenter	align-and-space-shapes#distribute	
+ribbon:DistributeMiddle	align-and-space-shapes#distribute	
+ribbon:DistributeShapesDialog	align-and-space-shapes#distribute-dialog	
+ribbon:ArrayShapes	array-and-move-shapes#array	
+ribbon:MoveShapes	array-and-move-shapes#move	
+ribbon:AddOnsMenu	array-and-move-shapes	
+ribbon:AddOnsExtras	array-and-move-shapes	
 ribbon:ShapesMoveOffPageBreaks	align-and-space-shapes#page-breaks	
 ribbon:AvoidPageBreaks	align-and-space-shapes#page-breaks	
 ribbon:RotateDiagram	align-and-space-shapes#rotate-diagram	
@@ -658,6 +700,19 @@ ribbon:ObjectBringToFront	order-and-group-shapes#order
 ribbon:ObjectBringForward	order-and-group-shapes#order	
 ribbon:ObjectSendToBackMenu	order-and-group-shapes#order	
 ribbon:ObjectSendToBack	order-and-group-shapes#order	
+ribbon:MiniStyles	mini-toolbar#buttons	
+ribbon:MiniAlign	mini-toolbar#buttons	
+ribbon:MiniAlignText	mini-toolbar#buttons	
+ribbon:MiniBringToFront	mini-toolbar#buttons	
+ribbon:MiniSendToBack	mini-toolbar#buttons	
+ribbon:MiniBringForward	mini-toolbar#text	
+ribbon:MiniSendBackward	mini-toolbar#text	
+ribbon:TextFont	mini-toolbar#text	
+ribbon:TextParagraph	mini-toolbar#text	
+ribbon:TextBullets	mini-toolbar#text	
+ribbon:TextInsertField	mini-toolbar#text	
+ribbon:TextRuler	mini-toolbar#text	
+ribbon:TextReconvert	mini-toolbar#text	
 ribbon:ObjectSendBackward	order-and-group-shapes#order	
 ribbon:ObjectsGroupMenu	order-and-group-shapes#group	
 ribbon:ObjectsGroup	order-and-group-shapes#group	
@@ -724,7 +779,7 @@ ribbon:ShapesObjectJoin	shape-operations#lines
 ribbon:ShapesObjectTrim	shape-operations#lines	
 ribbon:ShapesObjectOffset	shape-operations#offset	
 ribbon:FitCurveDialog	shape-operations#fit-curve	
-ribbon:ShapesObjectUpdateAlignmentBox	shape-operations#later	
+ribbon:ShapesObjectUpdateAlignmentBox	shape-operations#alignment-box	
 dialog:offset	shape-operations#offset	
 dialog:fit_curve	shape-operations#fit-curve	
 cmd:tool.pointer	choose-a-tool#pointer	
@@ -756,6 +811,7 @@ cmd:format.options	quick-styles#format-shape
 cmd:window.colorsDialog	fill-shapes#colour	
 cmd:window.altText	quick-styles#format-shape	
 cmd:arrange.align	align-and-space-shapes#align	
+cmd:arrange.distribute	align-and-space-shapes#distribute	
 cmd:arrange.rotate	rotate-and-flip-shapes#menu	
 cmd:arrange.flip	rotate-and-flip-shapes#menu	
 cmd:arrange.order	order-and-group-shapes#order	
@@ -766,7 +822,12 @@ cmd:arrange.remove_from_group	group-members#remove
 cmd:arrange.convert_to_group	pictures#convert	
 cmd:arrange.changeShape	change-shape	
 cmd:window.autoSpace	align-and-space-shapes#auto-space	
+cmd:window.autoAlign	align-and-space-shapes#auto-align	
+cmd:window.autoAlignAndSpace	align-and-space-shapes#auto-align	
 cmd:window.spacingOptions	align-and-space-shapes#spacing	
+cmd:window.distributeShapes	align-and-space-shapes#distribute-dialog	
+cmd:arrange.array_shapes	array-and-move-shapes#array	
+cmd:arrange.move_shapes	array-and-move-shapes#move	
 cmd:arrange.moveOffPageBreaks	align-and-space-shapes#page-breaks	
 cmd:arrange.avoidPageBreaks	align-and-space-shapes#page-breaks	
 cmd:arrange.rotate_diagram	align-and-space-shapes#rotate-diagram	
@@ -774,6 +835,9 @@ cmd:clipboard.copy	copy-and-paste#copy
 cmd:clipboard.cut	copy-and-paste#copy	
 cmd:clipboard.duplicate	copy-and-paste#copy	
 cmd:clipboard.paste	copy-and-paste#copy	
+cmd:clipboard.copyDrawio	copy-and-paste#diagram-text	
+cmd:clipboard.copyExcalidraw	copy-and-paste#excalidraw	
+cmd:clipboard.copyPageExcalidraw	copy-and-paste#excalidraw	
 cmd:window.find	find-and-replace	
 cmd:window.assignLayer	layers#assign	
 cmd:window.layerProperties	layers#properties	
@@ -794,6 +858,7 @@ cmd:operations.intersect	shape-operations#areas
 cmd:operations.subtract	shape-operations#areas	
 cmd:operations.join	shape-operations#lines	
 cmd:operations.trim	shape-operations#lines	
+cmd:operations.updateAlignmentBox	shape-operations#alignment-box	
 cmd:operations.offsetDialog	shape-operations#offset	
 cmd:shape.order	order-and-group-shapes#order	
 cmd:shape.change	change-shape	
@@ -815,6 +880,8 @@ cmd:layer.set	layers#properties
 cmd:layer.delete	layers#properties	
 cmd:layer.assign	layers#assign	
 cmd:shape.autospace	align-and-space-shapes#auto-space	
+cmd:shape.autoalign	align-and-space-shapes#auto-align	
+cmd:shape.autoalign_space	align-and-space-shapes#auto-align	
 cmd:shape.rotate_diagram	align-and-space-shapes#rotate-diagram	
 cmd:page.spacing	align-and-space-shapes#spacing	
 cmd:page.avoid_page_breaks	align-and-space-shapes#page-breaks	
@@ -890,10 +957,17 @@ group:GroupDiagramValidation	check-diagram	the Diagram Validation group
 pane:issues	check-diagram#pane	the Issues pane
 cmd:process.check_diagram	check-diagram#check	Process, Diagram Validation, Check Diagram
 group:GroupSharepointWorkflow	the-process-tab#workflow	the workflow group, not available yet
-group:GroupProofing	the-review-tab#proofing	Spelling, Research and Thesaurus, not available yet
+group:GroupProofing	the-review-tab#proofing	Spelling, and Research and Thesaurus which are not available yet
 group:GroupAccessibility	accessibility-check	the Accessibility group
 ribbon:AccessibilityChecker	accessibility-check#check	Check Accessibility and its pane
-group:GroupLanguage	the-review-tab#language	Translate and Language, not available yet
+group:GroupLanguage	the-review-tab#language	Translate, not available yet
+ribbon:LanguageCommands	set-the-language	
+ribbon:SetLanguage	set-the-language#window	
+ribbon:LanguagePreferences	set-the-language#editing	
+cmd:window.language	set-the-language#window	
+cmd:window.languagePreferences	set-the-language#editing	
+cmd:language.editing	set-the-language#editing	
+dialog:language	set-the-language#window	the Language window
 group:GroupComments	comments	the Comments group
 ribbon:ReviewNewComment	comments#add	New Comment
 ribbon:CommentsPaneSplitButton	comments#pane	the Comments Pane button and its menu
@@ -921,8 +995,8 @@ ribbon:ConnectionPoints	visual-aids#boxes	Connection Points
 ribbon:SnapToggle	visual-aids#boxes	Snap
 ribbon:SnapToGrid	visual-aids#boxes	Snap to Grid
 ribbon:SnapAndGlueDialog	snap-and-glue	the group's launcher, the Snap & Glue dialog
-group:GroupWindow	the-view-tab#not-yet	the Window group, not available yet
-group:GroupMacros	the-view-tab#not-yet	Macros and Add-Ons, not available yet
+group:GroupWindow	the-view-tab#window	the View tab's Window group
+group:GroupMacros	the-view-tab#not-yet	Macros, not available yet; Add-Ons opens Extras
 group:GroupCode	the-developer-tab#not-yet	the Code group, not available yet
 group:GroupAddins	the-developer-tab#not-yet	the Add-ins group, not available yet
 group:GroupControls	the-developer-tab#not-yet	the Controls group, not available yet
@@ -1009,3 +1083,35 @@ cmd:drawing.compare	compare-drawings#commands	the list of changes as data
 cmd:window.contextHelp	use-help#context	F1 and the help buttons of dialogs
 cmd:window.masterHelp	shapes-window#help	Help on a tile of the Shapes window
 dialog:web_page	export-a-web-page#card	the Save as Web Page card of Export
+cmd:document.list	agents-and-mcp#documents	
+cmd:document.activate	agents-and-mcp#documents	
+cmd:document.run	agents-and-mcp#documents	
+cmd:proofing.options	spelling-from-programs#words	
+cmd:language.add_dictionary	spelling-from-programs#dictionaries	
+cmd:master.rename	edit-stencils#rename	the Rename Master command
+cmd:master.delete	edit-stencils#delete	the Delete Master command
+cmd:master.new	edit-stencils#add	the New Master command
+cmd:master.from_shapes	edit-stencils#add	the Add Master command
+cmd:master.copy_to	edit-stencils#add	the Copy Master command
+cmd:master.cut	edit-stencils#cut-paste	the Cut command of a master list
+cmd:master.paste	edit-stencils#cut-paste	the Paste command of a master list
+cmd:master.move	edit-stencils#move	the Move Master command
+cmd:master.edit	edit-masters#edit	the Edit Master command
+cmd:master.close	edit-masters#update	the Close Master Window command
+cmd:master.properties	edit-masters#properties	the Master Properties command
+cmd:master.parts	edit-masters#parts	the Master Parts command
+cmd:stencil.new	edit-stencils#new	the New Stencil command
+cmd:stencil.edit	edit-stencils#edit	the Edit Stencil command
+cmd:stencil.save	edit-stencils#save	the Save Stencil command
+cmd:stencil.save_as	edit-stencils#save-as	the Save Stencil As command
+cmd:stencil.my_shapes	my-shapes#open	the My Shapes list
+cmd:master.add_to_my_shapes	my-shapes#add	the Add to My Shapes command
+ribbon:Spelling	check-spelling#run	
+dialog:spelling	check-spelling#run	the Spelling window
+dialog:custom_dictionaries	check-spelling#words	the Custom Dictionaries window
+dialog:options/proofing	options#proofing	the Proofing page
+cmd:spelling.ignore	check-spelling#buttons	
+cmd:window.spelling	check-spelling#run	
+cmd:window.spellingAct	check-spelling#buttons	
+cmd:window.proofingOptions	options#proofing	
+cmd:window.customDictionaries	check-spelling#words	

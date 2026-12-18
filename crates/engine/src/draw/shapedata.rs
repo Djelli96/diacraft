@@ -31,8 +31,9 @@
 //! * The Ask on drop cell is `Verify` in a file and in a formula, kept and listed (`ask`); the window asks for the values when a master with such a field is dropped, and
 //!   `shapedata.list` is what it asks the engine. A cell spelled `Ask` is no cell of the section and is kept as it is.
 //! * `LangID` is a language tag such as `en-US` (every cell of the files that holds a value holds one), read as the text the cell holds and written as a tag
-//!   ([`is_language_tag`]); a number a file holds is listed as the text it is and kept, and changes nothing. A new field is given none. **`Calendar`** is one of the fourteen numbers
-//!   MS-VSDX lists ([`CALENDARS`]), named; a new field holds 0, as every file's does; only a date reads it, and the build shows every date in the Western one.
+//!   ([`is_language_tag`]); a number a file holds is listed as the text it is and kept, and changes nothing. A new field is given none unless the list gives one. **`Calendar`** is one of
+//!   the fourteen numbers MS-VSDX lists ([`CALENDARS`]), named; a new date field holds 0 unless one is given, as every file's does, and another new type holds none;
+//!   only a date reads it, and the build shows every date in the Western one.
 //!   A number past the table is kept as read and has no name.
 //!
 //! **Hostile input.** A shape that holds more than [`MAX_ROWS`] rows is refused before any is read, and one that holds more than [`MAX_FIELDS`] fields is refused as a whole (a list that left some
@@ -231,28 +232,27 @@ impl Kind {
 /// A string's menu, by the reference's words.
 const STRING_MENU: [(&str, &str); 3] = [("@", "Normal"), ("@+", "UPPERCASE"), ("@-", "lowercase")];
 
-/// A duration's menu, by the reference's words. Its elapsed pictures are a project rule until census ask 1 reads the text each entry writes: the flip is each picture.
+/// A duration's menu, by the reference's pictures and words.
 const DURATION_MENU: [(&str, &str); 7] = [
-    ("[w]", "Weeks"),
-    ("[d]", "Days"),
-    ("[h]", "Hours"),
-    ("[m]", "Minutes"),
-    ("[s]", "Seconds"),
-    ("[h]:mm", "Hours and minutes (1:23)"),
-    ("[m]:ss", "Minutes and seconds (0:12)"),
+    ("[w] 'ew.'", "Weeks"),
+    ("[d] 'ed.'", "Days"),
+    ("[h] 'eh.'", "Hours"),
+    ("[m] 'em.'", "Minutes"),
+    ("[s] 'es.'", "Seconds"),
+    ("[h]:[mm]", "Hours and minutes (1:23)"),
+    ("[m]:[ss]", "Minutes and seconds (0:12)"),
 ];
 
-/// A number's menu: the codes 0, 1, 2, 3, 6, 7, 15 and 16 as a file holds them, the reference's words, and whether the words end in what [`NUMBER_SAMPLE`] shows
-/// through the picture.
+/// A number's menu: the reference's pictures, its words, and whether the words end in what [`NUMBER_SAMPLE`] shows through the picture.
 const NUMBER_MENU: [(&str, &str, bool); 8] = [
-    ("0.####", "General", false),
-    ("0.#### u", "General units", false),
+    ("#.####", "General", false),
+    ("#.#### u", "General units", false),
     ("0", "Whole number", true),
     ("0 u", "Whole number w/ units", true),
     ("0.00", "Floating pt", true),
     ("0.00 u", "Floating pt w/ units", true),
-    ("0 #/#", "Fraction", true),
-    ("0 #/# u", "Fraction w/ units", true),
+    ("# ##/##", "Fraction", true),
+    ("# ##/## u", "Fraction w/ units", true),
 ];
 
 /// The number the menu's examples show, in the drawing's unit.
@@ -1241,8 +1241,10 @@ impl Queue {
         if let Some(lang) = &field.lang_id {
             put("LangID", text_cell(lang), WriteOrigin::Drawing);
         }
-        // Every new field holds a calendar, 0 unless one is given.
-        put("Calendar", text_cell(&field.calendar.unwrap_or(0).to_string()), WriteOrigin::Drawing);
+        // A new date field holds a calendar, 0 unless one is given; a new field of another type holds none.
+        if field.kind == Kind::Date {
+            put("Calendar", text_cell(&field.calendar.unwrap_or(0).to_string()), WriteOrigin::Drawing);
+        }
         self.values += usize::from(f.value.as_ref().is_some_and(|v| !v.v.is_empty()));
     }
 

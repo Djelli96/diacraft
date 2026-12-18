@@ -414,9 +414,7 @@ impl DiacraftApp {
 
     /// Pans the view so that the shape selected is in it and not under the dialog: a shape in view and clear of the dialog is left where it is, any other is brought to the
     /// middle of the largest part of the drawing area the dialog leaves free (the whole area when the dialog is closed).
-    fn reveal_selection(&mut self) {
-        let Some(id) = self.ui.edit.selection().first().copied() else { return };
-        let Some(corners) = self.scene_corners(id) else { return };
+    pub(crate) fn reveal_selection(&mut self) {
         // Where the dialog is: where it was drawn, else (opened by the very command that is finding) where it will first be drawn.
         let dialog = self.ui.find.dialog.as_ref().map(|_| {
             let rect = self
@@ -424,6 +422,13 @@ impl DiacraftApp {
                 .map_or_else(|| egui::Rect::from_min_size(self.find_default_pos(), vec2(DIALOG_W + 24.0, DIALOG_H)), |e| e.rect);
             rect.expand(8.0)
         });
+        self.reveal_selection_clear_of(dialog);
+    }
+
+    /// The same, clear of the card at `dialog`: the Spelling window's too.
+    pub(crate) fn reveal_selection_clear_of(&mut self, dialog: Option<egui::Rect>) {
+        let Some(id) = self.ui.edit.selection().first().copied() else { return };
+        let Some(corners) = self.scene_corners(id) else { return };
         self.with_view(|view, area| {
             let (mut lo, mut hi) = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
             for (x, y) in corners {

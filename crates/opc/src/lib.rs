@@ -1,7 +1,8 @@
 //! DiaCraft OPC: a bounded, safe reader for the zip-based Open Packaging Conventions package that every `.vsdx` is.
 //!
-//! This is the front door for hostile files, and it is standalone (layer 0), with one workspace dependency: `diacraft-container`, which
-//! reads and writes the ZIP archive and the XML trees for this crate and for the OpenDocument package alike.
+//! This is the front door for hostile files, and it is standalone (layer 0), with two dependencies: `diacraft-container`, which
+//! reads and writes the ZIP archive and the XML trees for this crate and for the OpenDocument package alike, and `jiff`, whose calendar the
+//! date checks of [`dates`] use.
 //! [`Package::read`] takes the bytes of a file and either gives every part of it, with its content type and relationships, or says why
 //! not ([`OpcError`], each with a [`class`](OpcError::class) word). It reads and checks, and
 //! it writes: a [`PackageWriter`] makes the package from parts and a content types stream (legal names and methods, local and
@@ -161,6 +162,7 @@
 
 mod archive;
 mod content_types;
+pub mod dates;
 mod error;
 pub mod limits;
 pub mod name;

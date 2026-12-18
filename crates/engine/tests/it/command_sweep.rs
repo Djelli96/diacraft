@@ -27,6 +27,8 @@ enum WithEmptyParams {
     NothingYet,
     /// Refused as a failure: with no shapes named a copy takes the page's, and this session's page has none.
     NeedsShapes,
+    /// Refused as a failure: it works on a master window, and the session has none open.
+    NeedsAWindow,
 }
 
 const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
@@ -37,6 +39,10 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("document.next_format", WithEmptyParams::NeedsParams),
     ("document.next_formatting", WithEmptyParams::Succeeds),
     ("document.sketch", WithEmptyParams::NeedsParams),
+    // The documents of a session: the list answers `{}`, the other two need the id of a document.
+    ("document.list", WithEmptyParams::Succeeds),
+    ("document.activate", WithEmptyParams::NeedsParams),
+    ("document.run", WithEmptyParams::NeedsParams),
     // Compare Drawings: the other drawing must be named.
     ("drawing.compare", WithEmptyParams::NeedsParams),
     ("file.new", WithEmptyParams::Succeeds),
@@ -81,8 +87,16 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("command.batch", WithEmptyParams::NeedsParams),
     ("stencil.list", WithEmptyParams::Succeeds),
     ("stencil.open", WithEmptyParams::NeedsParams),
+    // A stencil that is edited (to -10): a new one needs nothing, the others name the stencil.
+    ("stencil.new", WithEmptyParams::Succeeds),
+    ("stencil.edit", WithEmptyParams::NeedsParams),
+    ("stencil.save", WithEmptyParams::NeedsParams),
+    ("stencil.save_as", WithEmptyParams::NeedsParams),
     ("stencil.close", WithEmptyParams::NeedsParams),
     ("stencil.copy", WithEmptyParams::NeedsParams),
+    // My Shapes (-5): the list takes nothing and needs no drawing, an add names its masters and where they go.
+    ("stencil.my_shapes", WithEmptyParams::Succeeds),
+    ("master.add_to_my_shapes", WithEmptyParams::NeedsParams),
     ("stencil.search", WithEmptyParams::NeedsParams),
     ("stencil.quick", WithEmptyParams::Succeeds),
     ("stencil.add_quick", WithEmptyParams::NeedsParams),
@@ -112,8 +126,17 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("shape.flip", WithEmptyParams::NeedsParams),
     ("shape.order", WithEmptyParams::NeedsParams),
     ("shape.align", WithEmptyParams::NeedsParams),
+    ("shape.distribute", WithEmptyParams::NeedsParams),
+    ("shape.array", WithEmptyParams::NeedsParams),
+    ("shape.move_by", WithEmptyParams::NeedsParams),
     ("shape.format", WithEmptyParams::NeedsParams),
     ("text.format", WithEmptyParams::NeedsParams),
+    // The drawing's language, and the queries of the languages of text (the caret, the drawing and the kinds of text need no params).
+    ("document.language", WithEmptyParams::NeedsParams),
+    ("language.editing", WithEmptyParams::Succeeds),
+    ("language.list", WithEmptyParams::Succeeds),
+    ("language.at", WithEmptyParams::Succeeds),
+    ("language.kinds", WithEmptyParams::Succeeds),
     // The Text dialog's values of the shapes named.
     ("text.settings", WithEmptyParams::NeedsParams),
     ("text.copy", WithEmptyParams::NeedsParams),
@@ -136,6 +159,9 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("edit.copy", WithEmptyParams::NeedsShapes),
     // With no shapes named it takes the page's, as edit.copy does.
     ("edit.copy_drawio", WithEmptyParams::NeedsShapes),
+    // A copy of the selection, which never falls back to the page, and the copy of a page.
+    ("edit.copy_excalidraw", WithEmptyParams::NeedsParams),
+    ("edit.copy_page_excalidraw", WithEmptyParams::NeedsShapes),
     ("edit.find", WithEmptyParams::NeedsParams),
     ("edit.replace", WithEmptyParams::NeedsParams),
     ("edit.cut", WithEmptyParams::NeedsParams),
@@ -161,6 +187,7 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("shape.trim", WithEmptyParams::NeedsParams),
     ("shape.offset", WithEmptyParams::NeedsParams),
     ("shape.fit_curve", WithEmptyParams::NeedsParams),
+    ("shape.update_alignment_box", WithEmptyParams::NeedsParams),
     ("text.box", WithEmptyParams::NeedsParams),
     ("shape.draw", WithEmptyParams::NeedsParams),
     ("shape.close", WithEmptyParams::NeedsParams),
@@ -288,6 +315,23 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("shape.alt_text", WithEmptyParams::NeedsParams),
     ("page.alt_text", WithEmptyParams::Succeeds),
     ("master.alt_text", WithEmptyParams::NeedsParams),
+    // The master list: a master is named, and the empty call is refused in words.
+    ("master.rename", WithEmptyParams::NeedsParams),
+    // Names (Drawing Explorer): a shape or a style and its new name, and the empty call is refused in words.
+    ("shape.rename", WithEmptyParams::NeedsParams),
+    ("style.rename", WithEmptyParams::NeedsParams),
+    ("master.delete", WithEmptyParams::NeedsParams),
+    // Masters into stencils: a new master of the drawing needs nothing, the others name what they take, and a paste needs something on the clipboard.
+    ("master.new", WithEmptyParams::Succeeds),
+    ("master.from_shapes", WithEmptyParams::NeedsParams),
+    ("master.copy_to", WithEmptyParams::NeedsParams),
+    ("master.cut", WithEmptyParams::NeedsParams),
+    ("master.paste", WithEmptyParams::NothingYet),
+    ("master.move", WithEmptyParams::NeedsParams),
+    ("master.edit", WithEmptyParams::NeedsParams),
+    ("master.close", WithEmptyParams::NeedsParams),
+    ("master.properties", WithEmptyParams::NeedsParams),
+    ("master.parts", WithEmptyParams::NeedsAWindow),
     ("review.check_accessibility", WithEmptyParams::Succeeds),
     // Diagram validation: the check, the issues and the rule sets take nothing; an ignore needs an issue, which a drawing with no check has none of, and a stop needs one that is ignored.
     ("process.check_diagram", WithEmptyParams::Succeeds),
@@ -329,6 +373,8 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("page.relayout", WithEmptyParams::NothingYet),
     ("page.layout", WithEmptyParams::Succeeds),
     ("shape.autospace", WithEmptyParams::NothingYet),
+    ("shape.autoalign", WithEmptyParams::NothingYet),
+    ("shape.autoalign_space", WithEmptyParams::NothingYet),
     ("shape.rotate_diagram", WithEmptyParams::NothingYet),
     ("page.spacing", WithEmptyParams::NeedsParams),
     ("page.avoid_page_breaks", WithEmptyParams::NeedsParams),
@@ -426,13 +472,41 @@ const EMPTY_PARAMS: &[(&str, WithEmptyParams)] = &[
     ("help.search", WithEmptyParams::NeedsParams),
     ("help.topic", WithEmptyParams::NeedsParams),
     ("help.topics", WithEmptyParams::Succeeds),
+    // The spelling check, the person's dictionaries and the proofing options.
+    ("dictionary.add_word", WithEmptyParams::NeedsParams),
+    ("dictionary.attach", WithEmptyParams::NeedsParams),
+    ("dictionary.clear", WithEmptyParams::NeedsParams),
+    ("dictionary.detach", WithEmptyParams::NeedsParams),
+    ("dictionary.list", WithEmptyParams::Succeeds),
+    ("dictionary.new", WithEmptyParams::NeedsParams),
+    ("dictionary.remove_word", WithEmptyParams::NeedsParams),
+    ("dictionary.set_default", WithEmptyParams::NeedsParams),
+    ("dictionary.set_language", WithEmptyParams::NeedsParams),
+    ("dictionary.words", WithEmptyParams::Succeeds),
+    ("language.add_dictionary", WithEmptyParams::NeedsParams),
+    ("language.dictionaries", WithEmptyParams::Succeeds),
+    ("language.remove_dictionary", WithEmptyParams::NeedsParams),
+    ("proofing.options", WithEmptyParams::Succeeds),
+    ("spelling.change", WithEmptyParams::NeedsParams),
+    ("spelling.change_all", WithEmptyParams::NeedsParams),
+    ("spelling.check", WithEmptyParams::Succeeds),
+    ("spelling.check_text", WithEmptyParams::NeedsParams),
+    ("spelling.delete", WithEmptyParams::NeedsParams),
+    ("spelling.delete_all", WithEmptyParams::NeedsParams),
+    ("spelling.ignore", WithEmptyParams::NeedsParams),
+    ("spelling.ignore_all", WithEmptyParams::NeedsParams),
+    ("spelling.ignored", WithEmptyParams::Succeeds),
+    ("spelling.next", WithEmptyParams::Succeeds),
+    ("spelling.suggest", WithEmptyParams::NeedsParams),
 ];
 
 /// The commands that are enabled in a session with no document.
 const RUNS_WITHOUT_A_DOCUMENT: &[&str] = &[
     "app.version",
+    "document.list",
     "file.new",
     "stencil.list",
+    "stencil.my_shapes",
     "stencil.search",
     "stencil.quick",
     "page.presets",
@@ -442,6 +516,8 @@ const RUNS_WITHOUT_A_DOCUMENT: &[&str] = &[
     "template.list",
     "sample.list",
     "comment.author",
+    "language.editing",
+    "language.list",
     "orgchart.styles",
     "data_graphic.designs",
     "report.list",
@@ -449,15 +525,63 @@ const RUNS_WITHOUT_A_DOCUMENT: &[&str] = &[
     "help.search",
     "help.topic",
     "help.topics",
+    "spelling.check_text",
+    "spelling.suggest",
+    "dictionary.add_word",
+    "dictionary.attach",
+    "dictionary.clear",
+    "dictionary.detach",
+    "dictionary.list",
+    "dictionary.new",
+    "dictionary.remove_word",
+    "dictionary.set_default",
+    "dictionary.set_language",
+    "dictionary.words",
+    "language.add_dictionary",
+    "language.dictionaries",
+    "language.remove_dictionary",
+    "proofing.options",
 ];
 
 /// The commands that are enabled in a session with no document and still need params, so `{}` is refused as bad params and not as disabled.
-const NEEDS_PARAMS_WITHOUT_A_DOCUMENT: &[&str] =
-    &["file.open", "stencil.open", "stencil.close", "stencil.search", "stencil.icon", "help.search", "help.topic"];
+const NEEDS_PARAMS_WITHOUT_A_DOCUMENT: &[&str] = &[
+    "file.open",
+    "stencil.open",
+    "stencil.close",
+    "stencil.search",
+    "stencil.icon",
+    "help.search",
+    "help.topic",
+    "spelling.check_text",
+    "spelling.suggest",
+    "dictionary.add_word",
+    "dictionary.attach",
+    "dictionary.clear",
+    "dictionary.detach",
+    "dictionary.new",
+    "dictionary.remove_word",
+    "dictionary.set_default",
+    "dictionary.set_language",
+    "language.add_dictionary",
+    "language.remove_dictionary",
+];
 
 /// A command that only reads: it changes nothing and is not journaled.
 const QUERIES: &[&str] = &[
     "app.version",
+    "spelling.next",
+    "spelling.check",
+    "spelling.check_text",
+    "spelling.suggest",
+    "spelling.ignored",
+    "dictionary.list",
+    "dictionary.words",
+    "language.dictionaries",
+    "language.editing",
+    "language.list",
+    "language.at",
+    "language.kinds",
+    "document.list",
     "document.inspect",
     "document.properties",
     "document.next_formatting",
@@ -474,6 +598,7 @@ const QUERIES: &[&str] = &[
     "text.settings",
     "text.copy",
     "stencil.list",
+    "stencil.my_shapes",
     "stencil.search",
     "stencil.quick",
     "stencil.icon",
@@ -548,6 +673,7 @@ const QUERIES: &[&str] = &[
     "data.refresh_status",
     "data.conflicts",
     "panel.inspect",
+    "master.parts",
     "help.search",
     "help.topic",
     "help.topics",
@@ -556,6 +682,38 @@ const QUERIES: &[&str] = &[
 /// Commands that change the document without being an undo step, with the reason. A command that is
 /// neither here, in `QUERIES` nor in `undoable_samples` fails `every_command_undoes_exactly`.
 const EXCLUDED: &[(&str, &str)] = &[
+    (
+        "spelling.ignore",
+        "the places Ignore passed over are the session's and not the drawing's, so it is no undo step; tests/it/proof_ignore.rs holds it",
+    ),
+    ("spelling.ignore_all", "the Ignore All list is the session's and not the drawing's, so it is no undo step; tests/it/proof_edits.rs holds it"),
+    ("dictionary.add_word", "a setting of the person, not of a drawing, so it is no undo step; tests/it/proof_commands.rs holds it"),
+    ("dictionary.remove_word", "a setting of the person, not of a drawing, so it is no undo step; tests/it/proof_commands.rs holds it"),
+    ("dictionary.new", "a setting of the person, not of a drawing, so it is no undo step; tests/it/proof_commands.rs holds it"),
+    ("dictionary.attach", "a setting of the person, not of a drawing, so it is no undo step; tests/it/proof_commands.rs holds it"),
+    ("dictionary.detach", "a setting of the person, not of a drawing, so it is no undo step; tests/it/proof_commands.rs holds it"),
+    ("dictionary.set_default", "a setting of the person, not of a drawing, so it is no undo step; tests/it/proof_commands.rs holds it"),
+    ("dictionary.set_language", "a setting of the person, not of a drawing, so it is no undo step; tests/it/proof_commands.rs holds it"),
+    ("dictionary.clear", "a setting of the person, not of a drawing, so it is no undo step; tests/it/proof_commands.rs holds it"),
+    ("proofing.options", "a setting of the person, not of a drawing, so it is no undo step; tests/it/proof_commands.rs holds it"),
+    ("language.add_dictionary", "a setting of the person, not of a drawing, so it is no undo step; tests/it/proof_commands.rs holds it"),
+    ("language.remove_dictionary", "a setting of the person, not of a drawing, so it is no undo step; tests/it/proof_commands.rs holds it"),
+    (
+        "document.activate",
+        "switches the document the other commands work on and changes none, so it is no undo step; tests/it/side_documents.rs holds it",
+    ),
+    (
+        "document.run",
+        "runs another command in a document, whose undo step is that document's and not the call's; tests/it/side_documents.rs holds it",
+    ),
+    (
+        "master.edit",
+        "opens a master window, a document of its own that becomes the active one, and changes the drawing in no way, so it is no undo step; tests/it/master_window.rs holds it",
+    ),
+    (
+        "master.close",
+        "closes a master window, whose undo step is the owner's and is named Edit Master, made only by an update and not by the call as such; tests/it/master_window.rs holds it",
+    ),
     ("data.view", "the window state of the data sets is view state and no undo step; tests/it/data_link.rs holds it"),
     ("data.link", "needs a data set and shapes to link; tests/it/data_linking.rs holds its one undo step"),
     ("data.unlink", "needs a data set and shapes to link; tests/it/data_linking.rs holds its one undo step"),
@@ -598,6 +756,26 @@ const EXCLUDED: &[(&str, &str)] = &[
         "takes a stencil out of the session's open stencils: not part of the document or its history, and a drawing that took masters from it keeps them",
     ),
     (
+        "stencil.new",
+        "adds an empty stencil to the session's documents and open stencils, which are not part of the drawing or its history; a failed batch or command puts them back (tests/it/stencil_edit.rs)",
+    ),
+    (
+        "stencil.edit",
+        "reads a stencil file as a document the session holds beside the drawing, or ends that; neither is part of the drawing's history (tests/it/stencil_edit.rs)",
+    ),
+    (
+        "stencil.save",
+        "writes a stencil open for editing to its file: the drawing is not changed and its history is not touched (tests/it/stencil_edit.rs)",
+    ),
+    (
+        "stencil.save_as",
+        "writes a stencil to a file the caller gives, and opens the copy of a stencil that cannot be changed: the drawing is not changed and its history is not touched (tests/it/stencil_edit.rs)",
+    ),
+    (
+        "master.add_to_my_shapes",
+        "adds masters to a stencil of My Shapes: one that is open for editing takes them as a step of its own document, and any other file is written through the session's store; the drawing is not changed and its history is not touched (tests/it/my_shapes.rs)",
+    ),
+    (
         "stencil.copy",
         "puts what a drop of each master would make on the session's clipboard; the document is not changed, so there is nothing to take back",
     ),
@@ -612,6 +790,11 @@ const EXCLUDED: &[(&str, &str)] = &[
         "edit.copy_drawio",
         "answers the shapes as a diagram's text for the system clipboard; the document and the session's copy are not changed, so there is nothing to take back",
     ),
+    (
+        "edit.copy_excalidraw",
+        "answers the shapes as a scene's text for the system clipboard; the document and the session's copy are not changed, so there is nothing to take back",
+    ),
+    ("edit.copy_page_excalidraw", "answers a page as a scene's text for the system clipboard, as edit.copy_excalidraw answers shapes"),
     (
         "window.settings.set",
         "changes the drawing's window settings (grid, rulers, guides, connection points) and marks it unsaved, but is no undo step by the owner's ruling: undo and redo leave the settings alone",
@@ -664,6 +847,10 @@ fn sweep_svg() -> String {
 /// something.
 pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
     vec![
+        ("spelling.change", json!({"id": 1, "start": 0, "end": 3, "word": "teh", "to": "the"})),
+        ("spelling.change_all", json!({"word": "teh", "to": "the"})),
+        ("spelling.delete", json!({"id": 1, "start": 4, "end": 7, "word": "teh"})),
+        ("spelling.delete_all", json!({"word": "teh"})),
         ("page.add", json!({})),
         ("page.add", json!({"name": "Extra"})),
         ("page.rename", json!({"id": 1, "name": "Renamed"})),
@@ -798,6 +985,17 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("process.stop_ignoring_rule", json!({"issue": 1})),
         ("page.alt_text", json!({"title": "Sweep"})),
         ("master.alt_text", json!({"id": 1, "title": "Sweep"})),
+        ("master.rename", json!({"master": 1, "name": "Sweep"})),
+        ("shape.rename", json!({"id": 1, "name": "Sweep"})),
+        ("style.rename", json!({"id": 100, "name": "Sweep"})),
+        ("master.properties", json!({"master": 1, "prompt": "Sweep"})),
+        ("master.delete", json!({"masters": [1]})),
+        ("master.new", json!({"name": "Sweep"})),
+        ("master.from_shapes", json!({"page": 1, "shapes": [1]})),
+        ("master.copy_to", json!({"from": "basic", "masters": ["5-Point Star"]})),
+        ("master.cut", json!({"masters": [1]})),
+        ("master.paste", json!({})),
+        ("master.move", json!({"masters": [2], "to": 0})),
         ("sheet.set_cell", json!({"id": 1, "cell": "Width", "formula": "3"})),
         ("sheet.set_cells", json!({"writes": [{"id": 1, "cell": "Width", "formula": "2.5"}, {"page": 1, "cell": "PageHeight", "formula": "9"}]})),
         ("sheet.add_row", json!({"id": 1, "section": "Scratch"})),
@@ -817,6 +1015,14 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("shape.flip", json!({"ids": [1, 2], "axis": "horizontal"})),
         ("shape.order", json!({"ids": [1], "to": "front"})),
         ("shape.align", json!({"ids": [1, 2], "how": "left"})),
+        ("shape.distribute", json!({"ids": [1, 2, 4], "how": "left"})),
+        ("shape.distribute", json!({"ids": [1, 2, 4], "how": "middle", "guides": true})),
+        (
+            "shape.array",
+            json!({"ids": [1], "rows": 2, "row_spacing": 1, "columns": 2, "column_spacing": 1, "between": "edges", "match_rotation": false}),
+        ),
+        ("shape.move_by", json!({"ids": [1], "dx": 1, "dy": 1})),
+        ("shape.move_by", json!({"ids": [1, 2], "distance": 1, "angle": 45, "duplicate": true})),
         ("shape.format", json!({"ids": [1, 3], "fill": "#336699", "line": "#CC0000", "weight": 1.5, "end_arrow": 13})),
         (
             "shape.gradient",
@@ -832,6 +1038,7 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("shape.quick_style", json!({"ids": [1, 2], "row": 2, "column": 3})),
         ("text.format", json!({"ids": [1], "bold": true, "size": 11, "color": "#202020", "align": "left"})),
         ("document.next_format", json!({"bold": true, "fill": "#FF0000", "size": 18})),
+        ("document.language", json!({"language": "fr-FR"})),
         ("document.set_properties", json!({"title":"Sweep document metadata","author":"Sweep"})),
         ("edit.cut", json!({"ids": [2]})),
         ("edit.paste", json!({})),
@@ -853,6 +1060,7 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("shape.trim", json!({"ids": [1, 2]})),
         ("shape.offset", json!({"ids": [1, 2], "distance": 0.25})),
         ("shape.fit_curve", json!({"ids": [1, 2], "tolerance": 0.5})),
+        ("shape.update_alignment_box", json!({"ids": [1]})),
         ("text.box", json!({"page": 1, "x": 4, "y": 4, "text": "Hi"})),
         ("shape.draw", json!({"page": 1, "tool": "pencil", "points": [[8, 1], [9, 1.5], [9.5, 3]]})),
         ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[8, 5], [10, 6]], "shift": true})),
@@ -902,6 +1110,9 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         // The one-step form: with `layout` (the default) the change is two steps, "Apply Style" then "Layout", which `org_families.rs` checks.
         ("orgchart.change_family", json!({"family": "compact", "layout": false})),
         ("shape.autospace", json!({"horizontal": 7.5, "vertical": 7.5})),
+        // The second shape is put nearly level with the first (`setup_for`).
+        ("shape.autoalign", json!({})),
+        ("shape.autoalign_space", json!({"horizontal": 7.5, "vertical": 7.5})),
         ("shape.rotate_diagram", json!({"how": "rotate_right"})),
         ("page.spacing", json!({"horizontal": 0.8, "vertical": 0.6})),
         ("page.avoid_page_breaks", json!({"on": true})),
@@ -944,7 +1155,15 @@ fn sheet_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
     let shape = ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2}));
     match id {
         // Alt text to set: a shape (shape 1), and with it the master it is dropped from (master 1).
-        "sheet.set_cell" | "sheet.set_cells" | "sheet.add_section" | "shape.alt_text" | "master.alt_text" => Some(vec![shape]),
+        "sheet.set_cell" | "sheet.set_cells" | "sheet.add_section" | "shape.alt_text" | "master.alt_text" | "master.rename" | "master.properties" => {
+            Some(vec![shape])
+        }
+        // A master no shape uses: the master (master 1) of a shape that is then deleted.
+        "master.delete" | "master.cut" => Some(vec![shape, ("shape.delete", json!({"ids": [1]}))]),
+        // Masters into stencils: a shape to make a master of (shape 1), a copy of it to paste, and a second master to move past the first.
+        "master.from_shapes" => Some(vec![shape]),
+        "master.paste" => Some(vec![shape, ("edit.copy", json!({"ids": [1], "page": 1}))]),
+        "master.move" => Some(vec![shape, ("shape.drop", json!({"master": "ellipse", "page": 1, "x": 4, "y": 4}))]),
         "sheet.add_row" | "sheet.delete_row" | "sheet.delete_section" => {
             Some(vec![shape, ("sheet.add_section", json!({"id": 1, "section": "Scratch"}))])
         }
@@ -1094,6 +1313,13 @@ fn early_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
     if let Some(setup) = design_setup(id).or_else(|| callout_fields_setup(id)).or_else(|| data_set_setup(id)) {
         return Some(setup);
     }
+    // A text for the Spelling command to change: a repeated misspelling in shape 1.
+    if id.starts_with("spelling.") {
+        return Some(vec![
+            ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2})),
+            ("shape.set_text", json!({"id": 1, "text": "teh teh"})),
+        ]);
+    }
     // A shape for the page to be fitted to.
     if id == "page.fit_to_drawing" {
         return Some(vec![("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2}))]);
@@ -1126,6 +1352,11 @@ fn data_file() -> Value {
 fn data_set_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
     matches!(id, "data.rows" | "data.set" | "data.columns" | "data.configure_refresh" | "data.refresh_status" | "data.conflicts")
         .then(|| vec![("data.import", data_file())])
+}
+
+/// Distribute needs three shapes that count, and the connector between the first two is not one: a third shape is 4.
+fn third_shape_for(id: &str) -> Option<(&'static str, Value)> {
+    (id == "shape.distribute").then(|| ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 9, "y": 6})))
 }
 
 pub(crate) fn setup_for(id: &str) -> Vec<(&'static str, Value)> {
@@ -1174,6 +1405,10 @@ pub(crate) fn setup_for(id: &str) -> Vec<(&'static str, Value)> {
             ("sheet.set_cell", json!({"id": 1, "cell": "User.DefaultHeight.Value", "formula": "2 in"})),
         ];
     }
+    // A master window to list: a shape (shape 1) and with it the master (master 1), open in a window.
+    if id == "master.parts" {
+        return vec![("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2})), ("master.edit", json!({"master": 1}))];
+    }
     // A control handle to drag: a shape (shape 1) with a Controls section of one row, at its corner, free on both axes.
     if id == "shape.move_control" {
         return vec![
@@ -1220,6 +1455,13 @@ pub(crate) fn setup_for(id: &str) -> Vec<(&'static str, Value)> {
         "calendar.configure" => return vec![("shape.drop", json!({"master": "calendar.month", "page": 1, "x": 5, "y": 4}))],
         "gantt.chart" | "gantt.task" => return vec![("shape.drop", json!({"master": "gantt.gantt-chart-frame", "page": 1, "x": 3, "y": 6}))],
         "timeline.configure" => return vec![("shape.drop", json!({"master": "timeline.block-timeline", "page": 1, "x": 5, "y": 4}))],
+        // Update Alignment Box needs a shape that draws past its box.
+        "shape.update_alignment_box" => {
+            return vec![
+                ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2})),
+                ("sheet.set_cells", json!({"id": 1, "writes": [{"cell": "Geometry1.X2", "formula": "Width*1.5"}]})),
+            ];
+        }
         _ => {}
     }
     if !(id.starts_with("shape.")
@@ -1262,12 +1504,17 @@ pub(crate) fn setup_for(id: &str) -> Vec<(&'static str, Value)> {
     if id == "edit.paste" {
         setup.push(("edit.copy", json!({"ids": [1, 2, 3]})));
     }
+    setup.extend(third_shape_for(id));
     if matches!(id, "shape.ungroup" | "shape.add_to_group" | "shape.remove_from_group") {
         setup.push(("shape.group", json!({"ids": [1, 2]})));
     }
     // Something to convert: an SVG picture (shape 4).
     if id == "shape.convert_to_group" {
         setup.push(("insert.picture", json!({"path": sweep_svg()})));
+    }
+    // A shape a little off the one its connector comes from, and near it.
+    if id.starts_with("shape.autoalign") {
+        setup.push(("shape.move", json!({"ids": [2], "dx": -2, "dy": -1.6})));
     }
     // A path to go on from and to close: a line (shape 4, after the two shapes and the connector).
     if matches!(
@@ -1306,6 +1553,21 @@ pub(crate) fn setup_for(id: &str) -> Vec<(&'static str, Value)> {
         setup.push(("connector.edit_path", json!({"id": 3, "leg": 1, "to": 3.5})));
     }
     setup
+}
+
+/// Runs the calls that make what command `id` needs, and puts in what no command makes: a style sheet of a person's own (`style.rename`).
+pub(crate) fn set_up(s: &mut Session, id: &str) {
+    for (setup_id, setup_params) in setup_for(id) {
+        run(s, setup_id, setup_params);
+    }
+    if id == "style.rename" {
+        s.edit("test: a style", |doc| {
+            let mine = diacraft_doc::Style { id: 100, name: Some("Mine".into()), name_u: Some("Mine".into()), ..Default::default() };
+            doc.styles.push(std::sync::Arc::new(mine));
+            Ok(())
+        })
+        .unwrap();
+    }
 }
 
 fn rich_session() -> Session {
@@ -1424,15 +1686,31 @@ fn every_command_has_unique_id_and_doc() {
             "data_graphic.position",
             "data_graphic.remove",
             "data_graphic.rename",
+            "dictionary.add_word",
+            "dictionary.attach",
+            "dictionary.clear",
+            "dictionary.detach",
+            "dictionary.list",
+            "dictionary.new",
+            "dictionary.remove_word",
+            "dictionary.set_default",
+            "dictionary.set_language",
+            "dictionary.words",
+            "document.activate",
             "document.inspect",
+            "document.language",
+            "document.list",
             "document.next_format",
             "document.next_formatting",
             "document.properties",
+            "document.run",
             "document.set_properties",
             "document.sketch",
             "drawing.compare",
             "edit.copy",
             "edit.copy_drawio",
+            "edit.copy_excalidraw",
+            "edit.copy_page_excalidraw",
             "edit.cut",
             "edit.find",
             "edit.paste",
@@ -1467,6 +1745,13 @@ fn every_command_has_unique_id_and_doc() {
             "hyperlink.list",
             "hyperlink.set",
             "insert.picture",
+            "language.add_dictionary",
+            "language.at",
+            "language.dictionaries",
+            "language.editing",
+            "language.kinds",
+            "language.list",
+            "language.remove_dictionary",
             "layer.add",
             "layer.assign",
             "layer.delete",
@@ -1475,7 +1760,20 @@ fn every_command_has_unique_id_and_doc() {
             "list.info",
             "list.insert",
             "list.reorder",
+            "master.add_to_my_shapes",
             "master.alt_text",
+            "master.close",
+            "master.copy_to",
+            "master.cut",
+            "master.delete",
+            "master.edit",
+            "master.from_shapes",
+            "master.move",
+            "master.new",
+            "master.parts",
+            "master.paste",
+            "master.properties",
+            "master.rename",
             "orgchart.arrange",
             "orgchart.change_family",
             "orgchart.change_style",
@@ -1533,6 +1831,7 @@ fn every_command_has_unique_id_and_doc() {
             "process.show_ignored",
             "process.stop_ignoring_issue",
             "process.stop_ignoring_rule",
+            "proofing.options",
             "report.export",
             "report.list",
             "report.run",
@@ -1547,6 +1846,9 @@ fn every_command_has_unique_id_and_doc() {
             "shape.allow_themes",
             "shape.alt_text",
             "shape.arc_eccentricity",
+            "shape.array",
+            "shape.autoalign",
+            "shape.autoalign_space",
             "shape.autospace",
             "shape.behavior",
             "shape.bevel",
@@ -1558,6 +1860,7 @@ fn every_command_has_unique_id_and_doc() {
             "shape.controls",
             "shape.convert_to_group",
             "shape.delete",
+            "shape.distribute",
             "shape.draw",
             "shape.drop",
             "shape.duplicate",
@@ -1573,6 +1876,7 @@ fn every_command_has_unique_id_and_doc() {
             "shape.join",
             "shape.line_styles",
             "shape.move",
+            "shape.move_by",
             "shape.move_control",
             "shape.move_off_page_breaks",
             "shape.offset",
@@ -1587,6 +1891,7 @@ fn every_command_has_unique_id_and_doc() {
             "shape.reflection",
             "shape.remove_from_group",
             "shape.remove_theme",
+            "shape.rename",
             "shape.resize",
             "shape.restore_default_size",
             "shape.rotate",
@@ -1609,6 +1914,7 @@ fn every_command_has_unique_id_and_doc() {
             "shape.trim",
             "shape.ungroup",
             "shape.union",
+            "shape.update_alignment_box",
             "shape.vertex_add",
             "shape.vertex_delete",
             "shape.vertex_move",
@@ -1636,16 +1942,33 @@ fn every_command_has_unique_id_and_doc() {
             "snap.at",
             "snap.set",
             "snap.settings",
+            "spelling.change",
+            "spelling.change_all",
+            "spelling.check",
+            "spelling.check_text",
+            "spelling.delete",
+            "spelling.delete_all",
+            "spelling.ignore",
+            "spelling.ignore_all",
+            "spelling.ignored",
+            "spelling.next",
+            "spelling.suggest",
             "stencil.add_quick",
             "stencil.close",
             "stencil.copy",
+            "stencil.edit",
             "stencil.icon",
             "stencil.list",
+            "stencil.my_shapes",
+            "stencil.new",
             "stencil.open",
             "stencil.quick",
             "stencil.remove_quick",
             "stencil.reset",
+            "stencil.save",
+            "stencil.save_as",
             "stencil.search",
+            "style.rename",
             "swimlane.create",
             "swimlane.direction",
             "swimlane.info",
@@ -1686,7 +2009,7 @@ fn every_command_has_unique_id_and_doc() {
             "theme.variant",
             "timeline.configure",
             "window.settings",
-            "window.settings.set"
+            "window.settings.set",
         ]
     );
     assert!(find_command("no.such").is_none());
@@ -1695,6 +2018,22 @@ fn every_command_has_unique_id_and_doc() {
 /// The keys the params documentation of command `id` names, in order.
 fn keys(id: &str) -> Vec<&'static str> {
     param_keys(find_command(id).unwrap().params).unwrap()
+}
+
+/// The description of parameter `key` in the params documentation of command `id`.
+fn parameter_note(id: &str, key: &str) -> &'static str {
+    find_command(id)
+        .unwrap()
+        .params
+        .split(';')
+        .filter_map(|entry| entry.trim().split_once(':'))
+        .find_map(|(name, note)| (name.trim() == key).then(|| note.trim()))
+        .unwrap()
+}
+
+/// The whole-number range the params documentation of command `id` gives for parameter `key`.
+fn whole_number_range(id: &str, key: &str) -> &'static str {
+    parameter_note(id, key).split_once("whole number from ").unwrap().1.split(',').next().unwrap()
 }
 
 /// `page.units` takes the units and the page.
@@ -1730,7 +2069,7 @@ fn the_params_docs_name_the_keys_of_the_page_file_and_batch_commands() {
     assert_eq!(keys("document.sketch"), ["on", "amount", "line", "fill", "weight"]);
     assert_eq!(keys("drawing.compare"), ["other", "this_is", "pages", "kinds", "formulas", "limit", "scope", "results"]);
     assert_eq!(keys("file.open"), ["path", "edit_template", "as_copy"]);
-    assert_eq!(keys("file.save_as"), ["path", "force", "drop_macros", "drop_objects", "compressed"]);
+    assert_eq!(keys("file.save_as"), ["path", "force", "drop_macros", "drop_objects", "compressed", "page"]);
     assert_eq!(keys("file.save"), ["force"]);
     assert_eq!(keys("file.check_compatibility"), ["path", "drop_macros", "drop_objects", "force"]);
     assert_eq!(keys("file.export"), ["path", "page", "pages", "title", "details", "dpi", "text", "transparent", "compressed"]);
@@ -1757,7 +2096,10 @@ fn the_params_docs_name_the_keys_of_the_page_file_and_batch_commands() {
         ]
     );
     assert_eq!(keys("file.new"), ["template", "units", "variant", "wizard", "sample"]);
-    assert_eq!(keys("stencil.list"), ["page"]);
+    assert_eq!(keys("stencil.list"), ["page", "document"]);
+    // The master list.
+    assert_eq!(keys("master.rename"), ["stencil", "master", "name"]);
+    assert_eq!(keys("master.delete"), ["stencil", "masters"]);
     assert_eq!(keys("shape.actions"), ["id", "page"]);
     assert_eq!(keys("shape.run_action"), ["id", "row", "page"]);
     assert_eq!(keys("shape.restore_default_size"), ["id", "page"]);
@@ -1767,10 +2109,35 @@ fn the_params_docs_name_the_keys_of_the_page_file_and_batch_commands() {
 }
 
 #[test]
+fn the_params_docs_name_the_keys_of_the_commands_that_put_masters_into_stencils() {
+    assert_eq!(keys("master.new"), ["stencil", "name", "prompt", "keywords", "icon_size", "align_name", "match_by_name"]);
+    assert_eq!(keys("master.from_shapes"), ["stencil", "page", "shapes", "name", "at"]);
+    assert_eq!(keys("master.copy_to"), ["from", "masters", "stencil", "at"]);
+    assert_eq!(keys("master.cut"), ["stencil", "masters"]);
+    assert_eq!(keys("master.paste"), ["stencil", "at"]);
+    assert_eq!(keys("master.move"), ["stencil", "masters", "to"]);
+}
+
+#[test]
+fn the_params_docs_name_the_keys_of_the_master_window_commands() {
+    assert_eq!(keys("master.edit"), ["stencil", "master"]);
+    assert_eq!(keys("master.close"), ["update", "document"]);
+    assert_eq!(keys("master.properties"), ["stencil", "master", "name", "prompt", "keywords", "icon_size", "align_name", "match_by_name"]);
+    assert!(keys("master.parts").is_empty());
+}
+
+#[test]
+fn master_new_and_master_properties_give_the_same_icon_size_and_align_name_ranges() {
+    for key in ["icon_size", "align_name"] {
+        assert_eq!(whole_number_range("master.new", key), whole_number_range("master.properties", key), "`{key}`");
+    }
+}
+
+#[test]
 fn the_params_docs_name_the_keys_of_the_shape_and_connector_commands() {
     // The editing commands keep the names of the M3 plan's table; `page` is optional on all but `shape.drop`.
-    assert_eq!(keys("shape.drop"), ["master", "stencil", "page", "x", "y", "snap"]);
-    assert_eq!(keys("shape.move"), ["ids", "dx", "dy", "page", "keys", "snap"]);
+    assert_eq!(keys("shape.drop"), ["master", "stencil", "page", "x", "y", "snap", "into_group"]);
+    assert_eq!(keys("shape.move"), ["ids", "dx", "dy", "page", "keys", "snap", "into_group"]);
     assert_eq!(keys("shape.resize"), ["id", "ids", "x", "y", "width", "height", "page", "snap"]);
     assert_eq!(keys("shape.delete"), ["ids", "connectors", "page"]);
     assert_eq!(keys("shape.screen_tip"), ["id", "page"]);
@@ -1857,6 +2224,17 @@ fn the_params_docs_name_the_keys_of_the_sketch_command() {
 }
 
 #[test]
+fn the_params_docs_name_the_keys_of_the_array_and_move_commands() {
+    assert_eq!(keys("shape.array"), ["ids", "rows", "row_spacing", "columns", "column_spacing", "between", "match_rotation", "page"]);
+    assert_eq!(keys("shape.move_by"), ["ids", "dx", "dy", "distance", "angle", "duplicate", "page"]);
+}
+
+#[test]
+fn the_params_docs_name_the_keys_of_the_distribute_commands() {
+    assert_eq!(keys("shape.distribute"), ["ids", "how", "guides", "label", "page"]);
+}
+
+#[test]
 fn the_params_docs_name_the_keys_of_the_arrange_and_format_commands() {
     // The arrange commands take the shapes as `ids`, and the first of them is the primary one for `shape.align`.
     // (row 7: `shape.rotate` takes `snap`, so its params doc names it, between `by` and `page`.)
@@ -1920,6 +2298,7 @@ fn the_params_docs_name_the_keys_of_the_arrange_and_format_commands() {
             "vertical",
             "position",
             "language",
+            "no_proofing",
             "transparency",
             "scale",
             "spacing",
@@ -1969,11 +2348,55 @@ fn the_params_docs_name_the_keys_of_the_arrange_and_format_commands() {
     assert_eq!(keys("callout.list"), ["id", "page"]);
 }
 
+/// The language commands.
+#[test]
+fn the_params_docs_name_the_keys_of_the_language_commands() {
+    assert_eq!(keys("document.language"), ["language"]);
+    assert_eq!(keys("language.editing"), ["languages"]);
+    assert_eq!(keys("language.list"), ["filter", "in_document"]);
+    assert_eq!(keys("language.at"), ["ids", "page", "start", "end"]);
+    assert!(keys("language.kinds").is_empty());
+}
+
+/// The spelling check's commands.
+#[test]
+fn the_params_docs_name_the_keys_of_the_spelling_commands() {
+    assert_eq!(keys("spelling.next"), ["from", "until", "budget", "suggestions"]);
+    assert_eq!(keys("spelling.check"), ["ids", "page", "max", "budget", "from", "suggestions"]);
+    assert_eq!(keys("spelling.check_text"), ["text", "language", "spans", "suggestions"]);
+    assert_eq!(keys("spelling.suggest"), ["word", "language", "max"]);
+    assert_eq!(keys("spelling.change"), ["page", "id", "start", "end", "word", "to"]);
+    assert_eq!(keys("spelling.change_all"), ["word", "to", "language", "resume", "until"]);
+    assert_eq!(keys("spelling.delete"), ["page", "id", "start", "end", "word"]);
+    assert_eq!(keys("spelling.delete_all"), ["word", "resume", "until"]);
+    assert_eq!(keys("spelling.ignore"), ["page", "id", "nth", "start", "end", "word"]);
+    assert_eq!(keys("spelling.ignore_all"), ["word"]);
+    assert!(keys("spelling.ignored").is_empty());
+    assert_eq!(
+        keys("proofing.options"),
+        ["check_as_you_type", "hide_errors", "ignore_uppercase", "ignore_numbers", "ignore_internet", "flag_repeated", "main_dictionary_only"]
+    );
+    assert!(keys("dictionary.list").is_empty());
+    assert_eq!(keys("dictionary.words"), ["dictionary"]);
+    assert_eq!(keys("dictionary.add_word"), ["word", "dictionary"]);
+    assert_eq!(keys("dictionary.remove_word"), ["word", "dictionary"]);
+    assert_eq!(keys("dictionary.new"), ["name", "language"]);
+    assert_eq!(keys("dictionary.attach"), ["file", "language"]);
+    assert_eq!(keys("dictionary.detach"), ["dictionary"]);
+    assert_eq!(keys("dictionary.set_default"), ["dictionary"]);
+    assert_eq!(keys("dictionary.set_language"), ["dictionary", "language"]);
+    assert_eq!(keys("dictionary.clear"), ["dictionary"]);
+    assert!(keys("language.dictionaries").is_empty());
+    assert_eq!(keys("language.add_dictionary"), ["aff", "dic", "file", "language"]);
+    assert_eq!(keys("language.remove_dictionary"), ["language"]);
+}
+
 /// The data sets.
 #[test]
 fn the_params_docs_name_the_keys_of_the_data_set_commands() {
-    const FILE: [&str; 11] = ["kind", "path", "bytes", "selection", "headers", "delimiter", "encoding", "columns", "filter", "key", "name"];
-    assert_eq!(keys("data.import"), FILE);
+    const FILE: [&str; 12] =
+        ["kind", "path", "bytes", "selection", "named_range", "headers", "delimiter", "encoding", "columns", "filter", "key", "name"];
+    assert_eq!(keys("data.import"), [&FILE[..], &["quick_link", "page"]].concat());
     assert_eq!(keys("data.preview"), [&FILE[..], &["count"]].concat());
     assert!(keys("data.sets").is_empty());
     assert_eq!(keys("data.rows"), ["set", "from", "count"]);
@@ -1992,7 +2415,7 @@ fn the_params_docs_name_the_keys_of_the_data_refresh_commands() {
     assert_eq!(keys("data.configure_refresh"), ["set", "interval", "overwrite", "key", "source"]);
     assert!(keys("data.refresh_status").is_empty());
     assert_eq!(keys("data.conflicts"), ["set"]);
-    assert_eq!(keys("data.resolve"), ["set", "action", "shape", "page", "row"]);
+    assert_eq!(keys("data.resolve"), ["set", "action", "shape", "page", "shapes", "row"]);
 }
 
 /// Linking rows to shapes.
@@ -2020,6 +2443,12 @@ fn the_params_doc_names_the_keys_of_the_data_callout_command() {
 }
 
 #[test]
+fn the_params_docs_name_the_keys_of_the_auto_align_commands() {
+    assert_eq!(keys("shape.autoalign"), ["ids", "page"]);
+    assert_eq!(keys("shape.autoalign_space"), ["ids", "horizontal", "vertical", "page"]);
+}
+
+#[test]
 fn the_params_docs_name_the_keys_of_the_control_handle_commands() {
     // The control handles.
     assert_eq!(keys("shape.controls"), ["id", "page"]);
@@ -2038,7 +2467,7 @@ fn the_params_docs_name_the_keys_of_the_clipboard_group_and_stencil_commands() {
     // `copy_only` copies what a cut copies, for a window that copies first.
     assert_eq!(keys("edit.cut"), ["ids", "page", "copy_only", "keep_clipboard"]);
     assert_eq!(keys("edit.paste"), ["page", "x", "y", "selected"]);
-    assert_eq!(keys("shape.duplicate"), ["ids", "dx", "dy", "page"]);
+    assert_eq!(keys("shape.duplicate"), ["ids", "dx", "dy", "into_group", "page"]);
     assert_eq!(keys("shape.transfer_page"), ["ids", "page", "to", "copy"]);
     assert_eq!(keys("shape.group"), ["ids", "page"]);
     assert_eq!(keys("shape.ungroup"), ["ids", "page"]);
@@ -2046,8 +2475,12 @@ fn the_params_docs_name_the_keys_of_the_clipboard_group_and_stencil_commands() {
     assert_eq!(keys("shape.add_to_group"), ["group", "ids", "page"]);
     assert_eq!(keys("shape.remove_from_group"), ["ids", "page"]);
     // The stencil commands.
-    assert_eq!(keys("stencil.open"), ["path", "id"]);
-    assert_eq!(keys("stencil.close"), ["id"]);
+    assert_eq!(keys("stencil.open"), ["path", "id", "my_shapes"]);
+    assert_eq!(keys("stencil.close"), ["id", "discard"]);
+    assert_eq!(keys("stencil.new"), ["units"]);
+    assert_eq!(keys("stencil.edit"), ["stencil", "on", "discard"]);
+    assert_eq!(keys("stencil.save"), ["stencil", "force"]);
+    assert_eq!(keys("stencil.save_as"), ["stencil", "path", "my_shapes", "force"]);
     assert_eq!(keys("stencil.copy"), ["masters", "page"]);
     assert_eq!(keys("stencil.search"), ["text", "mode", "page"]);
     assert_eq!(keys("stencil.quick"), ["stencil", "page"]);
@@ -2055,6 +2488,12 @@ fn the_params_docs_name_the_keys_of_the_clipboard_group_and_stencil_commands() {
     assert_eq!(keys("stencil.remove_quick"), ["stencil", "master"]);
     assert_eq!(keys("stencil.reset"), ["stencil"]);
     assert_eq!(keys("stencil.icon"), ["stencil", "master"]);
+}
+
+#[test]
+fn the_params_docs_name_the_keys_of_the_my_shapes_commands() {
+    assert!(keys("stencil.my_shapes").is_empty());
+    assert_eq!(keys("master.add_to_my_shapes"), ["stencil", "masters", "to"]);
 }
 
 #[test]
@@ -2069,7 +2508,7 @@ fn the_params_docs_name_the_keys_of_the_text_box_and_text_block_commands() {
     // The Text tool's commands: the box is placed by its centre as `shape.drop` places a shape; the block commands name one shape by `id`.
     assert_eq!(keys("text.box"), ["page", "x", "y", "width", "height", "text", "vertical"]);
     // The drawing tools; `begin` and `end` glue the ends of a drawn line.
-    assert_eq!(keys("shape.draw"), ["page", "tool", "points", "shift", "tolerance", "smoothing", "continue", "close", "begin", "end"]);
+    assert_eq!(keys("shape.draw"), ["page", "tool", "points", "shift", "tolerance", "smoothing", "continue", "vertex", "close", "begin", "end"]);
     assert_eq!(keys("shape.close"), ["id", "page"]);
     // Edit Points.
     assert_eq!(keys("shape.vertices"), ["id", "page"]);
@@ -2125,7 +2564,32 @@ fn the_params_docs_name_the_keys_of_the_size_and_position_commands() {
 fn the_params_docs_name_the_keys_of_the_behavior_commands() {
     // The Behavior dialog's Placement tab: the shapes are `ids`, each box of the tab a key, `page` last.
     assert_eq!(keys("shape.behavior"), ["ids", "page"]);
-    assert_eq!(keys("shape.set_behavior"), ["ids", "placement", "route_through_x", "route_through_y", "do_not_move", "allow_on_top", "plow", "page"]);
+    assert_eq!(
+        keys("shape.set_behavior"),
+        [
+            "ids",
+            "placement",
+            "route_through_x",
+            "route_through_y",
+            "do_not_move",
+            "allow_on_top",
+            "plow",
+            "show_handles",
+            "show_control_handles",
+            "show_box",
+            "in_group",
+            "can_be_split",
+            "splits",
+            "non_printing",
+            "joins_groups",
+            "select",
+            "own_content",
+            "edit_group_text",
+            "snap_to_members",
+            "takes_drops",
+            "page"
+        ]
+    );
 }
 
 #[test]
@@ -2165,7 +2629,7 @@ fn every_command_with_empty_params() {
             match (expected, &r) {
                 (WithEmptyParams::Succeeds, Ok(_)) => {}
                 (WithEmptyParams::NeedsParams, Err(EngineError::BadParams { .. }))
-                | (WithEmptyParams::NeedsAFile | WithEmptyParams::NeedsShapes, Err(EngineError::Failed { .. }))
+                | (WithEmptyParams::NeedsAFile | WithEmptyParams::NeedsShapes | WithEmptyParams::NeedsAWindow, Err(EngineError::Failed { .. }))
                 | (WithEmptyParams::NothingYet, Err(EngineError::Disabled { .. })) => {
                     if snapshot(&s) != before {
                         failures.push(format!("{id} {params}: failed but changed the session"));
@@ -2341,9 +2805,7 @@ fn every_commands_result_survives_a_diacraft_save_and_reopen() {
     assert!(samples.len() > 40, "the sweep looks at the commands: {}", samples.len());
     for (k, (id, params)) in samples.into_iter().enumerate() {
         let mut s = session_with_history();
-        for (setup_id, setup_params) in setup_for(id) {
-            run(&mut s, setup_id, setup_params);
-        }
+        set_up(&mut s, id);
         run(&mut s, id, params.clone());
         let first = dir.path(&format!("c{k}.diacraft"));
         // Every Save As writes its time: both saves below read one pinned clock.
@@ -2375,9 +2837,7 @@ fn every_commands_result_saves_as_both_foreign_formats_and_reads_back() {
     assert!(samples.len() > 40, "the sweep looks at the commands: {}", samples.len());
     let made = |id: &str, params: &Value| {
         let mut s = session_with_history();
-        for (setup_id, setup_params) in setup_for(id) {
-            run(&mut s, setup_id, setup_params);
-        }
+        set_up(&mut s, id);
         run(&mut s, id, params.clone());
         s
     };
@@ -2465,9 +2925,7 @@ fn every_command_undoes_exactly() {
             continue;
         }
         let mut s = rich_session();
-        for (setup_id, setup_params) in setup_for(id) {
-            run(&mut s, setup_id, setup_params);
-        }
+        set_up(&mut s, id);
         let before = snapshot(&s);
         let params = match *id {
             "data.rows" => json!({"set": 1}),
@@ -2483,9 +2941,7 @@ fn every_command_undoes_exactly() {
     // An undoable command makes exactly one undo step, and one undo takes back exactly that.
     for (id, params) in samples {
         let mut s = session_with_history();
-        for (setup_id, setup_params) in setup_for(id) {
-            run(&mut s, setup_id, setup_params);
-        }
+        set_up(&mut s, id);
         let before = s.document().cloned().unwrap();
         let steps = s.history().unwrap().undo_len();
 
@@ -2595,9 +3051,7 @@ fn a_call_that_leaves_the_drawing_as_it_was_is_no_step_no_revision_and_no_unsave
     let mut failures: Vec<String> = Vec::new();
     for (id, params) in samples {
         let mut s = session_with_history();
-        for (setup_id, setup_params) in setup_for(id) {
-            run(&mut s, setup_id, setup_params);
-        }
+        set_up(&mut s, id);
         s.execute(id, &params).unwrap_or_else(|e| panic!("{id} {params}: the sample params must succeed: {e}"));
         let again = CHANGE_NOTHING.iter().find(|(c, _)| *c == id).map_or_else(|| params.clone(), |(_, p)| serde_json::from_str::<Value>(p).unwrap());
         let (document, marks) = (s.document().cloned().unwrap(), history_marks(&s));

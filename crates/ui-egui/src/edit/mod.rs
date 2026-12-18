@@ -21,15 +21,19 @@ mod callout;
 mod conn_edges;
 mod controls;
 mod draw;
+mod extend;
+mod finger;
 pub mod geom;
 mod gesture;
+mod group_drag;
 mod group_text;
 mod guides;
-mod keyboard_menu;
+pub(crate) mod keyboard_menu;
 mod keys;
 mod legs;
 pub mod list_place;
 mod paint;
+mod pin;
 mod points;
 mod region;
 pub(crate) mod reopen;
@@ -39,8 +43,12 @@ mod set_stretch;
 pub mod snapping;
 mod text;
 mod text_copy;
+mod text_menu;
 mod text_view;
 pub(crate) mod tiles;
+
+pub(crate) use finger::TapDo;
+pub(crate) use text_menu::text_area_id;
 
 use egui::{Pos2, Rect, Ui};
 use serde_json::{Value, json};
@@ -59,6 +67,7 @@ pub(crate) use self::conn_edges::min_gap_range;
 pub use self::conn_edges::{MAX_WINDOW_EDGES, MAX_WINDOW_SHAPES, PointsView};
 pub(crate) use self::draw::tool_of_command;
 pub use self::paint::MAX_POINTS_MARKED;
+pub(crate) use self::text::is_storable;
 pub use self::text::{plain_text, shape_text};
 pub use self::tiles::TileDrag;
 
@@ -209,6 +218,10 @@ pub struct EditState {
     context_hit: Option<u32>,
     /// The menu Shift+F10 or the Menu key asked for, while it is open (`keyboard_menu.rs`).
     key_menu: Option<keyboard_menu::KeyMenu>,
+    /// The drawing's popup shows the menu of the open text (`text_menu.rs`).
+    text_menu: bool,
+    /// A right click on the open text asked for its menu in this frame, which the mini toolbar opens with.
+    pub(crate) text_asked: bool,
     told_unread: bool,
     /// Where the text block of the shape selected is, for the Text Block tool: read again when the drawing, the page or the shape changes.
     block: Option<block::BlockView>,
@@ -218,6 +231,8 @@ pub struct EditState {
     /// A guide being dragged out of a ruler, and where the pointer is on the page while it is over the drawing area.
     ruler: Option<guides::RulerDrag>,
     ruler_pointer: Option<P>,
+    /// The segments and shapes the pointer came near while a drawing tool is on or the end of a line is dragged, for their extension lines (`extend.rs`).
+    extend: extend::Extend,
     /// AutoConnect: the shape the pointer rests on and the flyout open (`autoconnect.rs`).
     pub(crate) auto: autoconnect::AutoState,
     /// The places the pointer went through in this frame, as egui gave them (a stroke of the Pencil or the Freeform tool is made of them, `draw.rs`).
@@ -235,6 +250,8 @@ pub struct EditState {
     controls: Option<controls::Handles>,
     /// The marks the Pencil shows on the one shape selected, the vertex selected and the handles of an arc (`points.rs`).
     points: points::Points,
+    /// The pin of the selection: whether it shows, and where the pin of several shapes is (`pin.rs`).
+    pin: pin::PinState,
     /// The drawing, page and shape the end of a leader was last asked for (`callout.rs`), found or not, so that a shape that is no callout is not asked about again until something changes.
     tip_asked: Option<(u64, u64, u32, u32)>,
     /// The page as the engine's snap reads it (its guides, its grid, its settings), kept while the document and the page stay as they are.
@@ -270,6 +287,32 @@ impl EditState {
         *self = EditState::default();
         (self.tool, self.reader, self.reader_given, self.last_pen, self.text_canvas) = (tool, reader, given, pen, text_canvas);
         self.vertical_text_box = vertical;
+    }
+
+    /// Moves what belongs to the window and not to one view into `to`, the state of the view that comes to the front: the tool, the Format Painter, the drawing tool last
+    /// used, the choice of the vertical text box, the reader of pages, the text editor's renderer and the editors an Undo opens again. What is left in `self` is the state of
+    /// the view that goes to the back, with those parts empty. Every other part of the state is each view's own.
+    pub(crate) fn hand_over(&mut self, to: &mut EditState) {
+        to.tool = self.tool;
+        to.painter = self.painter.take();
+        to.last_pen = self.last_pen;
+        to.vertical_text_box = self.vertical_text_box;
+        to.reader = std::mem::take(&mut self.reader);
+        to.reader_given = self.reader_given;
+        to.reads_done = self.reads_done;
+        to.text_canvas = std::mem::take(&mut self.text_canvas);
+        to.closed_editors = std::mem::take(&mut self.closed_editors);
+    }
+
+    /// Calls off a drag under way, as Escape does: a tile carried over the drawing, the gesture of the pointer and a guide pulled out of a ruler.
+    pub(crate) fn call_off_drag(&mut self) {
+        self.auto.close_flyout();
+        self.tile = None;
+        self.tile_landing = None;
+        self.tile_ghost = None;
+        self.tile_shape = None;
+        self.gesture = None;
+        self.ruler = None;
     }
 
     /// Gives the drag's snap another reader of pages (a test's).
@@ -535,6 +578,12 @@ impl DiacraftApp {
         self.set_selection(page, dedup(known));
     }
 
+    /// Selects shape `id` of `page` alone though the scene holds no item for it: a member of a group whose Selection is Group only, which a pointer is not offered and the Drawing
+    /// Explorer reaches. The selection is pruned when the page's scene is next built.
+    pub(crate) fn select_unseen(&mut self, page: u32, id: u32) {
+        self.set_selection(page, vec![id]);
+    }
+
     fn set_selection(&mut self, page: u32, ids: Vec<u32>) {
         self.ui.edit.selection = ids;
         self.ui.edit.selection_page = Some(page);
@@ -607,6 +656,10 @@ impl DiacraftApp {
         // Shapes and guides selected together say no size.
         if !self.ui.edit.guides.is_empty() {
             return None;
+        }
+        // A pin dragged: where it lands.
+        if let Some(words) = self.pin_words() {
+            return Some(words);
         }
         let item = self.single()?;
         let moving = self.ui.edit.gesture.as_ref().filter(|g| g.active);
@@ -685,6 +738,7 @@ impl DiacraftApp {
         if self.ui.edit.tool != tool {
             self.ui.edit.tool = tool;
             self.ui.edit.gesture = None;
+            self.ui.edit.extend = extend::Extend::default();
         }
         if let Tool::Draw(pen) = tool {
             self.ui.edit.last_pen = Some(pen);
@@ -822,6 +876,10 @@ impl DiacraftApp {
             self.ui.edit.gesture = None;
             self.ui.edit.tile = None;
             self.ui.edit.ruler = None;
+            // The Spelling window shows its word in the shape, which is drawn under it.
+            if self.reviewing() {
+                self.text_box_input(&ctx, cx, false, None);
+            }
             return;
         }
         // What the reader of the page has made ready since the last frame is taken before the drag is landed.
@@ -864,6 +922,9 @@ impl DiacraftApp {
         self.controls_update(cx);
         // The vertices and control points the Pencil shows on the shape selected (`points.rs`).
         self.points_update(cx);
+        // Whether the pin shows (`pin.rs`): before the press, so that a press on the pin that shows is the pin's.
+        let finger = pressed && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Touch { .. })));
+        self.pin_update(&ctx, cx, over, pin::Touch { pressed, finger });
         self.points_accessibility(ui, cx);
         if let Some(unread) = self.ui.edit.scene.as_ref().map(|s| s.unread).filter(|n| *n > 0)
             && !self.ui.edit.told_unread
@@ -893,6 +954,7 @@ impl DiacraftApp {
         self.auto_update(ui, cx, pointer, over);
         if self.ui.edit.text.is_some() {
             self.text_box_input(&ctx, cx, pressed, over);
+            self.text_menu_input(&ctx, response);
         }
         // The places the pointer went through this frame, for a stroke (`draw.rs`).
         self.ui.edit.trail = if matches!(self.ui.edit.tool, Tool::Draw(_) | Tool::Lasso) {
@@ -900,6 +962,10 @@ impl DiacraftApp {
         } else {
             Vec::new()
         };
+        // The shapes a drawing tool comes near before its press, and their extension lines (`extend.rs`).
+        if self.ui.edit.gesture.is_none() {
+            self.extend_preview(cx, self.ui.edit.hover, mods.alt);
+        }
         if self.ui.edit.text.is_none() {
             self.canvas_pointer(&ctx, response, cx, &Pointer { latest: pointer, over, pressed, down, released, mods });
             // An editor this frame's pointer opened (a double click, the Text tool) is drawn in the same frame, with its selection.

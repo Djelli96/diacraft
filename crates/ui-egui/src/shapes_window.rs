@@ -25,13 +25,13 @@ use crate::edit::geom::P;
 use crate::help::ScreenTips as _;
 use crate::icon_image;
 use crate::icons;
+use crate::inner_window::{FloatAsk, Window};
 use crate::stencils::metrics::Metrics;
 use crate::stencils::selection::{Grid, Selection};
 use crate::stencils::{self, Art, Kind, MasterInfo, Scratch, StencilInfo, stack};
 use crate::theme::{self, Tokens, size};
 use crate::widgets::{self, paint_button_bg};
 
-pub use float::Floating;
 pub use keys::{Drawn, KeyboardMenu, Part};
 
 const FILTER_CHARS: usize = 128;
@@ -46,9 +46,8 @@ const TILE_SIDE: f32 = 72.0;
 const TILE_GAP: f32 = 6.0;
 /// The share of a tile's side its picture takes (a 43-point figure in the 72-point card), so the picture keeps its place in the card at any side.
 const FIGURE_SHARE: f32 = 0.6;
-/// The results a heading of the search results shows at first, and after one press of More results; a second press shows the rest.
+/// The results a heading of the search results shows at first; one press of More results shows every match.
 const SHOWN_AT_FIRST: usize = 4;
-const SHOWN_AFTER_ONE_PRESS: usize = 20;
 /// What stands under a heading of the search results that holds more than it shows.
 const MORE_RESULTS: &str = "More results...";
 /// The height of its row.
@@ -59,12 +58,6 @@ const MORE_ROW: f32 = 22.0;
 pub struct PaneState {
     /// The masters selected in the gallery.
     pub selection: Selection,
-    /// A floating pane's place; `None` while it is docked.
-    pub floating: Option<Floating>,
-    /// The size of the docked pane as last drawn: a floating pane has it.
-    pub docked: Option<egui::Vec2>,
-    /// Where a drag of the heading began, from the pane's corner.
-    pub grab: Option<egui::Vec2>,
     /// The height the person made the title list; `None`: the scale's own.
     pub titles_height: Option<f32>,
     /// The height the title list had in the last frame.
@@ -94,6 +87,8 @@ pub struct PaneState {
     pub roving: Option<String>,
     /// What had the keyboard in the pane in the last frame.
     pub focus: Option<String>,
+    /// The part that had the keyboard at the start of the frame.
+    pub held_focus: Option<egui::Id>,
     /// The pane's menu was just opened by the keyboard: its first item takes the focus.
     pub focus_pane_menu: bool,
     /// Show Shapes window ScreenTips is off, where the window has no settings to keep it in.
@@ -134,12 +129,13 @@ impl DiacraftApp {
     /// The Shapes window as it stands: the strip, the floating window or the docked pane.
     pub(crate) fn shapes_window(&mut self, ui: &mut Ui, t: Tokens) {
         let pane = &mut self.ui.stencils.pane;
+        pane.held_focus = ui.ctx().memory(|m| m.focused()).filter(|id| pane.parts.iter().any(|d| &d.id == id));
         pane.parts.clear();
         pane.grid = Grid::default();
         pane.focus = None;
         if self.ui.shapes_collapsed {
             self.shapes_strip(ui, &t);
-        } else if self.ui.stencils.pane.floating.is_some() {
+        } else if self.ui.panes.floats.is_floating(Window::Shapes) {
             let ctx = ui.ctx().clone();
             self.shapes_floating(&ctx, &t);
         } else {
@@ -193,7 +189,7 @@ impl DiacraftApp {
             t.text,
         );
         self.note("shapes.title", title, true);
-        self.heading_input(ui, &handle, pane);
+        self.title_gesture(ui, &handle, Window::Shapes, pane);
         self.shapes_pane_menu(&handle, t);
         let resp = ui.interact(arrow, ui.scope_id().with("shapes_collapse"), Sense::click());
         widgets::name_button(&resp, true, "Minimize the Shapes window");
@@ -203,7 +199,7 @@ impl DiacraftApp {
         self.pane_focusable(ui, &resp, Part::Collapse);
         if resp.screen_tip("Minimize the Shapes window").clicked() {
             self.ui.shapes_collapsed = true;
-            self.ui.stencils.pane.floating = None;
+            self.ui.panes.floats.dock(Window::Shapes);
         }
     }
 
@@ -218,7 +214,11 @@ impl DiacraftApp {
             .show(|ui| float = self.pane_menu_rows(ui, t));
         if let Some(float) = float {
             egui::Popup::close_all(&anchor.ctx);
-            self.command_float_shapes(Some(float));
+            if float {
+                self.float_window(Window::Shapes, FloatAsk::default());
+            } else {
+                self.dock_window(Window::Shapes);
+            }
         }
     }
 
@@ -500,6 +500,7 @@ impl DiacraftApp {
             }
         });
         self.ui.stencils.zones = zones;
+        self.ui.touch.gallery_offset = (area.top() - rows_top).max(0.0);
         self.note("shapes.gallery", gallery.inner_rect, true);
         let shown = scrollbar::Shown { area, content: gallery.content_size.y, offset: area.top() - rows_top, step: TILE_SIDE + TILE_GAP };
         if let Some((bar, asked)) = scrollbar::scroll_bar(ui, t, shown, "shapes.gallery.scrollbar") {
@@ -511,8 +512,8 @@ impl DiacraftApp {
         }
     }
 
-    /// **More results...** under a heading of the search results that holds more than it shows: a press shows up to twenty of them, and a second one
-    /// the rest (`shapes.moreResults`). It takes the keyboard, and Enter or Space presses it. `stencil` is the id of the heading's stencil.
+    /// **More results...** under a heading of the search results that holds more than it shows: a press shows every match of the heading
+    /// (`shapes.moreResults`). It takes the keyboard, and Enter or Space presses it. `stencil` is the id of the heading's stencil.
     fn more_results_row(&mut self, ui: &mut Ui, t: &Tokens, width: f32, inset: f32, stencil: &str) {
         let (area, _) = ui.allocate_exact_size(vec2(width, MORE_ROW + PAD), Sense::hover());
         let words = ui.painter().layout_no_wrap(MORE_RESULTS.to_owned(), theme::font(size::LABEL), t.accent);
@@ -557,8 +558,8 @@ impl DiacraftApp {
         if self.ui.stencils.search.is_some() { Ok(()) } else { Err("no search results are shown".to_owned()) }
     }
 
-    /// The `shapes.moreResults` command: the heading of the stencil `stencil` in the search results shows more of them: up to twenty after the first
-    /// call, the rest after the second. A new search starts every heading at four again.
+    /// The `shapes.moreResults` command: the heading of the stencil `stencil` in the search results shows every match of it. A new search
+    /// starts every heading at four again.
     pub(crate) fn command_more_results(&mut self, stencil: &str) -> diacraft_engine::Result<()> {
         let refused = |msg: String| diacraft_engine::EngineError::BadParams { cmd: "shapes.moreResults".to_owned(), msg };
         let Some(found) = self.ui.stencils.search.as_mut() else { return Err(refused("no search results are shown".to_owned())) };
@@ -656,26 +657,34 @@ impl DiacraftApp {
         if self.stencil_file_of_pane(stencil) != LoadState::Ready {
             return;
         }
-        egui::ScrollArea::vertical()
+        let mut scroll = egui::ScrollArea::vertical()
             .id_salt("shapes_strip_masters")
             .auto_shrink([false, false])
             .min_scrolled_height(0.0)
             .max_height(ui.available_height().max(0.0))
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-            .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                for (at, master) in stencil.masters.iter().enumerate() {
-                    self.ui.stencils.pane.grid.row([master.key()]);
-                    let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), side + TILE_GAP), Sense::hover());
-                    let r = Rect::from_center_size(pos2(area.center().x, area.top() + side / 2.0), vec2(side, side));
-                    let unique = names.get(master.name.as_str()) == Some(&1);
-                    self.master_tile(ui, t, r, master, unique, at < stencil.quick);
-                }
-            });
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
+        if let Some(offset) = self.ui.stencils.pane.gallery_jump.take() {
+            scroll = scroll.vertical_scroll_offset(offset);
+        }
+        let mut rows_top = ui.cursor().top();
+        let area_top = rows_top;
+        let shown = scroll.show(ui, |ui| {
+            rows_top = ui.cursor().top();
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for (at, master) in stencil.masters.iter().enumerate() {
+                self.ui.stencils.pane.grid.row([master.key()]);
+                let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), side + TILE_GAP), Sense::hover());
+                let r = Rect::from_center_size(pos2(area.center().x, area.top() + side / 2.0), vec2(side, side));
+                let unique = names.get(master.name.as_str()) == Some(&1);
+                self.master_tile(ui, t, r, master, unique, at < stencil.quick);
+            }
+        });
+        self.ui.touch.gallery_offset = (area_top - rows_top).max(0.0);
+        self.note("shapes.strip.gallery", shown.inner_rect, true);
     }
 
     /// One tile. `quick`: it is in its stencil's Quick Shapes group (the part above the divider). **A click selects it** (with Ctrl or Shift, into
-    /// the selection) and places nothing; a drag places it; a right click opens its menu.
+    /// the selection) and places nothing; a primary drag selects it alone and places it; a right click opens its menu.
     fn master_tile(&mut self, ui: &mut Ui, t: &Tokens, r: Rect, master: &MasterInfo, unique_name: bool, quick: bool) {
         // Expensive master/bitmap artwork is read only for the uniform cards in view.
         let art = if r.intersects(ui.clip_rect()) { self.art_of(ui.ctx(), master) } else { Art::Box(master.width, master.height) };
@@ -695,11 +704,17 @@ impl DiacraftApp {
             self.ui.stencils.pane.roving = Some(key.clone());
             resp.request_focus();
         }
+        if enabled && resp.drag_started_by(egui::PointerButton::Primary) {
+            self.ui.stencils.pane.selection.only(&key);
+            self.ui.stencils.pane.roving = Some(key.clone());
+        }
         let selected = self.ui.stencils.pane.selection.contains(&key);
         let painter = ui.painter();
+        // A finger that rests on the tile shows it pressed: its touch is the window's and no pointer press.
+        let finger_down = self.ui.touch.pressed_tile() == Some(key.as_str());
         let fill = if dragging {
             t.accent_soft
-        } else if enabled && resp.is_pointer_button_down_on() {
+        } else if enabled && (finger_down || resp.is_pointer_button_down_on()) {
             t.pressed
         } else if selected {
             t.accent_soft
@@ -726,6 +741,7 @@ impl DiacraftApp {
             ui.scroll_to_rect_animation(r, None, egui::style::ScrollAnimation::none());
         }
         if enabled {
+            self.ui.touch.tile_drawn(ui.ctx().cumulative_pass_nr(), r.intersect(ui.clip_rect()), ui.layer_id(), &key);
             self.pane_focusable(ui, &resp, Part::Tile(key.clone()));
             self.tile_input(ui, &resp, master);
             self.tile_menu(&resp, master, quick);
@@ -914,7 +930,7 @@ impl DiacraftApp {
         let selected: Vec<&str> = pane.selection.keys().iter().map(|k| master_of_key(k)).collect();
         let order = self.ui.stencils.list.as_ref().map(|list| stack::movable(list)).unwrap_or_default();
         [
-            ("shapesFloating", json!(pane.floating.is_some())),
+            ("shapesFloating", json!(self.ui.panes.floats.is_floating(Window::Shapes))),
             ("shapesSelection", json!(selected)),
             ("shapesFocus", json!(pane.focus)),
             ("stencilOrder", json!(order)),
@@ -948,11 +964,10 @@ pub(crate) struct Section<'a> {
     pub more: Option<&'a str>,
 }
 
-/// How many of the `held` results of a heading show after `presses` presses of More results: four, then twenty, then all of them.
+/// How many of the `held` results of a heading show after `presses` presses of More results: four, then all of them.
 fn shown_of(held: usize, presses: u8) -> usize {
     match presses {
         0 => held.min(SHOWN_AT_FIRST),
-        1 => held.min(SHOWN_AFTER_ONE_PRESS),
         _ => held,
     }
 }
@@ -1280,8 +1295,8 @@ impl DiacraftApp {
     /// was in either part), so that it is not dropped on the page.
     pub(crate) fn drop_in_gallery(&mut self, ctx: &egui::Context, master: &MasterInfo) -> bool {
         let Some(pointer) = ctx.input(|i| i.pointer.latest_pos()) else { return false };
-        // A floating pane is over the drawing: a master let go on it, outside its gallery, goes nowhere.
-        let on_floating = self.ui.stencils.pane.floating.is_some_and(|f| Rect::from_min_size(f.pos, f.size).contains(pointer));
+        // A window that floats is over the drawing: a master let go on it, outside the gallery, goes nowhere.
+        let on_floating = self.ui.panes.floats.covers(pointer);
         let Some(zones) = self.ui.stencils.zones.clone() else { return on_floating };
         let result = if zones.quick.contains(pointer) {
             let at = zones.tiles.iter().position(|r| r.contains(pointer));
@@ -1318,9 +1333,15 @@ impl DiacraftApp {
     }
 
     /// Hands the keyboard to the drawing after a primary drag on it or a master dropped on it: the search box keeps its words and its results, but its field
-    /// no longer takes the keys that act on the drawing (Ctrl+Z, Delete and the rest). Nothing else that has the focus is touched.
+    /// no longer takes the keys that act on the drawing (Ctrl+Z, Delete and the rest). A part of the pane that had the keyboard lets go of it; nothing else that
+    /// has the focus is touched.
     pub(crate) fn give_keyboard_to_drawing(&mut self, ctx: &egui::Context) {
         if let Some(id) = self.ui.stencils.filter_focus.take()
+            && ctx.memory(|m| m.has_focus(id))
+        {
+            ctx.memory_mut(|m| m.surrender_focus(id));
+        }
+        if let Some(id) = self.ui.stencils.pane.held_focus.take()
             && ctx.memory(|m| m.has_focus(id))
         {
             ctx.memory_mut(|m| m.surrender_focus(id));
@@ -1786,8 +1807,8 @@ mod tests {
     }
 
     #[test]
-    fn a_heading_of_the_search_results_shows_four_then_twenty_then_all() {
-        assert_eq!([0_u8, 1, 2, 200].map(|presses| shown_of(30, presses)), [4, 20, 30, 30]);
+    fn a_heading_of_the_search_results_shows_four_then_all() {
+        assert_eq!([0_u8, 1, 2, 200].map(|presses| shown_of(30, presses)), [4, 30, 30, 30]);
         assert_eq!([0_u8, 1].map(|presses| shown_of(3, presses)), [3, 3]);
         let masters: Vec<MasterInfo> = (1..=30)
             .map(|n| master(&n.to_string(), &format!("Gadget {n}"), Some(("g", "Gadgets"))))
@@ -1795,7 +1816,7 @@ mod tests {
             .collect();
         let found = stencil(Kind::Search, masters, 0, false);
         let mut presses = stencils::Presses::new();
-        for (times, shown, more) in [(0, 4, Some("g")), (1, 20, Some("g")), (2, 30, None)] {
+        for (times, shown, more) in [(0, 4, Some("g")), (1, 30, None), (2, 30, None)] {
             presses.insert("g".to_owned(), times);
             let mut parts = sections(&found, "");
             fold_results(&mut parts, &presses);

@@ -11,8 +11,8 @@ What is in this folder
                                 fetches one the first time a stencil is opened
   LICENSE-MIT, LICENSE-APACHE   the two licences DiaCraft is offered under; you may choose either
   NOTICE, ATTRIBUTION.md        credits, and where the pictures and fonts come from
-  THIRD-PARTY-LICENSES-WEB.txt  the licence and notice texts of the libraries the browser version is built from (File, About,
-                                Third-party licences shows the same text in the editor)
+  THIRD-PARTY-LICENSES-WEB.txt  the licence and notice texts of the libraries the browser version is built from and of the English spelling
+                                dictionaries (File, About, Third-party licences shows the same text in the editor)
 
 How to put it on a server
   1. Copy the files of this folder into a folder of your server. Any folder works, the root of a site or a path such as /tools/diacraft/: the page
@@ -32,6 +32,7 @@ What the server should send
   - HTTPS, or an address on localhost. A browser offers some features of a page only to one served over HTTPS or from localhost: writing to a file you
     choose, the clipboard, and opening the app in a window of its own. On a page served in another way, the loader still starts the program, and
     it checks each part by its length alone, because the browser has no function to check the part's SHA-256 there.
+  - The files of assets/ (pictures, text, translations .tsv, spelling dictionaries .aff and .dic) may have any type: the program reads them as bytes.
   - Nothing else is needed: no cross-origin isolation headers (the program uses no threads and no shared memory), no cookies and no CORS headers.
   A server may also send a content security policy for the page; the one of the web version at https://diacraft.app/ is
     default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self'; style-src 'self'; manifest-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'
@@ -40,9 +41,10 @@ What the server should send
 
 What it sends
   No drawing and no usage data, to any address. Once it has loaded, the editor makes no request except for a few files of its own folder (the picture on the
-  Home page, the list of licences, the help topics, a few illustrations, and the file of a stencil in stencils/ the first time a stencil other than the basic
-  ones is opened). It sends nothing with those requests. A drawing you open is read by the page on your computer, and a file you save is made on your computer
-  and handed to your browser. Settings are in your browser's local storage, for the address of the page.
+  Home page, the list of licences, the help topics, a few illustrations, the translation of the language it shows, the English spelling dictionaries when it
+  checks text, and the file of a stencil in stencils/ the first time a stencil other than the basic ones is opened). It sends nothing with those requests. A
+  drawing you open is read by the page on your computer, and a file you save is made on your computer and handed to your browser. Settings are in your
+  browser's local storage, for the address of the page.
 
 Updating
   Replace the whole folder with the one of a later version. Do not mix the files of two versions.

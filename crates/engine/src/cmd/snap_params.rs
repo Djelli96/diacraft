@@ -8,7 +8,8 @@
 //! `connector.reconnect` a free end given as `{x, y}`. The document's Snap switch off makes the parameter do nothing.
 //!
 //! **Each command takes the words it has** ([`Words`]): `zoom`, `scaling` and `view` (the window sends the view with every snapping command, one rule for all, and a size match is
-//! the only thing that reads it) are every command's, and `lock` and `nudge` are `shape.move`'s, `keep` is `shape.resize`'s and `radius` is `shape.rotate`'s. A word of
+//! the only thing that reads it) are every command's, and `lock` and `nudge` are `shape.move`'s, `keep` is `shape.resize`'s, `radius` is `shape.rotate`'s and `hovered` (the shapes
+//! the pointer came near, whose extension lines pull the end) is `connector.reconnect`'s. A word of
 //! another command is refused in words, and not taken in silence (a `lock` on a drop moved the shape by what it was meant to leave alone).
 
 use std::sync::Arc;
@@ -19,8 +20,8 @@ use serde_json::{Map, Value, json};
 use crate::error::{Result, bad};
 use crate::session::Session;
 use crate::snap::{
-    Axis, DEFAULT_ZOOM, Extras, Glue, Kind, Nudge, OwnFrame, P, Query, SnapMark, SnapPage, SnapSettings, Snapped, Subject, Turn, Use, make_ready,
-    pin_of, snap_ext, snap_turn,
+    Axis, DEFAULT_ZOOM, Extras, Glue, Hovered, Kind, MAX_HOVERED, Nudge, Over, OwnFrame, P, Query, SnapMark, SnapPage, SnapSettings, Snapped,
+    Subject, Turn, Use, make_ready, pin_of, snap_ext, snap_turn,
 };
 
 // The box of the shapes that move, their own connection points, the edges a resize moves and whether a shape is square to the page are the snap
@@ -53,17 +54,40 @@ pub(super) struct Ask {
     pub pressed: Option<Nudge>,
     /// The own frame of the one turned shape that moves (`snap::frame_of_shapes`), where the box the call snaps is: the command that has the shape sets it.
     pub frame: Option<OwnFrame>,
+    /// The shapes the pointer came near (`hovered`): their extension lines pull a place while the options for them are on.
+    pub hovered: Hovered,
 }
 
 impl Ask {
     /// An ask of nothing but the zoom: every word left out.
     pub fn at_zoom(zoom: f64) -> Ask {
-        Ask { zoom, scaling: None, lock: None, view: None, keep: false, ratio: None, radius: None, nudge: None, pressed: None, frame: None }
+        Ask {
+            zoom,
+            scaling: None,
+            lock: None,
+            view: None,
+            keep: false,
+            ratio: None,
+            radius: None,
+            nudge: None,
+            pressed: None,
+            frame: None,
+            hovered: Hovered::default(),
+        }
     }
 
     /// What the snap is told besides the query.
     pub fn extras(&self) -> Extras {
-        Extras { lock: self.lock, view: self.view, keep: self.keep, ratio: self.ratio, nudge: self.pressed, frame: self.frame, scaling: self.scaling }
+        Extras {
+            lock: self.lock,
+            view: self.view,
+            keep: self.keep,
+            ratio: self.ratio,
+            nudge: self.pressed,
+            frame: self.frame,
+            scaling: self.scaling,
+            hovered: self.hovered,
+        }
     }
 }
 
@@ -74,11 +98,14 @@ pub(super) struct Words {
     pub keep: bool,
     pub radius: bool,
     pub nudge: bool,
+    pub hovered: bool,
 }
 
 impl Words {
-    /// `zoom`, `scaling` and `view` only: a drop, a place, the end of a connector.
-    pub const PLACE: Words = Words { lock: false, keep: false, radius: false, nudge: false };
+    /// `zoom`, `scaling` and `view` only: a drop, a place, the ends of a new connector.
+    pub const PLACE: Words = Words { lock: false, keep: false, radius: false, nudge: false, hovered: false };
+    /// `connector.reconnect`: the end knows which shapes the pointer came near.
+    pub const END: Words = Words { hovered: true, ..Words::PLACE };
     /// `shape.move`: the move keeps to an axis, or is one press of an arrow key.
     pub const MOVE: Words = Words { lock: true, nudge: true, ..Words::PLACE };
     /// `shape.resize`: the resize keeps the shape's proportions.
@@ -89,7 +116,7 @@ impl Words {
     /// The words, in the order the docs give them.
     fn names(&self) -> Vec<&'static str> {
         let mut names = vec!["zoom", "scaling", "view"];
-        for (has, name) in [(self.lock, "lock"), (self.nudge, "nudge"), (self.keep, "keep"), (self.radius, "radius")] {
+        for (has, name) in [(self.lock, "lock"), (self.nudge, "nudge"), (self.keep, "keep"), (self.radius, "radius"), (self.hovered, "hovered")] {
             if has {
                 names.push(name);
             }
@@ -109,7 +136,7 @@ impl Words {
 }
 
 /// Every word of `snap` there is.
-const ALL_WORDS: [&str; 7] = ["zoom", "scaling", "lock", "view", "keep", "radius", "nudge"];
+const ALL_WORDS: [&str; 8] = ["zoom", "scaling", "lock", "view", "keep", "radius", "nudge", "hovered"];
 
 /// The axis a `lock` names, `name` being the word as the caller wrote it.
 pub(super) fn lock_word(v: Option<&Value>, cmd: &str, name: &str) -> Result<Option<Axis>> {
@@ -144,6 +171,28 @@ pub(super) fn keep_word(v: Option<&Value>, cmd: &str, name: &str) -> Result<bool
         Some(Value::String(k)) if k == "proportions" => Ok(true),
         Some(_) => Err(bad(cmd, format!("`{name}` must be \"proportions\""))),
     }
+}
+
+/// The shapes the pointer came near, the last one first: an array of at most [`MAX_HOVERED`] objects `{shape, x, y}`, each with the place of the shape the pointer was at.
+pub(super) fn hovered_word(v: Option<&Value>, cmd: &str, name: &str) -> Result<Hovered> {
+    let refuse = || {
+        let what =
+            format!("`{name}` must be an array of at most {MAX_HOVERED} objects {{shape, x, y}}: a shape the pointer came near and where, in inches");
+        bad(cmd, what)
+    };
+    let list = match v {
+        None | Some(Value::Null) => return Ok(Hovered::default()),
+        Some(Value::Array(list)) if list.len() <= MAX_HOVERED => list,
+        Some(_) => return Err(refuse()),
+    };
+    let over = |one: &Value| {
+        let one = one.as_object().filter(|o| o.keys().all(|k| matches!(k.as_str(), "shape" | "x" | "y")))?;
+        let number = |key: &str| one.get(key).and_then(Value::as_f64).filter(|n| n.is_finite());
+        let shape = one.get("shape").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok())?;
+        Some(Over { shape, at: (number("x")?, number("y")?) })
+    };
+    let over: Option<Vec<Over>> = list.iter().map(over).collect();
+    over.map(|list| Hovered::new(&list)).ok_or_else(refuse)
 }
 
 /// What a zoom must be beside a number above 0, for the words of a refusal: one at which the strongest pull is a distance on the page ([`crate::snap::takes_zoom`]).
@@ -209,7 +258,8 @@ pub(super) fn parse(p: &Value, cmd: &str, words: Words) -> Result<Option<Ask>> {
                 }
                 Some(_) => return Err(bad(cmd, "`snap.nudge` must be an object {tick}")),
             };
-            Ok(Some(Ask { zoom, scaling, lock, view, keep, ratio: None, radius, nudge, pressed: None, frame: None }))
+            let hovered = hovered_word(map.get("hovered"), cmd, "snap.hovered")?;
+            Ok(Some(Ask { zoom, scaling, lock, view, keep, ratio: None, radius, nudge, pressed: None, frame: None, hovered }))
         }
         Some(_) => Err(bad(cmd, "`snap` must be true, false, or an object {zoom}")),
     }
@@ -294,7 +344,7 @@ fn number(n: f64) -> Value {
     json!((n * 1.0e6).round() / 1.0e6)
 }
 
-/// The marks of a snap, told: each is `{mark: "line" | "gap" | "place", ...}` with `hit` (it was snapped to, or only holds where the box lands).
+/// The marks of a snap, told: each is `{mark: "line" | "gap" | "place" | "extension", ...}` with `hit` (it was snapped to, or only holds where the box lands).
 fn marks_json(marks: &[SnapMark]) -> Vec<Value> {
     let at = |p: P| json!([number(p.0), number(p.1)]);
     marks
@@ -310,6 +360,9 @@ fn marks_json(marks: &[SnapMark]) -> Vec<Value> {
             }),
             SnapMark::Place { at: place, target, shape, point, hit } => json!({
                 "mark": "place", "at": at(*place), "target": target.name(), "shape": shape, "point": point, "hit": hit,
+            }),
+            SnapMark::Extension { kind, points, shape, hit } => json!({
+                "mark": "extension", "option": kind.option(), "points": points.iter().map(|p| at(*p)).collect::<Vec<_>>(), "shape": shape, "hit": hit,
             }),
             SnapMark::Angle { pivot, degrees, label, matched, step, hit } => json!({
                 "mark": "angle", "pivot": at(*pivot), "degrees": number(*degrees), "label": label, "matched": matched, "step": step.map(number), "hit": hit,
@@ -330,6 +383,9 @@ pub(super) fn snapped_json(s: &Snapped) -> Value {
         .map(|h| {
             let mut m = Map::new();
             m.insert("target".into(), json!(h.target.name()));
+            if let Some(kind) = h.extension {
+                m.insert("option".into(), json!(kind.option()));
+            }
             if let Some(axis) = h.axis {
                 m.insert("axis".into(), json!(axis.name()));
                 m.insert("line".into(), number(h.line));

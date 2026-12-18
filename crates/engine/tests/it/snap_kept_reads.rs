@@ -569,13 +569,19 @@ fn failed_batches_around_a_snapped_drop_leave_no_draft_shape_in_the_kept_read_wh
     }
 }
 
-/// **Every stock master**, dropped with a snap in a batch whose next step fails, cold and ready: none leaves a shape of its draft in the read the session kept (the connectors among
+/// The parts the sweep of the stock masters is cut into, each a test of its own that nextest runs side by side: a part holds every master whose place in the catalogue leaves its number when
+/// divided by this count, so that the parts together hold each master once.
+const MASTER_PARTS: usize = 5;
+
+/// The masters one part of the sweep drops.
+fn masters_of(part: usize) -> impl Iterator<Item = &'static diacraft_engine::stencil::MasterSpec> {
+    diacraft_engine::stencil::all_masters().skip(part).step_by(MASTER_PARTS)
+}
+
+/// **Every stock master** of the part, dropped with a snap in a batch whose next step fails, cold and ready: none leaves a shape of its draft in the read the session kept (the connectors among
 /// them drop another way, and the shapes with many points or paths have many boxes and places of their own).
-#[test]
-fn every_stock_master_dropped_in_a_failing_batch_leaves_no_draft_shape_in_the_kept_read() {
-    let ids: Vec<&str> = diacraft_engine::stencil::all_masters().map(|m| m.id).collect();
-    assert!(ids.len() > 40, "the stock masters: {}", ids.len());
-    for id in ids {
+fn no_stock_master_leaves_a_draft_shape(part: usize) {
+    for id in masters_of(part).map(|m| m.id) {
         for ready in [false, true] {
             let mut s = session_with(scene(15.0));
             let page = if ready { ready_for(&s, &[], Kind::Box { framed: false }) } else { s.snap_page(1).unwrap() };
@@ -585,6 +591,47 @@ fn every_stock_master_dropped_in_a_failing_batch_leaves_no_draft_shape_in_the_ke
             no_draft_shape_in_the_index(&s, &[page], id);
         }
     }
+}
+
+macro_rules! master_parts {
+    ($($part:ident => $k:literal),* $(,)?) => {
+        $(
+            mod $part {
+                #[test]
+                fn every_stock_master_dropped_in_a_failing_batch_leaves_no_draft_shape_in_the_kept_read() {
+                    super::no_stock_master_leaves_a_draft_shape($k);
+                }
+            }
+        )*
+
+        /// The parts there is a test for.
+        const TESTED_PARTS: &[usize] = &[$($k),*];
+    };
+}
+
+master_parts! {
+    part_1 => 0,
+    part_2 => 1,
+    part_3 => 2,
+    part_4 => 3,
+    part_5 => 4,
+}
+
+#[test]
+fn the_parts_of_the_sweep_hold_every_stock_master_once() {
+    assert_eq!(TESTED_PARTS, (0..MASTER_PARTS).collect::<Vec<_>>(), "a test for each part of the sweep");
+    let mut seen = std::collections::BTreeSet::new();
+    let mut walked = 0;
+    for part in 0..MASTER_PARTS {
+        let held: Vec<&str> = masters_of(part).map(|m| m.id).collect();
+        assert!(!held.is_empty(), "part {part} holds a master");
+        walked += held.len();
+        seen.extend(held);
+    }
+    let all: Vec<&str> = diacraft_engine::stencil::all_masters().map(|m| m.id).collect();
+    assert_eq!(walked, all.len(), "the parts hold as many masters as there are");
+    assert_eq!(seen, all.iter().copied().collect::<std::collections::BTreeSet<&str>>(), "and the masters there are");
+    assert!(all.len() > 40, "the stock masters: {}", all.len());
 }
 
 /// The reader's threads make the page ready for every kind and set of shapes while failing batches of two drops run on the session: the index never holds a shape of a drop, and the

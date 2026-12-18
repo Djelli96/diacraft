@@ -15,7 +15,7 @@
 //! | `parts` | none | the document part of the codec, with the parts and the custom properties of the other formats: **no stamp**, since they sit beside nothing the file says |
 //! | `page`, `master` | `id` | the page or master's part, with its slot, the slots of its sheet and its connects |
 //! | `style` | `name`; `id` when it has none or another style has its name | the style |
-//! | `data-source` | `id` (the data set's), and `replace-links` | where the data set's rows came from, which the file's connection does not say whole; the stamp is of the connection's text |
+//! | `data-source` | `id` (the data set's) | where the data set's rows came from, which the file's connection does not say whole; the stamp is of the connection's text |
 //! | `shape` | `of` (the page's `id`) and `id` | the shape, without its children |
 //! | `master-shape` | `of` (the master's `id`) and `id` | the same, in a master |
 //!
@@ -124,7 +124,7 @@ pub(crate) enum Kind {
     Picture,
     /// [`Kind::Picture`] of a shape of a master.
     MasterPicture,
-    /// Where a data set's rows came from, and its link replace rule (FEAT.LINKDATA.VSDX): what a VSDX connection does not say. Its stamp is of what the connection says, so a connection another
+    /// Where a data set's rows came from: what a VSDX connection does not say. Its stamp is of what the connection says, so a connection another
     /// program changed keeps its own.
     DataSource,
 }

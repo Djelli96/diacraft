@@ -679,24 +679,26 @@ fn the_boxes_that_name_a_page_take_at_most_31_characters() {
     assert_eq!(w.state().session().document().unwrap().pages.len(), 2);
 }
 
-/// Insert makes a page like the one on view and opens Page Setup on its Page Properties.
+/// Insert opens Page Setup on Page Properties for a page like the one on view that is not made yet; OK makes it.
 #[test]
-fn insert_makes_a_page_like_this_one_and_opens_its_properties() {
+fn insert_opens_the_properties_of_a_page_like_this_one_and_ok_makes_it() {
     let mut w = design_window();
     run_command(&mut w, "page.size", json!({"preset": "legal"}));
     right_click_on(&mut w, "page-tab.1");
     click_on(&mut w, "page-menu.Insert");
     w.rest();
-    assert_eq!(w.state().session().document().unwrap().pages.len(), 2);
+    assert_eq!(w.state().session().document().unwrap().pages.len(), 1, "no page is made while the dialog is open");
     assert_eq!(w.state().window_state()["pageSetup"], "Page Properties");
-    assert_eq!(w.state().window_state()["page"], 2, "the new page is shown");
-    assert_eq!(setup_of(&mut w, 2)["size"]["id"], "legal");
+    assert_eq!(w.state().window_state()["page"], 1, "the page on view stays");
     // The name typed there is the new page's.
     let name = rect_of(&w, "pagesetup.name").center();
     click(&mut w, name);
     key(&mut w, Key::A, crate::saving::ctrl());
     type_text(&mut w, "Detail");
     ok(&mut w);
+    assert_eq!(w.state().session().document().unwrap().pages.len(), 2);
+    assert_eq!(w.state().window_state()["page"], 2, "the new page is shown");
+    assert_eq!(setup_of(&mut w, 2)["size"]["id"], "legal");
     assert_eq!(setup_of(&mut w, 2)["name"], "Detail");
 }
 

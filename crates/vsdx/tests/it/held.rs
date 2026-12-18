@@ -674,7 +674,7 @@ fn a_style_without_an_id_a_page_without_an_id_and_a_master_shortcut_are_held_in_
 
 /// The length and the CRC-32 of the bytes an unedited splice save of [`everything_package`] writes. The one part it rewrites is `docProps/app.xml`, which
 /// names DiaCraft as the writer. The figures were first those of the save before the reader held anything. They moved by 28 bytes when the two
-/// data set lists of the fixture were given a namespace that is not the format's, so that the reader still holds them as bytes (FEAT.LINKDATA.VSDX).
+/// data set lists of the fixture were given a namespace that is not the format's, so that the reader still holds them as bytes.
 const UNEDITED_SAVE: (usize, u32) = (9245, 171738540);
 
 #[test]

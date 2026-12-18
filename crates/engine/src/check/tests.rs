@@ -2021,3 +2021,144 @@ fn the_comparison_of_the_values_runs_hold_is_charged_before_it_is_made() {
     assert_eq!(walk.run(), Ok(()), "with the room they are found the same");
     assert_eq!(walk.tally.count(Class::TextFormatting), 0);
 }
+
+// ----------------------------------------------------------------------------------------------------------------------------- a save into the drawing's own file
+
+/// What each class counted, the classes that counted none left out.
+type Counted = Vec<(Class, u64)>;
+
+/// The check of a save that splices into the drawing's own `.odg`, run to its end under `budget`: how it ended, what each class counted, what the saves up to it have rewritten, and the steps taken.
+/// `drawings` are the drawing the save was made from, the drawing as the file was last read or saved, and the file read back.
+fn spliced(
+    (before, baseline, after): (&Document, &Document, &Document),
+    earlier: &Rewritten,
+    budget: u64,
+) -> (Result<(), meter::Stop>, Counted, Rewritten, u64) {
+    let mut walk = compare::Compare::new(before, after, false, budget).for_splice(Some(baseline), earlier, &Said::default());
+    let done = walk.run();
+    let counted = ALL.into_iter().map(|class| (class, walk.tally.count(class))).filter(|(_, n)| *n > 0).collect();
+    (done, counted, walk.rewrote(), walk.steps())
+}
+
+/// How many of a class a check counted.
+fn counted_of(counted: &[(Class, u64)], class: Class) -> u64 {
+    counted.iter().find(|(c, _)| *c == class).map_or(0, |(_, n)| *n)
+}
+
+/// The markup a shape of an `.odg` keeps that no cell says.
+const MARK: &str = "draw:z-index";
+
+/// Two pages that each hold a shape of `ID` 1 (a shape's `ID` is its page's own): the shape of the second page keeps markup of its own.
+fn pages_that_share_an_id() -> Document {
+    let page = |name: &str| PageBuilder::new().name(name).shape(ShapeBuilder::new(1).kind(ShapeType::Shape).cell_u("PinX", "1", "IN"));
+    let mut doc = DocBuilder::new().page(1, page("A")).page(2, page("B")).build();
+    shape_at(page_mut(&mut doc, 1), 1).ext.make_mut().odf.kept.raw = RawAttrs::from_pairs([(MARK, "3")]);
+    doc
+}
+
+#[test]
+fn a_shape_rewritten_on_one_page_does_not_excuse_the_shape_of_the_same_id_on_another() {
+    let baseline = pages_that_share_an_id();
+    // The save edited shape 1 of the first page, and the file lost the markup shape 1 of the second page kept.
+    let mut before = baseline.clone();
+    set_cell(shape_at(page_mut(&mut before, 0), 1), "PinX", "3");
+    let mut after = before.clone();
+    shape_at(page_mut(&mut after, 1), 1).ext = Default::default();
+    let (done, counted, rewrote, _) = spliced((&before, &baseline, &after), &Rewritten::default(), compare::MAX_STEPS);
+    assert_eq!(done, Ok(()));
+    assert_eq!(counted, vec![(Class::KeptData, 1)], "the markup shape 1 of the second page lost is counted");
+    // The next save is made from the file this one wrote, and what this one found rewritten goes on: it is still one shape.
+    let (done, counted, _, _) = spliced((&before, &before, &after), &rewrote, compare::MAX_STEPS);
+    assert_eq!(done, Ok(()));
+    assert_eq!(counted, vec![(Class::KeptData, 1)], "and so is it in the save after");
+    // The shape that was rewritten is not asked for its markup, as before.
+    let mut lost_where_edited = before.clone();
+    shape_at(page_mut(&mut lost_where_edited, 0), 1).ext.make_mut().odf.kept.raw = RawAttrs::from_pairs([(MARK, "3")]);
+    let (done, counted, _, _) = spliced((&lost_where_edited, &baseline, &after), &Rewritten::default(), compare::MAX_STEPS);
+    assert_eq!(
+        (done, counted),
+        (Ok(()), vec![(Class::KeptData, 1)]),
+        "the edited shape's own markup is the file's earlier text: only the second page's is asked for"
+    );
+}
+
+/// The first shape of the first master, to change.
+fn master_shape(doc: &mut Document) -> &mut Shape {
+    let master = Arc::make_mut(doc.masters.get_mut(0).unwrap());
+    Arc::make_mut(master.shapes.get_mut(0).unwrap())
+}
+
+#[test]
+fn a_shape_of_a_master_is_not_taken_for_a_shape_of_a_page_of_the_same_id() {
+    let mut baseline = DocBuilder::new()
+        .master(1, MasterBuilder::new().name("M").shape(ShapeBuilder::new(1).kind(ShapeType::Shape).cell_u("PinX", "1", "IN")))
+        .page(1, PageBuilder::new().name("A").shape(ShapeBuilder::new(1).kind(ShapeType::Shape).cell_u("PinX", "1", "IN")))
+        .build();
+    master_shape(&mut baseline).ext.make_mut().odf.kept.raw = RawAttrs::from_pairs([(MARK, "3")]);
+    // The save edited shape 1 of the page, and the file lost the markup shape 1 of the master kept.
+    let mut before = baseline.clone();
+    set_cell(shape_mut(&mut before, 1), "PinX", "3");
+    let mut after = before.clone();
+    master_shape(&mut after).ext = Default::default();
+    let (done, counted, _, _) = spliced((&before, &baseline, &after), &Rewritten::default(), compare::MAX_STEPS);
+    assert_eq!(done, Ok(()));
+    assert_eq!(counted, vec![(Class::KeptData, 1)], "the master's shape is no shape of the page the save rewrote");
+}
+
+/// A shape whose text names the `Character` rows 0 and 1, with each of `rows` (its `IX` and a formula for its `Size`, which is 0.2 in every row).
+fn sized_text(rows: &[(u32, Option<&str>)]) -> Document {
+    let words = vec![TextPart::Cp(0), TextPart::Chars(Arc::from("a")), TextPart::Cp(1), TextPart::Chars(Arc::from("b"))];
+    let mut shape = ShapeBuilder::new(1).kind(ShapeType::Shape).text_parts(words);
+    for (ix, formula) in rows {
+        shape = match formula {
+            Some(formula) => shape.row_formula("Character", None, RowKey::Ix(*ix), "Size", formula, "0.2"),
+            None => shape.row_cell("Character", None, RowKey::Ix(*ix), "Size", "0.2"),
+        };
+    }
+    DocBuilder::new().page(1, PageBuilder::new().name("P").shape(shape)).build()
+}
+
+#[test]
+fn a_size_formula_merged_into_a_row_of_the_same_size_is_a_formula_the_file_lost() {
+    // The drawing numbered a second row for the same size, and the file's reader gave both runs the one row it holds.
+    let before = sized_text(&[(0, None), (1, Some("Width*0.2"))]);
+    let after = sized_text(&[(0, None)]);
+    let (done, counted, _, _) = spliced((&before, &before, &after), &Rewritten::default(), compare::MAX_STEPS);
+    assert_eq!(done, Ok(()));
+    assert_eq!(counted_of(&counted, Class::Formulas), 1, "{counted:?}");
+    // A row whose formula is the file's row's formula too is held by it, as ever.
+    let before = sized_text(&[(0, Some("Width*0.2")), (1, Some("Width*0.2"))]);
+    let after = sized_text(&[(0, Some("Width*0.2"))]);
+    let (done, counted, _, _) = spliced((&before, &before, &after), &Rewritten::default(), compare::MAX_STEPS);
+    assert_eq!(done, Ok(()));
+    assert_eq!(counted_of(&counted, Class::Formulas), 0, "{counted:?}");
+    // Another formula is not the file's: the first row's is lost where it is paired, and the second row's is the formula the file's row holds.
+    let before = sized_text(&[(0, Some("Width*0.5")), (1, Some("Width*0.2"))]);
+    let (done, counted, _, _) = spliced((&before, &before, &after), &Rewritten::default(), compare::MAX_STEPS);
+    assert_eq!(done, Ok(()));
+    assert_eq!(counted_of(&counted, Class::Formulas), 1, "{counted:?}");
+}
+
+/// A shape whose text names the `Character` rows 0 to `count`, and a section of `count` rows from `first` on, each of its own size (`size` and up).
+fn character_rows(first: u32, count: u32, size: u32) -> Document {
+    let mut words = Vec::new();
+    let mut shape = ShapeBuilder::new(1).kind(ShapeType::Shape);
+    for at in 0..count {
+        words.extend([TextPart::Cp(at), TextPart::Chars(Arc::from("x"))]);
+        shape = shape.row_cell("Character", None, RowKey::Ix(first + at), "Size", &(size + at).to_string());
+    }
+    DocBuilder::new().page(1, PageBuilder::new().name("P").shape(shape.text_parts(words))).build()
+}
+
+#[test]
+fn the_rows_the_drawing_holds_that_the_file_has_none_like_are_each_scanned_for_in_steps_that_are_charged() {
+    const ROWS: u32 = 400;
+    // None of the drawing's rows is any of the file's: each is looked for in all of them.
+    let before = character_rows(0, ROWS, 1);
+    let after = character_rows(ROWS, ROWS, 10_000);
+    let (done, _, _, steps) = spliced((&before, &before, &after), &Rewritten::default(), compare::MAX_STEPS);
+    assert_eq!(done, Ok(()));
+    assert!(steps >= u64::from(ROWS) * u64::from(ROWS), "{steps} steps for {ROWS} rows each looked for among {ROWS}");
+    let (done, ..) = spliced((&before, &before, &after), &Rewritten::default(), 60_000);
+    assert!(done.is_err(), "a budget of 60,000 steps does not reach the end of {} comparisons of rows", ROWS * ROWS);
+}

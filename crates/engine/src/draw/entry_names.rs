@@ -3,9 +3,12 @@
 //!
 //! A name in single quotes that begins a sheet qualifier (`'X'!`, `'X'.7!`) is written `X` when all of these hold:
 //!
-//! * the parser reads `X` bare: letters, digits and underscores, not starting with a digit, and, where the name is the whole qualifier, such a word, a point and digits (`Step.3`);
+//! * the parser reads `X` bare as that one name: letters, digits, underscores and the other characters a name may hold without quotes, among them the point
+//!   and the space (`Step.3`, `Big disc`, `Big disc.8`), with no space at either end, and, where it is the whole qualifier, no number after it;
 //! * the word is not one that means something of its own (`Sheet`, `Pages`, `Masters`, `Styles`, `ThePage`, `TheDoc`, `TRUE`, `FALSE`) and names no function and no section;
-//! * on the sheet whose cell is written, the reference with the quotes reads a shape and without them reads the same shape, as the evaluator finds them.
+//! * on the sheet whose cell is written, the reference with the quotes reads a shape and without them reads the same shape, as the evaluator finds them;
+//! * the whole formula without them still has the references it had: a name with spaces runs back to the start of the formula or the last operator, so a word operator or another
+//!   word before it would make it part of the name (`Width GT 'Big disc'!Width`), and then every quote stays.
 //!
 //! Every other character of the formula stays as typed. **Only an entry is rewritten**: `sheet.set_cell` and `sheet.set_cells`, which the ShapeSheet window and its formula bar send
 //! ([`super::sheet::apply_entered`]). A formula read from a file is kept as the file holds it, and so is one a command writes of itself.
@@ -18,7 +21,9 @@ use std::sync::{Arc, OnceLock};
 
 use diacraft_calc::{Budget, EvalCtx, EvalOptions, Locator, function_names};
 use diacraft_doc::{Document, SECTION_SPELLINGS, SheetRef};
-use diacraft_formula::{CellRef, Expr, Formula, Qualifier, QuotedQualifier, Segment, parse, parse_with_budget, quoted_qualifiers};
+use diacraft_formula::{
+    CellRef, Expr, Formula, Qualifier, QuotedQualifier, RefSpan, Segment, parse, parse_with_budget, quoted_qualifiers, reference_spans,
+};
 
 /// The words a qualifier reads as something other than the name of a shape, in any letter case.
 const WORDS: [&str; 8] = ["Sheet", "Pages", "Masters", "Styles", "ThePage", "TheDoc", "TRUE", "FALSE"];
@@ -48,7 +53,7 @@ impl<'d, 'c> Entered<'d, 'c> {
         let Some(text) = self.text(sheet, &typed.source) else { return typed };
         let room = nodes_left.saturating_add(typed.node_count());
         let bare = parse_with_budget(&text, room);
-        if !bare.is_parsed() {
+        if !bare.is_parsed() || !same_references(&typed.source, &text) {
             return typed;
         }
         *nodes_left = room.saturating_sub(bare.node_count());
@@ -108,24 +113,28 @@ impl<'d, 'c> Entered<'d, 'c> {
     }
 }
 
-/// The parts the parser makes of `name` written bare before a `!`, when it reads it as that name: one word, or a word, a point and digits.
+/// The parts the parser makes of `name` written bare before a `!`, when it reads it as that one name: its parts, joined by points, are `name`, none has an index, and nothing else
+/// comes out of it (a space at an end, a word operator, a call, a second qualifier all make another tree).
 fn bare_segments(name: &str) -> Option<Vec<Segment>> {
     if name.contains('\'') {
         return None;
     }
     let Ok(Expr::Ref(read)) = parse(&format!("{name}!{ANY_CELL}")).ast else { return None };
     let [Qualifier::Path(segments)] = read.qualifiers.as_slice() else { return None };
-    let fits = match segments.as_slice() {
-        [one] => one.index.is_none() && *one.name == *name,
-        [word, number] => {
-            word.index.is_none()
-                && number.index.is_none()
-                && number.name.bytes().all(|b| b.is_ascii_digit())
-                && name.strip_prefix(&*word.name).and_then(|rest| rest.strip_prefix('.')) == Some(&*number.name)
-        }
-        _ => false,
-    };
+    let fits = segments.iter().all(|segment| segment.index.is_none()) && name.split('.').eq(segments.iter().map(|segment| &*segment.name));
     fits.then(|| segments.clone())
+}
+
+/// Whether `rewritten` has the references `typed` has: as many, each the same text once the quotes are left out. A reference that was a name in quotes and is now bare is the
+/// same reference; one that has taken in the words before it, or been split, is not.
+fn same_references(typed: &str, rewritten: &str) -> bool {
+    let (Ok(before), Ok(after)) = (reference_spans(typed), reference_spans(rewritten)) else { return false };
+    let plain = |text: &str, span: &RefSpan| text.get(span.start..span.end).map(|read| read.replace('\'', ""));
+    before.len() == after.len()
+        && before.iter().zip(&after).all(|(old, new)| {
+            let (old, new) = (plain(typed, old), plain(rewritten, new));
+            old.is_some() && old == new
+        })
 }
 
 /// Whether `word` means something of its own before a `!`, or is the name of a function or of a section: its quotes stay.
@@ -150,15 +159,30 @@ mod tests {
     use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 
     #[test]
-    fn a_name_is_read_bare_as_one_word_or_as_a_word_a_point_and_digits() {
+    fn a_name_is_read_bare_when_the_parser_reads_it_back_as_that_one_name() {
         let read = |name: &str| bare_segments(name).map(|s| s.iter().map(|s| s.name.to_string()).collect::<Vec<_>>());
         assert_eq!(read("Door"), Some(vec!["Door".to_owned()]));
         assert_eq!(read("Step.3"), Some(vec!["Step".to_owned(), "3".to_owned()]));
         assert_eq!(read("Tür_2.07"), Some(vec!["Tür_2".to_owned(), "07".to_owned()]));
-        for needs_quotes in ["Left-Door", "Left Door", "Door ", " Door", "3D", "A.B", "Step.3.4", "Step.3a", "a!b", "x[1]", "it's", "F(1)", "1+2", ""]
-        {
+        // A name with spaces and points is one name before a `!`.
+        assert_eq!(read("Left Door"), Some(vec!["Left Door".to_owned()]));
+        assert_eq!(read("Big disc.8"), Some(vec!["Big disc".to_owned(), "8".to_owned()]));
+        assert_eq!(read("A.B"), Some(vec!["A".to_owned(), "B".to_owned()]));
+        assert_eq!(read("Step.3.4").map(|parts| parts.join(".")), Some("Step.3.4".to_owned()));
+        assert_eq!(read("a@b"), Some(vec!["a@b".to_owned()]));
+        for needs_quotes in ["Left-Door", "Door ", " Door", "3D", "a!b", "x[1]", "it's", "F(1)", "1+2", "On/Off", "a GT b", ""] {
             assert_eq!(read(needs_quotes), None, "{needs_quotes}");
         }
+    }
+
+    #[test]
+    fn the_references_of_a_formula_are_the_same_where_only_quotes_were_dropped() {
+        assert!(same_references("'Big disc'!Width+1", "Big disc!Width+1"));
+        assert!(same_references("Width + 'Step.3'!Width", "Width + Step.3!Width"));
+        // The name takes in the word before it, and the formula has one reference where it had two.
+        assert!(!same_references("Width GT 'Big disc'!Width", "Width GT Big disc!Width"));
+        // A text that does not parse has no references to compare.
+        assert!(!same_references("'Big disc'!Width", "Big disc!"));
     }
 
     #[test]

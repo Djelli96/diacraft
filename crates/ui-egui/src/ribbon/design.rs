@@ -22,6 +22,7 @@ use std::sync::Arc;
 use diacraft_engine::draw::{StyleChoice, line_jump_settings, page_style, placements};
 use diacraft_engine::formatting::Rgb;
 use diacraft_engine::theme::PreviewRequest;
+use diacraft_i18n::tc;
 use egui::{Align2, CornerRadius, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
@@ -284,7 +285,7 @@ impl DiacraftApp {
     pub(crate) fn variant_refusal(&self) -> Option<String> {
         let (doc, page) = (self.session.document()?, self.page_on_view()?);
         let themed = diacraft_engine::theme::selection_of(doc, page).is_some_and(|s| s.is_themed());
-        (!themed).then(|| "the page has no theme: apply one first".to_owned())
+        (!themed).then(|| tc!("ribbon", "the page has no theme: apply one first").to_owned())
     }
 
     /// Whether the row `mark` of the Design tab's menus stands for what the page on view has.
@@ -444,7 +445,10 @@ fn paint_tile(painter: &Painter, rect: Rect, tile: &Tile<'_>, t: &Tokens, resp: 
 fn apply_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, id: &str) {
     ui.set_min_width(150.0);
     let enabled = app.command_enabled("theme.apply").is_ok();
-    for (element, label, all) in [("menu.theme.apply_page", "Apply to Current Page", false), ("menu.theme.apply_all", "Apply to All Pages", true)] {
+    for (element, label, all) in [
+        ("menu.theme.apply_page", tc!("ribbon", "Apply to Current Page"), false),
+        ("menu.theme.apply_all", tc!("ribbon", "Apply to All Pages"), true),
+    ] {
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), if enabled { Sense::click() } else { Sense::hover() });
         widgets::name_button(&resp, enabled, label);
         paint_button_bg(ui, rect, &resp, enabled, false, &cx.t, 3);
@@ -482,7 +486,7 @@ pub(super) fn strip(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, area:
                     look: t.look,
                     current,
                     enabled,
-                    why_quiet: "no document open",
+                    why_quiet: tc!("ribbon", "no document open"),
                     preview: theme_preview_of(app, &t.id),
                 };
                 let resp = draw_tile(app, ui, cx, rect(i), &spec);
@@ -519,6 +523,7 @@ pub(super) fn strip(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, area:
         | Body::RuleSets
         | Body::RuleSources
         | Body::LinkedRows
+        | Body::Windows
         | Body::DataGraphics => {}
     }
 }
@@ -552,11 +557,11 @@ fn variant_tile<'a>(app: &DiacraftApp, themes: &'a [ThemeTile], names: &'a [Stri
     let current = enabled && app.ui.design.colours as usize == place;
     Some(Tile {
         element,
-        label: names.get(place).map_or("Variant", String::as_str),
+        label: names.get(place).map_or(tc!("ribbon", "Variant"), String::as_str),
         look: Look { accents: colours, ..base.look },
         current,
         enabled,
-        why_quiet: "apply a theme first",
+        why_quiet: tc!("ribbon", "apply a theme first"),
         // A press on the tile that is the page's variant already changes nothing, and nothing is previewed.
         preview: u8::try_from(place)
             .ok()
@@ -588,7 +593,7 @@ pub(super) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl
     match ctl.body {
         Body::Themes => {
             let (themes, enabled) = (app.ui.design.themes.clone(), app.command_enabled("theme.apply").is_ok());
-            ui.label(RichText::new("Built-In").font(theme::font(size::GROUP)).color(cx.t.text_dim));
+            ui.label(RichText::new(tc!("ribbon", "Built-In")).font(theme::font(size::GROUP)).color(cx.t.text_dim));
             for row in themes.chunks(THEME_COLUMNS) {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
@@ -600,7 +605,7 @@ pub(super) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl
                             look: t.look,
                             current,
                             enabled,
-                            why_quiet: "no document open",
+                            why_quiet: tc!("ribbon", "no document open"),
                             preview: theme_preview_of(app, &t.id),
                         };
                         let resp = captioned(app, ui, cx, &spec);
@@ -648,6 +653,7 @@ pub(super) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl
         | Body::RuleSets
         | Body::RuleSources
         | Body::LinkedRows
+        | Body::Windows
         | Body::DataGraphics => {}
     }
 }
@@ -660,7 +666,7 @@ pub(super) fn colour_rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     let enabled = held.is_some() && app.command_enabled("theme.variant").is_ok();
     for place in 0..4 {
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), if enabled { Sense::click() } else { Sense::hover() });
-        let label = names.get(place).map_or("Variant", String::as_str);
+        let label = names.get(place).map_or(tc!("ribbon", "Variant"), String::as_str);
         let current = enabled && app.ui.design.colours as usize == place;
         widgets::name_toggle(&resp, enabled, current, label);
         paint_button_bg(ui, rect, &resp, enabled, current, &cx.t, 3);
@@ -685,7 +691,7 @@ pub(super) fn colour_rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
             app.ask_theme_preview(PreviewRequest::Variants { colours: Some(n), styles: None });
         }
         if !enabled {
-            resp.clone().menu_tip("the page has no theme: apply one first");
+            resp.clone().menu_tip(tc!("ribbon", "the page has no theme: apply one first"));
         }
         if resp.clicked() && enabled {
             app.apply_variant(ui.ctx(), place, true);
@@ -712,6 +718,7 @@ pub(super) fn body_width(body: Body) -> f32 {
         | Body::RuleSets
         | Body::RuleSources
         | Body::LinkedRows => 0.0,
+        Body::Windows => super::window_rows::WIDTH,
         Body::PageBackgrounds | Body::PageBorders => crate::page_design_ui::WIDTH,
         Body::OrgStyles => crate::org_style_ui::WIDTH,
         Body::OrgFamilies => crate::org_family_ui::WIDTH,

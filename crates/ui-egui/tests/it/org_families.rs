@@ -127,6 +127,8 @@ fn arrange_subordinates_from_a_positions_menu_asks_how_the_reports_sit_and_ok_ar
     let on_boss = on(&w);
     run_command(&mut w, "edit.select", json!({"ids": [boss]}));
     right_click(&mut w, on_boss);
+    // Arrange Subordinates... stands in the Subordinates submenu.
+    press(&mut w, "menu.ShapeAction.SubordinateOptions");
     let menu: Vec<String> = elements_named(&w, "menu.").into_iter().map(|e| e.0).collect();
     assert!(menu.iter().any(|m| m == "menu.ShapeAction.ArrangeSubs"), "the position's own items: {menu:?}");
     let steps = undo_steps(&w);
@@ -140,6 +142,7 @@ fn arrange_subordinates_from_a_positions_menu_asks_how_the_reports_sit_and_ok_ar
     // Cancel writes nothing.
     let on_boss = on(&w);
     right_click(&mut w, on_boss);
+    press(&mut w, "menu.ShapeAction.SubordinateOptions");
     press(&mut w, "menu.ShapeAction.ArrangeSubs");
     click_on(&mut w, "org_arrange.horizontal");
     click_on(&mut w, "org_arrange.cancel");

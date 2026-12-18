@@ -200,7 +200,7 @@ pub(crate) fn rect(id: u32, x: f64, y: f64, w: f64, h: f64) -> ShapeBuilder {
 }
 
 /// An ellipse shape that fills its box.
-fn ellipse(id: u32, x: f64, y: f64, w: f64, h: f64) -> ShapeBuilder {
+pub(crate) fn ellipse(id: u32, x: f64, y: f64, w: f64, h: f64) -> ShapeBuilder {
     geometry_at(boxed(id, x, y, w, h), 0, &[("Ellipse", &[("X", w / 2.0), ("Y", h / 2.0), ("A", w), ("B", h / 2.0), ("C", w / 2.0), ("D", h)])])
 }
 
@@ -1006,9 +1006,18 @@ fn v38_the_written_file_of_a_drawing_that_is_reopened() {
     let edge = cell(&xml, &id(connector));
     assert!(edge.contains(&format!("source=\"{}\" target=\"{}\"", id(rectangle), id(ellipse))), "{edge}");
     let style = style_of(&xml, &id(connector));
-    // The end that floats on the ellipse is saved at its place on its left side.
+    // The end that floats on the ellipse is saved at its place. The connector is DiaCraft's own and the ellipse has no connection point, so puts
+    // the end on the outline the ellipse draws, at the point of it nearest the rectangle's end: at about (0.0152, 0.3778) of the ellipse's box, from its top left corner,
+    // on the arc that faces the rectangle. In 0.2.7 it was the middle of the left side, (0, 0.5); with the box for the outline, in only, its top left
+    // corner, (0, 0), which is off the ellipse.
     assert!(style.contains("edgeStyle=orthogonalEdgeStyle;") && style.contains("exitX=1;"), "{style}");
-    assert!(style.contains("entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;"), "{style}");
+    assert!(style.contains("entryDx=0;entryDy=0;entryPerimeter=0;"), "{style}");
+    let entry = |key: &str| key_of(&xml, &id(connector), key).and_then(|v| v.parse::<f64>().ok()).unwrap_or(f64::NAN);
+    let (entry_x, entry_y) = (entry("entryX"), entry("entryY"));
+    // On the ellipse: the box's unit square holds its inscribed ellipse, ((x - 0.5) / 0.5) squared and the same of y adding to 1 (the drawn ellipse is within a few ten-thousandths).
+    let on_ellipse = ((entry_x - 0.5) / 0.5).powi(2) + ((entry_y - 0.5) / 0.5).powi(2);
+    assert!((on_ellipse - 1.0).abs() < 5.0e-3, "the end is on the ellipse, not at {entry_x}, {entry_y} ({on_ellipse}): {style}");
+    assert!(entry_x < 0.1 && entry_y > 0.2 && entry_y < 0.5, "the end is on the arc that faces the rectangle: {entry_x}, {entry_y}: {style}");
     assert_eq!(attr(edge, "value").as_deref(), Some("link"), "{edge}");
     keep_for_tester(&mut s, "v38-round-trip");
 }
@@ -1139,15 +1148,27 @@ fn outlines(doc: &Document, page: u32, id: u32) -> Vec<Outline> {
         .collect()
 }
 
-/// Whether two outlines draw the same: an open one point for point, a closed one from any of its corners and either way round (a reader starts a named box at another corner).
+/// Whether two outlines draw the same: an open one point for point, a closed one from any of its corners and either way round (a reader starts a named box at another corner). A point
+/// that is `near` the one before it is that one: a place a file holds as a share of four decimals (an end on a curve) is read within a ten-thousandth of the place it was
+/// saved at, and the route to it then turns there by as much.
 fn same_points(a: &[(f64, f64)], b: &[(f64, f64)]) -> bool {
     let close = |p: (f64, f64), q: (f64, f64)| near(p.0, q.0) && near(p.1, q.1);
+    let merged = |v: &[(f64, f64)]| {
+        let mut kept: Vec<(f64, f64)> = Vec::with_capacity(v.len());
+        for p in v {
+            if kept.last().is_none_or(|last| !close(*last, *p)) {
+                kept.push(*p);
+            }
+        }
+        kept
+    };
+    let (a, b) = (merged(a), merged(b));
     if a.len() != b.len() {
         return false;
     }
     let closed = |v: &[(f64, f64)]| v.len() > 2 && close(v[0], v[v.len() - 1]);
-    if !(closed(a) && closed(b)) {
-        return a.iter().zip(b).all(|(p, q)| close(*p, *q));
+    if !(closed(&a) && closed(&b)) {
+        return a.iter().zip(&b).all(|(p, q)| close(*p, *q));
     }
     let n = a.len() - 1;
     (0..n).any(|start| (0..n).all(|i| close(a[i], b[(start + i) % n])) || (0..n).all(|i| close(a[i], b[(start + n - i) % n])))

@@ -215,11 +215,12 @@ fn has_text(mapper: &Mapper<'_, '_>, node: &Node) -> bool {
 fn paint_of(mapper: &Mapper<'_, '_>, sheet: &SheetRef) -> Option<Paint> {
     let reader = mapper.reader;
     let Some(Ok(keys)) = reader.resolver().effective_sections_within(sheet, "Geometry", MAX_SECTIONS) else { return None };
+    let hidden = mapper.is_hidden(sheet);
     // Whether some shown section is not told to leave the fill or the line out.
     let draws = |left_out: &str| {
         keys.iter().any(|key| {
             let flag = |name: &str| reader.addr_number(sheet, &CellAddr::in_section("Geometry", key.ix, name)) != 0.0;
-            !flag("NoShow") && !flag(left_out)
+            (hidden || !flag("NoShow")) && !flag(left_out)
         })
     };
     let n = |name: &str| mapper.n(sheet, name);

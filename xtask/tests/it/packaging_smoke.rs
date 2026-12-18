@@ -63,7 +63,7 @@ fn the_stencil_index_of_the_checkout_is_found_when_the_script_was_started_by_a_r
     std::fs::create_dir_all(dir.path().join("crates/engine")).unwrap();
     std::fs::rename(dir.path().join("index"), dir.path().join("crates/engine/stencil-index")).unwrap();
     std::fs::create_dir_all(dir.path().join("packaging")).unwrap();
-    for script in ["smoke.sh", "stencils.sh"] {
+    for script in ["smoke.sh", "stencils.sh", "packs.sh"] {
         std::fs::copy(xtask::root().join("packaging").join(script), dir.path().join("packaging").join(script)).unwrap();
     }
     let out = Command::new("bash")

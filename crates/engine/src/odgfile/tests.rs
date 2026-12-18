@@ -186,7 +186,7 @@ fn carried_run_colour_survives_save_as_and_another_connectors_label_edit() {
 
 /// A retext of the shape whose run colour holds a carried expression saves, and keeps it: the public colour in the file is the value the expression comes to, and the file read
 /// again holds `RGB(18,52,86)` on the new text. (0.2.5 refused this retext, since its writer would have lost the expression; 0.2.6's writes the value into the run's style and
-/// carries the text's rows with their formulas in DiaCraft's data, ORG.GROUPS.ODG.)
+/// carries the text's rows with their formulas in DiaCraft's data.)
 #[test]
 fn a_retext_of_a_carried_run_colour_saves_and_keeps_the_expression() {
     let bytes = drawing_with_carried_rgb();
@@ -1848,7 +1848,7 @@ fn restating_a_member_charges_the_group_copy_once() {
 }
 
 /// A shape whose only change is the colour of a run a person chose (an `RGB(r,g,b)` in a `Character` row, no colour of the shape's own) **is not copied**: the run's formula stays
-/// as it is, and the writer writes the colour it shows and carries the formula in DiaCraft's data (ORG.GROUPS.ODG; it was made a constant in a copy while the writer refused a
+/// as it is, and the writer writes the colour it shows and carries the formula in DiaCraft's data (it was made a constant in a copy while the writer refused a
 /// run's cell that holds a formula, which lost the formula an org chart family gives a name). Nothing is charged for a copy that is not made.
 #[test]
 fn a_shape_whose_run_colour_was_chosen_is_not_copied_and_its_run_keeps_the_formula() {

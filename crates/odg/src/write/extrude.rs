@@ -506,7 +506,8 @@ fn held_edit(shape: &Shape, (shown, before): (Option<&Sheet>, Option<&Sheet>), v
     }
 }
 
-/// Whether a save of the model writes `shape`'s file geometry element with other extrusion attributes than it had.
+/// Whether a save of the model writes `shape`'s file geometry element with other extrusion attributes than it had: the element is written back with the edit the cells make
+/// ([`held_edit`]), or it is not written back and is made again from the rows and the cells ([`made_again`]).
 pub(super) fn remakes(shape: &Shape, shown: Option<&Sheet>, before: Option<&Sheet>) -> bool {
     let viewpoint = shape.ext.get().and_then(|slot| {
         slot.odf.kept.kept.iter().find_map(|placed| match &placed.node {
@@ -514,5 +515,17 @@ pub(super) fn remakes(shape: &Shape, shown: Option<&Sheet>, before: Option<&Shee
             _ => None,
         })
     });
-    shape.sheet.cell("BeginX").is_none() && held_edit(shape, (shown, before), viewpoint).is_some()
+    shape.sheet.cell("BeginX").is_none() && (held_edit(shape, (shown, before), viewpoint).is_some() || made_again(shape))
+}
+
+/// Whether the geometry element the shape kept holds extrusion attributes and is not written back: its rows ride beside the path (a form the reader does not give back) or its outline was
+/// edited, so no element of the file has a stamp that matches ([`super::held::enhanced_geometry`]), and the save says the extrusion from the cells alone.
+fn made_again(shape: &Shape) -> bool {
+    let is_geometry = |el: &RawElement| el.name.as_ref() == "draw:enhanced-geometry";
+    let Some(slot) = shape.ext.get() else { return false };
+    let holds_extrusion = slot.odf.kept.kept.iter().any(|placed| match &placed.node {
+        diacraft_doc::RawNode::Element(el) => is_geometry(el) && el.attrs.iter().any(|(name, _)| super::is_extrusion_attribute(name)),
+        _ => false,
+    });
+    holds_extrusion && super::held::enhanced_geometry(shape, is_geometry).is_none()
 }

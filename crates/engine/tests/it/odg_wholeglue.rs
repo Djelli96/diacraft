@@ -183,3 +183,22 @@ fn a_connector_without_the_odg_readers_mark_is_placed_by_shape_glue() {
     near(begin, page((7.0, 11.0)), "The begin on A's right side");
     near(end, page((9.5, 16.54)), "The end on B's top");
 }
+
+/// Rows 0 to 3 of a shape are LibreOffice's standard points only where they stand at the middles of its sides: a BPMN task, say, lists three points of its left side first and then
+/// one of its top. B's rows are moved so, in an `.odg` drawing, and takes the middles of B's frame: the ends LibreOffice gives the plain rectangle.
+#[test]
+fn a_shape_whose_first_rows_are_not_the_middles_of_its_sides_is_taken_by_the_middles_of_its_frame() {
+    let dir = Dir::new();
+    let mut s = open_drawing(&dir, &drawing("standard", false));
+    let b = id_of(s.document().unwrap(), 0, "B");
+    for (row, x, y) in [(1, "0", "Height*0.75"), (2, "0", "Height*0.5"), (3, "0", "Height*0.25"), (4, "Width*0.25", "Height")] {
+        for (cell, formula) in [(format!("Connections.X{row}"), x), (format!("Connections.Y{row}"), y)] {
+            run(&mut s, "sheet.set_cell", json!({ "id": b, "cell": cell, "formula": formula }));
+        }
+    }
+    run(&mut s, "shape.move", json!({ "ids": [b], "dx": 0.0, "dy": -1.0 }));
+    let (_, _, want) = BOTH.iter().find(|row| (row.0, row.1) == ("standard", "down")).copied().unwrap();
+    let [begin, end] = ends(&s);
+    near(begin, page((want[0], want[1])), "the begin");
+    near(end, page((want[2], want[3])), "the end");
+}

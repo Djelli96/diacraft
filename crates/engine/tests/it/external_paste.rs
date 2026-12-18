@@ -498,7 +498,9 @@ fn a_list_of_files_reads_the_local_pictures_and_names_the_drawings() {
 
 #[test]
 fn what_is_read_twice_is_the_same_and_an_empty_format_is_nothing() {
-    for kind in [Kind::Text, Kind::Html, Kind::Rtf, Kind::Png, Kind::Dib, Kind::Tiff, Kind::UriList, Kind::DropFiles, Kind::CfHtml, Kind::Svg] {
+    for kind in
+        [Kind::Text, Kind::Html, Kind::Rtf, Kind::Png, Kind::Dib, Kind::Tiff, Kind::Gif, Kind::UriList, Kind::DropFiles, Kind::CfHtml, Kind::Svg]
+    {
         assert_eq!(external::read(kind, b""), Ok(Read::Nothing(None)), "{kind:?}");
     }
     let a = External { content: Content::Text(Arc::from("a")), notes: Vec::new() };
@@ -545,4 +547,68 @@ fn an_svg_comes_as_shapes_and_what_cannot_be_is_refused_or_passed_over() {
     let inside = base64::engine::general_purpose::STANDARD.encode(&drawing);
     let html = format!("<img src='data:image/svg+xml;base64,{inside}'><p>beside it</p>");
     assert!(matches!(content(Kind::Html, html.as_bytes()), Content::Shapes(_)));
+}
+
+/// A GIF 2 pixels by 1: its header, a colour table, one frame and the trailer.
+pub(crate) const GIF: &[u8] = b"GIF89a\x02\0\x01\0\x80\0\0\0\0\0\xff\xff\xff,\0\0\0\0\x02\0\x01\0\0\x02\x02\x44\x0a\0;";
+
+/// A pasted GIF is kept as it came, as Insert, Pictures keeps one, and the paste says that it shows as a placeholder.
+#[test]
+fn a_gif_is_kept_as_it_came_and_said_to_show_as_a_placeholder() {
+    let Ok(Read::Content(external)) = external::read(Kind::Gif, GIF) else { panic!("a GIF is read") };
+    let Content::Picture(picture) = &external.content else { panic!("{:?}", external.content) };
+    assert_eq!(picture.bytes.as_ref(), GIF);
+    assert_eq!((picture.info.format.word(), picture.info.width, picture.info.height), ("gif", 2.0 / 96.0, 1.0 / 96.0));
+    assert_eq!(external.notes.len(), 1, "{:?}", external.notes);
+    assert!(external.notes[0].contains("a GIF") && external.notes[0].contains("placeholder"), "{}", external.notes[0]);
+    let why = refused(Kind::Gif, b"GIF89a\x02");
+    assert!(why.contains("GIF picture"), "{why}");
+}
+
+/// A GIF file in a pasted list says the same.
+#[test]
+fn a_gif_file_of_a_list_says_it_shows_as_a_placeholder() {
+    let scratch = Scratch::new("gif-list");
+    let file = scratch.0.join("a.gif");
+    std::fs::write(&file, GIF).unwrap();
+    let list = format!("file://{}\r\n", file.display());
+    let Ok(Read::Content(external)) = external::read(Kind::UriList, list.as_bytes()) else { panic!("{list}") };
+    assert!(external.notes.iter().any(|note| note.starts_with("a.gif: a GIF") && note.contains("placeholder")), "{:?}", external.notes);
+}
+
+/// Every type of drawing File, Open takes is named by a pasted list, and no paste opens it.
+#[test]
+fn every_type_of_drawing_of_file_open_is_named_by_a_pasted_list() {
+    let types = [
+        "diacraft",
+        "diacraft-stencil",
+        "diacraft-template",
+        "vsdx",
+        "vsdm",
+        "vssx",
+        "vssm",
+        "vstx",
+        "vstm",
+        "odg",
+        "otg",
+        "fodg",
+        "drawio",
+        "dio",
+        "vsd",
+        "vdx",
+        "vsx",
+        "vtx",
+        "excalidraw",
+        "graphml",
+        "dot",
+        "gv",
+        "bpmn",
+    ];
+    for extension in types {
+        let list = format!("file:///nowhere/plan.{}\r\n", extension.to_uppercase());
+        let Ok(Read::Content(external)) = external::read(Kind::UriList, list.as_bytes()) else { panic!("{extension}") };
+        let Content::Files(files) = &external.content else { panic!("{extension}: {:?}", external.content) };
+        assert_eq!(files.drawings.len(), 1, "{extension}");
+        assert!(external.notes.iter().any(|note| note.contains("a paste opens no drawing")), "{extension}: {:?}", external.notes);
+    }
 }

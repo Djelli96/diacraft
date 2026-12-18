@@ -1,4 +1,4 @@
-//! The tenth Shape Report, Inventory, which counts the shapes of a page by the name of their master
+//! The tenth Shape Report, Inventory, which counts the shapes of a page that come from a master and DiaCraft's own connectors, by the name of the master
 //! (part E, and the vectors but the window's and the command line's).
 //!
 //! Fixture **I** is made by the commands a person uses: a new drawing in US units; on page "Plan" three Rectangles and two Circles of the basic shapes,
@@ -85,7 +85,7 @@ fn owned(rows: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 /// The rows.
-const V11_ROWS: [(&str, &str); 5] = [("Circle", "2"), ("Rectangle", "3"), ("Square", "1"), ("Triangle", "1"), ("", "3")];
+const V11_ROWS: [(&str, &str); 5] = [("Circle", "2"), ("Dynamic connector", "1"), ("Rectangle", "3"), ("Square", "1"), ("Triangle", "1")];
 
 /// A master of the drawing named `name`, whose part is one plain shape.
 fn master(id: u32, name: &str) -> Master {
@@ -117,8 +117,8 @@ fn session_with(masters: Vec<Master>, shapes: Vec<Shape>) -> Session {
     Session::with_test_document(doc).unwrap()
 }
 
-/// On fixture I the Inventory answers its two columns and a row for each master's name in name order, the shapes with no master's name last
-/// (the connector, the group and the drawn rectangle); `matched` and `read` are 10, and the shapes of "Store" and of the background page are not counted.
+/// On fixture I the Inventory answers its two columns and a row for each master's name in name order, the connector in the row "Dynamic connector";
+/// the group and the drawn rectangle are read and not counted (`matched` 8, `read` 10), and the shapes of "Store" and of the background page are not read.
 #[test]
 fn rpt_v11_the_inventory_of_fixture_i_counts_the_page_by_master() {
     let mut s = fixture_i();
@@ -127,7 +127,7 @@ fn rpt_v11_the_inventory_of_fixture_i_counts_the_page_by_master() {
     assert_eq!(rows(&answer), owned(&V11_ROWS), "{answer}");
     assert_eq!(
         (answer["report"].as_str(), answer["name"].as_str(), answer["matched"].as_u64(), answer["read"].as_u64(), answer["cut"].as_bool()),
-        (Some("inventory"), Some("Inventory"), Some(10), Some(10), Some(false))
+        (Some("inventory"), Some("Inventory"), Some(8), Some(10), Some(false))
     );
     assert!(answer.get("notes").is_none(), "{answer}");
     assert!(answer.get("message").is_none());
@@ -135,17 +135,18 @@ fn rpt_v11_the_inventory_of_fixture_i_counts_the_page_by_master() {
     assert_eq!(run(&mut s, "report.run", json!({"report": "INVENTORY"}))["report"], "inventory");
 }
 
-/// The file of fixture I's Inventory: the byte order mark, `Master Name,Quantity` and a record for each row, each ended by CR LF.
+/// The file of fixture I's Inventory: the byte order mark, `Master Name,Quantity` and a record for each row, each ended by CR LF, and no record
+/// for the shapes with no master's name.
 #[test]
 fn rpt_v12_the_inventory_of_fixture_i_is_the_specified_file() {
     let mut s = fixture_i();
     let dir = Dir::new();
     let (answer, path) = export(&mut s, &dir, "inventory", "inv.csv", json!({}));
-    let expected = format!("{BOM}Master Name,Quantity\r\nCircle,2\r\nRectangle,3\r\nSquare,1\r\nTriangle,1\r\n,3\r\n");
+    let expected = format!("{BOM}Master Name,Quantity\r\nCircle,2\r\nDynamic connector,1\r\nRectangle,3\r\nSquare,1\r\nTriangle,1\r\n");
     assert_eq!(text_of(&path), expected);
     assert_eq!(
         (answer["pages"].as_u64(), answer["matched"].as_u64(), answer["rows"].as_u64(), answer["cut"].as_bool()),
-        (Some(1), Some(10), Some(5), Some(false))
+        (Some(1), Some(8), Some(5), Some(false))
     );
     assert_eq!(answer["notes"], json!([]), "no note");
     assert_eq!(answer["bytes"].as_u64(), Some(expected.len() as u64));
@@ -158,12 +159,12 @@ fn rpt_v13_all_pages_write_a_record_for_each_page_and_kind() {
     let dir = Dir::new();
     let (answer, path) = export(&mut s, &dir, "inventory", "inv.csv", json!({"scope": "all"}));
     let expected = format!(
-        "{BOM}Page,Master Name,Quantity\r\nPlan,Circle,2\r\nPlan,Rectangle,3\r\nPlan,Square,1\r\nPlan,Triangle,1\r\nPlan,,3\r\nStore,Rectangle,1\r\n"
+        "{BOM}Page,Master Name,Quantity\r\nPlan,Circle,2\r\nPlan,Dynamic connector,1\r\nPlan,Rectangle,3\r\nPlan,Square,1\r\nPlan,Triangle,1\r\nStore,Rectangle,1\r\n"
     );
     assert_eq!(text_of(&path), expected);
     assert_eq!(
         (answer["pages"].as_u64(), answer["matched"].as_u64(), answer["rows"].as_u64(), answer["cut"].as_bool()),
-        (Some(2), Some(11), Some(6), Some(false))
+        (Some(2), Some(9), Some(6), Some(false))
     );
 }
 
@@ -201,7 +202,7 @@ fn rpt_v15_an_instance_that_is_a_group_counts_once() {
     assert_eq!((answer["matched"].as_u64(), answer["read"].as_u64()), (Some(1), Some(3)), "the parts are read and not counted");
 }
 
-/// A shape on a layer that is not visible counts, and so does a guide (in the row of the shapes with no master's name).
+/// A shape on a layer that is not visible counts; a guide is read and does not.
 #[test]
 fn rpt_v16_a_hidden_layer_and_a_guide_count() {
     let mut s = Session::isolated();
@@ -213,7 +214,8 @@ fn rpt_v16_a_hidden_layer_and_a_guide_count() {
     run(&mut s, "layer.set", json!({"layer": "Hidden", "visible": false, "page": page}));
     run(&mut s, "guide.add", json!({"page": page, "orientation": "vertical", "at": 6.0}));
     let answer = inventory(&mut s, json!({}));
-    assert_eq!(rows(&answer), owned(&[("Rectangle", "1"), ("", "1")]), "{answer}");
+    assert_eq!(rows(&answer), owned(&[("Rectangle", "1")]), "{answer}");
+    assert_eq!((answer["matched"].as_u64(), answer["read"].as_u64()), (Some(1), Some(2)), "the guide is read and not counted");
 }
 
 /// On a blank page Inventory answers nothing matched in the run's words, places nothing and records no undo step; the export writes
@@ -243,6 +245,55 @@ fn rpt_v17_a_blank_page_counts_nothing_and_every_export_says_so_in_the_runs_form
     let (assets, _) = export(&mut s, &dir, "asset-report", "a.csv", json!({"scope": "all"}));
     assert_eq!(assets["message"], "No shape on any page matches the report \"Asset report\", so no file was written.");
     assert!(dir.files().is_empty(), "no file was written");
+}
+
+const WHAT_IT_COUNTS: &str = " It counts the shapes that come from a master, and connectors.";
+
+/// On a page that holds only a rectangle of the Rectangle tool, or only a guide, Inventory counts nothing and its three messages go on
+/// with the second sentence (the walk read a shape); the Asset report on the same page keeps its one sentence, and a blank page gets no second sentence.
+#[test]
+fn rpt_v17_a_page_of_shapes_with_no_master_says_what_inventory_counts() {
+    for what in ["rectangle", "guide"] {
+        let mut s = Session::isolated();
+        run(&mut s, "file.new", json!({"units": "us"}));
+        let page = first_page(&s);
+        if what == "rectangle" {
+            run(&mut s, "shape.draw", json!({"page": page, "tool": "rectangle", "points": [[1.0, 1.0], [2.0, 2.0]]}));
+        } else {
+            run(&mut s, "guide.add", json!({"page": page, "orientation": "vertical", "at": 6.0}));
+        }
+        let before = snapshot(&s);
+        for more in [json!({}), json!({"place": true})] {
+            let answer = inventory(&mut s, more);
+            assert_eq!(
+                (answer["matched"].as_u64(), answer["read"].as_u64(), answer["rows"].clone()),
+                (Some(0), Some(1), json!([])),
+                "{what}: {answer}"
+            );
+            assert_eq!(
+                answer["message"],
+                format!("No shape on the page matches the report \"Inventory\", so nothing was placed.{WHAT_IT_COUNTS}"),
+                "{what}"
+            );
+            assert!(answer.get("id").is_none(), "{what}: nothing is placed: {answer}");
+        }
+        let dir = Dir::new();
+        for (scope, words) in [(json!({}), "the page"), (json!({"scope": "all"}), "any page")] {
+            let (answer, _) = export(&mut s, &dir, "inventory", "inv.csv", scope);
+            assert_eq!(
+                answer["message"],
+                format!("No shape on {words} matches the report \"Inventory\", so no file was written.{WHAT_IT_COUNTS}"),
+                "{what}"
+            );
+            assert_eq!((answer["matched"].as_u64(), answer["rows"].as_u64(), answer["read"].as_u64()), (Some(0), Some(0), Some(1)));
+        }
+        let (asset, _) = export(&mut s, &dir, "asset-report", "a.csv", json!({}));
+        assert_eq!(asset["message"], "No shape on the page matches the report \"Asset report\", so no file was written.", "{what}");
+        assert!(dir.files().is_empty(), "{what}: no file was written");
+        let after = snapshot(&s);
+        assert_eq!(after.document, before.document, "{what}");
+        assert_eq!(after.undo_steps, before.undo_steps, "{what}: no undo step");
+    }
 }
 
 /// For every one of the ten: the export's words on a blank page name the report in quotes, in the form of the run's.
@@ -282,7 +333,7 @@ fn rpt_v18_the_placed_table_is_one_group_and_a_second_run_reads_past_it() {
     assert_eq!(user_text(&group, report::REPORT_ROW).as_deref(), Some("inventory"));
     let again = inventory(&mut s, json!({}));
     assert_eq!(rows(&again), owned(&V11_ROWS), "{again}");
-    assert_eq!(again["matched"], 10);
+    assert_eq!(again["matched"], 8);
 }
 
 /// A master named `+Tee` is guarded in the file, and a name of 200 characters is cut in the run and whole in the file.
@@ -303,7 +354,7 @@ fn rpt_v19_a_name_is_guarded_in_the_file_and_cut_only_in_the_run() {
     assert!(notes.contains("1 field that a spreadsheet would run"), "{notes}");
 }
 
-/// the list: ten reports, Inventory first and provisional with its two columns, then the nine in the order of 0.2.6.
+/// the list: ten reports, Inventory first and not provisional, with its two columns, then the nine in the order of 0.2.6, each provisional.
 #[test]
 fn rpt_v20_the_list_gives_ten_reports_inventory_first() {
     let mut s = Session::isolated();
@@ -311,11 +362,11 @@ fn rpt_v20_the_list_gives_ten_reports_inventory_first() {
     let reports = listed["reports"].as_array().unwrap();
     assert_eq!(reports.len(), 10);
     let first = &reports[0];
-    assert_eq!((first["id"].as_str(), first["name"].as_str(), first["provisional"].as_bool()), (Some("inventory"), Some("Inventory"), Some(true)));
+    assert_eq!((first["id"].as_str(), first["name"].as_str(), first["provisional"].as_bool()), (Some("inventory"), Some("Inventory"), Some(false)));
     assert_eq!(first["columns"], json!([{"key": "master_name", "label": "Master Name"}, {"key": "quantity", "label": "Quantity"}]));
     assert_eq!(
         first["description"],
-        "Counts the shapes of the page by the master each one comes from: one row for each master's name, with how many there are."
+        "Counts the shapes of the page that come from a master: one row for each master's name, with how many there are. Connectors count too."
     );
     let ids: Vec<&str> = reports.iter().skip(1).map(|r| r["id"].as_str().unwrap()).collect();
     assert_eq!(
@@ -332,6 +383,7 @@ fn rpt_v20_the_list_gives_ten_reports_inventory_first() {
             "instrument-list"
         ]
     );
+    assert!(reports.iter().skip(1).all(|r| r["provisional"] == true), "the nine others stay provisional");
     assert_eq!(report::REPORTS[0].id, "inventory");
 }
 
@@ -354,4 +406,71 @@ fn rpt_v22_a_run_keeps_500_kinds_and_the_file_all_of_them() {
     let text = text_of(&path);
     assert_eq!(text.matches("\r\n").count(), 601, "the header and 600 records");
     assert!(text.ends_with("M600,1\r\n"));
+}
+
+/// A connector of the Connector tool between two free places (inches): no master makes it.
+fn connector(s: &mut Session, from: [f64; 2], to: [f64; 2]) -> u32 {
+    id_of(&run(s, "connector.add", json!({"from": {"x": from[0], "y": from[1]}, "to": {"x": to[0], "y": to[1]}})))
+}
+
+/// A shape drawn with `tool` between two places (inches).
+fn draw(s: &mut Session, page: u32, tool: &str, from: [f64; 2], to: [f64; 2]) -> u32 {
+    id_of(&run(s, "shape.draw", json!({"page": page, "tool": tool, "points": [from, to]})))
+}
+
+/// A connector of `connector.add` counts in the row "Dynamic connector", which it shares with the instances of a master of that exact
+/// name (a Dynamic connector of the Connectors stencil here) and not with `dynamic connector`; a line of the Line tool does not count.
+#[test]
+fn rpt_v23_a_connector_of_the_connector_tool_counts_as_a_dynamic_connector() {
+    let mut s = session_with(vec![master(1, "dynamic connector")], vec![instance(1, 1)]);
+    let page = first_page(&s);
+    connector(&mut s, [1.0, 1.0], [3.0, 1.0]);
+    drop(&mut s, page, "connectors.dynamic-connector", 5.0, 5.0);
+    draw(&mut s, page, "line", [1.0, 6.0], [3.0, 6.0]);
+    let answer = inventory(&mut s, json!({}));
+    assert_eq!(rows(&answer), owned(&[("Dynamic connector", "2"), ("dynamic connector", "1")]), "{answer}");
+    assert_eq!((answer["matched"].as_u64(), answer["read"].as_u64(), answer["cut"].as_bool()), (Some(3), Some(4), Some(false)));
+}
+
+/// A group made on the page that holds a connector of `connector.add` counts the connector and not the group (nor the line beside the connector).
+#[test]
+fn rpt_v23_a_group_of_the_page_counts_its_connector_and_not_itself() {
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({"units": "us"}));
+    let page = first_page(&s);
+    let wire = connector(&mut s, [1.0, 1.0], [3.0, 1.0]);
+    let line = draw(&mut s, page, "line", [1.0, 4.0], [3.0, 4.0]);
+    run(&mut s, "shape.group", json!({"ids": [wire, line]}));
+    let answer = inventory(&mut s, json!({}));
+    assert_eq!(rows(&answer), owned(&[("Dynamic connector", "1")]), "{answer}");
+    assert_eq!((answer["matched"].as_u64(), answer["read"].as_u64()), (Some(1), Some(3)), "the group, the connector and the line are read");
+}
+
+/// Shapes drawn with the tools and one connector between them give the one row "Dynamic connector": the connector is the only shape counted.
+#[test]
+fn rpt_v23_shapes_drawn_with_the_tools_give_only_the_connector() {
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({"units": "us"}));
+    let page = first_page(&s);
+    let a = draw(&mut s, page, "rectangle", [1.0, 1.0], [2.0, 2.0]);
+    let b = draw(&mut s, page, "ellipse", [5.0, 1.0], [6.0, 2.0]);
+    run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}}));
+    let answer = inventory(&mut s, json!({}));
+    assert_eq!(rows(&answer), owned(&[("Dynamic connector", "1")]), "{answer}");
+    assert_eq!((answer["matched"].as_u64(), answer["read"].as_u64()), (Some(1), Some(3)));
+}
+
+/// A shape whose `Master` names no master of the drawing, or a master whose names are blank, has no master's name and is not counted, on the page and
+/// in the file.
+#[test]
+fn rpt_e7_a_shape_of_a_missing_or_nameless_master_does_not_count() {
+    let nameless = Master { id: 2, name: Some(Arc::from(" \t")), name_u: None, ..Master::default() };
+    let mut s = session_with(vec![master(1, "Valve"), nameless], vec![instance(1, 1), instance(2, 2), instance(3, 77)]);
+    let answer = inventory(&mut s, json!({}));
+    assert_eq!(rows(&answer), owned(&[("Valve", "1")]), "{answer}");
+    assert_eq!((answer["matched"].as_u64(), answer["read"].as_u64()), (Some(1), Some(3)));
+    let dir = Dir::new();
+    let (written, path) = export(&mut s, &dir, "inventory", "inv.csv", json!({}));
+    assert_eq!(text_of(&path), format!("{BOM}Master Name,Quantity\r\nValve,1\r\n"));
+    assert_eq!((written["matched"].as_u64(), written["rows"].as_u64(), written["read"].as_u64()), (Some(1), Some(1), Some(3)));
 }

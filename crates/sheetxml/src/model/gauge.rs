@@ -268,14 +268,17 @@ impl BlobSink for Numbered {
     }
 }
 
-/// The bytes and the items of the document part of `doc`, as the save makes it ([`Encoder::document_part`]), but for the list of its blobs, which is counted with the blobs. It
+/// The bytes and the items of the document part of `doc`, as the save makes it ([`Encoder::document_part`] and [`Encoder::finish_document`]), but for the list of its blobs, which is counted with the blobs. It
 /// costs the document part and not the drawing. A part the encoder refuses (a style past a cap) is none: the caps are read off the model besides.
 fn document_part(doc: &Document) -> (u64, u64) {
     let mut sink = Numbered::default();
     let mut encoder = Encoder::new(&mut sink).without_stamps();
     encoder.set_cap(u64::MAX, "XML items in one part", u64::MAX);
     encoder.set_byte_cap(u64::MAX, "bytes in one part as written", u64::MAX);
-    encoder.document_part(doc).map_or((0, 0), |(tree, items)| (written_len(&tree), items))
+    let Ok((mut tree, items)) = encoder.document_part(doc) else { return (0, 0) };
+    // What a newer build wrote on the root comes last, as the save adds it.
+    let items = encoder.finish_document(&mut tree, doc).unwrap_or(items);
+    (written_len(&tree), items)
 }
 
 /// Whether anything the document part says is another in `next` than in `before`: what an edit of the shapes of a page leaves as it was.

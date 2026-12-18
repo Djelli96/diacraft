@@ -42,7 +42,7 @@ use super::settings::{self, Detail, Takes};
 use super::{callout, page, place, style_master};
 use crate::draw::Problem;
 use crate::draw::remap::sheet_refs;
-use crate::stencil::{MASTER_SHAPE_ID, number_text};
+use crate::stencil::{MASTER_SHAPE_ID, Units, number_text};
 
 // ---- the rows ------------------------------------------------------------------------------------------------------------------
 
@@ -1355,8 +1355,14 @@ pub(super) fn write(doc: &Document, master: &mut Master, plan: &Plan<'_>) -> Res
                 };
                 let style_name = style_master.name_u.as_deref().or(style_master.name.as_deref()).unwrap_or(&item.style);
                 // The width of a Text callout that follows the shape, against the top group.
-                let wide = callout::follows_shape(item)
-                    .then(|| place::callout_width(&format!("Sheet.{}!Width", top.id), frame.size.0, position, callout::WIDTH));
+                let wide = callout::follows_shape(item).then(|| {
+                    place::callout_width(
+                        &format!("Sheet.{}!Width", top.id),
+                        frame.size.0,
+                        position,
+                        callout::least_width(Units::of_drawing(Some(doc))),
+                    )
+                });
                 new_member(doc, (style_top, style_name), item, wide.as_ref(), former, &mut used, &mut next_id)?
             }
         };

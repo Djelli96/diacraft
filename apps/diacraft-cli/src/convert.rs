@@ -19,17 +19,19 @@
 //! and `bytes`. For a drawing, the save's own counts follow: `variant`, `macros_dropped`, `parts` (`kept`, `rewritten`, `added`, `removed`: a VSDX save counts parts, any other is `null`), `copied`
 //! (the entries of a `.diacraft` package copied as they were: any other save is `null`), `carried` (what the file carries) and `checked` (what the check after the save found: the file read back and compared
 //! with the drawing, `{done, classes: [{class, words, count}], as_values, reason}`, or `null` for a save that is not through a model writer), `warning_count` and `warnings`, each `{class, words}` (the class word `roundtrip` tells it by, and what changed and where). For a picture, `export`'s
-//! own fields follow.
+//! own fields follow. For a legacy XML drawing the warnings start with what the open left out, and `imported` has the same as classes and counts.
 //!
-//! **A draw.io file** is written plain, or compressed with `--compressed`, and after its line the sentences of what the file could not keep go to standard error, one a line, in the engine's words (`drawiofile::written::words`).
+//! **An Excalidraw scene** (`.excalidraw`, and the pictures `.excalidraw.png` and `.excalidraw.svg` that hold one) is one page, so it takes `--page` and goes through [`export`]'s path too.
+//!
+//! **A draw.io file** is written plain, or compressed with `--compressed`, and after its line the sentences of what the file could not keep go to standard error, one a line, in the engine's words (`drawiofile::written::words`), as they do for a scene.
 //!
 //! **Exit status** is `export`'s: a mistake in the line (no `--out`, a type that is not written, an option for another type) is 2 and nothing ran; an input that cannot be opened, a refusal of the
 //! engine, a page the drawing lacks and a file that cannot be written are 1, named on standard error and never with the path.
 
 use std::path::Path;
 
-use diacraft_engine::drawiofile::written::{self, Written};
 use diacraft_engine::file::{DRAWIO_OTHER_TYPE, DRAWIO_SAVE_TYPES, DrawioImage};
+use diacraft_engine::import::{Imported, what_changed};
 use diacraft_engine::{EngineError, nativefile, shown};
 use diacraft_vsdx::{Kind, Variant};
 use serde_json::{Value, json};
@@ -39,6 +41,9 @@ use crate::{Failure, export, say, warning_class, write_answer};
 
 /// The most characters of the engine's words an error repeats: a refusal of a save is a sentence and a way out, and is not cut short of it.
 const MOST_WORDS: usize = 1_000;
+
+/// The most warnings a line lists, as the engine's answers do. `warning_count` counts them all.
+const MOST_WARNINGS: usize = 20;
 
 /// Every type a drawing is written as, by the extension that names it (lower case, no dot), in the order the help lists them: the three kinds of `.diacraft` file (the formats' own words, `nativefile`),
 /// the six types of a VSDX package (each kind with and without macros, `diacraft_vsdx::Variant`), the OpenDocument drawing and template, `.odg` and `.otg` (the engine's own list,
@@ -72,7 +77,12 @@ pub fn drawing_type(path: &str) -> Option<&'static str> {
 
 /// The types written, as a sentence names them: `.diacraft, .vsdx, ... .pdf`, with the last joined by `or`, for the words of a mistake in the line.
 pub fn type_words() -> String {
-    let mut names: Vec<String> = drawing_types().into_iter().chain(["png", "svg", "pdf"]).map(|name| format!(".{name}")).collect();
+    let mut names: Vec<String> = drawing_types()
+        .into_iter()
+        .chain(["png", "svg", "pdf", "pptx"])
+        .chain(diacraft_engine::file::ExcalidrawExport::ALL.map(diacraft_engine::file::ExcalidrawExport::extension))
+        .map(|name| format!(".{name}"))
+        .collect();
     match names.pop() {
         Some(last) => format!("{} or {last}", names.join(", ")),
         None => String::new(),
@@ -84,7 +94,8 @@ pub fn run(args: ConvertArgs) -> Result<(), Failure> {
         ConvertTo::Picture(picture) => {
             let (mut line, input) = export::make(&picture)?;
             line["in"] = json!(input);
-            (line, Vec::new())
+            let said = export::summary(&line);
+            (line, said)
         }
         ConvertTo::Drawing(extension) => drawing(&args.file, &args.out, extension, (args.drop_macros, args.drop_objects, args.compressed))?,
     };
@@ -129,19 +140,17 @@ pub(crate) fn drawing(
         .map_err(|e| Failure::Message(format!("cannot save the drawing as .{extension}: {}", engine_words(&e))))?;
     // The save's own fields, picked: a warning is told by its class and in words (`warning_class`: the engine's own sentence where it holds words and numbers only, a sentence of the class where it
     // may name a part), and `other` is only a warning no class knows.
-    let warnings: Vec<Value> = saved["warnings"]
-        .as_array()
-        .map(|w| {
-            w.iter()
-                .filter_map(Value::as_str)
-                .map(|text| {
-                    let told = warning_class::told(text);
-                    json!({ "class": told.class, "words": told.words })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let said = saved.get("written").and_then(Written::from_json).map(|what| written::words(&what)).unwrap_or_default();
+    let legacy = legacy_notes(&opened);
+    let mut warnings = legacy.as_ref().map(legacy_warnings).unwrap_or_default();
+    let count = saved["warning_count"].as_u64().unwrap_or_default().saturating_add(warnings.len() as u64);
+    if let Some(saved) = saved["warnings"].as_array() {
+        warnings.extend(saved.iter().filter_map(Value::as_str).map(|text| {
+            let told = warning_class::told(text);
+            json!({ "class": told.class, "words": told.words })
+        }));
+    }
+    warnings.truncate(MOST_WARNINGS);
+    let mut said = export::summary(&saved);
     let mut line = json!({
         "in": opened["file"]["variant"],
         "out": out,
@@ -155,13 +164,35 @@ pub(crate) fn drawing(
         "carried": saved.get("carried").cloned().unwrap_or(Value::Null),
         // What the check after the save found: the file read back and compared with the drawing, class by class; `null` for a save that is not checked.
         "checked": saved.get("checked").cloned().unwrap_or(Value::Null),
-        "warning_count": saved["warning_count"],
+        "warning_count": count,
         "warnings": warnings,
     });
-    if opened["file"]["variant"] == "excalidraw"
-        && let Some(imported) = opened.get("imported")
+    let variant = opened["file"]["variant"].as_str();
+    if let Some(imported) = legacy {
+        line["imported"] = imported.to_json();
+    } else if matches!(variant, Some("graphml" | "bpmn" | "mermaid"))
+        && let Some(imported) = opened.get("imported").and_then(Imported::from_json).map(Imported::without_cases)
     {
-        line["imported"] = imported.clone();
+        said.extend(what_changed(&imported));
+        line["imported"] = imported.to_json();
+    } else if matches!(variant, Some("excalidraw" | "dot"))
+        && let Some(imported) = opened.get("imported").and_then(Imported::from_json).map(Imported::without_cases)
+    {
+        if variant != Some("excalidraw") {
+            said.extend(what_changed(&imported));
+        }
+        line["imported"] = imported.to_json();
     }
     Ok((line, said))
+}
+
+/// What the open of a legacy XML drawing left out, by class and count and with no text of the file; `None` for any other file.
+fn legacy_notes(opened: &Value) -> Option<Imported> {
+    let legacy = opened["file"]["variant"].as_str().is_some_and(|variant| matches!(variant, "vdx" | "vsx" | "vtx"));
+    legacy.then(|| opened.get("imported").and_then(Imported::from_json)).flatten().map(Imported::without_cases)
+}
+
+/// The same as warnings, each with its class and the engine's sentence.
+fn legacy_warnings(imported: &Imported) -> Vec<Value> {
+    imported.notes.iter().zip(what_changed(imported)).map(|(note, words)| json!({ "class": note.class, "words": words })).collect()
 }

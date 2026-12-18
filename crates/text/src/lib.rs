@@ -38,6 +38,8 @@ mod breaking;
 mod bullet;
 mod emit;
 mod formats;
+#[cfg(kani)]
+mod kani_proofs;
 mod laid;
 mod layout;
 pub mod limits;
@@ -45,9 +47,11 @@ mod model;
 mod place;
 mod prepare;
 mod shape;
+mod shown;
 mod vertical;
 pub mod work;
 
 pub use laid::{Background, Decoration, DecorationKind, GlyphRun, Laid, Line, Note, PlacedGlyph};
 pub use layout::lay_out;
 pub use model::{BlockFormat, CharFormat, ParaFormat, Rgba, Run, TabStop, style};
+pub use shown::ShownText;

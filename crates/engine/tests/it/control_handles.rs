@@ -212,8 +212,7 @@ fn x_controls_v2_a_handle_far_past_any_page_is_listed_hidden_and_not_dragged() {
     assert!(words.contains("Row_1"), "{words}");
 }
 
-/// The ShapeSheet's commands cannot write `NoCtlHandles` (the catalogue lists no batch for it: a finding of this task, left to its owner), so the cell is put in a copy of
-/// the drawing, as a file would hold it, and the engine's own functions are asked: the ones the commands and the window go through.
+/// The cell is put in a copy of the drawing, as a file would hold it, and the engine's own functions are asked: the ones the commands and the window go through.
 #[test]
 fn noctlhandles_v1_a_shape_that_hides_its_handles_shows_none_and_refuses_a_drag() {
     use diacraft_doc::{CellEdit, WriteOrigin};

@@ -4,10 +4,26 @@
 use jiff::SignedDuration;
 use jiff::civil::{DateTime, date};
 
-/// The built-in number formats (ECMA-376 Part 1 §18.8.30) that show a date: 14 to 17 (`mm-dd-yy` to `mmm-yy`) and 22 (`m/d/yy h:mm`). 18 to 21 and 45 to 47 are times of day
-/// or durations and are read as numbers.
-pub(crate) fn builtin_is_date(id: u32) -> bool {
-    matches!(id, 14..=17 | 22)
+/// What a cell style's number format says a serial number is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DateStyle {
+    /// A time of day, a duration or a plain number: read as the number.
+    Never,
+    /// A date in one language and a time of day in another, so a date only from serial 1; below it, the number.
+    FromOne,
+    /// A date.
+    Always,
+}
+
+/// What a built-in number format (ECMA-376 Part 1 §18.8.30) says a serial number is. 14 to 17 (`mm-dd-yy` to `mmm-yy`), 22 (`m/d/yy h:mm`), the East Asian dates
+/// 27 to 31, 36, 50, 51, 54, 57 and 58, and the Thai dates 71 to 74, 77 and 81 show a date. Of the East Asian time formats, 34, 35, 52, 53, 55 and 56 are a date in one
+/// language, so they show one from serial 1. The rest, among them 18 to 21 and 45 to 47, are times of day or durations and are read as numbers.
+pub(crate) fn builtin_is_date(id: u32) -> DateStyle {
+    match id {
+        14..=17 | 22 | 27..=31 | 36 | 50 | 51 | 54 | 57 | 58 | 71..=74 | 77 | 81 => DateStyle::Always,
+        34 | 35 | 52 | 53 | 55 | 56 => DateStyle::FromOne,
+        _ => DateStyle::Never,
+    }
 }
 
 /// Whether a format code shows a date: it holds a `y`, a `d`, or an `m` that is a month, outside quoted text, brackets and escaped characters. An `m` of one or two letters is a
@@ -69,14 +85,26 @@ fn closing(rest: &[u8], end: u8) -> usize {
     rest.iter().skip(1).position(|&b| b == end).map_or(rest.len(), |i| i + 2)
 }
 
-/// The date a serial number of a workbook stands for, to the second: days from 1899-12-30 (the 1900 date system) or from 1904-01-01, the fraction the time of day. `None` for a
-/// number outside 0001-01-01 to 9999-12-31, which is then read as the number.
-pub(crate) fn serial_date(serial: f64, from_1904: bool) -> Option<String> {
+/// The date a serial number of a workbook stands for, to the second: days from 1899-12-30 (the 1900 date system) or from 1904-01-01, the fraction the time of day. In a
+/// workbook of the transitional form the 1900 system counts 1900 as a leap year: serials 1 to 59 are a day later, 60 reads as 1900-02-28, and a serial below 1 is the
+/// number. A workbook of the strict form keeps the base. `None` for a number outside 0001-01-01 to 9999-12-31, which is then read as the number.
+pub(crate) fn serial_date(serial: f64, from_1904: bool, transitional: bool) -> Option<String> {
     // Far past either end of the calendar, and small enough that the seconds are exact. A NaN is outside every range.
     if !(-4_000_000.0..=4_000_000.0).contains(&serial) {
         return None;
     }
-    let base = if from_1904 { date(1904, 1, 1) } else { date(1899, 12, 30) };
+    let base = if from_1904 {
+        date(1904, 1, 1)
+    } else if transitional {
+        // A time alone is below the first day.
+        if serial < 1.0 {
+            return None;
+        }
+        // The 1900 leap year shifts the days before the day that never was.
+        if serial < 60.0 { date(1899, 12, 31) } else { date(1899, 12, 30) }
+    } else {
+        date(1899, 12, 30)
+    };
     let seconds = (serial * 86_400.0).round() as i64;
     let when = base.at(0, 0, 0, 0).checked_add(SignedDuration::from_secs(seconds)).ok()?;
     (when.year() >= 1).then(|| iso(when))

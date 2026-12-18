@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, Document, Owner, Rebind, Resolver, SectionKey, SheetRef};
+use diacraft_doc::{CellAddr, Document, Owner, Rebind, Resolver, RowKey, SectionKey, SheetRef};
 use diacraft_formula::{BinaryOp, Call, Expr, Number, UnaryOp, currency_by_code};
 use diacraft_units::{Quantity, Unit};
 
@@ -27,7 +27,7 @@ use crate::ops;
 use crate::registry::{self, Kind};
 use crate::row_names::RowNames;
 use crate::rules::{BAD_ARGUMENT_ERROR, LOOP_ERROR, MAX_NATIVE_DEPTH, UNITS_PER_STEP};
-use crate::shapes::{PeerNames, ShapeIndex};
+use crate::shapes::{PeerLevel, ShapeIndex};
 use crate::strnum::multidimensional;
 use crate::value::{CellError, Rgb, Value};
 
@@ -288,9 +288,7 @@ pub struct EvalCtx {
     /// The calls of the cell being worked out now, in the order they were reached (`setf.rs`): [`Evaluator::compute_cell`] opens a list for each cell it runs and
     /// hands it on with the cell's result ([`CellEval::setf`](crate::cells::CellEval)), so a call belongs to the cell that holds it, and to the cell whose
     /// `EVALCELL` or string formula reached it.
-    pub(crate) setf_open: Vec<crate::setf::SetfEffect>,
-    /// The calls of the cell being worked out now that were past [`MAX_SETF_QUEUED`](crate::rules::MAX_SETF_QUEUED) in that cell alone, and so were not kept.
-    pub(crate) setf_open_over: u64,
+    pub(crate) calls: crate::setf::OpenCalls,
     /// The cells whose calls were asked for already, so that a cell worked out as itself twice in one pass asks once.
     pub(crate) setf_asked: HashSet<CellKey>,
     /// Declared last so dropping a reader releases its shared charge after dropping its memo and other cached data.
@@ -332,8 +330,7 @@ impl EvalCtx {
             first_theme_part: false,
             setf: Vec::new(),
             setf_dropped: 0,
-            setf_open: Vec::new(),
-            setf_open_over: 0,
+            calls: crate::setf::OpenCalls::default(),
             setf_asked: HashSet::new(),
         }
     }
@@ -559,7 +556,9 @@ pub struct Evaluator<'d, 'c> {
     pub(crate) res: Resolver<'d>,
     pub(crate) ctx: CtxSlot<'c>,
     pub(crate) owners: HashMap<Owner, ShapeIndex>,
-    pub(crate) peers: HashMap<(Owner, Vec<u32>), PeerNames>,
+    pub(crate) peers: HashMap<(Owner, Vec<u32>), PeerLevel>,
+    /// What an instance's master is called in a formula (`shapes::master_stem`), by the master's `ID`, for the masters found.
+    pub(crate) stems: HashMap<u32, Option<Arc<str>>>,
     /// The document's pages, masters, styles and faces by name, each listed on first use (`names.rs`).
     pub(crate) names: crate::names::DocNames,
     /// The ties of each shape's `Relationships` cell, read once: `None` for a shape with no such cell.
@@ -569,9 +568,11 @@ pub struct Evaluator<'d, 'c> {
     /// The names of the rows of a section as a sheet sees them, listed when a reference to a row finds nothing under its exact spelling
     /// (`row_names.rs`).
     pub(crate) row_names: HashMap<(SheetRef, SectionKey), Rc<RowNames>>,
+    /// The keys of the rows of a section as a sheet sees them, in order, listed when a reference to a row by its number first needs them (`row_numbers.rs`).
+    pub(crate) row_order: HashMap<(SheetRef, SectionKey), Rc<Vec<RowKey>>>,
     /// The group whose scheme cells a shape reads in place of the page's, for a shape in a group (`fn_color.rs`).
     pub(crate) scheme_groups: HashMap<SheetRef, Option<SheetRef>>,
-    /// The drawing's language (`diacraft_doc::lang::document_language`), which a run with no `LangID` anywhere is in: read the first time a measure needs it
+    /// The drawing's language (`diacraft_doc::lang::reading_language`), which a run with no `LangID` anywhere is in: read the first time a measure needs it
     /// (`fn_measure.rs`), as the renderer reads it once a frame.
     pub(crate) document_language: std::cell::OnceCell<diacraft_doc::lang::Tag>,
     /// The styles that can give a sheet a formula the listing of the sheets that name a page or the graph of a page looks at, found when first asked (`pages.rs`).
@@ -602,10 +603,12 @@ impl<'d, 'c> Evaluator<'d, 'c> {
             ctx,
             owners: HashMap::new(),
             peers: HashMap::new(),
+            stems: HashMap::new(),
             names: Default::default(),
             ties: HashMap::new(),
             glue: HashMap::new(),
             row_names: HashMap::new(),
+            row_order: HashMap::new(),
             scheme_groups: HashMap::new(),
             document_language: std::cell::OnceCell::new(),
             style_reach: None,
@@ -635,6 +638,7 @@ impl<'d, 'c> Evaluator<'d, 'c> {
         self.ties.clear();
         self.glue.clear();
         self.row_names.clear();
+        self.row_order.clear();
         self.scheme_groups.clear();
         self.document_language = std::cell::OnceCell::new();
         self.style_reach = None;
@@ -908,6 +912,10 @@ impl<'d, 'c> Evaluator<'d, 'c> {
     /// A call read on `target` (the context its qualifiers made) with its arguments read in `env`, the formula's own.
     pub(crate) fn eval_call_in(&mut self, c: &Call, env: &Env, target: &Env) -> Value {
         let Some(def) = registry::lookup(&c.name) else {
+            // A command an action cell asks for when its item was chosen (`action.rs`): queued there, and an unknown function anywhere else.
+            if let Some(value) = crate::action::command(self, c, env) {
+                return value;
+            }
             // A function that does something (opens a file, runs a macro) is no-one's to run in a check of a diagram: its call does nothing, its arguments are not worked out, and it is TRUE
             // Anywhere else it is an unknown function.
             if self.ctx.opts.validation && crate::expressions::is_action_function(&c.name) {
@@ -916,6 +924,7 @@ impl<'d, 'c> Evaluator<'d, 'c> {
             return Value::unsupported(&c.name.to_ascii_uppercase());
         };
         if c.args.len() < usize::from(def.min) || (def.max != crate::registry::MANY && c.args.len() > usize::from(def.max)) {
+            crate::setf::note_bad_call(&mut self.ctx.calls, c);
             return Value::Error(BAD_ARGUMENT_ERROR);
         }
         let site = Site { call: c, env, target };

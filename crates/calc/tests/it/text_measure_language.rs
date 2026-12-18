@@ -7,6 +7,7 @@
 //! the measure beside the drawing.)
 
 use diacraft_calc::{Budget, CellAddress, EvalCtx, EvalOptions, Evaluator, Fonts, OperandMode, Value};
+use diacraft_doc::lang::{self, set_preferred_language};
 use diacraft_doc::{Owner, RowKey, ShapeRef, SheetRef};
 use diacraft_fonts::synth::SynthFont;
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
@@ -86,6 +87,15 @@ fn a_run_with_no_cell_anywhere_is_measured_in_the_documents_language() {
     assert!(!is_turkish(width(None, Some("en-US"))), "no LangID anywhere, DocLangID en-US");
     // No DocLangID either: the order's last step is en-US.
     assert!(!is_turkish(width(None, None)), "no LangID and no DocLangID");
+}
+
+/// The person's preferred editing language is the one a drawing that states none is in (design 5.1): a Turkish person's `i` in capitals is the dotted one.
+#[test]
+fn a_drawing_that_states_no_language_is_in_the_persons_preferred_one() {
+    set_preferred_language(lang::parse("tr-TR").ok());
+    assert!(is_turkish(width(None, None)), "no LangID and no DocLangID, a Turkish person");
+    assert!(!is_turkish(width(None, Some("en-US"))), "what the drawing states wins");
+    set_preferred_language(None);
 }
 
 #[test]

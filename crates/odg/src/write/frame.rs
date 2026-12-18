@@ -117,6 +117,9 @@ pub(crate) struct Editor<'a, 'w> {
     /// The names of the entries the model's pictures were read from (`Media::part`), shared with the model; made at the first kept `draw:image` link that the package has no entry of, to tell a link
     /// to the picture another frame shows (an entry the save has yet to write) from a link that names no entry ([`Editor::link_out_of_the_package`]).
     pub picture_names: Option<std::collections::HashSet<std::sync::Arc<str>>>,
+    /// The `ID`s of the new shapes an end of a connector of the file may be glued to as to a connector (`Editor::connector_targets`), found for a page whose connectors of the file are glued to
+    /// one; empty for any other.
+    pub onto_targets: std::collections::HashSet<u32>,
 }
 
 /// A length attribute of a tag: where it is, what it reads as and the unit it was written in.

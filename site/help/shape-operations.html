@@ -120,9 +120,21 @@
           <p>A tolerance of 0 changes nothing. Fit Curve is on the Draw tab only.</p>
           <p>In both dialogs nothing changes until <strong>OK</strong>. When the operation is refused, the dialog says why and stays open. <strong>Cancel</strong> or Esc (⎋ on a Mac) closes it.</p>
         </section>
-        <section id="later">
-          <h2>Not available yet</h2>
-          <p><strong>Update Alignment Box</strong>, the last row of the menu, is not available yet.</p>
+        <section id="alignment-box">
+          <h2>Update Alignment Box</h2>
+          <p>Update Alignment Box makes the box of each shape the box of what it draws. Use it after you change a shape's points, or when a shape draws past its box. Nothing you see moves. Only the box, its handles and the pin change.</p>
+          <ol>
+            <li>Select one or more shapes. A group takes the box of its members and of its own lines.</li>
+            <li>Choose <strong>Update Alignment Box</strong>, the last row of Operations. The shapes stay selected.</li>
+          </ol>
+          <p>Some shapes are left as they are, and the status bar says why:</p>
+          <ul>
+            <li>a shape whose size is locked against this (<code>LockCalcWH</code>);</li>
+            <li>a line or a connector, whose box runs between its ends;</li>
+            <li>a guide or a picture;</li>
+            <li>a shape whose formulas would move a point.</li>
+          </ul>
+          <p>A shape whose <code>UpdateAlignBox</code> cell is 1 is fitted again when you let go of one of its control handles. The <code>NoAlignBox</code> cell hides the box line of a selected shape, and <code>NoObjHandles</code> hides its handles.</p>
         </section>
       </article>
       <aside class="rail">
@@ -134,7 +146,7 @@
             <li><a href="#lines"><span>Operations on lines</span></a></li>
             <li><a href="#offset"><span>Offset</span></a></li>
             <li><a href="#fit-curve"><span>Fit Curve</span></a></li>
-            <li><a href="#later"><span>Not available yet</span></a></li>
+            <li><a href="#alignment-box"><span>Update Alignment Box</span></a></li>
           </ol>
         </nav>
       </aside>

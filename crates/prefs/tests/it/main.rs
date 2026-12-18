@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod date_locale;
+mod my_shapes;
 mod prefs;
 mod prefs_files;
 mod prefs_fuzz;

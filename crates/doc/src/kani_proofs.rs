@@ -5,6 +5,9 @@
 //! the theme marker of a cell's value (`Value::reading`, `is_themed`, `number`, `with_number`). Run with `cargo xtask kani` (`docs/development.md`, Proofs).
 //! Beside their code: the size a print header's font height says (`print_header_footer/kani_proofs.rs`, `points_of_height`); the reading of the height's text,
 //! the standard library's, is not proved.
+//! Also beside their code: the number a reference gives a row and the number a new row is named by (`catalogue/display/kani_proofs.rs`: `row_number_to_ix`, `ix_to_row_number`,
+//! `next_row_number`); and the list of shared chunks behind the pages, masters, styles and members (`shared/kani_proofs.rs`: `SharedVec`'s `from_vec`, `get`, `get_mut`, `push`
+//! and `set` up to a full chunk and one more; `insert` and `remove` in two halves, over `rebuild_from`, on short lists).
 //!
 //! **Not proved:** the engine's reading of a themed cell (`draw::worked::Worked::number_of`: it reads a document, a resolver and the evaluator's hash maps,
 //! the futex trap and the drop trap); the harness here proves what that reading starts from, that the marker is no number. The standard library's reading of a number

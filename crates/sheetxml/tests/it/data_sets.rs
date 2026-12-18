@@ -1,10 +1,10 @@
-//! FEAT.LINKDATA.VSDX: the data sets of a document in the `.diacraft` codec: the `data-recordsets` element, its round trip with every field of the model, and a row's values as one text.
+//! The data sets of a document in the `.diacraft` codec: the `data-recordsets` element, its round trip with every field of the model, and a row's values as one text.
 
 use std::sync::Arc;
 
 use diacraft_doc::data_sets::{
-    Column, ColumnType, Conflict, ConflictKind, Connection, DataSet, DataSetParts, DataSets, FileRecord, Key, Link, LinkReplace, LinkRule,
-    LinkTarget, ReadOnly, Row, SetsRecord, Settings, Sort, Source, SourceKind, WindowState,
+    Column, ColumnType, Conflict, ConflictKind, Connection, DataRecord, DataSet, DataSetParts, DataSets, FileRecord, Key, Link, LinkReplace,
+    LinkRule, LinkTarget, ReadOnly, RecordMarkup, Row, SetsRecord, Settings, Sort, Source, SourceKind, WindowState,
 };
 use diacraft_doc::{Document, Passthrough, RawAttrs, RawElement, RawNode};
 use diacraft_sheetxml::model::{pack_cells, unpack_cells};
@@ -24,7 +24,34 @@ fn kept(name: &str) -> Passthrough {
 
 fn connection(id: u32) -> Arc<Connection> {
     let attrs = RawAttrs::from_pairs([("FileName", "c.xlsx"), ("ConnectionString", "Provider=x;Data Source=\"a;b\""), ("Command", "select 1")]);
-    Arc::new(Connection { id, attrs })
+    Arc::new(Connection { id, attrs, kept: kept("Inside") })
+}
+
+/// Markup of each kind of record, with attributes, kept nodes and numbers that are none.
+fn markup() -> Vec<RecordMarkup> {
+    let column: Arc<str> = Arc::from("Unit Cost");
+    let rule = LinkRule { column: Arc::clone(&column), target: LinkTarget::Field(Arc::from("Name")) };
+    let records = [
+        DataRecord::Set,
+        DataRecord::Rel,
+        DataRecord::Columns,
+        DataRecord::Column(Arc::clone(&column)),
+        DataRecord::Link { row: 3, page: 1, shape: 4 },
+        DataRecord::Conflict { row: 8, page: 1, shape: 6 },
+        DataRecord::Key(Arc::clone(&column)),
+        DataRecord::KeyValue { column: Arc::clone(&column), row: 3 },
+        DataRecord::Rule(rule),
+        DataRecord::Rule(LinkRule { column, target: LinkTarget::Text }),
+    ];
+    records
+        .into_iter()
+        .map(|record| RecordMarkup {
+            record,
+            attrs: RawAttrs::from_pairs([("x:flag", "kept"), ("DisplayOrder", "first")]),
+            kept: kept("Note"),
+            unread: vec![(Arc::from("DisplayOrder"), 3)],
+        })
+        .collect()
 }
 
 /// A data set with something in every field.
@@ -59,6 +86,7 @@ fn full(id: u32, read_only: Option<ReadOnly>) -> DataSet {
         part: Some(Arc::from("/visio/data/recordset1.xml")),
         rel_id: Some(Arc::from("rId9")),
         rowset: read_only.map(|_| Arc::from(&b"<xml>\xff\x00</xml>"[..])),
+        records: markup(),
     };
     let rows_read = read_only.is_none_or(ReadOnly::rows_read);
     let rows = if rows_read {

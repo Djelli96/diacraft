@@ -960,6 +960,7 @@ impl Editor<'_, '_> {
         if was.pairs.is_empty()
             && t.delta.is_empty()
             && !t.stamp
+            && t.onto.is_empty()
             && !super::extrude::brings_a_record(t)
             && shadow.is_none_or(|markup| !super::shadow::needs_data(&t.model.sheet, markup))
         {
@@ -1005,6 +1006,23 @@ impl Editor<'_, '_> {
         }
         // The ends that lost their glue lose it in the data that carries it, too (a segment the file holds as a polyline).
         t1.connects.retain(|glue| !t.unglued[usize::from(!glue.begin)]);
+        // The glue the data carries follows the model: an end that moved is said where it is drawn now (the reader keeps it only while the markup puts the end there), and the glue of an end
+        // the model glues to another shape, or no more, goes.
+        if let Some(now) = &t.glue_now {
+            self.work.charge_steps(t1.connects.len().saturating_mul(now.len()))?;
+            t1.connects.retain_mut(|held| {
+                let Some(n) = now.iter().find(|n| n.begin == held.begin && n.to_sheet == held.to_sheet && n.to_part == held.to_part) else {
+                    return false;
+                };
+                held.at = n.at;
+                true
+            });
+        }
+        // The ends glued anew to a connector the markup cannot say are carried, in place of what the data carried of the end.
+        for glue in &t.onto {
+            t1.connects.retain(|held| held.begin != glue.begin);
+            t1.connects.push(glue.clone());
+        }
         // What the data says of an extrusion is whole once it says anything of one, and its record is as this save leaves the extrusion.
         self.work.charge_steps(crate::extrusion::CELLS.len().saturating_add(t.stale.len()))?;
         let restated = super::extrude::restate(&mut t1, t);

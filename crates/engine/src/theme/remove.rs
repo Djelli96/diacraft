@@ -4,11 +4,11 @@
 //!
 //! * the eight cells of [`REMOVED_CELLS`], the seven that select a theme and `EmbellishmentIndex`, take a plain **0** with no unit and no formula. 0 reads as no theme, so the shape is
 //!   drawn with the look of no theme, while its page and the other shapes keep theirs;
-//! * the shape's own `LineWeight`, where it is a plain value, is taken away (a formula, a guard among them, is a person's own and stays);
-//! * nothing else is written.
+//! * nothing else is written: the shape's own `LineWeight` stays, whether a person set it or the drop of a shape wrote it, because a file does not tell the two apart.
 //!
-//! A shape whose Allow Themes is cleared (one of the six theme locks reads on) keeps its theme and is listed. A later theme or variant of the page takes the eight cells away again
-//! (`apply.rs`, [`holds_removed`]), so the shape follows its page once more. The line weight that was taken away does not come back: nothing in the drawing keeps it.
+//! A shape whose Allow Themes is cleared (one of the six theme locks reads on) keeps its theme and is listed. A later theme, variant, effects or connectors of the page takes the eight
+//! cells away again (`apply.rs`, [`holds_removed`]), so the shape follows its page once more. A colour set takes `ColorSchemeIndex` alone ([`RECOLOURED_CELLS`]): the shape stays without
+//! the theme, and a later theme still takes the other seven.
 //!
 //! One edit, so one undo step ("Remove Theme", `undo_label.rs`). A call that writes nothing is no step. The shapes looked at are bounded by [`MAX_THEMED_SHAPES`].
 
@@ -21,6 +21,7 @@ use diacraft_doc::{
 
 use super::allow::{Reading, named_shapes};
 use super::apply::{MAX_THEMED_SHAPES, recalculate_page, route_changed};
+use super::custom::COLOUR_CELL;
 use crate::draw::Problem;
 
 /// The eight cells Remove Theme writes 0 in: what selects a theme for a shape, and the embellishment level.
@@ -35,7 +36,8 @@ pub const REMOVED_CELLS: [&str; 8] = [
     "VariationStyleIndex",
 ];
 
-const LINE_WEIGHT: &str = "LineWeight";
+/// The cell a colour set chosen after Remove Theme takes away: the colour scheme alone.
+pub(super) const RECOLOURED_CELLS: [&str; 1] = [COLOUR_CELL];
 
 /// What a call did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -53,9 +55,10 @@ fn holds_plain_zero(shape: &Shape, name: &str) -> bool {
     shape.sheet.cell(name).is_some_and(|c| c.formula == FormulaSlot::Absent && c.value.as_ref().and_then(Value::number) == Some(0.0))
 }
 
-/// Whether `shape` holds all of [`REMOVED_CELLS`] as a plain 0: what Remove Theme leaves, and what a later theme or variant takes away (`apply.rs`).
+/// Whether `shape` is as Remove Theme left it, or as a colour set chosen after that left it: a plain 0 in each of [`REMOVED_CELLS`] but `ColorSchemeIndex`, and in that one a plain 0 or no
+/// cell. A later choice for the page takes cells away from such a shape (`apply.rs`).
 pub(super) fn holds_removed(shape: &Shape) -> bool {
-    REMOVED_CELLS.iter().all(|name| holds_plain_zero(shape, name))
+    REMOVED_CELLS.iter().all(|name| holds_plain_zero(shape, name) || (*name == COLOUR_CELL && shape.sheet.cell(name).is_none()))
 }
 
 /// A shape Remove Theme acts on, and the shape named that it is or is inside.
@@ -114,7 +117,6 @@ pub fn remove_theme(doc: &mut Document, page: u32, ids: &[u32]) -> Result<Remove
     let (targets, cleared) = find(doc, page, &shapes)?;
     let mut writes: Vec<(SheetRef, CellWrite)> = Vec::new();
     let mut owners: Vec<u32> = Vec::new();
-    let mut weights: Vec<(u32, ShapeRef)> = Vec::new();
     for target in &targets {
         let Some(shape) = doc.shape(&target.at) else { continue };
         for name in REMOVED_CELLS {
@@ -126,12 +128,9 @@ pub fn remove_theme(doc: &mut Document, page: u32, ids: &[u32]) -> Result<Remove
             writes.push((SheetRef::Shape(target.at.clone()), CellWrite { addr: CellAddr::direct(name), edit, origin: WriteOrigin::Drawing }));
             owners.push(target.named);
         }
-        if shape.sheet.cell(LINE_WEIGHT).is_some_and(|c| c.formula == FormulaSlot::Absent) {
-            weights.push((target.named, target.at.clone()));
-        }
     }
     let mut out = Removed { cleared, ..Removed::default() };
-    if writes.is_empty() && weights.is_empty() {
+    if writes.is_empty() {
         return Ok(out);
     }
     let before = Since::of(doc);
@@ -148,11 +147,6 @@ pub fn remove_theme(doc: &mut Document, page: u32, ids: &[u32]) -> Result<Remove
                 }
             }
         }
-    }
-    for (id, at) in weights {
-        let mut counted = doc.counted_mut(&SheetRef::Shape(at)).ok_or_else(|| Problem::failed("the shape went away"))?;
-        counted.remove_cell(&CellAddr::direct(LINE_WEIGHT));
-        changed.insert(id);
     }
     out.changed = changed.len();
     if out.changed > 0 {

@@ -11,6 +11,9 @@ What is in this folder
                                 beside diacraft.exe; delete it to use %APPDATA%\diacraft instead
   stencils\                     the stencils (sets of shapes) that are not built into the program, one file each: the programs read a
                                 file the first time you use a shape of it. Keep the folder beside the programs
+  language-packs\               the spelling dictionaries, one folder a language, each with its licence texts in LICENCES\.
+                                Each is a separate work under its own licence, shipped beside the program and not linked
+                                into it. Keep the folder beside the programs
   LICENSE-MIT, LICENSE-APACHE   the two licences DiaCraft is offered under; you may choose either
   NOTICE, ATTRIBUTION.md        credits, and where the pictures and fonts come from
   THIRD-PARTY-LICENSES.txt      the licence and notice texts of the libraries DiaCraft is built from (File, About,

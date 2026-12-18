@@ -23,6 +23,7 @@ After Save As, the new file is the drawing's own: Save writes to it, in its type
 - **`.diacraft`** keeps everything, also what a VSDX file or an OpenDocument drawing held that DiaCraft has no place for of its own. See [DiaCraft's own files](topic:diacraft-files).
 - **A VSDX type or an OpenDocument type** keeps the pages, shapes, connectors, text and data in the type's own way. What the type has no place for is kept inside the file in DiaCraft's own way, so DiaCraft reads it back. Another program that saves the file may leave that part out.
 - **A `.drawio` type** keeps how the drawing looks, page by page, but not its formulas or its master shapes. See [Save a drawing as a .drawio diagram](topic:save-drawio-diagrams).
+- **The Excalidraw scene type** (`.excalidraw`) keeps how one page looks, but not its formulas, its master shapes or its shape data. See [Save a page as an Excalidraw scene](topic:save-excalidraw-scenes).
 
 ## Read the card after a save {#note}
 

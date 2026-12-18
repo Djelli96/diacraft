@@ -76,6 +76,19 @@ fn only(f: impl FnOnce(&mut SnapSettings)) -> SnapSettings {
     s
 }
 
+/// The six starting strengths each multiplied by `times`: every kind reaches `times` times as far. The order of the kinds is the whatever the strengths are.
+fn strengths_times(times: u16) -> Strength {
+    let start = Strength::default();
+    Strength {
+        ruler: start.ruler * times,
+        grid: start.grid * times,
+        guides: start.guides * times,
+        points: start.points * times,
+        geometry: start.geometry * times,
+        extensions: start.extensions * times,
+    }
+}
+
 fn snap_point(doc: &Document, settings: &SnapSettings, p: (f64, f64), using: Use, moving: &[u32]) -> Snapped {
     let page = SnapPage::read(doc, 1).unwrap();
     snap(doc, &page, settings, &Query { subject: Subject::Point(p), using, moving, own_points: &[], zoom: 96.0 })
@@ -187,8 +200,11 @@ fn the_rulers_subdivisions_are_a_target_of_their_own() {
     let (x, y) = out.apply((1.06, 1.07));
     assert!(near(x, 1.1) && near(y, 1.1), "{x} {y}");
     assert!(out.hits.iter().all(|h| h.target == Target::Ruler));
-    // With both on, the grid wins where it pulls: grid lines are the stronger of the two.
-    let out = snap_point(&doc, &only(|s| (s.ruler, s.grid) = (true, true)), (1.06, 1.07), Use::Place, &[]);
+    // With both on, the grid wins where it pulls: grid lines are the stronger of the two. Both pull from six times their start, so that the grid line 6 pixels off is
+    // met.
+    let mut both = only(|s| (s.ruler, s.grid) = (true, true));
+    both.strength = strengths_times(6);
+    let out = snap_point(&doc, &both, (1.06, 1.07), Use::Place, &[]);
     assert!(out.hits.iter().all(|h| h.target == Target::Grid), "{out:?}");
 }
 
@@ -250,6 +266,7 @@ fn a_guide_pulls_from_its_strength_and_a_stronger_target_wins_over_a_nearer_one(
     // The grid line at 3.0 is nearer to 3.01 than the guide at 3.03; the guide is the stronger and wins.
     let mut doc = plain_page(&[]);
     add_guide(&mut doc, 1, Axis::X, 3.03, 0).unwrap();
+    // The grid reaches as far as a strength goes (999 pixels), and the guide, 1.9 pixels off, still wins: a strength is a reach and not a rank.
     let both = only(|s| (s.guides, s.grid) = (true, true));
     let out = snap_point(&doc, &both, (3.01, 1.0), Use::Place, &[]);
     assert!(near(out.apply((3.01, 1.0)).0, 3.03), "{out:?}");
@@ -412,7 +429,9 @@ fn a_connection_point_is_stronger_than_a_grid_line_and_a_guide() {
     let info = drop_shape(&mut doc, 1, rectangle, 4.0, 4.0).unwrap();
     let right = 4.0 + info.width / 2.0;
     add_guide(&mut doc, 1, Axis::X, right + 0.04, 100).unwrap();
-    let settings = only(|s| (s.glue_connection_points, s.guides, s.grid) = (true, true, true));
+    // Every kind pulls from six times its start: the grid line 6 pixels off is in reach, and the connection point is still the strongest.
+    let mut settings = only(|s| (s.glue_connection_points, s.guides, s.grid) = (true, true, true));
+    settings.strength = strengths_times(6);
     let p = (right + 0.035, 4.0);
     let out = snap_point(&doc, &settings, p, Use::Connect, &[]);
     assert!(near(out.apply(p).0, right), "{out:?}");

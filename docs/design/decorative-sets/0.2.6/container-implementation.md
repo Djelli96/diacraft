@@ -58,9 +58,3 @@ Coil Frame's corners 17 and 36 with an inner arc of 30; Polder Rail's end caps 9
 
 The three designs whose device runs down the side (Quarry Lane, Reed Sleeve, Harbor Hinge) carry their heading in it, written up the box, and start with their heading on the left. The ochre ink that
 several inks columns list appears in no geometry.
-
-## Revision history
-
-| Date | Change | Summary |
-|---|---|---|
-| 2026-11-28 | major | The record of the 15 container designs |

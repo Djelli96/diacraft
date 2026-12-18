@@ -8,7 +8,8 @@
 //! * **Read** ([`crate::read`]): the triplet of the script type **most of the run's letters belong to** ([`Letters`], with a tie going to the Latin type, then the Asian one), or the
 //!   Latin one for a run with no letters, is the run's `LangID`; `zxx` and `none` are no language (`x-none`).
 //! * **Written**: a `LangID` that is not what it was read as is written into the triplet of the same script type ([`said`], [`attributes`]) and the other two stay as the file has them.
-//! * **The drawing's language** ([`declared`]) is `DocLangID`, else the core properties' language, and a new drawing writes it as `dc:language` and on the default graphic style.
+//! * **The drawing's language** ([`declared`]) is `DocLangID`, else the core properties' language, and a new drawing writes it as `dc:language`. The default graphic style holds the root style's
+//!   language, which a run with no style of its own reads, and the drawing's where the root states none.
 //!
 //! Nothing here recurses, indexes or allocates more than a tag's bytes ([`diacraft_doc::lang::MAX_TAG_BYTES`]).
 
@@ -134,6 +135,16 @@ pub(crate) fn declared(doc: &Document) -> Option<Tag> {
     [doc_lang_id, core].into_iter().flatten().find_map(|text| if lang::is_no_language(text) { None } else { lang::parse(text).ok() })
 }
 
+/// The language the root style holds for text with no style of its own (row 0 of `Character`), when it is a language tag.
+fn root_language(doc: &Document) -> Option<Tag> {
+    use diacraft_doc::{CellAddr, Lookup, RowKey};
+    let text = match doc.style(0)?.sheet.lookup(&CellAddr::in_row("Character", None, RowKey::Ix(0), "LangID")) {
+        Lookup::Found(cell) => cell.value.as_ref().map(Value::text)?,
+        _ => return None,
+    };
+    (!lang::is_no_language(text)).then(|| lang::parse(text).ok()).flatten()
+}
+
 /// The number the root style holds in row 0 of `section`'s cell `name`, when it holds a finite number there.
 fn root_number(doc: &Document, section: &str, name: &str) -> Option<f64> {
     use diacraft_doc::{CellAddr, Lookup, RowKey};
@@ -182,7 +193,9 @@ pub(crate) fn default_style(doc: &Document) -> Option<String> {
     let from_odg = doc.ext.get().is_some_and(|d| d.odf != diacraft_doc::OdfDoc::default());
     let paragraph = if from_odg { String::new() } else { root_properties(doc) };
     let mut text = String::new();
-    if let Some(said) = declared(doc).and_then(|tag| said(tag.as_str())) {
+    // **A run no style of its own says reads the root style's language**, which is the drawing's when the drawing was made and stays where it was when the drawing's language is changed
+    // (changing it rewrites no run): the default style says that one, and the drawing's where the root states none.
+    if let Some(said) = root_language(doc).or_else(|| declared(doc)).and_then(|tag| said(tag.as_str())) {
         text.extend(
             pairs(&said, FontSlot::Latin)
                 .into_iter()

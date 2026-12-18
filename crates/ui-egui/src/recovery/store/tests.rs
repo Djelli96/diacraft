@@ -207,7 +207,7 @@ fn a_running_window_s_copy_is_never_let_go_for_room() {
 fn the_store_s_lock_is_waited_for_within_a_limit() {
     let temp = Scratch::new("store");
     let root = temp.path();
-    let held = root_lock(root).unwrap();
+    let held = root_lock_within(root, Duration::ZERO).unwrap();
     for bound in [Duration::ZERO, Duration::from_millis(20)] {
         assert_eq!(root_lock_within(root, bound).unwrap_err().kind(), io::ErrorKind::TimedOut, "{bound:?}");
     }
@@ -225,7 +225,7 @@ fn a_copy_is_taken_away_within_a_limit_or_left_whole() {
     slot.write(&snapshot, |path| fs::File::create(path)?.write_all(b"copy")).unwrap();
     let path = slot.path().to_path_buf();
     Slot::retire(&path).unwrap();
-    let held = root_lock(root).unwrap();
+    let held = root_lock_within(root, Duration::ZERO).unwrap();
     assert_eq!(slot.purge_within(Duration::from_millis(20)).unwrap_err().kind(), io::ErrorKind::TimedOut);
     assert!(path.join(DRAWING).is_file() && path.join(RETIRED).is_file(), "the copy is whole and marked retired");
     drop(held);
@@ -240,7 +240,7 @@ fn a_copy_is_taken_away_within_a_limit_or_left_whole() {
 
     stale_copy(root, "left", 5, 4);
     let record = list(root).unwrap().remove(0);
-    let held = root_lock(root).unwrap();
+    let held = root_lock_within(root, Duration::ZERO).unwrap();
     assert_eq!(discard_within(root, &record, Duration::from_millis(20)).unwrap_err().kind(), io::ErrorKind::TimedOut);
     assert!(record.drawing.is_file());
     drop(held);
@@ -292,4 +292,111 @@ fn a_retirement_is_reported_only_when_its_folder_was_synced() {
     }
     Slot::retire(&path).unwrap();
     drop(slot);
+}
+
+/// A marker that cannot be read (a disk error, too many open files; here a file that nobody may read) says nothing about the copy: the slot is left as it is, and a scan that
+/// can read the marker offers the copy. Catches a good copy taken away because its `active` marker could not be opened.
+#[cfg(unix)]
+#[test]
+fn a_marker_that_cannot_be_read_does_not_take_its_copy_away() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let temp = Scratch::new("store");
+    let root = temp.path();
+    let mut slot = Slot::create(root).unwrap();
+    let snapshot = Snapshot { title: "Kept".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned() };
+    slot.write(&snapshot, |path| fs::File::create(path)?.write_all(b"copy")).unwrap();
+    let path = slot.path().to_path_buf();
+    drop(slot);
+    let marker = path.join(ACTIVE);
+    fs::set_permissions(&marker, fs::Permissions::from_mode(0o000)).unwrap();
+    // A person who may read any file (the superuser) cannot be kept out of this one: the test has nothing to show.
+    let reads_anyway = fs::File::open(&marker).is_ok();
+    let offered = list(root);
+    fs::set_permissions(&marker, fs::Permissions::from_mode(0o600)).unwrap();
+    if reads_anyway {
+        return;
+    }
+    assert!(offered.unwrap().is_empty(), "nothing is offered that could not be checked");
+    assert!(path.join(DRAWING).is_file(), "and the copy is still there");
+    let later = list(root).unwrap();
+    assert_eq!(later.len(), 1, "a scan that reads the marker offers it");
+    assert_eq!(later[0].info.as_ref().map(|info| info.title.as_str()), Some("Kept"));
+}
+
+/// A drawing that cannot be looked at a moment after its slot was found to hold one says nothing about the copy: the slot is left as it is, and a later scan offers the copy.
+#[test]
+fn a_drawing_that_cannot_be_looked_at_on_a_second_look_keeps_its_copy() {
+    let temp = Scratch::new("store");
+    let root = temp.path();
+    let mut slot = Slot::create(root).unwrap();
+    let snapshot = Snapshot { title: "Kept".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned() };
+    slot.write(&snapshot, |path| fs::File::create(path)?.write_all(b"copy")).unwrap();
+    let path = slot.path().to_path_buf();
+    drop(slot);
+    let scan = records(root, None, false, |_| Err(io::Error::other("the drawing could not be looked at")));
+    assert!(scan.unwrap().is_empty(), "nothing is offered that could not be checked");
+    assert!(path.join(DRAWING).is_file(), "the copy is still there");
+    assert_eq!(fs::read(path.join(DRAWING)).unwrap(), b"copy");
+    let later = list(root).unwrap();
+    assert_eq!(later.len(), 1, "a later scan offers the copy");
+    assert_eq!(later[0].info.as_ref().map(|info| info.title.as_str()), Some("Kept"));
+}
+
+/// A marker that is missing, empty or not a pair's name is no copy: the slot has nothing to offer, as it always had. Catches a stricter reading that would keep such a slot for ever.
+#[test]
+fn a_marker_that_names_no_pair_is_no_copy() {
+    let temp = Scratch::new("store");
+    let root = temp.path();
+    for marker in [None, Some(&b""[..]), Some(&b"7"[..]), Some(&b"01"[..])] {
+        let slot = Slot::create(root).unwrap();
+        let path = slot.path().to_path_buf();
+        fs::write(path.join(DRAWING), b"copy").unwrap();
+        if let Some(marker) = marker {
+            fs::write(path.join(ACTIVE), marker).unwrap();
+        }
+        drop(slot);
+        assert!(list(root).unwrap().is_empty(), "{marker:?}");
+        assert!(!path.exists(), "the slot with no pair is taken away: {marker:?}");
+    }
+}
+
+/// A scan, a read, a write and a removal wait for the store's lock within a limit: a window of another process that is stopped while it holds the lock leaves each an error to
+/// show, and not a wait for ever. Catches a call that does not come back while another window holds the lock.
+#[test]
+fn a_scan_a_read_a_write_and_a_removal_do_not_wait_for_ever_for_the_store_s_lock() {
+    let temp = Scratch::new("store");
+    let root = temp.path();
+    stale_copy(root, "left", 5, 4);
+    let record = list(root).unwrap().remove(0);
+    let mut slot = Slot::create(root).unwrap();
+    slot.wait = Duration::ZERO;
+    let snapshot = Snapshot { title: "New".to_owned(), original: None, saved: "2026-12-12T00:00:06Z".to_owned() };
+    let held = root_lock_within(root, Duration::ZERO).unwrap();
+    assert_eq!(list_within(root, Duration::ZERO).unwrap_err().kind(), io::ErrorKind::TimedOut, "a scan");
+    assert_eq!(lease_within(root, &record, Duration::ZERO).unwrap_err().kind(), io::ErrorKind::TimedOut, "a read");
+    assert_eq!(slot.write(&snapshot, |path| fs::File::create(path)?.write_all(b"copy")).unwrap_err().kind(), io::ErrorKind::TimedOut, "a write");
+    assert_eq!(discard_within(root, &record, Duration::ZERO).unwrap_err().kind(), io::ErrorKind::TimedOut, "a removal");
+    assert!(record.drawing.is_file(), "the copy that waited is as it was");
+    drop(held);
+    assert_eq!(list_within(root, Duration::ZERO).unwrap().len(), 1, "the lock let go, a scan lists the copy");
+    slot.write(&snapshot, |path| fs::File::create(path)?.write_all(b"copy")).unwrap();
+}
+
+/// A copy that is gone (another window took it away while its row was shown) is discarded with no error, and a lease for it says so; a record that names no slot of the store is
+/// still refused. Catches a row that answers "an invalid recovery slot" for ever.
+#[test]
+fn a_copy_that_is_gone_is_discarded_with_no_error_and_leased_with_words() {
+    let temp = Scratch::new("store");
+    let root = temp.path();
+    stale_copy(root, "gone", 5, 4);
+    let record = list(root).unwrap().remove(0);
+    assert!(!is_gone(&record), "the copy is there");
+    fs::remove_dir_all(record.drawing.parent().unwrap()).unwrap();
+    assert!(is_gone(&record));
+    discard(root, &record).unwrap();
+    let error = lease(root, &record).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    assert_eq!(error.to_string(), "the recovery copy no longer exists");
+    let strange = Record { info: None, drawing: root.join("elsewhere").join(DRAWING), bytes: 0, live: false };
+    assert!(discard(root, &strange).is_err(), "a record that names no slot of the store is refused");
 }

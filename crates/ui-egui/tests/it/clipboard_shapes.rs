@@ -11,8 +11,8 @@ use diacraft_engine::doc::{ForeignData, Owner, RawAttrs, Resolver, ShapeType, Te
 use diacraft_engine::draw::shown_parts_with;
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use diacraft_ui_egui::system_clipboard::{
-    Listed, OneRead, PasteFormat, PendingAnswer, PendingOffer, PendingPut, Put, ShapesOffer, Snapshot, Wake, list_formats, read_format, read_offer,
-    shapes_format,
+    Listed, OneRead, PasteFormat, PendingAnswer, PendingOffer, PendingPut, Put, ShapesOffer, Snapshot, Wake, list_formats, list_paste_formats,
+    read_format, read_offer, shapes_format,
 };
 use diacraft_ui_egui::{DiacraftApp, SystemClipboard};
 use egui::os::OperatingSystem;
@@ -238,6 +238,17 @@ impl SystemClipboard for Host {
             Err("there is no clipboard".to_owned())
         } else {
             list_formats(&mut Seen { held: &desk.held, owner: desk.owner, window: self.0 }, Instant::now() + Duration::from_secs(5))
+        };
+        Some(Box::new(Now(Some(answer))))
+    }
+
+    fn list_paste_formats(&mut self, _wake: Wake) -> Option<Box<dyn PendingAnswer<Result<Listed, String>>>> {
+        let mut desk = self.1.lock().unwrap();
+        desk.lists += 1;
+        let answer = if desk.unavailable {
+            Err("there is no clipboard".to_owned())
+        } else {
+            list_paste_formats(&mut Seen { held: &desk.held, owner: desk.owner, window: self.0 }, Instant::now() + Duration::from_secs(5))
         };
         Some(Box::new(Now(Some(answer))))
     }

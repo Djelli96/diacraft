@@ -573,3 +573,195 @@ fn data_of_another_version_refuses_a_change_of_strength_in_words() {
     assert!(matches!(err, EngineError::Failed { .. }) && err.to_string().contains("DiaCraft data is of a version"), "{err}");
     assert_eq!(snapshot(&s).document, before.document, "nothing changed");
 }
+
+// ----------------------------------------------------------------------------------------------------------------------------- which kind wins
+
+/// One screen pixel at 96 points to an inch, in inches.
+const PX: f64 = 1.0 / 96.0;
+
+/// A rectangle from (3, 6) to (3.5, 6.5), the shape.
+fn rectangle(s: &mut Session) {
+    run(s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[3.0, 6.0], [3.5, 6.5]]}));
+}
+
+fn vertical_guide(s: &mut Session, at: f64) {
+    run(s, "guide.add", json!({"page": 1, "orientation": "vertical", "at": at}));
+}
+
+/// Where a box 0.5 inch square, well below the rectangle and with its left side `px` pixels right of x 3, is taken: how far it goes across, and what it went to.
+fn box_goes(s: &mut Session, px: f64) -> (f64, Value) {
+    let left = 3.0 + px * PX;
+    let r = run(s, "snap.at", json!({"page": 1, "left": left, "bottom": 2.0, "right": left + 0.5, "top": 2.5, "zoom": 96}));
+    (r["dx"].as_f64().unwrap(), r["hits"].clone())
+}
+
+/// The first target of a hit list, by name.
+fn first_target(hits: &Value) -> &Value {
+    &hits[0]["target"]
+}
+
+/// A box 0.5 inch square, well below the shapes, whose left side is at `left` inches: how far it goes across, and what it went to.
+fn box_left_at(s: &mut Session, left: f64) -> (f64, Value) {
+    let r = run(s, "snap.at", json!({"page": 1, "left": left, "bottom": 2.0, "right": left + 0.5, "top": 2.5, "zoom": 96}));
+    (r["dx"].as_f64().unwrap(), r["hits"].clone())
+}
+
+/// Gesture 4b of the reading of the strengths: a strength is how far its kind reaches and never where it stands. A guide at x 4, a square whose left side stands at 4.125, and
+/// a box let go with its left side `px` pixels right of the guide. The guide, which stands above the alignment lines, wins wherever it reaches, whether the line
+/// of the square is nearer or not, and the alignment line wins only where the guide is out of reach.
+#[test]
+fn a_guide_wins_over_an_alignment_line_wherever_it_reaches_and_the_line_wins_only_out_of_its_reach() {
+    let mut s = alone(&["guides", "alignment_box"]);
+    run(&mut s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[4.125, 6.0], [4.625, 6.5]]}));
+    vertical_guide(&mut s, 4.0);
+    // (Guides, Extensions, pixels right of the guide, where it goes: the guide's or the square's line, and how far across in pixels)
+    let cases: [(u64, u64, f64, &str, f64); 6] = [
+        (10, 13, 4.0, "guide", -4.0),
+        (10, 13, 8.0, "guide", -8.0),
+        (3, 30, 1.6, "guide", -1.6),
+        (3, 30, 10.4, "alignment", 1.6),
+        (30, 3, 1.6, "guide", -1.6),
+        (30, 3, 11.2, "guide", -11.2),
+    ];
+    for (guides, extensions, px, target, across) in cases {
+        run(&mut s, "snap.set", json!({"strength_guides": guides, "strength_extensions": extensions}));
+        let (dx, hits) = box_left_at(&mut s, 4.0 + px * PX);
+        assert!(
+            near(&json!(dx), across * PX) && first_target(&hits) == target,
+            "Guides {guides} and Extensions {extensions}, {px} pixels right of the guide: {across} pixels, to the {target}: {dx} {hits}"
+        );
+    }
+}
+
+/// At the starting strengths a guide 1 pixel off wins over an alignment line 12 pixels off, and it wins whatever the strengths are while it reaches. A kind reaches
+/// only as far as its own strength: with the guide out of reach (5 pixels off, Guides 3) the alignment line wins, and with both out of reach nothing does.
+#[test]
+fn a_guide_in_reach_wins_over_an_alignment_line_near_by_whatever_the_strengths_and_out_of_reach_it_does_not() {
+    let mut s = alone(&["guides", "alignment_box"]);
+    rectangle(&mut s);
+    vertical_guide(&mut s, 3.0 + 13.0 * PX);
+    let (dx, hits) = box_goes(&mut s, 12.0);
+    assert!(near(&json!(dx), PX) && first_target(&hits) == "guide", "the starting strengths: 1 pixel right, to the guide: {dx} {hits}");
+    for (extensions, guides) in [(40, 10), (13, 3), (30, 3)] {
+        run(&mut s, "snap.set", json!({"strength_extensions": extensions, "strength_guides": guides}));
+        let (dx, hits) = box_goes(&mut s, 12.0);
+        assert!(
+            near(&json!(dx), PX) && first_target(&hits) == "guide",
+            "Extensions {extensions} and Guides {guides}: the guide is in reach, 1 pixel right, to the guide: {dx} {hits}"
+        );
+    }
+    // A second guide 43 pixels right of x 3 and a box 38 pixels right of it: the guide is 5 pixels off.
+    vertical_guide(&mut s, 3.0 + 43.0 * PX);
+    for (extensions, guides, across, target) in [(40, 10, 5.0, "guide"), (40, 3, -38.0, "alignment")] {
+        run(&mut s, "snap.set", json!({"strength_extensions": extensions, "strength_guides": guides}));
+        let (dx, hits) = box_goes(&mut s, 38.0);
+        assert!(
+            near(&json!(dx), across * PX) && first_target(&hits) == target,
+            "Extensions {extensions} and Guides {guides}: {across} pixels, to the {target}: {dx} {hits}"
+        );
+    }
+    run(&mut s, "snap.set", json!({"strength_extensions": 30, "strength_guides": 3}));
+    let (dx, hits) = box_goes(&mut s, 38.0);
+    assert!(
+        near(&json!(dx), 0.0) && hits.as_array().unwrap().is_empty(),
+        "past both reaches (the guide's 3 and the alignment line's 30): it stays: {dx} {hits}"
+    );
+}
+
+/// V21 (places): a place in reach wins over a guide whatever the strengths, and a guide wins where the place is out of reach. At the starting strengths the place wins.
+#[test]
+fn a_place_in_reach_wins_over_a_guide_whatever_the_strengths_and_out_of_reach_the_guide_does() {
+    let mut s = alone(&["snap_handles", "guides"]);
+    rectangle(&mut s);
+    vertical_guide(&mut s, 3.0 - 15.0 * PX);
+    let goes = |s: &mut Session| {
+        let r = run(s, "snap.at", json!({"page": 1, "x": 3.0 - 2.0 * PX, "y": 6.0, "zoom": 96}));
+        (r["x"].as_f64().unwrap(), r["y"].as_f64().unwrap(), r["hits"].clone())
+    };
+    let (x, y, hits) = goes(&mut s);
+    assert!(near(&json!(x), 3.0) && near(&json!(y), 6.0) && first_target(&hits) == "handle", "the starting strengths: the corner: {x} {y} {hits}");
+    run(&mut s, "snap.set", json!({"strength_points": 3, "strength_guides": 40}));
+    let (x, y, hits) = goes(&mut s);
+    assert!(
+        near(&json!(x), 3.0) && near(&json!(y), 6.0) && first_target(&hits) == "handle",
+        "Points 3 and Guides 40: the corner, 2 pixels off, is in reach and stands first: {x} {y} {hits}"
+    );
+    // The corner, 2 pixels off, is out of Points 1's reach: the guide, 13 pixels off, is within Guides 40, and the height stays.
+    run(&mut s, "snap.set", json!({"strength_points": 1}));
+    let (x, y, hits) = goes(&mut s);
+    assert!(
+        near(&json!(x), 3.0 - 15.0 * PX) && near(&json!(y), 6.0) && first_target(&hits) == "guide" && hits.as_array().unwrap().len() == 1,
+        "Points 1 and Guides 40: 13 pixels left, to the guide, and the height stays: {x} {y} {hits}"
+    );
+    // The guide is 13 pixels from the pointer, and Guides 12 does not reach it: the corner, 2 pixels off, is within Points 3.
+    run(&mut s, "snap.set", json!({"strength_points": 3, "strength_guides": 12}));
+    let (x, y, hits) = goes(&mut s);
+    assert!(near(&json!(x), 3.0) && near(&json!(y), 6.0) && first_target(&hits) == "handle", "out of the guide's reach: the corner: {x} {y} {hits}");
+}
+
+/// V23 (between lines): a guide in reach wins over the grid whatever the strengths, and the grid wins where the guide is out of reach. The pointer is 4 pixels right of the grid
+/// line and 2 pixels left of a guide.
+#[test]
+fn a_guide_in_reach_wins_over_the_grid_whatever_the_strengths_and_out_of_reach_the_grid_does() {
+    let mut s = alone(&["grid", "guides"]);
+    quarter_inch_grid(&mut s);
+    vertical_guide(&mut s, 3.0 + 6.0 * PX);
+    let goes = |s: &mut Session| at(s, 3.0 + 4.0 * PX, 5.1, 96.0);
+    let (x, _, hits) = goes(&mut s);
+    assert!(near(&json!(x), 3.0 + 6.0 * PX) && first_target(&hits) == "guide", "the starting strengths: the guide: {x} {hits}");
+    for (grid, guides) in [(50, 10), (5, 3), (10, 15), (10, 20)] {
+        run(&mut s, "snap.set", json!({"strength_grid": grid, "strength_guides": guides}));
+        let (x, _, hits) = goes(&mut s);
+        assert!(near(&json!(x), 3.0 + 6.0 * PX) && first_target(&hits) == "guide", "Grid {grid} and Guides {guides}: the guide: {x} {hits}");
+    }
+    // The guide, 2 pixels off, is out of Guides 1's reach: the grid line, 4 pixels off, is within Grid 5.
+    run(&mut s, "snap.set", json!({"strength_grid": 5, "strength_guides": 1}));
+    let (x, _, hits) = goes(&mut s);
+    assert!(near(&json!(x), 3.0) && first_target(&hits) == "grid", "Guides 1: the grid line: {x} {hits}");
+    // Out of both: Grid 3 does not reach 4 pixels either.
+    run(&mut s, "snap.set", json!({"strength_grid": 3, "strength_guides": 1}));
+    let (x, _, hits) = goes(&mut s);
+    assert!(near(&json!(x), 3.0 + 4.0 * PX) && hits.as_array().unwrap().is_empty(), "Grid 3 and Guides 1: it stays: {x} {hits}");
+}
+
+/// V25 (between two places): a vertex in reach wins over an outline whatever the strengths, with places of the box's own, which make the call ask the outlines apart, and
+/// without; an outline wins where the vertex is out of reach.
+#[test]
+fn a_vertex_in_reach_wins_over_an_outline_whatever_the_strengths_and_out_of_reach_the_outline_does() {
+    use diacraft_engine::snap::{Query, Rect, SnapPage, SnapSettings, Strength, Subject, Target, Use, snap};
+    let mut s = blank_session();
+    rectangle(&mut s);
+    let doc = s.document().unwrap();
+    let page = SnapPage::read(doc, 1).unwrap();
+    let mut settings = SnapSettings::none();
+    (settings.snap, settings.snap_vertices, settings.snap_geometry) = (true, true, true);
+    // The right side of the box is 6 pixels left of the left side of the rectangle, and its lower corner is 6 pixels above the rectangle's corner (3, 6): the corner is a vertex 8.5
+    // pixels off, the side an outline 6 pixels off.
+    let x1 = 3.0 - 6.0 * PX;
+    let y0 = 6.0 + 6.0 * PX;
+    let r = Rect { x0: x1 - 0.5, y0, x1, y1: y0 + 0.5 };
+    let goes = |settings: &SnapSettings, own: &[(f64, f64)]| {
+        let query = Query { subject: Subject::Box(r), using: Use::Place, moving: &[], zoom: 96.0, own_points: own };
+        let out = snap(doc, &page, settings, &query);
+        (out.dx, out.dy, out.hits.first().map(|h| h.target))
+    };
+    // A place of the moving shape's own, far from anything: it makes the call ask the outlines apart.
+    let far = [(9.0, 9.0)];
+    for own in [&[][..], &far[..]] {
+        for strength in [
+            Strength::default(),
+            Strength { points: 12, geometry: 24, ..Strength::default() },
+            Strength { points: 12, geometry: 0, ..Strength::default() },
+        ] {
+            settings.strength = strength;
+            let (dx, dy, target) = goes(&settings, own);
+            assert_eq!(target, Some(Target::Vertex), "{strength:?}, {} places of its own: the vertex", own.len());
+            assert!((dx - 6.0 * PX).abs() < 1e-6 && (dy + 6.0 * PX).abs() < 1e-6, "6 pixels right and 6 down, to the corner: {dx} {dy}");
+        }
+        // The vertex, 8.5 pixels off, is out of Points 5's reach: the side, 6 pixels off, is within Geometry 24.
+        settings.strength = Strength { points: 5, geometry: 24, ..Strength::default() };
+        let (dx, dy, target) = goes(&settings, own);
+        assert_eq!(target, Some(Target::Outline), "Points 5 and Geometry 24, {} places of its own: the outline", own.len());
+        assert!((dx - 6.0 * PX).abs() < 1e-6 && dy.abs() < 1e-6, "6 pixels right, to the side: {dx} {dy}");
+    }
+}

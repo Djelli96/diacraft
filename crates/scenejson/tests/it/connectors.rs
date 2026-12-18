@@ -88,6 +88,17 @@ fn rotated_group_target_keeps_endpoint_through_recalculation() {
     assert!((cell(s, "EndY") - before.1).abs() < 1e-8);
 }
 
+/// An arrow bound to a picture is glued to it, as to a rectangle, and nothing is counted unresolved.
+#[test]
+fn a_binding_to_an_image_glues_as_a_rectangles() {
+    let mut picture = crate::images::image("target", "pic");
+    (picture["x"], picture["y"]) = (json!(240.), json!(48.));
+    let r = read(&crate::images::scene(&[arrow(), picture], &crate::images::png(), "image/png"), &Limits::default()).unwrap();
+    let c = r.doc.pages.get(0).unwrap().connects.iter().next().expect("the end is glued to the picture");
+    assert_eq!((c.from_sheet, c.to_sheet, c.from_cell.as_deref()), (1, 2, Some("EndX")));
+    assert!(!r.report.notes.contains_key("scenejson_binding_unresolved"), "{:?}", r.report.notes.keys().collect::<Vec<_>>());
+}
+
 #[test]
 fn unsupported_deleted_and_degenerate_targets_leave_ends_free() {
     for variant in ["deleted", "unknown", "degenerate"] {

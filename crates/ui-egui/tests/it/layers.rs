@@ -104,14 +104,14 @@ fn a_shape_on_a_locked_or_hidden_layer_cannot_be_picked() {
     // Locked: the click passes over it, and the rubber band and Select All leave it.
     run_command(&mut w, "layer.set", json!({"layer": "Held", "lock": true}));
     assert!(selection(&w).is_empty(), "a shape picked and then locked is no longer selected: {:?}", selection(&w));
-    click_at(&mut w, 0.5, 0.5);
+    click_at(&mut w, 0.5, 2.0);
     click_on(&mut w, ids[0]);
     assert!(selection(&w).is_empty(), "a locked layer's shape is not selectable: {:?}", selection(&w));
     run_command(&mut w, "edit.selectAll", json!({}));
     assert_eq!(selection(&w), [ids[1], ids[2]], "Select All leaves the locked shape");
     // Hidden: the same, and it is not drawn either.
     run_command(&mut w, "layer.set", json!({"layer": "Away", "visible": false}));
-    click_at(&mut w, 0.5, 0.5);
+    click_at(&mut w, 0.5, 2.0);
     click_on(&mut w, ids[1]);
     assert!(selection(&w).is_empty(), "a hidden layer's shape is not selectable: {:?}", selection(&w));
     drag_with(&mut w, (1.0, 7.5), (8.4, 2.0), egui::Modifiers::NONE);

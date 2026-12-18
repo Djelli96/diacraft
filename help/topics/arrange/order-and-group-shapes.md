@@ -36,7 +36,7 @@ A group locked against being taken apart, and a group inside it, stay whole, and
 
 ## The other rows {#more}
 
-- [Convert to Group](ctl:ObjectsConvertToGroup) turns an SVG picture into a group of shapes you can edit. See [Add pictures and SVG drawings](topic:pictures#convert). It also turns each plain shape you drew yourself, such as a rectangle or a line, into a group that looks the same and has no shapes inside it. A shape from a stencil is converted too, but converting it breaks its link to the stencil's master, so DiaCraft asks first; choose OK to convert it or Cancel to leave it as it is. A connector and a shape inside a group are not converted, and the status bar says why. A saved `.odg` file holds such a group as a plain shape.
+- [Convert to Group](ctl:ObjectsConvertToGroup) turns an SVG, EMF or WMF picture into a group of shapes you can edit. See [Add pictures and SVG drawings](topic:pictures#convert). It also turns each plain shape you drew yourself, such as a rectangle or a line, into a group that looks the same and has no shapes inside it. A shape from a stencil is converted too, but converting it breaks its link to the stencil's master, so DiaCraft asks first; choose OK to convert it or Cancel to leave it as it is. A connector and a shape inside a group are not converted, and the status bar says why. A saved `.odg` file holds such a group as a plain shape.
 - [Add to Group](ctl:ObjectsAddToGroup) puts a shape into a group, and [Remove from Group](ctl:ObjectsRemoveFromGroup) takes one out, without ungrouping it. See [Add shapes to a group, or take them out](topic:group-members).
 
 The right-click menu of a shape has the same Group rows.

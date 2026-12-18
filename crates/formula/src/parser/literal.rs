@@ -34,9 +34,15 @@ impl Parser<'_> {
     }
 
     /// A colour, `#` and six hex digits, whose digits do not go on. The position is at the `#`. Anything else after a `#` is
-    /// an error, `#REF!` and the other spellings of an error value among it.
+    /// an error, `#REF!` and the other spellings of an error value among it, except a bare name in the second reading of a text.
     pub(super) fn hash(&mut self) -> Res<Node> {
-        let Some([r, g, b]) = colour(self.rest()) else { return self.fail(ParseErrorKind::BadHash) };
+        let Some([r, g, b]) = colour(self.rest()) else {
+            // In the second reading a `#` may begin a bare name, unless it begins an error value, which has no literal either.
+            return match self.hash_name() {
+                Some(read) => read,
+                None => self.fail(ParseErrorKind::BadHash),
+            };
+        };
         self.pos += 7;
         self.leaf(Expr::Color { r, g, b })
     }

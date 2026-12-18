@@ -5,6 +5,7 @@
 //! looks ahead (a number's unit, a mixed number, a compound literal) looks a bounded distance and puts the position back when
 //! it finds nothing, so the work is linear in the text.
 
+mod bare;
 mod literal;
 mod name;
 mod number;
@@ -31,7 +32,7 @@ pub(crate) struct Node {
 
 /// What [`crate::reference_spans`] has the parser note as it reads: where each reference and each part of a path sits in the source. A parse that notes nothing
 /// (every parse but that one) holds none and pays for none of it.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct Recorder {
     /// One slot for each name chain begun, in the order they began; the slot is filled when what was read is a reference (a call and a `TRUE` leave it empty).
     refs: Vec<Option<RefSpan>>,
@@ -67,24 +68,45 @@ pub(crate) struct Parser<'a> {
     max_nodes: usize,
     /// Set by [`parse_spans`] only.
     rec: Option<Recorder>,
+    /// Whether this is the second reading of a text, in which a run of the characters of before a `!` is one name (`bare.rs`).
+    bare: bool,
+    /// The last run of those characters that was scanned, which a name that begins inside it does not scan again.
+    run: Option<bare::Run>,
+    /// The bytes the scans for the end of a run have looked at: about the length of the text and no more, whatever it holds.
+    looked: usize,
 }
 
 /// Parses `source` as a formula: one leading `=` is allowed. At most `budget` nodes, and never more than `MAX_NODES`.
 pub(crate) fn parse(source: &str, budget: usize) -> Result<Expr, ParseError> {
-    if source.len() > MAX_SOURCE_BYTES {
-        return Err(ParseError { kind: ParseErrorKind::TooLong, offset: MAX_SOURCE_BYTES });
-    }
-    Parser { src: source, pos: 0, nesting: 0, nodes: 0, max_nodes: budget.min(MAX_NODES), rec: None }.formula()
+    read(source, budget, None).map(|(expr, _)| expr)
 }
 
 /// Parses `source` as [`parse`] does, with the limits of the crate, noting in `rec` what it asks for.
 fn parse_noting(source: &str, rec: Recorder) -> Result<Recorder, ParseError> {
+    read(source, MAX_NODES, Some(rec)).map(|(_, rec)| rec.unwrap_or_default())
+}
+
+/// Reads `source` once as a formula has always been read and, when that fails and the text holds a `!`, once more with the bare names of `bare.rs`. A
+/// text that parses the first time is read no other way, so no formula that parsed changes. When both fail the error that reached further is the one given.
+fn read(source: &str, budget: usize, rec: Option<Recorder>) -> Result<(Expr, Option<Recorder>), ParseError> {
     if source.len() > MAX_SOURCE_BYTES {
         return Err(ParseError { kind: ParseErrorKind::TooLong, offset: MAX_SOURCE_BYTES });
     }
-    let mut parser = Parser { src: source, pos: 0, nesting: 0, nodes: 0, max_nodes: MAX_NODES, rec: Some(rec) };
-    parser.formula()?;
-    Ok(parser.rec.unwrap_or_default())
+    let mut first = Parser::new(source, budget, rec.clone(), false);
+    let refused = match first.formula() {
+        Ok(expr) => return Ok((expr, first.rec)),
+        Err(e) => e,
+    };
+    let limit = matches!(refused.kind, ParseErrorKind::Empty | ParseErrorKind::TooDeep | ParseErrorKind::TooManyNodes);
+    if limit || !source.contains('!') {
+        return Err(refused);
+    }
+    let mut second = Parser::new(source, budget, rec, true);
+    match second.formula() {
+        Ok(expr) => Ok((expr, second.rec)),
+        Err(e) if e.offset > refused.offset => Err(e),
+        Err(_) => Err(refused),
+    }
 }
 
 /// Parses `source` as [`parse`] does, with the limits of the crate, and gives where each cell reference sits in it, in the order they begin.
@@ -128,6 +150,11 @@ const WORD_OPERATORS: [(&str, BinaryOp); 12] = [
 ];
 
 impl<'a> Parser<'a> {
+    /// A parser at the start of `src`. `bare` is the second reading of a text (`bare.rs`).
+    fn new(src: &'a str, budget: usize, rec: Option<Recorder>, bare: bool) -> Parser<'a> {
+        Parser { src, pos: 0, nesting: 0, nodes: 0, max_nodes: budget.min(MAX_NODES), rec, bare, run: None, looked: 0 }
+    }
+
     // ---- reading the text
 
     fn rest(&self) -> &'a str {
@@ -325,6 +352,7 @@ impl<'a> Parser<'a> {
             '{' => self.fail(ParseErrorKind::BadGuid),
             '(' => self.group(),
             c if c == '\'' || is_name_start(c) => self.reference(),
+            c if self.bare && bare::begins_bare(c) => self.bare_operand(),
             _ => self.fail(ParseErrorKind::ExpectedOperand),
         }
     }
@@ -340,3 +368,6 @@ impl<'a> Parser<'a> {
         if self.eat(')') { Ok(inner) } else { self.fail(ParseErrorKind::ExpectedCloseParen) }
     }
 }
+
+#[cfg(test)]
+mod tests;

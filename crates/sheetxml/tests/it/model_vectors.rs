@@ -652,6 +652,7 @@ fn what_a_wrapper_of_kept_data_holds_that_no_build_knows_is_counted() {
         content_types: Vec::new(),
         props_rest: vec![(Arc::from("k"), Kept::default())],
         windows: Some(raw("Windows")),
+        shape_data_sets_unread: false,
     }));
     Arc::make_mut(&mut d.sheet).ext.make_mut().odf = Kept { raw: bag(), kept: Passthrough::new() };
     let mut style = Style::default();

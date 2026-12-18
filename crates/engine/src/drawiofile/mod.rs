@@ -107,7 +107,7 @@ pub(crate) fn open(s: &mut Session, cmd: &str, path: &str, bytes: Vec<u8>, reser
 
 /// Whether the file at `path` can be read again when the window opens it once more: a file on a disk can, and so can one the engine's memory holds; one the read took out of that memory
 /// (the browser's file, read once) is put back as it was. `false` when it cannot be put back (no room): the open then goes on, and the shapes that waited stay stand-ins.
-fn keep_to_open_again(path: &str, bytes: &[u8]) -> bool {
+pub(crate) fn keep_to_open_again(path: &str, bytes: &[u8]) -> bool {
     let path = Path::new(path);
     if !crate::memfs::active() || crate::memfs::contains(path) {
         return true;
@@ -159,7 +159,18 @@ fn finish_reserved(
     report: &mut diacraft_mxfile::Report,
     live_room: u64,
 ) -> std::result::Result<Finished, DrawioError> {
+    crate::draw::links::write_page_refs(doc);
     swap_library_shapes(doc, report, live_room);
+    finish_in_room(doc, report, live_room)
+}
+
+/// Finishes `doc`, which `report` describes, within `live_room`: the room's count of the live model and the evaluator's charges refuses a drawing whose finish does not fit, in the words an
+/// open gives. The library shapes have been made instances of their masters and the page references written before this is called.
+pub(crate) fn finish_in_room(
+    doc: &mut diacraft_doc::Document,
+    report: &diacraft_mxfile::Report,
+    live_room: u64,
+) -> std::result::Result<Finished, DrawioError> {
     let short = || DrawioError {
         kind: ErrorKind::TooBig,
         class: class::OUT_OF_MEMORY,
@@ -170,7 +181,7 @@ fn finish_reserved(
     if !room.finish_fits(doc) {
         return Err(short());
     }
-    let finished = room.enter(|| finish(doc, &*report));
+    let finished = room.enter(|| finish(doc, report));
     if room.accepted(doc) { Ok(finished) } else { Err(short()) }
 }
 

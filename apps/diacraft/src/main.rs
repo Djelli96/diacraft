@@ -36,7 +36,7 @@ use diacraft_desktop::marker::{self, Store};
 use diacraft_desktop::sentinel::{self, Sentinel};
 use diacraft_desktop::{control_server, dialogs, logging, printing, startup, system_clipboard};
 use diacraft_engine::guard;
-use diacraft_engine::prefs::RecentStore;
+use diacraft_engine::prefs::{MyShapesStore, RecentStore};
 use diacraft_ui_egui::prefs_host::{Profile, WindowPrefs};
 use diacraft_ui_egui::{DiacraftApp, WindowButton, WindowButtons};
 
@@ -110,19 +110,33 @@ struct Launch {
     control_port: Option<u16>,
     /// `--automation-open-links`.
     open_links: bool,
+    /// The language to start the window in (`--lang`, `DIACRAFT_LANG`): `None` leaves the person's setting.
+    language: Option<String>,
     path: Option<String>,
     /// Document requests belong to this launch, so a graphics retry keeps files received before a window exists.
     #[cfg(not(target_arch = "wasm32"))]
     document_opens: diacraft_ui_egui::DocumentOpens,
-    /// The notices the window starts with besides the control server's and the graphics': the window icon's, the settings' and the list of recent drawings'.
-    notes: [Option<String>; 3],
+    /// The notices the window starts with besides the control server's and the graphics': the window icon's, the settings', the list of recent drawings' and My Shapes'.
+    notes: [Option<String>; 4],
     profile: Profile<WindowPrefs>,
     /// The list of recent drawings: `recent.toml` in the platform's folder for state, none under `DIACRAFT_NO_PREFS`.
     recent: RecentStore,
+    /// The stencils the person keeps: the `My Shapes` folder, in memory for the run where there is none.
+    my_shapes: Arc<dyn MyShapesStore>,
     /// Where Delete file's safety copies go (Windows): `deleted-copies` beside the list of recent drawings, in DiaCraft's folder for state; `None` with no such folder.
     copies: Option<std::path::PathBuf>,
     /// This start's mark (`sentinel`): the window takes it away once it is ready, and says which earlier starts did not finish.
     start: Arc<Sentinel>,
+}
+
+/// `DIACRAFT_I18N_DIR`: a folder of translation catalogs read at start, whose rows replace the built-in ones, so that a correction is seen before it is built in. What is
+/// wrong with it goes to the log, and a catalog that is not used leaves the built-in one.
+fn use_translation_folder() {
+    if let Some(dir) = std::env::var_os("DIACRAFT_I18N_DIR").filter(|d| !d.is_empty()) {
+        for problem in diacraft_i18n::use_folder(std::path::Path::new(&dir)) {
+            log::warn!("translation folder: {problem}");
+        }
+    }
 }
 
 fn run(options: &Options) -> ExitCode {
@@ -133,6 +147,7 @@ fn run(options: &Options) -> ExitCode {
     };
     start_logging();
     say_build();
+    use_translation_folder();
     // From here to a window that is ready, a start that crashes, or hangs until it is ended, is reported by the next one (`sentinel`).
     let start = Arc::new(Sentinel::begin(start_marks().as_deref(), env!("CARGO_PKG_VERSION")));
     match &roots {
@@ -150,6 +165,8 @@ fn run(options: &Options) -> ExitCode {
     let (profile, prefs_note, settings_dir) = open_prefs();
     // The list of recent drawings: apart from `config.toml`, in the platform's folder for state. What is wrong with it is said as the settings' is.
     let (recent, recent_note, copies) = open_recent();
+    // My Shapes: the folder is made when a stencil is first saved there. A place that cannot be found is said once, in the status bar.
+    let (my_shapes, my_shapes_note) = open_my_shapes();
     // The machine's fonts are read on a thread of its own from here on, and shared with the engine at once: the first frame never waits for
     // them (a cold disk takes seconds). What needs them waits, on its own thread (`startup`).
     let fonts = startup::begin();
@@ -165,12 +182,14 @@ fn run(options: &Options) -> ExitCode {
         roots,
         control_port: options.control_port,
         open_links: options.open_links,
+        language: options.language.clone(),
         path: options.path.clone(),
         #[cfg(not(target_arch = "wasm32"))]
         document_opens: document_opens.clone(),
-        notes: [icon_notice, prefs_note, recent_note],
+        notes: [icon_notice, prefs_note, recent_note, my_shapes_note],
         profile,
         recent,
+        my_shapes,
         copies,
         start: Arc::clone(&start),
     }));
@@ -289,6 +308,7 @@ fn create_app(
         .with_stencil_picker(dialogs::stencil_picker())
         .with_compare_pickers(dialogs::compare_picker(), dialogs::compare_results_picker())
         .with_picture_picker(dialogs::picture_picker())
+        .with_dictionary_picker(dialogs::dictionary_picker())
         .with_link_file_picker(dialogs::link_file_picker())
         .with_employee_picker(dialogs::employee_picker())
         .with_data_pickers(dialogs::data_pickers())
@@ -312,19 +332,26 @@ fn create_app(
     {
         app = app.with_document_opens(launch.document_opens, &cc.egui_ctx);
     }
-    let [icon_notice, prefs_note, recent_note] = launch.notes;
+    let [icon_notice, prefs_note, recent_note, my_shapes_note] = launch.notes;
     // First: a start that did not finish is what a person is most likely looking for, and the status bar cuts a long notice at its end.
-    if let Some(notice) = join_notices([launch.start.notice(), notice, icon_notice, prefs_note, recent_note, fallback_notice(cc, rung)]) {
+    if let Some(notice) =
+        join_notices([launch.start.notice(), notice, icon_notice, prefs_note, recent_note, my_shapes_note, fallback_notice(cc, rung)])
+    {
         app = app.with_notice(notice);
     }
-    app = app.with_prefs(launch.profile).with_recent(launch.recent);
+    app = app.with_prefs(launch.profile).with_recent(launch.recent).with_my_shapes_store(launch.my_shapes);
+    // With nothing chosen the window follows the system's preferred languages, and `--lang` overrides the setting for this run.
+    app = app.with_system_languages(diacraft_i18n::system_languages());
+    if let Some(code) = launch.language {
+        app = app.with_language_override(code);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(root) = launch.copies.as_deref().and_then(std::path::Path::parent) {
         app = app.with_recovery(root.join("Recovery"));
     }
     // The window takes the clipboard's keys itself, as the native options ask the toolkit to give them.
     app = app.with_raw_clipboard_keys();
-    // Copy and Cut of shapes hand the system clipboard one item in several formats, and Paste reads it (CLIP.LIB); with none, the window gives their text to egui's.
+    // Copy and Cut of shapes hand the system clipboard one item in several formats, and Paste reads it; with none, the window gives their text to egui's.
     match system_clipboard::Desktop::system() {
         Ok(clipboard) => app = app.with_system_clipboard(Box::new(clipboard)),
         Err(why) => log::warn!("no system clipboard of our own: {why}"),
@@ -405,8 +432,18 @@ fn open_recent() -> (RecentStore, Option<String>, Option<std::path::PathBuf>) {
     (recent, (!report.notes.is_empty()).then(|| report.notes.join("; ")), copies)
 }
 
+/// Opens My Shapes and logs where it is, once. The sentence is for the status bar, and is set only where the Documents folder could not be found.
+fn open_my_shapes() -> (Arc<dyn MyShapesStore>, Option<String>) {
+    let (store, report) = diacraft_engine::prefs::open_my_shapes_from_env();
+    match &report.dir {
+        Some(dir) => log::info!("My Shapes in {} ({})", dir.display(), report.rule),
+        None => log::info!("My Shapes: {}", report.rule),
+    }
+    (store, report.notice)
+}
+
 /// The notices the window starts with, one sentence: those there are, in order.
-fn join_notices(parts: [Option<String>; 6]) -> Option<String> {
+fn join_notices(parts: [Option<String>; 7]) -> Option<String> {
     let parts: Vec<String> = parts.into_iter().flatten().collect();
     (!parts.is_empty()).then(|| parts.join("; "))
 }

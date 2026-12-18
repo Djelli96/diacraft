@@ -1,0 +1,929 @@
+# DiaCraft's own rows for Brazilian Portuguese: a row for every row of i18n/app/source.tsv, in its order (the ribbon, the mini toolbar, the menus of a right
+# click on the drawing, the Language and Proofing pages of Options, and the dialogs that are translated).
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the style note in
+# docs/translating.md and the glossary beside this file. No other program's translation was consulted; see ATTRIBUTION.md.
+# A row is: context, the English text, the translation, separated by tabs. A label with no row shows in English.
+# A length keeps the form the boxes of the window read (0.25 in, 2.5 mm, 1 1/2 pt), so its row repeats the English text.
+	A text longer than a million characters was checked up to its first million.	Um texto com mais de um milhão de caracteres foi verificado até o primeiro milhão.
+	Accessibility	Acessibilidade
+	Add	Adicionar
+	Add to Dictionary	Adicionar ao dicionário
+	Add words to	Adicionar palavras a
+	Add-ins	Extensões
+	Add...	Adicionar...
+	Adding a file needs a file dialog, which this build does not have.	Adicionar um arquivo exige uma caixa de diálogo de arquivos, que esta versão não tem.
+	Advanced	Avançadas
+	All languages	Todos os idiomas
+	Angle	Ângulo
+	Apply	Aplicar
+	Array Shapes	Repetir formas em matriz
+	AutoCorrect Options...	Opções de correção automática...
+	AutoCorrect comes in DiaCraft 0.3.1.	A correção automática chega no DiaCraft 0.3.1.
+	Between shape centers	Entre os centros das formas
+	Between shape edges	Entre as bordas das formas
+	Bottom	Inferior
+	Bottom edges	Bordas inferiores
+	Cancel	Cancelar
+	Center	Centro
+	Centers across	Centros
+	Change	Alterar
+	Change All	Alterar todas
+	Change Default	Alterar padrão
+	Change to	Alterar para
+	Check grammar (DiaCraft)	Verificar gramática (DiaCraft)
+	Check spelling as you type	Verificar ortografia ao digitar
+	Checking page {page} of {pages}...	Verificando página {page} de {pages}...
+	Checking...	Verificando...
+	Close	Fechar
+	Columns	Colunas
+	Columns, Number	Colunas, número
+	Columns, Spacing	Colunas, espaçamento
+	Create	Criar
+	Create guides and glue shapes to them	Criar guias e prender as formas a elas
+	Custom Dictionaries	Dicionários personalizados
+	Custom Dictionaries...	Dicionários personalizados...
+	Custom dictionaries are not used while Suggest from main dictionary only is on.	Os dicionários personalizados não são usados enquanto Sugerir apenas do dicionário principal estiver ativado.
+	Customize Ribbon	Barra de comandos
+	Customize the ribbon	Personalizar a barra de comandos
+	Delete	Excluir
+	Delete All	Excluir todas
+	Delete All: press again	Excluir todas: pressione de novo
+	Delete Repeated Word	Excluir palavra repetida
+	Dictionary language	Idioma do dicionário
+	Direction	Direção
+	Distance	Distância
+	Distance/Angle	Distância/ângulo
+	Distribute Shapes	Distribuir formas
+	Done	Concluir
+	Duplicate	Duplicar
+	Edit Word List	Editar lista de palavras
+	Edit Word List: {name}	Editar lista de palavras: {name}
+	Equal gaps across	Espaços iguais
+	Equal gaps down	Espaços iguais
+	Flag repeated words	Sinalizar palavras repetidas
+	General	Gerais
+	Grammar checking comes in DiaCraft 0.3.1.	A verificação gramatical chega no DiaCraft 0.3.1.
+	Hide spelling errors	Ocultar erros de ortografia
+	Horizontal	Horizontal
+	Horizontal distribution	Distribuição horizontal
+	Horizontal/Vertical	Horizontal/vertical
+	Ignore	Ignorar
+	Ignore All	Ignorar todas
+	Ignore Internet and file addresses	Ignorar endereços de Internet e de arquivos
+	Ignore words in UPPERCASE	Ignorar palavras em MAIÚSCULAS
+	Ignore words that contain numbers	Ignorar palavras que contêm números
+	Language	Idioma
+	Left	Esquerda
+	Left edges	Bordas esquerdas
+	Loading the dictionaries for {names}...	Carregando os dicionários para {names}...
+	Loading the dictionary for {name}...	Carregando o dicionário para {name}...
+	Match primary shape's rotation	Seguir a rotação da forma principal
+	Middles down	Centros
+	Move Shapes	Mover formas
+	Move the shapes selected from where they are.	Mova as formas selecionadas a partir de onde estão.
+	Name	Nome
+	New	Novo
+	No custom dictionaries. Add to Dictionary makes Custom.	Nenhum dicionário personalizado. Adicionar ao dicionário cria o Custom.
+	No suggestions	Sem sugestões
+	Not checked:	Não verificado:
+	Not in dictionary	Não consta no dicionário
+	Number	Número
+	OK	OK
+	Open menu	Abrir menu
+	Options	Opções
+	Proofing	Revisão de texto
+	Quick Access Toolbar	Barra de acesso rápido
+	Remove	Remover
+	Repeat the shapes selected in rows and columns.	Repita as formas selecionadas em linhas e colunas.
+	Repeated word	Palavra repetida
+	Right	Direita
+	Right edges	Bordas direitas
+	Rows	Linhas
+	Rows, Number	Linhas, número
+	Rows, Spacing	Linhas, espaçamento
+	Save	Salvamento
+	Space	Espaços
+	Space three shapes or more evenly between the outermost two. Choose one way, down the page or across it.	Espace três ou mais formas por igual entre as duas das extremidades. Escolha um sentido, de cima para baixo ou de um lado ao outro da página.
+	Spacing	Espaçamento
+	Spelling	Ortografia
+	Spelling...	Ortografia...
+	Suggest from main dictionary only	Sugerir apenas do dicionário principal
+	Suggestions	Sugestões
+	The file chooser closed.	O seletor de arquivos foi fechado.
+	The spelling check is complete.	A verificação ortográfica foi concluída.
+	Top	Superior
+	Top edges	Bordas superiores
+	Trust Center	Central de confiança
+	Turn on Check spelling as you type first.	Ative primeiro Verificar ortografia ao digitar.
+	Vertical	Vertical
+	Vertical distribution	Distribuição vertical
+	When checking as you type	Ao verificar durante a digitação
+	When correcting spelling	Ao corrigir a ortografia
+	Word	Palavra
+	default	padrão
+	give a whole number.	informe um número inteiro.
+	{name} (not available yet)	{name} (ainda não disponível)
+	{n} words	{n} palavras
+ribbon	0 in	0 in
+ribbon	0 mm	0 mm
+ribbon	0% (opaque)	0% (opaco)
+ribbon	0.0625 in	0.0625 in
+ribbon	0.125 in	0.125 in
+ribbon	0.1875 in	0.1875 in
+ribbon	0.25 in	0.25 in
+ribbon	0.375 in	0.375 in
+ribbon	0.5 in	0.5 in
+ribbon	0.75 in	0.75 in
+ribbon	1 1/2 pt	1 1/2 pt
+ribbon	1 in	1 in
+ribbon	1 pt	1 pt
+ribbon	1/2 pt	1/2 pt
+ribbon	1/4 pt	1/4 pt
+ribbon	10 mm	10 mm
+ribbon	100% (clear)	100% (transparente)
+ribbon	15 mm	15 mm
+ribbon	2 1/4 pt	2 1/4 pt
+ribbon	2.5 mm	2.5 mm
+ribbon	20 mm	20 mm
+ribbon	25%	25%
+ribbon	3 pt	3 pt
+ribbon	3-D Options...	Opções 3D...
+ribbon	3-D Rotation	Rotação 3D
+ribbon	3-D Rotation Options...	Opções de rotação 3D...
+ribbon	3/4 pt	3/4 pt
+ribbon	30 mm	30 mm
+ribbon	4 1/2 pt	4 1/2 pt
+ribbon	40 mm	40 mm
+ribbon	5 mm	5 mm
+ribbon	50%	50%
+ribbon	6 pt	6 pt
+ribbon	7.5 mm	7.5 mm
+ribbon	75%	75%
+ribbon	A size is a number of points from more than 0 to 1000.	Um tamanho é um número de pontos maior que 0 e de no máximo 1000.
+ribbon	About DiaCraft	Sobre o DiaCraft
+ribbon	Above Shape	Acima da forma
+ribbon	Above shape, left	Acima da forma, à esquerda
+ribbon	Accessibility	Acessibilidade
+ribbon	Add Comment	Adicionar comentário
+ribbon	Add Current Pen to Favorite Pens	Adicionar caneta atual às favoritas
+ribbon	Add Paper	Adicionar papel
+ribbon	Add a dictionary from a file...	Adicionar um dicionário de um arquivo...
+ribbon	Add a language	Adicionar um idioma
+ribbon	Add to Group	Adicionar ao grupo
+ribbon	Add to Quick Access Toolbar	Adicionar à barra de acesso rápido
+ribbon	Add to Underlying Container	Adicionar ao contêiner subjacente
+ribbon	Add-Ons	Complementos
+ribbon	Add-ins	Extensões
+ribbon	Advanced Data Graphics	Gráficos de dados avançados
+ribbon	Advanced Data Linking	Vinculação de dados avançada
+ribbon	Align	Alinhar
+ribbon	Align Bottom	Alinhar à parte inferior
+ribbon	Align Center	Alinhar ao centro
+ribbon	Align Left	Alinhar à esquerda
+ribbon	Align Middle	Alinhar ao meio
+ribbon	Align Right	Alinhar à direita
+ribbon	Align Text	Alinhar texto
+ribbon	Align Top	Alinhar à parte superior
+ribbon	All Caps	Tudo em maiúsculas
+ribbon	Allow Themes	Permitir temas
+ribbon	Always Fit to Contents	Sempre ajustar ao conteúdo
+ribbon	Apply Automatic Layouts to Shape Styles	Aplicar layouts automáticos aos estilos de forma
+ribbon	Apply Theme to New Shapes	Aplicar tema a novas formas
+ribbon	Apply after Linking Data to Shapes	Aplicar após vincular dados a formas
+ribbon	Apply to All Pages	Aplicar a todas as páginas
+ribbon	Apply to Current Page	Aplicar à página atual
+ribbon	Arc	Arco
+ribbon	Area Select	Seleção por área
+ribbon	Arrange	Organizar
+ribbon	Arrange All	Organizar todas
+ribbon	Arrange Subordinates	Organizar subordinados
+ribbon	Array Shapes...	Repetir formas em matriz...
+ribbon	Arrow	Seta
+ribbon	Arrows	Setas
+ribbon	As the display language	Igual ao do idioma de exibição
+ribbon	As the system	Igual ao do sistema
+ribbon	Assign to Layer	Atribuir à camada
+ribbon	Auto Align	Alinhar automaticamente
+ribbon	Auto Align & Space	Alinhar e espaçar automaticamente
+ribbon	Auto Size	Tamanho automático
+ribbon	Auto Space	Espaçar automaticamente
+ribbon	Auto-Create Shapes	Criar formas automaticamente
+ribbon	AutoConnect	Conexão automática
+ribbon	Autolink After Refresh	Vincular automaticamente após atualizar
+ribbon	Automatic	Automático
+ribbon	Automatic Resize	Redimensionamento automático
+ribbon	Available Data Graphics	Gráficos de dados disponíveis
+ribbon	Avoid Page Breaks	Evitar quebras de página
+ribbon	Back	Voltar
+ribbon	Background Color	Cor do plano de fundo
+ribbon	Background Page...	Página de fundo...
+ribbon	Backgrounds	Planos de fundo
+ribbon	Begin Arrow	Seta inicial
+ribbon	Behavior	Comportamento
+ribbon	Below Shape	Abaixo da forma
+ribbon	Below shape, left	Abaixo da forma, à esquerda
+ribbon	Bevel	Bisel
+ribbon	Blank Page	Página em branco
+ribbon	Bold	Negrito
+ribbon	Borders & Titles	Bordas e títulos
+ribbon	Borders and Titles	Bordas e títulos
+ribbon	Bottom	Inferior
+ribbon	Bottom Edge	Borda inferior
+ribbon	Bottom to Top	De baixo para cima
+ribbon	Bottom, far right	Parte inferior, extrema direita
+ribbon	Bring Forward	Avançar um nível
+ribbon	Bring to Front	Trazer para a frente
+ribbon	Browse to Other Document	Procurar outro documento
+ribbon	Built-In	Predefinidos
+ribbon	Bullets	Marcadores
+ribbon	CAD Drawing	Desenho CAD
+ribbon	COM Add-ins	Extensões COM
+ribbon	Callout	Chamada
+ribbon	Capitalize Each Word	Iniciais maiúsculas
+ribbon	Card Styles	Estilos de cartão
+ribbon	Cascade	Em cascata
+ribbon	Center	Centralizar
+ribbon	Centered	Centralizada
+ribbon	Change Case	Maiúsculas e minúsculas
+ribbon	Change Picture	Trocar imagem
+ribbon	Change Shape	Trocar forma
+ribbon	Change Style	Trocar estilo
+ribbon	Chart	Gráfico
+ribbon	Check Accessibility	Verificar acessibilidade
+ribbon	Check Diagram	Verificar diagrama
+ribbon	Check Mark	Marca de seleção
+ribbon	Choose a field in Data Graphic Fields to give it a style: a callout, an icon set, a data bar or colors.	Escolha um campo em Campos do gráfico de dados para dar um estilo a ele: uma chamada, um conjunto de ícones, uma barra de dados ou cores.
+ribbon	Circle	Círculo
+ribbon	Circular	Circular
+ribbon	Clipboard	Área de transferência
+ribbon	Close Shape	Fechar forma
+ribbon	Close Window	Fechar janela
+ribbon	Close dash	Traço, apertado
+ribbon	Close dash, dash, dot	Dois traços e ponto, apertado
+ribbon	Close dash, dot	Traço e ponto, apertado
+ribbon	Close dash, dot, dot	Traço e dois pontos, apertado
+ribbon	Close dot	Ponto, apertado
+ribbon	Close long dash, dash	Traço longo e traço, apertado
+ribbon	Close long dash, dash, dash	Traço longo e dois traços, apertado
+ribbon	Code	Código
+ribbon	Collapse the Ribbon	Recolher a barra de comandos
+ribbon	Color	Cor
+ribbon	Color by Value	Cor por valor
+ribbon	Colors	Cores
+ribbon	Combine	Combinar
+ribbon	Comments	Comentários
+ribbon	Comments Pane	Painel de comentários
+ribbon	Compact Tree	Árvore compacta
+ribbon	Compact tree, down and right	Árvore compacta, para baixo e para a direita
+ribbon	Compact tree, left and down	Árvore compacta, para a esquerda e para baixo
+ribbon	Compact tree, right and down	Árvore compacta, para a direita e para baixo
+ribbon	Compact tree, up and right	Árvore compacta, para cima e para a direita
+ribbon	Compare	Comparar
+ribbon	Compare Drawings	Comparar desenhos
+ribbon	Configure	Configurar
+ribbon	Connection Point	Ponto de conexão
+ribbon	Connection Points	Pontos de conexão
+ribbon	Connector	Conector
+ribbon	Connectors	Conectores
+ribbon	Contact Support	Falar com o suporte
+ribbon	Container	Contêiner
+ribbon	Container Format	Formato do contêiner
+ribbon	Container Styles	Estilos de contêiner
+ribbon	Controls	Controles
+ribbon	Convert	Converter
+ribbon	Convert to Group	Converter em grupo
+ribbon	Copy	Copiar
+ribbon	Copy Page as Excalidraw	Copiar página como Excalidraw
+ribbon	Copy as Excalidraw	Copiar como Excalidraw
+ribbon	Copy as draw.io Diagram	Copiar como diagrama do draw.io
+ribbon	Create	Criar
+ribbon	Create New	Criar novo
+ribbon	Create New Data Graphic...	Criar novo gráfico de dados...
+ribbon	Create New Theme Colors...	Criar novas cores de tema...
+ribbon	Create Workflow	Criar fluxo de trabalho
+ribbon	Create from Data	Criar a partir de dados
+ribbon	Create from Selection	Criar a partir da seleção
+ribbon	Cross-Functional Flowchart	Fluxograma interfuncional
+ribbon	Crossbar and disc	Barra e disco
+ribbon	Curved Connector	Conector curvo
+ribbon	Curved Lines	Linhas curvas
+ribbon	Custom	Personalizados
+ribbon	Custom Import	Importação personalizada
+ribbon	Customize the Ribbon...	Personalizar a barra de comandos...
+ribbon	Cut	Recortar
+ribbon	Dash	Traço
+ribbon	Dash, dash, dot	Dois traços e ponto
+ribbon	Dash, dot	Traço e ponto
+ribbon	Dash, dot, dot	Traço e dois pontos
+ribbon	Dashes	Tracejado
+ribbon	Data	Dados
+ribbon	Data Bar	Barra de dados
+ribbon	Data Graphic Fields	Campos do gráfico de dados
+ribbon	Data Graphics	Gráficos de dados
+ribbon	Decorative	Decorativas
+ribbon	Decorative Begin	Início decorativo
+ribbon	Decorative Dashes	Tracejados decorativos
+ribbon	Decorative End	Fim decorativo
+ribbon	Decrease Font Size	Diminuir tamanho da fonte
+ribbon	Decrease Indent	Diminuir recuo
+ribbon	Default	Padrão
+ribbon	Define Shape Data...	Definir dados da forma...
+ribbon	Delete	Excluir
+ribbon	Delete Picture	Excluir imagem
+ribbon	Dense lattice	Treliça densa
+ribbon	Dense speckle	Pontilhado denso
+ribbon	Design	Design
+ribbon	Design Mode	Modo de design
+ribbon	Designs	Designs
+ribbon	Developer	Desenvolvedor
+ribbon	DiaCraft Rule Set	Conjunto de regras do DiaCraft
+ribbon	DiaCraft designs	Designs do DiaCraft
+ribbon	Diagonal lattice	Treliça diagonal
+ribbon	Diagonal lines, falling	Linhas diagonais, descendentes
+ribbon	Diagonal lines, rising	Linhas diagonais, ascendentes
+ribbon	Diagram Parts	Partes do diagrama
+ribbon	Diagram Validation	Validação do diagrama
+ribbon	Diamond	Losango
+ribbon	Direction	Direção
+ribbon	Disband Container	Dissolver contêiner
+ribbon	Disc	Disco
+ribbon	Disc and crossbar	Disco e barra
+ribbon	Disc and crossbar, hollow	Disco e barra, vazado
+ribbon	Disc and long diamond	Disco e losango longo
+ribbon	Disc and long diamond, hollow	Disco e losango longo, vazado
+ribbon	Disc and three crossbars	Disco e três barras
+ribbon	Disc and three crossbars, hollow	Disco e três barras, vazado
+ribbon	Disc and two crossbars	Disco e duas barras
+ribbon	Disc and two crossbars, hollow	Disco e duas barras, vazado
+ribbon	Disc at the end, hollow	Disco na extremidade, vazado
+ribbon	Disc begin, Disc end	Disco no início, disco no fim
+ribbon	Disc begin, Triangle end	Disco no início, triângulo no fim
+ribbon	Disc, hollow	Disco, vazado
+ribbon	Disc, second form	Disco, segunda versão
+ribbon	Display Data	Exibir dados
+ribbon	Display language	Idioma de exibição
+ribbon	Distribute Horizontally	Distribuir horizontalmente
+ribbon	Distribute Vertically	Distribuir verticalmente
+ribbon	Document	Documento
+ribbon	Document Stencil	Estêncil do documento
+ribbon	Dot	Ponto
+ribbon	Double Connection Points	Dobrar pontos de conexão
+ribbon	Draw	Desenhar
+ribbon	Draw Horizontal Text Box	Desenhar caixa de texto horizontal
+ribbon	Draw with Touch	Desenhar com toque
+ribbon	Drawing Explorer	Explorador de desenho
+ribbon	Drawing Tools	Ferramentas de desenho
+ribbon	Duplicate	Duplicar
+ribbon	Duplicate This Page	Duplicar esta página
+ribbon	Dynamic Grid	Grade dinâmica
+ribbon	Each color represents a range of values	Cada cor representa um intervalo de valores
+ribbon	Each color represents a unique value	Cada cor representa um valor único
+ribbon	Edit Alt Text...	Editar texto alternativo...
+ribbon	Edit Data Graphic...	Editar gráfico de dados...
+ribbon	Edit Formula	Editar fórmula
+ribbon	Edit Hyperlinks...	Editar hiperlinks...
+ribbon	Edit Link	Editar link
+ribbon	Edit Text	Editar texto
+ribbon	Edit...	Editar...
+ribbon	Editing	Edição
+ribbon	Editing languages	Idiomas de edição
+ribbon	Effects	Efeitos
+ribbon	Ellipse	Elipse
+ribbon	Embellishment	Ornamentação
+ribbon	End Arrow	Seta final
+ribbon	Event Monitor	Monitor de eventos
+ribbon	Expand as Needed	Expandir conforme necessário
+ribbon	Expand the Ribbon	Expandir a barra de comandos
+ribbon	Export	Exportar
+ribbon	External Data	Dados externos
+ribbon	External Data Window	Janela Dados externos
+ribbon	Extras	Extras
+ribbon	Families	Famílias
+ribbon	Far Left	Extrema esquerda
+ribbon	Far Right	Extrema direita
+ribbon	Feedback	Feedback
+ribbon	Field	Campo
+ribbon	Field: {name}	Campo: {name}
+ribbon	File	Arquivo
+ribbon	Fill	Preenchimento
+ribbon	Fill Options...	Opções de preenchimento...
+ribbon	Find	Localizar
+ribbon	Find a font	Localizar uma fonte
+ribbon	Find a language	Localizar um idioma
+ribbon	Find...	Localizar...
+ribbon	Fine grid	Grade fina
+ribbon	Fine lattice	Treliça fina
+ribbon	Fit Curve	Ajustar curva
+ribbon	Fit to Contents	Ajustar ao conteúdo
+ribbon	Fit to Drawing	Ajustar ao desenho
+ribbon	Fit to Page	Ajustar à página
+ribbon	Fit to Window	Ajustar à janela
+ribbon	Flip Horizontal	Espelhar na horizontal
+ribbon	Flip Vertical	Espelhar na vertical
+ribbon	Flowchart	Fluxograma
+ribbon	Flowchart Rule Set	Conjunto de regras de fluxograma
+ribbon	Flowchart, bottom to top	Fluxograma, de baixo para cima
+ribbon	Flowchart, left to right	Fluxograma, da esquerda para a direita
+ribbon	Flowchart, right to left	Fluxograma, da direita para a esquerda
+ribbon	Flowchart, top to bottom	Fluxograma, de cima para baixo
+ribbon	Font	Fonte
+ribbon	Font Color	Cor da fonte
+ribbon	Font Size	Tamanho da fonte
+ribbon	Font...	Fonte...
+ribbon	Fork	Forquilha
+ribbon	Fork and crossbar	Forquilha e barra
+ribbon	Fork and disc	Forquilha e disco
+ribbon	Format Object	Formatar objeto
+ribbon	Format Painter	Copiar formatação
+ribbon	Format Shape	Formatar forma
+ribbon	Formula Tracing	Rastreamento de fórmulas
+ribbon	Formulas	Fórmulas
+ribbon	Forward	Avançar
+ribbon	Fragment	Fragmentar
+ribbon	Freeform	Forma livre
+ribbon	Full Screen	Tela inteira
+ribbon	Glow	Brilho
+ribbon	Glow Options...	Opções de brilho...
+ribbon	Glow Variations	Variações de brilho
+ribbon	Gradient	Gradiente
+ribbon	Grid	Grade
+ribbon	Grid Settings...	Configurações da grade...
+ribbon	Group	Agrupar
+ribbon	Guides	Guias
+ribbon	Halve Connection Points	Reduzir pontos de conexão à metade
+ribbon	Hanging, to the Left	Pendente, à esquerda
+ribbon	Hanging, to the Right	Pendente, à direita
+ribbon	Heading Style	Estilo do título
+ribbon	Heavy diagonals, falling	Diagonais grossas, descendentes
+ribbon	Heavy diagonals, rising	Diagonais grossas, ascendentes
+ribbon	Heavy horizontal bars	Barras horizontais grossas
+ribbon	Heavy vertical bars	Barras verticais grossas
+ribbon	Height	Altura
+ribbon	Help	Ajuda
+ribbon	Help & Support	Ajuda e suporte
+ribbon	Hide Picture	Ocultar imagem
+ribbon	Hide Quick Access Toolbar	Ocultar barra de acesso rápido
+ribbon	Hierarchy	Hierarquia
+ribbon	Hierarchy, bottom to top	Hierarquia, de baixo para cima
+ribbon	Hierarchy, left to right	Hierarquia, da esquerda para a direita
+ribbon	Hierarchy, right to left	Hierarquia, da direita para a esquerda
+ribbon	Hierarchy, top to bottom	Hierarquia, de cima para baixo
+ribbon	High	Alto
+ribbon	Hold Esc to leave.	Mantenha Esc pressionada para sair.
+ribbon	Hollow Square	Quadrado vazado
+ribbon	Home	Início
+ribbon	Horizontal	Horizontal
+ribbon	Horizontal lines	Linhas horizontais
+ribbon	Hyperlink...	Hiperlink...
+ribbon	Icon Set	Conjunto de ícones
+ribbon	Icons	Ícones
+ribbon	Ignore Rule	Ignorar regra
+ribbon	Ignore This Issue	Ignorar este problema
+ribbon	Illustrations	Ilustrações
+ribbon	Import	Importar
+ribbon	Import Rules From	Importar regras de
+ribbon	Increase Font Size	Aumentar tamanho da fonte
+ribbon	Increase Indent	Aumentar recuo
+ribbon	Ink to Shape	Tinta em forma
+ribbon	Ink to Text	Tinta em texto
+ribbon	Inner	Interna
+ribbon	Insert	Inserir
+ribbon	Insert 'Swimlane' After	Inserir “Raia” depois
+ribbon	Insert 'Swimlane' Before	Inserir “Raia” antes
+ribbon	Insert Field...	Inserir campo...
+ribbon	Insert Legend	Inserir legenda
+ribbon	Insert Picture	Inserir imagem
+ribbon	Insert Separator	Inserir separador
+ribbon	Insert Swimlane After	Inserir raia depois
+ribbon	Insert Swimlane Before	Inserir raia antes
+ribbon	Intersect	Intersectar
+ribbon	Issues Window	Janela Problemas
+ribbon	Italic	Itálico
+ribbon	Join	Juntar
+ribbon	Justify	Justificar
+ribbon	Landscape	Paisagem
+ribbon	Language	Idioma
+ribbon	Language Preferences...	Preferências de idioma...
+ribbon	Lasso Select	Seleção por laço
+ribbon	Layer Properties	Propriedades da camada
+ribbon	Layers	Camadas
+ribbon	Layout	Layout
+ribbon	Layout & Routing	Layout e roteamento
+ribbon	Left	Esquerda
+ribbon	Left Edge	Borda esquerda
+ribbon	Left to Right	Da esquerda para a direita
+ribbon	Left-to-Right	Da esquerda para a direita
+ribbon	Light speckle	Pontilhado leve
+ribbon	Line	Linha
+ribbon	Line Options...	Opções de linha...
+ribbon	Linear, Bottom to Top	Linear, de baixo para cima
+ribbon	Linear, Left to Right	Linear, da esquerda para a direita
+ribbon	Linear, Right to Left	Linear, da direita para a esquerda
+ribbon	Linear, Top to Bottom	Linear, de cima para baixo
+ribbon	Link	Link
+ribbon	Link Data	Vincular dados
+ribbon	Link to Existing	Criar link para existente
+ribbon	Links	Links
+ribbon	Loading fonts	Carregando fontes
+ribbon	Lock Container	Bloquear contêiner
+ribbon	Long dash, dash	Traço longo e traço
+ribbon	Long dash, dash, dash	Traço longo e dois traços
+ribbon	Long diamond, hollow	Losango longo, vazado
+ribbon	Long diamond, hollow begin, Triangle end	Losango longo, vazado no início, triângulo no fim
+ribbon	Long triangle	Triângulo longo
+ribbon	Long triangle begin, Long triangle end	Triângulo longo no início, triângulo longo no fim
+ribbon	Long triangle begin, no end	Triângulo longo no início, nada no fim
+ribbon	Long triangle, hollow	Triângulo longo, vazado
+ribbon	Low	Baixo
+ribbon	Macro Security	Segurança de macros
+ribbon	Macros	Macros
+ribbon	Margins	Margens
+ribbon	Master Explorer	Explorador de mestres
+ribbon	Medium	Médio
+ribbon	Medium speckle	Pontilhado médio
+ribbon	Membership	Membros
+ribbon	Middle	Meio
+ribbon	Mini toolbar	Minibarra de ferramentas
+ribbon	More Arrows...	Mais setas...
+ribbon	More Colors...	Mais cores...
+ribbon	More Data Graphics	Mais gráficos de dados
+ribbon	More Distribute Options...	Mais opções de distribuição...
+ribbon	More Gradients...	Mais gradientes...
+ribbon	More Layout Options...	Mais opções de layout...
+ribbon	More Lines...	Mais linhas...
+ribbon	More Page Sizes...	Mais tamanhos de página...
+ribbon	More Symbols	Mais símbolos
+ribbon	More Transparency Options...	Mais opções de transparência...
+ribbon	More styles	Mais estilos
+ribbon	More tabs	Mais abas
+ribbon	Move	Mover
+ribbon	Move Closer	Aproximar
+ribbon	Move Earlier	Mover para antes
+ribbon	Move Further	Afastar
+ribbon	Move Later	Mover para depois
+ribbon	Move Left	Mover para a esquerda
+ribbon	Move Right	Mover para a direita
+ribbon	Move Shapes...	Mover formas...
+ribbon	Move off Page Breaks	Afastar das quebras de página
+ribbon	Multiple Pictures...	Várias imagens...
+ribbon	Navigation	Navegação
+ribbon	Never Reroute	Nunca recalcular rota
+ribbon	New Comment	Novo comentário
+ribbon	New Page	Nova página
+ribbon	New Stencil (Metric)	Novo estêncil (métrico)
+ribbon	New Stencil (US Units)	Novo estêncil (unidades dos EUA)
+ribbon	New Window	Nova janela
+ribbon	No Automatic Resize	Sem redimensionamento automático
+ribbon	No Background	Sem plano de fundo
+ribbon	No Bevel	Sem bisel
+ribbon	No Border and Title	Sem borda e título
+ribbon	No Data Graphic	Sem gráfico de dados
+ribbon	No Fill	Sem preenchimento
+ribbon	No Glow	Sem brilho
+ribbon	No Line	Sem linha
+ribbon	No Reflection	Sem reflexo
+ribbon	No Rotation	Sem rotação
+ribbon	No Shadow	Sem sombra
+ribbon	No ShapeSheet is open	Nenhuma ShapeSheet aberta
+ribbon	No Soft Edges	Sem bordas suaves
+ribbon	No Theme	Sem tema
+ribbon	No begin, Long triangle end	Nada no início, triângulo longo no fim
+ribbon	No begin, Open head end	Nada no início, ponta aberta no fim
+ribbon	No begin, Triangle end	Nada no início, triângulo no fim
+ribbon	No begin, no end	Nada no início, nada no fim
+ribbon	No connector master is open	Nenhum mestre de conector aberto
+ribbon	No font has that in its name	Nenhuma fonte tem isso no nome
+ribbon	No master is open to change to	Nenhum mestre aberto para a troca
+ribbon	None	Nenhuma
+ribbon	Normal	Normal
+ribbon	Not available yet	Ainda não disponível
+ribbon	Object	Objeto
+ribbon	Oblique	Oblíqua
+ribbon	Offset	Deslocamento
+ribbon	Offset Bottom	Deslocamento inferior
+ribbon	Offset Bottom Left	Deslocamento inferior esquerdo
+ribbon	Offset Bottom Right	Deslocamento inferior direito
+ribbon	Offset Left	Deslocamento à esquerda
+ribbon	Offset Right	Deslocamento à direita
+ribbon	Offset Top	Deslocamento superior
+ribbon	Offset Top Left	Deslocamento superior esquerdo
+ribbon	Offset Top Right	Deslocamento superior direito
+ribbon	One crossbar	Uma barra
+ribbon	Online Pictures	Imagens online
+ribbon	Open head	Ponta aberta
+ribbon	Open head and crossbar	Ponta aberta e barra
+ribbon	Open head begin, Open head end	Ponta aberta no início, ponta aberta no fim
+ribbon	Open head begin, no end	Ponta aberta no início, nada no fim
+ribbon	Open head, curved	Ponta aberta, curva
+ribbon	Open head, long	Ponta aberta, longa
+ribbon	Open head, short	Ponta aberta, curta
+ribbon	Operations	Operações
+ribbon	Org Chart	Organograma
+ribbon	Organization Data	Dados da organização
+ribbon	Orientation	Orientação
+ribbon	Outer	Externa
+ribbon	Page	Página
+ribbon	Page Breaks	Quebras de página
+ribbon	Page Setup	Configuração de página
+ribbon	Page Width	Largura da página
+ribbon	Pages	Páginas
+ribbon	Pan & Zoom	Panorâmica e zoom
+ribbon	Paragraph	Parágrafo
+ribbon	Paragraph...	Parágrafo...
+ribbon	Parallel	Paralela
+ribbon	Paste	Colar
+ribbon	Paste Special...	Colar especial...
+ribbon	Paste as Hyperlink	Colar como hiperlink
+ribbon	Pattern	Padrão
+ribbon	Pause Recording	Pausar gravação
+ribbon	Pen Pressure	Pressão da caneta
+ribbon	Pencil	Lápis
+ribbon	Pens	Canetas
+ribbon	Persistent Events	Eventos persistentes
+ribbon	Perspective	Perspectiva
+ribbon	Picture	Imagem
+ribbon	Picture...	Imagem...
+ribbon	Pictures	Imagens
+ribbon	Pointer Tool	Ferramenta ponteiro
+ribbon	Portrait	Retrato
+ribbon	Position	Posição
+ribbon	Position Type	Tipo de cargo
+ribbon	PowerPoint	PowerPoint
+ribbon	Presentation Mode	Modo de apresentação
+ribbon	Print ShapeSheet	Imprimir ShapeSheet
+ribbon	Process	Processo
+ribbon	Proofing	Revisão de texto
+ribbon	Proofing dictionary cannot be read	Erro ao ler o dicionário
+ribbon	Proofing is loading	Carregando revisão de texto
+ribbon	Proofing not installed	Revisão de texto não instalada
+ribbon	Proofing ready	Revisão de texto pronta
+ribbon	Proofing ready: added by you	Revisão de texto: adicionada
+ribbon	Proofing ready: built in	Revisão de texto: integrada
+ribbon	Proofing ready: from the system	Revisão de texto: do sistema
+ribbon	Properties	Propriedades
+ribbon	Protection	Proteção
+ribbon	Quick Import	Importação rápida
+ribbon	Quick Styles	Estilos rápidos
+ribbon	Radial	Radial
+ribbon	Radial, from the Center	Radial, a partir do centro
+ribbon	Re-Layout	Refazer layout
+ribbon	Re-Layout Page	Refazer layout da página
+ribbon	Recent	Recente
+ribbon	Recent Colors	Cores recentes
+ribbon	Reconvert	Reconverter
+ribbon	Record Macro	Gravar macro
+ribbon	Rectangle	Retângulo
+ribbon	Rectangular, from the Center	Retangular, a partir do centro
+ribbon	Reflection	Reflexo
+ribbon	Reflection Options...	Opções de reflexo...
+ribbon	Reflection Variations	Variações de reflexo
+ribbon	Refresh All	Atualizar tudo
+ribbon	Refresh Data...	Atualizar dados...
+ribbon	Regional format	Formato regional
+ribbon	Remove	Remover
+ribbon	Remove Paper	Remover papel
+ribbon	Remove Theme	Remover tema
+ribbon	Remove from Group	Remover do grupo
+ribbon	Rename...	Renomear...
+ribbon	Replace...	Substituir...
+ribbon	Reports	Relatórios
+ribbon	Reroute	Recalcular rota
+ribbon	Reroute As Needed	Recalcular rota quando necessário
+ribbon	Reroute Freely	Recalcular rota livremente
+ribbon	Reroute on Crossover	Recalcular rota ao cruzar
+ribbon	Research	Pesquisar
+ribbon	Reset Connector	Redefinir conector
+ribbon	Resume Recording	Retomar gravação
+ribbon	Reveal Tags	Revelar marcas
+ribbon	Reverse Ends	Inverter extremidades
+ribbon	Review	Revisão
+ribbon	Right	Direita
+ribbon	Right Angle	Ângulo reto
+ribbon	Right Edge	Borda direita
+ribbon	Right to Left	Da direita para a esquerda
+ribbon	Right-Angle Connector	Conector em ângulo reto
+ribbon	Right-to-Left	Da direita para a esquerda
+ribbon	Rotate Diagram	Girar diagrama
+ribbon	Rotate Heading	Girar título
+ribbon	Rotate Lane Label	Girar rótulo da raia
+ribbon	Rotate Left	Girar para a esquerda
+ribbon	Rotate Left 90°	Girar 90° para a esquerda
+ribbon	Rotate Right	Girar para a direita
+ribbon	Rotate Right 90°	Girar 90° para a direita
+ribbon	Rotate Shapes	Girar formas
+ribbon	Rotate Text	Girar texto
+ribbon	Round Bullet	Marcador redondo
+ribbon	Rows	Linhas
+ribbon	Ruler	Régua
+ribbon	Ruler & Grid	Régua e grade
+ribbon	Rules to Check	Regras a verificar
+ribbon	Same as the Chart	Igual ao organograma
+ribbon	ScreenTip	Dica da forma
+ribbon	Sections	Seções
+ribbon	Select	Selecionar
+ribbon	Select All	Selecionar tudo
+ribbon	Select Contents	Selecionar conteúdo
+ribbon	Select Shapes that use this Graphic	Selecionar formas que usam este gráfico
+ribbon	Select a shape to give it a style.	Selecione uma forma para dar um estilo a ela.
+ribbon	Select by Type	Selecionar por tipo
+ribbon	Send Backward	Recuar um nível
+ribbon	Send to Back	Enviar para trás
+ribbon	Separator	Separador
+ribbon	Set Proofing Language...	Definir idioma de revisão...
+ribbon	Set as Preferred	Definir como preferido
+ribbon	Shadow	Sombra
+ribbon	Shadow Options...	Opções de sombra...
+ribbon	Shape	Forma
+ribbon	Shape Action	Ação da forma
+ribbon	Shape Data	Dados da forma
+ribbon	Shape Data Window	Janela Dados da forma
+ribbon	Shape Data...	Dados da forma...
+ribbon	Shape Design	Design de forma
+ribbon	Shape Name	Nome da forma
+ribbon	Shape Operations	Operações de forma
+ribbon	Shape Reports	Relatórios de formas
+ribbon	Shape Styles	Estilos de forma
+ribbon	ShapeSheet Design	Design da ShapeSheet
+ribbon	Shapes	Formas
+ribbon	Share	Compartilhar
+ribbon	SharePoint Workflow	Fluxo de trabalho do SharePoint
+ribbon	Show	Mostrar
+ribbon	Show Grid	Mostrar grade
+ribbon	Show Ignored Issues	Mostrar problemas ignorados
+ribbon	Show Line Jumps	Mostrar saltos de linha
+ribbon	Show Linked Row	Mostrar linha vinculada
+ribbon	Show ShapeSheet	Mostrar ShapeSheet
+ribbon	Show Training	Mostrar treinamento
+ribbon	Show Window	Mostrar janela
+ribbon	Show/Hide	Mostrar ou ocultar
+ribbon	Show/Hide Subordinates	Mostrar/ocultar subordinados
+ribbon	Size	Tamanho
+ribbon	Size & Position	Tamanho e posição
+ribbon	Slanted stroke across	Risco inclinado, atravessado
+ribbon	Slanted stroke through the end	Risco inclinado na extremidade
+ribbon	Slender head, hollowed back	Ponta fina, base côncava
+ribbon	Slender head, hollowed back, hollow	Ponta fina, base côncava, vazada
+ribbon	Small Caps	Versalete
+ribbon	Small checks	Xadrez pequeno
+ribbon	Snap	Encaixar
+ribbon	Snap & Glue	Encaixar e prender
+ribbon	Snap to Grid	Encaixar na grade
+ribbon	Soft Edge Variations	Variações de bordas suaves
+ribbon	Soft Edges	Bordas suaves
+ribbon	Soft Edges Options...	Opções de bordas suaves...
+ribbon	Solid	Contínua
+ribbon	Spacing Options...	Opções de espaçamento...
+ribbon	Sparse dots	Pontos esparsos
+ribbon	Speckle	Pontilhado
+ribbon	Spelling	Ortografia
+ribbon	Square	Quadrado
+ribbon	Square, hollow	Quadrado, vazado
+ribbon	Stage Outline	Estrutura de estágios
+ribbon	Standard Colors	Cores padrão
+ribbon	Stencil	Estêncil
+ribbon	Stock Images	Banco de imagens
+ribbon	Stop Ignoring Rule	Parar de ignorar a regra
+ribbon	Stop Ignoring This Issue	Parar de ignorar este problema
+ribbon	Stop Recording	Parar gravação
+ribbon	Straight Connector	Conector reto
+ribbon	Straight Lines	Linhas retas
+ribbon	Strikethrough	Tachado
+ribbon	Stroke Eraser	Borracha de traços
+ribbon	Style	Estilo
+ribbon	Style Explorer	Explorador de estilos
+ribbon	Styles	Estilos
+ribbon	Subprocess	Subprocesso
+ribbon	Subtract	Subtrair
+ribbon	Swimlane	Raia
+ribbon	Switch Windows	Alternar janelas
+ribbon	Symbol	Símbolo
+ribbon	Synchronize	Sincronizar
+ribbon	Task Panes	Painéis de tarefas
+ribbon	Text	Texto
+ribbon	Text Block	Bloco de texto
+ribbon	Text Box	Caixa de texto
+ribbon	Text Ruler	Régua de texto
+ribbon	The dates of print headers and footers follow this choice.	As datas dos cabeçalhos e rodapés de impressão seguem esta escolha.
+ribbon	The drawing holds no rule set.	O desenho não tem conjunto de regras.
+ribbon	The preferred language is the language of new drawings. A drawing keeps its own languages.	O idioma preferido é o idioma dos novos desenhos. Um desenho mantém seus próprios idiomas.
+ribbon	The ribbon, the mini toolbar, the drawing's right-click menu, this page and some dialogs are translated so far. The rest is in English.	Por enquanto, estão traduzidos a barra de comandos, a minibarra de ferramentas, o menu de contexto do desenho, esta página e algumas caixas de diálogo. O restante está em inglês.
+ribbon	Theme Colors	Cores do tema
+ribbon	Theme Style, row {row} column {column}	Estilo do tema, linha {row}, coluna {column}
+ribbon	Theme Styles	Estilos do tema
+ribbon	Themes	Temas
+ribbon	Thesaurus	Dicionário de sinônimos
+ribbon	Thickness	Espessura
+ribbon	Thin diagonals, falling	Diagonais finas, descendentes
+ribbon	Thin diagonals, rising	Diagonais finas, ascendentes
+ribbon	Thin horizontal lines	Linhas horizontais finas
+ribbon	Thin vertical lines	Linhas verticais finas
+ribbon	This Document	Este documento
+ribbon	Three crossbars	Três barras
+ribbon	Tools	Ferramentas
+ribbon	Top	Superior
+ribbon	Top Edge	Borda superior
+ribbon	Top to Bottom	De cima para baixo
+ribbon	Top, far right	Parte superior, extrema direita
+ribbon	Top, left	Parte superior, à esquerda
+ribbon	Top, right	Parte superior, à direita
+ribbon	Trace Dependents	Rastrear dependentes
+ribbon	Trace Precedents	Rastrear precedentes
+ribbon	Translate	Traduzir
+ribbon	Translated with AI; corrections welcome	Traduzido com IA; correções são bem-vindas
+ribbon	Transparency	Transparência
+ribbon	Triangle	Triângulo
+ribbon	Triangle begin, Triangle end	Triângulo no início, triângulo no fim
+ribbon	Triangle begin, no end	Triângulo no início, nada no fim
+ribbon	Triangle, bulging back	Triângulo, base convexa
+ribbon	Triangle, bulging back, hollow	Triângulo, base convexa, vazado
+ribbon	Triangle, hollow	Triângulo, vazado
+ribbon	Triangle, hollowed back	Triângulo, base côncava
+ribbon	Triangle, hollowed back, hollow	Triângulo, base côncava, vazado
+ribbon	Triangle, short	Triângulo, curto
+ribbon	Triangle, short, hollow	Triângulo, curto, vazado
+ribbon	Trim	Aparar
+ribbon	Two crossbars	Duas barras
+ribbon	Two open heads	Duas pontas abertas
+ribbon	Two open heads and crossbar	Duas pontas abertas e barra
+ribbon	Two triangles	Dois triângulos
+ribbon	Two triangles, hollow	Dois triângulos, vazados
+ribbon	Type a size	Digite um tamanho
+ribbon	Underline	Sublinhado
+ribbon	Ungroup	Desagrupar
+ribbon	Union	Unir
+ribbon	Unlink from Row	Desvincular da linha
+ribbon	Update Alignment Box	Atualizar caixa de alinhamento
+ribbon	Use Default	Usar cor padrão
+ribbon	Use the system's language (now: {name})	Usar o idioma do sistema (agora: {name})
+ribbon	Values	Valores
+ribbon	Variant	Variante
+ribbon	Variant Colors	Cores da variante
+ribbon	Variant Style {number}	Estilo da variante {number}
+ribbon	Variant Styles	Estilos da variante
+ribbon	Variants	Variantes
+ribbon	Vertical	Vertical
+ribbon	Vertical Text	Texto vertical
+ribbon	Vertical Text Box	Caixa de texto vertical
+ribbon	Vertical lines	Linhas verticais
+ribbon	Vertical, to the Left	Vertical, à esquerda
+ribbon	Vertical, to the Right	Vertical, à direita
+ribbon	Very close dash	Traço, muito apertado
+ribbon	View	Exibir
+ribbon	View Code	Exibir código
+ribbon	Views	Modos de exibição
+ribbon	Visual Aids	Auxílios visuais
+ribbon	Visual Basic	Visual Basic
+ribbon	Weight	Espessura
+ribbon	What's New	Novidades
+ribbon	Wide dash	Traço, espaçado
+ribbon	Wide dash, dash, dot	Dois traços e ponto, espaçado
+ribbon	Wide dash, dot	Traço e ponto, espaçado
+ribbon	Wide dash, dot, dot	Traço e dois pontos, espaçado
+ribbon	Wide dot	Ponto, espaçado
+ribbon	Wide long dash, dash	Traço longo e traço, espaçado
+ribbon	Wide long dash, dash, dash	Traço longo e dois traços, espaçado
+ribbon	Width	Largura
+ribbon	Window	Janela
+ribbon	Word	Word
+ribbon	Zoom	Zoom
+ribbon	apply a theme first	aplique um tema primeiro
+ribbon	choose a number or currency field	escolha um campo de número ou de moeda
+ribbon	no document open	nenhum documento aberto
+ribbon	not available now	indisponível agora
+ribbon	select a shape	selecione uma forma
+ribbon	select a shape that has a data graphic	selecione uma forma que tenha um gráfico de dados
+ribbon	the page has no theme: apply one first	a página não tem tema: aplique um primeiro
+ribbon	{name} (apply a theme first)	{name} (aplique um tema primeiro)
+ribbon	{name} (no document open)	{name} (nenhum documento aberto)
+ribbon	{name} (not for the shape selected)	{name} (não se aplica à forma selecionada)
+ribbon	{name} (nothing to lay out)	{name} (nada para organizar)
+ribbon	{name} (preferred)	{name} (preferido)
+ribbon	{name} (some rules are not run)	{name} (algumas regras não são executadas)
+ribbon	{name} (the drawing has no org chart)	{name} (o desenho não tem organograma)
+ribbon	{name} (the page has no swimlanes)	{name} (a página não tem raias)
+ribbon	{name} dialog launcher	Abrir a caixa de diálogo {name}
+ribbon	{name} options	Opções de {name}
+ribbon	£ Pound	£ Libra
+ribbon	¥ Yen	¥ Iene
+ribbon	§ Section	§ Parágrafo
+ribbon	© Copyright	© Direitos autorais
+ribbon	® Registered	® Marca registrada
+ribbon	° Degree	° Grau
+ribbon	± Plus-Minus	± Mais ou menos
+ribbon	× Multiplication	× Multiplicação
+ribbon	÷ Division	÷ Divisão
+ribbon	Ω Omega	Ω Ômega
+ribbon	• Bullet	• Marcador
+ribbon	… Ellipsis	… Reticências
+ribbon	€ Euro	€ Euro
+ribbon	™ Trademark	™ Marca comercial
+ribbon	≈ Almost Equal	≈ Aproximadamente igual
+ribbon.bullet	None	Nenhum
+ribbon.data-graphic	Callout	Chamada
+ribbon.data-graphic	Center	Centro
+ribbon.fill	Grid	Grade
+ribbon.fill	Solid	Sólido
+ribbon.font	Size	Tamanho
+ribbon.group	Design	Design
+ribbon.tab	Insert	Inserir
+ribbon.tool	Line	Linha

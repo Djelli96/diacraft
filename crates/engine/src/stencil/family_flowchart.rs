@@ -58,6 +58,15 @@ pub(super) struct Extra {
     pub begins: &'static [&'static str],
     /// Shape Data rows the shape keeps hidden (M10).
     pub hidden_data: &'static [&'static str],
+    /// Shape Data rows whose `Invisible` follows a formula, in place of [`Extra::hidden_data`]: the row and the formula (the rows of one kind of activity).
+    pub hidden_data_when: &'static [(&'static str, &'static str)],
+    /// Shape Data rows whose `Format`, the items of a list, follows a formula: the row and the formula (an activity's Boundary list).
+    pub data_formats_when: &'static [(&'static str, &'static str)],
+    /// Menu rows left off by a formula, in place of the row's own `Invisible`: the row and the formula (the items only one kind of event or flow has).
+    pub invisible_when: &'static [(&'static str, &'static str)],
+    /// `Geometry` sections that move along x by a formula, each picked by its `NoShow` formula: that formula, and how many steps of 0.2 inch the section moves (the markers of the
+    /// expanded sub-process, centred together).
+    pub x_moves: &'static [(&'static str, &'static str)],
     /// The span of a one-dimensional master's ends where they are no plain line of its width to the right: across and up, in inches (M5).
     pub span: Option<(f64, f64)>,
     /// Menu rows whose tick follows a formula (a toggle's cell, or the rows a handler sets): the row and the `Checked` formula (M11).
@@ -66,6 +75,8 @@ pub(super) struct Extra {
     /// formula (an activity's Call item, which stands in Boundary's flyout while the activity is a collapsed sub-process).
     pub flyout_when: &'static [(&'static str, &'static str)],
     pub begins_when: &'static [(&'static str, &'static str)],
+    /// Menu rows with a `SortKey`, by which the menu puts its rows in order before it puts them in submenus: the row and its key (M11).
+    pub keys: &'static [(&'static str, &'static str)],
 }
 
 impl Extra {
@@ -79,10 +90,15 @@ impl Extra {
         flyout: &[],
         begins: &[],
         hidden_data: &[],
+        hidden_data_when: &[],
+        data_formats_when: &[],
+        invisible_when: &[],
+        x_moves: &[],
         span: None,
         checks: &[],
         flyout_when: &[],
         begins_when: &[],
+        keys: &[],
     };
 }
 
@@ -133,6 +149,7 @@ fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     if !extra.outlines.is_empty() {
         controls::replace_geometry(shape, extra.outlines, extra.handles, size);
     }
+    move_along(extra.x_moves, shape);
     menu_cells(extra, shape);
     hide_data(extra, shape);
     own_ends(extra, shape);
@@ -166,6 +183,28 @@ fn text_cells(extra: &Extra, shape: &mut Shape) {
     }
 }
 
+/// Adds to every `X` of the rows of each `Geometry` section whose `NoShow` is one of `moves`' formulas that many steps of 0.2 inch, which follow the page's drop scale as the marker's own
+/// lengths do.
+fn move_along(moves: &[(&str, &str)], shape: &mut Shape) {
+    if moves.is_empty() {
+        return;
+    }
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    for held in sheet.sections.iter_mut().filter(|s| s.name.as_str() == "Geometry") {
+        let formula = held.cells.get("NoShow").and_then(|c| c.formula.text());
+        let Some((_, steps)) = moves.iter().find(|(hidden, _)| formula == Some(*hidden)) else { continue };
+        let held = Arc::make_mut(held);
+        for row in held.rows.iter_mut() {
+            let row = Arc::make_mut(row);
+            let Some(x) = row.cells.get("X") else { continue };
+            let Some(old) = x.formula.text() else { continue };
+            let moved = format!("{old}+({steps})*0.2*IF(DropOnPageScale>0,DropOnPageScale,1)");
+            let cell = Cell { formula: Cell::with_formula(&moved, None).formula, value: None, ..x.clone() };
+            put(&mut row.cells, "X", cell);
+        }
+    }
+}
+
 /// Sets `cell` on the rows of `section` whose name is one of `names`.
 fn mark_rows(shape: &mut Shape, section: &str, names: &[&str], cell: &str, value: &Cell) {
     if names.is_empty() {
@@ -185,15 +224,27 @@ fn mark_rows(shape: &mut Shape, section: &str, names: &[&str], cell: &str, value
 fn menu_cells(extra: &Extra, shape: &mut Shape) {
     mark_rows(shape, "Actions", extra.flyout, "FlyoutChild", &constant("1").with_unit("BOOL"));
     mark_rows(shape, "Actions", extra.begins, "BeginGroup", &constant("1").with_unit("BOOL"));
-    for (cell, formulas) in [("Checked", extra.checks), ("FlyoutChild", extra.flyout_when), ("BeginGroup", extra.begins_when)] {
+    for (cell, formulas) in
+        [("Checked", extra.checks), ("FlyoutChild", extra.flyout_when), ("BeginGroup", extra.begins_when), ("Invisible", extra.invisible_when)]
+    {
         for (row, formula) in formulas {
             mark_rows(shape, "Actions", &[row], cell, &Cell::with_formula(formula, None).with_unit("BOOL"));
         }
     }
+    for (row, key) in extra.keys {
+        mark_rows(shape, "Actions", &[row], "SortKey", &constant(key).with_unit("STR"));
+    }
 }
 
+/// The Shape Data rows the shape hides or lists by a formula: what is constant first, then what follows the shape's own cells.
 fn hide_data(extra: &Extra, shape: &mut Shape) {
     mark_rows(shape, "Property", extra.hidden_data, "Invisible", &constant("1").with_unit("BOOL"));
+    for (row, formula) in extra.hidden_data_when {
+        mark_rows(shape, "Property", &[row], "Invisible", &Cell::with_formula(formula, None).with_unit("BOOL"));
+    }
+    for (row, formula) in extra.data_formats_when {
+        mark_rows(shape, "Property", &[row], "Format", &Cell::with_formula(formula, None).with_unit("STR"));
+    }
 }
 
 /// `a` followed by `b`, as one table made when the program is built (`N` is `A + B`).

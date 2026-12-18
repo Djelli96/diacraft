@@ -4,7 +4,7 @@
 //! nothing to paste, or refuses it in words. It runs on the clipboard's own thread, never on a window's: pictures are decoded and re-encoded there and files
 //! are read there. The insertion is `edit.paste_external` (`draw/external.rs`): one undo step, nothing of it on a refusal.
 //!
-//! Our rule. *What each kind becomes.* SVG: editable shapes ([`svg`]). Diagram XML as text or in HTML: editable shapes ([`drawio`]). EMF, WMF, PNG, JPEG and BMP: a picture of the bytes as they are. A
+//! Our rule. *What each kind becomes.* SVG: editable shapes ([`svg`]). Diagram XML as text or in HTML: editable shapes ([`drawio`]). A scene's JSON as text or in HTML: editable shapes ([`scene`]). A Mermaid flowchart as text or in HTML: editable shapes ([`mermaid`]). EMF, WMF, PNG, JPEG, BMP and GIF: a picture of the bytes as they are (a GIF is held and drawn as a placeholder). A
 //! device-independent bitmap and a TIFF: a picture of a PNG made from their pixels, so that it is drawn (a TIFF this cannot decode is kept as it is and shown
 //! as a placeholder). HTML: the first picture inside it (a `data:` address in base64), else its text as it reads ([`html`]). RTF and plain
 //! text: a text box of their text. Files: the pictures among them, each as Insert, Pictures takes it; a drawing among them is named and offered, never opened by
@@ -16,7 +16,7 @@
 //! no editable form, alone or inside HTML) is **passed over** ([`Read::Skipped`]): the next one is tried, and its words are said only when nothing is pasted
 //! Nothing is fetched and nothing pasted is run.
 //!
-//! *Budgets* are per kind ([`Kind::cap`]); text is at most [`MAX_TEXT_CHARS`] characters, unless it is a diagram's XML ([`MAX_DRAWIO_BYTES`]); a picture at most [`MAX_PICTURE_BYTES`] and
+//! *Budgets* are per kind ([`Kind::cap`]); text is at most [`MAX_TEXT_CHARS`] characters, unless it is a diagram's XML ([`MAX_DRAWIO_BYTES`]) or a scene's JSON ([`MAX_SCENE_BYTES`]), or a Mermaid flowchart, whose reader has its own most; a picture at most [`MAX_PICTURE_BYTES`] and
 //! [`MAX_PICTURE_PIXELS`]; at most [`MAX_FILES`] files and [`MAX_FILE_BYTES`] between the pictures read.
 
 use std::sync::Arc;
@@ -24,16 +24,20 @@ use std::sync::Arc;
 use crate::draw::MAX_TEXT_CHARS;
 use crate::draw::pictures::{Info, MAX_PICTURE_BYTES};
 
-mod bitmap;
+pub(crate) mod bitmap;
 mod drawio;
 mod files;
+mod first_page;
 mod html;
+mod mermaid;
 mod rtf;
+mod scene;
 mod svg;
 mod text;
 
 pub use drawio::{MAX_DRAWIO_BYTES, WORK_PER_BYTE};
 pub use files::{FileSet, MAX_FILE_BYTES, MAX_FILES, MAX_LIST_BYTES, PastedFile, list_paths};
+pub use scene::{MAX_SCENE_BYTES, is_scene};
 pub use svg::{PAGE_PICTURE_ATTRIBUTE, is_page_picture, mark_page_picture};
 
 /// The most bytes of an HTML or RTF document a paste reads.
@@ -56,6 +60,8 @@ pub enum Kind {
     Bmp,
     Tiff,
     Jpeg,
+    /// A GIF, kept as it is and drawn as a placeholder.
+    Gif,
     /// Windows' `HTML Format`: UTF-8 behind a header of byte offsets.
     CfHtml,
     /// An HTML document or fragment, in UTF-8 or, with a byte order mark, UTF-16.
@@ -73,10 +79,10 @@ impl Kind {
     pub fn cap(self) -> usize {
         match self {
             Kind::Svg => MAX_SVG_BYTES,
-            Kind::Emf | Kind::Wmf | Kind::Png | Kind::Dib | Kind::Bmp | Kind::Tiff | Kind::Jpeg => MAX_PICTURE_BYTES as usize,
+            Kind::Emf | Kind::Wmf | Kind::Png | Kind::Dib | Kind::Bmp | Kind::Tiff | Kind::Jpeg | Kind::Gif => MAX_PICTURE_BYTES as usize,
             Kind::CfHtml | Kind::Html | Kind::Rtf => MAX_MARKUP_BYTES,
-            // Diagram XML comes as text; other text is held to its own cap once it is known to be no diagram.
-            Kind::Text => MAX_TEXT_BYTES.max(MAX_DRAWIO_BYTES),
+            // A diagram's XML and a scene come as text; other text is held to its own cap once it is known to be neither.
+            Kind::Text => MAX_TEXT_BYTES.max(MAX_DRAWIO_BYTES).max(MAX_SCENE_BYTES),
             Kind::DropFiles | Kind::UriList => MAX_LIST_BYTES,
         }
     }
@@ -92,6 +98,7 @@ impl Kind {
             Kind::Bmp => "BMP picture",
             Kind::Tiff => "TIFF picture",
             Kind::Jpeg => "JPEG picture",
+            Kind::Gif => "GIF picture",
             Kind::CfHtml | Kind::Html => "HTML",
             Kind::Rtf => "rich text",
             Kind::Text => "text",
@@ -142,15 +149,12 @@ pub enum Read {
 
 /// Reads `bytes`, one format of `kind`, within its budgets. An `Err` is a refusal, in words that hold none of the data.
 pub fn read(kind: Kind, bytes: &[u8]) -> Result<Read, String> {
-    if bytes.len() > kind.cap() {
-        return Err(format!("the {} is larger than the {} MiB a paste takes", kind.word(), kind.cap() / (1024 * 1024)));
-    }
-    if bytes.is_empty() {
-        return Ok(Read::Nothing(None));
+    if let Some(done) = settled(kind, bytes)? {
+        return Ok(done);
     }
     match kind {
         Kind::Svg => svg::read(bytes),
-        Kind::Emf | Kind::Wmf | Kind::Png | Kind::Bmp | Kind::Jpeg => bitmap::as_is(kind, bytes),
+        Kind::Emf | Kind::Wmf | Kind::Png | Kind::Bmp | Kind::Jpeg | Kind::Gif => bitmap::as_is(kind, bytes),
         Kind::Dib => bitmap::dib(bytes),
         Kind::Tiff => bitmap::tiff(bytes),
         Kind::CfHtml => html::cf_html(bytes),
@@ -160,6 +164,23 @@ pub fn read(kind: Kind, bytes: &[u8]) -> Result<Read, String> {
         Kind::DropFiles => files::drop_files(bytes),
         Kind::UriList => files::uri_list(bytes),
     }
+}
+
+/// [`read`] of the text of a clipboard for a person who chose the text itself (Paste Special): a diagram is still its shapes, and a scene and a Mermaid flowchart are
+/// the words they are.
+pub fn read_words(bytes: &[u8]) -> Result<Read, String> {
+    match settled(Kind::Text, bytes)? {
+        Some(done) => Ok(done),
+        None => text::read_words(bytes),
+    }
+}
+
+/// What no reader is asked about: bytes past the cap of their kind, refused, and no bytes, nothing to paste.
+fn settled(kind: Kind, bytes: &[u8]) -> Result<Option<Read>, String> {
+    if bytes.len() > kind.cap() {
+        return Err(format!("the {} is larger than the {} MiB a paste takes", kind.word(), kind.cap() / (1024 * 1024)));
+    }
+    Ok(bytes.is_empty().then_some(Read::Nothing(None)))
 }
 
 /// A read that gave content, with no note.

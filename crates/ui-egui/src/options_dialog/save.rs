@@ -7,6 +7,7 @@
 //! page's group name, the row's words after the spec's, and the box's refusal; the page holds this row alone, and the spec's other Save rows (the file format, the last autosaved
 //! version, the file locations) are not built.
 
+use diacraft_i18n::tl;
 use egui::{RichText, Ui};
 
 use super::{OptionsDialog, OptionsTab, check_row_width};
@@ -103,7 +104,7 @@ impl DiacraftApp {
 
 /// The page of Save: the group Recovery copies, with AutoRecover's row.
 pub(super) fn save_page(ui: &mut Ui, t: &Tokens, dialog: &mut OptionsDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    ui.label(RichText::new("Save").font(theme::font(size::TAB)).color(t.text));
+    ui.label(RichText::new(tl!("Save")).font(theme::font(size::TAB)).color(t.text));
     ui.add_space(4.0);
     ui.label(RichText::new("Recovery copies").font(theme::font(size::LABEL)).color(t.text_dim));
     ui.spacing_mut().item_spacing.y = 2.0;

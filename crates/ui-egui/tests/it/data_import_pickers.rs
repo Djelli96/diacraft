@@ -66,3 +66,44 @@ fn browse_without_a_chooser_says_to_type_the_path() {
     let message = w.state().window_state()["quickImport"]["message"].clone();
     assert!(message.as_str().is_some_and(|m| m.contains("type the path")), "{message}");
 }
+
+/// What the Data Selector says, once the chooser's thread has ended: the frames go on a few times, since the thread answers when it is done.
+fn message_after_browse(w: &mut Window) -> Value {
+    for _ in 0..200 {
+        w.rest();
+        let message = w.state().window_state()["dataSelector"]["message"].clone();
+        if !message.is_null() {
+            return message;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    Value::Null
+}
+
+#[test]
+fn a_chooser_that_fails_is_said_and_does_not_look_like_cancel() {
+    let failing: FilePicker = Arc::new(|| panic!("the dialog could not be started"));
+    let pickers = DataPickers { workbook: Arc::clone(&failing), text: Arc::clone(&failing), any: failing };
+    let mut w = edit_window_with([1400.0, 900.0], |app| app.with_data_pickers(pickers));
+    run_command(&mut w, "window.dataSelector", json!({}));
+    click(&mut w, "data.selector.next");
+    click(&mut w, "data.selector.browse");
+    let message = message_after_browse(&mut w);
+    assert!(message.as_str().is_some_and(|m| m.contains("chooser")), "{message}");
+    assert_eq!(path_of(&w, "dataSelector"), json!(""), "no file was chosen");
+}
+
+#[test]
+fn a_chooser_that_the_person_cancels_says_nothing() {
+    let cancelled: FilePicker = Arc::new(|| None);
+    let pickers = DataPickers { workbook: Arc::clone(&cancelled), text: Arc::clone(&cancelled), any: cancelled };
+    let mut w = edit_window_with([1400.0, 900.0], |app| app.with_data_pickers(pickers));
+    run_command(&mut w, "window.dataSelector", json!({}));
+    click(&mut w, "data.selector.next");
+    click(&mut w, "data.selector.browse");
+    for _ in 0..20 {
+        w.rest();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(w.state().window_state()["dataSelector"]["message"].is_null(), "{}", w.state().window_state()["dataSelector"]);
+}

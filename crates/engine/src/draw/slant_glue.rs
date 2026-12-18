@@ -33,9 +33,18 @@
 //! shared stretch, from (4, 6.25) on A's right side to (5, 6.25) on B's left side; with the two where one Rotate Right leaves them, A at (4.25, 7.25) and B at (4.75, 5.25),
 //! sharing x 3.75 to 5.25, from (4.5, 6.75) on A's bottom side to (4.5, 5.75) on B's top side. The ends are on the sides that face each other, at the middle of the
 //! shared stretch, on the box even where the shape has connection points (neither end the census read is at a rectangle's point), so the route is one straight leg. Boxes in
-//! line (census) share the whole of a side, and their ends are the middles of the facing sides, as before. The same limits hold as.
+//! line (census) share the whole of a side, and their ends are the middles of the facing sides, as before. The same limits hold as. A shape
+//! that fills its box only in places (a diamond, a circle, a triangle) has each end moved along the leg onto the outline it draws (`on_outline.rs`).
+//! Where no line of the stretch meets both outlines near their box sides, a connector DiaCraft routes goes to the nearest connection points on the sides that face each
+//! other (`facing.rs`), and a file's connector takes the rules of boxes that overlap.
 
 use super::route::P;
+
+mod facing;
+mod on_outline;
+
+pub(crate) use facing::facing_pair;
+pub(crate) use on_outline::{Outlines, Work, on_outlines};
 
 /// Lengths closer than this are equal, as in `glue.rs`.
 const NEAR: f64 = 1.0e-9;

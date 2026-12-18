@@ -7,7 +7,7 @@
 //! - the drawing's **own type first**, the one the dialog selects: what it was read as or last saved as, and for a new drawing, `.diacraft`;
 //! - then for a stencil, `.diacraft-stencil` and the VSDX stencil types; and for any other drawing, `.diacraft` and `.diacraft-template`, then the OpenDocument
 //!   drawing, then the draw.io diagram (never for a stencil) and the diagram inside an SVG and a PNG,
-//!   then the VSDX types. A diagram inside a picture as the drawing's own type is followed by the diagram type.
+//!   then the Excalidraw scene (never for a stencil), then the VSDX types. A diagram inside a picture as the drawing's own type is followed by the diagram type.
 //!
 //! A kind is a label for the dialog and an extension, which for a diagram inside a picture is two parts (`drawio.svg`): [`extension_of`] reads the type a name is called by.
 //! `.fodg` is never a kind: a flat drawing is saved by Save, in its own form, and Save As is not available for it. **`.otg` is**,
@@ -15,6 +15,8 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+use diacraft_engine::file::ExcalidrawExport;
 
 /// One kind of file the Save dialog offers: the label it shows, and the extension (without the dot, in lower case) a file of the kind is called by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +32,9 @@ pub(crate) const DRAWIO_EXTENSION: &str = "drawio";
 pub(crate) const DRAWIO_SVG: &str = "drawio.svg";
 pub(crate) const DRAWIO_PNG: &str = "drawio.png";
 
+/// The extension of an Excalidraw scene as the dialogs write it. (A scene inside a picture is an export only: [`ExcalidrawExport`].)
+pub(crate) const EXCALIDRAW_EXTENSION: &str = ExcalidrawExport::Scene.extension();
+
 /// Whether `extension` (no dot, any case) names a draw.io diagram: `.drawio`, or `.dio`, which the engine takes as the same type.
 pub(crate) fn is_drawio(extension: &str) -> bool {
     extension.eq_ignore_ascii_case(DRAWIO_EXTENSION) || extension.eq_ignore_ascii_case("dio")
@@ -40,10 +45,10 @@ pub(crate) fn is_diagram_image(extension: &str) -> bool {
     extension.eq_ignore_ascii_case(DRAWIO_SVG) || extension.eq_ignore_ascii_case(DRAWIO_PNG)
 }
 
-/// The type the name (or path) `name` is called by, without the dot: `drawio.svg` or `drawio.png` when it ends in one (in any case), as the engine reads it, else what follows its
-/// last dot.
+/// The type the name (or path) `name` is called by, without the dot: `drawio.svg`, `drawio.png`, `excalidraw.svg` or `excalidraw.png` when it ends in one (in any case), as the engine reads
+/// it, else what follows its last dot.
 pub(crate) fn extension_of(name: &str) -> Option<&str> {
-    let image = [DRAWIO_SVG, DRAWIO_PNG].into_iter().find_map(|image| {
+    let image = [DRAWIO_SVG, DRAWIO_PNG, ExcalidrawExport::Svg.extension(), ExcalidrawExport::Png.extension()].into_iter().find_map(|image| {
         let at = name.len().checked_sub(image.len())?;
         let end = name.get(at..)?;
         (end.eq_ignore_ascii_case(image) && name.get(..at)?.ends_with('.')).then_some(end)
@@ -77,7 +82,7 @@ pub type SavePicker = Arc<dyn Fn(SaveRequest) -> Option<PathBuf> + Send + Sync>;
 /// Every kind a Save dialog may offer, with its label. The order of the list is the order the kinds follow the drawing's own (see [`save_kinds`]). The six VSDX types are
 /// named by their file-type labels, with the product's name (owner, 2026-11-23; `cargo xtask brands` lets these exact labels through, and the name
 /// nowhere else in this file); DiaCraft's own types and the OpenDocument ones keep their names.
-const KINDS: [SaveKind; 14] = [
+const KINDS: [SaveKind; 15] = [
     SaveKind { label: "DiaCraft drawing (.diacraft)", extension: "diacraft" },
     SaveKind { label: "DiaCraft stencil (.diacraft-stencil)", extension: "diacraft-stencil" },
     SaveKind { label: "DiaCraft template (.diacraft-template)", extension: "diacraft-template" },
@@ -86,6 +91,7 @@ const KINDS: [SaveKind; 14] = [
     SaveKind { label: "draw.io diagram (.drawio)", extension: DRAWIO_EXTENSION },
     SaveKind { label: "draw.io diagram in an SVG image (.drawio.svg)", extension: DRAWIO_SVG },
     SaveKind { label: "draw.io diagram in a PNG image (.drawio.png)", extension: DRAWIO_PNG },
+    SaveKind { label: ExcalidrawExport::Scene.label(), extension: EXCALIDRAW_EXTENSION },
     SaveKind { label: "Visio Drawing (.vsdx)", extension: "vsdx" },
     SaveKind { label: "Visio Macro-Enabled Drawing (.vsdm)", extension: "vsdm" },
     SaveKind { label: "Visio Stencil (.vssx)", extension: "vssx" },
@@ -97,10 +103,24 @@ const KINDS: [SaveKind; 14] = [
 /// What follows a stencil's own type.
 const STENCIL_KINDS: [&str; 3] = ["diacraft-stencil", "vssx", "vssm"];
 
-/// What follows another drawing's own type: DiaCraft's drawing and template, the OpenDocument drawing and its template, the draw.io diagram and the diagram inside a picture,
-/// and the six VSDX types.
-const DRAWING_KINDS: [&str; 13] =
-    ["diacraft", "diacraft-template", "odg", "otg", DRAWIO_EXTENSION, DRAWIO_SVG, DRAWIO_PNG, "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"];
+/// What follows another drawing's own type: DiaCraft's drawing and template, the OpenDocument drawing and its template, the draw.io diagram and the diagram inside a picture, the
+/// Excalidraw scene, and the six VSDX types.
+const DRAWING_KINDS: [&str; 14] = [
+    "diacraft",
+    "diacraft-template",
+    "odg",
+    "otg",
+    DRAWIO_EXTENSION,
+    DRAWIO_SVG,
+    DRAWIO_PNG,
+    EXCALIDRAW_EXTENSION,
+    "vsdx",
+    "vsdm",
+    "vssx",
+    "vssm",
+    "vstx",
+    "vstm",
+];
 
 /// The kind whose extension is `extension` (in any case), if it is one the dialog offers.
 pub fn kind_of(extension: &str) -> Option<SaveKind> {
@@ -109,11 +129,11 @@ pub fn kind_of(extension: &str) -> Option<SaveKind> {
 
 /// The macro-enabled type of a VSDX type that holds no macro project (`vsdx` is `vsdm`, `vssx` `vssm`, `vstx` `vstm`, in any case), or `None` for any other. A save of a drawing that holds a
 /// macro project to the type that cannot hold it is refused by the engine (`EngineError::MacrosNotAllowed`), and the window offers the twin as a way out (`ask.rs`): the names are those of
-/// the VSDX file types the engine's own words name (".vsdm, .vssm or .vstm"). **A draw.io diagram holds no project either** (the window offers the way out it offers for `.vsdx`), so
-/// its twin is the macro-enabled drawing.
+/// the VSDX file types the engine's own words name (".vsdm, .vssm or .vstm"). **A draw.io diagram and an Excalidraw scene hold no project either** (the window offers the way out it
+/// offers for `.vsdx`), so their twin is the macro-enabled drawing.
 pub fn macro_twin(extension: &str) -> Option<&'static str> {
     match extension.to_ascii_lowercase().as_str() {
-        "vsdx" | "drawio" | "dio" | DRAWIO_SVG | DRAWIO_PNG => Some("vsdm"),
+        "vsdx" | "drawio" | "dio" | DRAWIO_SVG | DRAWIO_PNG | EXCALIDRAW_EXTENSION => Some("vsdm"),
         "vssx" => Some("vssm"),
         "vstx" => Some("vstm"),
         _ => None,
@@ -152,38 +172,158 @@ mod tests {
         let all = |_: &str| true;
         assert_eq!(
             extensions(&save_kinds("vsdx", false, all)),
-            ["vsdx", "diacraft", "diacraft-template", "odg", "otg", "drawio", "drawio.svg", "drawio.png", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+            [
+                "vsdx",
+                "diacraft",
+                "diacraft-template",
+                "odg",
+                "otg",
+                "drawio",
+                "drawio.svg",
+                "drawio.png",
+                "excalidraw",
+                "vsdm",
+                "vssx",
+                "vssm",
+                "vstx",
+                "vstm"
+            ]
         );
         assert_eq!(
             extensions(&save_kinds("diacraft", false, all)),
-            ["diacraft", "diacraft-template", "odg", "otg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+            [
+                "diacraft",
+                "diacraft-template",
+                "odg",
+                "otg",
+                "drawio",
+                "drawio.svg",
+                "drawio.png",
+                "excalidraw",
+                "vsdx",
+                "vsdm",
+                "vssx",
+                "vssm",
+                "vstx",
+                "vstm"
+            ]
         );
         assert_eq!(
             extensions(&save_kinds("odg", false, all)),
-            ["odg", "diacraft", "diacraft-template", "otg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+            [
+                "odg",
+                "diacraft",
+                "diacraft-template",
+                "otg",
+                "drawio",
+                "drawio.svg",
+                "drawio.png",
+                "excalidraw",
+                "vsdx",
+                "vsdm",
+                "vssx",
+                "vssm",
+                "vstx",
+                "vstm"
+            ]
         );
         assert_eq!(
             extensions(&save_kinds("otg", false, all)),
-            ["otg", "diacraft", "diacraft-template", "odg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+            [
+                "otg",
+                "diacraft",
+                "diacraft-template",
+                "odg",
+                "drawio",
+                "drawio.svg",
+                "drawio.png",
+                "excalidraw",
+                "vsdx",
+                "vsdm",
+                "vssx",
+                "vssm",
+                "vstx",
+                "vstm"
+            ]
         );
         assert_eq!(
             extensions(&save_kinds("diacraft-template", false, all)),
-            ["diacraft-template", "diacraft", "odg", "otg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+            [
+                "diacraft-template",
+                "diacraft",
+                "odg",
+                "otg",
+                "drawio",
+                "drawio.svg",
+                "drawio.png",
+                "excalidraw",
+                "vsdx",
+                "vsdm",
+                "vssx",
+                "vssm",
+                "vstx",
+                "vstm"
+            ]
         );
         assert_eq!(
             extensions(&save_kinds("vstm", false, all)),
-            ["vstm", "diacraft", "diacraft-template", "odg", "otg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx"],
+            [
+                "vstm",
+                "diacraft",
+                "diacraft-template",
+                "odg",
+                "otg",
+                "drawio",
+                "drawio.svg",
+                "drawio.png",
+                "excalidraw",
+                "vsdx",
+                "vsdm",
+                "vssx",
+                "vssm",
+                "vstx"
+            ],
             "an own type of the list comes first and is not listed twice"
         );
         // The own type of a drawing made of a draw.io diagram comes first, and is not listed twice.
         assert_eq!(
             extensions(&save_kinds("drawio", false, all)),
-            ["drawio", "diacraft", "diacraft-template", "odg", "otg", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+            [
+                "drawio",
+                "diacraft",
+                "diacraft-template",
+                "odg",
+                "otg",
+                "drawio.svg",
+                "drawio.png",
+                "excalidraw",
+                "vsdx",
+                "vsdm",
+                "vssx",
+                "vssm",
+                "vstx",
+                "vstm"
+            ]
         );
         // A diagram inside a picture comes first, and the diagram type second.
         assert_eq!(
             extensions(&save_kinds("drawio.png", false, all)),
-            ["drawio.png", "drawio", "diacraft", "diacraft-template", "odg", "otg", "drawio.svg", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+            [
+                "drawio.png",
+                "drawio",
+                "diacraft",
+                "diacraft-template",
+                "odg",
+                "otg",
+                "drawio.svg",
+                "excalidraw",
+                "vsdx",
+                "vsdm",
+                "vssx",
+                "vssm",
+                "vstx",
+                "vstm"
+            ]
         );
         assert_eq!(extensions(&save_kinds("vssx", true, all)), ["vssx", "diacraft-stencil", "vssm"]);
         assert_eq!(extensions(&save_kinds("diacraft-stencil", true, all)), ["diacraft-stencil", "vssx", "vssm"]);
@@ -208,12 +348,26 @@ mod tests {
         let no_odg = |e: &str| e != "odg";
         assert_eq!(
             extensions(&save_kinds("diacraft", false, no_odg)),
-            ["diacraft", "diacraft-template", "otg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+            [
+                "diacraft",
+                "diacraft-template",
+                "otg",
+                "drawio",
+                "drawio.svg",
+                "drawio.png",
+                "excalidraw",
+                "vsdx",
+                "vsdm",
+                "vssx",
+                "vssm",
+                "vstx",
+                "vstm"
+            ]
         );
         let no_drawio = |e: &str| e != "drawio";
         assert_eq!(
             extensions(&save_kinds("diacraft", false, no_drawio)),
-            ["diacraft", "diacraft-template", "odg", "otg", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+            ["diacraft", "diacraft-template", "odg", "otg", "drawio.svg", "drawio.png", "excalidraw", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
         );
         let only_odg_and_native = |e: &str| e.starts_with("diacraft") || e == "odg";
         assert_eq!(extensions(&save_kinds("odg", false, only_odg_and_native)), ["odg", "diacraft", "diacraft-template"]);
@@ -228,7 +382,22 @@ mod tests {
             assert!(!kinds.iter().any(|k| k.extension == "fodg" || k.label.contains("fodg") || k.label.contains("flat")), "{own}");
             assert_eq!(
                 extensions(&kinds),
-                ["diacraft", "diacraft-template", "odg", "otg", "drawio", "drawio.svg", "drawio.png", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"],
+                [
+                    "diacraft",
+                    "diacraft-template",
+                    "odg",
+                    "otg",
+                    "drawio",
+                    "drawio.svg",
+                    "drawio.png",
+                    "excalidraw",
+                    "vsdx",
+                    "vsdm",
+                    "vssx",
+                    "vssm",
+                    "vstx",
+                    "vstm"
+                ],
                 "{own}: the type after it only"
             );
         }

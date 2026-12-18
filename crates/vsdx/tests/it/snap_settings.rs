@@ -26,7 +26,7 @@ fn part(bytes: &[u8], name: &str) -> String {
 
 fn words(glue: Option<&str>, snap: Option<&str>, extensions: Option<&str>, dynamic: Option<&str>) -> SnapWords {
     let a = |s: Option<&str>| s.map(Arc::<str>::from);
-    SnapWords { glue: a(glue), snap: a(snap), extensions: a(extensions), dynamic_grid: a(dynamic) }
+    SnapWords { glue: a(glue), snap: a(snap), extensions: a(extensions), dynamic_grid: a(dynamic), angles: Vec::new() }
 }
 
 const SETTINGS: &str = concat!(
@@ -405,4 +405,80 @@ fn a_new_drawing_carries_the_empty_snap_angles_between_the_extensions_and_the_dy
     let second = save(&again, &written.bytes, &baseline).unwrap();
     let xml = part(&second.bytes, "/visio/document.xml");
     assert!(xml.contains("<SnapSettings>65845</SnapSettings><SnapExtensions>34</SnapExtensions><SnapAngles/><DynamicGridEnabled>1<"), "{xml}");
+}
+
+fn listed(angles: &[&str]) -> Vec<Arc<str>> {
+    angles.iter().map(|a| Arc::from(*a)).collect()
+}
+
+/// The isometric angles (`SnapAngles` holds a `SnapAngle` for each, in degrees) are read, written in their slot and read back, and the rest of the
+/// element is as the file had it.
+#[test]
+fn the_isometric_angles_are_written_in_their_slot_and_read_back() {
+    let original = drawing(concat!(
+        r#"<DocumentSettings TopPage="0"><GlueSettings>9</GlueSettings><SnapSettings>3</SnapSettings><SnapExtensions>4130</SnapExtensions><SnapAngles/>"#,
+        r#"<DynamicGridEnabled>1</DynamicGridEnabled><ProtectStyles>0</ProtectStyles></DocumentSettings>"#
+    ));
+    let (mut doc, _) = read_ok(&original);
+    let baseline = doc.clone();
+    assert!(doc.snap_words().angles.is_empty());
+    doc.set_snap_words(&SnapWords { angles: listed(&["30", "90"]), ..doc.snap_words() });
+    let written = save(&doc, &original, &baseline).unwrap();
+    let xml = part(&written.bytes, "/visio/document.xml");
+    assert!(
+        xml.contains(
+            "<SnapExtensions>4130</SnapExtensions><SnapAngles><SnapAngle>30</SnapAngle><SnapAngle>90</SnapAngle></SnapAngles><DynamicGridEnabled>1<"
+        ),
+        "{xml}"
+    );
+    assert!(xml.contains("<ProtectStyles>0</ProtectStyles>"), "{xml}");
+    let (mut again, _) = read_ok(&written.bytes);
+    assert_eq!(again.snap_words(), doc.snap_words());
+    // A word changed beside the list leaves it, and the list taken empty leaves the element.
+    let base = again.clone();
+    again.set_snap_words(&SnapWords { snap: Some(Arc::from("2")), ..again.snap_words() });
+    let second = save(&again, &written.bytes, &base).unwrap();
+    assert_eq!(read_ok(&second.bytes).0.snap_words().angles, listed(&["30", "90"]));
+    let (mut third, _) = read_ok(&second.bytes);
+    let base = third.clone();
+    third.set_snap_words(&SnapWords { angles: Vec::new(), ..third.snap_words() });
+    let written = save(&third, &second.bytes, &base).unwrap();
+    let xml = part(&written.bytes, "/visio/document.xml");
+    assert!(xml.contains("<SnapAngles/>") && !xml.contains("<SnapAngle>"), "{xml}");
+}
+
+/// A new drawing writes its angles in the skeleton's element, and a file with no list is given one.
+#[test]
+fn the_angles_of_a_new_drawing_go_in_the_skeletons_settings() {
+    let mut doc = Document::new_blank();
+    doc.set_snap_words(&SnapWords { angles: listed(&["35.264"]), ..words(Some("9"), Some("3"), Some("4130"), Some("1")) });
+    let written = write_with(&doc, None, &options()).unwrap();
+    let xml = part(&written.bytes, "/visio/document.xml");
+    assert!(xml.contains("<SnapAngles><SnapAngle>35.264</SnapAngle></SnapAngles>") && xml.contains("DefaultGuideStyle"), "{xml}");
+    let (mut again, _) = read_ok(&written.bytes);
+    assert_eq!(again.snap_words().angles, listed(&["35.264"]));
+    // A `DocumentSettings` without the list: it goes in its slot.
+    let bare = drawing(
+        r#"<DocumentSettings TopPage="0"><SnapExtensions>4130</SnapExtensions><DynamicGridEnabled>1</DynamicGridEnabled></DocumentSettings>"#,
+    );
+    again = read_ok(&bare).0;
+    let base = again.clone();
+    again.set_snap_words(&SnapWords { angles: listed(&["60"]), ..again.snap_words() });
+    let written = save(&again, &bare, &base).unwrap();
+    let xml = part(&written.bytes, "/visio/document.xml");
+    assert!(xml.contains("</SnapExtensions><SnapAngles><SnapAngle>60</SnapAngle></SnapAngles><DynamicGridEnabled>"), "{xml}");
+}
+
+/// A list with an attribute, or another element in it, is the file's own: it is read as no angle, and a save of another word leaves every byte of it.
+#[test]
+fn a_list_of_angles_that_is_no_plain_list_is_never_written_over() {
+    let odd = r#"<SnapAngles Unit="RAD"><SnapAngle>0.5</SnapAngle></SnapAngles>"#;
+    let original = drawing(&format!(r#"<DocumentSettings TopPage="0"><SnapSettings>3</SnapSettings>{odd}</DocumentSettings>"#));
+    let (mut doc, _) = read_ok(&original);
+    let baseline = doc.clone();
+    assert!(doc.snap_words().angles.is_empty());
+    doc.set_snap_words(&SnapWords { snap: Some(Arc::from("2")), ..doc.snap_words() });
+    let written = save(&doc, &original, &baseline).unwrap();
+    let xml = part(&written.bytes, "/visio/document.xml");
+    assert!(xml.contains(odd) && xml.contains("<SnapSettings>2</SnapSettings>"), "{xml}");
 }

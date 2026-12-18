@@ -168,7 +168,7 @@ impl Scene {
             added: Vec::new(),
             reports: Vec::new(),
             bulk: Bulk { on: fresh, obstacles: Vec::new(), wires: Vec::new() },
-            budgets: Budgets { shapes: caps.shapes, lines: caps.lines, rows: caps.route_rows, rows_cut: false },
+            budgets: Budgets { shapes: caps.shapes, lines: if caps.read_wires { caps.lines } else { 0 }, rows: caps.route_rows, rows_cut: false },
             cut: Cut::default(),
             collided: false,
         };
@@ -340,7 +340,7 @@ impl Scene {
             Class::OneD => {
                 if matches!(top.body, Body::Skipped(_)) {
                     if pass.budgets.lines == 0 {
-                        pass.cut.lines = true;
+                        pass.cut.lines |= self.caps.read_wires;
                         true
                     } else {
                         false
@@ -487,7 +487,7 @@ impl Scene {
     }
 
     fn skip_one_d(&mut self, id: u32, mark: Mark<Shape>, pass: &mut Pass<'_>, work: &mut Work) -> Result<(), Stop> {
-        pass.cut.lines = true;
+        pass.cut.lines |= self.caps.read_wires;
         self.skipped(id, mark, Class::OneD, work)
     }
 
@@ -688,13 +688,17 @@ fn read_glue(page: &Page, cap: usize, work: &mut Work, reads: &mut super::Reads)
     Ok((glue, total > cap))
 }
 
-/// The page's routing cells as the router is given them: read through the cells' own readers (`routing::page_routing`), and clamped to one paper inch.
+/// The page's routing cells as the router is given them: read through the cells' own readers (`routing::page_routing`), and clamped to one paper inch. A route keeps
+/// half of `AvenueSize` from a shape it goes round; the stub of an end is `LineToNode`.
 fn read_cells(doc: &Document, page: u32) -> PageCells {
     let routing = page_routing(doc, page);
     let per_inch = units_per_inch(doc, page);
     let clamp = |(x, y): (f64, f64)| (clamp_spacing(x, per_inch), clamp_spacing(y, per_inch));
+    let node = clamp(routing.connector_to_shape);
+    let avenue = clamp(routing.between_shapes);
     PageCells {
-        clearance: clamp(routing.connector_to_shape),
+        clearance: (avenue.0 / 2.0, avenue.1 / 2.0),
+        stub: node,
         spacing: clamp(routing.connector_to_connector),
         separate: match routing.separate {
             routing::Separate::All => diacraft_route::Separate::All,

@@ -23,6 +23,7 @@ use std::collections::{HashMap, HashSet};
 use diacraft_engine::EngineError;
 use diacraft_engine::draw::container::{DESIGNS, DesignSpec, Frame, GALLERY, SAMPLE_UNITS, StyleSpec, design_sample};
 use diacraft_engine::stencil::Units;
+use diacraft_i18n::tc;
 use diacraft_render::{Renderer, View};
 use egui::{
     ColorImage, Context, CornerRadius, Painter, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, pos2, vec2,
@@ -227,6 +228,16 @@ impl DiacraftApp {
     /// `window.containerAdd`: a container of the gallery's `style` (the default style when `None`) round the shapes selected, or an empty one in the middle of the view; the
     /// container is selected, so that its tab shows.
     pub(crate) fn container_add(&mut self, style: Option<&str>) -> diacraft_engine::Result<()> {
+        let params = self.container_add_call(style)?;
+        let answer = self.execute("container.add", &params)?;
+        if let Some(id) = answer["id"].as_u64().and_then(|n| u32::try_from(n).ok()) {
+            self.select(&[id]);
+        }
+        Ok(())
+    }
+
+    /// The `container.add` params that `window.containerAdd` with `style` sends (the preview of a tile makes the same call).
+    pub(crate) fn container_add_call(&mut self, style: Option<&str>) -> diacraft_engine::Result<Value> {
         const ID: &str = "window.containerAdd";
         let page = self.current_page().ok_or_else(|| refused(ID, "no document open"))?;
         let ids: Vec<u32> = self.selection().to_vec();
@@ -244,11 +255,18 @@ impl DiacraftApp {
         } else if let Some(map) = params.as_object_mut() {
             map.insert("ids".to_owned(), json!(ids));
         }
-        let answer = self.execute("container.add", &params)?;
-        if let Some(id) = answer["id"].as_u64().and_then(|n| u32::try_from(n).ok()) {
-            self.select(&[id]);
+        Ok(params)
+    }
+
+    /// The `container.style` params that `window.containerDo` with `op: style` sends for the containers selected.
+    pub(crate) fn container_style_call(&mut self, style: &str) -> diacraft_engine::Result<Value> {
+        const ID: &str = "window.containerDo";
+        let page = self.current_page().ok_or_else(|| refused(ID, "no document open"))?;
+        let containers: Vec<u32> = self.ui.container.containers.iter().map(|c| c.id).collect();
+        if containers.is_empty() {
+            return Err(refused(ID, "no container is selected"));
         }
-        Ok(())
+        Ok(json!({"ids": containers, "style": style, "page": page}))
     }
 
     /// `window.containerDo`: what the Container Format tab and the right-click row do, to the containers selected (or the shapes, for `add_member`).
@@ -262,7 +280,10 @@ impl DiacraftApp {
             return Err(refused(ID, "no container is selected"));
         }
         match op {
-            "style" => self.execute("container.style", &json!({"ids": containers, "style": named("a style of the gallery")?, "page": page}))?,
+            "style" => {
+                let params = self.container_style_call(named("a style of the gallery")?)?;
+                self.execute("container.style", &params)?
+            }
             "heading" if value == Some("rotate") => self.execute("container.heading", &json!({"ids": containers, "rotate": true, "page": page}))?,
             "heading" => {
                 self.execute("container.heading", &json!({"ids": containers, "side": named("top, right, bottom, left or rotate")?, "page": page}))?
@@ -453,11 +474,22 @@ struct Choice<'a> {
 }
 
 impl Choice<'_> {
+    /// The params of the control's command for the look `id`.
+    fn params(&self, id: &str) -> Value {
+        if self.adds { json!({"style": id}) } else { json!({"op": "style", "value": id}) }
+    }
+
+    /// The page shows the look `id` while the pointer rests on its tile (`gallery_preview.rs`).
+    fn offer(&self, app: &mut DiacraftApp, ui: &Ui, resp: &egui::Response, enabled: bool, id: &str) {
+        if let Some(command) = self.ctl.command {
+            app.offer_preview(ui.ctx(), resp, enabled, command, || self.params(id));
+        }
+    }
+
     /// Sends the control's command with the look `id`, and closes the menu.
     fn press(&self, app: &mut DiacraftApp, ui: &Ui, id: &str) {
-        let params = if self.adds { json!({"style": id}) } else { json!({"op": "style", "value": id}) };
         if let Some(command) = self.ctl.command {
-            app.run_ribbon_params(ui.ctx(), command, &params);
+            app.run_ribbon_params(ui.ctx(), command, &self.params(id));
         }
         chosen(app, ui);
     }
@@ -502,7 +534,7 @@ pub(crate) fn style_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl) 
     };
     let designs_enabled = enabled && (adds || app.ui.container.containers.iter().all(|f| f.takes_designs));
     let choice = Choice { ctl, adds };
-    heading(ui, cx, "Styles");
+    heading(ui, cx, tc!("ribbon", "Styles"));
     for row in GALLERY.chunks(COLUMNS) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = GAP;
@@ -513,6 +545,7 @@ pub(crate) fn style_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl) 
                 rings(ui.painter(), &cx.t, r, marked || (resp.hovered() && enabled), false, resp.has_focus());
                 app.note(format!("menu.container.{}", style.id), r, enabled);
                 let resp = resp.menu_tip(style.name);
+                choice.offer(app, ui, &resp, enabled, style.id);
                 if resp.clicked() && enabled {
                     choice.press(app, ui, style.id);
                 }
@@ -521,7 +554,7 @@ pub(crate) fn style_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl) 
         ui.add_space(GAP / 2.0);
     }
     ui.add_space(2.0);
-    heading(ui, cx, "Designs");
+    heading(ui, cx, tc!("ribbon", "Designs"));
     // The pixels a tile takes on this screen, so that a picture is as sharp as the screen is.
     let pixels = (DESIGN_TILE.x * ui.ctx().pixels_per_point()).round().clamp(32.0, 512.0) as u32;
     let pictures = app.design_tiles(ui.ctx(), pixels);
@@ -565,8 +598,9 @@ fn design_tile(
     }
     rings(ui.painter(), t, r, current, resp.hovered() && enabled, resp.has_focus());
     app.note(format!("menu.container.{}", design.id), r, enabled);
-    let words = if enabled { design.name.to_owned() } else { format!("{} (not for the shape selected)", design.name) };
+    let words = if enabled { design.name.to_owned() } else { tc!("ribbon", "{name} (not for the shape selected)").replace("{name}", design.name) };
     let resp = resp.menu_tip(words);
+    choice.offer(app, ui, &resp, enabled, design.id);
     if resp.clicked() && enabled {
         choice.press(app, ui, design.id);
     }

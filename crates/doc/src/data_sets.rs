@@ -11,7 +11,7 @@
 //!
 //! **Window state** ([`WindowState`]) is the tab order, the tab in front and each data set's sort. It is view state: the commands change it as no undo step.
 //!
-//! **What a file keeps** (FEAT.LINKDATA.VSDX): a data set read from a `.vsdx` file also holds what the file says that no field of the model does ([`FileRecord`], and [`SetsRecord`] for the list), so that a
+//! **What a file keeps**: a data set read from a `.vsdx` file also holds what the file says that no field of the model does ([`FileRecord`], and [`SetsRecord`] for the list), so that a
 //! save writes it back as it was. A data set that DiaCraft cannot read in full is read only ([`ReadOnly`]).
 //!
 //! **Caps**: [`MAX_DATA_SETS`] data sets in a drawing, [`MAX_DATA_COLUMNS`] columns and [`MAX_DATA_ROWS`] rows in a data set, [`MAX_ROW_LINKS`] shapes linked to a row, and
@@ -19,6 +19,9 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
+
+mod markup;
+pub use markup::{DataRecord, RecordMarkup};
 
 use crate::raw::{Passthrough, RawAttrs};
 use crate::shared::SharedVec;
@@ -315,7 +318,7 @@ pub struct Link {
 }
 
 /// What a pair of Link Data compares a column with on a shape.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum LinkTarget {
     /// The shape's text.
     Text,
@@ -327,7 +330,7 @@ pub enum LinkTarget {
 
 /// One pair of Link Data (the file's `AutoLinkComparison`): the value of the column of this identity equals the target of the shape. A data set keeps the pairs of its last run, which
 /// Autolink After Refresh uses again.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct LinkRule {
     pub column: Arc<str>,
     pub target: LinkTarget,
@@ -541,13 +544,14 @@ impl ReadOnly {
     }
 }
 
-/// A connection of a file (`DataConnection`): its `ID`, and every other attribute it had, in order.
+/// A connection of a file (`DataConnection`): its `ID`, every other attribute it had, in order, and the nodes inside it, which the model has no field for.
 ///
 /// **It is never logged** (it may hold a password), so [`Debug`](std::fmt::Debug) names none of its attributes' values.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Connection {
     pub id: u32,
     pub attrs: RawAttrs,
+    pub kept: Passthrough,
 }
 
 impl std::fmt::Debug for Connection {
@@ -559,7 +563,7 @@ impl std::fmt::Debug for Connection {
 /// What the file a data set was read from holds of it beside the fields of the model, so that a save writes it as it was. A data set made by an import has none.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileRecord {
-    /// The attributes of its `DataRecordSet` that no field holds (`ReplaceLinks`, `Checksum` and any other), in order.
+    /// The attributes of its `DataRecordSet` that no field holds (`Checksum`, a `ReplaceLinks` that is neither 0 nor 1, and any other), in order.
     pub attrs: RawAttrs,
     /// The elements of its `DataRecordSet` that no field holds.
     pub kept: Passthrough,
@@ -574,6 +578,8 @@ pub struct FileRecord {
     pub rel_id: Option<Arc<str>>,
     /// The bytes of that part, kept for a read-only data set, whose rows a save writes as they were.
     pub rowset: Option<Arc<[u8]>>,
+    /// What the records inside the data set's element hold that no field of the model says, at most one entry for a record.
+    pub records: Vec<RecordMarkup>,
 }
 
 /// What the file holds of the list of data sets beside the fields of the model.

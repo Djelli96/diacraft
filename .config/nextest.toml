@@ -390,33 +390,11 @@ filter = '''
       test(=odg_hold::rectangles_added_after_a_save_of_35000_are_saved_too_and_the_first_are_given_again_and_not_flattened_again) |
       test(=odg_memory::an_edit_and_a_save_of_300000_rectangles_through_the_engine_ends_as_a_save_or_a_refusal_and_does_not_abort) |
       test(=write_memory::a_save_of_the_file_with_250_big_attributes_past_the_gate_never_aborts_where_memory_runs_out) |
-      test(=write_groups_cost::the_members_of_new_groups_are_gathered_once_for_each_and_sixty_thousand_groups_of_one_member_are_saved) |
+      test(=write_groups_cost::the_members_of_new_groups_are_gathered_once_for_each_and_fifty_thousand_groups_of_one_member_are_saved) |
       test(=odg_untouched_routes::w1_over_chains_of_edits_saves_and_undos_no_route_of_the_file_parts_from_the_model_in_silence) |
       test(=save_check_before::children::a_dry_run_with_no_room_refuses_in_words_in_a_child_and_one_with_room_gives_it_back) |
       test(=sheet_hostile::a_batch_of_2048_writes_each_read_by_100_cells_is_one_commit_of_a_few_steps_each)
 '''
-slow-timeout = { period = "60s", terminate-after = 10 }
-
-# The round trip of every master of the classic network stencils takes 91 s alone (2026-12-06), past the default 120 seconds under load.
-[[profile.default.overrides]]
-filter = 'test(=network_classic::every_master_of_the_classic_network_stencils_round_trips_through_vsdx_odg_and_diacraft)'
-slow-timeout = { period = "60s", terminate-after = 10 }
-
-# The two tests of `crates/engine/tests/it/theme_master_links.rs` that save a themed file and the connector masters of a themed page take 116 s and 123 s for the first and 78 s
-# and 81 s for the second under the load of many gates together (measured 2026-12-08), past the default 120 seconds, which timed both out on a gate run that changed nothing they call;
-# each is given 600 seconds like the slow ones above. They assert no time.
-[[profile.default.overrides]]
-filter = '''
-      test(=theme_master_links::an_unedited_save_of_a_themed_file_is_the_same_bytes_and_an_earlier_files_instances_are_left_as_they_are_until_a_theme_is_applied) |
-      test(=theme_master_links::every_connector_master_on_a_themed_page_saved_by_the_model_writer_takes_the_theme_through_its_master)
-'''
-slow-timeout = { period = "60s", terminate-after = 10 }
-
-# The sweep (`crates/engine/tests/it/drawio_save_theme.rs`) drops every master of every stencil each built-in template opens, saves each template's page as a draw.io file and
-# opens it again, in four parts of the templates that run side by side. It is given 600 seconds like the slow ones above, since a part drops some hundreds of masters under the load of many
-# gates together; it asserts no time.
-[[profile.default.overrides]]
-filter = 'test(/^drawio_save_theme::every_master_of_the_templates_saved_as_drawio_is_drawn_again_in_its_colours_part_/)'
 slow-timeout = { period = "60s", terminate-after = 10 }
 
 # The hostile-file sweeps (`door::` in `crates/vsdx`, `odg`, `native` and `mxfile`, each `tests/it/door.rs`). Each makes 300 mutants of a few seeds and puts the ones the reader lets in
@@ -425,6 +403,7 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 # (4,240 tests, 8 at a time) the wall clock was 36 s (`.vsdx`), 108 s (`.odg`), 189 s (`.fodg`), 88 s (`.diacraft`) and 24 s (draw.io): the flat one past the 120 seconds above and the packaged one near it, so they are given 600 seconds like the slow
 # ones above. A sweep's own limit is the budget it gives a case (at most 80 seconds, which a hang meets and ends the sweep with). A longer search (`DIACRAFT_DOOR_CASES=3000`) is run with
 # `cargo test`, not nextest: docs/development.md, "Hostile-file sweeps".
+# The draw.io and `.odg` sweeps are cut into parts of 25 to 38 s each, so the 600 seconds are for the `.vsdx` and `.diacraft` ones.
 [[profile.default.overrides]]
 filter = 'test(/^door::/)'
 slow-timeout = { period = "60s", terminate-after = 10 }
@@ -433,6 +412,12 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 # killed at 120 s under the load of a gated run on 2026-12-11 and passed alone, so it gets the 600 seconds the other slow tests have.
 [[profile.default.overrides]]
 filter = 'package(diacraft-engine) & test(/every_built_in_master_dropped_is_saved_within_its_figures$/)'
+slow-timeout = { period = "60s", terminate-after = 10 }
+
+# The engine test of a presentation of 250 pages draws 250 pictures of 2,400 by 2,400 pixels, as many slides as the specification asks a deck to take. It took 80 s on medusa under the load of five
+# other gated runs (2026-12-12), so it gets the 600 seconds the other slow tests have. It asserts no time.
+[[profile.default.overrides]]
+filter = 'package(diacraft-engine) & test(=presentation_export::a_deck_of_250_pages_has_pictures_as_large_as_a_deck_of_one)'
 slow-timeout = { period = "60s", terminate-after = 10 }
 
 # Windows has one clipboard for the whole machine: the two ignored tests that replace what it holds (`windows::` of `diacraft-clipboard`, run by hand on Windows)

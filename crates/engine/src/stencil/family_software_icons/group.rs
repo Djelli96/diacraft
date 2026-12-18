@@ -9,8 +9,8 @@
 //!
 //! So a master is a group of 1 to 3 members (a cursor of 2 or 3; a single stroke, as Remove's, is one). Each member stands over the whole group (its frame `GUARD`ed formulas of the group's, so a click or a
 //! drag takes the group), its points shares of that box placed by the one fit of the whole picture, so the parts stand where the single picture
-//! drew them. The group keeps the size, the menu, the `User` rows, the locks, the handle **and the words** (the owner's rulings of 2026-11-30 and
-//! ORG.GROUPS.ODG: it is the text edit target, its block on its own handle); the members hold the line and the fill, and none a text block.
+//! drew them. The group keeps the size, the menu, the `User` rows, the locks, the handle **and the words** (the owner's rulings of 2026-11-30:
+//! it is the text edit target, its block on its own handle); the members hold the line and the fill, and none a text block.
 
 use std::sync::Arc;
 

@@ -487,7 +487,9 @@ impl DiacraftApp {
         self.ui.edit.auto.pointer = inside;
         // A master from the Shapes window is being dragged: the page's arrows take it, so the pointer is over the page as far as they are concerned.
         let dragging_tile = self.ui.edit.tile.is_some();
-        let target = inside.and_then(|at| self.auto_target(cx, at, over.is_some() || dragging_tile));
+        // A finger rests on nothing: the arrows of the one shape selected are up while the finger was the last to be used.
+        let finger = self.finger_arrow_shape(cx.page);
+        let target = finger.or_else(|| inside.and_then(|at| self.auto_target(cx, at, over.is_some() || dragging_tile)));
         // The shape the pointer is on.
         let auto = &mut self.ui.edit.auto;
         match (target, auto.hover.as_mut()) {
@@ -507,7 +509,7 @@ impl DiacraftApp {
             }
         }
         if let Some(h) = auto.hover.as_mut() {
-            let due = now >= h.since + ARROWS_DELAY;
+            let due = finger == Some(h.id) || now >= h.since + ARROWS_DELAY;
             h.shown = due;
             if !due {
                 ctx.request_repaint_after(h.since + ARROWS_DELAY - now);
@@ -595,6 +597,34 @@ impl DiacraftApp {
             }
         }
         self.auto_register_flyout(ui, cx);
+    }
+
+    /// The shape whose arrows a finger keeps up: the one shape selected, if AutoConnect takes it.
+    fn finger_arrow_shape(&self, page: u32) -> Option<u32> {
+        if !self.ui.touch.in_use() {
+            return None;
+        }
+        let item = self.single().filter(|item| item.kind == Kind::Shape)?;
+        let scene = self.ui.edit.scene.as_ref().filter(|s| s.page == page)?;
+        (!scene.standing(item.id).no_glue && self.auto_takes(page, item.id)).then_some(item.id)
+    }
+
+    /// The arrows that show, each with the shape and side it is for and the middle of what a press takes, on the screen.
+    pub(super) fn auto_arrow_hits(&self, cx: &Cx) -> Vec<((u32, Side), Pos2)> {
+        let Some(h) = self.ui.edit.auto.hover.filter(|h| h.shown) else { return Vec::new() };
+        let Some(item) = self.ui.edit.scene.as_ref().filter(|s| s.page == cx.page).and_then(|s| s.get(h.id)).filter(|i| i.kind == Kind::Shape) else {
+            return Vec::new();
+        };
+        self.arrows_for(item, cx).into_iter().map(|a| ((h.id, a.side), a.hit.center())).collect()
+    }
+
+    /// Opens the strip of shapes of `side` of shape `from` for a finger that held the arrow: it stays until one of its shapes is tapped, or a tap goes elsewhere.
+    pub(crate) fn auto_open_for_finger(&mut self, ctx: &Context, page: u32, (from, side): (u32, Side)) {
+        self.auto_open_by_key(ctx, page, from, side);
+        if let Some(flyout) = self.ui.edit.auto.flyout.as_mut() {
+            // No master is the one a finger is on until it is on one.
+            flyout.current = None;
+        }
     }
 
     /// Lays the open flyout out beside the arrow of its own shape (the pointer may be on another by now, and the view may have moved since it opened).

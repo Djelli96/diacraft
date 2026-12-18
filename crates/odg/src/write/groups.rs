@@ -14,7 +14,7 @@
 //! `LockCalcWH` after a member moved out, a margin, a pin set away from the middle) **is written as its members all the same, and the save says so in a note**
 //! ([`crate::SaveNote::GroupFrameNotKept`]): the file has no place for the frame, and the reopened group is the box of its members. Its members are placed by its
 //! map, so they are where the session has them on the page. A group with a cell of its own beyond the frame, or a section, has data, which DiaCraft's document file
-//! carries (`ext::docfile`, `group` entries: written for the model's groups by the file's own plan). A group's own text is written in one more member, its face ([`Face`], ORG.GROUPS.ODG).
+//! carries (`ext::docfile`, `group` entries: written for the model's groups by the file's own plan). A group's own text is written in one more member, its face ([`Face`]).
 //!
 //! **A turned or flipped group is written too**: a `draw:g` has no transform, so each member is written at its page pose ([`super::own::PageTurn`]), the face at
 //! the group's page pose, and the group's page turn and flips ride in its entry as `turn` beside `box` and `frame` ([`KeptFrame`]). Where the turn has no place (a flat drawing, or a group whose
@@ -100,22 +100,31 @@ pub(crate) fn extent(shape: &Shape) -> Option<Box4> {
     Some((pose.centre.0 - ex, pose.centre.1 - ey, pose.centre.0 + ex, pose.centre.1 + ey))
 }
 
-/// What `shape` takes up in its parent's frame, as the reader counts it: its extent for a leaf, and for a group the box of its members carried by its own place. A stack of the shapes still to
-/// look at, so no input makes the walk recurse; one step for each shape.
+/// What `shape` takes up in its parent's frame, as the reader counts it: its extent for a leaf, and for a group the box of its members' spans carried by its own place (the box of a turned
+/// group is the box of its members' box, not of their own corners, which is smaller where they do not fill it). No input makes the walk recurse; one step for each shape.
 pub(crate) fn span_of(shape: &Shape, steps: &mut u64) -> Span {
-    // The shapes still to look at, each with the map of the groups between it and `shape`'s parent.
-    let mut stack: Vec<(&Shape, Option<Affine>)> = vec![(shape, Some(Affine::IDENTITY))];
-    let mut out = Span::Empty;
-    while let Some((here, map)) = stack.pop() {
+    // The shapes of the subtree in the order they are met, each with the place of its group in the list: a group is met before its members.
+    let mut nodes: Vec<(&Shape, Option<usize>)> = vec![(shape, None)];
+    let mut at = 0;
+    while let Some(&(here, _)) = nodes.get(at) {
         *steps = steps.saturating_add(1);
-        if here.children.is_empty() {
-            out = out.join(extent(here).map_or(Span::Unreadable, Span::Box).carried(map));
+        nodes.extend(here.children.iter().map(|c| (&**c, Some(at))));
+        at += 1;
+    }
+    // From the last shape to the first, each shape's span joins its group's.
+    let mut inside = vec![Span::Empty; nodes.len()];
+    for (i, &(here, parent)) in nodes.iter().enumerate().rev() {
+        let span = if here.children.is_empty() {
+            extent(here).map_or(Span::Unreadable, Span::Box)
         } else {
-            let inner = map.zip(own::local_to_parent(&here.sheet)).map(|(m, l)| own::compose(&m, &l));
-            stack.extend(here.children.iter().map(|c| (&**c, inner)));
+            inside.get(i).copied().unwrap_or(Span::Empty).carried(own::local_to_parent(&here.sheet))
+        };
+        match parent.and_then(|p| inside.get_mut(p)) {
+            Some(slot) => *slot = slot.join(span),
+            None => return span,
         }
     }
-    out
+    Span::Empty
 }
 
 /// What the members of each new group take up in the group's own frame, for the list of new shapes `news` (a group is followed by its members, so a member's place is
@@ -177,7 +186,7 @@ pub(crate) fn style_cells(shape: &Shape) -> Vec<&'static str> {
     names
 }
 
-/// The words of the refusal of a group's text that no face can hold (ORG.GROUPS.ODG): the face is a custom shape on the group's frame, so the words of a group whose frame is no lengths
+/// The words of the refusal of a group's text that no face can hold: the face is a custom shape on the group's frame, so the words of a group whose frame is no lengths
 /// above 0 have no place in the file; they are refused, and never dropped.
 pub(crate) const WORDS_GROUP_TEXT_NO_FACE: &str = "a text on a group whose frame has no size (a group's text is written in one more member on the group's frame, which such a group does not have in the file: give the group a size, or put the text on a shape beside it)";
 
@@ -281,7 +290,7 @@ pub(crate) const FACE_ATTR: &str = "face";
 pub(crate) const FACE_VALUE: &str = "1";
 pub(crate) const FACE_TEXT_VALUE: &str = "text";
 
-/// What a face's own style says it holds ([`FACE_ATTR`]): the group's figure (`1`), or its words alone (`text`, ORG.GROUPS.ODG).
+/// What a face's own style says it holds ([`FACE_ATTR`]): the group's figure (`1`), or its words alone (`text`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FaceMark {
     /// `diacraft:face="1"`: the group's own figure, its words too when it has any.
@@ -309,13 +318,13 @@ impl FaceMark {
     }
 }
 
-/// The sections of a shape's text rows: what a face's words are formatted by, and ride with them (ORG.GROUPS.ODG).
+/// The sections of a shape's text rows: what a face's words are formatted by, and ride with them.
 pub(crate) const TEXT_SECTIONS: [&str; 4] = ["Character", "Paragraph", "Tabs", "Field"];
 
 /// The path of a text face, which draws nothing (its style has no fill and no line): the rectangle of its frame, so that another program sets the words in the frame.
 pub(crate) const TEXT_FACE_PATH: &str = "M 0 0 L 21600 0 21600 21600 0 21600 Z N";
 
-/// **The face of a group: the one more member that holds the figure the group draws itself and its own words** (ORG.GROUPS.ODG): a `draw:g` holds no
+/// **The face of a group: the one more member that holds the figure the group draws itself and its own words**: a `draw:g` holds no
 /// geometry and no text, so a group's own `Geometry` (a face's disc and mouth, a cylinder's body, a ribbon's panels) and its own words (an org chart position's name and title) were drawn by
 /// DiaCraft alone, and other programs drew only the members. The member is a custom shape on the group's frame whose path is that `Geometry` (or, for a group that draws none, the frame's
 /// rectangle with no fill and no line), whose text is the group's, and whose own automatic style carries [`FACE_ATTR`]; it is placed first when the group draws its members over its own
@@ -455,9 +464,10 @@ pub(crate) fn glued_to(list: &[(u32, u32)], group: u32) -> (Vec<u32>, usize) {
     (found.iter().take(super::MOST_GLUED_NAMED).map(|(_, connector)| *connector).collect(), found.len())
 }
 
-/// How near two numbers of the frame `(w, h)` and of the box `(x0, y0, x1, y1)` of its members are one, [`tolerance`] of the largest length either has.
+/// How near two numbers of the frame `(w, h)` and of the box `(x0, y0, x1, y1)` of its members are one, [`tolerance`] of the largest length either has, and never when that length is not finite.
 fn near_in(a: f64, b: f64, (w, h): (f64, f64), (x0, y0, x1, y1): Box4) -> bool {
-    (a - b).abs() <= tolerance(w.abs().max(h.abs()).max((x1 - x0).abs()).max((y1 - y0).abs()))
+    let largest = w.abs().max(h.abs()).max((x1 - x0).abs()).max((y1 - y0).abs());
+    largest.is_finite() && (a - b).abs() <= tolerance(largest)
 }
 
 /// Whether a frame of the size `(w, h)` is the box `(x0, y0, x1, y1)` that its members take up in its own frame, whose origin is the box's lower-left corner, **wherever its local pin is**: the frame is
@@ -585,7 +595,7 @@ impl KeptFrame {
     /// The attributes of the group's entry that hold it ([`ATTR_MEMBERS_BOX`], [`ATTR_FRAME`], and [`ATTR_TURN`] for a turned or flipped group), each number as the shortest text that
     /// reads back as it.
     pub(crate) fn attrs(&self) -> Vec<(String, String)> {
-        // **Each number to a trillionth of an inch** (ORG.GROUPS.ODG): the box is worked out again from the members a file gives back, whose places carry the last bits of their sums, so
+        // **Each number to a trillionth of an inch**: the box is worked out again from the members a file gives back, whose places carry the last bits of their sums, so
         // `0.14` came back as `0.1400000000000003` and a save of what was read wrote the entry again, an edit of nothing. The reader holds the stamp to a billionth ([`SAME_FRAME_NUMBER`]).
         // The turn is not rounded: its text is the shortest that reads back as the number.
         let (x0, y0, x1, y1) = self.members;
@@ -767,6 +777,16 @@ mod tests {
 
     use super::*;
 
+    /// A box of infinite length is never the frame's, whatever its numbers.
+    #[test]
+    fn a_box_of_infinite_length_is_never_the_frames() {
+        let frame = (2.0, 1.0);
+        for b in [(f64::NEG_INFINITY, 0.0, 2.0, 1.0), (0.0, 0.0, f64::INFINITY, 1.0), (0.0, f64::NEG_INFINITY, 2.0, 1.0), (-1e308, 0.0, 1e308, 1.0)] {
+            assert!(!is_members_box(frame, b), "{b:?}");
+        }
+        assert!(is_members_box(frame, (0.0, 0.0, 2.0, 1.0)));
+    }
+
     /// **The walk of a page's shapes for the groups whose frame is not the box of their members stops at the room it is given** (CodeRabbit s3-05 #9): it does not grow past it.
     #[test]
     fn the_walk_for_the_frames_off_their_box_stops_at_its_room() {
@@ -943,4 +963,44 @@ mod tests {
         assert!(matches!(check_frame(&g, Span::Box((0.0, 0.0, 2.0, 2.5))), Ok(false)), "a frame that is not the box");
         assert!(matches!(check_frame(&a_group(0.5), Span::Box((0.0, 0.0, 2.0, 2.0))), Ok(false)), "a pin that is not at the middle");
     }
+
+    /// A shape with the frame cells `LocPin` at the middle, at (`x`, `y`), `w` by `h`, turned `angle` radians.
+    fn framed(id: u32, (x, y): (f64, f64), (w, h): (f64, f64), angle: f64) -> diacraft_doc::Shape {
+        let mut shape = diacraft_doc::Shape::new(id);
+        let sheet = Arc::make_mut(&mut shape.sheet);
+        for (name, value) in [("PinX", x), ("PinY", y), ("Width", w), ("Height", h), ("LocPinX", w / 2.0), ("LocPinY", h / 2.0), ("Angle", angle)] {
+            sheet.cells.insert(CellName::new(name), number(value));
+        }
+        shape
+    }
+
+    /// **What a group takes up is the box of its members' box, as the reader counts it**: a turned group inside a group takes up its members' upright box carried by its turn, and not the
+    /// box of its members' own corners, which is smaller where they do not fill that box.
+    #[test]
+    fn a_turned_group_inside_a_group_takes_up_the_box_of_its_members_box_carried_by_its_turn() {
+        // Two unit squares at the opposite corners of a 5 by 5 box, the group turned an eighth of a turn about its middle at (10, 10).
+        let mut group = framed(3, (10.0, 10.0), (5.0, 5.0), std::f64::consts::FRAC_PI_4);
+        group.kind = diacraft_doc::ShapeType::Group;
+        group.children = [framed(1, (0.5, 0.5), (1.0, 1.0), 0.0), framed(2, (4.5, 4.5), (1.0, 1.0), 0.0)].into_iter().map(Arc::new).collect();
+        let mut steps = 0;
+        let half = 2.5 * std::f64::consts::SQRT_2;
+        match span_of(&group, &mut steps) {
+            Span::Box((x0, y0, x1, y1)) => {
+                for (got, want) in [(x0, 10.0 - half), (y0, 10.0 - half), (x1, 10.0 + half), (y1, 10.0 + half)] {
+                    assert!((got - want).abs() < 1e-9, "{got} against {want}");
+                }
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(steps, 3, "one step for each shape");
+        // The same group in a group of its own: the box carried once more, by the outer group's map (upright, at the origin).
+        let mut outer = framed(4, (0.0, 0.0), (20.0, 20.0), 0.0);
+        outer.kind = diacraft_doc::ShapeType::Group;
+        outer.children = std::iter::once(Arc::new(group)).collect();
+        let mut steps = 0;
+        assert!(matches!(span_of(&outer, &mut steps), Span::Box((x0, _, _, _)) if (x0 - (10.0 - half - 10.0)).abs() < 1e-9));
+    }
 }
+
+#[cfg(kani)]
+mod kani_proofs;

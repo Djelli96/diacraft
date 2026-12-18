@@ -350,13 +350,16 @@ pub fn read_picture(bytes: Vec<u8>) -> Result<Taken, Problem> {
         }
     }
     let info = inspect(&bytes)?;
-    let note = (!info.format.drawn()).then(|| {
-        format!(
-            "a {} is kept in the drawing as it is and shown as a placeholder: DiaCraft does not decode that format yet",
-            info.format.word().to_ascii_uppercase()
-        )
-    });
+    let note = (!info.format.drawn()).then(|| placeholder_words(info.format));
     Ok(Taken { info, bytes: Arc::from(bytes), compressed: false, drawn: note.is_none(), note })
+}
+
+/// What is said of a picture held in a format DiaCraft does not draw.
+pub(crate) fn placeholder_words(format: Format) -> String {
+    format!(
+        "a {} is kept in the drawing as it is and shown as a placeholder: DiaCraft does not decode that format yet",
+        format.word().to_ascii_uppercase()
+    )
 }
 
 /// Why a picture taken shows as a placeholder, in words, `None` for one that is drawn. `drawn` is what the draw of an SVG's stand-in did: `None` when the bounds of a draw left it out.

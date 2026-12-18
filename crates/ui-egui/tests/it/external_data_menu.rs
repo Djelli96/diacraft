@@ -431,7 +431,7 @@ fn unlink_two_rows_one_undo_step_shapes_kept() {
     assert_eq!(field_of(&mut w, c, "_VisDM_Part")["value"], "Nut");
     assert!(!drawn(&w, "externaldata.link.1") && !drawn(&w, "externaldata.link.2"), "no link icon");
     assert_eq!(undo_steps(&w), steps + 1, "one step");
-    assert_eq!(undo_label(&w).as_deref(), Some("Unlink"));
+    assert_eq!(undo_label(&w).as_deref(), Some("Unlink Row from Shape"));
     run_command(&mut w, "edit.undo", json!({}));
     assert_eq!(links_of(&w, 1), 3, "one Undo brings all three links back");
 }

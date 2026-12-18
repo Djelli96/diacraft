@@ -314,7 +314,7 @@ fn define(s: &mut Session, p: &Value) -> Result<Value> {
     // A shape whose LockCustProp is on keeps its fields: Define Shape Data is refused in words. Its values are still entered (shapedata.set), and the
     // ShapeSheet's rows are never barred.
     super::protect::free_of(s, page, &[id], crate::draw::protect::Lock::CustProp, ID, "given other fields")?;
-    let applied = s.edit_if("Define shape data", |doc| {
+    let applied = s.edit_if("Define Shape Data", |doc| {
         let applied = shapedata::apply(doc, page, id, &specs, true).map_err(|problem| problem.into_engine(ID))?;
         let changed = applied.changed;
         Ok((applied, changed))

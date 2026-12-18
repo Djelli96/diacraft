@@ -97,8 +97,10 @@ pub(crate) mod container;
 mod crows_foot;
 #[cfg(feature = "stencil-tables")]
 mod decorative;
+pub(crate) mod document_stencil;
 mod drawn;
 pub(crate) mod dress;
+pub(crate) mod editable;
 #[cfg(feature = "stencil-tables")]
 mod embellishments;
 pub(crate) mod family;
@@ -170,6 +172,7 @@ pub(crate) mod kit;
 mod line_ends;
 pub(crate) mod link_frame;
 pub(crate) mod look;
+pub(crate) mod master_add;
 mod maths;
 mod meta;
 mod names;
@@ -212,7 +215,7 @@ pub mod xfunc;
 use basic::MASTERS;
 
 pub use bring::{Brought, Identity, MAX_BRING_NODES, Refusal, bring_master, find_same_master};
-pub(crate) use bring::{bring_carried, bring_shapes, guid_key, left_out_words, used_by};
+pub(crate) use bring::{bring_added, bring_carried, bring_shapes, guid_key, left_out_words, used_by};
 pub use callout::{CALLOUT_HEIGHT, CALLOUT_TEXT, CALLOUT_WIDTH, CalloutStyle, STYLES as CALLOUT_STYLES, find_style as find_callout_style};
 pub(crate) use callout::{CalloutFrame, callout_shape, free_tip_cells, tied_tip_cells};
 pub(crate) use drawn::{DrawnFrame, drawn_line_shape, drawn_shape};
@@ -246,8 +249,9 @@ pub(crate) use unique::{prefix_key, renewed, unique_id_for};
 // The words a family's table is written in (STENCIL2): the family modules import them from here, and a stub names none yet.
 #[allow(unused_imports)]
 pub(crate) use dress::{CharRow, Dress, FieldDef, FieldKind, FieldText, More, PartKind, Role, TextSpec, join_page_data};
+pub use editable::NEW_STENCIL_TYPE;
 pub use icon::{IconFormat, IconInfo, IconProblem, MAX_ICON_BYTES, decode as decode_icon, inspect as inspect_icon};
-pub use instance::{MAX_LISTED_MEMBERS, OpenedDrop, drop_opened, drop_opened_following};
+pub use instance::{MAX_LISTED_MEMBERS, OpenedDrop, drop_opened, drop_opened_following, drop_own};
 pub(crate) use instance::{attach_members, drop_group_master};
 #[allow(unused_imports)]
 pub(crate) use look::{ConnectorLook, Flag, LineEnd, Route};
@@ -259,7 +263,7 @@ pub use opened::{
     AddError, Awaited, IconError, IconState, MAX_LISTED_MASTERS, MAX_OPEN_ITEMS, MAX_OPEN_MEDIA_BYTES, MAX_OPEN_STENCILS, MAX_OPEN_XML_BYTES,
     MasterEntry, ModelCost, OpenedStencil, OpenedStencils, models_parsed,
 };
-pub(crate) use opened::{Listing, note_model_parse};
+pub(crate) use opened::{Listing, Remade, note_model_parse};
 pub(crate) use picture::picture_shape;
 pub use search::{
     MAX_KEYWORD_BYTES, MAX_LISTED, MAX_QUERY_CHARS, MAX_QUERY_WORDS, MAX_SEARCHED_BYTES, MAX_SEARCHED_MASTERS, MAX_WORD_CHARS,
@@ -1068,7 +1072,7 @@ impl MasterSpec {
     /// `{D1AC<series as four hex digits>-0000-4000-8000-<ordinal as twelve>}`: Basic Shapes are `D1AC0001`, Basic
     /// Flowchart `D1AC0002`, each numbered from 1, and the second batch's stencils series 9 to 21 and the hidden line ends 22. A series past 255 is spelt the same way (`D1AC0100` for 256,
     /// up to `D1ACFFFF` for 65,535). A master with a US and a metric size has a `BaseID` for each ([`MasterSpec::guid_for`]).
-    /// The ordinal is the one the master writes: for the masters `meta::renewed` lists (the 119, the 21 of and those 0.2.7 changed) it is not the one the descriptor
+    /// The ordinal is the one the master writes: for the masters `meta::renewed` lists (the 119, the 21, those 0.2.7 changed and Basic Shapes' masters that hold no `ObjType`) it is not the one the descriptor
     /// declares ([`MasterSpec::written_identity`]).
     pub(crate) fn guid(&self) -> String {
         let (series, at) = self.written_identity();
@@ -1275,22 +1279,22 @@ pub fn number_text(n: f64) -> String {
 }
 
 /// A length constant, in inches.
-fn length(n: f64) -> Cell {
+pub(crate) fn length(n: f64) -> Cell {
     Cell::constant(Value::from_text(&number_text(n))).with_unit("IN")
 }
 
 /// A plain number constant.
-fn plain(n: f64) -> Cell {
+pub(crate) fn plain(n: f64) -> Cell {
     Cell::constant(Value::from_text(&number_text(n)))
 }
 
 /// A length formula with the value it gives.
-fn length_formula(formula: &str, n: f64) -> Cell {
+pub(crate) fn length_formula(formula: &str, n: f64) -> Cell {
     Cell::with_formula(formula, Some(Value::from_text(&number_text(n)))).with_unit("IN")
 }
 
 /// A share of `of` (`Width` or `Height`), as a cell: `Width*0.5` with its value at `size`, `Width` for 1, and the constant 0 for 0.
-fn share(of: &str, f: f64, size: f64) -> Cell {
+pub(crate) fn share(of: &str, f: f64, size: f64) -> Cell {
     if f == 0.0 {
         length(0.0)
     } else if f == 1.0 {
@@ -1305,7 +1309,7 @@ fn put(cells: &mut std::collections::BTreeMap<CellName, Cell>, name: &str, cell:
 }
 
 /// A row of a section keyed by `IX`.
-fn row(ix: u32, row_type: Option<&str>, cells: Vec<(&str, Cell)>) -> Arc<Row> {
+pub(crate) fn row(ix: u32, row_type: Option<&str>, cells: Vec<(&str, Cell)>) -> Arc<Row> {
     let mut row = Row { ix: Some(ix), row_type: row_type.map(Arc::from), ..Row::default() };
     for (name, cell) in cells {
         put(&mut row.cells, name, cell);
@@ -1317,7 +1321,7 @@ fn row(ix: u32, row_type: Option<&str>, cells: Vec<(&str, Cell)>) -> Arc<Row> {
 /// `diacraft_doc::root_text::row_cells` names for its section, those `cells` leaves out with the value the renderer assumes. A style holds row 0 alone, so a reader of the file takes nothing for a
 /// cell such a row lacks from anywhere else, and reads it as 0: a `FontScale` of 0 piles the letters of a run on one another. Row 0 leans on the
 /// styles, as the rows of files do.
-fn text_row(section: &str, ix: u32, cells: Vec<(&str, Cell)>) -> Arc<Row> {
+pub(crate) fn text_row(section: &str, ix: u32, cells: Vec<(&str, Cell)>) -> Arc<Row> {
     let mut made = row(ix, None, cells);
     if ix >= 1 {
         diacraft_doc::root_text::complete_row_cells(section, &mut Arc::make_mut(&mut made).cells);
@@ -1326,7 +1330,7 @@ fn text_row(section: &str, ix: u32, cells: Vec<(&str, Cell)>) -> Arc<Row> {
 }
 
 /// A `Geometry` section with its five flags: `NoFill` is 1 for a path that only strokes, and the others are 0.
-fn flagged_section(ix: u32, fill: bool) -> Section {
+pub(crate) fn flagged_section(ix: u32, fill: bool) -> Section {
     let mut section = Section::new("Geometry", Some(ix));
     for flag in ["NoFill", "NoLine", "NoShow", "NoSnap", "NoQuickDrag"] {
         put(&mut section.cells, flag, plain(if flag == "NoFill" && !fill { 1.0 } else { 0.0 }));
@@ -1335,7 +1339,7 @@ fn flagged_section(ix: u32, fill: bool) -> Section {
 }
 
 /// The row of an ellipse that fills the box: the centre, a point on the right and a point on top.
-fn ellipse_row(ix: u32, w: f64, h: f64) -> Arc<Row> {
+pub(crate) fn ellipse_row(ix: u32, w: f64, h: f64) -> Arc<Row> {
     row(
         ix,
         Some("Ellipse"),

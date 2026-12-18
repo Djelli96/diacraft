@@ -1,6 +1,7 @@
 //! Pasted text (ours): decoded by its byte order mark (UTF-16) or as UTF-8, with line ends made LF, the NUL that ends a
 //! Windows text and every other character a label cannot hold left out, and refused past [`MAX_TEXT_CHARS`]. Text of white space only is nothing to paste.
-//! Text that is a diagram's XML is its shapes ([`super::drawio`]), read up to its own cap.
+//! Text that is a diagram's XML is its shapes ([`super::drawio`]), read up to its own cap, and so is a scene's JSON (
+//! [`super::scene`]), and so is a Mermaid flowchart ([`super::mermaid`]).
 
 use std::sync::Arc;
 
@@ -12,11 +13,26 @@ const UTF16_LE: &[u8] = &[0xFF, 0xFE];
 const UTF16_BE: &[u8] = &[0xFE, 0xFF];
 
 pub(super) fn read(bytes: &[u8]) -> Result<Read, String> {
+    read_as(bytes, true)
+}
+
+/// [`read`] for a person who chose the text itself: a scene and a flowchart are the words they are.
+pub(super) fn read_words(bytes: &[u8]) -> Result<Read, String> {
+    read_as(bytes, false)
+}
+
+fn read_as(bytes: &[u8], as_shapes: bool) -> Result<Read, String> {
     let text = decode(bytes, "text")?;
     // Diagram XML is read up to its own cap; any other text up to a label's.
     if let Some(form) = super::drawio::claim(&text)
         && let Some(read) = super::drawio::read(&text, form)?
     {
+        return Ok(read);
+    }
+    if as_shapes && let Some(read) = super::scene::read(&text)? {
+        return Ok(read);
+    }
+    if as_shapes && let Some(read) = super::mermaid::read(&text)? {
         return Ok(read);
     }
     if bytes.len() > super::MAX_TEXT_BYTES {

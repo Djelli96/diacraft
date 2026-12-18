@@ -556,7 +556,7 @@ fn window_on_a_drawing_in(tag: &str) -> Window {
 }
 
 /// The bar and the Language item name the drawing's language, then the selected
-/// shape's, and a click on the text opens nothing: its tip says the Language dialog comes later.
+/// shape's, and a click on the text opens the Language window.
 #[test]
 fn the_language_is_the_drawings_until_a_shape_is_selected() {
     assert_language(&edit_window(SIZE), "English (United States)");
@@ -576,10 +576,9 @@ fn the_language_is_the_drawings_until_a_shape_is_selected() {
     for _ in 0..120 {
         move_to(&mut w, at);
     }
-    assert!(painted_with(&w, "comes later"), "the tip says the dialog comes later");
-    let state = w.state().window_state();
+    assert!(painted_with(&w, "Click to set the language"), "the tip says what a click does");
     press_bar(&mut w, "status.language");
-    assert_eq!(w.state().window_state(), state, "a click opens no dialog and changes nothing");
+    assert_eq!(w.state().language_dialog_scope(), Some("drawing"), "a click opens the Language window");
 }
 
 /// While a shape's text is edited, the bar names the language of the run at the caret.

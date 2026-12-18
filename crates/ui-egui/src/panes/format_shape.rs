@@ -26,8 +26,10 @@ use crate::measure::{length_text, number_text, parse_length};
 use crate::panes::effect_3d::typed_3d;
 use crate::panes::effect_fields::typed_effect;
 use crate::panes::effect_sections::{EffectSection, Sections};
-use crate::panes::fields::{Field, LABEL_W, Target, Typed, label_column};
+use crate::panes::fields::{Field, Target, Typed, label_column};
+use crate::panes::section_folds::{FillLineFolds, FillLineSection, heading_row};
 use crate::panes::size_position::MAX_SHAPES;
+use crate::panes::step_buttons::Step;
 use crate::ribbon::controls::{Cx, menu_row, menu_width};
 use crate::ribbon::spec::{self, BEGIN_ARROW_ITEMS, Ctl, DASH_ITEMS, END_ARROW_ITEMS};
 use crate::stencils::{MasterInfo, PatternUse};
@@ -77,6 +79,8 @@ pub struct FormatState {
     pub tab: FormatTab,
     /// Which sections of the Effects tab are open (`effect_sections.rs`).
     pub(crate) effects: Sections,
+    /// Which sections of the Fill & Line tab are open (`section_folds.rs`).
+    pub(crate) folds: FillLineFolds,
     solid_fill: String,
     solid_line: String,
     /// What the pane remembers for its gradient, pattern and transparency controls (`format_fx.rs`).
@@ -89,6 +93,7 @@ impl Default for FormatState {
         FormatState {
             tab: FormatTab::FillLine,
             effects: Sections::default(),
+            folds: FillLineFolds::default(),
             solid_fill: "#cfe2f3".to_owned(),
             solid_line: "#404040".to_owned(),
             fx: crate::format_fx::FxState::default(),
@@ -104,24 +109,35 @@ const MAX_ROUNDING_PAPER_INCHES: f64 = 100.0;
 const WEIGHT_STEP: f64 = 0.25;
 
 impl DiacraftApp {
-    /// `format.options`: opens the Format Shape pane on a tab (Fill & Line when none is named), which is what Fill Options, Line Options and More Arrows do. With a section of
-    /// the Effects tab it opens that tab with the section expanded and the other sections as they were: what the options items of the Effects menu do.
+    /// `format.options`: opens the Format Shape pane on a tab (Fill & Line when none is named), which is what Fill Options, Line Options, More Lines and More Arrows do. With the section
+    /// Fill or Line it opens that section of the Fill & Line tab, and with a section of the Effects tab it opens that tab with the section expanded; the other sections stay as they
+    /// were (what the options items of the Fill, Line and Effects menus do).
     pub(crate) fn format_options_command(&mut self, tab: Option<&str>, section: Option<&str>) -> diacraft_engine::Result<()> {
         let refuse = |msg: String| diacraft_engine::EngineError::BadParams { cmd: "format.options".to_owned(), msg };
-        let section = section
-            .map(|name| {
-                EffectSection::from_name(name).ok_or_else(|| {
-                    refuse(format!("no section `{}`; the Effects tab has: {}", diacraft_engine::shown(name, 32), EffectSection::names()))
-                })
-            })
-            .transpose()?;
+        let fill_line = section.and_then(FillLineSection::from_name);
+        let effect = match (section, fill_line) {
+            (Some(name), None) => Some(EffectSection::from_name(name).ok_or_else(|| {
+                refuse(format!(
+                    "no section `{}`; the Fill & Line tab has: Fill, Line; the Effects tab has: {}",
+                    diacraft_engine::shown(name, 32),
+                    EffectSection::names()
+                ))
+            })?),
+            _ => None,
+        };
         let chosen = match tab {
-            None if section.is_some() => FormatTab::Effects,
+            None if effect.is_some() => FormatTab::Effects,
             None => FormatTab::FillLine,
             Some(name) => FormatTab::from_name(name)
                 .ok_or_else(|| refuse(format!("no tab `{}`; the tabs are: Fill & Line, Effects, Alt Text", diacraft_engine::shown(name, 32))))?,
         };
-        if let Some(section) = section {
+        if let Some(section) = fill_line {
+            if chosen != FormatTab::FillLine {
+                return Err(refuse(format!("`section` {} is of the Fill & Line tab only, not of {}", section.name(), chosen.name())));
+            }
+            self.ui.panes.format.folds.expand(section);
+        }
+        if let Some(section) = effect {
             if chosen != FormatTab::Effects {
                 return Err(refuse(format!("`section` is of the Effects tab only, not of {}", chosen.name())));
             }
@@ -164,23 +180,39 @@ impl DiacraftApp {
             ui.add_space(4.0);
         }
         match self.ui.panes.format.tab {
-            FormatTab::FillLine => {
-                self.fill_section(ui, t, enabled);
-                ui.add_space(10.0);
-                self.line_section(ui, t, enabled);
-            }
+            FormatTab::FillLine => self.fill_line_tab(ui, t, enabled),
             FormatTab::Effects => self.effects_tab(ui, t, enabled),
             FormatTab::AltText => self.alt_text_section(ui, t),
         }
     }
 
-    fn section_heading(ui: &mut Ui, t: &Tokens, words: &str) {
-        ui.label(egui::RichText::new(words).font(theme::font(size::TAB)).color(t.text));
-        ui.add_space(2.0);
+    /// The Fill & Line tab: its two sections, each under a heading that folds it (`section_folds.rs`).
+    fn fill_line_tab(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool) {
+        let reveal = self.ui.panes.format.folds.reveal.take();
+        for section in FillLineSection::ALL {
+            let open = self.ui.panes.format.folds.is_open(section);
+            let heading = heading_row(ui, t, section.name(), open);
+            self.note(format!("pane.format.{}.heading", section.name().to_ascii_lowercase()), heading.rect, true);
+            if heading.clicked() {
+                self.ui.panes.format.folds.toggle(section);
+            }
+            let mut shown = heading.rect;
+            if self.ui.panes.format.folds.is_open(section) {
+                let body = ui.scope(|ui| match section {
+                    FillLineSection::Fill => self.fill_section(ui, t, enabled),
+                    FillLineSection::Line => self.line_section(ui, t, enabled),
+                });
+                shown = shown.union(body.response.rect);
+            }
+            if reveal == Some(section) {
+                // No alignment: the pane scrolls only as far as it must, and never past the heading.
+                ui.scroll_to_rect(shown, None);
+            }
+            ui.add_space(6.0);
+        }
     }
 
     fn fill_section(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool) {
-        Self::section_heading(ui, t, "Fill");
         let kind = self.fill_kind_mix();
         let is = |k: PaintKind| matches!(kind, Mix::One(now) if now == k);
         let mut send: Option<(&str, serde_json::Value)> = None;
@@ -212,7 +244,6 @@ impl DiacraftApp {
     }
 
     fn line_section(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool) {
-        Self::section_heading(ui, t, "Line");
         let kind = self.line_kind_mix();
         let is = |k: PaintKind| matches!(kind, Mix::One(now) if now == k);
         let mut send: Option<(&str, serde_json::Value)> = None;
@@ -231,19 +262,22 @@ impl DiacraftApp {
         let drawn = enabled && !is(PaintKind::None);
         self.line_details(ui, t, drawn);
         self.weight_row(ui, t, drawn);
-        self.line_styles(ui, t, drawn);
+        self.compound_type(ui, t, drawn);
         // The line patterns of the open stencils join the end of the dash list, and the one the shapes have is what the box shows.
         let patterns = self.open_patterns(PatternUse::Line);
         let dash = match self.pattern_master_mix(GradientTarget::Line) {
             Mix::One(Some(name)) => Some(name),
             _ => self.pattern_label().map(str::to_owned),
         };
-        let (begin, end) = (self.arrow_label(true), self.arrow_label(false));
         self.list_button(ui, t, "Dash type", "pane.format.line.dash", (DASH_ITEMS, &patterns), drawn, dash.as_deref());
-        self.list_button(ui, t, "Begin arrow", "pane.format.line.begin_arrow", (BEGIN_ARROW_ITEMS, &[]), drawn, begin);
-        self.list_button(ui, t, "End arrow", "pane.format.line.end_arrow", (END_ARROW_ITEMS, &[]), drawn, end);
-        self.arrow_sizes(ui, t, drawn);
+        self.cap_type(ui, t, drawn);
+        self.rounding_presets(ui, t, enabled);
         self.rounding_row(ui, t, enabled);
+        let (begin, end) = (self.arrow_label(true), self.arrow_label(false));
+        self.list_button(ui, t, "Begin Arrow type", "pane.format.line.begin_arrow", (BEGIN_ARROW_ITEMS, &[]), drawn, begin);
+        self.arrow_size(ui, t, drawn, true);
+        self.list_button(ui, t, "End Arrow type", "pane.format.line.end_arrow", (END_ARROW_ITEMS, &[]), drawn, end);
+        self.arrow_size(ui, t, drawn, false);
     }
 
     /// Sends `format.shape` with `params` for the selection: one change, one undo step, and the picture follows.
@@ -280,20 +314,12 @@ impl DiacraftApp {
         self.pane_field(ui, t, Field { label: "Width", name: "pane.format.line.weight", shown, enabled, why_not: Some(&why), target });
         if let Mix::One(thousandths) = weight {
             let points = thousandths as f64 / 1000.0;
-            ui.horizontal(|ui| {
-                ui.add_space(LABEL_W + ui.spacing().item_spacing.x);
-                for (label, name, delta) in [("-", "pane.format.line.weight.down", -WEIGHT_STEP), ("+", "pane.format.line.weight.up", WEIGHT_STEP)] {
-                    let next = points + delta;
-                    let ok = enabled && next > 0.0;
-                    let r =
-                        ui.add_enabled(ok, egui::Button::new(egui::RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(28.0, 20.0)));
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ok, if delta < 0.0 { "Thinner line" } else { "Thicker line" }));
-                    self.note(name, r.rect, ok);
-                    if r.clicked() && ok {
-                        self.pane_format(json!({"weight": next}));
-                    }
-                }
-            });
+            let live = (enabled && points - WEIGHT_STEP > 0.0, enabled);
+            match self.step_buttons(ui, "pane.format.line.weight", live, ("Thinner line", "Thicker line")) {
+                Some(Step::Down) => self.pane_format(json!({"weight": points - WEIGHT_STEP})),
+                Some(Step::Up) => self.pane_format(json!({"weight": points + WEIGHT_STEP})),
+                None => {}
+            }
         }
     }
 
@@ -315,7 +341,7 @@ impl DiacraftApp {
         };
         let shapes = self.format_target();
         let target = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
-        self.pane_field(ui, t, Field { label: "Rounding", name: "pane.format.line.rounding", shown, enabled, why_not: Some(&why), target });
+        self.pane_field(ui, t, Field { label: "Rounding size", name: "pane.format.line.rounding", shown, enabled, why_not: Some(&why), target });
     }
 
     /// The shapes a weight or a rounding box shows, and their page: what a value typed in it is for.

@@ -48,12 +48,12 @@ A click selects a shape and places nothing. Hold Ctrl (Command on a Mac) and cli
 
 To put shapes on the page:
 
-1. Drag a tile onto the page, and let it go where the shape should be.
+1. Drag a tile onto the page, and let it go where the shape should be. The tile you drag becomes the only one selected, even when you let it go elsewhere or press [Esc](key:Escape).
 2. Or select up to 256 tiles and press [Ctrl+Enter](key:Cmd+Enter). The shapes go to the middle of the view in one undo step. If more tiles are selected, reduce the selection and try again.
 
 If a shape asks for data, enter its values and choose **OK**, or choose **Cancel** to keep its values as placed. When several shapes ask, their questions appear in selection order.
 
-From the keyboard, [F6](key:F6) goes into the window, and [Tab](key:Tab) moves from the arrow at the top to the search box, **More Shapes**, the titles and the tiles, and in search results (which stand where the titles and the tiles do) on to each **More results...**. In the tiles the arrow keys, [Home](key:Home), [End](key:End), [Page Up](key:PageUp) and [Page Down](key:PageDown) move between shapes, [Shift+Enter](key:Shift+Enter) selects or deselects the shape you are on, [Ctrl+A](key:Cmd+A) selects all, and [Esc](key:Escape) cancels. [Shift+F10](key:Shift+F10) opens a menu.
+From the keyboard, [F6](key:F6) goes into the window, and pressed again it goes on to the task panes. [Tab](key:Tab) moves from the arrow at the top to the search box, **More Shapes**, the titles and the tiles, and in search results (which stand where the titles and the tiles do) on to each **More results...**. In the tiles the arrow keys, [Home](key:Home), [End](key:End), [Page Up](key:PageUp) and [Page Down](key:PageDown) move between shapes, [Shift+Enter](key:Shift+Enter) selects or deselects the shape you are on, [Ctrl+A](key:Cmd+A) selects all, and [Esc](key:Escape) cancels. [Shift+F10](key:Shift+F10) opens a menu.
 
 ## Copy a shape from a stencil {#copy}
 
@@ -125,24 +125,24 @@ Type in the box to narrow the stencil on view by name. Press [Enter](key:Enter),
 
 A shape is found by its own name and by its search words, which are other names for it. The shapes that come with DiaCraft also carry words for what their stencil is about, so `plumbing` finds the shapes of the **Plumbing** stencil, and `valve` finds the valves of every valve stencil. The search matches whole words, and every word you type must be found. The name of a stencil is not searched: a stencil file you opened is found only by its shapes' own names and search words.
 
-While a search is on, its results take the place of the stencil titles and of the tiles under them. They stand under a heading for each stencil, in alphabetical order. Each heading shows its first four shapes, also in alphabetical order.
+While a search is on, its results take the place of the stencil titles and of the tiles under them. They stand under a heading for each stencil: first the stencils you have open, then the others, each in alphabetical order. A heading shows its first four shapes, also in alphabetical order.
 
-- Choose **More results...** under a heading to see up to 20 of its shapes. Choose it again to see the rest. From the keyboard, [Tab](key:Tab) reaches it from the shapes, and [Enter](key:Enter) or [Space](key:Space) chooses it.
+- Choose **More results...** under a heading to see all of its shapes. From the keyboard, [Tab](key:Tab) reaches it from the shapes, and [Enter](key:Enter) or [Space](key:Space) chooses it.
 - Drag a shape onto the page, as from any stencil.
 - If nothing is found, the window says **No matches**. Try fewer words.
 - A search lists at most 500 shapes. If more match, every place goes first to a shape found by its own name or search words, and shapes found only by what their stencil is about fill the places left. Add a word to narrow the search.
 
 While a search is on, a cross takes the magnifier's place: **Stop search**. Choose it to take the results away, empty the box and bring back the stencil titles and the stencil you had before, as they were. Emptying the box ends the search too, and so does showing or opening another stencil with **More Shapes**.
 
-Dragging a tile onto the page, or a shape on the page, gives the keyboard to the drawing. The search box keeps its words and results, and [Ctrl+Z](key:Cmd+Z) or [Delete](key:Delete) acts on the drawing with no click.
+Dragging a tile onto the page, or a shape on the page, gives the keyboard to the drawing, even when the search box or a tile had it. The search box keeps its words and results, and [Ctrl+Z](key:Cmd+Z) or [Delete](key:Delete) acts on the drawing with no click.
 
 ## Minimise, resize and float {#window}
 
 - The arrow at the top minimises the window to a strip of shapes you can still drag. The arrow at the top of the strip brings it back at the same width.
 - Drag the window's right edge to make it wider or narrower.
-- Drag the heading **Shapes** onto the drawing, or choose **Float Window** on a title's menu, to float the window. Double-click its heading to dock it again. With the Shapes window or its minimised strip focused, [Alt+Space](key:Alt+Space) opens its menu.
+- Drag the heading **Shapes** onto the drawing, or choose **Float Window** on a title's menu, to float the window. Drag its heading to move it and its edges to size it. Double-click its heading to dock it again. With the Shapes window or its minimised strip focused, [Alt+Space](key:Alt+Space) opens its menu. The task panes float the same way: see [Open and arrange the task panes](topic:task-panes#float).
 - Turn tile tips off in File, Options, Advanced, with **Show Shapes window ScreenTips**.
 
 ## Not available yet
 
-Cut and Paste of shapes in a stencil, My Shapes, editing and saving stencils, the Document Stencil, new stencils and help from a shape's menu are drawn but do nothing yet.
+Cut and Paste of shapes in a stencil, My Shapes, editing and saving stencils, the Document Stencil and new stencils are drawn but do nothing. In DiaCraft 0.2.8 the stencil and master commands work from the command line and from agents ([The Document Stencil and master names](topic:edit-stencils), [My Shapes](topic:my-shapes)), and the window's controls for them come in DiaCraft 0.3.1.

@@ -708,6 +708,73 @@ fn m_edge_r3_a_straight_connector_goes_through_its_waypoints_and_a_curved_one_is
     assert!(!geo[0].rows()[1].formulas.contains_key("X"), "a provisional curve keeps its imported endpoint value");
 }
 
+/// The last knot, the degree, the coordinate types and each group of a `NURBS(...)` constructor: x, y, knot, weight.
+struct NurbsConstructor {
+    last_knot: f64,
+    degree: f64,
+    coordinate_types: (f64, f64),
+    groups: Vec<[f64; 4]>,
+}
+
+fn nurbs_constructor(text: &str) -> NurbsConstructor {
+    let inner = text.strip_prefix("NURBS(").and_then(|t| t.strip_suffix(')')).unwrap_or_else(|| panic!("not a NURBS constructor: {text}"));
+    let numbers: Vec<f64> = inner.split(',').map(|n| n.parse().unwrap_or_else(|_| panic!("not a number: {n} in {text}"))).collect();
+    assert!(numbers.len() >= 4, "{text}");
+    let (groups, rest) = numbers[4..].as_chunks::<4>();
+    assert!(rest.is_empty(), "{text}");
+    NurbsConstructor { last_knot: numbers[0], degree: numbers[1], coordinate_types: (numbers[2], numbers[3]), groups: groups.to_vec() }
+}
+
+#[test]
+fn m_edge_r3_a_curved_edge_is_the_engines_cubic_for_one_bend_and_two_bends() {
+    let cases = [
+        (
+            "one bend",
+            vec![(300.0, 300.0)],
+            vec![(0.0, 0.0), (0.5, -0.25), (2.0, -1.0), (3.5, -0.25), (4.0, 0.0)],
+            vec![0.0, 0.0, 0.0, 0.0, 1.16964, 2.33928],
+        ),
+        ("two bends", vec![(200.0, 100.0), (400.0, 300.0)], vec![(0.0, 0.0), (1.0, 1.0), (3.0, -1.0), (4.0, 0.0)], vec![0.0, 0.0, 0.0, 0.0, 1.33333]),
+    ];
+    for (what, waypoints, control, knots) in cases {
+        let inside = format!("{}{}", way(&waypoints), free((100.0, 200.0), (500.0, 200.0)));
+        let read = read_cells(&edge("e", "curved=1;", "", "", &inside));
+        let c = only_connector(&read);
+        let geo = S(&c).geo();
+        assert_eq!(geo[0].kinds(), ["MoveTo", "NURBSTo"], "{what}");
+        let rows = &geo[0].section.rows;
+        let number = |row: &diacraft_doc::Row, name: &str| {
+            row.cells.get(name).and_then(|cell| cell.value.as_ref()).and_then(Value::number).unwrap_or(f64::NAN)
+        };
+        let text = |row: &diacraft_doc::Row, name: &str| {
+            row.cells.get(name).and_then(|cell| cell.value.as_ref()).map(|v| v.text().to_owned()).unwrap_or_default()
+        };
+        assert_eq!((number(&rows[0], "X"), number(&rows[0], "Y")), control[0], "{what}: the move");
+        let constructor = nurbs_constructor(&text(&rows[1], "E"));
+        assert_eq!((constructor.degree, constructor.coordinate_types), (3.0, (1.0, 1.0)), "{what}: degree 3 in local units");
+        assert_eq!((number(&rows[1], "B"), number(&rows[1], "C"), number(&rows[1], "D")), (1.0, 0.0, 1.0), "{what}: the weights and first knot");
+        let mut got = vec![(number(&rows[0], "X"), number(&rows[0], "Y"))];
+        let mut got_knots = vec![number(&rows[1], "C")];
+        for group in constructor.groups {
+            let (x, y, knot, weight) = (group[0], group[1], group[2], group[3]);
+            assert_eq!(weight, 1.0, "{what}: every weight 1");
+            got.push((x, y));
+            got_knots.push(knot);
+        }
+        got.push((number(&rows[1], "X"), number(&rows[1], "Y")));
+        got_knots.push(number(&rows[1], "A"));
+        got_knots.push(constructor.last_knot);
+        assert_eq!(got.len(), control.len(), "{what}: {got:?}");
+        for (a, b) in got.iter().zip(&control) {
+            assert!((a.0 - b.0).abs() < 5.0e-5 && (a.1 - b.1).abs() < 5.0e-5, "{what}: {got:?} against {control:?}");
+        }
+        assert_eq!(got_knots.len(), knots.len(), "{what}: {got_knots:?}");
+        for (a, b) in got_knots.iter().zip(&knots) {
+            assert!((a - b).abs() < 5.0e-5, "{what}: {got_knots:?} against {knots:?}");
+        }
+    }
+}
+
 #[test]
 fn m_edge_r3_a_loop_leaves_the_right_side_and_comes_back_three_legs_out() {
     for style in ["edgeStyle=loopEdgeStyle;", ""] {
@@ -1547,6 +1614,25 @@ fn page_tiles_include_the_position_and_box_of_connector_labels() {
     }
 }
 
+/// The extent of a page holds a label turned a quarter by `horizontal=0` as it is turned, so that a page fitted round a drawing holds it.
+#[test]
+fn page_tiles_hold_a_vertical_connector_label_as_it_is_turned() {
+    use crate::mapping_vectors::shapes_model::model;
+    use diacraft_mxfile::{Limits, read};
+    let ends = free((100.0, 100.0), (700.0, 100.0));
+    let height = |style: &str| {
+        let label = label_cell("l", "e", "Across", 0.0, 0.0)
+            .replace("style=\"text;\"", &format!("style=\"text;{style}\""))
+            .replace("relative=\"1\"", "width=\"400\" height=\"20\" relative=\"1\"");
+        let xml = model("", &format!("{}{label}", edge("e", "", "", "", &ends)));
+        let drawing = read(xml.as_bytes(), &Limits::default()).unwrap();
+        let page = drawing.doc.pages.get(0).unwrap();
+        page.sheet.cells.get("PageHeight").unwrap().value.as_ref().unwrap().number().unwrap()
+    };
+    close(height(""), 11.0, "level, the box lies within the first tile");
+    close(height("horizontal=0;"), 22.0, "turned a quarter, the box reaches above the page");
+}
+
 #[test]
 fn m_edge_r7_a_connectors_own_label_turns_a_quarter_for_horizontal_0() {
     let ends = free((100.0, 100.0), (300.0, 100.0));
@@ -1752,6 +1838,34 @@ fn v47_a_floating_end_on_a_connector_is_at_the_middle_of_its_path() {
     near(*route(e2).last().unwrap(), end(e2), "The path ends at its end");
     assert!(!read.report.warnings.contains_key("drawio_end_unresolved"));
     assert_oracle(&read);
+}
+
+#[test]
+fn a_fixed_end_and_a_floating_end_at_one_place_of_a_connector_take_their_own_rows_in_both_orders() {
+    const FIXED: &str = "entryX=0.5;entryY=0.5;entryDx=0;entryDy=0;";
+    let (fixed, floating) = (onto("e2", FIXED, "e1", (200.0, 200.0)), onto("e3", "", "e1", (250.0, 200.0)));
+    for fixed_first in [true, false] {
+        let order = if fixed_first { "fixed first" } else { "floating first" };
+        let cells = if fixed_first { format!("{}{fixed}{floating}", s_t_e1()) } else { format!("{}{floating}{fixed}", s_t_e1()) };
+        let read = read_cells(&cells);
+        let cs = connectors(&read);
+        let (e1, fixed_end, floating_end) = if fixed_first { (&cs[0], &cs[1], &cs[2]) } else { (&cs[0], &cs[2], &cs[1]) };
+        near(end(fixed_end), (200.0, 25.0), order);
+        near(end(floating_end), (200.0, 25.0), order);
+        let rows = connection(e1);
+        assert_eq!(rows.len(), 2, "{order}: {rows:?}");
+        let Some(middle) = rows.iter().find(|r| (r.x_formula.as_deref(), r.y_formula.as_deref()) == (Some(MIDDLE_X), Some(MIDDLE_Y))) else {
+            panic!("{order}: no row at the middle of the path: {rows:?}")
+        };
+        let Some(half) = rows.iter().find(|r| r.x_formula.as_deref() == Some("Width*0.5")) else {
+            panic!("{order}: no row at half the width: {rows:?}")
+        };
+        assert_eq!(half.y_formula.as_deref(), Some("Height*0.5"), "{order}");
+        assert_ne!(half.ix, middle.ix, "{order}: the two ends must not share a row");
+        assert_point_glue(&read, fixed_end, "End", e1.id, half.ix);
+        assert_point_glue(&read, floating_end, "End", e1.id, middle.ix);
+        assert_oracle(&read);
+    }
 }
 
 #[test]

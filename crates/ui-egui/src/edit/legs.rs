@@ -114,7 +114,11 @@ impl DiacraftApp {
     /// typed), once for each revision, and tells the frame's elements where the handles are. A drawn line (1-D, no connector) has no legs: its two ends are its handles.
     pub(crate) fn legs_update(&mut self, cx: &Cx) {
         let id = match self.single() {
-            Some(item) if item.kind == Kind::Connector && self.ui.edit.tool == Tool::Pointer && self.ui.edit.text.is_none() => Some(item.id),
+            Some(item)
+                if item.kind == Kind::Connector && !item.no_obj_handles && self.ui.edit.tool == Tool::Pointer && self.ui.edit.text.is_none() =>
+            {
+                Some(item.id)
+            }
             _ => None,
         };
         let Some(id) = id.filter(|_| self.ui.edit.scene.as_ref().is_some_and(|s| s.page == cx.page)) else {

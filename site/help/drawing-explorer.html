@@ -4,12 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>See what a drawing holds in Drawing Explorer · DiaCraft</title>
-  <meta name="description" content="Drawing Explorer shows a DiaCraft drawing as a tree of pages, background pages, masters, styles and patterns; go to a page, or open a ShapeSheet from it." />
+  <meta name="description" content="Drawing Explorer shows a DiaCraft drawing as a tree of pages, shapes, layers, masters, styles and patterns; select a shape, rename with F2, open a ShapeSheet." />
   <link rel="canonical" href="https://diacraft.dev/help/drawing-explorer" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="See what a drawing holds in Drawing Explorer · DiaCraft" />
-  <meta property="og:description" content="Drawing Explorer shows a DiaCraft drawing as a tree of pages, background pages, masters, styles and patterns; go to a page, or open a ShapeSheet from it." />
+  <meta property="og:description" content="Drawing Explorer shows a DiaCraft drawing as a tree of pages, shapes, layers, masters, styles and patterns; select a shape, rename with F2, open a ShapeSheet." />
   <meta property="og:url" content="https://diacraft.dev/help/drawing-explorer" />
   <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
@@ -17,7 +17,7 @@
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="See what a drawing holds in Drawing Explorer · DiaCraft" />
-  <meta name="twitter:description" content="Drawing Explorer shows a DiaCraft drawing as a tree of pages, background pages, masters, styles and patterns; go to a page, or open a ShapeSheet from it." />
+  <meta name="twitter:description" content="Drawing Explorer shows a DiaCraft drawing as a tree of pages, shapes, layers, masters, styles and patterns; select a shape, rename with F2, open a ShapeSheet." />
   <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta name="twitter:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
@@ -31,7 +31,7 @@
     {
       "@context": "https://schema.org",
       "@type": "TechArticle",
-      "description": "Drawing Explorer shows a DiaCraft drawing as a tree of pages, background pages, masters, styles and patterns; go to a page, or open a ShapeSheet from it.",
+      "description": "Drawing Explorer shows a DiaCraft drawing as a tree of pages, shapes, layers, masters, styles and patterns; select a shape, rename with F2, open a ShapeSheet.",
       "headline": "See what a drawing holds in Drawing Explorer",
       "image": "https://diacraft.dev/assets/social.jpg",
       "inLanguage": "en",
@@ -65,7 +65,7 @@
         <div class="page-title">
           <p class="label label-wire crumb"><a href="/help/">Help</a><i aria-hidden="true">/</i><span>View and windows</span></p>
           <h1>See what a drawing holds in Drawing Explorer</h1>
-          <p class="lead">Drawing Explorer shows what a drawing holds, as a tree: its pages and background pages, the masters its shapes come from, its styles and its patterns. It is the place to see what came in with a file, and to reach the cells of the drawing itself.</p>
+          <p class="lead">Drawing Explorer shows what a drawing holds, as a tree. It lists the pages with their shapes and layers, the masters, the styles and the patterns. It is the place to find a shape, to rename things, and to see what came in with a file.</p>
         </div>
       </div>
     </header>
@@ -79,31 +79,44 @@
           <h2>The tree</h2>
           <p>The first row is the drawing, by its name, such as Drawing1. Under it, a branch for each of:</p>
           <ul>
-            <li><strong>Foreground Pages</strong>, the pages that are not backgrounds.</li>
-            <li><strong>Background Pages</strong>.</li>
-            <li><strong>Masters</strong>, the masters the drawing holds.</li>
-            <li><strong>Styles</strong>.</li>
+            <li><strong>Foreground Pages</strong> and <strong>Background Pages</strong>. Each page has a <strong>Shapes</strong> folder and a <strong>Layers</strong> folder.</li>
+            <li><strong>Styles</strong> and <strong>Masters</strong>.</li>
             <li><strong>Fill Patterns</strong>, <strong>Line Patterns</strong> and <strong>Line Ends</strong>, the masters that draw a pattern or a line end.</li>
           </ul>
-          <p>A branch with nothing in it is not shown. Each branch shows how many items it holds, such as <strong>Masters (12)</strong>. Click a branch to unfold it or fold it again. A branch lists at most 300 items, and a last line says how many more it leaves out. A page that its own setting hides from lists is listed all the same.</p>
+          <p>Click a branch or a folder to open or close it. A page and a group open with the arrow at their left, or with a double-click. A group has its own <strong>Shapes</strong> folder with its members.</p>
+          <p>Shapes, layers, styles and masters are listed by name, as text: <code>Sheet.10</code> stands before <code>Sheet.2</code>. Pages keep their own order. A shape with no name shows as <code>Sheet.</code> and its ID. A branch with nothing in it is not shown.</p>
         </section>
-        <section id="page">
-          <h2>Go to a page</h2>
-          <p>Click a page in either page branch: the drawing area shows that page, as a click on its page tab does.</p>
+        <section id="select">
+          <h2>Go to a page or a shape</h2>
+          <ul>
+            <li>Click a page: the drawing area shows it, as a click on its page tab does.</li>
+            <li>Click a shape: DiaCraft shows its page, selects the shape alone and brings it into view. A member of a group is selected inside its group, also when the group is set to Group only.</li>
+          </ul>
+          <p>The row of a shape you select on the page is marked, when its folder is open. A shape locked against selection is not selected, and the status bar says so.</p>
+        </section>
+        <section id="rename">
+          <h2>Rename with F2</h2>
+          <p>Click a page, a shape, a layer, a master or a style you made, and press F2. Type the name and press Enter, or press Esc to leave it.</p>
+          <ul>
+            <li>A shape takes a new name, not new text.</li>
+            <li>Formulas and links that read the shape by its old name read it by <code>Sheet.</code> and its ID, so no value changes.</li>
+            <li>Folders, patterns and built-in styles keep their names.</li>
+            <li>Two shapes of one level cannot have one name.</li>
+          </ul>
         </section>
         <section id="shapesheet">
           <h2>Open a ShapeSheet</h2>
-          <p>Right-click the first row, a style or a master, and choose <strong>Show ShapeSheet</strong>:</p>
+          <p>Right-click the first row, a page, a shape, a style or a master, and choose <strong>Show ShapeSheet</strong>:</p>
           <ul>
             <li>The drawing's row opens the drawing's own sheet.</li>
-            <li>A style opens the style's sheet.</li>
+            <li>A page, a shape or a style opens its own sheet.</li>
             <li>A master opens the sheet of the master's first shape, where its cells are.</li>
           </ul>
           <p>The sheet opens in the ShapeSheet window, under the drawing area. See <a href="/help/shapesheet-window.html">The ShapeSheet window</a>.</p>
         </section>
         <section id="not-yet">
           <h2>What it does not do yet</h2>
-          <p>The tree stops at the names of pages, masters and styles: the shapes of a page are not listed. An item cannot be renamed or deleted from the tree. Drawing Explorer only reads the drawing: nothing you do in it changes the drawing, and it adds nothing to the undo list.</p>
+          <p>An item cannot be deleted or added from the tree. The tree has no Protect Document or Define Styles rows.</p>
         </section>
       </article>
       <aside class="rail">
@@ -112,7 +125,8 @@
           <ol>
             <li><a href="#open"><span>Open the pane</span></a></li>
             <li><a href="#tree"><span>The tree</span></a></li>
-            <li><a href="#page"><span>Go to a page</span></a></li>
+            <li><a href="#select"><span>Go to a page or a shape</span></a></li>
+            <li><a href="#rename"><span>Rename with F2</span></a></li>
             <li><a href="#shapesheet"><span>Open a ShapeSheet</span></a></li>
             <li><a href="#not-yet"><span>What it does not do yet</span></a></li>
           </ol>

@@ -1,10 +1,11 @@
-//! Convert to Group of an SVG picture (the owner's rulings of 2026-12-05).
+//! Convert to Group: pictures and plain shapes become groups of editable shapes.
 //!
 //! **What it makes.** Each SVG picture named is read by the reader a paste uses (`diacraft_svg::read`) and replaced by one new group holding the shapes it made, in the SVG's order, its groups kept as
 //! groups inside. The reader's viewport is laid on the picture's image box (`ImgOffsetX`, `ImgOffsetY`, `ImgWidth`, `ImgHeight`), stretched on each axis as the stand-in stretches the SVG, so that every
 //! shape stands where the picture showed it; line weights and text sizes are scaled by the smaller of the two axes' scales. The group's frame is the picture's, so a turned or flipped picture gives a
 //! group turned or flipped the same way. A cropped picture gives the whole of its SVG, and a note says that what the crop hid shows again. The shapes are brought into the drawing as a paste brings
-//! another drawing's.
+//! another drawing's. An EMF, EMF+ or WMF picture is converted the same way, by the bytes and not by its type, from the display list the page draws it from
+//! (`convert_group/metafile.rs`), its frame in the place of the SVG's viewport. An object is converted by the picture it shows: the object itself goes, and a note says so.
 //!
 //! **What the picture carried goes to the group**: its place in the stacking order, its layers, its Shape Data, user and hyperlink rows, its tooltip, text and protection cells, and
 //! what reached it by its `ID` reaches the group, as for Change Shape (`change_ids.rs`): the glue of connectors, the formulas that named it, the ties of containers, lists and callouts and the anchors
@@ -19,13 +20,13 @@
 //! `break_master`: it is given what its master gave it ([`super::local::unlink_master`]), loses the link and becomes a group as a plain shape does. Without it the shape is left, in words that say so.
 //! The window asks the person and then says so ([`breaks_a_master`]).
 //!
-//! **Left as it is**: a shape that is no SVG picture, a picture on a locked layer, one with `LockDelete` and one inside a group whose `LockGroup` is on, each with the words of
-//! why. A call that converts nothing is refused in the words of the first. A picture with content that has no editable form, and one the reader will not read, refuses the whole call.
+//! **Left as it is**: a shape that is no picture of those kinds, a picture on a locked layer, one with `LockDelete` and one inside a group whose `LockGroup` is on, each with the words of
+//! why. A call that converts nothing is refused in the words of the first. An SVG with content that has no editable form, and a picture its reader will not read, refuses the whole call; what a
+//! metafile holds that shapes cannot show is counted in the notes.
 //!
-//! **What it costs.** At most [`MAX_PICTURES`] pictures and [`MAX_BYTES`] of SVG in one call; the shapes and path segments of all of them together are held to the reader's budgets for one read
+//! **What it costs.** At most [`MAX_PICTURES`] pictures and [`MAX_BYTES`] of their files in one call; the shapes and path segments of all of them together are held to the reader's budgets for one read
 //! (10,000 shapes and 100,000 segments), and nothing is written until every picture has been read.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use diacraft_calc::Changes;
@@ -35,7 +36,7 @@ use diacraft_doc::{
     Cell, CellAddr, Document, Links, MAX_SHAPES_PER_PAGE, Resolver, Row, RowKey, Section, SectionKey, Shape, ShapeList, ShapeRef, ShapeType, Sheet,
     SheetRef, Source, Value,
 };
-use diacraft_svg::read::{Limits, Note, NoteKind, ReadError, Selection, Stretch, read as read_svg, read_stretched};
+use diacraft_svg::read::{Limits, ReadError, Selection, Stretch, read as read_svg, read_stretched};
 
 use super::change::kept_cell;
 use super::change_ids::{self, Move};
@@ -49,11 +50,15 @@ use super::scan::Named;
 use super::settle::{commit, settle};
 use super::worked::Worked;
 use super::{Problem, require_page, shape_mut};
+use metafile::Notes;
+
+mod metafile;
+mod object;
 
 /// The most pictures one call converts.
 pub const MAX_PICTURES: usize = 1_024;
 
-/// The most bytes of SVG one call reads, all its pictures together (the same picture shown twice counts twice, as it is read twice): four times the most one SVG may be.
+/// The most bytes of SVG and metafiles one call reads, all its pictures together (the same picture shown twice counts twice, as it is read twice): four times the most one SVG may be.
 pub const MAX_BYTES: u64 = 4 * Limits::CEILING.max_input_bytes as u64;
 
 /// A picture or a plain shape that became a group.
@@ -136,10 +141,26 @@ const MAX_ROWS: usize = 1_024;
 /// Closer than this to the box the picture's own crop is no crop.
 const SAME: f64 = 1.0e-6;
 
+/// What a picture is read as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Form {
+    Svg,
+    /// An EMF, an EMF+ or a WMF, by its bytes.
+    Metafile,
+}
+
+/// A picture to convert.
+struct Wanted {
+    media: Arc<diacraft_doc::Media>,
+    form: Form,
+    /// What the shape holds besides its picture, in a word, when it stands for something of another program.
+    object: Option<&'static str>,
+}
+
 /// What a shape named is.
 enum Kind {
-    Svg(Arc<diacraft_doc::Media>),
-    /// A plain shape, with its name: converted when no picture of an SVG is named with it ((B)).
+    Picture(Wanted),
+    /// A plain shape, with its name: converted when no picture is named with it ((B)).
     Plain(String),
     /// A plain shape that is an instance of a master, with its name: converted as a plain shape is when the call breaks the link.
     Instance(String),
@@ -188,7 +209,24 @@ fn not_plain(reader: &Reader<'_>, shape: &Shape, at: &ShapeRef, name: &str) -> O
     }
 }
 
-/// The word of the format of a picture that is not an SVG, with its article.
+/// What the picture `media` is read as: `None` for one that does not convert.
+fn form_of(media: &diacraft_doc::Media) -> Option<Form> {
+    if Original::of_media(media) == Some(Original::Svg) {
+        return Some(Form::Svg);
+    }
+    diacraft_metafile::sniff(&media.bytes).map(|_| Form::Metafile)
+}
+
+/// What a picture shape holds besides its picture: an object or ink of another program.
+fn object_of(shape: &Shape) -> Option<&'static str> {
+    let kind = shape.foreign.as_ref().and_then(|f| f.attr("ForeignType"));
+    if kind == Some("Ink") {
+        return Some("ink");
+    }
+    (crate::across::hold::is_vsdx_object(shape) || crate::across::hold::is_odf_object(shape)).then_some("object")
+}
+
+/// The word of the format of a picture that does not convert, with its article.
 fn format_words(media: &diacraft_doc::Media) -> String {
     if diacraft_doc::standin::is_webp(&media.bytes) {
         return "a WebP".to_owned();
@@ -215,10 +253,12 @@ fn classify(doc: &Document, reader: &Reader<'_>, worked: &Worked<'_>, locks: &mu
             None => Kind::Plain(name),
         });
     };
-    if Original::of_media(media) != Some(Original::Svg) {
+    let object = object_of(shape);
+    let Some(form) = form_of(media) else {
         let word = format_words(media);
-        return Ok(Kind::Skip(Skip::new(format!("the picture {name} is {word}: Convert to Group converts only SVG pictures"))));
-    }
+        let what = object.map_or_else(|| format!("the picture {name} is"), |object| format!("the {object} in {name} shows"));
+        return Ok(Kind::Skip(Skip::new(format!("{what} {word}: Convert to Group converts only SVG, EMF and WMF pictures"))));
+    };
     let sheet = SheetRef::Shape(at.clone());
     let passed = if protect::is_on(reader, &sheet, Lock::Delete) {
         // The convert takes the picture away, as a delete does: the words `shape.delete` gives.
@@ -230,7 +270,7 @@ fn classify(doc: &Document, reader: &Reader<'_>, worked: &Worked<'_>, locks: &mu
     if let Some((passed, done)) = passed {
         return Ok(Kind::Skip(Skip { by_protection: true, ..Skip::new(passed_words(&[passed], done).unwrap_or_default()) }));
     }
-    Ok(Kind::Svg(Arc::clone(media)))
+    Ok(Kind::Picture(Wanted { media: Arc::clone(media), form, object }))
 }
 
 /// B: turns each of the plain shapes into a group of no members: its kind changes and nothing else of it, but an instance first loses its master, keeping what it gave.
@@ -265,14 +305,14 @@ fn kinds_of(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<(u32, ShapeRef
 }
 
 /// Whether Convert to Group of the shapes `ids` of `page` with `break_master` would break one of them from its master, which the window asks the person about first. Never with a
-/// picture of an SVG among them, since the call then converts pictures; and no for shapes that cannot be looked at, which the command refuses in its own words.
+/// picture that converts among them, since the call then converts pictures; and no for shapes that cannot be looked at, which the command refuses in its own words.
 pub fn breaks_a_master(doc: &Document, page: u32, ids: &[u32]) -> bool {
     let ids = super::scan::distinct(ids);
     if ids.len() > MAX_PICTURES {
         return false;
     }
     kinds_of(doc, page, &ids).is_ok_and(|kinds| {
-        !kinds.iter().any(|(_, _, kind)| matches!(kind, Kind::Svg(_))) && kinds.iter().any(|(_, _, kind)| matches!(kind, Kind::Instance(_)))
+        !kinds.iter().any(|(_, _, kind)| matches!(kind, Kind::Picture(_))) && kinds.iter().any(|(_, _, kind)| matches!(kind, Kind::Instance(_)))
     })
 }
 
@@ -280,10 +320,27 @@ pub fn breaks_a_master(doc: &Document, page: u32, ids: &[u32]) -> bool {
 struct Read {
     id: u32,
     at: ShapeRef,
-    selection: Selection,
+    made: Made,
+    /// What the picture's shape held besides it, in words, which is gone with it.
+    gone: Option<String>,
     /// Where the lower-left corner of the image box is in the picture's own frame.
     offset: (f64, f64),
     cropped: bool,
+}
+
+/// The shapes a picture made, on a page the size of its image box, and what was drawn differently.
+struct Made {
+    document: Document,
+    page: u32,
+    ids: Vec<u32>,
+    notes: Notes,
+}
+
+/// Where the shapes of a picture go: its image box in drawing units, and drawing units to an inch of paper.
+#[derive(Clone, Copy)]
+struct Place {
+    image: (f64, f64),
+    per_inch: f64,
 }
 
 /// The words of a read that gives no shapes.
@@ -300,7 +357,12 @@ fn cannot(name: &str, why: &ReadError) -> Problem {
         ReadError::Empty => "its SVG draws nothing".to_owned(),
         why => why.to_string(),
     };
-    Problem::failed(format!("the picture {name} cannot be converted: {words}"))
+    unconverted(name, &words)
+}
+
+/// The refusal of a picture that cannot be converted, and why.
+fn unconverted(name: &str, why: &str) -> Problem {
+    Problem::failed(format!("the picture {name} cannot be converted: {why}"))
 }
 
 /// What the call has read, of the budgets it shares among its pictures.
@@ -309,6 +371,7 @@ struct Spent {
     bytes: u64,
     shapes: u64,
     segments: u64,
+    metafiles: metafile::Budget,
 }
 
 impl Spent {
@@ -333,12 +396,13 @@ fn number(reader: &Reader<'_>, at: &ShapeRef, name: &str) -> f64 {
 }
 
 /// Reads the picture at `at` and lays its shapes on its image box.
-fn read_one(doc: &Document, page: u32, id: u32, at: ShapeRef, media: &diacraft_doc::Media, spent: &mut Spent) -> Result<Read, Problem> {
+fn read_one(doc: &Document, page: u32, id: u32, at: ShapeRef, wanted: &Wanted, spent: &mut Spent) -> Result<Read, Problem> {
+    let media = &wanted.media;
     let name = protect::name_of(doc, &at, id);
     spent.bytes = spent.bytes.saturating_add(media.bytes.len() as u64);
     if spent.bytes > MAX_BYTES {
         return Err(Problem::failed(format!(
-            "the pictures hold more than {} MiB of SVG between them, and Convert to Group reads no more in one step: convert fewer at a time",
+            "the pictures hold more than {} MiB between them, and Convert to Group reads no more in one step: convert fewer at a time",
             MAX_BYTES / (1024 * 1024)
         )));
     }
@@ -351,28 +415,43 @@ fn read_one(doc: &Document, page: u32, id: u32, at: ShapeRef, media: &diacraft_d
     let image = (given("ImgWidth", width), given("ImgHeight", height));
     let offset = (number(&reader, &at, "ImgOffsetX"), number(&reader, &at, "ImgOffsetY"));
     if !(image.0 > 0.0 && image.1 > 0.0 && offset.0.is_finite() && offset.1.is_finite()) {
-        return Err(Problem::failed(format!("the picture {name} cannot be converted: it has no size")));
+        return Err(unconverted(&name, "it has no size"));
     }
     let cropped = offset.0 < -SAME || offset.1 < -SAME || offset.0 + image.0 > width + SAME || offset.1 + image.1 > height + SAME;
     // Drawing units to a paper inch: line weights and text are on paper, and the box is in drawing units.
-    let k = super::units_per_inch(doc, page);
-    let first = read_svg(&media.bytes, &Limits::default()).map_err(|why| cannot(&name, &why))?;
+    let place = Place { image, per_inch: super::units_per_inch(doc, page) };
+    let made = match wanted.form {
+        Form::Svg => svg_shapes(media, &name, place, spent)?,
+        Form::Metafile => metafile::read(&media.bytes, place, spent).map_err(|why| match why {
+            metafile::Refusal::Words(why) => unconverted(&name, &why),
+            metafile::Refusal::Budget(problem) => problem,
+        })?,
+    };
+    let gone = wanted.object.map(|object| format!("the {object} in {name} is gone: its picture became shapes"));
+    Ok(Read { id, at, made, gone, offset, cropped })
+}
+
+/// The shapes of an SVG laid on `place`.
+fn svg_shapes(media: &diacraft_doc::Media, name: &str, place: Place, spent: &mut Spent) -> Result<Made, Problem> {
+    let Place { image, per_inch: k } = place;
+    let first = read_svg(&media.bytes, &Limits::default()).map_err(|why| cannot(name, &why))?;
     spent.shapes = spent.shapes.saturating_add(first.work.shapes);
     spent.segments = spent.segments.saturating_add(first.work.path_segments);
     spent.check()?;
     let (sx, sy) = (image.0 / first.size.0, image.1 / first.size.1);
     let (px, py) = (sx / k, sy / k);
     if !(sx.is_finite() && sy.is_finite() && sx > 0.0 && sy > 0.0 && px > 0.0 && py > 0.0) {
-        return Err(Problem::failed(format!("the picture {name} cannot be converted: its size is not one its SVG can be laid on")));
+        return Err(unconverted(name, "its size is not one its SVG can be laid on"));
     }
     let close = |a: f64| (a - 1.0).abs() < 1.0e-9;
     let selection = if close(sx) && close(sy) && close(px) && close(py) {
         first
     } else {
         let stretch = Stretch { x: sx, y: sy, lengths: px.min(py), fine: px.max(py) };
-        read_stretched(&media.bytes, &Limits::default(), stretch).map_err(|why| cannot(&name, &why))?
+        read_stretched(&media.bytes, &Limits::default(), stretch).map_err(|why| cannot(name, &why))?
     };
-    Ok(Read { id, at, selection, offset, cropped })
+    let Selection { document, page, ids, notes, .. } = selection;
+    Ok(Made { document, page, ids, notes: Notes::of_reader(&notes) })
 }
 
 /// A copy of the picture's cell `name` for the group: its own as it is, one it inherits as the value it has.
@@ -384,12 +463,13 @@ fn carried_cell(res: &Resolver<'_>, sheet: &SheetRef, name: &str) -> Option<Cell
     kept_cell(&found)
 }
 
-/// The rows of `name` the picture has, each cell its own as it is and one it inherits as the value it has.
-fn carried_rows(res: &Resolver<'_>, sheet: &SheetRef, name: &str) -> Option<Section> {
+/// The rows of `name` the picture has, each cell its own as it is and one it inherits as the value it has. `Err` with the count when the picture has more rows than are carried.
+fn carried_rows(res: &Resolver<'_>, sheet: &SheetRef, name: &str) -> Result<Option<Section>, usize> {
     let key = SectionKey::new(name, None);
-    let rows = res.effective_rows_within(sheet, &key, MAX_ROWS).and_then(Result::ok)?;
+    let Some(rows) = res.effective_rows_within(sheet, &key, MAX_ROWS) else { return Ok(None) };
+    let rows = rows?;
     if rows.is_empty() {
-        return None;
+        return Ok(None);
     }
     let mut section = Section::new(name, None);
     for row in rows {
@@ -401,7 +481,7 @@ fn carried_rows(res: &Resolver<'_>, sheet: &SheetRef, name: &str) -> Option<Sect
         }
         section.rows.push(Arc::new(made));
     }
-    Some(section)
+    Ok(Some(section))
 }
 
 /// The group that takes the picture's place: the picture's frame, what it carried and `members`, holding the picture's `ID` until what named it is followed.
@@ -415,9 +495,16 @@ fn group_of(doc: &Document, at: &ShapeRef, id: u32, members: Vec<Arc<Shape>>) ->
             sheet.set_cell(&CellAddr::direct(name), cell)?;
         }
     }
-    for name in ROWS {
-        if let Some(section) = carried_rows(&res, &of, name) {
-            sheet.sections.push(Arc::new(section));
+    for section in ROWS {
+        match carried_rows(&res, &of, section) {
+            Ok(Some(rows)) => sheet.sections.push(Arc::new(rows)),
+            Ok(None) => {}
+            Err(count) => {
+                let name = protect::name_of(doc, at, id);
+                return Err(Problem::failed(format!(
+                    "the picture {name} has {count} rows in its {section} section, and Convert to Group carries at most {MAX_ROWS} of them"
+                )));
+            }
         }
     }
     if picture.text.is_some() {
@@ -444,8 +531,8 @@ fn offset_members(members: &mut [Arc<Shape>], offset: (f64, f64)) -> Result<(), 
         let member = Arc::make_mut(member);
         let sheet = Arc::make_mut(&mut member.sheet);
         for (name, by) in [("PinX", offset.0), ("PinY", offset.1)] {
-            let held = sheet.cell(name).cloned().ok_or_else(|| Problem::failed("a shape of the SVG has no pin"))?;
-            let at = held.value.as_ref().and_then(Value::number).ok_or_else(|| Problem::failed("a shape of the SVG has no pin"))?;
+            let held = sheet.cell(name).cloned().ok_or_else(|| Problem::failed("a shape of the picture has no pin"))?;
+            let at = held.value.as_ref().and_then(Value::number).ok_or_else(|| Problem::failed("a shape of the picture has no pin"))?;
             let moved = super::checked(name, at + by)?;
             let mut cell = Cell::constant(Value::from_text(&crate::stencil::number_text(moved)));
             cell.unit.clone_from(&held.unit);
@@ -464,7 +551,7 @@ fn frame_changes(doc: &Document, groups: &[ShapeRef]) -> Vec<(SheetRef, CellAddr
         .collect()
 }
 
-/// Converts the SVG pictures among `ids` of `page` into groups. The new groups and their shapes take `ID`s above `above` and above every `ID` of the page. A
+/// Converts the SVG and metafile pictures among `ids` of `page` into groups. The new groups and their shapes take `ID`s above `above` and above every `ID` of the page. A
 /// refusal leaves the document as it was (the caller edits a copy). `break_master` lets an instance of a master be converted, losing its link.
 pub fn convert_to_group(doc: &mut Document, page: u32, ids: &[u32], above: u32, break_master: bool) -> Result<Outcome, Problem> {
     require_page(doc, page)?;
@@ -477,16 +564,16 @@ pub fn convert_to_group(doc: &mut Document, page: u32, ids: &[u32], above: u32, 
     }
     let mut outcome = Outcome::default();
     let kinds = kinds_of(doc, page, &ids)?;
-    // With a picture of an SVG named, the call converts pictures; with none, plain shapes.
-    let pictures = kinds.iter().any(|(_, _, kind)| matches!(kind, Kind::Svg(_)));
+    // With a picture that converts named, the call converts pictures; with none, plain shapes.
+    let pictures = kinds.iter().any(|(_, _, kind)| matches!(kind, Kind::Picture(_)));
     // Whether the first shape left as it is was left for a Protection lock.
     let mut first_by_protection: Option<bool> = None;
-    let mut wanted: Vec<(u32, ShapeRef, Arc<diacraft_doc::Media>)> = Vec::new();
+    let mut wanted: Vec<(u32, ShapeRef, Wanted)> = Vec::new();
     let mut plain: Vec<(u32, ShapeRef)> = Vec::new();
     for (id, at, kind) in kinds {
         let skip = match kind {
-            Kind::Svg(media) => {
-                wanted.push((id, at, media));
+            Kind::Picture(picture) => {
+                wanted.push((id, at, picture));
                 continue;
             }
             Kind::Plain(_) if !pictures => {
@@ -525,22 +612,20 @@ pub fn convert_to_group(doc: &mut Document, page: u32, ids: &[u32], above: u32, 
     // Every picture is read before anything is written.
     let mut spent = Spent::default();
     let mut reads = Vec::with_capacity(wanted.len());
-    for (id, at, media) in wanted {
-        reads.push(read_one(doc, page, id, at, &media, &mut spent)?);
+    for (id, at, picture) in wanted {
+        reads.push(read_one(doc, page, id, at, &picture, &mut spent)?);
     }
+    let objects: Vec<object::Named> = reads.iter().filter(|read| read.gone.is_some()).filter_map(|read| object::named(doc, &read.at)).collect();
     let before = doc.clone();
-    let mut notes: BTreeMap<NoteKind, u32> = BTreeMap::new();
+    let mut notes = Notes::default();
     let mut floor = above;
     let mut moves: Vec<Move> = Vec::with_capacity(reads.len());
     let mut groups: Vec<ShapeRef> = Vec::with_capacity(reads.len());
     for read in &reads {
-        for Note { kind, count } in &read.selection.notes {
-            let held = notes.entry(*kind).or_default();
-            *held = held.saturating_add(*count);
-        }
+        notes.absorb(&read.made.notes);
         let (highest, count) = super::page_stats(doc, page).ok_or_else(|| Problem::failed("the page went away"))?;
         let group_id = highest.max(floor).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
-        let copy = super::copy_shapes(&read.selection.document, read.selection.page, &read.selection.ids)?;
+        let copy = super::copy_shapes(&read.made.document, read.made.page, &read.made.ids)?;
         let fragment = copy.to_fragment()?;
         let reservation = crate::memory::reserve_read_brief();
         let limits = diacraft_native::Limits {
@@ -557,6 +642,7 @@ pub fn convert_to_group(doc: &mut Document, page: u32, ids: &[u32], above: u32, 
             return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
         }
         let name = doc.shape(&read.at).and_then(|s| s.name_u.clone().or_else(|| s.name.clone()));
+        let stem = doc.shape(&read.at).and_then(|s| change_ids::stem_of(doc, s));
         let mut group = group_of(doc, &read.at, read.id, brought.shapes)?;
         if read.at.path.len().saturating_sub(1).saturating_add(levels(&group)) > MAX_GROUP_DEPTH {
             return Err(Problem::failed(format!("shapes are nested too deeply to convert here (at most {MAX_GROUP_DEPTH} levels)")));
@@ -566,13 +652,14 @@ pub fn convert_to_group(doc: &mut Document, page: u32, ids: &[u32], above: u32, 
             group.name_u = Some(Arc::from(format!("Sheet.{group_id}")));
         }
         *shape_mut(doc, page, &read.at.path).ok_or_else(|| Problem::failed("the picture went away"))? = group;
-        moves.push(Move { at: read.at.clone(), was: read.id, now: group_id, name });
+        moves.push(Move { at: read.at.clone(), was: read.id, now: group_id, name, stem });
         groups.push(read.at.clone());
         outcome.converted.push(Converted { picture: read.id, group: group_id, shapes });
         outcome.highest = floor;
         outcome.notes.extend(brought.notes);
     }
     change_ids::renumber(doc, page, &moves)?;
+    object::drop_parts(doc, &objects);
     for at in &groups {
         if let Some(group) = shape_mut(doc, page, &at.path) {
             group.name_u = None;
@@ -582,11 +669,60 @@ pub fn convert_to_group(doc: &mut Document, page: u32, ids: &[u32], above: u32, 
     commit(doc, page, &Changes { cells: changed, ..Changes::default() })?;
     let touched: Vec<u32> = outcome.converted.iter().map(|c| c.group).collect();
     settle(doc, &before, page, &touched, &[])?;
-    for (kind, count) in notes {
-        outcome.notes.push(format!("{} ({count})", kind.words()));
-    }
+    outcome.notes.extend(notes.lines());
+    outcome.notes.extend(reads.iter_mut().filter_map(|read| read.gone.take()));
     if reads.iter().any(|r| r.cropped) {
         outcome.notes.push("the picture was cropped: what the crop hid shows again".to_owned());
     }
     Ok(outcome)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use std::sync::Arc;
+
+    use diacraft_doc::{ForeignData, Media, RowKey};
+    use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+    use serde_json::json;
+
+    use crate::Session;
+
+    /// The SVG the picture shows: one red square, which the reader converts.
+    const SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect x="1" y="1" width="2" height="2" fill="red"/></svg>"#;
+
+    /// A page holding the picture `Picture`, 5 by 5, with `rows` Shape Data rows.
+    fn picture_with(rows: u32) -> diacraft_doc::Document {
+        let mut picture = ShapeBuilder::new(100)
+            .named("Picture", "Picture")
+            .cell("PinX", "2.5")
+            .cell("PinY", "2.5")
+            .cell("Width", "5")
+            .cell("Height", "5")
+            .foreign(ForeignData {
+                picture: Some(Arc::new(Media {
+                    part: Arc::from("/visio/media/image1.svg"),
+                    content_type: Arc::from("image/svg+xml"),
+                    bytes: Arc::from(SVG),
+                })),
+                ..ForeignData::default()
+            });
+        for ix in 0..rows {
+            picture = picture.row_cell("Property", None, RowKey::Ix(ix), "Value", "x");
+        }
+        DocBuilder::new().page(1, PageBuilder::new().shape(picture)).build()
+    }
+
+    /// A picture with more Shape Data rows than a group carries is refused in words that name the picture and the most, and the drawing is as it was.
+    #[test]
+    fn a_picture_with_more_shape_data_rows_than_the_group_carries_is_refused_in_words() {
+        let mut s = Session::new();
+        s.replace_document("test", picture_with(1_025)).unwrap();
+        let before = s.document().unwrap().clone();
+        let refused = s.execute("shape.convert_to_group", &json!({"ids": [100]})).unwrap_err().to_string();
+        assert!(refused.contains("Picture"), "{refused}");
+        assert!(refused.contains("1024"), "{refused}");
+        assert_eq!(s.document().unwrap(), &before, "the drawing is as it was");
+    }
 }

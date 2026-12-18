@@ -25,10 +25,14 @@ name = "diacraft-web"
 path = "src/main.rs"
 
 [dependencies]
+# The bytes of a My Shapes stencil as the text `localStorage` holds (`src/my_shapes.rs`).
+base64 = { workspace = true }
 diacraft-engine = { workspace = true }
 # The window is the desktop's: the same `DiacraftApp`, its fonts (src/fonts.rs there, `default_fonts` off) and its
 # theme. This app adds no font and no colour of its own.
 diacraft-ui-egui = { workspace = true }
+# The languages the window is offered in: the browser's preferred languages and the page address's `lang` are handed to the window.
+diacraft-i18n = { workspace = true }
 # The window's clipboard item, which the page writes in the browser's types (`clipboard.rs`).
 diacraft-clipboard = { workspace = true }
 log = { workspace = true }
@@ -71,6 +75,7 @@ web-sys = { workspace = true, features = [
     "HtmlElement",
     "HtmlInputElement",
     "KeyboardEvent",
+    "Location",
     "Navigator",
     "ReadableStream",
     "Response",

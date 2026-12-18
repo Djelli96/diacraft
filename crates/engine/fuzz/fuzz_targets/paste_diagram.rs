@@ -1,4 +1,4 @@
-//! `cargo fuzz run paste_diagram`: a diagram's XML in the forms a paste takes it, its root and first cells put before the fuzzer's bytes
+//! `cargo fuzz run paste_diagram`: a diagram's XML and a scene's JSON in the forms a paste takes them, their first parts put before the fuzzer's bytes
 //! (`fuzz/src/lib.rs` says which, and how they are read).
 //!
 //! The properties: nothing panics; the shapes a paste makes read back from the clipboard's format within a copy's caps; text, pictures and lists keep the laws

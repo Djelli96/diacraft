@@ -178,7 +178,7 @@ fn a_group_is_one_undo_step_and_undo_takes_back_the_very_document() {
     group(&mut s, &[1, 2]);
     assert_eq!(s.history().unwrap().undo_len(), steps + 1);
     let after = doc(&s).clone();
-    assert_eq!(s.history().unwrap().next_undo_label(), Some("Group shapes"));
+    assert_eq!(s.history().unwrap().next_undo_label(), Some("Group"));
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(doc(&s), &before);
     run(&mut s, "edit.redo", json!({}));
@@ -355,7 +355,7 @@ fn one_shape_makes_a_group_of_one_that_draws_it_where_it_was() {
     assert_corners("grouped", d, 2, corners_before);
     assert_same_picture(&s, &before, "a group of one draws what its shape drew");
     assert_eq!(s.history().unwrap().undo_len(), steps + 1, "one step");
-    assert_eq!(s.history().unwrap().next_undo_label(), Some("Group shapes"));
+    assert_eq!(s.history().unwrap().next_undo_label(), Some("Group"));
     assert_eq!(check_session(&s), Ok(()));
     // Ungroup gives the shape back where it was, and two undos give the very document.
     run(&mut s, "shape.ungroup", json!({"ids": [4]}));

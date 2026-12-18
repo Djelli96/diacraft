@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 use super::fields::{BoxLook, Field, Target, label_column_lines};
 use crate::app::DiacraftApp;
 use crate::date_picker::DateValue;
+use crate::edit::keyboard_menu::opened_again;
 use crate::help::ScreenTips as _;
 use crate::theme::{self, Tokens, size};
 use crate::work;
@@ -236,7 +237,9 @@ impl DiacraftApp {
         }
         let rest = ui.available_height().clamp(24.0, 400.0);
         let area = ui.allocate_response(vec2(ui.available_width(), rest), Sense::click());
-        egui::Popup::context_menu(&area).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
+        let popup = egui::Popup::context_menu(&area).close_behavior(egui::PopupCloseBehavior::CloseOnClick);
+        let popup = opened_again(popup, &area, &mut self.ui.shape_data.pane_menu);
+        popup.show(|ui| {
             ui.set_width(190.0);
             let t = Tokens::get(ui.ctx());
             if self.pane_menu_row(ui, &t, "pane.shape_data.menu.define", "Define Shape Data...", enabled) {

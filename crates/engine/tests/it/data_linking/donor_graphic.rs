@@ -1,6 +1,6 @@
 //! The data graphic a newly linked shape gets is the one a shape already linked to the same row shows, as the census read it,
 //! through `Session::execute` as the control channel, the CLI and MCP call it. Where no such shape shows a graphic, the rule that was built stays:
-//! the design applied last on the page, then the built-in designs (`a_linked_shape_with_no_data_graphic_gets_one_while_the_drawing_says_so` in the parent module).
+//! the design applied last on the page, then the data set's own data graphic (`a_linked_shape_with_no_data_graphic_gets_one_while_the_drawing_says_so` in the parent module).
 
 use diacraft_engine::Session;
 use serde_json::{Value as Json, json};

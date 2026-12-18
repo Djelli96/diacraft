@@ -546,6 +546,7 @@ mod tests {
             snap: Some(Arc::from("65845")),
             extensions: Some(Arc::from("34")),
             dynamic_grid: Some(Arc::from("0")),
+            angles: vec![Arc::from("30")],
         });
         doc
     }

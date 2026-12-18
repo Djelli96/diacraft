@@ -57,7 +57,7 @@ pub mod write_stencil;
 
 pub use error::{DrawioError, ErrorKind};
 pub use limits::Limits;
-pub use model::{MIDDLE_X, MIDDLE_Y, library};
+pub use model::{MIDDLE_X, MIDDLE_Y, library, nearest_end_size};
 pub use report::{Anchor, Form, LabelTurn, Noted, OnConnector, PageUnits, ReadWork, Reading, Report, ToRoute, Unit};
 pub use sniff::{Kind, sniff};
 

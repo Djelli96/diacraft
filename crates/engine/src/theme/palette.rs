@@ -193,15 +193,15 @@ pub const COLUMNS: [ThemeSlot; 10] = [
 /// A standard colour: our own set of ten (ten swatches and no page lists them), picked for this application, from dark
 /// red round to purple.
 pub const STANDARD_COLOURS: [(&str, Rgb); 10] = [
-    ("Dark red", Rgb(0xA6, 0x1C, 0x1C)),
+    ("Dark Red", Rgb(0xA6, 0x1C, 0x1C)),
     ("Red", Rgb(0xE5, 0x39, 0x35)),
     ("Orange", Rgb(0xF5, 0x7C, 0x00)),
     ("Yellow", Rgb(0xFD, 0xD8, 0x35)),
-    ("Light green", Rgb(0x8B, 0xC3, 0x4A)),
+    ("Light Green", Rgb(0x8B, 0xC3, 0x4A)),
     ("Green", Rgb(0x2E, 0x9E, 0x4F)),
-    ("Light blue", Rgb(0x29, 0xB6, 0xF6)),
+    ("Light Blue", Rgb(0x29, 0xB6, 0xF6)),
     ("Blue", Rgb(0x1E, 0x6F, 0xD9)),
-    ("Dark blue", Rgb(0x17, 0x35, 0x8F)),
+    ("Dark Blue", Rgb(0x17, 0x35, 0x8F)),
     ("Purple", Rgb(0x7B, 0x3F, 0xB5)),
 ];
 

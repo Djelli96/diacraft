@@ -132,7 +132,7 @@ fn save_as_vsdx_document_keeps_vsdx() {
     assert!(matches!(&e, EngineError::BadParams { .. }), "{e:?}");
     assert!(
         e.to_string().contains(
-            "the file name must end in .diacraft, .diacraft-stencil, .diacraft-template, .vsdx, .vsdm, .vssx, .vssm, .vstx, .vstm, .odg, .otg, .drawio, .drawio.svg or .drawio.png"
+            "the file name must end in .diacraft, .diacraft-stencil, .diacraft-template, .vsdx, .vsdm, .vssx, .vssm, .vstx, .vstm, .odg, .otg, .drawio, .drawio.svg, .drawio.png or .excalidraw"
         ),
         "{e}"
     );
@@ -174,7 +174,7 @@ fn an_odg_is_saved_as_an_odg_and_save_as_another_odg_makes_it_the_drawings_file(
     let e = s.execute("file.save_as", &json!({ "path": dir.path("noext") })).unwrap_err();
     assert!(
         e.to_string().contains("must end in .diacraft")
-            && e.to_string().contains(".odg, .otg, .drawio, .drawio.svg or .drawio.png")
+            && e.to_string().contains(".odg, .otg, .drawio, .drawio.svg, .drawio.png or .excalidraw")
             && !e.to_string().contains(&dir.path("noext")),
         "{e}"
     );

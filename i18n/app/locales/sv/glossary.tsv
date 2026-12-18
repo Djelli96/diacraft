@@ -1,0 +1,231 @@
+# The terms of DiaCraft's Swedish translation, each with its reason. The catalog (diacraft.tsv in this folder) follows them, with the style note in
+# docs/translating.md. Original AI-assisted work written for DiaCraft from the meaning of its English text. No other program's translation was used.
+# A row is: the English term, the Swedish term, the reason, separated by tabs. A verb is in its base form.
+shape	form	The everyday word for a figure in a drawing. It is short and makes compounds: formdata, formstil.
+drawing	ritning	The everyday word for a drawing made for work.
+diagram	diagram	The same word in Swedish.
+chart	diagram	Swedish has one word for a chart and a diagram.
+flowchart	flödesschema	The established Swedish word.
+cross-functional flowchart	tvärfunktionellt flödesschema	Flödesschema with the plain adjective for "across functions".
+org chart	organisationsschema	The established Swedish word. Alone, "the chart" is schemat.
+page	sida	The everyday word.
+background page	bakgrundssida	A compound of bakgrund and sida.
+background	bakgrund	The everyday word.
+border	ram	A decorative edge round a page is a ram. Kantlinje is one line only.
+title	rubrik	The everyday word.
+heading	rubrik	Swedish uses rubrik for a title and for a heading.
+layer	lager	The everyday word.
+stencil	stencil	A loanword Swedish has. Mall is taken by template.
+master	original	The thing copies are made from, in an everyday word. Mall is template, and master as a loan is jargon.
+template	mall	The everyday word.
+connector	koppling	A short everyday noun for what joins two shapes. It gives kopplingspunkt and autokoppling.
+connection point	kopplingspunkt	A compound of koppling and punkt.
+AutoConnect	autokoppling	A describing name, so it is translated: auto and koppling.
+glue	limma	The everyday verb. The noun is lim.
+snap	fästa	To snap is to fasten to a line or a point: Fäst mot rutnät.
+grid	rutnät	The everyday word.
+ruler	linjal	The everyday word.
+guide	stödlinje	A line that helps to place things, as in drawing by hand.
+page break	sidbrytning	The established Swedish word.
+container	behållare	The everyday word for a thing that holds other things.
+callout	notering	A note tied to a shape. It serves the callout shapes, bubbles and plain boxes alike, and the data graphic that shows a field as a plain label beside its shape. Pratbubbla fits the bubbles only.
+swimlane	simbana	The plain translation, and the word people who draw processes use.
+lane	bana	Short for simbana inside a flowchart.
+separator	avgränsare	The everyday word for what parts two things.
+subprocess	delprocess	Del is the everyday prefix for a part of a whole.
+workflow	arbetsflöde	The established Swedish word.
+theme	tema	A loanword with Swedish spelling.
+variant	variant	The same word in Swedish.
+embellishment	utsmyckning	The everyday word for decoration added to a thing.
+effect	effekt	A loanword with Swedish spelling.
+style	stil	Not format: form and format together read badly (formformat). Format is kept for formatting.
+quick style	snabbstil	Snabb is the everyday prefix for quick.
+format	formatera	The verb. The noun format names what formatting gives: Behållarformat.
+design (one of several ready looks)	utformning	The plural of design is designer, which also reads as a person.
+design (the tab, the mode)	design	A loanword Swedish has.
+layout	layout	A loanword Swedish has.
+re-layout	göra om layout	Göra om is the everyday way to say "do again".
+routing	linjedragning	How a line is drawn from one place to another, as for a road.
+reroute	dra om	A line is drawn (dras). Dra om is to draw it again.
+line jump	linjehopp	A compound of linje and hopp.
+fill	fyllning	The everyday noun.
+line	linje	The everyday word.
+weight (of a line)	tjocklek	The everyday word. Bredd is kept for the width of a shape.
+thickness	tjocklek	The everyday word.
+dash	streck	The everyday word.
+dot	punkt	The everyday word.
+speckle	prickar	Small marks spread over an area.
+lattice	gitter	Crossing lines, as a fence has.
+arrow	pil	The everyday word.
+head (of an arrow)	pilspets	The pointed end of an arrow.
+crossbar	tvärstreck	A short line across another.
+disc	skiva	A filled circle. Cirkel is kept for the outline.
+diamond	romb	The name of the figure.
+square	fyrkant	The everyday word for a square mark.
+hollow	ihålig	The everyday word for a mark with no fill.
+transparency	genomskinlighet	The everyday Swedish word. Transparens is the technical loan.
+opaque	täckande	A colour that covers what is under it.
+gradient	toning	One colour going over into another.
+pattern	mönster	The everyday word.
+shadow	skugga	The everyday word.
+reflection	spegling	The picture a mirror gives.
+glow	glöd	A short everyday word for a soft light.
+soft edges	mjuka kanter	The plain translation.
+bevel	fasning	The word of the workshop for a slanted edge.
+3-D	3D	Swedish writes 3D with no hyphen and joins it to a word with one: 3D-rotation.
+oblique	sned	The everyday word for slanted.
+font	teckensnitt	The established Swedish word.
+font size	teckenstorlek	The established Swedish word.
+bold	fet	The established Swedish word.
+italic	kursiv	The established Swedish word.
+underline	understruken	The form that describes the text, as fet and kursiv do.
+strikethrough	genomstruken	The form that describes the text.
+all caps	versaler	The Swedish word for capital letters.
+small caps	kapitäler	The Swedish word of the printer's trade.
+case (of letters)	skiftläge	The established Swedish word.
+paragraph	stycke	The everyday word.
+bullets	punktlista	A list with a mark before each line.
+indent	indrag	The established Swedish word.
+align	justera	The everyday verb: vänsterjustera, högerjustera.
+center	centrera	A loanword with Swedish spelling.
+justify	marginaljustera	To align to both margins.
+horizontal	vågrät	The everyday Swedish word, before horisontell.
+vertical	lodrät	The everyday Swedish word, before vertikal.
+portrait	stående	A page that stands.
+landscape	liggande	A page that lies.
+arrange	ordna	The everyday verb.
+position (a place)	position	A loanword Swedish has.
+position (in an organization)	befattning	A post in an organization. Position is kept for a place.
+subordinate	underordnad	The established Swedish word.
+bring to front	lägga längst fram	The everyday verb lägga, and where the shape goes.
+send to back	lägga längst bak	As bring to front.
+bring forward	flytta framåt	One step, so the verb is flytta.
+send backward	flytta bakåt	As bring forward.
+group	gruppera	The verb. The noun is grupp.
+ungroup	dela upp grupp	To part a group into its shapes.
+rotate	rotera	A loanword with Swedish spelling.
+flip	vända	The everyday verb for turning a thing over.
+select	markera	Swedish says markera for what is selected on a screen. Välja is to choose.
+selection	markering	The noun of markera.
+find	söka	The everyday verb.
+replace	ersätta	The everyday verb.
+cut	klippa ut	The everyday verb.
+copy	kopiera	The everyday verb.
+paste	klistra in	The everyday verb.
+clipboard	urklipp	The established Swedish word.
+duplicate	duplicera	A loanword with Swedish spelling.
+delete	ta bort	The everyday verb.
+remove	ta bort	Swedish does not tell delete and remove apart in everyday use.
+edit	redigera	The established Swedish word.
+insert	infoga	The established Swedish word.
+link	länk	The everyday word.
+hyperlink	hyperlänk	Länk with the prefix kept.
+comment	kommentar	The everyday word.
+tag	tagg	A loanword with Swedish spelling.
+window	fönster	The everyday word.
+pane	panel	The everyday word for an area at the side of a window.
+ribbon	menyband	A ribbon is a band, and meny says what the band holds. A plain word of our own, not a name another program gave its ribbon.
+tab	flik	The everyday word.
+File (the tab)	Arkiv	The word Swedish programs of every maker use for this menu. Fil is the thing on the disk.
+Home (the tab)	Start	The tab a person starts on. Hem is a place to live.
+Quick Access Toolbar	verktygsfältet Snabbåtkomst	The plain translation: snabb is quick, åtkomst is access, verktygsfält is a toolbar. The name keeps a capital.
+mini toolbar	miniverktygsfält	A compound of mini and verktygsfält.
+dialog	dialogruta	The established Swedish word.
+options	alternativ	The everyday word for choices.
+settings	inställningar	The everyday word. Page Setup is Sidinställningar.
+collapse	minimera	To make a part of the window small.
+expand	expandera	The pair of minimera.
+apply	använda	The everyday verb for putting a look on a thing.
+default	standard	The everyday word for what holds when nothing is chosen.
+custom	anpassad	Made to fit one person or one drawing.
+built-in	inbyggd	The plain translation.
+recent	senaste	The everyday word for the last ones used.
+Shape Data	formdata	A compound of form and data.
+data graphic	datagrafik	A compound of data and grafik. It has no plural.
+data bar	datastapel	A bar of a chart is a stapel.
+icon set	ikonuppsättning	Uppsättning is a set of things that belong together.
+legend	förklaring	What explains the marks of a drawing.
+field	fält	The established Swedish word.
+row	rad	The everyday word.
+refresh	uppdatera	The everyday verb for fetching data again.
+import	importera	A loanword with Swedish spelling.
+export	exportera	A loanword with Swedish spelling.
+rule set	regeluppsättning	A compound of regel and uppsättning.
+issue	problem	The everyday word for a thing that is wrong.
+check	kontrollera	The everyday verb. The noun is kontroll: Diagramkontroll.
+proofing	språkkontroll	A plain description: the checks (kontroll) of the language (språk) of a text.
+spelling	stavning	The everyday word.
+dictionary	ordlista	A list of words. Ordbok is a book that explains them.
+thesaurus	synonymer	What a person looks for there.
+research	slå upp	The everyday verb for looking a thing up.
+editing language	redigeringsspråk	A compound of redigering and språk.
+display language	visningsspråk	The language the window is shown in.
+preferred	föredragen	The plain translation.
+macro	makro	A loanword with Swedish spelling.
+add-in	tillägg	The everyday word for a thing added to a program.
+add-on	tilläggsprogram	A program that is added. It is kept apart from tillägg.
+control	kontroll	A loanword with Swedish spelling.
+explorer	utforskare	The window that lets a person look through a thing.
+event	händelse	The everyday word.
+section	avsnitt	The everyday word for a part of a longer whole.
+formula	formel	The established Swedish word.
+precedent	föregångare	What comes before.
+dependent	beroende cell	A cell that depends on another.
+ink	penndrag	What a pen leaves. One word serves ink and stroke.
+stroke	penndrag	One line drawn with a pen.
+pen	penna	The everyday word.
+pencil	blyertspenna	The everyday word. Penna alone is the pen.
+eraser	suddgummi	The everyday word.
+union	förena	To make one of several.
+combine	kombinera	A loanword with Swedish spelling.
+fragment	fragmentera	To cut into pieces.
+intersect	bilda snitt	Snitt is the area two shapes share.
+subtract	subtrahera	The word of school arithmetic.
+join	sammanfoga	To join ends into one.
+trim	trimma	A loanword with Swedish spelling.
+offset	förskjuta	To move a set distance to the side.
+alignment box	justeringsruta	A compound of justering and ruta.
+picture	bild	The everyday word.
+stock images	bildbanksbilder	Pictures from a picture library.
+text box	textruta	The established Swedish word.
+text block	textblock	A compound of text and block.
+ScreenTip	skärmtips	A tip that shows on the screen.
+symbol	symbol	The same word in Swedish.
+membership	medlemskap	The plain translation.
+presentation mode	presentationsläge	Läge is the everyday word for a mode.
+full screen	helskärm	The established Swedish word.
+zoom	zoom	A loanword Swedish has. The verb is zooma.
+pan	panorera	A loanword with Swedish spelling.
+accessibility	tillgänglighet	The established Swedish word.
+alt text	alternativtext	A text that stands in for a picture.
+feedback	feedback	A loanword Swedish has.
+support	support	A loanword Swedish has.
+size	storlek	The everyday word.
+margin	marginal	The everyday word.
+direction	riktning	The everyday word.
+orientation	orientering	How a page or a lane lies.
+top (a place)	upptill	It answers "where", as nedtill does.
+bottom (a place)	nedtill	It answers "where".
+edge	kant	The everyday word.
+paper	papper	The everyday word.
+document	dokument	The everyday word.
+reconvert	konvertera igen	To turn typed text back into the form it had before it was converted, as an input method does. It follows convert (konvertera) with the plain word for again.
+solid (a line)	heldragen	A line with no dashes.
+solid (a fill)	heltäckande	A fill of one colour with no pattern.
+center (a place)	mitten	The place between left and right in a list of places.
+design (the look of the lanes)	utformning	How the swimlanes look: the group's name. Design is the tab.
+custom dictionary	egen ordlista	A list of words the person keeps.
+word list	ord	The words of one custom dictionary; ordlista is the dictionary itself.
+suggestion	förslag	A word the spelling check offers.
+repeated word	upprepat ord	A word written twice in a row.
+AutoCorrect	automatisk rättning	A plain description of what it does; the name another program gave the feature is not taken.
+distribute	fördela	The plain verb for spreading shapes evenly; the noun is fördelning.
+gap	mellanrum	The room between two shapes.
+array (of shapes)	matris	Copies of a shape in rows and columns.
+right-click menu	högerklicksmeny	The menu a right click opens, in plain words.
+file chooser	filväljare	The system's window in which a file is chosen.
+general (a page of Options)	allmänt	What fits no other page. The neuter form, as a heading takes it.
+save (a page of Options)	spara	The verb names the page, as it names a tab: Swedish has no everyday noun for saving a file.
+advanced (a page of Options)	avancerat	The settings few people change. The neuter form.
+Quick Access Toolbar (a page of Options)	Snabbåtkomst	The toolbar's own name alone: "verktygsfältet Snabbåtkomst" is wider than the list of pages.
+Trust Center	förtroendecenter	Word for word: the place (center) where a person says what is trusted (förtroende).

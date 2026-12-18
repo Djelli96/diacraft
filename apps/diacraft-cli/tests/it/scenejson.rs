@@ -37,7 +37,7 @@ fn export_and_convert_read_scene_bytes() {
     let bytes = source();
     let input = d.write("scene.data", &bytes);
     for command in ["export", "convert"] {
-        for ext in ["png", "svg", "pdf"] {
+        for ext in ["png", "svg", "pdf", "pptx"] {
             let out = d.path(&format!("{command}.{ext}"));
             let r = run(command, &input, &out);
             if command == "convert" {
@@ -47,6 +47,10 @@ fn export_and_convert_read_scene_bytes() {
             match ext {
                 "png" => assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n")),
                 "pdf" => assert!(bytes.starts_with(b"%PDF-")),
+                "pptx" => {
+                    assert!(bytes.starts_with(b"PK"));
+                    assert!(!r["imported"].is_null(), "the line of a presentation holds the notes of the import too");
+                }
                 _ => assert!(String::from_utf8(bytes).unwrap().contains("<svg")),
             };
         }
@@ -64,6 +68,30 @@ fn warnings_are_not_lost() {
     }
     let r = run("convert", &input, &d.path("out.diacraft"));
     assert_eq!(r["imported"]["notes"][0]["count"], 1);
+}
+#[test]
+fn a_case_that_is_text_of_the_file_stays_out_of_the_line() {
+    let d = TempDir::new("scene-cases");
+    let mut first = rect("Secret-Shape-Name", 0., 0., 96., 48.);
+    first["roughness"] = json!(0);
+    let mut second = rect("Secret-Shape-Name", 120., 0., 96., 48.);
+    second["roughness"] = json!(0);
+    let input = d.write("scene.json", &encoded(&[first, second]));
+    for (command, ext) in [("export", "png"), ("export", "pptx"), ("convert", "vsdx")] {
+        let out = d.path(&format!("{command}.{ext}"));
+        let run = cli(&[command, s(&input), "--out", s(&out)], None);
+        assert!(run.status.success(), "{command} {ext}: {}", text(&run.stderr));
+        let line = json_lines(&run.stdout).remove(0);
+        let note = &line["imported"]["notes"][0];
+        assert_eq!((note["class"].clone(), note["count"].clone()), (json!("scenejson_id_repaired"), json!(1)), "{command} {ext}: {line}");
+        assert_eq!(note["cases"], json!([]), "{command} {ext}: {line}");
+        let said = format!("{}\n{}", text(&run.stdout), text(&run.stderr));
+        let written = String::from_utf8_lossy(&std::fs::read(&out).unwrap()).into_owned();
+        assert!(
+            !said.contains("Secret-Shape-Name") && !written.contains("Secret-Shape-Name"),
+            "{command} {ext} repeats the element's id: {said} {written}"
+        );
+    }
 }
 #[test]
 fn refuses_output_over_input() {

@@ -484,9 +484,9 @@ fn the_changelog_starts_with_the_release_and_groups_the_overview_of_0_2_0() {
 
 /// The owner's rulings of 2026-11-29: the website names draw.io as the fourth app. The home page says, in the owner's words, that DiaCraft opens drawings from the reference
 /// product, draw.io, LibreOffice Draw and DiaCraft and saves editable files for all four; (the owner, 2026-12-14: "We should mention Excalidraw the same way we are
-/// mentioning the other apps") it names Excalidraw after draw.io among the apps whose drawings DiaCraft opens, and the four apps the saves serve, since 0.2.7 writes no Excalidraw file;
+/// mentioning the other apps") it names Excalidraw after draw.io among the apps whose drawings DiaCraft opens, and the four apps the saves serve, as the owner wrote it;
 /// the picture of the flow takes `.vsdx`, `.drawio`, `.excalidraw`, `.odg` and `.diacraft` in, in that order, while its Save as
-/// box shows the four types the Save dialog writes (three until 0.2.6 saved draw.io files); the formats are "one drawing, four file types"; the editor's section shows the doubling of connection points, a DiaCraft extra, with
+/// box shows the five types the Save dialog writes, a page as an Excalidraw scene the fifth; the formats are "one drawing, four file types"; the editor's section shows the doubling of connection points, a DiaCraft extra, with
 /// its commands and keys; and no page says three files or lists LibreOffice Draw before draw.io (the order is the reference product, draw.io, LibreOffice Draw, DiaCraft).
 #[test]
 fn the_home_page_names_the_four_apps_and_their_files_in_the_owners_order() {
@@ -503,7 +503,7 @@ fn the_home_page_names_the_four_apps_and_their_files_in_the_owners_order() {
     let inputs = home.split("<ul class=\"flow-in\"").nth(1).and_then(|rest| rest.split("</ul>").next()).expect("the flow's inputs");
     assert_eq!(codes(inputs), [".vsdx", ".drawio", ".excalidraw", ".odg", ".diacraft"], "the five apps' inputs, in the owner's order");
     let save_as = home.split("<span class=\"label\">Save as</span>").nth(1).and_then(|rest| rest.split("</span>").next()).expect("the Save as box");
-    assert_eq!(codes(save_as), [".diacraft", ".vsdx", ".drawio", ".odg"], "the Save as box shows what the Save dialog writes");
+    assert_eq!(codes(save_as), [".diacraft", ".vsdx", ".drawio", ".odg", ".excalidraw"], "the Save as box shows what the Save dialog writes");
     assert!(home.contains("<h2 id=\"formats-title\">One drawing, <em>four file types.</em></h2>"), "the formats are one drawing in four file types");
     for words in ["Double the connection points", "Double Connection Points", "Halve Connection Points", "Ctrl+Alt+K", "Ctrl+Alt+Shift+K"] {
         assert!(home.contains(words), "the editor's section says `{words}`");

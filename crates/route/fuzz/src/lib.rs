@@ -101,6 +101,7 @@ pub fn scene_from_bytes(data: &[u8]) -> Scene {
     }
     let settings = Settings {
         clearance: (r.length(), r.length()),
+        stub: (r.length(), r.length()),
         spacing: (r.length(), r.length()),
         bend: r.length(),
         cross: r.length(),
@@ -213,6 +214,7 @@ pub fn invariants(scene: &Scene, obstacles: &Obstacles, points: &[Point], cleara
     let factor = match clearance {
         Clearance::Full => 1.0,
         Clearance::Half => 0.5,
+        Clearance::Quarter => 0.25,
         Clearance::None => 0.0,
     };
     let (cx, cy) = (clamp(scene.settings.clearance.0) * factor, clamp(scene.settings.clearance.1) * factor);

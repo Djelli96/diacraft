@@ -1,4 +1,4 @@
-//! The data parts in a save (FEAT.LINKDATA.VSDX; the forms are `crate::data_parts`'s). Beside the document part, in its folder
+//! The data parts in a save (the forms are `crate::data_parts`'s). Beside the document part, in its folder
 //! `data`: `connections.xml` (when a data set has a connection), `recordsets.xml` and one `recordset<n>.xml` for each data set, with their relationships and content types.
 //!
 //! **A save into a file** writes them only when the model's data sets differ from the baseline's, and only the parts whose bytes differ from the file's: a rowset whose rows and columns the edit
@@ -9,15 +9,20 @@
 //! is made as say. A connection no data set names is kept while the file had it so.
 //!
 //! **A link or a conflict of a shape the drawing no longer has is not written**. A character XML cannot hold is written as a space, and the save says so.
+//!
+//! **What a record of the file held that the model has no field for is written back on it** (`markup.rs`). **A list the read did not take is never hidden** (`unread.rs`), and
+//! a list too large to be read is refused before it is built (`size.rs`).
 
 use std::collections::{HashMap, HashSet};
 
-use diacraft_doc::data_sets::{Column, ColumnType, Connection, DataSet, DataSets, Key, LinkTarget, ReadOnly, Source};
-use diacraft_doc::{Document, Passthrough, RawAttrs, RawNode, ShapeList};
+use diacraft_doc::data_sets::{
+    Column, ColumnType, Connection, DataRecord, DataSet, DataSets, Key, LinkReplace, LinkRule, LinkTarget, ReadOnly, Source,
+};
+use diacraft_doc::{Document, Passthrough, RawAttrs, ShapeList};
 use diacraft_formula::currency_by_code;
 use diacraft_opc::name::{fold, resolve};
 use diacraft_opc::xml::{El, Node};
-use diacraft_sheetxml::passthrough::to_tree;
+use diacraft_sheetxml::passthrough::node_to_tree;
 
 use super::held::{Body as ModelBody, Book, Entry};
 use super::parts::{RelRow, folder_of, relative_target};
@@ -27,6 +32,13 @@ use crate::data_parts::{
     written_connection, xml_text,
 };
 use crate::ns::{NS_2012, NS_REL};
+
+mod markup;
+mod size;
+mod unread;
+
+use markup::Markup;
+use size::{check_list_size, within_the_cap};
 
 /// What the save says when a character was written as a space.
 const CLEANED: &str = "a data set holds a character a file cannot hold, which was written as a space";
@@ -53,16 +65,11 @@ fn with_raw(mut attrs: Vec<(String, String)>, raw: &RawAttrs) -> Vec<(String, St
     attrs
 }
 
-/// The typed children in order, with each kept element put after as many of them as it stood after.
-fn weave(typed: Vec<El>, kept: &Passthrough) -> Vec<Node> {
+/// The typed children in order, with each kept node put after as many of them as it stood after.
+fn weave(typed: Vec<Node>, kept: &Passthrough) -> Vec<Node> {
     let count = typed.len();
-    let mut placed: Vec<(usize, Node)> = kept
-        .iter()
-        .filter_map(|p| match &p.node {
-            RawNode::Element(raw) => Some((usize::try_from(p.after).unwrap_or(usize::MAX).min(count), Node::El(to_tree(raw)))),
-            _ => None,
-        })
-        .collect();
+    let mut placed: Vec<(usize, Node)> =
+        kept.iter().map(|p| (usize::try_from(p.after).unwrap_or(usize::MAX).min(count), node_to_tree(&p.node))).collect();
     placed.sort_by_key(|(after, _)| *after);
     let mut kept = placed.into_iter().peekable();
     let mut out = Vec::new();
@@ -70,18 +77,22 @@ fn weave(typed: Vec<El>, kept: &Passthrough) -> Vec<Node> {
         while let Some((_, node)) = kept.next_if(|(after, _)| *after <= at) {
             out.push(node);
         }
-        out.push(Node::El(child));
+        out.push(child);
     }
     out.extend(kept.map(|(_, node)| node));
     out
+}
+
+fn elements(typed: Vec<El>) -> Vec<Node> {
+    typed.into_iter().map(Node::El).collect()
 }
 
 // ------------------------------------------------------------------------------------------------------------ connections
 
 /// The connections the data sets are written with.
 struct Connections {
-    /// Each connection once, as `(id, attributes)`, in the order the data sets use them, then those no data set names.
-    list: Vec<(u32, RawAttrs)>,
+    /// Each connection once, in the order the data sets use them, then those no data set names.
+    list: Vec<Connection>,
     /// The connection and the command of each data set that has them, by the data set's id.
     of_set: HashMap<u32, (Option<u32>, Option<String>)>,
     next_id: u32,
@@ -89,27 +100,33 @@ struct Connections {
 
 /// The connections as they are gathered: each id once, and the next one free.
 struct Pool {
-    list: Vec<(u32, RawAttrs)>,
+    list: Vec<Connection>,
     by_id: HashMap<u32, usize>,
+    /// Every number a connection of the drawing holds, placed yet or not.
+    taken: HashSet<u32>,
     next: u32,
 }
 
 impl Pool {
+    /// A number no connection holds: the next one, or the least one when the last number is taken.
     fn fresh(&mut self) -> u32 {
-        let id = self.next;
-        self.next = self.next.saturating_add(1);
+        let from = self.next.max(1);
+        let id = (from..=u32::MAX).chain(1..from).find(|id| !self.taken.contains(id) && !self.by_id.contains_key(id)).unwrap_or(from);
+        self.taken.insert(id);
+        self.next = self.next.max(id.saturating_add(1));
         id
     }
 
     /// Puts a connection under `id`: the one there when it is the same, under a fresh id when it is another.
-    fn put(&mut self, id: u32, attrs: RawAttrs) -> u32 {
-        let id = match self.by_id.get(&id).and_then(|&at| self.list.get(at)) {
-            Some((_, there)) if *there == attrs => return id,
+    fn put(&mut self, mut connection: Connection) -> u32 {
+        connection.id = match self.by_id.get(&connection.id).and_then(|&at| self.list.get(at)) {
+            Some(there) if *there == connection => return connection.id,
             Some(_) => self.fresh(),
-            None => id,
+            None => connection.id,
         };
+        let id = connection.id;
         self.by_id.insert(id, self.list.len());
-        self.list.push((id, attrs));
+        self.list.push(connection);
         id
     }
 }
@@ -135,7 +152,9 @@ fn connections(sets: &DataSets) -> Connections {
     let unused_ids = record.iter().flat_map(|r| r.unused_connections.iter().map(|c| c.id));
     let above = held_ids.chain(unused_ids).map(|id| id.saturating_add(1)).max().unwrap_or(1);
     let next = above.max(record.map_or(1, |r| r.next_connection_id.max(1)));
-    let mut pool = Pool { list: Vec::new(), by_id: HashMap::new(), next };
+    let held_ids = sets.iter().filter_map(|s| s.file_record()?.connection.as_ref().map(|c| c.id));
+    let taken = held_ids.chain(record.iter().flat_map(|r| r.unused_connections.iter().map(|c| c.id))).collect();
+    let mut pool = Pool { list: Vec::new(), by_id: HashMap::new(), taken, next };
     let mut of_set = HashMap::new();
     for set in sets.iter() {
         let record = set.file_record();
@@ -143,14 +162,15 @@ fn connections(sets: &DataSets) -> Connections {
         let command = record.and_then(|r| r.command.as_deref());
         let kept = held.filter(|c| set.read_only().is_some() || set.source().is_none_or(|s| connection_still_says(c, command, s)));
         let entry = match (kept, set.source()) {
-            (Some(c), _) => (Some(pool.put(c.id, c.attrs.clone())), command.map(str::to_owned)),
+            (Some(c), _) => (Some(pool.put(c.clone())), command.map(str::to_owned)),
             (None, Some(source)) => {
                 let attrs = made_connection(source, held);
                 let id = match held {
                     Some(c) => c.id,
                     None => pool.fresh(),
                 };
-                (Some(pool.put(id, attrs)), None)
+                let kept = held.map(|c| c.kept.clone()).unwrap_or_default();
+                (Some(pool.put(Connection { id, attrs, kept })), None)
             }
             // A read-only data set that names no connection keeps its command.
             (None, None) => (None, command.map(str::to_owned)),
@@ -159,7 +179,7 @@ fn connections(sets: &DataSets) -> Connections {
     }
     for c in record.iter().flat_map(|r| r.unused_connections.iter()) {
         if !pool.by_id.contains_key(&c.id) {
-            pool.put(c.id, c.attrs.clone());
+            pool.put(Connection::clone(c));
         }
     }
     Connections { list: pool.list, of_set, next_id: pool.next }
@@ -175,14 +195,14 @@ fn connections_root(sets: &DataSets, connections: &Connections) -> El {
     let typed = connections
         .list
         .iter()
-        .map(|(id, held)| {
-            let mut attrs = vec![attr("ID", id.to_string())];
-            attrs.extend(held.iter().map(|(k, v)| attr(k, v)));
-            element("DataConnection", attrs, Vec::new())
+        .map(|held| {
+            let mut attrs = vec![attr("ID", held.id.to_string())];
+            attrs.extend(held.attrs.iter().map(|(k, v)| attr(k, v)));
+            element("DataConnection", attrs, weave(Vec::new(), &held.kept))
         })
         .collect();
     let none = Passthrough::new();
-    element("DataConnections", attrs, weave(typed, record.map_or(&none, |r| &r.connections_kept)))
+    element("DataConnections", attrs, weave(elements(typed), record.map_or(&none, |r| &r.connections_kept)))
 }
 
 // ------------------------------------------------------------------------------------------------------------ the record sets
@@ -239,6 +259,7 @@ fn column_el(column: &Column, language: &str) -> El {
 
 fn set_el(sets: &DataSets, set: &DataSet, connections: &Connections, rel_id: Option<&str>, present: &HashSet<(u32, u32)>, language: &str) -> El {
     let record = set.file_record();
+    let mut markup = Markup::of(record);
     let settings = set.settings();
     let rows_read = set.read_only().is_none_or(ReadOnly::rows_read);
     let (connection, command) = connections.of_set.get(&set.id()).cloned().unwrap_or_default();
@@ -266,12 +287,17 @@ fn set_el(sets: &DataSets, set: &DataSet, connections: &Connections, rel_id: Opt
     // A save writes 0, which says the application works the checksum out again; a read-only data set keeps the one read.
     let checksum = record.and_then(|r| r.attrs.get("Checksum")).filter(|_| set.read_only().is_some()).unwrap_or("0");
     attrs.push(attr("Checksum", checksum));
+    // The link replace rule: Never as 0 and Always as 1, Prompt with no attribute, or the value a file gave that counts as Prompt while the rule is that (which `with_raw` below keeps).
+    match settings.replace_links {
+        LinkReplace::Never | LinkReplace::Always => attrs.push(attr("ReplaceLinks", settings.replace_links.code().to_string())),
+        LinkReplace::Prompt => {}
+    }
     if let Some(record) = record {
         attrs = with_raw(attrs, &record.attrs);
     }
 
     let mut typed: Vec<El> = Vec::new();
-    typed.extend(rel_id.map(|id| element("Rel", vec![attr("r:id", id)], Vec::new())));
+    typed.extend(rel_id.map(|id| marked(&mut markup, &DataRecord::Rel, element("Rel", vec![attr("r:id", id)], Vec::new()))));
     let mut columns_attrs = Vec::new();
     if let Some(sort) = sets.sort_of(set.id()) {
         columns_attrs.push(attr("SortColumn", &sort.column));
@@ -280,8 +306,9 @@ fn set_el(sets: &DataSets, set: &DataSet, connections: &Connections, rel_id: Opt
     if let Some(record) = record {
         columns_attrs = with_raw(columns_attrs, &record.columns_attrs);
     }
-    let columns = set.columns().iter().map(|c| Node::El(column_el(c, language))).collect();
-    typed.push(element("DataColumns", columns_attrs, columns));
+    let columns =
+        set.columns().iter().map(|c| Node::El(marked(&mut markup, &DataRecord::Column(c.identity.clone()), column_el(c, language)))).collect();
+    typed.push(marked(&mut markup, &DataRecord::Columns, element("DataColumns", columns_attrs, columns)));
 
     let mut links: Vec<_> = set.links().filter(|l| present.contains(&(l.page, l.shape))).collect();
     links.sort_by_key(|l| (l.row, l.page, l.shape));
@@ -296,25 +323,29 @@ fn set_el(sets: &DataSets, set: &DataSet, connections: &Connections, rel_id: Opt
                 .filter_map(|id| {
                     let row = by_id.get(id)?;
                     let value = at.and_then(|at| row.values.get(at)).and_then(Option::as_deref).unwrap_or_default();
-                    Some(Node::El(element("RowKeyValue", vec![attr("RowID", id.to_string()), attr("Value", value)], Vec::new())))
+                    let value = element("RowKeyValue", vec![attr("RowID", id.to_string()), attr("Value", value)], Vec::new());
+                    Some(Node::El(marked(&mut markup, &DataRecord::KeyValue { column: identity.clone(), row: *id }, value)))
                 })
                 .collect();
-            typed.push(element("PrimaryKey", vec![attr("ColumnNameID", identity)], values));
+            let key = element("PrimaryKey", vec![attr("ColumnNameID", identity)], values);
+            typed.push(marked(&mut markup, &DataRecord::Key(identity.clone()), key));
         }
     }
     typed.extend(links.iter().map(|l| {
-        element(
+        let map = element(
             "RowMap",
             vec![attr("RowID", l.row.to_string()), attr("PageID", l.page.to_string()), attr("ShapeID", l.shape.to_string())],
             Vec::new(),
-        )
+        );
+        marked(&mut markup, &DataRecord::Link { row: l.row, page: l.page, shape: l.shape }, map)
     }));
     typed.extend(set.conflicts().iter().filter(|c| present.contains(&(c.page, c.shape))).map(|c| {
-        element(
+        let conflict = element(
             "RefreshConflict",
             vec![attr("RowID", c.row.to_string()), attr("ShapeID", c.shape.to_string()), attr("PageID", c.page.to_string())],
             Vec::new(),
-        )
+        );
+        marked(&mut markup, &DataRecord::Conflict { row: c.row, page: c.page, shape: c.shape }, conflict)
     }));
     typed.extend(set.link_rules().iter().filter_map(|r| {
         let (context, label) = match &r.target {
@@ -323,10 +354,19 @@ fn set_el(sets: &DataSets, set: &DataSet, connections: &Connections, rel_id: Opt
             LinkTarget::Name => return None,
         };
         let attrs = vec![attr("ColumnName", &r.column), attr("ContextType", context), attr("ContextTypeLabel", label)];
-        Some(element("AutoLinkComparison", attrs, Vec::new()))
+        let rule = LinkRule { column: r.column.clone(), target: r.target.clone() };
+        Some(marked(&mut markup, &DataRecord::Rule(rule), element("AutoLinkComparison", attrs, Vec::new())))
     }));
     let none = Passthrough::new();
-    element("DataRecordSet", attrs, weave(typed, record.map_or(&none, |r| &r.kept)))
+    let mut out = element("DataRecordSet", attrs, weave(elements(typed), record.map_or(&none, |r| &r.kept)));
+    markup.put(&mut out, &DataRecord::Set);
+    out
+}
+
+/// `el` with what the file held on the record `record`.
+fn marked(markup: &mut Markup<'_>, record: &DataRecord, mut el: El) -> El {
+    markup.put(&mut el, record);
+    el
 }
 
 fn recordsets_root(doc: &Document, connections: &Connections, rel_ids: &HashMap<u32, String>) -> El {
@@ -350,7 +390,7 @@ fn recordsets_root(doc: &Document, connections: &Connections, rel_ids: &HashMap<
     let typed =
         sets.iter().map(|set| set_el(sets, set, connections, rel_ids.get(&set.id()).map(String::as_str), &present, language.as_str())).collect();
     let none = Passthrough::new();
-    element("DataRecordSets", attrs, weave(typed, record.map_or(&none, |r| &r.kept)))
+    element("DataRecordSets", attrs, weave(elements(typed), record.map_or(&none, |r| &r.kept)))
 }
 
 /// The bytes of a data set's rows: those the read kept for a read-only data set (`None` when the file had none), else the rowset made from the model. `true`: a character was written as a space.
@@ -401,6 +441,10 @@ impl Plan<'_> {
         if doc.data_sets.is_unused() {
             return Ok(());
         }
+        if !self.settle_unread_lists()? {
+            return Ok(());
+        }
+        check_list_size(&doc.data_sets, &shapes_of(doc))?;
         let connections = connections(&doc.data_sets);
         let recordsets = match base_recordsets {
             Some(name) => name,
@@ -438,7 +482,7 @@ impl Plan<'_> {
             self.remove_part(&part);
             self.edited = true;
         }
-        let bytes = Tree::new(recordsets_root(doc, &connections, &rel_ids)).bytes(&recordsets)?;
+        let bytes = within_the_cap(Tree::new(recordsets_root(doc, &connections, &rel_ids)).bytes(&recordsets)?)?;
         self.write_if_changed(&recordsets, bytes, CT_RECORDSETS);
         // A connections part is written when a data set has a connection, and a file's own is kept, empty or not.
         if !connections.list.is_empty() || base_connections.is_some() {
@@ -536,6 +580,10 @@ impl Book<'_> {
         if sets.is_unused() {
             return Ok(());
         }
+        if !self.settle_unread_lists() {
+            return Ok(());
+        }
+        check_list_size(sets, &shapes_of(doc))?;
         let record = sets.file_record();
         let connections = connections(sets);
         let recordsets = self.data_part(&document, &rs_type, record.and_then(|r| r.recordsets_part.as_deref()), ("data/", "recordsets", ".xml"))?;
@@ -574,7 +622,7 @@ impl Book<'_> {
             let at = self.add_data_body(bytes);
             self.entries.push(Entry { name: part, ct: CT_RECORDSET.to_owned(), body: ModelBody::Data(at) });
         }
-        let bytes = Tree::new(recordsets_root(doc, &connections, &rel_ids)).bytes(&recordsets)?;
+        let bytes = within_the_cap(Tree::new(recordsets_root(doc, &connections, &rel_ids)).bytes(&recordsets)?)?;
         let at = self.add_data_body(bytes);
         self.entries.push(Entry { name: recordsets, ct: CT_RECORDSETS.to_owned(), body: ModelBody::Data(at) });
         if connections.list.is_empty() && record.and_then(|r| r.connections_part.as_deref()).is_none() {

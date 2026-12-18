@@ -11,7 +11,8 @@
 //! **Every change is a command.** Add... runs `window.addShapeDataSet`, Delete `window.deleteShapeDataSet` and Define... `window.defineShapeData {set}`, which open the dialogs
 //! (`set_dialogs.rs`, `shape_data.rs`). Rename turns the row's name into a box, and Enter or leaving the box sends one `shapedata.set_rename` (Escape sends nothing). Apply sends one
 //! `shapedata.set_apply` for every set ticked and every shape selected; when a shape selected has `LockCustProp` on the engine refuses the whole call and the window shows the message **Shape Data definitions are
-//! protected** (`data_set_dialogs.rs`), as Delete does. What is ticked and chosen, and the box Remove existing data sets, are the pane's own view state.
+//! protected** (`data_set_dialogs.rs`), as Delete does. What is ticked and chosen, and the box Remove existing data sets, are the pane's own view state. Ticking a set when none was ticked ticks Remove
+//! existing data sets too, and the box then stays as a person leaves it.
 //!
 //! The names of the sets are read from the drawing once a revision (`DataCache` of the Shape Data window does the same for a shape's fields).
 
@@ -155,6 +156,10 @@ impl DiacraftApp {
         self.note(format!("pane.sets.tick.{at}"), tick, true);
         if check.changed() {
             if on {
+                // The first set ticked ticks Remove existing data sets too; a person's click on it stands while other sets are ticked after.
+                if self.ui.panes.sets.ticked.is_empty() {
+                    self.ui.panes.sets.remove_existing = true;
+                }
                 self.ui.panes.sets.ticked.insert(name.to_owned());
             } else {
                 self.ui.panes.sets.ticked.remove(name);

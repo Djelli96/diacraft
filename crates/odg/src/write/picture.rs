@@ -31,6 +31,7 @@ use std::sync::Arc;
 
 use diacraft_container::zip::Method;
 use diacraft_doc::{Cell, CellAddr, Shape, Sheet};
+use diacraft_sheetxml::model::BUCKET_MAX;
 
 use super::archive::Changes;
 use super::own::{PageTurn, wrap_turn};
@@ -212,7 +213,7 @@ pub(crate) struct PictureBook {
     aliases: Vec<Arc<[u8]>>,
     /// The entry of a picture by where its bytes are in memory and how long they are: the model's own `Arc`, shared by every frame that shows it.
     by_address: HashMap<(usize, usize), usize>,
-    /// The entries by the length and the hash of their bytes: the candidates a picture of the same length and hash is compared with.
+    /// The entries by the length and the hash of their bytes: at most [`BUCKET_MAX`] of them are the candidates a picture of the same length and hash is compared with, the first made, so that a file whose pictures share one key cannot make each new picture cost a comparison with every earlier one.
     by_content: HashMap<(usize, u64), Vec<usize>>,
     /// What the package has room for yet: entries, bytes (uncompressed, over the package), manifest rows, and the bytes of one entry.
     parts_left: usize,
@@ -357,8 +358,13 @@ impl PictureBook {
         let mut hasher = std::hash::DefaultHasher::new();
         hasher.write(bytes);
         let key = (len, hasher.finish());
-        let candidates: Vec<usize> = self.by_content.get(&key).cloned().unwrap_or_default();
-        for at in candidates {
+        let mut candidates = [None; BUCKET_MAX];
+        if let Some(list) = self.by_content.get(&key) {
+            for (slot, &at) in candidates.iter_mut().zip(list) {
+                *slot = Some(at);
+            }
+        }
+        for at in candidates.into_iter().flatten() {
             // The comparison is charged to the copies, and not to the scan the hash was: a picture found equal is an entry not made, which would have cost its length in copies,
             // so a picture shown by many frames costs a hash for each and a copy it saves for each, and is saved where different pictures of the same total are.
             work.charge_copy(len, limits).map_err(|_| WriteError::Limit { what: COMPARE_WORDS, max: limits.max_write_bytes })?;
@@ -393,7 +399,10 @@ impl PictureBook {
         self.entries.try_reserve(1).map_err(|_| WriteError::Limit { what: "memory for the pictures a save adds", max: at as u64 })?;
         self.entries.push(NewPicture { name, bytes: Arc::clone(bytes), media: ty.media });
         self.by_address.insert(address, at);
-        self.by_content.entry(key).or_default().push(at);
+        let list = self.by_content.entry(key).or_default();
+        if list.len() < BUCKET_MAX {
+            list.push(at);
+        }
         self.name_at(at)
     }
 
@@ -545,6 +554,33 @@ mod tests {
         assert_eq!(book.entries.len(), 3);
         // The room: the entries, the rows and the bytes are each taken once for an entry and not for a picture that is one already made.
         assert_eq!((book.parts_left, book.rows_left, book.bytes_left), (7, 7, (1 << 20) - 8 - 8 - 9));
+    }
+
+    /// A picture is compared with no more than [`BUCKET_MAX`] others of its length and hash, whatever its key's list holds, and a list the method adds to never grows past it.
+    #[test]
+    fn a_picture_is_compared_with_at_most_four_others_of_its_length_and_hash() {
+        let (limits, mut work) = (Limits::default(), WriteWork::default());
+        let mut book = PictureBook { cursor: 1, parts_left: 100, bytes_left: 1 << 20, rows_left: 100, part_cap: 1 << 20, ..PictureBook::default() };
+        let len = 16;
+        let picture = |n: u8| {
+            let mut bytes = vec![0x89, b'P', b'N', b'G'];
+            bytes.extend_from_slice(&[n, 1, 2, 3]);
+            bytes.resize(len, 7);
+            arc(&bytes)
+        };
+        for n in 0..50 {
+            book.add(&picture(n), PNG, &limits, &mut work).unwrap();
+        }
+        assert!(book.by_content.values().all(|list| list.len() <= BUCKET_MAX), "no list the method added to holds more than {BUCKET_MAX}");
+        let one = picture(200);
+        let mut hasher = std::hash::DefaultHasher::new();
+        hasher.write(&one);
+        let key = (one.len(), hasher.finish());
+        book.by_content.insert(key, (0..50).collect());
+        let before = work.bytes_copied;
+        book.add(&one, PNG, &limits, &mut work).unwrap();
+        let charged = work.bytes_copied - before;
+        assert!(charged <= 4 * len as u64, "at most four comparisons were charged, and {} were", charged / len as u64);
     }
 
     #[test]

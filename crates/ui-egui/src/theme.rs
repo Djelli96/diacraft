@@ -139,6 +139,8 @@ pub struct Tokens {
     pub text_caret: Color32,
     /// What light letters are multiplied by where they are selected, so that they read on the pale blue: a dark ink.
     pub text_on_selection: Color32,
+    /// The wavy line under a misspelled word while its text is edited. Red in both themes, on the white page (at least 3:1 against it).
+    pub proof_mark: Color32,
     /// A selection handle's fill (and the white of a connector end's halo).
     pub handle_fill: Color32,
     /// The veil of the selection net, drawn over the shapes it crosses: a translucent light grey.
@@ -298,6 +300,7 @@ impl Tokens {
             text_selection: Color32::from_rgb(214, 237, 241),
             text_caret: Color32::from_rgb(0, 122, 140),
             text_on_selection: Color32::from_rgb(16, 40, 46),
+            proof_mark: Color32::from_rgb(210, 40, 40),
             handle_fill: Color32::from_rgb(255, 255, 255),
             net_fill: Color32::from_rgba_premultiplied(76, 76, 76, 102),
             net_line: Color32::from_rgb(173, 173, 173),
@@ -409,6 +412,7 @@ impl Tokens {
             text_selection: Color32::from_rgb(214, 237, 241),
             text_caret: Color32::from_rgb(0, 122, 140),
             text_on_selection: Color32::from_rgb(16, 40, 46),
+            proof_mark: Color32::from_rgb(210, 40, 40),
             handle_fill: Color32::from_rgb(255, 255, 255),
             net_fill: Color32::from_rgba_premultiplied(76, 76, 76, 102),
             net_line: Color32::from_rgb(173, 173, 173),
@@ -583,6 +587,9 @@ pub mod select {
     pub const BEND: f32 = 9.0;
     pub const BEND_HALO: f32 = 1.0;
     pub const BEND_LEG: f32 = 24.0;
+    /// The pin: a ring with a plus in it, this wide, its lines this thick.
+    pub const PIN: f32 = 11.0;
+    pub const PIN_LINE: f32 = 1.0;
 }
 
 /// A colour of the drawing's own, as the person chose it or the document holds it: the swatches of a palette and the bar under a colour control.

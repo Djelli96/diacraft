@@ -8,6 +8,7 @@
 //! Strokes are uniform in scale (the page transform is a scale and a flip), so a width or a dash in paper inches is the same number times
 //! the scale.
 
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
@@ -78,9 +79,12 @@ pub(crate) struct SvgTarget {
 /// shapes, which the caller checked.
 struct Inline {
     prefix: String,
+    /// The page this picture is of. A background page is drawn behind the pages that use it, and a shape of it has its anchor's `id` only in its own page's picture.
+    page: u32,
     links: Arc<HtmlLinks>,
-    /// Links the writer refused to write (an address its own check does not take).
-    dropped: usize,
+    /// The shapes, by page and `ID`, whose link the writer refused to write (an address its own check does not take, or a link inside a link). Each is counted once, however many
+    /// pictures draw it: a background page is drawn behind each page that uses it.
+    dropped: HashSet<(u32, u32)>,
 }
 
 impl SvgTarget {
@@ -104,10 +108,10 @@ impl SvgTarget {
         }
     }
 
-    /// A target for an SVG inside a web page: ids start with `prefix`, the picture's address is `href` (HTML has no `xlink`), and the shapes in `links` are wrapped in a link.
-    pub(crate) fn inline(to_px: Affine, size: (f64, f64), text: TextMode, cap: usize, prefix: String, links: Arc<HtmlLinks>) -> SvgTarget {
+    /// A target for the SVG of page `page` inside a web page: ids start with `p<page>-`, the picture's address is `href` (HTML has no `xlink`), and the shapes in `links` are wrapped in a link.
+    pub(crate) fn inline(to_px: Affine, size: (f64, f64), text: TextMode, cap: usize, page: u32, links: Arc<HtmlLinks>) -> SvgTarget {
         let mut target = SvgTarget::new(to_px, size, text, cap);
-        target.inline = Some(Inline { prefix, links, dropped: 0 });
+        target.inline = Some(Inline { prefix: format!("p{page}-"), page, links, dropped: HashSet::new() });
         target
     }
 
@@ -300,9 +304,9 @@ impl SvgTarget {
         self.finish_with(title, description).map(|(svg, _)| svg)
     }
 
-    /// The file, or why there is none, and how many links were left out because the address is not one a web page may hold. A target made by [`SvgTarget::inline`] gives the root element alone, with no
+    /// The file, or why there is none, and the shapes whose link was left out (by page and `ID`): the address is not one a web page may hold, or the link would stand inside another. A target made by [`SvgTarget::inline`] gives the root element alone, with no
     /// XML declaration, for a web page to hold; any other gives the file of its own.
-    pub(crate) fn finish_with(mut self, title: Option<&str>, description: Option<&str>) -> Result<(String, usize), ExportError> {
+    pub(crate) fn finish_with(mut self, title: Option<&str>, description: Option<&str>) -> Result<(String, HashSet<(u32, u32)>), ExportError> {
         self.rewind(0);
         if let Some(e) = self.failed.take() {
             return Err(e);
@@ -342,7 +346,7 @@ impl SvgTarget {
         }
         out.push_str(&self.body);
         out.push_str("</svg>\n");
-        Ok((out, self.inline.as_ref().map_or(0, |i| i.dropped)))
+        Ok((out, self.inline.map_or_else(HashSet::new, |i| i.dropped)))
     }
 }
 
@@ -353,17 +357,20 @@ fn is_blank(text: &str) -> bool {
 
 impl SvgTarget {
     /// For a shape in a web page: the opening tag of the link it is wrapped in, and the id its group is given when a link of the page points at it (`shape-<page>-<id>`, made of numbers).
-    /// A link whose address the web page's own check does not take is counted and not written. Both are `None` outside a web page and for a shape of a master.
+    /// A link whose address the web page's own check does not take, and the link of a shape that is inside a linked shape (a link is never inside another), are counted and not written. Both are `None` outside a web page and for a shape of a master.
     fn page_link(&mut self, label: &ShapeLabel<'_>) -> (Option<String>, Option<String>) {
+        // A link is never written inside another: the shape the group is in already is one, and the link of the member is counted with those that are left out.
+        let inside_a_link = self.open.iter().any(|open| matches!(open, Open::Shape { linked: true, .. }));
         let (Some(inline), Some(page)) = (self.inline.as_mut(), label.page) else {
             return (None, None);
         };
-        let anchor = inline.links.is_anchor(page, label.id).then(|| format!("shape-{page}-{}", label.id));
+        // The id is written where the shape's own page is drawn: the same shape is drawn again behind each page that uses its page, and an id is in the file once.
+        let anchor = (page == inline.page && inline.links.is_anchor(page, label.id)).then(|| format!("shape-{page}-{}", label.id));
         let Some(link) = inline.links.link_of(page, label.id) else {
             return (None, anchor);
         };
-        if !allowed_href(&link.href) {
-            inline.dropped = inline.dropped.saturating_add(1);
+        if inside_a_link || !allowed_href(&link.href) {
+            inline.dropped.insert((page, label.id));
             return (None, anchor);
         }
         (Some(link_tag(link)), anchor)

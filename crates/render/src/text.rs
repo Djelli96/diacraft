@@ -646,7 +646,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         }
         let laid = Arc::new(lay_out(&runs, &block, Some(width), self.fonts));
         self.caches.laid_out = self.caches.laid_out.saturating_add(1);
-        Some(ShapeText { shape: at.clone(), laid, size: (width.max(0.0), height.max(0.0)), to_paper, chars })
+        Some(ShapeText { shape: at.clone(), laid, size: (width.max(0.0), height.max(0.0)), to_paper, chars, runs: Arc::new(runs) })
     }
 
     /// Lays out the runs of a label the renderer makes itself (`placeholder.rs`), **within budgets of its own** (`Limits::max_label_chars`, `Limits::label_time`: a

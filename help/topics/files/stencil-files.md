@@ -46,5 +46,6 @@ These are shown but greyed, and their tips say why:
 - **New Stencil (Metric)** and **New Stencil (US Units)** at the foot of More Shapes, and [New Stencil (US Units)](ctl:NewBlankStencilUS) and [New Stencil (Metric)](ctl:NewBlankStencilMetric) on the Developer tab.
 - **Show Document Stencil** in More Shapes.
 - **Edit Stencil**, **Save**, **Save As...** and **Properties...** on a stencil title's menu.
+- **My Shapes** in More Shapes, and **Add to My Shapes** on a master's menu.
 
-So you cannot yet change the masters of a stencil in the Shapes window, or make an empty stencil there.
+So you cannot change the masters of a stencil in the Shapes window, or make an empty stencil there: these controls come in DiaCraft 0.3.1. In DiaCraft 0.2.8 the commands behind them are there: [New Stencil](cmd:stencil.new), [Edit Stencil](cmd:stencil.edit), [Save Stencil](cmd:stencil.save), [Save Stencil As](cmd:stencil.save_as) and [Close Stencil](cmd:stencil.close) make, change, save and close a stencil from the command line, the control channel or an agent. [My Shapes](cmd:stencil.my_shapes) and [Add to My Shapes](cmd:master.add_to_my_shapes) work with the stencils you keep for yourself. [The Document Stencil and master names](topic:edit-stencils) says how a stencil is edited, and [My Shapes](topic:my-shapes) where yours are kept.

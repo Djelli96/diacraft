@@ -1,12 +1,109 @@
 ---
 id: whats-new
 title: What's New
-summary: The release notes of DiaCraft 0.2.7 and of the versions before it.
+summary: The release notes of DiaCraft 0.2.8 and of the versions before it.
 keywords: what's new, new, release, release notes, changes, changelog, version, update, updated
 unlisted: yes
 site: no
 ---
-These are the notes of DiaCraft 0.2.7 and of the releases before it. [All release notes](https://diacraft.dev/changelog) are on the website.
+These are the notes of DiaCraft 0.2.8 and of the releases before it. [All release notes](https://diacraft.dev/changelog) are on the website.
+
+## New in 0.2.8 {#v0-2-8}
+
+Opens Mermaid, Graphviz DOT, GraphML and BPMN files and the legacy XML drawings, saves a page as an Excalidraw scene and exports slides, all ported from contributed pull requests. Connectors go round the shapes in their way. The main controls read in seven more languages, spelling is checked, and arranging gains Distribute, Auto Align, Array Shapes and more snap targets.
+
+### Files from other programs {#v0-2-8-files-from-other-programs}
+
+- **Mermaid flowcharts.** `.mmd` and `.mermaid` files open, and Mermaid text pastes, as drawings of DiaCraft’s flowchart shapes with glued connectors (contributed by Djelli96, [pull request 51](https://github.com/intergrado/diacraft/pull/51)).
+- **Graphviz DOT.** `.dot` and `.gv` graphs open as editable drawings, with their labels, colours, arrowheads and compass points. A graph with a layout keeps it, and any other is laid out in the direction it asks for (contributed by Djelli96, [pull request 79](https://github.com/intergrado/diacraft/pull/79)).
+- **GraphML.** `.graphml` files open with nodes as shapes, groups as containers, edges as connectors glued to their shapes, and data as Shape Data (contributed by Djelli96, [pull request 84](https://github.com/intergrado/diacraft/pull/84)).
+- **BPMN 2.0.** `.bpmn` process models open with a page for each diagram, pools with their lanes, and glued connectors. A model with no diagram is laid out (contributed by Djelli96, [pull request 85](https://github.com/intergrado/diacraft/pull/85)).
+- **Legacy XML drawings.** `.vdx`, `.vsx` and `.vtx` files open as new drawings and stencils, and DiaCraft says what it left out (contributed by Djelli96, [pull request 54](https://github.com/intergrado/diacraft/pull/54)).
+- **Refusals in words.** A DOT, GraphML or BPMN file that DiaCraft cannot open says why, in place of calling the file damaged. A loop that leaves and returns at one point keeps its arrowhead.
+
+### Excalidraw and presentations {#v0-2-8-excalidraw-and-presentations}
+
+- **Excalidraw scenes.** Save As and Export write a page as an Excalidraw scene, alone or inside a PNG or SVG picture. Copy puts shapes or a page on the clipboard as Excalidraw. Rectangles, ellipses and diamonds stay shapes, connectors stay arrows glued to them, and labels stay on their shapes (contributed by Djelli96, [pull request 53](https://github.com/intergrado/diacraft/pull/53)).
+- **Paste from Excalidraw.** Shapes copied in Excalidraw paste into a drawing as shapes, and Paste Special lists them as an Excalidraw Scene. A pasted GIF is kept as a picture.
+- **Slides.** Export writes the pages as a `.pptx` presentation: one slide for each page, with the page’s name as its title (contributed by Djelli96, [pull request 80](https://github.com/intergrado/diacraft/pull/80)).
+
+### Languages and spelling {#v0-2-8-languages-and-spelling}
+
+- **Seven more languages.** The ribbon, the mini toolbar, the drawing’s right-click menus and parts of Options read in Brazilian Portuguese, Danish, French, German, Italian, Spanish or Swedish. Choose one in File → Options → Language, or with `diacraft --lang` for one start. The rest of the window stays English.
+- **Spelling as you type.** A misspelled or repeated word is marked while you edit a shape’s text. Its right-click menu offers suggestions, Ignore All and Add to Dictionary.
+- **The Spelling window.** Press F7 to go through the misspelled and repeated words of a drawing, with Ignore, Change, Add and Delete. Keep dictionaries of your own in File → Options → Proofing.
+- **The language of text.** Review → Language, or the language on the status bar, sets the proofing language of text, shapes or the drawing. Choose your editing languages in Options → Language.
+- **Dictionaries.** Every desktop download carries spelling dictionaries for 18 languages besides English. The browser version checks English, and takes a dictionary file of yours for the visit.
+
+### Connectors {#v0-2-8-connectors}
+
+- **Round the shapes in their way.** A right-angle or curved connector goes round other shapes, with its label kept clear. A shape dropped or moved onto a connector sends it round, and one moved away straightens it again, in the same undo step (contributed by Djelli96, [pull request 44](https://github.com/intergrado/diacraft/pull/44)).
+- **Ends and curves.** A connector between shapes side by side ends on the outline of a diamond, a circle, a triangle or a BPMN gateway. A curved connector is one smooth curve, and a line with a hollow arrowhead stops at the head’s corner. An end glued to the whole of a shape takes its place at once when you let go of the other end or split the connector.
+- **Splitting.** A shape dropped on a connector splits it only when the line passes near the shape’s middle. The shape goes onto the line, and both parts glue to it.
+
+### Arranging and snapping {#v0-2-8-arranging-and-snapping}
+
+- **Distribute.** Home → Arrange → Position has Distribute Horizontally, Distribute Vertically and More Distribute Options…, which space three or more shapes evenly in eight ways. An option adds guides that hold the spacing.
+- **Auto Align and Auto Align & Space** line up connected shapes and space them one gap apart, chain by chain.
+- **Array Shapes and Move Shapes** repeat the selected shapes in rows and columns, or move them or a copy by a distance and an angle.
+- **The pin.** Point at a shape’s rotation handle to see its pin, and drag the pin to change the point the shape turns about. It snaps to the corners, the middles of the sides and the centre.
+- **Snapping.** Shapes snap to extension lines, isometric angle lines and more targets, and each snap strength sets how far its kind reaches. Inside a container, the dynamic grid lines shapes up with its margins and middles, and a connection point snaps to a guide and stays on it.
+- **Live previews.** Rest the pointer on Align, Distribute, Auto Align, Auto Space, Quick Styles, Container, Callout or Re-Layout Page to see the result on the page before you choose.
+- **Update Alignment Box** fits the box of a shape or a group to what it draws, without moving anything.
+
+### The window {#v0-2-8-the-window}
+
+- **The mini toolbar.** A right click on the drawing shows a toolbar of fonts, styles, alignment and order above the menu. A right click on text you are typing opens a menu and a toolbar for the words.
+- **Drawing Explorer** lists each page’s shapes and layers, selects a shape, and renames pages, shapes, layers, masters and styles with F2.
+- **Panes and windows.** Every task pane but Help floats over the drawing and docks again. View → New Window opens another view of the drawing as a tab, and Ctrl+F6 or Ctrl+Tab switches between them.
+- **Touch.** One finger moves the page and two zoom it. Tap a shape for its handles, its mini toolbar and its text, and drag shapes from the Shapes window with a finger.
+- **Behavior.** Developer → Behavior sets a shape’s handles, how it resizes, whether it splits connectors and prints, and how a group selects, takes dropped shapes and edits its text.
+- **Formatting.** Format Shape’s Fill and Line sections fold, and a linear gradient has a Direction list. Home → Line’s Weight, Dashes and Arrows menus offer more choices.
+- **Shapes and pages.** A shape’s own menu commands from a file run, in one undo step. Convert to Group turns an EMF or WMF picture into shapes you can edit. Page Setup has an Apply button, and a page tab’s Insert asks for the page’s setup first.
+
+### For programs {#v0-2-8-for-programs}
+
+- **The master editor and your own stencils** work from the command line and the MCP server. Make and edit stencils, add masters from shapes, copy and reorder them, and keep My Shapes. Edit a master, and every shape that uses it follows. Their window comes in 0.3.1.
+- **Spelling.** The command line and the MCP server check the spelling of a drawing or a text, correct words, keep custom dictionaries and add Hunspell dictionaries.
+
+### Data, shapes and reports {#v0-2-8-data-shapes-and-reports}
+
+- **Linked data.** Link Data, Quick Import and Autolink match texts without regard to letter case or blanks at the end. A `.vsdx` file keeps a data set’s link rules and Shape Data dates, and workbook dates of 1900 and of Chinese, Japanese, Korean and Thai formats come in as dates.
+- **Reports and lists.** The Inventory report counts the shapes that come from a master and the connectors you draw. The Valve list shows a valve’s tag when it has no text, and the process lists sort by Displayed Text.
+- **BPMN and org charts.** BPMN events, flows and messages look like their kind, and an activity’s markers stand in the usual order. An org chart card keeps a title of several lines when you change the chart’s style.
+- **Formulas and links.** Formulas read names with spaces or points, a shape by its master’s name and ID, and rows by number, and follow a shape that changes its ID. A link to a page follows the page when it is renamed.
+- **Finding shapes.** The Shapes window’s search lists the stencils you have open first and shows every match at once.
+
+### Fixes {#v0-2-8-fixes}
+
+- **.drawio files.** A file with thousands of BPMN library shapes opens, where 0.2.7 refused it, and a page of 2,000 opens in half the time and memory. A hidden shape or connector saved or copied as .drawio keeps its outline, fill, line and route.
+- **Saving and opening.** `.vsdx` files keep their comments whole and the linked data DiaCraft has no field for. Save As keeps the data sets of a file whose second data list it could not read. An `.odg` drawing keeps a connector glued to another connector, also across rings of connectors.
+- **Linked file names.** A linked text file whose name has a `#` after its last point, or a `#` and no point, keeps its name when a `.vsdx` drawing is saved and opened again.
+- **Pattern pictures.** An `.odg` save writes the tiles of up to 256 fill patterns as pictures that other programs show. It stopped at 128, as it counted each pattern twice.
+- **Nothing lost.** My Shapes and Favorites stay in their folder, or the browser’s storage, after you open a file. In the browser, a save the window gave up on cannot write an older drawing over a newer save of the same file. A recovery copy that cannot be read for a moment is kept for a later scan.
+- **Crafted files.** Very long part names, many pictures, long chains of connectors and GraphML files of many namespaces no longer take memory or time without bound. Nor do comments parts, dictionary archives and large UTF-16 `.vdx` files.
+- **Memory and folders.** An `.odg` drawing that would need more memory than is left is refused in words, as a `.vsdx` drawing is. With `--automation-read-root`, a program cannot open a stencil outside the folders you granted, even one you have open.
+- **Imports.** A DOT file with a stray word after its graph opens, and a DOT font keeps its whole family name. A GraphML label in HTML starts each block on one new line. A `.vdx` page keeps its size, and the labels of connectors side by side on an imported loop no longer overlap.
+- **Editing.** The Pencil draws on from either end of a line. Remove Theme keeps a shape’s line weight. Deleting a pool’s frame takes its free lanes with it. Changing a shape data set in Define changes the shapes that use it.
+- **Shape operations.** Union, the other shape operations and the EMF picture of a copy no longer fail on a fill whose curve runs straight past its end and back. In the browser, such a fill could end the page.
+- **Numbers and pictures.** `CEILING`, `FLOOR` and `TRUNC` give the right whole number for very large values. A PNG of a page on white paper has no pale last row or column.
+- **Undo names.** The Undo list names Define Shape Data, Group, Apply Background, Lay Out Shapes, Apply Theme to Page and Size & Position 2-D as the ribbon does.
+- **Spelling.** A shape with a long text and many misspelled words no longer slows the window while you type. A spelling check that fails, or a dictionary change that cannot be saved, says so.
+- **File choosers.** A file chooser that fails says so, in place of looking as if you cancelled. This holds in Open, Save, Export, Print, Insert Picture, Insert Link, Compare Drawings and Reports, and for stencil and dictionary files.
+- **Dialogs and panes.** A refused field in Define Shape Data keeps the dialog and what you typed. Page Setup’s custom size follows the orientation of its boxes. In Refresh Conflicts, Delete All Listed Shapes and Keep All Listed Shapes act only on the shapes listed.
+
+### Known issues {#v0-2-8-known-issues}
+
+- **No window for masters and stencils yet.** Their controls in the Shapes window are greyed: use the command line or the MCP server until 0.3.1.
+- **Languages.** The rest of the window, the help and the command line stay English. Spanish of most American regions is checked with one Latin American dictionary, and Austrian German with German.
+- **Dictionaries in the browser.** A dictionary file you add lasts for the visit.
+- **Excalidraw scenes.** A scene holds one page. Save the drawing as a `.diacraft` file too when it has more.
+- **DiaCraft’s own looks.** Shape effects, bevels, 3-D rotations, the hand-drawn look, and the icon sets and text styles of data graphics are drawn by DiaCraft’s own rules, and may change.
+- **No hand-drawn button yet.** Turn the sketch on in the ShapeSheet or with a command.
+- **Stencils in the browser.** The first time you open a stencil other than the two built in needs a network connection. The browser version writes no recovery copies.
+- **Link rules from 0.2.7.** A Never or Always link replace rule set in DiaCraft 0.2.7 has to be chosen once more.
+- **Touch and pen.** Touch was tried by hand only in the browser version on a phone, where dragging and placing shapes worked. The desktop app’s touch and pen were not tried on a touch screen for this release.
+- **Save As on a Mac with an accessibility tool.** If you open the Save As format list with VoiceOver or another accessibility tool and press Escape, the Save panel can disappear while it is still open. Press Escape once more to get DiaCraft back.
 
 ## New in 0.2.7 {#v0-2-7}
 
@@ -210,38 +307,3 @@ Adds the Raised Bed Garden and Residential Electrical Panel templates, grows the
 - **Deleting part of a locked cross-functional flowchart.** Deleting or cutting part of a cross-functional flowchart that holds locked shapes is not checked yet in some cases: the frame alone when the flowchart has one lane, when a lane holds a locked connector or a locked shape inside a container or a group, or when the Separator is locked; its list of lanes, a lane or the Phase List selected alone; a BPMN pool; and what a paste or a move does after such a delete. There DiaCraft keeps what is locked, or deletes nothing, and the status bar says why.
 - **A connector glued to another connector.** A connector end that you let go on another connector or on a line is glued by DiaCraft’s own rule: where on that line the end lands, and what the end does when the line moves, is reversed or is deleted. The reference app’s rule for these cases is not measured yet.
 - **Drawings from earlier versions.** This version does not promise to open drawings from earlier DiaCraft versions exactly, nor that earlier versions open its files; a drawing made by 0.2.5 opens and draws as saved, but masters this version changed count as other masters.
-
-## New in 0.2.5 {#v0-2-5}
-
-Opens .drawio diagrams for editing, places shapes from the keyboard, edits labels in place in their own formatting, snaps and zooms more finely, registers drawing files on the desktop, and keeps more detail through OpenDocument and VSDX saves.
-
-### Import, placement and labels {#v0-2-5-import-placement-and-labels}
-
-- **Open .drawio diagrams.** File → Open reads plain or compressed `.drawio` and `.dio` files into a new drawing with their pages, layers, shapes, connectors, labels and shape data. The import summary lists anything simplified or skipped, and Save As keeps an editable copy as `.diacraft`, VSDX or OpenDocument. [What the importer reads](https://diacraft.dev/guides/file-formats.html#drawio)
-- **Shapes window.** Click a tile to select it and drag it onto the page, or select several tiles and press Ctrl+Enter to place them together. Reorder stencil titles, collapse the pane to a strip, or float it inside the drawing window and dock it again.
-- **Edit a label in place.** Double-click a shape or press F2 to select its text in its own font, colour, size and alignment. Typing on a selected shape replaces the label and leaves the caret after the first character. Objects in front of the label cover its letters and selection. Turned labels are edited upright and vertical labels horizontally.
-- **Inherited labels.** Find, Copy and Cut use text supplied by a master, including UML class compartments, and Replace edits the selected instance. Hidden member labels and their backgrounds stay hidden on screen, in exports and in print.
-- **Faster repeated drops.** On a test page of 20,000 shapes without containers, dropping a built-in single-shape master again fell from a median 9.398 ms to 0.027 ms.
-
-### Grid and zoom {#v0-2-5-grid-and-zoom}
-
-- **Grid.** The grid follows the page unit’s subdivisions in four line tones, and with snapping on, dragging a shape or moving it with the arrow keys uses the finest interval shown. At 100% zoom an inch is 96 device pixels at 100% display scaling and 120 at 125%.
-- **Zoom.** Ctrl+wheel and magnifier clicks step through 24 presets about the pointer. Alt+F6 and Alt+Shift+F6 zoom about the centre to at least 125% or at most 80% of the current zoom. The Zoom dialog opens at the current zoom and takes whole percentages. All three go down to 1%, and their maximum depends on the page and display.
-- **Status bar slider.** The slider runs from 10% to 100% on its first half and to 400% on its second, its plus and minus buttons follow the measured zoom steps, and Whole Page and Page Width give approximate fits.
-
-### Desktop, browser and website {#v0-2-5-desktop-browser-and-website}
-
-- **Drawing files on the desktop.** Desktop packages include document icons and file associations. Drop a drawing file onto the window to open it. If the current drawing has changes, DiaCraft asks to save them first. Cancel keeps the drawing and its changes, and Don't Save opens the dropped file and leaves the drawing on disk as it was. Opening a drawing from Finder on macOS uses the same prompt.
-- **Startup problems.** After a startup crash or a terminated hang, the next desktop launch shows the log folder.
-- **Browser illustrations.** The browser version loads the five illustrations for File Home, import and empty views when those views need them.
-- **Website updates.** The [feature comparison](https://diacraft.dev/feature-comparison.html) groups the release checklist’s 977 features into rows (38% weighted coverage, 65% in Shapes), and the [command-line guide](https://diacraft.dev/guides/command-line.html) shows the results of converting and exporting a drawing.
-
-### Fixes {#v0-2-5-fixes}
-
-- **Placing and saving stencil shapes.** Delete and Undo work immediately after a tile is dragged onto the page or a shape is moved. Tile artwork stays inside its card in the stencil list and in search results, a saved stencil keeps its own title and each master’s prompt, and Quick Shapes choices belong to the drawing.
-- **OpenDocument text.** Saves keep trailing spaces in shape paragraphs and comment lines, graphic-style font settings and underlines, paragraph and list indents, and stated date and time values in fields. The save check accepts equivalent field and outline forms and still reports differences in the text or outline itself.
-- **OpenDocument shapes.** Mirrored straight-sided outlines keep their path, flipped rectangles and ellipses with text keep their frame size, group markers of fixed length keep their size after reopening and resizing, and outline and connection-point rows keep unrecognised metadata.
-- **Connectors and comments.** BPMN sequence flows keep inherited line formatting through OpenDocument saves, older DiaCraft connectors saved to VSDX get the whole-shape glue formulas or routing cells they lack, VSDX comment replies reopen under their parent, and placeholder text of embedded OpenDocument objects carries through to VSDX.
-- **Formulas and layout.** Changing an inherited value or renaming a style or master updates the formulas that read it. Find, locks, grid and ruler settings and label backgrounds work with formulas that have no cached value, and word wrap keeps a word on its line when only its trailing space would overflow.
-- **Pictures, outlines and fonts.** A PNG with complete pixel data displays even without its end chunk, and thin straight outlines at light weights align to pixel centres in the raster view. New regression tests check the earlier fix for stock drawings on computers without Arial, where an unused font declaration raises no missing-font notice.
-- **Connection points.** File → Options → Advanced remembers the minimum distance for doubling points, and doubling or halving them keeps nearby comments and unknown file elements.

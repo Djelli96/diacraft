@@ -204,7 +204,9 @@ pub fn untimed() -> Renderer {
 
 /// Draws page 1 of `doc` at [`PPI`], the whole page.
 pub fn draw(doc: &Document) -> Pic {
-    draw_with(&mut Renderer::new(), doc)
+    let mut renderer = Renderer::new();
+    renderer.set_limits(Limits::unlimited_time());
+    draw_with(&mut renderer, doc)
 }
 
 pub fn draw_with(renderer: &mut Renderer, doc: &Document) -> Pic {

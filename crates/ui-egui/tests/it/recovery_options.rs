@@ -233,26 +233,26 @@ fn a_number_past_the_range_in_the_settings_file_comes_into_it() {
     assert_eq!(interval(&open(&zero)), 0);
 }
 
-/// The settings file holds the AutoRecover interval beside the language of the window's words (`[interface] display_language`): a change of either one,
+/// The settings file holds the AutoRecover interval beside the language of the window's words (`[interface] language`): a change of either one,
 /// saved, keeps the other as the file had it, and the next window reads both.
 #[test]
 fn the_interval_and_the_window_s_language_are_saved_side_by_side() {
     let host = Arc::new(MemoryHost::default());
-    host.set_config("schema_version = 1\n[interface]\ndisplay_language = \"de\"\nrecovery_minutes = 25\n");
+    host.set_config("schema_version = 1\n[interface]\nlanguage = \"de\"\nrecovery_minutes = 25\n");
     let mut w = open(&host);
     assert_eq!(interval(&w), 25);
     run_command(&mut w, "window.recoveryInterval", json!({"minutes": 7}));
     let profile = w.state_mut().prefs_mut().unwrap();
     profile.flush().unwrap();
     let text = host.config_text().unwrap();
-    assert!(text.contains("recovery_minutes = 7") && text.contains("display_language = \"de\""), "{text}");
+    assert!(text.contains("recovery_minutes = 7") && text.contains("language = \"de\""), "{text}");
 
-    profile.update(|prefs| prefs.interface.display_language = "pt-BR".to_owned());
+    profile.update(|prefs| prefs.interface.language = "pt-BR".to_owned());
     profile.flush().unwrap();
     let text = host.config_text().unwrap();
-    assert!(text.contains("recovery_minutes = 7") && text.contains("display_language = \"pt-BR\""), "{text}");
+    assert!(text.contains("recovery_minutes = 7") && text.contains("language = \"pt-BR\""), "{text}");
 
     let again = open(&host);
     assert_eq!(interval(&again), 7);
-    assert_eq!(again.state().prefs().unwrap().get().interface.display_language, "pt-BR");
+    assert_eq!(again.state().prefs().unwrap().get().interface.language, "pt-BR");
 }

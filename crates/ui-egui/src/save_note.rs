@@ -23,7 +23,7 @@
 //!
 //! **draw.io diagrams** (M-OUT-WARN). A write of a diagram answers a `written` field, and the card shows the
 //! engine's sentences for it ([`diacraft_engine::drawiofile::written::words`]), the first always. It is shown after every such write, a Save and an Export among them, named after the file written.
-//! An export of a picture leaves the card of a save as it is.
+//! An export of a picture leaves the card of a save as it is. A write of an Excalidraw scene, alone or inside a picture, answers the same field and has the same card.
 //!
 //! **Once for each save.** A save that carries something sets the note, replacing the last; a save that carries nothing takes the last away; another drawing (a New, an Open) takes it
 //! away. A frame draws the card that is there and adds none. The ODF decision-8 note (what a LibreOffice save would drop, once in a session, in the banner: `save.rs`) is the engine's `notes`
@@ -101,7 +101,7 @@ fn carried_parts(format: Option<FileFormat>, result: &Value) -> Vec<String> {
     let target = match format {
         Some(FileFormat::Vsdx) => Target::Vsdx,
         Some(FileFormat::Odg) => Target::Odg,
-        Some(FileFormat::Diacraft | FileFormat::Drawio) | None => return Vec::new(),
+        Some(FileFormat::Diacraft | FileFormat::Drawio | FileFormat::Excalidraw) | None => return Vec::new(),
     };
     let Some(carried) = result.get("carried").and_then(Carried::from_json) else { return Vec::new() };
     words(target, &carried).iter().map(|part| diacraft_engine::shown(part, PART_CHARS)).collect()
@@ -373,5 +373,23 @@ mod tests {
         let parts = parts_of(Some(FileFormat::Vsdx), &field(&[long.as_str()], false, false, 0));
         assert_eq!(parts.len(), 1);
         assert!(parts[0].chars().count() <= PART_CHARS + 8, "{}", parts[0].chars().count());
+    }
+    #[test]
+    fn the_export_of_a_scene_says_the_engines_sentences() {
+        let mut app = DiacraftApp::new(diacraft_engine::Session::new(), None);
+        let notes = json!([{ "class": "excalidraw_write_pages_left_out", "count": 1, "cases": ["Two"] }]);
+        app.set_export_note(
+            &json!({ "format": "excalidraw", "written": { "name": "plan.excalidraw", "pages": 1, "scene": true, "notes": notes } }),
+            "plan.excalidraw",
+        );
+        assert_eq!(
+            app.save_note().unwrap(),
+            [
+                "\u{201c}plan.excalidraw\u{201d} keeps how its page looks. Formulas, master shapes, shape data and layers are not in it.",
+                "1 other page was not saved: Two."
+            ]
+        );
+        app.set_export_note(&json!({ "format": "png", "notes": ["A note that is no summary."] }), "plan.png");
+        assert_eq!(app.save_note().unwrap().len(), 2, "a picture leaves the card as it is");
     }
 }

@@ -12,7 +12,7 @@ use diacraft_doc::{CellAddr, Document, Owner, RowKey, SchemeId, ShapeRef, SheetR
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
 use diacraft_testkit::theme::{ThemeXml, colour_variant, font_props, gradient, ln, scheme_clr, solid, srgb_clr, style_variant};
 
-use crate::{E, mismatch, probe, probe_addr};
+use crate::{E, eval, mismatch, probe, probe_addr};
 
 const FIVE: [&str; 5] = ["ThemeIndex", "ColorSchemeIndex", "EffectSchemeIndex", "ConnectorSchemeIndex", "FontSchemeIndex"];
 
@@ -602,6 +602,63 @@ fn book_c3_a_quick_style_variant_comes_from_the_theme_index_part() {
 #[test]
 fn book_c3_a_quick_style_matrix_entry_names_no_variant() {
     expect("Control", book_c3_eval("3", book_c3_parts()), col("a02040"));
+}
+
+/// `AsianFont` and `ComplexFont` are names the function knows, and the table of faces for a script is not held. The call is unsupported
+/// in either letter case, so no error is shown and the value a file saved stands.
+#[test]
+fn theme_of_a_font_name_is_unsupported_in_either_letter_case() {
+    for name in ["AsianFont", "asianfont", "ASIANFONT", "ComplexFont", "complexfont", "COMPLEXFONT"] {
+        expect(name, eval(&format!("THEME(\"{name}\")")), E::Unsupported);
+    }
+}
+
+/// An `AsianFont` cell of a `Character` row of a file holds `THEME("AsianFont")`. Worked out, the cell keeps the face the file saved
+/// (`Some Face`) and holds no error.
+#[test]
+fn a_character_rows_asian_font_keeps_the_face_the_file_saved_with_no_error() {
+    let shape = ShapeBuilder::new(1).row_formula("Character", None, RowKey::Ix(0), "AsianFont", "THEME(\"AsianFont\")", "Some Face");
+    let doc = DocBuilder::new().page(1, PageBuilder::new().shape(shape)).build();
+    let at = CellAddress::new(SheetRef::Shape(ShapeRef::top(Owner::Page(1), 0)), CellAddr::in_row("Character", None, RowKey::Ix(0), "AsianFont"));
+    let mut ctx = EvalCtx::new(EvalOptions::default(), Budget::default());
+    let worked = Evaluator::new(&doc, &mut ctx).evaluate_cell(&at);
+    assert_eq!(worked.error, None, "{:?}", worked.view);
+    assert_eq!(mismatch(&worked.view, &E::T("Some Face")), None, "{:?}", worked.view);
+}
+
+/// Under a custom scheme (254) the master's own row is read first (`User.msvThemeAsianFont`), and only where the master holds none is
+/// the call unsupported.
+#[test]
+fn under_a_custom_scheme_the_masters_font_row_answers_and_a_missing_one_is_unsupported() {
+    let with_row = MasterBuilder::new().name("Fonts").shape(ShapeBuilder::new(2).row_cell(
+        "User",
+        None,
+        RowKey::name("msvThemeAsianFont"),
+        "Value",
+        "Some Face",
+    ));
+    let without_row = MasterBuilder::new().name("Fonts").shape(ShapeBuilder::new(2));
+    let shape = || {
+        ShapeBuilder::new(1).row_formula("User", None, RowKey::name("msvThemeEffects"), "Value", "USE(\"Fonts\")", "254").row_formula(
+            "User",
+            None,
+            RowKey::name("Probe"),
+            "Value",
+            "THEME(\"AsianFont\")",
+            "0",
+        )
+    };
+    let at = CellAddress::new(SheetRef::Shape(ShapeRef::top(Owner::Page(1), 0)), probe_addr());
+    let doc = DocBuilder::new().master(1, with_row).page(1, PageBuilder::new().shape(shape())).build();
+    expect("the master's row", eval_doc(&doc, &at), E::T("Some Face"));
+    let doc = DocBuilder::new().master(1, without_row).page(1, PageBuilder::new().shape(shape())).build();
+    expect("no master row", eval_doc(&doc, &at), E::Unsupported);
+}
+
+/// A name that is none stays `#VALUE!`.
+#[test]
+fn theme_of_a_name_that_is_none_is_still_value_error() {
+    expect("THEME", eval("THEME(\"NoSuchProperty\")"), E::Err(BadValue));
 }
 
 /// A page whose effects or connectors are another scheme's is kept in a copy of its theme's part that carries those lists

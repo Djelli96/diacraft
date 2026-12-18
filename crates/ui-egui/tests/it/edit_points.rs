@@ -130,7 +130,7 @@ fn cell(w: &Window, id: u32, name: &str) -> Option<f64> {
 }
 
 #[test]
-fn the_pencil_marks_a_drawn_line_and_dragging_its_start_or_bending_it_keeps_it_a_line_with_two_ends() {
+fn the_pencil_marks_a_drawn_line_and_moving_its_start_or_bending_it_keeps_it_a_line_with_two_ends() {
     let mut w = edit_window(WIDE);
     let id = draw(&mut w, json!({"page": 1, "tool": "line", "points": [[4, 3], [7, 3]]}));
     w.state_mut().select(&[id]);
@@ -141,9 +141,9 @@ fn the_pencil_marks_a_drawn_line_and_dragging_its_start_or_bending_it_keeps_it_a
     let marks = state["marks"].as_array().unwrap();
     assert_eq!(marks.iter().filter(|m| m["kind"] == "vertex").count(), 2, "{state}");
     assert_eq!(marks.iter().filter(|m| m["kind"] == "control").count(), 1, "{state}");
-    // The start vertex is dragged down an inch: the line keeps its two ends.
+    // The start vertex is moved down an inch (a drag of it with the Pencil draws on from it, so the command moves it): the line keeps its two ends.
     let steps = undo_steps(&w);
-    drag_with(&mut w, (4.0, 3.0), (4.0, 2.0), Modifiers::ALT);
+    run_command(&mut w, "shape.vertex_move", json!({"id": id, "section": 0, "row": 1, "x": 4.0, "y": 2.0}));
     assert_eq!(undo_steps(&w), steps + 1);
     assert_eq!(next_undo(&w).as_deref(), Some("Move Vertex"));
     assert!(near(cell(&w, id, "BeginY").unwrap(), 2.0) && near(cell(&w, id, "EndY").unwrap(), 3.0), "{:?}", cell(&w, id, "BeginY"));

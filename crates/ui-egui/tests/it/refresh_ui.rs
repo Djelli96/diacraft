@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use base64::Engine as _;
+use diacraft_doc::data_sets::{Column, Conflict, ConflictKind, DataSet, DataSetParts, DataSets, Key, Row};
 use diacraft_doc::{Owner, RowKey, SectionKey};
 use diacraft_engine::Session;
 use diacraft_ui_egui::render_worker::bundled_drawer;
@@ -18,6 +19,8 @@ use crate::file_host::{Memory, Page};
 use crate::stencils::{Textures, paint, save_png};
 use crate::support::{Rest, TempDir, Window, click, fast_window, fast_window_with, run_command};
 
+mod change_source;
+
 const SIZE: [f32; 2] = [1280.0, 900.0];
 
 /// `ID,Name,Cost` with rows `1,Ann,12`, `2,Bo,20` and `3,Cy,7`.
@@ -28,6 +31,8 @@ const CHANGED: &str = "ID,Name,Cost\n1,Ann,12\n3,Cy,9\n4,Di,5\n";
 const TWICE: &str = "ID,Name,Cost\n1,Ann,12\n1,Zed,5\n3,Cy,7\n";
 /// The key column is gone.
 const NO_KEY: &str = "Name,Cost\nAnn,12\nBo,20\n";
+/// `A,B,C` with two rows, for a key whose columns are not in the table's order.
+const LETTERS: &str = "A,B,C\n1,2,3\n4,5,6\n";
 
 /// A window on a drawing with the data set `costs`, the folder its file is in, and the set's id.
 struct Costs {
@@ -153,6 +158,64 @@ fn cost(w: &Window, shape: u32) -> Option<String> {
 
 fn shapes_on_page(w: &Window) -> usize {
     shape_ids(w).len()
+}
+
+/// Every text the last frame painted.
+fn painted_texts(w: &Window) -> Vec<String> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => out.push(t.galley.text().to_owned()),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &w.output().shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
+/// A session whose data set 1 has `count` repeated-row conflicts.
+fn repeated_conflicts_session(count: u32) -> Session {
+    let mut s = diacraft_testkit::fixtures::landscape_session();
+    s.edit("test: repeated conflicts", |doc| {
+        let set = DataSet::new(DataSetParts {
+            id: 1,
+            name: Arc::from("Data"),
+            columns: vec![Column::new("ID", "_VisDM_ID")],
+            rows: (1..=2).map(|id| Row { id, values: vec![Some(Box::from("same"))].into_boxed_slice() }).collect(),
+            key: Key::Columns(vec![Arc::from("ID")]),
+            conflicts: (1..=count).map(|shape| Conflict { row: 1, page: 1, shape, kind: ConflictKind::RowRepeated }).collect(),
+            ..DataSetParts::default()
+        })
+        .unwrap();
+        doc.data_sets = Arc::new(DataSets::from_parts(vec![set], 2, Default::default()).unwrap());
+        Ok(())
+    })
+    .unwrap();
+    s
+}
+
+/// A session whose data set 1 has `rows` rows that share one key and a conflict on the shape of the first.
+fn repeated_rows_session(rows: u32) -> Session {
+    let mut s = diacraft_testkit::fixtures::landscape_session();
+    s.edit("test: repeated rows", |doc| {
+        let set = DataSet::new(DataSetParts {
+            id: 1,
+            name: Arc::from("Data"),
+            columns: vec![Column::new("ID", "_VisDM_ID")],
+            rows: (1..=rows).map(|id| Row { id, values: vec![Some(Box::from("same"))].into_boxed_slice() }).collect(),
+            key: Key::Columns(vec![Arc::from("ID")]),
+            conflicts: vec![Conflict { row: 1, page: 1, shape: 1, kind: ConflictKind::RowRepeated }],
+            ..DataSetParts::default()
+        })
+        .unwrap();
+        doc.data_sets = Arc::new(DataSets::from_parts(vec![set], 2, Default::default()).unwrap());
+        Ok(())
+    })
+    .unwrap();
+    s
 }
 
 // ------------------------------------------------------------------------------------------------ R60: the split button
@@ -391,6 +454,33 @@ fn configure_refresh_by_row_order_and_cancel_changes_nothing() {
 }
 
 #[test]
+fn configure_refresh_keeps_the_order_of_the_key_columns() {
+    let dir = TempDir::new("refresh-ui-key-order");
+    let mut s = diacraft_testkit::fixtures::landscape_session();
+    let path = dir.file("letters.csv");
+    std::fs::write(&path, LETTERS).unwrap();
+    let answer = s.execute("data.import", &json!({"kind": "csv", "path": path.to_str().unwrap(), "key": ["B", "A"]})).unwrap();
+    let set = u32::try_from(answer["set"].as_u64().unwrap()).unwrap();
+    let mut w = window_of(s);
+    let entry = |w: &mut Window| -> Value {
+        let sets = w.state_mut().execute("data.sets", &json!({})).unwrap();
+        sets["sets"].as_array().unwrap().iter().find(|s| s["id"] == json!(set)).unwrap().clone()
+    };
+    run_command(&mut w, "window.configureRefresh", json!({"set": set}));
+    click_on(&mut w, "configure.every");
+    click_on(&mut w, "configure.interval.up");
+    click_on(&mut w, "configure.ok");
+    let after = entry(&mut w);
+    assert_eq!(after["key"], json!({"by": "columns", "columns": ["B", "A"]}), "the key keeps its order when only the interval changes");
+    assert_eq!(after["settings"]["interval"], json!(61), "the interval changed");
+    run_command(&mut w, "window.configureRefresh", json!({"set": set}));
+    click_on(&mut w, "configure.key.column.1");
+    click_on(&mut w, "configure.key.column.2");
+    click_on(&mut w, "configure.ok");
+    assert_eq!(entry(&mut w)["key"], json!({"by": "columns", "columns": ["A", "C"]}), "the remaining key column comes first");
+}
+
+#[test]
 fn change_data_source_warns_first_and_the_new_file_is_read_at_the_next_refresh() {
     let mut c = trusted_costs();
     let other = c.dir.file("other.csv");
@@ -510,6 +600,28 @@ fn the_pane_opens_by_itself_and_lists_the_shape_under_its_page() {
 }
 
 #[test]
+fn the_pane_says_when_the_answer_lists_fewer_conflicts() {
+    let mut w = window_of(repeated_conflicts_session(4_097));
+    run_command(&mut w, "window.pane", json!({"pane": "refresh_conflicts", "shown": true}));
+    let conflicts = refresh(&w)["conflicts"].clone();
+    let line = "Listed: 4096 of 4097. Resolve these, and the rest are listed.";
+    assert_eq!(conflicts["leftOut"], json!(1), "{conflicts}");
+    assert_eq!(conflicts["conflictCount"], json!(4_097), "{conflicts}");
+    assert_eq!(conflicts["line"], json!(line), "{conflicts}");
+    assert!(painted_texts(&w).iter().any(|text| text == line), "{:?}", painted_texts(&w));
+}
+
+#[test]
+fn the_pane_says_nothing_when_the_answer_lists_every_conflict() {
+    let (c, _) = deleted_row_conflict();
+    let conflicts = refresh(&c.w)["conflicts"].clone();
+    assert_eq!(conflicts["leftOut"], json!(0), "{conflicts}");
+    assert_eq!(conflicts["conflictCount"], json!(1), "{conflicts}");
+    assert_eq!(conflicts["line"], Value::Null, "{conflicts}");
+    assert!(!painted_texts(&c.w).iter().any(|text| text.starts_with("Listed:")), "{:?}", painted_texts(&c.w));
+}
+
+#[test]
 fn delete_shape_keep_shape_and_link_are_greyed_until_a_row_is_selected() {
     let (mut c, b) = deleted_row_conflict();
     for name in ["delete", "keep", "autolink", "match"] {
@@ -604,6 +716,26 @@ fn select_matching_row_lists_the_candidates_and_links_the_one_picked() {
     let rows = c.rows();
     let linked = rows["rows"].as_array().unwrap().iter().find(|r| r["id"] == second).unwrap();
     assert_eq!(linked["shapes"].as_array().map(Vec::len), Some(1), "the shape is linked to the row picked");
+}
+
+#[test]
+fn select_matching_row_says_when_the_shape_could_have_more_rows_than_it_lists() {
+    let mut w = window_of(repeated_rows_session(300));
+    run_command(&mut w, "window.selectMatchingRow", json!({"set": 1, "page": 1, "shape": 1}));
+    let matching = refresh(&w)["conflicts"]["matching"].clone();
+    let line = "Listed: 64 of 300 rows.";
+    assert_eq!(matching["rows"].as_array().map(Vec::len), Some(64), "{matching}");
+    assert_eq!(matching["rowsLine"], json!(line), "{matching}");
+    assert!(painted_texts(&w).iter().any(|text| text == line), "{:?}", painted_texts(&w));
+}
+
+#[test]
+fn select_matching_row_says_nothing_when_it_lists_every_row() {
+    let (mut c, _) = repeated_row_conflict();
+    c.cmd("window.selectMatchingRow", json!({}));
+    let matching = refresh(&c.w)["conflicts"]["matching"].clone();
+    assert_eq!(matching["rowsLine"], Value::Null, "{matching}");
+    assert!(!painted_texts(&c.w).iter().any(|text| text.starts_with("Listed:")), "{:?}", painted_texts(&c.w));
 }
 
 #[test]

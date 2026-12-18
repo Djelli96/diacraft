@@ -151,8 +151,11 @@ impl DiacraftApp {
         }
         let page = self.current_page().ok_or_else(|| failed("no document open"))?;
         let wake = self.clipboard_wake();
-        let pending =
-            self.system_clipboard.as_mut().and_then(|host| host.list_formats(wake)).ok_or_else(|| failed("the system clipboard cannot be listed"))?;
+        let pending = self
+            .system_clipboard
+            .as_mut()
+            .and_then(|host| host.list_paste_formats(wake))
+            .ok_or_else(|| failed("the system clipboard cannot be listed"))?;
         self.board.special = Some(SpecialDialog {
             ask: Ask { page, at },
             phase: Phase::Listing(pending),
@@ -239,7 +242,7 @@ impl DiacraftApp {
     /// Lists the clipboard again, saying `said`.
     fn list_again(&mut self, said: &str) {
         let wake = self.clipboard_wake();
-        let pending = self.system_clipboard.as_mut().and_then(|host| host.list_formats(wake));
+        let pending = self.system_clipboard.as_mut().and_then(|host| host.list_paste_formats(wake));
         if let Some(dialog) = self.board.special.as_mut() {
             dialog.said = Some(said.to_owned());
             dialog.selected = None;

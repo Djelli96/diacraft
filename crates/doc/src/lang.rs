@@ -12,6 +12,7 @@
 //! * [`document_language`] is the drawing's language: `DocLangID`, else the core properties' language, else the person's preferred one, else `en-US`.
 //! * [`from_lcid`] and [`to_lcid`] pair the numbers of the legacy XML with tags, [`known`] lists the tags a person can pick, [`english_name`] names a tag in English,
 //!   [`quotes`] gives a language's quotation marks, [`script_of_language`] the script type of its likely script and [`first_weekday`] the day a person's week begins on.
+//!   [`reading_language`] is [`document_language`] with the preferred language of the person the program runs for ([`set_preferred_language`]), and [`is_right_to_left`] the direction.
 //!   **The tables are generated** by `cargo xtask langdata` (`lang/lcid.rs`, `names.rs`, `quotes.rs`, `scripts.rs` and `weekdays.rs`) from ICU4C's `locmap.cpp` and
 //!   Unicode CLDR's JSON, both under the Unicode License V3 (NOTICE): the numbers are never taken from a table of the reference app's file format (design call
 //!
@@ -26,11 +27,16 @@ use std::sync::Arc;
 
 use crate::{CellAddr, Document, Resolver, SheetRef, Value};
 
+mod direction;
 mod lcid;
 mod names;
+mod preferred;
 mod quotes;
 mod scripts;
 mod weekdays;
+
+pub use direction::is_right_to_left;
+pub use preferred::{preferred_language, reading_language, set_preferred_language};
 
 /// The longest language tag [`parse`] accepts: 255 bytes. A project rule (design 7.8): RFC 5646 sets no length, and every tag of the census is under 20 bytes.
 pub const MAX_TAG_BYTES: usize = 255;
@@ -507,12 +513,16 @@ fn kind_of_script(script: &str) -> ScriptKind {
 /// The script type of a language, by CLDR's likely script of it: the tag's own script (`uz-Arab`), else the likely script of the language and region (`uz-AF`, `mn-CN`),
 /// else of the language. `None` for a language CLDR gives no likely script (`qaa`), for no language and for private use.
 pub fn script_of_language(tag: &Tag) -> Option<ScriptKind> {
+    likely_script(tag).map(kind_of_script)
+}
+
+/// The ISO 15924 code of the script `tag`'s language is written in: the tag's own, else CLDR's likely one of the language and region, else of the language.
+fn likely_script(tag: &Tag) -> Option<&str> {
     let likely = |key: &str| find(scripts::LIKELY_SCRIPT, key);
-    let script = match tag.script() {
-        Some(script) => script,
-        None => tag.region().and_then(|region| likely(&format!("{}-{region}", tag.primary()))).or_else(|| likely(tag.primary()))?,
-    };
-    Some(kind_of_script(script))
+    match tag.script() {
+        Some(script) => Some(script),
+        None => tag.region().and_then(|region| likely(&format!("{}-{region}", tag.primary()))).or_else(|| likely(tag.primary())),
+    }
 }
 
 // ---- the first day of the week ------------------------------------------------------------------------------------------------------

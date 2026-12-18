@@ -123,11 +123,26 @@ const HELD: &[(&str, usize)] = &[
     ("draw/clipboard.rs", 1),
     // The group a picture becomes is a new sheet with new sections and rows (Convert to Group); and a count of shapes read, which is another list of the name.
     ("draw/convert_group.rs", 4),
+    // The shapes a metafile picture becomes, new and in a list of their own until they are brought in as the group's members; and a count of shapes read, another list of the name.
+    ("draw/convert_group/metafile.rs", 4),
     ("draw/connectors.rs", 3),
     // A data graphic's group is made new with its list of members.
     ("draw/data_graphic/build.rs", 1),
     // The shapes of a page design are made new, each with its sheet, its sections and its rows. The design page's own list of shapes is changed with `Page::edit_shapes`.
     ("draw/decor/shape.rs", 13),
+    // The drawing of a graph a file holds is made new: the shapes of its nodes, the connectors of its edges and their rows of text, geometry and connection points.
+    ("dotfile/edges.rs", 1),
+    ("dotfile/nodes.rs", 3),
+    ("bpmnfile/nodes.rs", 1),
+    ("graphmlfile/edges.rs", 1),
+    ("graphmlfile/nodes.rs", 3),
+    ("mermaidfile/figures.rs", 3),
+    ("mermaidfile/links.rs", 1),
+    ("mermaidfile/look.rs", 1),
+    ("mermaidfile/nodes.rs", 1),
+    ("graphpage/arrange.rs", 2),
+    ("graphpage/lettering.rs", 2),
+    ("graphpage/node.rs", 1),
     ("draw/pen/edit.rs", 1),
     ("draw/shapeops/apply.rs", 2),
     ("draw/shapeops/carry.rs", 1),
@@ -167,7 +182,7 @@ const HELD: &[(&str, usize)] = &[
     ("draw/sheet_copy.rs", 1),
     // The copy an `.odg` save is given (`odgfile/flatten.rs`): the sections of a sheet it builds again, whose nodes are moved with the cells and the sections they followed once the sheet is
     // complete (`Sheet::take_places_of`, `Section::take_places_of` and `owner_places_after`), and the members of a group, one for one; and the text rows of a group's words
-    // (`Flattener::words`, ORG.GROUPS.ODG), put on a sheet made new that holds no node and is no model's: the writer reads it, and it goes with the save.
+    // (`Flattener::words`), put on a sheet made new that holds no node and is no model's: the writer reads it, and it goes with the save.
     ("odgfile/flatten.rs", 16),
     ("odgfile/hold.rs", 2),
     // The fixtures of cost tests, declared under `cfg(test)`.
@@ -177,8 +192,9 @@ const HELD: &[(&str, usize)] = &[
     ("draw/route_cost.rs", 7),
     ("odgfile/preview_cost.rs", 1),
     // A field of another name that the count takes for a list (`layer.shapes`, `Remap::rows`, a builder's `rows`, `Spent::Rows`, the budget of a scene, the number of shapes a set command
-    // says it changed).
+    // says it changed, the number of shapes a spelling check visited).
     ("draw/shapedata_sets.rs", 2),
+    ("proof/state.rs", 1),
     // The top shapes a sheet of a print of a selection draws (`Sheet::shapes`), a print plan's list and no model's.
     ("print.rs", 1),
     ("draw/conn_points/edges.rs", 2),
@@ -305,6 +321,8 @@ const HELD_CELLS: &[(&str, usize)] = &[
     ("doc/src/alt_text.rs", 2),
     ("doc/src/document.rs", 2),
     ("engine/src/draw/connectors.rs", 1),
+    // The picture shape a bitmap of a metafile becomes, new when Convert to Group makes it.
+    ("engine/src/draw/convert_group/metafile/bitmaps.rs", 1),
     // The shapes of a page design are made new, each with its sheet, its sections and its rows.
     ("engine/src/draw/decor/shape.rs", 6),
     // The shapes of a data graphic are made new, each with its sheet, its sections and its rows.
@@ -344,8 +362,8 @@ const HELD_CELLS: &[(&str, usize)] = &[
     // A cell **put under the name it holds** replaces it and makes none: no node moves (the colours of a stencil's style a bring maps to the drawing's palette).
     ("engine/src/stencil/bring.rs", 3),
     // The copy an `.odg` save is given (`flatten.rs`): a sheet, a section or a row it makes new, whose nodes are put on it when it is complete (`Sheet::take_places_of`, `Section::take_places_of` and
-    // `owner_places_after`), the merge of a master's row, which keeps the count right by hand, the colour cells a copy of a shape the file holds puts over their own (a run's colour keeps its formula now, ORG.GROUPS.ODG), the size a line end is
-    // drawn at, put in a new copy of a connector before its nodes are, and the cells of the sheet of a group's own figure and words (`Flattener::figure`;  `Flattener::words`, ORG.GROUPS.ODG),
+    // `owner_places_after`), the merge of a master's row, which keeps the count right by hand, the colour cells a copy of a shape the file holds puts over their own (a run's colour keeps its formula now), the size a line end is
+    // drawn at, put in a new copy of a connector before its nodes are, and the cells of the sheet of a group's own figure and words (`Flattener::figure`;  `Flattener::words`),
     // a sheet made new that holds no node and is no model's: the writer reads it, and it goes with the save.
     ("engine/src/odgfile/flatten.rs", 24),
     // Another list of the name: the cells to work out again (`Vec<(SheetRef, CellAddr)>`), the numbers a command asks for, a count of cells, a list of a view, a plan of a page's cells.
@@ -392,6 +410,13 @@ const HELD_CELLS: &[(&str, usize)] = &[
     ("odg/src/ext/payload.rs", 3),
     // The draw.io reader (`put`) makes every sheet new: the model it builds holds no node of the file.
     ("mxfile/src/model/kit.rs", 1),
+    // The drawing of a graph a file holds is made new, so nobody holds a node in a sheet or a row of it.
+    ("engine/src/bpmnfile/links.rs", 2),
+    ("engine/src/graphmlfile/nodes.rs", 1),
+    ("engine/src/graphmlfile/values.rs", 1),
+    ("engine/src/graphpage/cells.rs", 1),
+    ("engine/src/graphpage/lettering.rs", 1),
+    ("engine/src/graphpage/path.rs", 2),
     // The scene reader constructs new sheets and keeps no unknown source nodes beside their cells.
     ("scenejson/src/model/cells.rs", 3),
     // The draw.io reader's counting read (`Builder::let_go`) drops the cells of a sheet it made new, in a drawing that is thrown away: it holds no node of a file.
@@ -413,7 +438,7 @@ const HELD_CELLS: &[(&str, usize)] = &[
     ("odg/src/write/shadow.rs", 2),
     // The effect cells put in the data a style carries, once that data speaks of an extrusion (`restate`): `Cells` of a payload, which hold no node.
     ("odg/src/write/extrude.rs", 1),
-    // The cells a text face's style says (`text_face_ops`, ORG.GROUPS.ODG): a sheet made new that the style is made from, and no model's.
+    // The cells a text face's style says (`text_face_ops`): a sheet made new that the style is made from, and no model's.
     ("odg/src/write/shapes.rs", 1),
     // The tier 2 a style carries, made from the held data and the edit's (`merged_dia` and its helpers): a list of the extension's own, which holds no node of the file. The sixth
     // is the `TxtAngle` that data first made for a 1-D element takes, so that the level label stays.

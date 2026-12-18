@@ -51,6 +51,7 @@ fn run_make_deb(path: &str, env: &[(&str, &str)], name: &str, dir: &TempDir) -> 
     Command::new("bash")
         .env("PATH", path)
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
+        .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))
         .envs(env.iter().copied())
         .arg(xtask::root().join("packaging/linux/make-deb.sh"))
         .arg(name)

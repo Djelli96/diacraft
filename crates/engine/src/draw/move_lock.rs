@@ -7,7 +7,8 @@
 //! * **Which moves.** The moves of the shapes a person names: `shape.move` (a drag in the window, the arrow keys, a program's call), `shape.place` (the X and Y of
 //!   Size & Position) and `shape.align`. What else changes a shape's place is no move of the person's and reads no lock: a connector's end that follows the shape it is
 //!   glued to, a shape held to a guide that moves, the layouts (the org chart's, Auto Space, Move off Page Breaks, a container's list), a drop and its snap, a paste,
-//!   a resize and a turn, and a write in the ShapeSheet (a lock does not bar the ShapeSheet).
+//!   a resize and a turn, and a write in the ShapeSheet (a lock does not bar the ShapeSheet). Auto Align is the one layout that reads the locks, for itself:
+//!   a shape stays along an axis they hold, and the shapes after it are lined up with it there (`relayout/align.rs`).
 //! * **Which axis.** `LockMoveX` holds the shape's `PinX` and `LockMoveY` its `PinY`, or the x and the y of the ends of a one-dimensional shape: the axes of the frame its
 //!   pin is in, which is the page's for a shape at the top of the page and for a member of a group that is not turned or flipped, and the group's for a member of one that
 //!   is. The other axis moves as asked. A cell an axis holds is **not written**, so a formula in it stays.

@@ -236,3 +236,6 @@ pub(super) fn length_cell(n: f64) -> Cell {
 pub(super) fn text_cell(text: &str) -> Cell {
     Cell::with_formula(&format!("\"{text}\""), Some(Value::from_text(text)))
 }
+
+#[cfg(kani)]
+mod kani_proofs;

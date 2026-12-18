@@ -124,6 +124,10 @@ pub struct Item {
     pub rotate_locked: bool,
     /// The shape's size locks: a sizing handle that they leave nothing to change takes no press.
     pub size_locks: SizeLocks,
+    /// Whether the shape's `NoObjHandles` is set: no sizing handle, no rotation handle and no end handle is drawn or takes a press.
+    pub no_obj_handles: bool,
+    /// Whether the shape's `NoAlignBox` is set: the thin line round a selected shape is not drawn; everything else is as for any shape.
+    pub no_align_box: bool,
     /// The pin, on the page: the point a turn is about.
     pub pin: P,
     /// The group the shape is a member of, if it is.
@@ -133,6 +137,12 @@ pub struct Item {
     /// reads 1. A cell that is absent reads 1 as well (the root style holds 1 in every file; MS-VSDX's own default of 0 would make
     /// every member unselectable).
     pub select_mode: u8,
+    /// Whether the shape holds its members where they are: a group whose `DontMoveChildren` is on. A drag that starts on one of its members moves nothing. A shape that
+    /// is no group reads `false`.
+    pub holds_members: bool,
+    /// Whether the members of the shape are snap and glue targets: a group whose `IsSnapTarget` reads 1, a cell nothing holds reading 1. A shape that is no group reads
+    /// `true`.
+    pub snap_members: bool,
     /// How far it is turned, in degrees counterclockwise.
     pub degrees: f64,
     /// Whether the shape is **a line the Line tool drew, or its kin**: a shape of two dimensions with no members, one open path, and a first `Geometry` section that has no fill
@@ -258,13 +268,13 @@ impl Item {
     /// Whether the rotation handle is shown and takes a press: a 2-D shape or a group that is not in a turned or flipped group and is not locked against turning
     /// The Size & Position pane's Angle goes by [`Item::resizable`]: a locked shape's turn there is the engine's to refuse, in its words.
     pub fn rotatable(&self) -> bool {
-        self.resizable() && !self.rotate_locked
+        self.resizable() && !self.rotate_locked && !self.no_obj_handles
     }
 
     /// Whether the sizing handle takes a press: not one the size locks leave nothing to change (`SizeLocks::bars_handle`).
     pub fn takes_handle(&self, handle: Handle) -> bool {
         let (x, y) = handle.edges();
-        !self.size_locks.bars_handle(x != 0, y != 0)
+        !self.no_obj_handles && !self.size_locks.bars_handle(x != 0, y != 0)
     }
 }
 
@@ -704,6 +714,7 @@ fn read_item(reading: &Reading<'_>, place: &Place<'_>, shape: &Shape) -> Option<
         && matches!(outline.as_slice(), [path] if path.len() >= 2 && path.first() != path.last());
     let all: Vec<P> = corners.iter().copied().chain(outline.iter().flatten().copied()).chain(ends.into_iter().flat_map(|(a, b)| [a, b])).collect();
     let bounds = bounds_of(&all)?;
+    let is_group = kind == Kind::Group || !shape.children.is_empty();
     let item = Item {
         id: shape.id,
         kind,
@@ -713,7 +724,11 @@ fn read_item(reading: &Reading<'_>, place: &Place<'_>, shape: &Shape) -> Option<
         in_turned_group: place.groups.iter().any(Pose::is_turned_or_flipped),
         rotate_locked: n("LockRotate") != 0.0,
         size_locks: SizeLocks { width: n("LockWidth") != 0.0, height: n("LockHeight") != 0.0, aspect: n("LockAspect") != 0.0 },
+        no_obj_handles: n("NoObjHandles") != 0.0,
+        no_align_box: n("NoAlignBox") != 0.0,
         select_mode: if kind == Kind::Group { select_mode_of(res, worked, &sheet) } else { 1 },
+        holds_members: is_group && n("DontMoveChildren") != 0.0,
+        snap_members: !is_group || !is_set(res, &sheet, "IsSnapTarget") || n("IsSnapTarget") != 0.0,
         pin: inches(lift(pose.pin), per_inch),
         parent: place.parent,
         degrees: pose.angle.to_degrees(),
@@ -974,6 +989,20 @@ impl Scene {
             Some(member) => self.members.get(member),
             None => self.items.get(at),
         }
+    }
+
+    /// Whether the shape is a snap and glue target for what it is in: a shape in no group is, and a member is when every group above it reads `IsSnapTarget` 1.
+    pub fn is_snap_target(&self, item: &Item) -> bool {
+        let mut at = item;
+        // A chain of parents is as long as the groups nest, which the scene read to at most MAX_GROUP_DEPTH levels.
+        for _ in 0..=MAX_GROUP_DEPTH + 1 {
+            let Some(parent) = at.parent else { return true };
+            match self.get(parent) {
+                Some(group) if group.snap_members => at = group,
+                _ => return false,
+            }
+        }
+        false
     }
 
     /// The members of group `id`, in the group's order: a later one is in front of an earlier one.

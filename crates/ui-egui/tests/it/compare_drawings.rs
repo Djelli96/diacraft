@@ -4,11 +4,14 @@
 //!
 //! The drawings are made by the commands a person uses: A (a rectangle, an ellipse and a connector between them) is saved as a file, and the drawing on view is A edited into B.
 
+use std::sync::Arc;
+
 use diacraft_engine::draw::shape_frame;
+use diacraft_ui_egui::{DiacraftApp, ExportPicker, FilePicker};
 use egui::{Key, Modifiers};
 use serde_json::{Value, json};
 
-use crate::editing::{edit_window, key, type_text};
+use crate::editing::{edit_window, edit_window_with, key, type_text};
 use crate::support::{Rest, TempDir, Window, press, run_command};
 
 fn state(w: &Window) -> Value {
@@ -35,7 +38,11 @@ struct World {
 }
 
 fn world() -> World {
-    let mut w = edit_window([1400.0, 900.0]);
+    world_with(|app| app)
+}
+
+fn world_with(build: impl FnOnce(DiacraftApp) -> DiacraftApp) -> World {
+    let mut w = edit_window_with([1400.0, 900.0], build);
     let dir = TempDir::new("compare");
     let rect = id_of(&run(&mut w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 2.0})));
     let ellipse = id_of(&run(&mut w, "shape.drop", json!({"master": "ellipse", "page": 1, "x": 5.0, "y": 2.0})));
@@ -218,6 +225,38 @@ fn cancel_and_escape_compare_nothing_and_a_missing_file_is_told_in_the_dialog() 
     // Compare type: the older choice is kept in the dialog.
     press(&mut world.w, "compare.older");
     assert_eq!(state(&world.w)["dialog"]["this_is"], "older");
+}
+
+/// A chooser that fails (panics) is said, not taken for Cancel.
+#[test]
+fn a_compare_chooser_that_fails_is_said_and_does_not_look_like_cancel() {
+    let failing: FilePicker = Arc::new(|| panic!("the dialog could not be started"));
+    let cancelling: ExportPicker = Arc::new(|_| None);
+    let mut world = world_with(|app| app.with_compare_pickers(failing, cancelling));
+    open_dialog(&mut world.w);
+    press(&mut world.w, "compare.browse");
+    world.w.rest();
+    let st = state(&world.w);
+    assert_eq!(st["dialog"]["message"], "The file chooser closed.", "{st}");
+    assert_eq!(st["dialog"]["other"], "", "no file was chosen: {st}");
+    assert_eq!(world.w.state().ui_panics(), 0);
+}
+
+/// Save Results' chooser that fails says so instead of closing as Cancel does.
+#[test]
+fn a_save_results_chooser_that_fails_is_said_and_does_not_look_like_cancel() {
+    let other: FilePicker = Arc::new(|| None);
+    let failing: ExportPicker = Arc::new(|_| panic!("the dialog could not be started"));
+    let mut world = world_with(|app| app.with_compare_pickers(other, failing));
+    let a = world.a.clone();
+    run_command(&mut world.w, "window.compareDrawings", json!({"other": a}));
+    world.w.rest();
+    assert!(state(&world.w)["run"].is_object(), "{}", state(&world.w));
+    press(&mut world.w, "compare.save");
+    world.w.rest();
+    assert_eq!(world.w.state().notice(), Some("The file chooser closed."));
+    assert!(state(&world.w)["run"].is_object(), "the comparison stays");
+    assert_eq!(world.w.state().ui_panics(), 0);
 }
 
 /// F1 on the dialog and its help button name the dialog `compare` and open the topic's section on it.

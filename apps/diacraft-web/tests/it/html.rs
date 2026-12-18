@@ -25,6 +25,15 @@ fn the_page_has_the_two_elements_the_program_looks_for() {
     assert!(css.contains(&format!("#{CANVAS_ID} {{")) && css.contains(&format!("#{LOADING_ID} {{")));
 }
 
+/// A finger on the canvas is the program's: the page neither scrolls, zooms nor goes back with it.
+#[test]
+fn the_browser_takes_no_gesture_of_a_finger_on_the_canvas() {
+    let css = read("page.css");
+    let canvas = css.lines().find(|line| line.starts_with(&format!("#{CANVAS_ID} {{"))).expect("a rule for the canvas");
+    assert!(canvas.contains("touch-action: none"), "{canvas}");
+    assert!(css.lines().any(|line| line.starts_with("html, body {") && line.contains("overscroll-behavior: none")));
+}
+
 /// trunk starts the binary the manifest names, and no other.
 #[test]
 fn trunk_is_told_to_build_the_binary_the_manifest_has() {

@@ -434,6 +434,23 @@ fn a_new_drawing_takes_the_question_away() {
     assert_eq!(*page.guard_told.lock().unwrap(), [true, false]);
 }
 
+/// A master window with no changes of its own in front does not let the page go without asking: the drawing behind it has the changes. Catches a page left, or a window closed by Ctrl+W,
+/// with no question.
+#[test]
+fn a_clean_master_window_in_front_does_not_let_the_page_go_without_asking() {
+    let page = Page::new(Browser::Chromium);
+    *page.own_window.lock().unwrap() = true;
+    let mut w = window_in(&page);
+    drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
+    let master = w.state().session().document().and_then(|doc| doc.masters.iter().next().map(|master| master.id)).expect("a master");
+    run_command(&mut w, "master.edit", json!({"master": master}));
+    assert!(!w.state().session().is_dirty(), "the master window has no changes");
+    assert!(*page.guard.lock().unwrap(), "the browser still asks before the page is left");
+    key(&mut w, Key::W, ctrl());
+    assert!(w.state().prompt_open(), "and Ctrl+W asks DiaCraft's question");
+    assert_eq!(Page::count(&page.closed), 0);
+}
+
 /// Ctrl+W asks DiaCraft's question first, and the browser's box is not shown on top of it: the guard is on while the question is up, and off when the window asks the browser to close.
 #[test]
 fn ctrl_w_has_stopped_the_browser_asking_when_it_closes_the_window() {

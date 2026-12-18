@@ -3,7 +3,8 @@
 //! A copy has new `ID`s, and a formula in a copy that names a shape that was copied with it must name the copy: a connector's
 //! `PAR(PNT(Sheet.4!Connections.X1,...))`, its `BegTrigger` `_XFTRIGGER(Sheet.4!EventXFMod)`, a cell that reads `Sheet.4!Width`.
 //! (ours; `Sheet.<id>` reaches a shape of the page by its `ID`): every `Sheet.<id>!` in the formula of a cell of a
-//! copy, whose `<id>` is the `ID` of a shape copied, becomes `Sheet.<new>!`. Names no formula text is changed in: a reference by name
+//! copy, whose `<id>` is the `ID` of a shape copied, becomes `Sheet.<new>!`. **So does `<stem>.<id>!` where it names a shape copied that has no name of its own**, an instance read by
+//! its master's stem and its `ID` (`Disc.7!`): the copy has the `ID` of its own, and the text would read the original ([`remap_instances`]). Otherwise no formula text is changed in a name: a reference by name
 //! (`Process!Width`) is a reference to a peer by `NameU` and is kept as it is, so it goes on naming what it named (the first peer of that name); a
 //! `Sheet.<id>` that follows another qualifier (`Pages[Site-2]!Sheet.9!EndY`) is on another page and is kept; and text inside a string or a quoted
 //! name is not a reference. The rest of the formula is kept character for character. A reference to a shape not copied stays with the original on
@@ -14,6 +15,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellAddr, FormulaSlot, Sheet};
+use diacraft_formula::Qualifier;
+use diacraft_sort::SharedSort as _;
 
 /// The longest `ID` in digits (`u32::MAX` has ten).
 const MAX_DIGITS: usize = 10;
@@ -83,6 +86,76 @@ pub(crate) fn rewrite_refs(source: &str, map: &HashMap<u32, u32>) -> Option<Stri
 /// Whether the formula names, by `Sheet.<id>!`, a shape that is not a key of `map`: a shape that was not copied.
 pub(crate) fn refers_outside(source: &str, map: &HashMap<u32, u32>) -> bool {
     sheet_refs(source).iter().any(|(_, _, id)| !map.contains_key(id))
+}
+
+/// Whether a text holds a point, digits and a `!`, as a `<name>.<id>!` reference does: the name may close its quote (`'Big-disc.v2.7'!`) or be followed by blanks before the `!`.
+pub(crate) fn may_name_by_id(source: &str) -> bool {
+    let bytes = source.as_bytes();
+    bytes.iter().enumerate().filter(|(_, b)| **b == b'!').any(|(bang, _)| {
+        let head = bytes.get(..bang).unwrap_or_default().trim_ascii_end();
+        let head = head.strip_suffix(b"'").unwrap_or(head);
+        let digits = head.iter().rev().take_while(|b| b.is_ascii_digit()).count();
+        digits > 0 && head.len().checked_sub(digits.saturating_add(1)).and_then(|at| head.get(at)) == Some(&b'.')
+    })
+}
+
+/// `source` with the text from `start` to `end` of each of `edits` taken out and `text` put in its place, in the order of the text; an edit that begins inside the one before is
+/// passed over. `None` for an edit outside the text.
+pub(crate) fn splice(source: &str, mut edits: Vec<(usize, usize, String)>) -> Option<String> {
+    edits.shared_sort_by_key(|e| e.0);
+    let mut out = String::with_capacity(source.len());
+    let mut copied = 0_usize;
+    for (start, end, text) in edits {
+        if start < copied {
+            continue;
+        }
+        out.push_str(source.get(copied..start)?);
+        out.push_str(&text);
+        copied = end;
+    }
+    out.push_str(source.get(copied..)?);
+    Some(out)
+}
+
+/// The formula `source` with each qualifier `<stem>.<id>`, alone before a `!`, whose `<stem>` is the one `stems` holds for `<id>` (the master's stem of a shape copied that has no
+/// name of its own, `diacraft_calc::master_stem`) naming `Sheet.<new>` for the `ID` `map` gives; `None` when none does. The qualifier is read as the calculation reads it
+/// (`diacraft_calc::shape_name_of`), so `Disc.7`, `'Disc.7'` and `Big disc.v2.8` are told alike.
+fn instance_refs(source: &str, stems: &HashMap<u32, Arc<str>>, map: &HashMap<u32, u32>) -> Option<String> {
+    if !may_name_by_id(source) {
+        return None;
+    }
+    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    for span in diacraft_formula::reference_spans(source).ok()? {
+        let [Qualifier::Path(segments)] = span.reference.qualifiers.as_slice() else { continue };
+        let Some(whole) = diacraft_calc::shape_name_of(segments) else { continue };
+        let Some((stem, id)) = diacraft_calc::name_and_id(&whole) else { continue };
+        let (Some(new), true) = (map.get(&id), stems.get(&id).is_some_and(|held| **held == *stem)) else { continue };
+        // The qualifier is the text from where the reference begins to the `!` before its path.
+        let Some(bang) = span.segments.first().and_then(|s| s.name.start.checked_sub(1)) else { continue };
+        if source.as_bytes().get(bang) == Some(&b'!') && span.start < bang {
+            edits.push((span.start, bang, format!("Sheet.{new}")));
+        }
+    }
+    if edits.is_empty() { None } else { splice(source, edits) }
+}
+
+/// A sheet whose formulas that read a shape copied, which has no name of its own, by its master's stem and its `ID` (`Disc.7!`) read its copy by `Sheet.<new>!`.
+/// `stems` gives the stem of each such shape copied by its `ID`, `map` the `ID` of its copy. The same sheet when no formula does.
+pub(crate) fn remap_instances(sheet: &Arc<Sheet>, stems: &HashMap<u32, Arc<str>>, map: &HashMap<u32, u32>) -> Arc<Sheet> {
+    if stems.is_empty() {
+        return Arc::clone(sheet);
+    }
+    let changed: Vec<(CellAddr, Cell)> = cells(sheet)
+        .into_iter()
+        .filter_map(|(addr, cell)| {
+            let FormulaSlot::Local(formula) = &cell.formula else { return None };
+            let source = instance_refs(&formula.source, stems, map)?;
+            let mut next = cell.clone();
+            next.formula = Cell::with_formula(&source, None).formula;
+            Some((addr, next))
+        })
+        .collect();
+    with_cells(sheet, changed)
 }
 
 /// Every cell of a sheet with its address: those directly under it, under each section, and in each row (a row told by its key).

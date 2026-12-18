@@ -329,11 +329,13 @@ fn several_rows_on_one_shape_link_the_first() {
 // ---- onto the page -----------------------------------------------------------------------------------------------------------------------
 
 /// Process selected in the Shapes window and Bolt, Nut and Washer dragged onto blank page space at (2 in, 6 in) make three Process shapes, the
-/// first centred there and each of the next a quarter of an inch to the right of the one before and as far below it (the direction as census read it), each linked to
+/// first centred there and each of the next 0.33 in (3 % of the 11 in of a Letter page) to the right of the one before and as far below it, each linked to
 /// its row, all three lines showing the link icon, in one undo step called Drop Many Linked Shapes; the new shapes are selected.
 #[test]
 fn three_rows_on_blank_space_make_three_linked_shapes() {
     let (mut w, set) = parts_window();
+    run_command(&mut w, "page.size", json!({"preset": "letter"}));
+    run_command(&mut w, "page.orientation", json!({"orientation": "landscape"}));
     select_process(&mut w);
     select_all_rows(&mut w);
     let steps = undo_steps(&w);
@@ -354,7 +356,7 @@ fn three_rows_on_blank_space_make_three_linked_shapes() {
     assert!((x - 2.0).abs() < 0.02 && (y - 6.0).abs() < 0.02, "the first is centred where the rows were let go: ({x}, {y})");
     for (n, id) in made.iter().enumerate().skip(1) {
         let (across, down) = centre(*id);
-        let along = n as f64 * 0.25;
+        let along = n as f64 * 0.33;
         assert!((across - x - along).abs() < 0.02 && (y - down - along).abs() < 0.02, "shape {n} is down and right of the first: ({across}, {down})");
     }
     assert_eq!(undo_steps(&w), steps + 1, "one step");
@@ -400,6 +402,39 @@ fn a_page_drop_shows_the_data_graphic_of_the_data_set() {
     let target = at(&w, 2.0, 6.0);
     drag_row(&mut w, 1, target);
     assert_eq!((shape_ids(&w).len(), graphic_names(&mut w)), (1, vec![]));
+}
+
+/// With a text column Maker after Part: the flags of the data graphic go on Maker, the last shown column of text.
+#[test]
+fn a_page_drop_puts_the_flags_on_the_last_text_column() {
+    let mut s = diacraft_testkit::fixtures::landscape_session();
+    let new = NewDataSet {
+        name: "Parts".to_owned(),
+        source: None,
+        columns: vec![
+            Column::new("Part", "_VisDM_Part").of_type(ColumnType::String),
+            Column::new("Maker", "_VisDM_Maker").of_type(ColumnType::String),
+            Column::new("Qty", "_VisDM_Qty").of_type(ColumnType::Number),
+        ],
+        rows: vec![cells(&["Bolt", "Acme", "12"]), cells(&["Nut", "Bix", "40"])],
+        key: RowKey::RowOrder,
+        time_refreshed: None,
+    };
+    s.edit("Import Data", |d| Ok(Arc::make_mut(&mut d.data_sets).add(new).unwrap())).unwrap();
+    let mut w = window_of(s);
+    select_process(&mut w);
+    let target = at(&w, 2.0, 6.0);
+    drag_row(&mut w, 1, target);
+    let made = shape_ids(&w);
+    assert_eq!(graphic_names(&mut w), [(made[0], "Data - Parts".to_owned())]);
+    let listed = w.state_mut().execute("data_graphic.list", &json!({"page": 1})).unwrap();
+    let items: Vec<(String, String)> = listed["definitions"][0]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| (i["style"].as_str().unwrap().to_owned(), i["field"].as_str().unwrap().to_owned()))
+        .collect();
+    assert_eq!(items, [("Flags".to_owned(), "{Maker}".to_owned()), ("Progress bar".to_owned(), "{Qty}".to_owned())], "{listed}");
 }
 
 /// A drag that starts on a selected row carries every selected row; one that starts on a row that is not selected takes that row alone.

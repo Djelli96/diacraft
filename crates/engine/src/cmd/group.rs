@@ -79,12 +79,12 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Convert to Group",
             ["Home", "Arrange"],
             None,
-            "ids: array of whole numbers, the shapes to convert, one at least: each SVG picture among them is replaced by one group of the shapes its SVG draws, where the picture showed them, \
+            "ids: array of whole numbers, the shapes to convert, one at least: each SVG, EMF and WMF picture among them is replaced by one group of the shapes it draws, where the picture showed them, \
              and the group takes the picture's place, layers, Shape Data, user and hyperlink rows, tooltip, text and locks, and what reached the picture (glue, formulas, containers, callouts, \
-             comments) reaches it. With no SVG picture among them, each plain shape (no picture, no group, no connector, in no group, a line drawn with a drawing tool among them, which stays one-dimensional) becomes a group with no members of its own in place, keeping its id, \
-             name, place, cells, geometry, text and style, and is listed in converted with its own id as picture and group and 0 shapes. A shape made from a master is such a shape only with break_master, since converting it breaks its link to the master (it keeps what the master gave it). Any other shape that is no SVG picture, one locked against \
+             comments) reaches it. An object is converted by the picture of such a kind it shows, and goes with it, and notes says so. With no such picture among them, each plain shape (no picture, no group, no connector, in no group, a line drawn with a drawing tool among them, which stays one-dimensional) becomes a group with no members of its own in place, keeping its id, \
+             name, place, cells, geometry, text and style, and is listed in converted with its own id as picture and group and 0 shapes. A shape made from a master is such a shape only with break_master, since converting it breaks its link to the master (it keeps what the master gave it). Any other shape that is no such picture, one locked against \
              deletion and one in a group locked against changes to its parts are left as they are, and a picture on a locked layer is passed over: each is listed in skipped, and with nothing \
-             converted the call is refused in the words of the first. An SVG with content that has no editable form, and one the SVG reader does not read, refuse the whole call, and nothing changes; \
+             converted the call is refused in the words of the first. An SVG with content that has no editable form, a file its reader does not read and a picture that draws nothing refuse the whole call, and nothing changes, while what a metafile holds that shapes cannot show is counted in notes; \
              break_master: true or false, optional (default false), true converts a shape made from a master and breaks its link to it; \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes). \
              One undo step, Convert to Group. Answers {page, converted: [{picture, group, shapes}], skipped: [{id, says}], notes}",
@@ -140,7 +140,7 @@ fn remove_from_group(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(out)
 }
 
-/// Turns the SVG pictures among the shapes into groups of their shapes (`draw/convert_group.rs`) → `{page, converted: [{picture, group, shapes}], skipped:
+/// Turns the SVG and metafile pictures among the shapes into groups of their shapes (`draw/convert_group.rs`) → `{page, converted: [{picture, group, shapes}], skipped:
 /// [{id, says}], notes}`.
 fn convert_to_group(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.convert_to_group";
@@ -177,7 +177,8 @@ fn group(s: &mut Session, p: &Value) -> Result<Value> {
     }
     // The `ID` is above every one the session has given on the page and the file it saved from holds (`Session::id_floor`).
     let above = s.id_floor(page);
-    // A group made of one member taken out of its group is named as the reference application names it; a group of several is DiaCraft's "Group shapes".
+    // Every group is one step named "Group": the reference application's name for a group made of one member taken out of its group and for one shape,
+    // and the same name for a group of several.
     let made = s.edit_named(
         undo_label::GROUP_SHAPES,
         |doc| draw::group_shapes(doc, page, &ids, above).map(|made| (made, true)).map_err(|problem| problem.into_engine(ID)),

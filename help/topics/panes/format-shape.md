@@ -15,19 +15,23 @@ The pane has three tabs along its top: **Fill & Line**, **Effects** and **Alt Te
 
 ## Fill & Line {#fill-line}
 
+The tab has two sections, **Fill** and **Line**. Click a heading to fold its section or open it again. Both start open, and what you choose stays while DiaCraft runs. **Fill Options...**, **Line Options...**, **More Lines...** and **More Arrows...** open their own section and leave the other as it was.
+
 Under **Fill**, choose **No fill**, **Solid fill**, **Gradient fill** or **Pattern fill**:
 
 - A solid fill has a colour and a **Transparency**.
-- A gradient has a kind (Linear, Radial, Rectangular or Path) and its stops, each with a colour, a position and a transparency. **Add stop** and **Remove stop** change them.
+- A gradient has a kind (Linear, Radial, Rectangular or Path) and its stops, each with a colour, a position and a transparency. **Add stop** and **Remove stop** change them. A linear gradient has a **Direction** list (To the right, To the bottom right, and so on round to To the top right) and an **Angle** box. Another angle shows as Custom. **Rotate with shape** keeps the gradient turning with the shape.
 - A pattern has one of 24 patterns, such as Grid or Light speckle, with a colour for its marks and one for between them.
 
 Under **Line**, choose **No line**, **Solid line** or **Gradient line**, then:
 
-- The colour and the **Transparency**.
-- **Width**, the line's weight in points. The buttons beside the box make it thinner or thicker by a quarter point.
-- **Dash type**, **Compound type** (such as Double or Thick-thin) and **Cap type** (Round, Flat or Square).
-- **Begin arrow** and **End arrow**, with their sizes, from Very small to Colossal.
-- **Rounding**, how round the corners are.
+- The **Color** and the **Transparency**.
+- **Width**, the line's weight in points. The buttons under the box make it thinner or thicker by a quarter point.
+- **Compound type** (such as Double or Thick-thin), **Dash type** and **Cap type** (Round, Flat or Square).
+- **Rounding presets**, six lengths for the corners (None, then 1/16, 1/8, 1/4, 3/8 and 1/2 inch, or 1, 2, 4, 6 and 10 mm on a metric page), and **Rounding size**, which takes any length.
+- **Begin Arrow type**, **Begin Arrow size**, **End Arrow type** and **End Arrow size**, with sizes from Very Small to Colossal.
+
+A **Transparency** box, and the Position of a gradient stop, have a minus and a plus button under them: each press changes the number by 1 and is one step of Undo. They stop at 0 and at 100. With several shapes that differ, the box is empty and the buttons are not shown.
 
 The colour buttons open the same palettes as the Home tab, with **More Colors...** at their foot: see [Choose any colour with More Colors](topic:more-colors).
 

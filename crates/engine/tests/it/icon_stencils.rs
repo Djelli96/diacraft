@@ -322,7 +322,7 @@ fn each_master_draws_its_picture_as_editable_relative_rows_inside_its_box_with_n
     }
 }
 
-/// **Typing on a dropped icon puts the words on the group** (owner rulings 2026-11-30 and ORG.GROUPS.ODG): the group is the text edit target, so `shape.set_text`
+/// **Typing on a dropped icon puts the words on the group** (owner rulings 2026-11-30): the group is the text edit target, so `shape.set_text`
 /// on it keeps the words there, and no member holds them.
 #[test]
 fn typing_on_a_dropped_icon_puts_the_words_on_the_group() {
@@ -346,7 +346,7 @@ fn the_caption_block_hangs_under_the_picture_an_inch_wide_and_the_group_holds_th
     let mut s = blank("metric");
     let id = drop(&mut s, "icons-bugs", "icons-bugs.bee", 3.0, 3.0);
     let (doc, p) = (s.document().unwrap(), page(&s));
-    // The words are the group's (owner rulings 2026-11-30 and ORG.GROUPS.ODG): the group is the text edit target, and no member holds a block.
+    // The words are the group's (owner rulings 2026-11-30): the group is the text edit target, and no member holds a block.
     let group = doc.shape(&doc.find_shape(Owner::Page(p), id).unwrap()).unwrap().clone();
     assert!(group.sheet.cell("IsTextEditTarget").is_none(), "the group takes typing by default");
     assert_eq!(direct(doc, p, id, "IsTextEditTarget"), 1.0, "typing on the group stays on the group");
@@ -476,7 +476,7 @@ fn each_sample_reopens_from_diacraft_vsdx_and_odg_as_its_group_of_two_with_its_s
     }
 }
 
-/// **An icon's caption on the group rides through an `.odg` on both writer paths** (owner rulings 2026-11-30 and ORG.GROUPS.ODG): the model writer (Save As
+/// **An icon's caption on the group rides through an `.odg` on both writer paths** (owner rulings 2026-11-30): the model writer (Save As
 /// to an `.odg`) and a save into an opened `.odg` each keep the group's words on the group, in its face and nowhwere else.
 #[test]
 fn an_icons_caption_on_the_group_rides_through_an_odg_on_both_writer_paths() {
@@ -507,7 +507,7 @@ fn an_icons_caption_on_the_group_rides_through_an_odg_on_both_writer_paths() {
     );
 }
 
-/// **An icon's caption on the group rides through `.vsdx` and `.diacraft`** (owner rulings 2026-11-30 and ORG.GROUPS.ODG).
+/// **An icon's caption on the group rides through `.vsdx` and `.diacraft`** (owner rulings 2026-11-30).
 #[test]
 fn an_icons_caption_on_the_group_rides_through_vsdx_and_diacraft() {
     for ext in ["diacraft", "vsdx"] {

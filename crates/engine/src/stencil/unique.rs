@@ -79,15 +79,17 @@ pub(crate) fn prefix_key(text: &str) -> String {
 /// A GUID of the version 4 form from 124 bits: `hi` makes the first two groups and the third (after its version digit 4, which takes the place of `hi`'s lowest four bits), `lo` the rest (the fourth
 /// group's variant, 8 to B, takes the place of `lo`'s two highest bits). Upper-case digits, braces, as the other GUIDs DiaCraft writes.
 pub(crate) fn guid_text(hi: u64, lo: u64) -> String {
-    format!(
-        "{{{:08X}-{:04X}-{:04X}-{:04X}-{:012X}}}",
-        hi >> 32,
-        (hi >> 16) & 0xFFFF,
-        0x4000 | ((hi & 0xFFFF) >> 4),
-        0x8000 | ((lo >> 48) & 0x3FFF),
-        lo & 0xFFFF_FFFF_FFFF
-    )
+    let [a, b, c, d, e] = guid_groups(hi, lo);
+    format!("{{{a:08X}-{b:04X}-{c:04X}-{d:04X}-{e:012X}}}")
 }
+
+/// The numbers of the five groups [`guid_text`] writes from `hi` and `lo`, in their order.
+fn guid_groups(hi: u64, lo: u64) -> [u64; 5] {
+    [hi >> 32, (hi >> 16) & 0xFFFF, 0x4000 | ((hi & 0xFFFF) >> 4), 0x8000 | ((lo >> 48) & 0x3FFF), lo & 0xFFFF_FFFF_FFFF]
+}
+
+#[cfg(kani)]
+mod kani_proofs;
 
 #[cfg(test)]
 mod tests;

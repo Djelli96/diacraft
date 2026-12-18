@@ -33,6 +33,8 @@ fn enabled(w: &Window, control: &str) -> bool {
 /// A window with the three shapes of the editing tests, the ellipse selected and holding two lines of text.
 fn lines() -> (Window, u32) {
     let mut w = edit_window(WIDE);
+    // The direction buttons and Vertical Text show with a right-to-left and an East Asian language.
+    run_command(&mut w, "language.editing", json!({"languages": ["en-US", "ar-SA", "ja-JP"]}));
     let ids = three_shapes(&mut w);
     run_command(&mut w, "shape.set_text", json!({"id": ids[2], "text": "one\ntwo"}));
     (w, ids[2])
@@ -41,6 +43,7 @@ fn lines() -> (Window, u32) {
 #[test]
 fn the_new_controls_work_with_nothing_selected_and_with_a_shape_selected() {
     let mut w = edit_window(WIDE);
+    run_command(&mut w, "language.editing", json!({"languages": ["en-US", "ar-SA", "ja-JP"]}));
     let controls = [
         "Bullets",
         "IndentDecreaseWord",

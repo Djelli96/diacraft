@@ -69,6 +69,8 @@ fn left_out_value(set: &DataSet, identity: &str, text: &str) -> KeyValue {
 
 /// Whether each of `rows`, the data rows of a file in the order of the set's columns, was left out at import: by its key values, or by its place for a set keyed by row
 /// order. A row the file did not have then is kept.
+///
+/// A row the set holds that has the key of a row left out is kept: it takes the row of the file that it matches, and the other rows of that key stay out ([`held_by_set`]).
 pub(crate) fn left_out(set: &DataSet, entries: &[Vec<Arc<str>>], rows: &[Vec<Cell>]) -> Vec<bool> {
     if entries.is_empty() {
         return vec![false; rows.len()];
@@ -84,9 +86,63 @@ pub(crate) fn left_out(set: &DataSet, entries: &[Vec<Arc<str>>], rows: &[Vec<Cel
                 .filter(|entry| entry.len() == named.len())
                 .map(|entry| named.iter().zip(entry).map(|(identity, text)| left_out_value(set, identity, text)).collect())
                 .collect();
-            rows.iter().map(|row| set.key_values(row).is_some_and(|key| gone.contains(&key))).collect()
+            let keys: Vec<Option<Vec<KeyValue>>> = rows.iter().map(|row| set.key_values(row)).collect();
+            let held = held_by_set(set, &gone, &keys, rows);
+            keys.iter().zip(held).map(|(key, held)| !held && key.as_ref().is_some_and(|key| gone.contains(key))).collect()
         }
     }
+}
+
+/// Whether each of `rows` is the row of the file that a row of `set` stands for, among the rows whose key is one of `gone`, the keys of the rows left out at import; `keys` are the keys
+/// of `rows`.
+///
+/// A key can belong to a row that was kept and to one that was left out. A row of the set takes the first row of the file with its key and the very same values, then the first of its
+/// key that is not taken yet, so that a row the person kept is not lost to the row they left out, whichever of the two comes first in the file. The cost is the size of the file: the
+/// rows are grouped by their key and values once, never compared in pairs.
+fn held_by_set(set: &DataSet, gone: &HashSet<Vec<KeyValue>>, keys: &[Option<Vec<KeyValue>>], rows: &[Vec<Cell>]) -> Vec<bool> {
+    let mut held = vec![false; rows.len()];
+    // What the set holds of the keys that were left out too: the key and the values of each row.
+    let mut wanted: Vec<(Vec<KeyValue>, &[Cell])> = Vec::new();
+    for row in set.rows().iter() {
+        if let Some(key) = set.key_values(&row.values).filter(|key| gone.contains(key)) {
+            wanted.push((key, &*row.values));
+        }
+    }
+    if wanted.is_empty() {
+        return held;
+    }
+    let mut same: HashMap<(&[KeyValue], &[Cell]), VecDeque<usize>> = HashMap::new();
+    for (at, (key, row)) in keys.iter().zip(rows).enumerate() {
+        if let Some(key) = key.as_deref().filter(|key| gone.contains(*key)) {
+            same.entry((key, row.as_slice())).or_default().push_back(at);
+        }
+    }
+    // The rows of the set with no row of the file that equals them, for each key.
+    let mut owed: HashMap<&[KeyValue], usize> = HashMap::new();
+    for (key, values) in &wanted {
+        match same.get_mut(&(key.as_slice(), *values)).and_then(VecDeque::pop_front) {
+            Some(at) => {
+                if let Some(held) = held.get_mut(at) {
+                    *held = true;
+                }
+            }
+            None => {
+                let count = owed.entry(key.as_slice()).or_insert(0);
+                *count = count.saturating_add(1);
+            }
+        }
+    }
+    if owed.is_empty() {
+        return held;
+    }
+    for (taken, key) in held.iter_mut().zip(keys) {
+        let Some(count) = key.as_deref().and_then(|key| owed.get_mut(key)) else { continue };
+        if !*taken && *count > 0 {
+            *taken = true;
+            *count = count.saturating_sub(1);
+        }
+    }
+    held
 }
 
 /// The first column of the set's key that the file no longer has, if there is one.

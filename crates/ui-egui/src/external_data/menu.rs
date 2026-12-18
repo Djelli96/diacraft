@@ -14,12 +14,17 @@ impl DiacraftApp {
     pub(super) fn external_data_header_menu(&mut self, resp: &egui::Response) {
         let t = Tokens::get(&resp.ctx);
         let mut chosen = None;
+        let mut float = false;
         egui::Popup::menu(resp).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
             ui.set_width(180.0);
             let place = self.external_data_dock_rows(ui, &t);
+            float = self.external_data_menu_row(ui, &t, "externaldata.menu.float", "Float Window", None);
             let close = self.external_data_close_row(ui, &t);
             chosen = place.or(close);
         });
+        if float {
+            let _ = self.execute("window.paneFloat", &json!({ "pane": "external_data", "floating": true }));
+        }
         if let Some(params) = chosen {
             // The rows of the menu send what the command takes.
             let _ = self.execute("window.externalData", &params);

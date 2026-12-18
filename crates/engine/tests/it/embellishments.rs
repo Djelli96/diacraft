@@ -1162,9 +1162,9 @@ fn a_drawing_with_a_decorative_star_keeps_it_and_takes_an_ornament_in_every_form
         assert_eq!(doc.masters.len(), masters_before + 1, "{ext}: one master more");
         let star = &doc.pages.get(0).unwrap().shapes.get(0).unwrap();
         let master = doc.master(star.master.unwrap()).unwrap();
-        // The star keeps its series and ordinal, now with an identity for each units: the US page's.
-        // Its `BaseID` (the `UniqueID` is a GUID of its own).
-        assert_eq!(master.raw.get("BaseID"), Some("{D1AC0004-0001-4000-8000-000000000001}"), "{ext}: the star is the same master");
+        // The star keeps its series, with the ordinal it writes as a Basic Shapes master that holds no `ObjType` (item 1) and an identity for each units: the US
+        // page's. Its `BaseID` (the `UniqueID` is a GUID of its own).
+        assert_eq!(master.raw.get("BaseID"), Some("{D1AC0004-0001-4000-8000-000000000020}"), "{ext}: the star is the same master");
         let now = picture(doc);
         assert_eq!(now.len(), 2, "{ext}");
         assert_eq!(now[0].0, legacy[0].0, "{ext}");
@@ -1180,7 +1180,7 @@ fn a_drawing_with_a_decorative_star_keeps_it_and_takes_an_ornament_in_every_form
 
 #[test]
 fn text_typed_on_a_grouped_ornament_is_saved_in_its_face_in_an_odg() {
-    // The splice of an `.odg` that was opened: a text on the group is written in its face (ORG.GROUPS.ODG) and reads back.
+    // The splice of an `.odg` that was opened: a text on the group is written in its face and reads back.
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &four());
     let id = u32::try_from(

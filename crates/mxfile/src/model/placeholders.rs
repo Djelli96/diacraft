@@ -17,6 +17,8 @@
 
 use std::collections::HashMap;
 
+use diacraft_container::text::turns_text_round;
+
 use super::PageFacts;
 use super::lookup::{Ask, Found, Lookups, cut};
 use crate::cells::{Cell, CellId};
@@ -126,7 +128,7 @@ impl<'a> Expander<'a> {
     }
 
     /// A value as text, taken from `s` no further than the room of the label goes (a value is copied only as far as it can be used, so that a text of 32 MiB named a thousand times is not
-    /// 32 GiB of copying), and a character that XML cannot hold is left out. **A copy** (`Breaks::Soft`) has a line feed, with or without its carriage return, as the soft break inside a
+    /// 32 GiB of copying), and a character that XML cannot hold or that turns text round is left out. **A copy** (`Breaks::Soft`) has a line feed, with or without its carriage return, as the soft break inside a
     /// paragraph (a line feed would end the paragraph, with no row for the next). **A field** (`Breaks::Kept`) has the property's own text, line feeds and all: it shows what the evaluator
     /// reads from the row and what the engine's refresh of a field shows, so that a full evaluation changes no cached value and a refresh no text. Charged for the bytes it takes before it
     /// takes them.
@@ -146,7 +148,7 @@ impl<'a> Expander<'a> {
                     }
                     out.push(LINE_BREAK);
                 }
-                c if keep_char(c) => out.push(c),
+                c if keep_char(c) && !turns_text_round(c) => out.push(c),
                 _ => {}
             }
         }

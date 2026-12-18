@@ -36,9 +36,10 @@
 //! * **An embellishment level** (`theme.embellishment`) is the page sheet's `EmbellishmentIndex` alone: 0 for the level of the page's style variant, 1, 2 or 3. A shape that
 //!   holds a level of its own keeps it, and nothing is written into a shape.
 //!
-//! * **A shape that Remove Theme took the theme off** (`remove.rs`: it holds the eight cells of [`super::remove::REMOVED_CELLS`] as a plain 0) is given them back to the page by a theme,
-//!   a variant, a colour set, effects or connectors: the eight are **taken away**, and its numbers are not rewritten. A theme lock keeps them, and so does a locked layer. A new shape made to
-//!   follow the theme ([`new_shapes`]) is no such command.
+//! * **A shape that Remove Theme took the theme off** (`remove.rs`: it holds the eight cells of [`super::remove::REMOVED_CELLS`] as a plain 0, `ColorSchemeIndex` perhaps gone) is
+//!   given back to the page by a theme, a variant, effects or connectors: the eight are **taken away**, and its numbers are not rewritten. A colour set, built in or custom, takes
+//!   `ColorSchemeIndex` alone away, so the shape keeps no theme until a later choice takes the seven. A theme lock keeps the cells, and so does a locked layer. A new shape made to follow the
+//!   theme ([`new_shapes`]) is no such command.
 //!
 //! **A new shape** ([`new_shapes`]) follows the page's theme while the person's Apply Theme to New Shapes is on and keeps its own look while it is off. A shape of a
 //! master made while it was off waits for the theme: a later theme, variant or colour set gives it the page's colour scheme and has it follow the style.
@@ -61,7 +62,7 @@ use super::color_sets::ColorSet;
 use super::composite::{ListKind, ensure_composite};
 use super::custom::{COLOUR_CELL, CUSTOM_SCHEME, colour_formula, ensure_set_part, set_by_master, set_of_page};
 use super::masters::{Census, Families, MasterShape, Masters, can_follow, drop_raw_links, family, family_mut, from_odg, master_shape};
-use super::remove::{REMOVED_CELLS, holds_removed};
+use super::remove::{RECOLOURED_CELLS, REMOVED_CELLS, holds_removed};
 use super::schemes::OfferedScheme;
 use super::style::{Base, ensure_theme_style, theme_style_id};
 use crate::calc_index::commit_changed;
@@ -268,8 +269,8 @@ struct ShapeEdit {
     theirs: Links,
     /// The scheme cells to give a number, as (place in [`SELECTORS`], the number).
     selectors: Vec<(usize, u32)>,
-    /// The shape has no theme because Remove Theme took it off: the eight cells go away.
-    restore: bool,
+    /// The cells to take away from a shape that Remove Theme left ([`Planner::cells_taken`]).
+    takes: &'static [&'static str],
 }
 
 /// A theme part's id of one of its five components.
@@ -359,8 +360,8 @@ struct Planner<'a> {
     style: Option<u32>,
     /// With no `style`: the `Theme` style that a shape waiting for the theme takes up ([`Planner::shape`]).
     wake: Option<u32>,
-    /// A theme command on a page: a shape Remove Theme took the theme off is given back to it.
-    restores: bool,
+    /// A theme command on a page: the cells it takes away from a shape Remove Theme took the theme off.
+    takes: Option<&'static [&'static str]>,
     /// Made when a shape has a number of its own to change, once.
     resolver: Option<Resolver<'a>>,
     /// The masters the shapes stand for, each indexed when first needed.
@@ -388,7 +389,7 @@ impl<'a> Planner<'a> {
             rewrite: EVERY_SELECTOR,
             style,
             wake: None,
-            restores: false,
+            takes: None,
             resolver: None,
             masters: Masters::default(),
             plan: Vec::new(),
@@ -399,6 +400,12 @@ impl<'a> Planner<'a> {
             theme_locked: 0,
             worked: Worked::new(doc),
         }
+    }
+
+    /// What this command takes away from a shape that Remove Theme left: `None` for any other shape, and no cell for one that holds none of those the command takes.
+    fn cells_taken(&self, shape: &Shape) -> Option<&'static [&'static str]> {
+        let takes = self.takes.filter(|_| holds_removed(shape))?;
+        Some(if takes.iter().any(|name| shape.sheet.cell(name).is_some()) { takes } else { &[] })
     }
 
     /// The edits one shape needs, added to the plan.
@@ -412,8 +419,9 @@ impl<'a> Planner<'a> {
         let draws = matches!(shape.kind, ShapeType::Shape | ShapeType::Unspecified);
         // A group that waits for the theme with a colour scheme of its own is given the page's again, and nothing else: it follows no style.
         let waits = !draws && self.is_waiting_group(shape, master);
-        // A shape Remove Theme took the theme off, a group among them, is given back to a theme command's page: its eight cells go away and no number of them is rewritten.
-        let removed = self.restores && holds_removed(shape);
+        // A shape Remove Theme took the theme off, a group among them, loses cells to a theme command of its page, and no number of it is rewritten.
+        let taken = self.cells_taken(shape);
+        let removed = taken.is_some();
         if !draws && !waits && !removed {
             return Ok(());
         }
@@ -451,8 +459,9 @@ impl<'a> Planner<'a> {
                 }
             }
         }
+        let taken = taken.unwrap_or_default();
         let mut kept_by_theme_lock = false;
-        if removed || !edit.selectors.is_empty() {
+        if !taken.is_empty() || !edit.selectors.is_empty() {
             // Locks are looked up only for a shape that has a number of its own to change: most have none.
             let doc = self.doc;
             let resolver = self.resolver.get_or_insert_with(|| {
@@ -465,7 +474,7 @@ impl<'a> Planner<'a> {
             if removed {
                 // Any of the theme locks keeps the shape as Remove Theme left it.
                 kept_by_theme_lock = LOCKS.iter().flat_map(|locks| locks.iter()).any(|lock| locked(resolver, worked, &at, lock));
-                edit.restore = !kept_by_theme_lock;
+                edit.takes = if kept_by_theme_lock { &[] } else { taken };
             } else {
                 let asked = edit.selectors.len();
                 edit.selectors.retain(|(i, _)| LOCKS.get(*i).is_none_or(|locks| !locks.iter().any(|lock| locked(resolver, worked, &at, lock))));
@@ -482,9 +491,11 @@ impl<'a> Planner<'a> {
         {
             edit.families = [0, 1, 2].map(|f| decide(family(own, f), Some(family(edit.theirs, f)), theme));
         }
-        if edit.restore || edit.families.iter().any(|f| *f != Follow::Nothing) || !edit.selectors.is_empty() {
-            // A shape on a locked layer is not written into: passed over, and counted. Its list is read only when it has something to change. **The master's
-            // shape it reads a family through is held as it is**: linked, it would change the look of the shape the theme passes over.
+        // A shape a theme lock kept may have nothing left to write, but its layer is still read, so that it counts in `locked` alone on a locked layer.
+        let writes = !edit.takes.is_empty() || edit.families.iter().any(|f| *f != Follow::Nothing) || !edit.selectors.is_empty();
+        if writes || kept_by_theme_lock {
+            // A shape on a locked layer is not written into: passed over, and counted. Its list is read only when it has something to change or a theme
+            // lock kept its numbers. **The master's shape it reads a family through is held as it is**: linked, it would change the look of the shape the theme passes over.
             let page = self.page;
             let at = || SheetRef::Shape(ShapeRef { owner: Owner::Page(page), path: path.to_vec() });
             if self.locks.of(&self.worked, page, shape, at)?.is_some() {
@@ -497,10 +508,12 @@ impl<'a> Planner<'a> {
                 }
                 return Ok(());
             }
-            if self.plan.len() >= MAX_THEMED_SHAPES {
-                return Err(Problem::failed(format!("a theme is applied to at most {MAX_THEMED_SHAPES} shapes of a page at a time")));
+            if writes {
+                if self.plan.len() >= MAX_THEMED_SHAPES {
+                    return Err(Problem::failed(format!("a theme is applied to at most {MAX_THEMED_SHAPES} shapes of a page at a time")));
+                }
+                self.plan.push(edit);
             }
-            self.plan.push(edit);
         }
         if kept_by_theme_lock {
             self.theme_locked = self.theme_locked.saturating_add(1);
@@ -555,13 +568,21 @@ struct PagePlan {
 }
 
 /// The shapes of page `page` that need an edit ([`PagePlan`]). A shape's own scheme cell is rewritten where `rewrite` says, and `wake` is the style a shape that waits for the theme takes
-/// up when `style` names none.
-fn plan_page(doc: &Document, page: u32, target: [u32; 7], style: Option<u32>, rewrite: [bool; 7], wake: Option<u32>) -> Result<PagePlan, Problem> {
+/// up when `style` names none. `takes` are the cells a shape Remove Theme left loses.
+fn plan_page(
+    doc: &Document,
+    page: u32,
+    target: [u32; 7],
+    style: Option<u32>,
+    rewrite: [bool; 7],
+    wake: Option<u32>,
+    takes: &'static [&'static str],
+) -> Result<PagePlan, Problem> {
     let top = &doc.page(page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?.shapes;
     let mut planner = Planner::new(doc, page, target, style);
     planner.rewrite = rewrite;
     planner.wake = wake;
-    planner.restores = true;
+    planner.takes = Some(takes);
     planner.walk(top, &[], None)?;
     Ok(PagePlan { page, plan: planner.plan, locked: planner.locked, theme_locked: planner.theme_locked, held: planner.held })
 }
@@ -876,9 +897,9 @@ fn carry_out(doc: &mut Document, page: u32, plan: &[ShapeEdit], style: Option<u3
     let (mut links, mut cells) = (0_usize, 0_usize);
     for edit in plan {
         let shape = shape_mut(doc, page, &edit.path).ok_or_else(|| Problem::failed("a shape of the page is not there"))?;
-        if edit.restore {
+        if !edit.takes.is_empty() {
             let mut counted = shape.counted_sheet();
-            for name in REMOVED_CELLS {
+            for name in edit.takes {
                 counted.remove_cell(&CellAddr::direct(name));
             }
         }
@@ -1016,6 +1037,14 @@ fn target_of(choice: &Choice, now: Selection) -> ([u32; 7], [bool; 7]) {
     }
 }
 
+/// The cells a shape Remove Theme left loses to a choice for the page: a colour set takes the colour scheme alone, and a theme or none all eight.
+fn cells_taken_by(choice: &Choice) -> &'static [&'static str] {
+    match choice {
+        Choice::Colors(_) | Choice::Custom(_) => &RECOLOURED_CELLS,
+        Choice::None | Choice::Theme(..) => &REMOVED_CELLS,
+    }
+}
+
 /// Applies a choice to these pages (see the module documentation). All or nothing: the caller edits a copy of the document, so an error leaves
 /// the drawing as it was. `base` is what a `Theme` style the drawing lacks is based on ([`Base`]); a style the drawing has is used as it is.
 pub fn apply(doc: &mut Document, pages: &[u32], choice: Choice, base: Base) -> Result<Applied, Problem> {
@@ -1082,9 +1111,10 @@ pub fn apply_within(doc: &mut Document, pages: &[u32], choice: Choice, base: Bas
         wrote.push(write_page_cells(doc, page, *target, formula)?);
     }
     let mut plans = Vec::with_capacity(pages.len());
+    let takes = cells_taken_by(&choice);
     for ((&page, (target, rewrite)), &on) in pages.iter().zip(targets).zip(&follows_on) {
         let wake = if on.is_none() { waking } else { None };
-        plans.push(plan_page(doc, page, target, on, rewrite, wake)?);
+        plans.push(plan_page(doc, page, target, on, rewrite, wake, takes)?);
     }
     // The pages whose shapes are all planned to follow: the others' shapes are looked at where a master's shape is linked.
     let covered: Vec<u32> = pages.iter().zip(&follows_on).filter(|(_, on)| on.is_some()).map(|(&page, _)| page).collect();
@@ -1141,7 +1171,7 @@ pub fn set_variants_within(doc: &mut Document, pages: &[u32], colours: Option<u8
         let wrote = write_page_cells(doc, page, target, None)?;
         // A variant has no shape begin to follow the style but one that waits for the theme.
         let wake = theme_style_id(doc).filter(|s| *s != 0);
-        let plan = plan_page(doc, page, target, None, EVERY_SELECTOR, wake)?;
+        let plan = plan_page(doc, page, target, None, EVERY_SELECTOR, wake, &REMOVED_CELLS)?;
         let follows = match wake {
             Some(theme) => through_masters(doc, std::slice::from_ref(&plan), &[], theme),
             None => Families::new(),
@@ -1194,7 +1224,7 @@ pub fn set_scheme_within(doc: &mut Document, pages: &[u32], kind: ListKind, sche
         applied.part_added |= ensure_composite(doc, now, target, Some((kind, scheme)))?;
         write_page_cells(doc, page, target.numbers(), None)?;
         let rewrite: [bool; 7] = std::array::from_fn(|i| i == place);
-        let PagePlan { plan, locked, theme_locked, .. } = plan_page(doc, page, target.numbers(), None, rewrite, None)?;
+        let PagePlan { plan, locked, theme_locked, .. } = plan_page(doc, page, target.numbers(), None, rewrite, None, &REMOVED_CELLS)?;
         let (_, cells) = carry_out(doc, page, &plan, None, &Families::new())?;
         applied.cells_rewritten = applied.cells_rewritten.saturating_add(cells);
         applied.locked = applied.locked.saturating_add(locked);
@@ -1212,7 +1242,7 @@ mod tests {
 
     use std::cell::Cell;
 
-    use diacraft_doc::{Cell as DocCell, CellName, Page};
+    use diacraft_doc::{Cell as DocCell, CellName, Page, RowKey};
 
     use super::*;
 
@@ -1240,7 +1270,7 @@ mod tests {
         page.shapes = ShapeList::from_vec((1..=2_000).map(|id| Arc::new(shape_with_own_cells(id))).collect());
         doc.pages.push(Arc::new(page));
         RESOLVERS_MADE.with(|c| c.set(0));
-        let plan = plan_page(&doc, 1, [1001, 1001, 1001, 1001, 1001, 0, 0], None, EVERY_SELECTOR, None).unwrap().plan;
+        let plan = plan_page(&doc, 1, [1001, 1001, 1001, 1001, 1001, 0, 0], None, EVERY_SELECTOR, None, &REMOVED_CELLS).unwrap().plan;
         assert_eq!(plan.len(), 2_000, "every shape has a number of its own to change");
         assert_eq!(RESOLVERS_MADE.with(Cell::get), 1, "one resolver for the page, and not one for each shape");
     }
@@ -1252,7 +1282,41 @@ mod tests {
         page.shapes = ShapeList::from_vec((1..=100).map(|id| Arc::new(Shape::new(id))).collect());
         doc.pages.push(Arc::new(page));
         RESOLVERS_MADE.with(|c| c.set(0));
-        plan_page(&doc, 1, [0; 7], Some(1), EVERY_SELECTOR, None).unwrap();
+        plan_page(&doc, 1, [0; 7], Some(1), EVERY_SELECTOR, None, &REMOVED_CELLS).unwrap();
         assert_eq!(RESOLVERS_MADE.with(Cell::get), 0);
+    }
+
+    /// A shape with a colour scheme number of its own that its theme lock keeps, on layer 0.
+    fn shape_kept_by_theme_lock(id: u32) -> Shape {
+        let mut shape = shape_with_own_cells(id);
+        let mut sheet = (*shape.sheet).clone();
+        for (name, value) in [("LayerMember", "0"), ("LockThemeColors", "1")] {
+            sheet.cells.insert(CellName::new(name), DocCell::constant(Value::from_text(value)));
+        }
+        shape.sheet = Arc::new(sheet);
+        shape
+    }
+
+    #[test]
+    fn a_shape_a_theme_lock_keeps_on_a_locked_layer_counts_as_locked_alone() {
+        let mut doc = Document::empty();
+        let mut page = Page::new(1, "P");
+        let mut sheet = (*page.sheet).clone();
+        sheet.set_cell(&CellAddr::in_row("Layer", None, RowKey::Ix(0), "Lock"), DocCell::constant(Value::from_text("1"))).unwrap();
+        page.sheet = Arc::new(sheet);
+        page.shapes = ShapeList::from_vec(vec![Arc::new(shape_kept_by_theme_lock(1))]);
+        doc.pages.push(Arc::new(page));
+        let plan = plan_page(&doc, 1, [1001, 1001, 1001, 1001, 1001, 0, 0], None, EVERY_SELECTOR, None, &REMOVED_CELLS).unwrap();
+        assert_eq!((plan.locked, plan.theme_locked), (1, 0), "a shape on a locked layer counts as locked, whatever a theme lock keeps");
+    }
+
+    #[test]
+    fn a_shape_a_theme_lock_keeps_on_a_free_layer_counts_as_theme_locked() {
+        let mut doc = Document::empty();
+        let mut page = Page::new(1, "P");
+        page.shapes = ShapeList::from_vec(vec![Arc::new(shape_kept_by_theme_lock(1))]);
+        doc.pages.push(Arc::new(page));
+        let plan = plan_page(&doc, 1, [1001, 1001, 1001, 1001, 1001, 0, 0], None, EVERY_SELECTOR, None, &REMOVED_CELLS).unwrap();
+        assert_eq!((plan.locked, plan.theme_locked), (0, 1), "a shape on a free layer that a theme lock keeps counts as theme-locked");
     }
 }

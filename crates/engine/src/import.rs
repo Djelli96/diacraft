@@ -1,6 +1,37 @@
 //! Shared bounded import report, serialization and presentation dispatch.
+mod by_name;
+
+pub(crate) use by_name::is_package;
+pub use by_name::{file_limit, probe_length};
+
 use crate::shown;
+use diacraft_container::notes::{Classes, Notes};
 use serde_json::{Value, json};
+
+/// The card's first sentence for the file called `name`, of a format DiaCraft never writes: no save replaces it.
+pub(crate) fn opened_for_good(name: &str) -> String {
+    format!("{name} was opened as a new drawing. Save asks for a new file, and {name} stays as it is.")
+}
+
+/// The card's first sentence for a DOT graph called `name`: `None` for any other file.
+fn dot_opened(name: &str) -> Option<String> {
+    crate::dotfile::is_named(name).then(|| opened_for_good(name))
+}
+
+/// The card's first sentence for a GraphML graph called `name`: `None` for any other file.
+fn graphml_opened(name: &str) -> Option<String> {
+    crate::graphmlfile::is_named(name).then(|| opened_for_good(name))
+}
+
+/// The formats DiaCraft opens but never writes: each gives the card's first sentence for its own file, or `None` for any other.
+const READ_ONLY: [fn(&str) -> Option<String>; 5] =
+    [crate::legacyxmlfile::words::opened, crate::bpmnfile::words::opened, crate::mermaidfile::words::opened, dot_opened, graphml_opened];
+
+/// The card's first sentence for a file that DiaCraft opens but never writes, by its name: `None` for a format it writes.
+pub(crate) fn opened_read_only(name: &str) -> Option<String> {
+    READ_ONLY.iter().find_map(|opened| opened(name))
+}
+
 /// The cases of a class that the `imported` field keeps, and the most a sentence names.
 pub const CASES_KEPT: usize = 5;
 
@@ -47,9 +78,38 @@ pub struct Note {
 }
 
 impl Imported {
+    /// The report of the open of the file called `name`, of which `notes` says what was not kept, in the order of the reader's classes. `refused` is the class of a layout the engine would not make, and why.
+    pub(crate) fn of_notes<C: Classes>(name: &str, notes: &Notes<C>, refused: Option<(&'static str, &str)>) -> Imported {
+        let case = |text: &str| shown(text, CASE_CHARS);
+        let mut kept: Vec<Note> = notes
+            .iter()
+            .map(|(class, noted)| Note {
+                class: class.to_owned(),
+                count: noted.count,
+                cases: noted.cases.iter().take(CASES_KEPT).map(|text| case(text)).collect(),
+                libraries: Vec::new(),
+            })
+            .collect();
+        if let Some((class, why)) = refused {
+            let order = |class: &str| C::ALL.iter().position(|known| *known == class).unwrap_or(C::ALL.len());
+            let at = kept.iter().position(|note| order(&note.class) > order(class)).unwrap_or(kept.len());
+            kept.insert(at, Note { class: class.to_owned(), count: 1, cases: vec![case(why)], libraries: Vec::new() });
+        }
+        Imported { name: shown(name, NAME_CHARS), notes: kept, routed: 0, left_unrouted: 0 }
+    }
+
     /// How many times the reader and the finish noted something: the open's `warning_count`.
     pub fn warning_count(&self) -> u64 {
         self.notes.iter().fold(0u64, |sum, n| sum.saturating_add(n.count))
+    }
+
+    /// This with the classes and their counts alone. A case may be text of the file (a name, a value), and the output of a run over many files holds none.
+    #[must_use]
+    pub fn without_cases(mut self) -> Imported {
+        for note in &mut self.notes {
+            note.cases.clear();
+        }
+        self
     }
 
     /// The result's `imported` field: `{name, notes: [{class, count, cases, libraries}], routed, left_unrouted}`, `libraries` (`[name, count]` pairs) only for a note that has them.
@@ -94,6 +154,20 @@ impl Imported {
         Some(Imported { name, notes, routed: value.get("routed")?.as_u64()?, left_unrouted: value.get("left_unrouted")?.as_u64()? })
     }
 }
+/// The cases of `note` as a sentence names them.
+pub(crate) fn cases_of(note: &Note) -> String {
+    let cases: Vec<String> = note.cases.iter().take(CASES_KEPT).map(|case| shown(case, CASE_CHARS)).collect();
+    cases.join(", ")
+}
+
+/// The sentence of `note`: its count, then what follows a count of one or what follows any other, and its cases when `named` says so.
+pub(crate) fn counted(note: &Note, (one, more, named): (&str, &str, bool)) -> String {
+    let said = if note.count == 1 { one } else { more };
+    let cases = cases_of(note);
+    let names = if named && !cases.is_empty() { format!(" ({cases})") } else { String::new() };
+    format!("{} {said}{names}.", note.count)
+}
+
 /// The class of the note that counts the shapes showing a picture with no visible pixels, which the import of a draw.io or Excalidraw file adds to the
 /// reader's notes.
 pub const NO_VISIBLE_PIXELS: &str = "picture_no_visible_pixels";
@@ -114,3 +188,6 @@ pub fn what_changed(imported: &Imported) -> Vec<String> {
 pub fn words(imported: &Imported) -> Vec<String> {
     crate::drawiofile::words::legacy_words(imported)
 }
+
+#[cfg(test)]
+mod tests;

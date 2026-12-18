@@ -47,7 +47,10 @@ pub enum Backend {
 impl Backend {
     /// A headless backend with no document open.
     pub fn headless() -> Backend {
-        Backend::Headless(Box::new(Session::new()))
+        let mut session = Session::new();
+        // My Shapes is the folder the window's is, by the same rules: nothing is read or made there until a tool asks.
+        session.set_my_shapes_store(diacraft_engine::prefs::open_my_shapes_from_env().0);
+        Backend::Headless(Box::new(session))
     }
 
     /// Whether a window is attached, so that `ui.*` methods work.

@@ -33,6 +33,8 @@ sys-locale = { workspace = true }
 # which has none, jiff's own copy of the time zone database (`jiff-tzdb`, on Windows only). The browser version keeps no list and builds none of it.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 jiff = { workspace = true, features = ["tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
+# The platform's Documents folder, where My Shapes is kept (`my_shapes/folder.rs`). Desktop only: the browser has no folder, and keeps My Shapes in its storage.
+dirs = { workspace = true }
 
 [dev-dependencies]
 # The random inputs of `tests/it/prefs_fuzz.rs`.

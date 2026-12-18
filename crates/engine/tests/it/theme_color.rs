@@ -421,3 +421,15 @@ fn the_palette_and_the_preview_are_listed_with_the_engines_commands() {
     }
     assert!(theme::STANDARD_COLOURS.len() == 10 && theme::COLUMNS.len() == 10);
 }
+
+/// The ten Standard Colors are named with a capital for each word, in the order of the pictures, and `theme.colors` lists the same words.
+#[test]
+fn the_standard_colors_are_named_with_a_capital_for_each_word() {
+    let want = ["Dark Red", "Red", "Orange", "Yellow", "Light Green", "Green", "Light Blue", "Blue", "Dark Blue", "Purple"];
+    let names: Vec<&str> = theme::STANDARD_COLOURS.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, want);
+    let mut s = blank_session();
+    let answer = run(&mut s, "theme.colors", json!({}));
+    let listed: Vec<&str> = answer["standard_colors"].as_array().unwrap().iter().map(|c| c["label"].as_str().unwrap()).collect();
+    assert_eq!(listed, want, "theme.colors: {answer}");
+}

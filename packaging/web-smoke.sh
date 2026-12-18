@@ -12,9 +12,15 @@
 #                  protocol, and waits until the program has drawn its first frame.
 #   --wasm-type TYPE   the type the server sends for `.wasm` (application/wasm by default); `application/octet-stream` shows that the page does not need it.
 #
-# What it holds: the zip's files are the app's and the README and licences, with nothing of the project's own host; the page and every file the loader names (`manifest.json`: the
-# glue, the parts of the program, the data) are answered 200 from the folder, with the types a browser needs (script files as JavaScript); nothing is asked of the root of the site
-# or of any path outside the folder, and no request is answered with anything but 200 (or 304 for a file the browser asks about again); and (with the browser) the program starts and draws, and says no refusal in words.
+# What it holds: the zip's files are the app's and the README and licences, with nothing of the project's own host; the page, every file it names beside it (its stylesheet, its icon, its
+# loader) and every file the loader names (`manifest.json`: the glue, the parts of the program, the data) are answered 200 from the folder, with the types a browser needs (script files as
+# JavaScript); nothing is asked of the root of the site or of any path outside the folder, and no request is answered with anything but 200 (or 304 for a file the browser asks about
+# again); and (with the browser) the program starts and draws, and says no refusal in words.
+# The data (`manifest.json`, "assets": pictures, the licence list, the help topics, the translation catalogs `.tsv` and the English dictionaries `.aff` and `.dic`): each is of a kind the
+# check knows, has the size and the SHA-256 the manifest gives, and, for a catalog or a dictionary, is a file its reader takes. The dictionaries are all four pairs or none
+# (`assets::english_dictionaries`, as `cargo xtask site --web` holds it). The program reads each of them as bytes, whatever type the server sends (`web_assets.rs`); this server sends
+# `.tsv` as text/tab-separated-values, which a host with the system's type table does too, and `.aff` and `.dic` as text/plain, where such a host has no type and sends
+# application/octet-stream.
 # The stencil files: the zip's `stencils/` holds exactly the files the stencil index names, by count, size and SHA-256 (packaging/stencils.sh; the repository's
 # index, or the folder DIACRAFT_STENCIL_INDEX names); the smallest of them is answered 200 from the folder with the bytes the index gives; and one that is not on the server is answered 404, which
 # the app tells a person as "<stencil> could not be loaded: the server answered 404." (the engine's words for that answer). With the browser, the page itself fetches the same two from its own
@@ -126,17 +132,34 @@ digest_of() { # digest_of FILE
         shasum -a 256 -- "$1" | awk '{ print $1 }'
     fi
 }
-# The manifest the loader reads: the glue, the parts of the program, and the data.
+# The manifest the loader reads: the glue and the parts of the program, and the data (FILE TAB SIZE TAB SHA-256).
 files=$(python3 -I -c '
 import json, sys
 m = json.load(open(sys.argv[1]))
 print(m["glue"])
 for part in m["module"]["parts"]:
     print(part["file"])
-for entry in m.get("assets", {}).values():
-    print(entry["file"])
 ' "$app/manifest.json") || die "manifest.json is not the loader's list of files"
 [ -n "$files" ] || die "manifest.json names no file"
+assets=$(python3 -I -c '
+import json, sys
+for entry in json.load(open(sys.argv[1])).get("assets", {}).values():
+    print("%s\t%d\t%s" % (entry["file"], entry["bytes"], entry["sha256"]))
+' "$app/manifest.json") || die "manifest.json is not the loader's list of files"
+# The English dictionaries the manifest names: all of the four pairs, none, or the ones it lacks.
+dictionaries=$(python3 -I -c '
+import json, sys
+assets = json.load(open(sys.argv[1])).get("assets", {})
+wanted = ["dict-%s-%s" % (english, kind) for english in ("en-us", "en-gb", "en-ca", "en-au") for kind in ("aff", "dic")]
+lacking = [key for key in wanted if key not in assets]
+if len(lacking) < len(wanted):
+    print(" ".join(lacking) or "all")
+' "$app/manifest.json") || die "manifest.json is not the loader's list of files"
+case $dictionaries in
+"") ;;
+all) pass "manifest.json names all four pairs of English dictionaries" ;;
+*) fail "manifest.json names some of the English dictionaries and not all four pairs: it lacks $dictionaries" ;;
+esac
 
 # 2. The server: python's own, from WORK_DIR/site, so that /tools/diacraft/ is the folder and the root of the site holds nothing.
 python3 -I -c '
@@ -144,7 +167,7 @@ import functools, http.server, sys
 root, wasm_type, logfile = sys.argv[1:4]
 TYPES = {".js": "text/javascript", ".mjs": "text/javascript", ".wasm": wasm_type, ".json": "application/json", ".webmanifest": "application/manifest+json",
          ".html": "text/html; charset=utf-8", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".txt": "text/plain; charset=utf-8",
-         ".md": "text/markdown; charset=utf-8"}
+         ".md": "text/markdown; charset=utf-8", ".tsv": "text/tab-separated-values; charset=utf-8", ".aff": "text/plain; charset=utf-8", ".dic": "text/plain; charset=utf-8"}
 class Handler(http.server.SimpleHTTPRequestHandler):
     def guess_type(self, path):
         for extension, kind in TYPES.items():
@@ -174,15 +197,100 @@ echo "web-smoke: serving $work/site at $base/ (.wasm as $wasm_type)"
 : >"$work/log/requests.txt"
 
 # 3. Every file the page and the loader name, fetched from the folder: 200, and a type a browser accepts. (With a browser these are fetched again, by the page.)
-expect() { # expect PATH TYPE-PREFIX: the answer's status is 200 and its type starts with the prefix
+expect() { # expect PATH TYPE-PREFIX [SAVE_AS]: the answer's status is 200 and its type starts with the prefix; `answered` says whether it did
     local got status type
-    got=$(curl -q -sS -o /dev/null --max-time 60 -w '%{http_code} %{content_type}' "$base$1") || {
+    answered=no
+    got=$(curl -q -sS -o "${3:-/dev/null}" --max-time 60 -w '%{http_code} %{content_type}' "$base$1") || {
         fail "$1: curl could not fetch it"
         return
     }
     status=${got%% *}
     type=${got#* }
-    if [ "$status" = 200 ] && [ "${type#"$2"}" != "$type" ]; then pass "$1 answered 200, $type"; else fail "$1 answered $got (wanted 200, $2...)"; fi
+    if [ "$status" = 200 ] && [ "${type#"$2"}" != "$type" ]; then
+        answered=yes
+        pass "$1 answered 200, $type"
+    else
+        fail "$1 answered $got (wanted 200, $2...)"
+    fi
+}
+# The type this server sends for a data file of each kind the program fetches, or nothing for a kind this check does not know.
+asset_type() { # asset_type FILE
+    case $1 in
+    *.png) echo image/png ;;
+    *.txt) echo text/plain ;;
+    *.md) echo text/markdown ;;
+    *.tsv) echo text/tab-separated-values ;;
+    *.aff | *.dic) echo text/plain ;;
+    esac
+}
+# Why the reader of a catalog or a dictionary would not take the bytes, in words; nothing when it would. A file of another kind has no such reader.
+reader_refuses() { # reader_refuses FILE SAVED
+    python3 -I - "${1##*.}" "$2" <<'PY'
+import sys
+
+kind, path = sys.argv[1:3]
+with open(path, "rb") as saved:
+    data = saved.read().removeprefix(b"\xef\xbb\xbf")
+
+def refuse(why):
+    print(why)
+    sys.exit(0)
+
+def text():
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        refuse("it is not UTF-8 text")
+
+if kind == "tsv":
+    # The catalog reader (craft-i18n, `catalog::parse`): UTF-8 (`i18n/fetched.rs`); empty lines and `#` lines are no rows; a row is a context, a source text and a translation.
+    for line in text().split("\n"):
+        line = line.removesuffix("\r")
+        if not line or line.startswith("#"):
+            continue
+        columns = line.split("\t")
+        if len(columns) != 3 or not columns[1] or not columns[2]:
+            refuse("its first row is not a context, a source text and a translation separated by tabs")
+        break
+    else:
+        refuse("it holds no row, so the program would show every text in English")
+elif kind == "dic":
+    # A Hunspell .dic starts with the count of its words; the reader (craft-proof, `register_dictionary`) wants at least one word.
+    count, _, words = data.partition(b"\n")
+    if not count.strip().isdigit():
+        refuse("its first line is not the word count of a Hunspell .dic file")
+    if not words.strip():
+        refuse("it holds no word after the count line")
+elif kind == "aff":
+    # The reader (craft-proof, `hunspell::decode`) reads the file by its `SET` line, and as UTF-8 where there is none. The Englishes the web version holds are UTF-8.
+    named = next((words[1] for words in (line.split() for line in data.split(b"\n")) if len(words) > 1 and words[0] == b"SET"), b"UTF-8")
+    if named.upper() not in (b"UTF-8", b"UTF8"):
+        refuse("its SET line names %s, and the dictionaries of the web version are UTF-8" % named.decode("ascii", "replace"))
+    text()
+PY
+}
+# A data file as the manifest names it: answered 200, of the manifest's size and SHA-256, and one its reader takes.
+asset() { # asset FILE BYTES SHA256
+    local kind saved=$work/log/asset.bin got why
+    kind=$(asset_type "$1")
+    if [ -z "$kind" ]; then
+        fail "manifest.json names $1, a kind of file this check does not know"
+        return
+    fi
+    expect "/tools/diacraft/$1" "$kind" "$saved"
+    [ "$answered" = yes ] || return 0
+    got=$(wc -c <"$saved" | tr -d ' ')
+    if [ "$got" != "$2" ]; then
+        fail "$1 is $got bytes, and the manifest says $2"
+    elif [ "$(digest_of "$saved")" != "$3" ]; then
+        fail "$1 has not the SHA-256 the manifest gives"
+    elif ! why=$(reader_refuses "$1" "$saved"); then
+        fail "$1 could not be looked into"
+    elif [ -n "$why" ]; then
+        fail "$1: $why"
+    else
+        pass "$1 is the $2 bytes with the SHA-256 the manifest gives"
+    fi
 }
 expect /tools/diacraft/ text/html
 expect /tools/diacraft/index.html text/html
@@ -193,14 +301,62 @@ while IFS= read -r file; do
     case $file in
     *.js) expect "/tools/diacraft/$file" text/javascript ;;
     *.wasm) expect "/tools/diacraft/$file" "$wasm_type" ;;
-    *.png) expect "/tools/diacraft/$file" image/png ;;
-    *.txt) expect "/tools/diacraft/$file" text/plain ;;
-    # The help topics the Help pane fetches (`help-en`): the page reads them as bytes, whatever type the server gives.
-    *.md) expect "/tools/diacraft/$file" text/markdown ;;
     *) fail "manifest.json names $file, a kind of file this check does not know" ;;
     esac
 done <<EOF
 $files
+EOF
+while IFS=$'\t' read -r file size sha; do
+    [ -z "$file" ] || asset "$file" "$size" "$sha"
+done <<EOF
+$assets
+EOF
+# The page's own files: each relative href and src of index.html is fetched from the folder, as the browser asks for it. An address with a scheme, one that starts with // (another
+# server's), data: (the file is in the page) and # (a place in the page) is not a file of the folder.
+page_files=$(python3 -I - "$app/index.html" <<'PY'
+import html.parser, sys
+
+class Page(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.addresses = []
+
+    def handle_starttag(self, tag, attrs):
+        for name, value in attrs:
+            if name in ("href", "src") and value:
+                self.addresses.append(value)
+
+page = Page()
+with open(sys.argv[1], encoding="utf-8", errors="replace") as index:
+    page.feed(index.read())
+for address in page.addresses:
+    address = address.split("#", 1)[0].split("?", 1)[0]
+    if not address or address.startswith("/"):
+        continue
+    if ":" in address.split("/", 1)[0]:
+        continue
+    while address.startswith("./"):
+        address = address[2:]
+    if address:
+        print(address)
+PY
+) || die "index.html could not be read as a page"
+while IFS= read -r file; do
+    case $file in
+    *.js) expect "/tools/diacraft/$file" text/javascript ;;
+    *.mjs) expect "/tools/diacraft/$file" text/javascript ;;
+    *.wasm) expect "/tools/diacraft/$file" "$wasm_type" ;;
+    *.json) expect "/tools/diacraft/$file" application/json ;;
+    *.webmanifest) expect "/tools/diacraft/$file" application/manifest+json ;;
+    *.css) expect "/tools/diacraft/$file" text/css ;;
+    *.png) expect "/tools/diacraft/$file" image/png ;;
+    *.jpg) expect "/tools/diacraft/$file" image/jpeg ;;
+    *.txt) expect "/tools/diacraft/$file" text/plain ;;
+    *.md) expect "/tools/diacraft/$file" text/markdown ;;
+    *) fail "index.html names $file, a kind of file this check does not know" ;;
+    esac
+done <<EOF
+$page_files
 EOF
 # The page names no file from the root of the site, and the root holds nothing: a path from the root would be a 404 here, and is a request the log shows.
 if grep -Eq '(href|src)="/' "$app/index.html"; then fail "index.html names a file by a path from the root of the site"; else pass "index.html names no file from the root of the site"; fi

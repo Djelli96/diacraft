@@ -419,7 +419,8 @@ impl<'t> Walker<'t> {
         let unit = axes.x / across;
         let letters = block.letters.map(|(x, several)| Letters { end: (map * Point::new(x, block.y)).to_vec2().dot(unit), several });
         self.made()?;
-        let label = TextItem { lines, anchor: block.anchor, origin, axes, right_to_left: first.right_to_left, letters, alt: alt.clone() };
+        let label =
+            TextItem { lines, anchor: block.anchor, origin, axes, right_to_left: first.right_to_left, letters, measured: None, alt: alt.clone() };
         // Its letters' size and its lines' places are held to the same reach as a shape's points.
         let covered = bounds(&label);
         Self::within_reach(&[Point::new(covered.x0, covered.y0), Point::new(covered.x1, covered.y1)], "text")?;

@@ -68,12 +68,17 @@ pub const PAGE: &[Entry] = &[
         JSON line: where it wrote, the page, the size, and what was left out or drawn by a stand-in, as the window counts it.\n\
         A PATH ending in .html or .htm writes a web page instead: every page that is not a background (or the one --page names) as\n\
         inline SVG in one file, a list of links to the pages, a closed Shape data table under each page, working links, no script and\n\
-        nothing fetched. Its JSON line holds the pages, the links written and refused, and what was left out."),
+        nothing fetched. Its JSON line holds the pages, the links written and refused, and what was left out.\n\
+        A PATH ending in .pptx writes a presentation instead: a wide slide for each page that is not a background (or for the one --page\n\
+        names), its name as the title and the page as a picture under it, with the drawing's document properties. Its shapes, links and\n\
+        shape data cannot be used there. Its JSON line holds the slides, the hidden ones among them, and what was left out.\n\
+        A PATH ending in .excalidraw writes one page as an Excalidraw scene, and one ending in .excalidraw.png or .excalidraw.svg the picture of\n\
+        the page with the scene inside it. What the scene could not keep is in written, and as sentences on standard error."),
     row("export.out", 8, "--out PATH", 24, "where to write (replaced if it is there; never the drawing itself). Written whole or not at all."),
-    row("export.page", 8, "--page N", 24, "the page's number, from 1: the pages that are not backgrounds in the file's order, then the background pages (the default is 1; a web page takes every page when this is left out)"),
-    row("export.dpi", 8, "--dpi N", 24, "the pixels to the inch of a PNG (96 by default, at most 2400; not for a web page)"),
-    row("export.text", 8, "--text MODE", 24, "in an SVG, a PDF or a web page, text (the default: letters as text where the font allows, else outlines) or outlines"),
-    row("export.transparent", 8, "--transparent", 24, "no white paper under the drawing (a PDF is then written without the white rectangle; not for a web page)"),
+    row("export.page", 8, "--page N", 24, "the page's number, from 1: the pages that are not backgrounds in the file's order, then the background pages (the default is 1; a web page and a presentation take every page when this is left out)"),
+    row("export.dpi", 8, "--dpi N", 24, "the pixels to the inch of a PNG (96 by default, at most 2400; not for a web page or a presentation)"),
+    row("export.text", 8, "--text MODE", 24, "in an SVG, a PDF or a web page, text (the default: letters as text where the font allows, else outlines) or outlines; not for a presentation"),
+    row("export.transparent", 8, "--transparent", 24, "no white paper under the drawing (a PDF is then written without the white rectangle; not for a web page or a presentation)"),
     row("export.bundled-fonts", 8, "--bundled-fonts", 24, "the bundled faces alone (see Fonts below)"),
     para("export.note1", 6, "The file is opened and the page drawn as the window draws it; the grid, rulers and guides are not in the picture. A supported scene JSON file opens as a new drawing; its import notes appear in the imported field."),
     blank(),
@@ -95,9 +100,13 @@ pub const PAGE: &[Entry] = &[
     synopsis("diacraft-cli convert FILE --out PATH [--drop-macros] [--drop-objects] [--compressed] [--page N] [--dpi N] [--text text|outlines] [--transparent] [--bundled-fonts]"),
     para("convert.about", 6, "Converts the drawing, stencil or template FILE to another type, by the extension of PATH (in any case), and prints one JSON line: {in, out,\n\
         format, bytes, ...}: in is the type FILE is (told by its bytes), format the type written. A supported scene JSON input reports excalidraw and keeps its import notes in imported.\n\
+        FILE may be a Visio 2003-2010 XML Drawing (.vdx), a Visio 2003-2010 XML Stencil (.vsx)\n\
+        or a Visio 2003-2010 XML Template (.vtx) too: nothing writes these three, and their import notes are in imported.\n\
         The types written are DiaCraft's own .diacraft, .diacraft-stencil and .diacraft-template,\n\
         the Visio types .vsdx, .vsdm, .vssx, .vssm, .vstx and .vstm, the OpenDocument drawing .odg and template .otg, and the pictures .png, .svg and\n\
-        .pdf, and the diagram file .drawio (also called .dio). Any other extension is a mistake in the command line (exit status 2, nothing written).\n\
+        .pdf, the presentation .pptx, one page as an Excalidraw scene (.excalidraw, .excalidraw.png or .excalidraw.svg), and the diagram file .drawio\n\
+        (also called .dio), including .drawio.svg and .drawio.png. Any other extension is a mistake in the command line (exit status 2, nothing\n\
+        written).\n\
         A drawing type is a Save As: FILE is opened (a template as the file itself) and saved by the engine's own file.open and file.save_as, so what the\n\
         engine does not write for this drawing is refused in its words (exit status 1, nothing written, a file that was at PATH left as it was): for\n\
         example a stencil is never saved as an .odg, and a macro project is not written into a VSDX type that allows none. A drawing of a VSDX file is\n\
@@ -106,19 +115,19 @@ pub const PAGE: &[Entry] = &[
         a .diacraft package copied as they were), carried (what the file carries: classes, document_level, macros, objects and signatures_stale, as the\n\
         engine's save result gives it: never a warning), checked (what the check after the save found, for a save through a model writer: the file is read\n\
         back and compared with the drawing, class by class, as {done, classes: [{class, words, count}], as_values, reason}, and null for a save into\n\
-        the drawing's own file), warning_count and warnings (by class word, as roundtrip tells them). A .drawio file holds every page, and after\n\
-        its line the sentences of what it could not keep go to standard error, one a line."),
+        the drawing's own file), warning_count and warnings (by class word, as roundtrip tells them). A .drawio file holds every page, and a\n\
+        scene the one --page names. After the line of either, the sentences of what the file could not keep go to standard error, one a line."),
     row("convert.drop-macros", 8, "--drop-macros", 24, "a drawing type: leave the macro project out of the file (without it, a type that cannot hold the project refuses the save)"),
     row("convert.drop-objects", 8, "--drop-objects", 24, "a drawing type: leave the embedded objects of the other format out of the file; each shape shows its picture"),
     row("convert.compressed", 8, "--compressed", 24, "a .drawio file: write its pages compressed (plain without it)"),
-    para("convert.note1", 6, "A picture type is export's: the page is drawn as export draws it, and the line is export's with in. The options below are the picture's, and\n\
-        for a drawing type each is a mistake in the line."),
+    para("convert.note1", 6, "A picture or presentation uses export: the JSON line adds in to export's result. A picture takes the options below, and a presentation\n\
+        --page and --bundled-fonts of them. For a drawing type each is a mistake in the line."),
     row("convert.out", 8, "--out PATH", 24, "where to write (replaced if it is there; never FILE itself, a link to it included). Written whole or not at all."),
-    row("convert.page", 8, "--page N", 24, "a picture: the page's number, from 1, as export counts it (the default is 1)"),
+    row("convert.page", 8, "--page N", 24, "a picture, a scene or a presentation: the page's number, from 1, as export counts it (the default is 1, and every page for a presentation)"),
     row("convert.dpi", 8, "--dpi N", 24, "a PNG: the pixels to the inch (96 by default, at most 2400)"),
     row("convert.text", 8, "--text MODE", 24, "an SVG or a PDF: text (the default) or outlines"),
     row("convert.transparent", 8, "--transparent", 24, "a picture: no white paper under the drawing"),
-    row("convert.bundled-fonts", 8, "--bundled-fonts", 24, "a picture: the bundled faces alone (see Fonts below)"),
+    row("convert.bundled-fonts", 8, "--bundled-fonts", 24, "a picture, a scene or a presentation: the bundled faces alone (see Fonts below)"),
     blank(),
     synopsis("diacraft-cli roundtrip FILE --out PATH [--move DX,DY] [--bundled-fonts]"),
     synopsis("diacraft-cli roundtrip FILE --out PATH --via diacraft [--edit cell|move|retext|delete|add | --move DX,DY] [--bundled-fonts]"),
@@ -181,10 +190,10 @@ pub const PAGE: &[Entry] = &[
         so on: the pages diacraft-cli-run and the rest), or diacraft, the app. Read one with `diacraft-cli man | man -l -`."),
     row("man.list", 8, "--list", 24, "print the names of the pages, the program's first, one on a line, and no page"),
     blank(),
-    lead("fonts", "Fonts:", "`run`, `export`, `roundtrip` and `convert` to a picture, and `mcp` for a session of this process (not --connect, and in the default mode only once it has chosen\n\
-        the headless session), read the machine's fonts once, at the start and before any command, and the commands that measure\n\
-        text (a text block that grows with its text) and the pictures they draw use that one set, as the window does. --bundled-fonts reads nothing from\n\
-        the machine: the bundled faces are the same everywhere, so the numbers and the pictures of a run can be compared between machines. `oracle` has\n\
+    lead("fonts", "Fonts:", "`run`, `export`, `roundtrip` and `convert` to a picture or presentation, and `mcp` for a session of this process (not --connect, and in the default mode only\n\
+        once it has chosen the headless session), read the machine's fonts once, at the start and before any command. The commands that measure\n\
+        text (a text block that grows with its text) and the exports they draw use that one set, as the window does. --bundled-fonts reads nothing from\n\
+        the machine: the bundled faces are the same everywhere, so the numbers and exports of a run can be compared between machines. `oracle` has\n\
         its own rule: it measures in the machine's faces, and leaves out the cells a stand-in face measured."),
     blank(),
     heading("options", "Options:"),

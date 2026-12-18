@@ -56,6 +56,7 @@ fn drop_on_the_odg_page(s: &mut Session) {
 /// Every page of `doc` drawn at 40 pixels to the inch on white paper: its size and its pixels.
 fn pictures(doc: &Document) -> Vec<(u32, u32, Vec<u8>)> {
     let mut renderer = diacraft_render::Renderer::with_shared_fonts(diacraft_engine::measure::renderer_fonts());
+    renderer.set_limits(diacraft_render::Limits::unlimited_time());
     renderer.set_paper(Some(diacraft_color::Rgba::WHITE));
     doc.pages
         .iter()

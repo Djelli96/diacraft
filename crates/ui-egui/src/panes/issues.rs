@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::comments_ui::text_button;
+use crate::edit::keyboard_menu::{MenuAgain, opened_again};
 use crate::panes::Pane;
 use crate::theme::{self, Tokens, size};
 use crate::widgets::{self, label_colour, paint_button_bg};
@@ -119,6 +120,7 @@ pub struct IssuesState {
     box_open: bool,
     /// An issue was just selected: the pane scrolls to its fix.
     reveal: bool,
+    menu: Option<MenuAgain>,
 }
 
 impl IssuesState {
@@ -186,12 +188,23 @@ fn counted(n: usize) -> String {
     if n == 1 { "1 issue".to_owned() } else { format!("{n} issues") }
 }
 
+/// When the drawing was last checked, as the person's local date and time in the system's regional words: the text as it is when it is no time.
+fn checked_when(stored: &str) -> String {
+    let at = stored
+        .parse::<jiff::Timestamp>()
+        .map_or_else(|_| stored.parse::<jiff::civil::DateTime>().ok(), |timestamp| Some(jiff::tz::TimeZone::system().to_datetime(timestamp)));
+    match at.and_then(diacraft_engine::print::system_short_date_and_time) {
+        Some((date, time)) => format!("{date} {time}"),
+        None => diacraft_engine::shown(stored, 40),
+    }
+}
+
 /// The status line: when the drawing was last checked, and how many issues are listed and ignored.
 pub(crate) fn status_line(listed: &Listed) -> String {
     let shown = listed.issues.iter().filter(|i| !i.ignored).count();
     let tail = if listed.ignored == 0 { counted(shown) } else { format!("{}, {} ignored", counted(shown), listed.ignored) };
     match &listed.last_validated {
-        Some(when) => format!("Last checked {}: {tail}", diacraft_engine::shown(when, 40)),
+        Some(when) => format!("Last checked {}: {tail}", checked_when(when)),
         None => format!("Not checked yet: {tail}"),
     }
 }
@@ -206,6 +219,16 @@ fn arranged(issues: &[IssueView], how: Arrange) -> Vec<&IssueView> {
         Arrange::Page => rows.sort_by_key(|i| i.page.unwrap_or(u32::MAX)),
     }
     rows
+}
+
+/// The widths of the Rule, Category and Ignored columns, in points. The Category column takes the width of its widest text (the heading included) plus
+/// 12 points, at most 38% of the pane; the Ignored column the width of its heading plus 12; the Rule column takes what is left. `category` is the width of
+/// the widest Category text, `ignored` the width of the Ignored heading, `None` while that column is hidden.
+fn column_widths(width: f32, category: f32, ignored: Option<f32>) -> (f32, f32, f32) {
+    let category_w = (category + 12.0).min(width * 0.38);
+    let ignored_w = ignored.map_or(0.0, |heading| heading + 12.0);
+    let rule_w = (width - category_w - ignored_w).max(0.0);
+    (rule_w, category_w, ignored_w)
 }
 
 impl DiacraftApp {
@@ -386,20 +409,26 @@ impl DiacraftApp {
 
     /// The column heads and the rows.
     fn issue_table(&mut self, ui: &mut Ui, t: &Tokens, listed: &Listed) {
+        let rows = arranged(&listed.issues, self.ui.panes.issues.arrange);
         let width = ui.available_width();
         let ignored_column = listed.show_ignored;
-        let (rule_w, category_w, ignored_w) =
-            if ignored_column { (width * 0.5, width * 0.3, width * 0.2) } else { (width * 0.62, width * 0.38, 0.0) };
+        let label_font = theme::font(size::LABEL);
+        let heading_font = theme::font_strong(size::LABEL);
+        let category_text = rows
+            .iter()
+            .take(MAX_ROWS)
+            .map(|issue| widgets::text_width(ui, &issue.category, &label_font))
+            .fold(widgets::text_width(ui, "Category", &heading_font), f32::max);
+        let ignored_heading = widgets::text_width(ui, "Ignored", &heading_font);
+        let (rule_w, category_w, ignored_w) = column_widths(width, category_text, ignored_column.then_some(ignored_heading));
         let (head, _) = ui.allocate_exact_size(vec2(width, 22.0), Sense::hover());
-        let font = theme::font_strong(size::LABEL);
         let painter = ui.painter();
         painter.rect_filled(head, CornerRadius::same(2), t.panel_header_fill);
-        painter.text(pos2(head.left() + 6.0, head.center().y), Align2::LEFT_CENTER, "Rule", font.clone(), t.text);
-        painter.text(pos2(head.left() + rule_w + 6.0, head.center().y), Align2::LEFT_CENTER, "Category", font.clone(), t.text);
+        painter.text(pos2(head.left() + 6.0, head.center().y), Align2::LEFT_CENTER, "Rule", heading_font.clone(), t.text);
+        painter.text(pos2(head.left() + rule_w + 6.0, head.center().y), Align2::LEFT_CENTER, "Category", heading_font.clone(), t.text);
         if ignored_column {
-            painter.text(pos2(head.left() + rule_w + category_w + 6.0, head.center().y), Align2::LEFT_CENTER, "Ignored", font, t.text);
+            painter.text(pos2(head.left() + rule_w + category_w + 6.0, head.center().y), Align2::LEFT_CENTER, "Ignored", heading_font, t.text);
         }
-        let rows = arranged(&listed.issues, self.ui.panes.issues.arrange);
         if rows.is_empty() {
             let line = if listed.last_validated.is_some() { "No issues." } else { "Choose Check Diagram to list the issues." };
             ui.add(egui::Label::new(RichText::new(line).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
@@ -474,7 +503,9 @@ impl DiacraftApp {
         let issue = self.ui.panes.issues.listed.as_ref().and_then(|l| l.issues.iter().find(|i| i.id == id).cloned());
         let show_ignored = self.ui.panes.issues.listed.as_ref().is_some_and(|l| l.show_ignored);
         let arrange = self.ui.panes.issues.arrange;
-        resp.context_menu(|ui| {
+        let popup = egui::Popup::context_menu(resp);
+        let popup = opened_again(popup, resp, &mut self.ui.panes.issues.menu);
+        popup.show(|ui| {
             ui.set_width(200.0);
             let Some(issue) = &issue else { return };
             let rows = [
@@ -621,9 +652,46 @@ mod tests {
     #[test]
     fn the_status_line_says_when_and_how_many() {
         let listed = listed_of(&answer(), 0, 0);
-        assert_eq!(status_line(&listed), "Last checked 2026-12-09T09:30:00: 1 issue, 1 ignored");
+        let at = "2026-12-09T09:30:00".parse::<jiff::civil::DateTime>().unwrap();
+        let (date, time) = diacraft_engine::print::system_short_date_and_time(at).unwrap();
+        assert_eq!(status_line(&listed), format!("Last checked {date} {time}: 1 issue, 1 ignored"));
         let none = listed_of(&json!({"issues": []}), 0, 0);
         assert_eq!(status_line(&none), "Not checked yet: 0 issues");
+    }
+
+    #[test]
+    fn the_status_line_shows_a_stored_time_as_a_local_date_and_time() {
+        // The region writes the short date's year its own way (`12/9/26` in the United States, `09/12/2026` in Britain): the words are its own for the 9th of December 2026.
+        let stored = "2026-12-09T09:30:00Z";
+        let listed = listed_of(&json!({"issues": [], "last_validated": stored}), 0, 0);
+        let local = jiff::tz::TimeZone::system().to_datetime(stored.parse::<jiff::Timestamp>().unwrap());
+        let (date, time) = diacraft_engine::print::system_short_date_and_time(local).unwrap();
+        let line = status_line(&listed);
+        assert_eq!(local.year(), 2026, "{line}");
+        assert_eq!(line, format!("Last checked {date} {time}: 0 issues"));
+        assert!(!line.contains('T'), "{line}");
+        assert!(!line.contains('Z'), "{line}");
+    }
+
+    #[test]
+    fn the_status_line_shows_a_stored_text_that_is_no_time_as_it_is() {
+        let listed = listed_of(&json!({"issues": [], "last_validated": "checked by hand"}), 0, 0);
+        assert_eq!(status_line(&listed), "Last checked checked by hand: 0 issues");
+    }
+
+    #[test]
+    fn the_rule_column_takes_what_the_other_columns_leave() {
+        // A pane 300 points wide whose categories are at most ten characters at the label font: Rule keeps well over 62% of the width.
+        let (rule, category, ignored) = column_widths(300.0, 60.0, None);
+        assert!(rule > 300.0 * 0.62, "Rule is {rule} of 300 points");
+        assert_eq!((category, ignored), (72.0, 0.0));
+        // However wide the categories, their column is at most 38% of the pane and Rule has the rest.
+        let (rule, category, _) = column_widths(300.0, 1_000.0, None);
+        assert!(category <= 300.0 * 0.38 + 0.001, "Category is {category}");
+        assert!(rule + category <= 300.0 + 0.001);
+        // The Ignored column is its heading plus 12 points, taken from Rule.
+        let (rule, _, ignored) = column_widths(300.0, 60.0, Some(50.0));
+        assert_eq!((rule, ignored), (166.0, 62.0));
     }
 
     #[test]

@@ -22,7 +22,7 @@ fn base() -> crate::write_core::Open {
 
 fn words(glue: Option<&str>, snap: Option<&str>, extensions: Option<&str>, dynamic: Option<&str>) -> SnapWords {
     let word = |w: Option<&str>| w.map(Arc::from);
-    SnapWords { glue: word(glue), snap: word(snap), extensions: word(extensions), dynamic_grid: word(dynamic) }
+    SnapWords { glue: word(glue), snap: word(snap), extensions: word(extensions), dynamic_grid: word(dynamic), angles: Vec::new() }
 }
 
 fn refusal(doc: &Document, o: &crate::write_core::Open) -> String {
@@ -62,6 +62,24 @@ fn the_snap_and_glue_words_are_carried_by_the_document_file_and_read_back() {
     let reread = open_bytes(saved.bytes.clone());
     let third = real(&reread.doc, &reread.bytes, &reread.index).unwrap();
     assert!(!third.edited && third.bytes == saved.bytes);
+}
+
+/// The isometric angles go with the words, in one attribute, and come back in order.
+#[test]
+fn the_isometric_angles_are_carried_beside_the_words() {
+    let mut o = base();
+    let angles: Vec<Arc<str>> = ["30", "35.264", "90"].map(Arc::from).into();
+    o.doc.set_snap_words(&SnapWords { angles: angles.clone(), ..words(Some("9"), None, Some("4130"), None) });
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap();
+    let text = part(&saved.bytes, PATH);
+    assert!(text.contains(r#"<diacraft:words glue="9" extensions="4130" angles="30 35.264 90"/>"#), "{text}");
+    assert_eq!(read(&saved.bytes, &Limits::default()).unwrap().0.snap_words(), o.doc.snap_words());
+    let again = real(&o.doc, &saved.bytes, &saved.index).unwrap();
+    assert!(!again.edited, "saved again, no edit");
+    // A list of any length is charged by its bytes, and no more of it is kept than the model reads.
+    let long = format!(r#"<diacraft:words angles="{}"/>"#, "1 ".repeat(50_000));
+    let (doc, _) = read(&package_with(&file_of(&long)), &Limits::default()).unwrap();
+    assert_eq!(doc.snap_words().angles.len(), diacraft_doc::MAX_SNAP_ANGLES_READ);
 }
 
 /// A word the document lacks is no attribute: only the words the model has are written, and a model with one word is a file with one.

@@ -46,11 +46,3 @@ The written recipe is the target. Each choice below is ours, and no reference sp
 | All | 11 px live name and role text | The name and the title are at most 8.25 pt on paper (11 px at 96 to the inch) on every card, fitted down to 5 pt where a card's text does not stand whole in its block; a size of a person's own stays, and the default gives the sizes back. The horizontal strokes of the board stand for the two lines of text. |
 | Reed Post | 3 px teal spine and left aligned text on a tall card | The words run from 4 units from the left (1 clear of the spine) to 1 unit from the right: the whole inside of the narrow card. |
 | All | A 1.5 px orthogonal ink bus | The chart's connectors take an ink line of 1.5 units of the Position card (about 2.3 pt), square corners and no arrowheads. |
-
-## Revision history
-
-| Date | Kind | What changed |
-|---|---|---|
-| 2026-11-28 | minor | The text size is capped at 8.25 pt and fitted per card (it was 11 units of the card, which overflowed larger cards); Reed Post's words take the whole inside of the card. |
-| 2026-11-28 | minor | The families write the recipes' 11 unit name and role text (it said the position's text sizes were kept), with the sizes a person set left alone. |
-| 2026-11-28 | major | Recorded the 12 org chart style families, their board places, code symbols and choices. |

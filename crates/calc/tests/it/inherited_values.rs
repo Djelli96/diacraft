@@ -307,6 +307,43 @@ fn master_literal_cache_updates_are_atomic_before_incremental_readers() {
     }
 }
 
+/// Which cell of a master shape gives its instances a literal to read: one that holds a number where it held a formula, another number or another unit, and a cell that was not there. A cell
+/// that still holds a formula, or the same number, does not. Catches a rule that leaves out a number written over a number.
+#[test]
+fn a_master_cell_gives_a_new_literal_when_it_holds_a_literal_that_differs_from_what_it_held() {
+    let number = |text: &str| Cell::constant(DocValue::from_text(text));
+    let formula = |text: &str, value: &str| Cell::with_formula(text, Some(DocValue::from_text(value)));
+    let holds = diacraft_calc::holds_new_literal;
+    assert!(holds(Some(&formula("1 in+1 in", "2")), &number("3")), "a formula that became a number");
+    assert!(holds(Some(&number("2")), &number("3")), "a number that became another number");
+    assert!(holds(Some(&number("2")), &number("2").with_unit("MM")), "a number that took another unit");
+    assert!(holds(None, &number("3")), "a cell that was not there");
+    assert!(!holds(Some(&number("2")), &number("2")), "the same number");
+    assert!(!holds(Some(&number("2")), &formula("1+1", "2")), "a cell that holds a formula now");
+    assert!(!holds(Some(&formula("1+1", "2")), &formula("2+2", "4")), "a formula that is another formula");
+}
+
+/// The rule serves a caller that compared the cells itself: the instances that hold the old number read the new one, an instance that holds a number of its own keeps it, and a pass the
+/// budget does not cover writes nothing. Catches a pass that refreshes only the cells a write named, one that overwrites an own cell, and a partial write.
+#[test]
+fn the_instances_of_a_master_cell_read_the_literal_a_caller_names() {
+    let master = MasterBuilder::new().shape(ShapeBuilder::new(5).cell("Width", "3"));
+    let instance = |id: u32, own: bool| {
+        let shape = ShapeBuilder::new(id).master(1);
+        if own { shape.cell("Width", "7") } else { shape.inh("Width", Some("2")) }
+    };
+    let mut doc = DocBuilder::new().master(1, master).page(1, PageBuilder::new().shape(instance(10, false)).shape(instance(11, true))).build();
+    let at = doc.find_shape(Owner::Master(1), 5).expect("the master shape");
+    let sources = [(at, width())];
+    let small = Budget { steps: 2, bytes: 5 * diacraft_calc::rules::KEY_BYTES };
+    let before = doc.clone();
+    assert!(!diacraft_calc::refresh_inherited_literals(&mut doc, &sources, &small, EvalOptions::default()).0.unwrap());
+    assert_eq!(doc, before, "a pass the budget does not cover writes nothing");
+    assert!(diacraft_calc::refresh_inherited_literals(&mut doc, &sources, &Budget::default(), EvalOptions::default()).0.unwrap());
+    assert_eq!(value_in(&doc, &top(1, 0), &width()).as_deref(), Some("3"), "the instance that held the old number reads the new one");
+    assert_eq!(value_in(&doc, &top(1, 1), &width()).as_deref(), Some("7"), "the instance with a number of its own keeps it");
+}
+
 // ---- the names of masters and styles -------------------------------------------------------------------------------------------------------------------
 
 /// A formula cell with the error a formula that finds no sheet saved: its last good value and `#REF!`.

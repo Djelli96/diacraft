@@ -322,6 +322,27 @@ fn a_text_callout_is_as_wide_as_its_shape_only_where_both_its_places_are_inside_
     check_session(&s).unwrap();
 }
 
+/// Census part 70: a Name Text callout of Callout Width 0 at Far Right and Middle of a 25.4 mm square is 30 mm wide on a metric drawing and 1.25 in on a US one, its left
+/// edge a gap right of the square; on a 40 mm square it is 40 mm wide on both. The gap is the same in both units.
+#[test]
+fn a_text_callout_is_at_least_30_mm_wide_on_a_metric_drawing_and_1_25_in_on_a_us_one() {
+    for (metric, least) in [(false, 1.25), (true, 30.0 / 25.4)] {
+        let mut s = blank_session();
+        if metric {
+            run(&mut s, "page.scale", json!({"page": 1, "paper": 1, "paper_unit": "mm", "drawing": 1, "drawing_unit": "mm"}));
+        }
+        let a = square(&mut s);
+        define(&mut s, "One", json!([callout_at("{Owner}", "far_right", "middle")]));
+        give(&mut s, "One", &[a]);
+        let member = items(&s, a)[0].id;
+        close(num(&s, member, "Width"), least, &format!("{metric}: the width on a 25.4 mm square"));
+        close(local_box(&s, member).0, 1.0 + GAP, &format!("{metric}: the left edge a gap right of the square"));
+        size_to(&mut s, a, 40.0 / 25.4);
+        close(num(&s, member, "Width"), 40.0 / 25.4, &format!("{metric}: the width on a 40 mm square"));
+        check_session(&s).unwrap();
+    }
+}
+
 #[test]
 fn only_a_text_callout_whose_callout_width_is_0_follows_the_shape() {
     let mut s = blank_session();

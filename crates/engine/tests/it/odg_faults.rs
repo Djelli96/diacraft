@@ -271,19 +271,26 @@ fn routed(name: &str, (from, from_glue): (&str, u32), (to, to_glue): (&str, u32)
 /// its new one, and glued to the point below.
 #[test]
 fn a_move_routes_again_only_the_connectors_glued_to_the_shape_it_moved() {
-    let cases: Vec<(&str, String)> = vec![
+    // The third item says whether A lands on the neighbour's leg: it then goes round A, and its bytes change.
+    let cases: Vec<(&str, String, bool)> = vec![
         (
             "a neighbour that enters B at the same point and runs along it",
             routed("K2", ("c", 1), ("b", 3), (6.0, 9.0, 12.0, 4.0), "h 3000 v -5000 h 3000"),
+            false,
         ),
-        ("a neighbour that crosses the old route and not the new one", routed("K2", ("c", 2), ("d", 0), (6.5, 2.0, 6.5, 9.0), "L 6500 9000")),
         (
-            "a neighbour with a point on its leg that crosses the old route and not the new one",
-            routed("K2", ("c", 2), ("d", 0), (6.5, 2.0, 6.5, 9.0), "v 3500 v 3500"),
+            "a neighbour that crosses the old route and not the new one, which A lands on",
+            routed("K2", ("c", 2), ("d", 0), (6.5, 2.0, 6.5, 9.0), "L 6500 9000"),
+            true,
         ),
-        ("a neighbour glued to the point below", routed("K2", ("c", 1), ("b", 2), (6.0, 9.0, 14.0, 5.0), "h 8000 v -4000")),
+        (
+            "a neighbour with a point on its leg that crosses the old route and not the new one, which A lands on",
+            routed("K2", ("c", 2), ("d", 0), (6.5, 2.0, 6.5, 9.0), "v 3500 v 3500"),
+            true,
+        ),
+        ("a neighbour glued to the point below", routed("K2", ("c", 1), ("b", 2), (6.0, 9.0, 14.0, 5.0), "h 8000 v -4000"), false),
     ];
-    for (case, neighbour) in cases {
+    for (case, neighbour, lands) in cases {
         let shapes = [
             with_both_ids(rect("A", (2.0, 3.0, 4.0, 2.0), ""), "a"),
             with_both_ids(rect("B", (12.0, 3.0, 4.0, 2.0), ""), "b"),
@@ -306,16 +313,22 @@ fn a_move_routes_again_only_the_connectors_glued_to_the_shape_it_moved() {
         let after = elements(&content, "draw:connector");
         assert_eq!(after.len(), 2, "{case}");
         assert_ne!(after[0], before[0], "{case}: the connector of the shape that moved follows it");
-        assert_eq!(after[1], before[1], "{case}: the connector of its neighbour keeps its bytes: {}", after[1]);
+        if lands {
+            assert_ne!(after[1], before[1], "{case}: the neighbour A came to cross goes round it");
+        } else {
+            assert_eq!(after[1], before[1], "{case}: the connector of its neighbour keeps its bytes: {}", after[1]);
+        }
         // The engine's model: the neighbour is the one it was (the rebuild of line jumps rewrote its rows though it needed none).
         let named = |shapes: &diacraft_doc::ShapeList, name: &str| shapes.iter().find(|x| x.name_u.as_deref() == Some(name)).cloned().unwrap();
         assert!(named(&held, "K1") != named(&after_model, "K1"), "{case}: the connector of the shape that moved follows it");
-        assert!(named(&held, "K2") == named(&after_model, "K2"), "{case}: the model's neighbour is as it was");
+        assert!((named(&held, "K2") == named(&after_model, "K2")) != lands, "{case}: the model's neighbour is as it was, or goes round A");
         // And the whole of `content.xml` differs by the shape and its connector, and nothing else.
         let kept = |text: &str| -> String {
             let mut text = text.to_owned();
             for tag in ["draw:custom-shape", "draw:connector"] {
-                for e in elements(&text.clone(), tag).iter().filter(|e| e.contains("draw:name=\"A\"") || e.contains("draw:name=\"K1\"")) {
+                let moved =
+                    |e: &&String| e.contains("draw:name=\"A\"") || e.contains("draw:name=\"K1\"") || (lands && e.contains("draw:name=\"K2\""));
+                for e in elements(&text.clone(), tag).iter().filter(moved) {
                     text = text.replacen(e.as_str(), "", 1);
                 }
             }

@@ -757,7 +757,7 @@ fn keep_the_hostile_files() {
     std::fs::write(keep.join("points-4096.odg"), real(&o.doc, &o.bytes, &o.index).unwrap().bytes).unwrap();
 }
 
-// ---- CPDOUBLE.ODG: the glue points of a shape of the file whose connection rows the model changed ------------------------------------------
+// ---- The glue points of a shape of the file whose connection rows the model changed ------------------------------------------
 
 /// A `draw:rect` called `R` (id `r`) holding `n` glue point elements, ids 4 on, each a place the shape's own width and height make of its number.
 fn rect_with_points(n: u32) -> String {

@@ -42,7 +42,7 @@ const LINE_SPACING: f64 = -1.2;
 /// The face a run whose `Font` is 0 or empty is written with: the default face,
 /// Calibri, which the open Carlito stands in for where the machine has no Calibri. A draw.io file that names no face draws the label
 /// in Helvetica, which is wider, so a label that fits in DiaCraft can wrap in draw.io.
-const DEFAULT_FACE: &str = "Calibri";
+pub(super) const DEFAULT_FACE: &str = "Calibri";
 
 /// A shape's label.
 pub(super) struct Label {
@@ -57,7 +57,7 @@ pub(super) struct Label {
 }
 
 /// The label of the shape of `node` and its keys. `props` is the name each `Prop` row was written under, for the placeholders.
-pub(super) fn label(reader: &Reader<'_>, node: &Node, props: &PropNames, one_d: bool, written: &mut Written) -> Label {
+pub(super) fn label(reader: &Reader<'_>, node: &Node, props: &PropNames, one_d: bool, written: &mut Written, hidden: bool) -> Label {
     let at = node.at();
     let sheet = node.sheet();
     let case = case_of(reader, at);
@@ -114,7 +114,7 @@ pub(super) fn label(reader: &Reader<'_>, node: &Node, props: &PropNames, one_d: 
     if html {
         style.push(("html", "1".to_owned()));
     }
-    cell_keys(&mut style, &cell_look, bits, &block, &first_para, one_d);
+    cell_keys(&mut style, &cell_look, bits, &block, &first_para, one_d, hidden);
     if !blank && !one_d && !block.hidden && block.moved {
         written.note("drawio_write_text_moved", || case);
     }
@@ -692,7 +692,7 @@ fn background_of(reader: &Reader<'_>, sheet: &SheetRef) -> Option<String> {
 }
 
 /// The keys of the cell, in the order.
-fn cell_keys(style: &mut Vec<(&'static str, String)>, look: &CharLook, bits: u32, block: &Block, para: &ParaLook, one_d: bool) {
+fn cell_keys(style: &mut Vec<(&'static str, String)>, look: &CharLook, bits: u32, block: &Block, para: &ParaLook, one_d: bool, hidden: bool) {
     if let Some(font) = &look.font {
         style.push(("fontFamily", font.clone()));
     }
@@ -739,7 +739,7 @@ fn cell_keys(style: &mut Vec<(&'static str, String)>, look: &CharLook, bits: u32
     if para.flags == 1 {
         style.push(("textDirection", "rtl".to_owned()));
     }
-    if block.hidden {
+    if block.hidden && !hidden {
         style.push(("noLabel", "1".to_owned()));
     }
 }

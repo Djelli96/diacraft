@@ -345,8 +345,8 @@ fn a_call_that_names_the_format_pastes_it_with_no_dialog() {
     assert_eq!(shape.kind, ShapeType::Shape, "a text box, not the SVG");
     assert!((cell(&shape, "PinX") - 3.0).abs() < 1e-9 && (cell(&shape, "PinY") - 2.0).abs() < 1e-9);
     assert_eq!(desk.lock().unwrap().formats_read, [PasteFormat::Text]);
-    let refused = w.state_mut().execute("window.pasteSpecial", &json!({"format": "gif"})).unwrap_err().to_string();
-    assert!(refused.contains("gif") && refused.contains("svg") && refused.contains("files"), "{refused}");
+    let refused = w.state_mut().execute("window.pasteSpecial", &json!({"format": "webp"})).unwrap_err().to_string();
+    assert!(refused.contains("webp") && refused.contains("gif") && refused.contains("excalidraw") && refused.contains("files"), "{refused}");
 }
 
 /// The item is quiet with no system clipboard to list (the browser, a test window), while a text box is open, and for a program's call over the control

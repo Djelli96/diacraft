@@ -3,6 +3,7 @@
 use diacraft_doc::{Cell, CellName, ShapeType, Value};
 use diacraft_route::{Point, Rect};
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, ShapeBuilder};
+use serde_json::json;
 
 use super::build::{
     add, add_layers, boxed, glue, glue_both, group, line, on_layers, ours, page, page_in, placeable, reglue, remove, row_of_boxes, set_number, shift,
@@ -10,6 +11,8 @@ use super::build::{
 };
 use super::oracle::assert_matches;
 use super::{assert_same, plenty};
+use crate::Session;
+use crate::draw::connector_path;
 use crate::draw::reroute::Reroute;
 use crate::draw::route_scene::{LegsState, MAX_SCENE_SHAPES, Scene};
 use crate::draw::style::PathStyle;
@@ -260,15 +263,61 @@ fn a_changed_master_style_or_page_sheet_reads_again_whole() {
     let before = scene.reads().shapes;
     scene.put_right(&doc, 1, &mut plenty());
     assert_eq!(scene.reads().shapes - before, 6, "a changed style reads the page whole");
-    assert_eq!(scene.settings().clearance, (0.5, 0.125), "and the page's clearance is the new one");
+    let now = scene.settings();
+    assert_eq!((now.clearance, now.stub), ((0.1875, 0.1875), (0.5, 0.125)), "and the page's clearance and stub are the new ones");
     // The page's own sheet.
     let page_mut = crate::draw::page_mut(&mut doc, 1).unwrap();
     std::sync::Arc::make_mut(&mut page_mut.sheet).cells.insert(CellName::new("LineToNodeY"), Cell::constant(Value::from_text("0.25")));
     let before = scene.reads().shapes;
     scene.put_right(&doc, 1, &mut plenty());
     assert_eq!(scene.reads().shapes - before, 6, "a changed page sheet reads the page whole");
-    assert_eq!(scene.settings().clearance, (0.5, 0.25));
+    assert_eq!((scene.settings().clearance, scene.settings().stub), ((0.1875, 0.1875), (0.5, 0.25)));
     assert_same(&scene, &Scene::read(&doc, 1, &mut plenty()), "a changed page sheet");
+}
+
+/// The level leg of the connector from A to B that goes under C on a page whose `AvenueSizeX` and `AvenueSizeY` are 0.375 in, with the page's
+/// `LineToNodeX` and `LineToNodeY` at `node`.
+fn detour_under_c(node: f64) -> f64 {
+    let _legacy = crate::stencil::synthetic::legacy::install();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({})).unwrap();
+    s.execute(
+        "page.set_routing",
+        &json!({
+            "split": false,
+            "between_shapes": {"x": 0.375, "y": 0.375},
+            "connector_to_shape": {"x": node, "y": node}
+        }),
+    )
+    .unwrap();
+    let boxed = |s: &mut Session, x: f64| {
+        let made = s.execute("shape.drop", &json!({"master": "legacy.rectangle", "page": 1, "x": x, "y": 6.5})).unwrap();
+        let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
+        s.execute("shape.resize", &json!({"id": id, "x": x - 1.0, "y": 6.0, "width": 2.0, "height": 1.0})).unwrap();
+        id
+    };
+    let (a, b) = (boxed(&mut s, 2.25), boxed(&mut s, 8.25));
+    let made = s.execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": 5.25, "y": 6.9058})).unwrap();
+    let c = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
+    s.execute("shape.resize", &json!({"id": c, "x": 4.5, "y": 6.4058, "width": 1.5, "height": 1.0})).unwrap();
+    s.execute("shape.set_behavior", &json!({"ids": [c], "placement": "route_around"})).unwrap();
+    let made = s.execute("connector.add", &json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})).unwrap();
+    let k = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
+    let points = connector_path(s.document().unwrap(), 1, k).unwrap().points;
+    assert_eq!(points.len(), 6, "four bends under C: {points:?}");
+    let (left, right) = (points[2], points[3]);
+    assert!((left.1 - right.1).abs() < 1e-9, "one level leg under C: {points:?}");
+    left.1
+}
+
+/// A connector keeps half of `AvenueSize` from a shape it goes round, whatever `LineToNode` is, so C's level leg is at y 6.2183,
+/// 0.1875 in below C's bottom, at both connector-to-shape spacings.
+#[test]
+fn a_connector_spacing_does_not_widen_the_detour_round_a_shape() {
+    for node in [0.125, 0.5] {
+        let y = detour_under_c(node);
+        assert!((y - 6.2183).abs() < 1e-4, "LineToNode {node}: the level leg is at y {y}, wanted 6.2183");
+    }
 }
 
 /// A glue changes what is an obstacle without a read of a shape: the shapes that read 0 are obstacles once a connector is glued to them, and the `Connect` rows are passed once.

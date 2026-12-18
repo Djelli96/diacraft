@@ -16,12 +16,17 @@ OpenDocument drawings and templates (`.odg`, `.otg`, `.fodg`) and its own `.diac
 
 - opens draw.io diagrams (`.drawio`, `.dio`, and inside `.drawio.svg` and `.drawio.png` images) as new drawings, with their pages, shapes, connectors, text, data, pictures, background pages and page colours, and saves them as `.drawio` files or images again, or in the formats above;
 - opens Excalidraw drawings (`.excalidraw`, and scene and clipboard `.json`) as new drawings of editable shapes, text, groups and pictures ([mapping](docs/scene-json-import.md), [verification record](docs/scene-json-import-evidence.md));
-- opens an SVG or SVGZ file as a new drawing holding one picture, or adds it to a drawing by Insert, a drop or a copied file; Convert to Group turns such a picture into a group of shapes;
-- exports a page as PNG, SVG or PDF, or every page as one web page.
+- pastes a scene copied in Excalidraw as shapes, and saves a page as an Excalidraw scene, alone or inside a PNG or SVG picture;
+- opens legacy XML drawings, stencils and templates (`.vdx`, `.vsx`, `.vtx`) as new drawings and stencils;
+- opens Graphviz DOT (`.dot`, `.gv`), GraphML (`.graphml`) and BPMN 2.0 (`.bpmn`) files as new drawings;
+- opens an SVG or SVGZ file as a new drawing holding one picture, or adds it to a drawing by Insert, a drop or a copied file; Convert to Group turns such a picture, or an EMF or WMF picture, into a group of shapes;
+- exports a page as PNG, SVG or PDF, every page as one web page, or the pages as the slides of a presentation (`.pptx`).
+
+[`docs/file-format-parity.md`](docs/file-format-parity.md) says what each format keeps and leaves out.
 
 ## Status
 
-**0.2.7, an early release.** Many of the window's controls are drawn and not working yet; [`ROADMAP.md`](ROADMAP.md) says what comes next. What works:
+**0.2.8, an early release.** Many of the window's controls are drawn and not working yet; [`ROADMAP.md`](ROADMAP.md) says what comes next. What works:
 
 - a window laid out like a diagramming app: ribbon, Shapes window, rulers and grid, page tabs, status bar and File view;
 - opening `.vsdx` files, draw.io diagrams, Excalidraw drawings and OpenDocument drawings (`diacraft FILE`, or File, Open) and drawing every page;
@@ -31,20 +36,19 @@ OpenDocument drawings and templates (`.odg`, `.otg`, `.fodg`) and its own `.diac
 - `diacraft-cli convert FILE --out PATH`, which writes the type that `PATH`'s extension names ([`docs/cli.md`](docs/cli.md));
 - a command engine, a control channel, a CLI and an MCP server.
 
-New in 0.2.7:
+New in 0.2.8:
 
-- shape effects (reflection, glow, soft edges, bevel and 3-D rotation) in the Format Shape pane, and the theme's effect and connector sets;
-- data from a text file or a workbook: the External Data window, Link Data, Refresh, and data graphics with their gallery and a legend;
-- Check Diagram, Compare Drawings, shape reports as CSV, Save as Web Page and Copy Page as Picture;
-- KeyTips, the Help pane, ScreenTips, F1 help and a search box in the title bar;
-- a hand-drawn look, Edit Points, and draw.io's library shapes opened as DiaCraft's own;
-- recovery copies of unsaved drawings, printed headers and footers, and a drawing's properties on the Info page;
-- stencils on demand: the browser version fetches a stencil when you open it.
+- the ribbon, the mini toolbar and the drawing's right-click menu in Brazilian Portuguese, Danish, French, German, Italian, Spanish or Swedish, chosen in File, Options, Language ([how](docs/localization-parity.md#interface-language));
+- a spelling check that marks a misspelled word while you edit a shape's text, and goes through a drawing's words with F7, in the desktop app ([what it covers](docs/localization-parity.md#document-language-and-help));
+- English spelling checked in the browser version too;
+- from contributors' pull requests: DOT, GraphML, BPMN 2.0 and legacy XML files opened, Excalidraw scenes saved, and slides exported;
+- Mermaid flowcharts opened and pasted as drawings, from a contributor's pull request ([#51](https://github.com/intergrado/diacraft/pull/51));
+- connectors that go round shapes in their way, Distribute, Auto Align, more snap targets, touch, and more than one view of a drawing (New Window);
+- the master editor and editable stencils, from the command line and the MCP server only; the window comes in 0.3.1.
 
 More to read:
 
 - [The stencil list](docs/stencils.md): 275 built-in stencils with 6,883 masters, and the 95 templates of File, New.
-- [Interface language](docs/localization-parity.md#interface-language): the ribbon's tab names and four of its controls in Danish, French, German, Italian, Spanish or Swedish.
 - [Connector labels](docs/file-format-parity.md#connector-labels): how a label moves and turns with its connector, drawn or from a draw.io, VSDX or `.odg` drawing.
 - [The window's look](docs/ui-parity.md) and [the octopus icon](docs/branding.md).
 
@@ -71,7 +75,7 @@ Most of DiaCraft's code and documentation is written by AI coding agents, and th
 
 - DiaCraft is written from public information only. Nothing from another vendor's program is used (no binaries, stencils, templates, fonts or help files), and no code under a copyleft licence is copied.
 - The desktop application whose files DiaCraft opens and saves, which the docs call the reference app, is never taken apart: how it behaves comes from its public documentation and public sample files, and claims about that stay marked unverified.
-- Lints refuse `unsafe`, `unwrap`, `expect` and `panic` in shipped code, the file readers are fuzzed, more than 750 properties are proved with Kani, and a full gate of more than 33,000 tests passes before anything is pushed.
+- Lints refuse `unsafe`, `unwrap`, `expect` and `panic` in shipped code, the file readers are fuzzed, more than 1,000 properties are proved with Kani, and a full gate of more than 36,000 tests passes before anything is pushed.
 - Code copied from other projects is listed in [`docs/provenance.md`](docs/provenance.md) and every asset in [`ATTRIBUTION.md`](ATTRIBUTION.md); the branding art is AI-assisted, as [`NOTICE`](NOTICE) says.
 
 **The files DiaCraft writes are being tested by opening them in the reference app, in LibreOffice Draw and in draw.io.** If a DiaCraft file does not open as you expect in one of them, a public issue saying what happened helps a lot.
@@ -87,14 +91,3 @@ The licences of the libraries DiaCraft is built from are in [`THIRD-PARTY-LICENS
 ## Forked dependencies
 
 Some libraries DiaCraft is built from come from forks in the [`intergrado`](https://github.com/intergrado) organisation, each pinned in [`Cargo.toml`](Cargo.toml) at a full revision. [`docs/forked-dependencies.md`](docs/forked-dependencies.md) lists each fork, why it is kept, its upstream pull requests and when it goes back to the official version.
-
-## Revision history
-
-| Date | Change | Summary |
-|---|---|---|
-| 2026-12-15 | major | A short README; the stencil list moves to docs/stencils.md, the connector-label notes to docs/file-format-parity.md and the build notes to CONTRIBUTING.md (the owner, 2026-12-15) |
-| 2026-12-15 | minor | The forked dependencies are listed in docs/forked-dependencies.md, which the README links (the owner, 2026-12-15) |
-| 2026-12-14 | minor | The video line points to the overview of 0.2.6 and the channel's other videos (the owner, 2026-12-14); the web build fetches the help topics and the stencils too |
-| 2026-12-13 | minor | The status is 0.2.7; the list of what is new names recovery copies, printed headers and footers and the Info page |
-| 2026-12-12 | minor | A list of what 0.2.7 adds; the web module's size is left to the hardware parity page |
-| 2026-12-06 | minor | Describe editable scene JSON import and link its mapping and verification evidence |

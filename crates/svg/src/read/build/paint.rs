@@ -93,7 +93,15 @@ fn lay(builder: &mut Builder<'_>, ink: &Ink, pose: Pose) -> Option<Laid> {
     match ink {
         Ink::Solid(_) => None,
         Ink::Linear { normal, offset, stops } => linear(builder, *normal, *offset, stops, pose),
-        Ink::Radial { stops } => Some(Laid { dir: 3, angle: 0.0, stops: stops.to_vec() }),
+        Ink::Radial { stops } => {
+            let mut stops = stops.to_vec();
+            if stops.len() > SHAPE_STOPS {
+                builder.note(NoteKind::GradientStops);
+                let last = stops.len() - 1;
+                stops = (0..SHAPE_STOPS).filter_map(|i| stops.get(i * last / (SHAPE_STOPS - 1)).copied()).collect();
+            }
+            Some(Laid { dir: 3, angle: 0.0, stops })
+        }
     }
 }
 

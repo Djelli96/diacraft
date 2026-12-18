@@ -22,6 +22,9 @@ pub const MARKER_INSET: f64 = 0.3;
 /// How many characters of a shape's text head a comment's card.
 pub const HEAD_CHARS: usize = 80;
 
+/// The attributes of a comment an `.odg` file holds and a save as `.odg` writes back (an annotation's place, size, display and name), under the names the model keeps them by.
+const ODF_KEPT: [&str; 6] = ["svg:x", "svg:y", "svg:width", "svg:height", "office:display", "office:name"];
+
 /// What a comment's shape gives: where its marker is, in paper inches (x right, y up from the page's lower left), and the head of its card.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShapeFacts {
@@ -92,8 +95,9 @@ pub fn shape_facts(doc: &Document, page: u32, wanted: &HashSet<u32>) -> Result<H
 #[must_use]
 pub fn odg_words(doc: &Document) -> Option<String> {
     let comments = &doc.comments;
-    // What a VSDX file kept is not prefixed (`AutoCommentType`); what an `.odg` kept is (`svg:x`).
-    let held = |(name, value): (&str, &str)| !name.contains(':') && (name, value) != ("AutoCommentType", "0");
+    // What a VSDX file kept is its attributes whatever their prefix (`AutoCommentType`, `xml:lang`, an extension's `x:mark`); what an `.odg` kept is the few annotation attributes it writes
+    // back (`ODF_KEPT`). A declaration of a prefix is no data of its own.
+    let held = |(name, value): (&str, &str)| !ODF_KEPT.contains(&name) && !name.starts_with("xmlns") && (name, value) != ("AutoCommentType", "0");
     let of_vsdx = comments.iter().filter(|c| c.raw.iter().any(held)).count();
     // An empty `Name` or `Initials` the file had is kept in `raw` so that a VSDX file is written as it was read: it is nothing an `.odg` lacks.
     let authors = comments.authors().filter(|a| a.raw.iter().any(|(name, _)| !matches!(name, "Name" | "Initials"))).count();
@@ -118,3 +122,6 @@ pub fn odg_words(doc: &Document) -> Option<String> {
         if left_out.len() == 1 { "it" } else { "them" }
     ))
 }
+
+#[cfg(test)]
+mod tests;

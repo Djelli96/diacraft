@@ -121,13 +121,13 @@ fn a_shape_is_one_dimensional_when_any_of_its_ends_is_there() {
 }
 
 #[test]
-fn language_names_two_tags_and_nothing_else() {
+fn language_gives_a_tag_its_lcid() {
     for (formula, want) in [
         ("LANGUAGE(\"en-us\")", E::N(1033.0)),
         ("LANGUAGE(\"es-es\")", E::N(3082.0)),
         ("LANGUAGE(\"EN-US\")=LANGUAGE(1033)", E::B(true)),
         ("LANGUAGE(\"zz-qq\")", E::Err(Bad)),
-        ("LANGUAGE(\"fr-fr\")", E::Err(Bad)),
+        ("LANGUAGE(\"fr-fr\")", E::N(1036.0)),
     ] {
         assert_eq!(mismatch(&eval_on(|s| s, formula), &want), None, "{formula}");
     }

@@ -220,9 +220,13 @@ fn frozen_chain(s: &mut Session) -> Vec<u32> {
 fn a_layout_whose_every_shape_is_on_a_locked_layer_is_an_error() {
     let mut s = blank_session();
     frozen_chain(&mut s);
-    for (id, params, done) in
-        [("page.relayout", json!({}), "laid out"), ("shape.autospace", json!({}), "spaced"), ("shape.move_off_page_breaks", json!({}), "moved")]
-    {
+    for (id, params, done) in [
+        ("page.relayout", json!({}), "laid out"),
+        ("shape.autospace", json!({}), "spaced"),
+        ("shape.autoalign", json!({}), "lined up"),
+        ("shape.autoalign_space", json!({}), "lined up and spaced"),
+        ("shape.move_off_page_breaks", json!({}), "moved"),
+    ] {
         let words = fails(&mut s, id, params);
         assert!(words.contains("on a locked layer") && words.contains(&format!("nothing was {done}")), "{id}: {words}");
     }

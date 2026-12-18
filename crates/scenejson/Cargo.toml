@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Bounded scene JSON import into editable diagram cells"
+description = "Bounded scene JSON import into editable diagram cells, and the scene JSON of a page"
 publish = false
 
 [lints]
@@ -15,6 +15,11 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 diacraft-doc = { workspace = true }
 diacraft-color = { workspace = true }
+# The text chunk of a PNG that carries its scene.
+diacraft-container = { workspace = true }
+# The pictures of a scene, and the scene inside an SVG, are Base64 text; the scene inside a picture is packed as a zlib stream (`rust_backend`: no C).
+base64 = { workspace = true }
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 png = { workspace = true }
 zune-jpeg = { workspace = true }
 zune-core = { workspace = true }

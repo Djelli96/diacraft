@@ -47,3 +47,21 @@ pub(crate) fn place_row(want: &[f64], weight: &[f64], sep: &[f64], out: &mut [f6
         }
     }
 }
+
+/// [`place_row`], with the middle of the first item at least `low` and that of the last at most `high` (either may be infinite). The places a bound does not reach are
+/// those of `place_row`; where the bounds leave less room than the spaces need, `low` wins.
+pub(crate) fn place_between(want: &[f64], weight: &[f64], sep: &[f64], (low, high): (f64, f64), out: &mut [f64]) {
+    place_row(want, weight, sep, out);
+    let n = want.len().min(weight.len()).min(out.len());
+    // What a place is past the first item's, at the least; the bounds are on the first and the last, so on every place once that is taken off.
+    let space = |i: usize| sep.get(i).copied().unwrap_or(0.0).max(0.0);
+    let last: f64 = (0..n.saturating_sub(1)).map(space).sum();
+    let mut offset = 0.0;
+    for (i, slot) in out.iter_mut().take(n).enumerate() {
+        offset += i.checked_sub(1).map_or(0.0, space);
+        *slot = (*slot - offset).min(high - last).max(low) + offset;
+    }
+}
+
+#[cfg(test)]
+mod tests;

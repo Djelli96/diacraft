@@ -84,10 +84,16 @@
             <li><strong>Alignment</strong>: for a hierarchy, how the shapes of each level line up. It is greyed for the other styles.</li>
             <li><strong>Spacing (in)</strong>: the space between shapes, in inches.</li>
           </ul>
+          <p>In a Flowchart, a connector that skips a step moves no shape. A right-angle or curved connector goes round the shape in between, and a straight one runs through it.</p>
           <p>Under <strong>Connectors</strong>:</p>
           <ul>
             <li><strong>Style</strong>, <strong>Right Angle</strong> or <strong>Straight</strong>, and <strong>Appearance</strong>, <strong>Straight</strong> or <strong>Curved</strong>.</li>
-            <li><strong>Apply routing style to connectors</strong>: the page's connectors take that style.</li>
+            <li><strong>Apply routing style to connectors</strong>: ticked, the style and appearance are applied. Cleared, neither changes, and the connectors are routed again.
+              <ul>
+                <li>With <strong>Current page</strong>, the page takes them, and every connector follows the page. A connector that you gave a style of its own, such as <strong>Straight Lines</strong>, keeps it.</li>
+                <li>With <strong>Selection</strong>, only the connectors of the selection take them: those selected, and those with both ends on selected shapes. The page and the other connectors keep their own.</li>
+              </ul>
+            </li>
           </ul>
           <p><strong>Enlarge page to fit drawing</strong> lets the page grow when the layout needs more room.</p>
           <p>Under <strong>Apply settings to</strong>, choose <strong>Selection</strong>, the shapes selected (greyed when nothing is), or <strong>Current page</strong>, every shape of the page.</p>
@@ -95,7 +101,7 @@
         </section>
         <section id="ok">
           <h2>Apply, OK and Cancel</h2>
-          <p>Nothing changes until <strong>Apply</strong> or <strong>OK</strong>. <strong>Apply</strong> lays the shapes out and keeps the dialog open, so you can try another setting; <strong>OK</strong> lays them out and closes it. Each is one step that Undo (Ctrl+Z, or ⌘Z on a Mac) takes back. <strong>Cancel</strong> or Esc (⎋ on a Mac) changes nothing more.</p>
+          <p>Nothing changes until <strong>Apply</strong> or <strong>OK</strong>. <strong>Apply</strong> lays the shapes out and keeps the dialog open, so you can try another setting; <strong>OK</strong> lays them out and closes it. Each is one step, called Lay Out Shapes, that Undo (Ctrl+Z, or ⌘Z on a Mac) takes back. <strong>Cancel</strong> or Esc (⎋ on a Mac) changes nothing more.</p>
         </section>
         <section id="spacing">
           <h2>Spacing Options</h2>

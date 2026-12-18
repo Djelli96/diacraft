@@ -1,5 +1,5 @@
 //! A halving after a save and a reopen removes the same points it would have removed before the save (design §11.4), in VSDX and `.diacraft`; and a file whose
-//! marker was taken out has originals only and nothing to halve. The `.odg` writer for changed points is CPDOUBLE.ODG's (its tests are `conn_points_files`): what is held here
+//! marker was taken out has originals only and nothing to halve. The `.odg` writer for changed points has its tests in `conn_points_files`: what is held here
 //! of `.odg` is only that the marker, which no `.odg` of ours wrote before, does not stop a drawing being saved and read again.
 
 use serde_json::json;

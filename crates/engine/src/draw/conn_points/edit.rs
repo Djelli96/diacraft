@@ -175,13 +175,13 @@ struct Halving {
 
 /// An end of a connector glued to a removed point: where it goes (the row's number after the halving, or the whole shape).
 #[derive(Clone, Debug)]
-struct EndChoice {
-    connector: u32,
+pub(super) struct EndChoice {
+    pub(super) connector: u32,
     /// Where the connector is, as the call found it.
-    at: Option<ShapeRef>,
-    which: Which,
-    from: u32,
-    to: Option<u32>,
+    pub(super) at: Option<ShapeRef>,
+    pub(super) which: Which,
+    pub(super) from: u32,
+    pub(super) to: Option<u32>,
 }
 
 fn base_change(loaded: &Loaded) -> ShapeChange {
@@ -486,7 +486,7 @@ struct Connectors {
 }
 
 /// Which end a `Connect` row is of, by the cell it names.
-fn which_of(from_cell: Option<&str>) -> Option<Which> {
+pub(super) fn which_of(from_cell: Option<&str>) -> Option<Which> {
     match from_cell {
         Some("BeginX" | "BeginY") => Some(Which::Begin),
         Some("EndX" | "EndY") => Some(Which::End),
@@ -831,7 +831,7 @@ fn prepare(doc: &Document, page: u32, request: &Request) -> Result<Prepared, Pro
 /// Glues the ends that no point is left to take to the whole shape (`ToPart` 3, `ToCell` `PinX`): the Connect rows, and the end's cells as the `_WALKGLUE` formulas of a whole-shape end
 /// with the places they are now as their results, and the end's trigger naming the shape, which the engine then places as any whole-shape end is placed. Done before
 /// the references are renumbered, so that nothing names a row that has no successor.
-fn glue_to_whole(doc: &mut Document, page: u32, shape: u32, ends: &[EndChoice]) -> Result<(), Problem> {
+pub(super) fn glue_to_whole(doc: &mut Document, page: u32, shape: u32, ends: &[EndChoice]) -> Result<(), Problem> {
     if ends.is_empty() {
         return Ok(());
     }

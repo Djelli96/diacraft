@@ -131,16 +131,16 @@ fn a_rectangle_is_a_shape_with_no_master_whose_rows_are_shares_of_its_box_and_wh
     ] {
         assert_eq!(local(d, 1, name), Some((formula.map(str::to_owned), Some(value.to_owned()))), "{name}");
     }
-    // The rows are the Rectangle master's: a move and four lines back to the start, each coordinate a share of the box.
-    assert_eq!(kinds(d, 1), ["MoveTo", "LineTo", "LineTo", "LineTo", "LineTo"]);
+    // The rows are the Rectangle tool's: a relative move and four relative lines back to the start, each coordinate a plain number, the share of the box.
+    assert_eq!(kinds(d, 1), ["RelMoveTo", "RelLineTo", "RelLineTo", "RelLineTo", "RelLineTo"]);
     let rows = rows(d, 1);
     let xy = |i: usize| (rows[i].1["X"], rows[i].1["Y"]);
-    assert_eq!([xy(0), xy(1), xy(2), xy(3), xy(4)], [(0.0, 0.0), (3.0, 0.0), (3.0, 1.5), (0.0, 1.5), (0.0, 0.0)]);
+    assert_eq!([xy(0), xy(1), xy(2), xy(3), xy(4)], [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)]);
     let section = shape_of(d, 1).sheet.sections.iter().find(|sec| sec.name.as_str() == "Geometry").unwrap();
     let formula_of = |row: usize, cell: &str| {
         section.rows.get(row).unwrap().cells.get(&diacraft_doc::CellName::new(cell)).unwrap().formula.text().map(str::to_owned)
     };
-    assert_eq!((formula_of(1, "X"), formula_of(2, "Y"), formula_of(1, "Y")), (Some("Width".to_owned()), Some("Height".to_owned()), None));
+    assert_eq!((formula_of(1, "X"), formula_of(2, "Y"), formula_of(1, "Y")), (None, None, None), "plain numbers");
     assert_eq!(flag(d, 1, "NoFill"), 0.0, "a closed path takes the fill");
     let points = connection_points(d, 1, 1);
     assert_eq!(points.len(), 4);
@@ -403,7 +403,7 @@ fn a_line_goes_on_from_the_end_vertex_of_a_path_as_one_shape_and_the_stroke_is_t
     assert_eq!(d.page(1).unwrap().shapes.len(), 1, "one shape");
     assert_eq!(flag(d, 1, "NoFill"), 1.0, "still open");
     // One undo step takes the segment back, as Ctrl+Z removes segments in reverse order.
-    assert_eq!(s.history().unwrap().next_undo_label(), Some("Draw a Shape"));
+    assert_eq!(s.history().unwrap().next_undo_label(), Some("Add Segment"));
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(kinds(doc(&s), 1), ["MoveTo", "LineTo"]);
     assert_eq!(check_session(&s), Ok(()));
@@ -722,7 +722,7 @@ fn d1d_v5_drawing_on_from_the_end_of_a_line_makes_a_shape_with_a_box_and_one_und
     for (i, want) in [(0, (0.0, 0.0)), (1, (50.0, 0.0)), (2, (50.0, 40.0))] {
         assert!(close_to(rows[i].1["X"] / MM, want.0) && close_to(rows[i].1["Y"] / MM, want.1), "row {i}: {:?}", rows[i].1);
     }
-    assert_eq!(formula_of_row(d, 1, 2, "X").as_deref(), Some("Width"), "shares of the box, as a drawn path writes them");
+    assert_eq!(formula_of_row(d, 1, 2, "X").as_deref(), Some("Width*1"), "shares of the box, as a drawn path writes them");
     assert_eq!(flag(d, 1, "NoFill"), 1.0);
     assert_eq!(check_session(&s), Ok(()));
     run(&mut s, "edit.undo", json!({}));

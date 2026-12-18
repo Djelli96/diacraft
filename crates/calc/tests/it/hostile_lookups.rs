@@ -307,6 +307,53 @@ fn a_shape_among_two_hundred_thousand_is_found_by_its_id_through_one_listing_of_
     assert!(r.stats.steps >= 200_000, "{} steps: {r:?}", r.stats.steps);
 }
 
+/// `n` top-level instances of a master "Disc", none with a name of its own, and a shape of `readers` cells that read the `Width` of one of them by the master's name and its `ID`.
+fn nameless_instances(n: u32, readers: u32) -> Document {
+    let mut page = PageBuilder::new();
+    for id in 1..=n {
+        page = page.shape(ShapeBuilder::new(id).master(2).cell("Width", "2"));
+    }
+    let cells = (0..readers).map(|k| reader(k, &format!("Disc.{}!Width", n - k), "2")).collect();
+    DocBuilder::new()
+        .master(2, MasterBuilder::new().name("Disc").shape(ShapeBuilder::new(1)))
+        .page(1, page.shape(readers_shape(n + 1, cells)))
+        .build()
+}
+
+#[test]
+fn a_shape_with_no_name_among_fifty_thousand_is_found_by_its_masters_name_and_id_through_one_listing_of_the_level() {
+    // The level is listed once, a step for each shape, with one more map from the master's name and the `ID` to the place; 3,000 reads then cost a few steps each. A scan of the
+    // level for each read would be 150 million steps.
+    let doc = nameless_instances(50_000, 3_000);
+    let r = run(&doc, OperandMode::Cached);
+    assert_eq!(r.agreed, 3_000, "{r:?}");
+    assert!(r.stats.steps >= 50_000, "{} steps: {r:?}", r.stats.steps);
+    assert!(r.stats.steps <= 1_000_000, "{} steps: {r:?}", r.stats.steps);
+}
+
+/// A shape with `rows` `Control` rows, each named, and `readers` cells that read the `X` of one of them by its number.
+fn numbered_controls(rows: u32, readers: u32) -> Document {
+    let mut shape = ShapeBuilder::new(1);
+    for k in 0..rows {
+        shape = shape.row_cell("Control", None, RowKey::name(&format!("r{k}")), "X", "2");
+    }
+    for k in 0..readers {
+        shape = shape.row_formula("User", None, RowKey::name(&format!("R{k}")), "Value", &format!("Controls.X{}", rows - k), "2");
+    }
+    DocBuilder::new().page(1, PageBuilder::new().shape(shape)).build()
+}
+
+#[test]
+fn a_row_among_ten_thousand_is_found_by_its_number_through_one_listing_of_the_sections_rows() {
+    // The rows of the section are listed once for the sheet, a step for each; 3,000 reads by number then cost a few steps each, where a count of the rows for each read would
+    // be 30 million.
+    let doc = numbered_controls(10_000, 3_000);
+    let r = run(&doc, OperandMode::Cached);
+    assert_eq!(r.agreed, 3_000, "{r:?}");
+    assert!(r.stats.steps >= 10_000, "{} steps: {r:?}", r.stats.steps);
+    assert!(r.stats.steps <= 1_500_000, "{} steps: {r:?}", r.stats.steps);
+}
+
 #[test]
 fn a_difference_prints_both_values_and_a_text_of_sixteen_megabytes_is_charged_for_the_printing() {
     // A cell whose result is the shared title and whose saved value is `x` differs; listing it prints the title, a pass over 16 MiB that no

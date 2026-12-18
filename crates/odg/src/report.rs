@@ -69,6 +69,9 @@ pub struct ReadWork {
     pub equation_steps: u64,
     /// Operations run to evaluate equations and the parameters of paths, handles, glue points and text areas.
     pub equation_ops: u64,
+    /// Steps of the search for rings among the connectors that name connectors: each such connector once, each edge from it to a connector it
+    /// names once, and each connector taken off the search's stack once, however the connectors name one another (rings and back-edges included).
+    pub ring_steps: u64,
     /// Bytes of expression text compiled for enhanced geometries: each equation's formula and each parameter of a path, a glue point or a
     /// text area that is not a plain number, once. A parameter's bytes are charged to the items (one for 64 bytes) when it is read, so an
     /// arc that makes no row still pays for its parameters.

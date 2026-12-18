@@ -13,6 +13,8 @@ use diacraft_doc::{Cell, CellName, Row, Value};
 use super::route::P;
 use crate::stencil::number_text;
 
+pub(super) mod cubic;
+
 /// The unit of the cell `A` of an `ArcTo` jump row in the files (drawing units).
 pub(super) const BOW_UNIT: &str = "DL";
 
@@ -28,8 +30,8 @@ pub(crate) enum Seg {
     Arc { to: P, bow: f64 },
     /// `PolylineTo`: the points on the way to `to`, which is `X` and `Y`; `via` is the constructor `POLYLINE` in `A`.
     Poly { to: P, via: Vec<P> },
-    /// `NURBSTo`: a quadratic spline, clamped, from the pen through the control points `via` (the pen is the first control point) to `to`, which is the
-    /// last. Needs at least one `via`.
+    /// `NURBSTo`: a cubic spline, clamped, from the pen through the control points `via` (the pen is the first control point) to `to`, which is the
+    /// last. Needs at least two `via`; its knots are those of ([`cubic::knots`]).
     Spline { to: P, via: Vec<P> },
 }
 
@@ -58,24 +60,20 @@ pub(super) fn polyline_text(via: &[P]) -> String {
     text
 }
 
-/// The knot at `place` of the list a clamped quadratic spline of `n` control points writes: the first `n + 1` of the usual `n + 3`
-/// (0, 0, 0, 1, 2, ..., n - 2, n - 2, n - 2); a `NURBSTo` row lists those and implies the rest by repeating the last one.
-fn knot(place: usize, n: usize) -> f64 {
-    if place < 3 { 0.0 } else { place.saturating_sub(2).min(n.saturating_sub(2)) as f64 }
-}
-
-/// The `NURBS(...)` constructor and the cells `A`, `B`, `C`, `D` of a quadratic spline from the pen through `via` to `to` (`n` control points counting
-/// the pen and `to`): `A` the second-to-last knot, `B` the last weight, `C` the first knot, `D` the first weight.
-fn spline_cells(row: &mut Row, via: &[P]) {
-    let n = via.len() + 2;
-    let mut text = format!("NURBS({},2,1,1", number_text(knot(n, n)));
-    for (i, p) in via.iter().enumerate() {
-        text.push_str(&format!(",{},{},{},1", number_text(p.0), number_text(p.1), number_text(knot(i + 1, n))));
+/// The `NURBS(...)` constructor and the cells `A`, `B`, `C`, `D` of the cubic spline whose control points are `control` (the pen, the middle ones and the end): `A` the second-to-last
+/// listed knot, `B` the last weight, `C` the first knot, `D` the first weight.
+fn spline_cells(row: &mut Row, control: &[P]) {
+    let knots = cubic::knots(control);
+    let knot = |place: usize| knots.get(place).copied().unwrap_or(0.0);
+    let n = control.len();
+    let mut text = format!("NURBS({},3,1,1", number_text(knot(n)));
+    for (place, p) in control.iter().enumerate().skip(1).take(n.saturating_sub(2)) {
+        text.push_str(&format!(",{},{},{},1", number_text(p.0), number_text(p.1), number_text(knot(place))));
     }
     text.push(')');
-    put(row, "A", plain(knot(n - 1, n)));
+    put(row, "A", plain(knot(n.saturating_sub(1))));
     put(row, "B", plain(1.0));
-    put(row, "C", plain(knot(0, n)));
+    put(row, "C", plain(knot(0)));
     put(row, "D", plain(1.0));
     put(row, "E", Cell::constant(Value::from_text(&text)).with_unit("NURBS"));
 }
@@ -84,6 +82,8 @@ fn spline_cells(row: &mut Row, via: &[P]) {
 /// of the route stays on the end of the connector when the connector's ends move and its rows do not.
 pub(crate) fn rows(segs: &[Seg], follow_width: bool) -> Vec<Arc<Row>> {
     let last = segs.len().saturating_sub(1);
+    // Where the pen stands before each segment: the first control point of a spline.
+    let mut pen = (0.0, 0.0);
     segs.iter()
         .enumerate()
         .map(|(i, seg)| {
@@ -106,9 +106,13 @@ pub(crate) fn rows(segs: &[Seg], follow_width: bool) -> Vec<Arc<Row>> {
             match seg {
                 Seg::Arc { bow, .. } => put(&mut row, "A", plain(*bow).with_unit(BOW_UNIT)),
                 Seg::Poly { via, .. } => put(&mut row, "A", Cell::constant(Value::from_text(&polyline_text(via))).with_unit("POLYLINE")),
-                Seg::Spline { via, .. } => spline_cells(&mut row, via),
+                Seg::Spline { via, .. } => {
+                    let control: Vec<P> = std::iter::once(pen).chain(via.iter().copied()).chain(std::iter::once(to)).collect();
+                    spline_cells(&mut row, &control);
+                }
                 Seg::Move(_) | Seg::Line(_) => {}
             }
+            pen = to;
             Arc::new(row)
         })
         .collect()
@@ -119,10 +123,14 @@ pub(crate) fn polyline(points: &[P]) -> Vec<Seg> {
     points.iter().enumerate().map(|(i, p)| if i == 0 { Seg::Move(*p) } else { Seg::Line(*p) }).collect()
 }
 
-/// The path of a curved connector through the control polygon `points`: a quadratic spline that starts on the first point and ends on the last,
-/// both tangent to the legs there, and is drawn smooth inside the corners. Two points are one straight line.
-pub(crate) fn curve(points: &[P]) -> Vec<Seg> {
-    match points {
+/// The path of a curved connector along the right-angle `route`: the cubic of ([`cubic::control_points`]).
+pub(crate) fn curve(route: &[P]) -> Vec<Seg> {
+    curve_through(&cubic::control_points(route))
+}
+
+/// The path of the cubic whose control points are `control`: it starts on the first and ends on the last. Two points, as a route of no length has, are one straight line.
+pub(crate) fn curve_through(control: &[P]) -> Vec<Seg> {
+    match cubic::polygon(control).as_slice() {
         [] => Vec::new(),
         [only] => vec![Seg::Move(*only)],
         [first, last] => vec![Seg::Move(*first), Seg::Line(*last)],
@@ -134,7 +142,8 @@ pub(crate) fn curve(points: &[P]) -> Vec<Seg> {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use diacraft_geom::Nurbs;
+    use diacraft_geom::kurbo::Point;
+    use diacraft_geom::{Nurbs, NurbsCurve};
 
     use super::*;
 
@@ -183,38 +192,139 @@ mod tests {
         assert_eq!((parsed.x_is_share, parsed.y_is_share, parsed.points.len()), (false, false, 1));
     }
 
+    /// What a curved connector writes for a right-angle route, read from `Geometry1`'s rows as a file holds them: the control points (the pen, each of the constructor's groups, the end),
+    /// the listed knots (`C`, the groups', `A` and the constructor's first argument) and the curve they draw.
+    struct Written {
+        control: Vec<P>,
+        knots: Vec<f64>,
+        curve: NurbsCurve,
+    }
+
+    fn written(route: &[P]) -> Written {
+        let out = rows(&curve(route), false);
+        let kinds: Vec<&str> = out.iter().map(|r| r.row_type.as_deref().unwrap()).collect();
+        assert_eq!(kinds, ["MoveTo", "NURBSTo"], "{route:?}");
+        let number = |i: usize, name: &str| text_of(&out[i], name).parse::<f64>().unwrap();
+        let nurbs = Nurbs::from_text(&text_of(&out[1], "E")).unwrap();
+        assert_eq!(nurbs.degree, 3.0, "A cubic");
+        assert!(!nurbs.x_is_share && !nurbs.y_is_share, "local units, type 1");
+        assert_eq!((number(1, "B"), number(1, "C"), number(1, "D")), (1.0, 0.0, 1.0));
+        assert!(nurbs.points.iter().all(|p| p.weight == 1.0), "every weight 1");
+        let mut control = vec![(number(0, "X"), number(0, "Y"))];
+        control.extend(nurbs.points.iter().map(|p| (p.x, p.y)));
+        control.push((number(1, "X"), number(1, "Y")));
+        let mut knots = vec![number(1, "C")];
+        knots.extend(nurbs.points.iter().map(|p| p.knot));
+        knots.push(number(1, "A"));
+        knots.push(nurbs.last_knot);
+        let points = control.iter().map(|&(x, y)| Point::new(x, y)).collect();
+        let curve = NurbsCurve::new(nurbs.degree, points, vec![1.0; control.len()], &knots).unwrap();
+        Written { control, knots, curve }
+    }
+
+    /// Whether two numbers are the same to the fourth decimal.
+    fn near4(a: f64, b: f64) -> bool {
+        (a - b).abs() < 5.0e-5
+    }
+
+    /// The control points and the listed knots of the curve written for `route`.
+    fn assert_curve(route: &[P], control: &[P], knots: &[f64]) -> NurbsCurve {
+        let w = written(route);
+        assert_eq!(w.control.len(), control.len(), "{route:?}: {:?}", w.control);
+        assert!(w.control.iter().zip(control).all(|(a, b)| near4(a.0, b.0) && near4(a.1, b.1)), "{route:?}: {:?}", w.control);
+        assert_eq!(w.knots.len(), knots.len(), "{route:?}: {:?}", w.knots);
+        assert!(w.knots.iter().zip(knots).all(|(a, b)| near4(*a, *b)), "{route:?}: {:?}", w.knots);
+        w.curve
+    }
+
+    fn assert_through(curve: &NurbsCurve, t: f64, at: P) {
+        let p = curve.eval(t);
+        assert!(near4(p.x, at.0) && near4(p.y, at.1), "at {t}: {p:?}, expected {at:?}");
+    }
+
     #[test]
-    fn a_curve_through_four_points_is_a_quadratic_spline_the_geometry_crate_reads_back_as_clamped() {
-        let segs = curve(&[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (4.0, 2.0)]);
-        let rows = rows(&segs, false);
-        assert_eq!(rows.len(), 2);
-        let spline = &rows[1];
-        assert_eq!(spline.row_type.as_deref(), Some("NURBSTo"));
-        // Four control points, the knots 0, 0, 0, 1, 2 listed and 2, 2 implied: C 0, the tuples' knots 0 and 0, A 1, the last knot 2.
-        assert_eq!(text_of(spline, "E"), "NURBS(2,2,1,1,2,0,0,1,2,2,0,1)");
-        assert_eq!(
-            (text_of(spline, "A"), text_of(spline, "B"), text_of(spline, "C"), text_of(spline, "D")),
-            ("1".into(), "1".into(), "0".into(), "1".into())
+    fn route_v25_one_leg_is_a_cubic_with_its_inner_control_points_a_quarter_and_three_quarters_along() {
+        assert_curve(&[(1.0, 1.0), (4.0, 1.0)], &[(1.0, 1.0), (1.75, 1.0), (3.25, 1.0), (4.0, 1.0)], &[0.0, 0.0, 0.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn route_v26_one_bend_adds_a_quarter_point_on_each_leg() {
+        let curve = assert_curve(
+            &[(1.0, 1.0), (3.0, 1.0), (3.0, 4.0)],
+            &[(1.0, 1.0), (1.5, 1.0), (3.0, 1.0), (3.0, 3.25), (3.0, 4.0)],
+            &[0.0, 0.0, 0.0, 0.0, 1.0035, 2.1215],
         );
-        let nurbs = Nurbs::from_text(&text_of(spline, "E")).unwrap();
-        assert_eq!((nurbs.last_knot, nurbs.degree, nurbs.points.len()), (2.0, 2.0, 2));
-        // Three control points: knots 0, 0, 0, 1 listed.
-        let l = rows_of_three();
-        assert_eq!(text_of(&l[1], "E"), "NURBS(1,2,1,1,2,0,0,1)");
-        assert_eq!((text_of(&l[1], "A"), text_of(&l[1], "C")), ("0".to_owned(), "0".to_owned()));
-        // Five: 0, 0, 0, 1, 2, 3.
-        let five = super::rows(&curve(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (2.0, 1.0), (2.0, 2.0)]), false);
-        assert_eq!(text_of(&five[1], "E"), "NURBS(3,2,1,1,1,0,0,1,1,1,0,1,2,1,1,1)");
-        assert_eq!(text_of(&five[1], "A"), "2");
-    }
-
-    fn rows_of_three() -> Vec<Arc<Row>> {
-        rows(&curve(&[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0)]), false)
+        assert_through(&curve, curve.domain().1 / 2.0, (2.6442, 1.5944));
     }
 
     #[test]
-    fn a_curve_of_two_points_is_a_line_and_of_none_nothing() {
-        assert_eq!(curve(&[(0.0, 0.0), (3.0, 1.0)]), vec![Seg::Move((0.0, 0.0)), Seg::Line((3.0, 1.0))]);
-        assert!(curve(&[]).is_empty());
+    fn route_v27_a_z_has_a_midpoint_on_a_leg_more_than_five_times_a_neighbour() {
+        assert_curve(
+            &[(1.0, 1.0), (2.0, 1.0), (2.0, 4.0), (3.0, 4.0)],
+            &[(1.0, 1.0), (2.0, 1.0), (2.0, 4.0), (3.0, 4.0)],
+            &[0.0, 0.0, 0.0, 0.0, 1.2019],
+        );
+        let curve = assert_curve(
+            &[(1.0, 1.0), (1.25, 1.0), (1.25, 4.0), (3.0, 4.0)],
+            &[(1.0, 1.0), (1.25, 1.0), (1.25, 2.5), (1.25, 4.0), (3.0, 4.0)],
+            &[0.0, 0.0, 0.0, 0.0, 1.0035, 2.1612],
+        );
+        assert_through(&curve, curve.domain().1 / 2.0, (1.2505, 2.5533));
+    }
+
+    #[test]
+    fn route_v28_a_u_takes_its_vertices_and_a_long_middle_leg_its_midpoint() {
+        let curve = assert_curve(
+            &[(1.0, 4.0), (1.0, 5.0), (3.0, 5.0), (3.0, 4.0)],
+            &[(1.0, 4.0), (1.0, 5.0), (3.0, 5.0), (3.0, 4.0)],
+            &[0.0, 0.0, 0.0, 0.0, 0.6667],
+        );
+        assert_through(&curve, curve.domain().1 / 2.0, (2.0, 4.75));
+        assert_curve(
+            &[(1.0, 4.0), (1.0, 4.25), (4.0, 4.25), (4.0, 4.0)],
+            &[(1.0, 4.0), (1.0, 4.25), (2.5, 4.25), (4.0, 4.25), (4.0, 4.0)],
+            &[0.0, 0.0, 0.0, 0.0, 1.0035, 2.0069],
+        );
+    }
+
+    #[test]
+    fn route_v29_long_end_legs_take_midpoints() {
+        assert_curve(
+            &[(1.0, 1.0), (3.0, 1.0), (3.0, 1.25), (5.0, 1.25)],
+            &[(1.0, 1.0), (2.0, 1.0), (3.0, 1.0), (3.0, 1.25), (4.0, 1.25), (5.0, 1.25)],
+            &[0.0, 0.0, 0.0, 0.0, 0.6719, 1.3437, 2.0156],
+        );
+    }
+
+    #[test]
+    fn route_v30_four_bends_round_a_box_keep_the_curve_out_of_it() {
+        let route = [(5.5, 5.125), (5.5, 4.875), (4.75, 4.875), (4.75, 3.625), (5.5, 3.625), (5.5, 3.375)];
+        let curve = assert_curve(&route, &route, &[0.0, 0.0, 0.0, 0.0, 0.559, 0.9757, 1.5347]);
+        // The box B from (5, 3.875) to (6, 4.625): the curve stays outside it, nearest it 0.079 from its upper left corner.
+        let (low, high) = curve.domain();
+        let at: Vec<Point> = (0..=20_000).map(|i| curve.eval(low + (high - low) * f64::from(i) / 20_000.0)).collect();
+        assert!(!at.iter().any(|p| p.x > 5.0 && p.x < 6.0 && p.y > 3.875 && p.y < 4.625), "the curve goes into B");
+        let nearest = at.iter().map(|p| (p.x - 5.0).hypot(p.y - 4.625)).fold(f64::INFINITY, f64::min);
+        assert!(near4(nearest, 0.0790), "{nearest}");
+    }
+
+    #[test]
+    fn the_curve_of_a_route_walked_back_is_the_same_curve() {
+        for route in [
+            vec![(1.0, 1.0), (4.0, 1.0)],
+            vec![(1.0, 1.0), (3.0, 1.0), (3.0, 4.0)],
+            vec![(1.0, 1.0), (1.25, 1.0), (1.25, 4.0), (3.0, 4.0)],
+            vec![(1.0, 1.0), (3.0, 1.0), (3.0, 1.25), (5.0, 1.25)],
+        ] {
+            let there = written(&route).curve;
+            let back = written(&route.iter().rev().copied().collect::<Vec<_>>()).curve;
+            let ((low, high), (low_back, high_back)) = (there.domain(), back.domain());
+            assert!((low - low_back).abs() < 1.0e-6 && (high - high_back).abs() < 1.0e-6, "{route:?}");
+            for step in 0..=40 {
+                let t = low + (high - low) * f64::from(step) / 40.0;
+                let (a, b) = (there.eval(t), back.eval(low + high - t));
+                assert!((a.x - b.x).abs() < 1.0e-6 && (a.y - b.y).abs() < 1.0e-6, "{route:?} at {t}: {a:?} {b:?}");
+            }
+        }
     }
 }

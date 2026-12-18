@@ -33,7 +33,7 @@
 //!   An explicitly set local `TxtAngle` stays relative to the shape. See the native gesture vectors.
 
 use diacraft_calc::Changes;
-use diacraft_doc::{CellAddr, CellEdit, Document, Resolver, SheetRef, Value};
+use diacraft_doc::{CellAddr, CellEdit, Document, Owner, Resolver, ShapeRef, SheetRef, Value};
 
 use super::arrange::{MAX_TURN, SAME_PLACE, Turn, same_angle, tidy_angle, write_angle_cell};
 use super::read::{Pose, Reader};
@@ -130,24 +130,61 @@ pub fn text_block_in_frame(res: &Resolver<'_>, worked: &Worked<'_>, sheet: &Shee
     [(0.0, 0.0), (block.width, 0.0), (block.width, block.height), (0.0, block.height)].map(|p| pose.up(p))
 }
 
+/// The frame of the text block of the shape `sheet` in the shape's own frame: its point (0, 0), and the points one drawing unit along its width and up its height from there. `flips` are the
+/// flips of the shape and its groups together, as [`reading_direction`] takes them.
+pub(crate) fn text_block_axes(res: &Resolver<'_>, worked: &Worked<'_>, sheet: &SheetRef, flips: (bool, bool)) -> [P; 3] {
+    let frame = Pose { pin: (0.0, 0.0), loc: (0.0, 0.0), angle: 0.0, flip_x: flips.0, flip_y: flips.1 };
+    let pose = read_block_with(res, worked, sheet).pose(&frame, (false, false));
+    [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)].map(|p| pose.up(p))
+}
+
 /// Where the text block of shape `id` on a page is: `None` for a page or shape that is not there.
 pub fn text_block_place(doc: &Document, page: u32, id: u32) -> Option<BlockPlace> {
     let reader = Reader::new(doc);
     let at = reader.find(page, id)?;
+    Some(text_block_at(&reader, &at))
+}
+
+/// Where the text block of the shape at `at` is on its page.
+fn text_block_at(reader: &Reader<'_>, at: &ShapeRef) -> BlockPlace {
     let sheet = SheetRef::Shape(at.clone());
-    let block = read_block(&reader, &sheet);
-    let pose = block.pose(&reader.pose(&sheet), reader.group_flips(&at));
-    let corners = text_block_in_frame(reader.resolver(), reader.worked(), &sheet, &reader.pose(&sheet), reader.group_flips(&at))
-        .map(|p| reader.to_page(&at, p));
-    let along = reader.vector_to_page(&at, pose.up_vector((1.0, 0.0)));
-    Some(BlockPlace {
+    let block = read_block(reader, &sheet);
+    let pose = block.pose(&reader.pose(&sheet), reader.group_flips(at));
+    let corners =
+        text_block_in_frame(reader.resolver(), reader.worked(), &sheet, &reader.pose(&sheet), reader.group_flips(at)).map(|p| reader.to_page(at, p));
+    let along = reader.vector_to_page(at, pose.up_vector((1.0, 0.0)));
+    BlockPlace {
         corners,
-        pin: reader.to_page(&at, block.pin),
+        pin: reader.to_page(at, block.pin),
         width: block.width,
         height: block.height,
         angle: block.angle,
         direction: along.1.atan2(along.0),
-    })
+    }
+}
+
+/// A text an importer put on a shape at the top of a page: the shape's place among the page's shapes, and the width and the height of the text's lines, with the space to keep round them, in drawing units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TextExtent {
+    pub(crate) place: usize,
+    pub(crate) size: P,
+}
+
+/// The box on page `page`, in its drawing units, round `texts`, each in the middle of its shape's text block and turned with it. A text may be larger than its block, as the text of a
+/// connector is. `None` when there is none.
+pub(crate) fn texts_box(doc: &Document, page: u32, texts: &[TextExtent]) -> Option<kurbo::Rect> {
+    let reader = Reader::new(doc);
+    let boxes = texts.iter().filter_map(|text| {
+        let at = ShapeRef { owner: Owner::Page(page), path: vec![u32::try_from(text.place).ok()?] };
+        let block = text_block_at(&reader, &at);
+        let [low, _, high, _] = block.corners;
+        let (sin, cos) = block.direction.sin_cos();
+        let (w, h) = text.size;
+        let size = ((w * cos).abs() + (h * sin).abs(), (w * sin).abs() + (h * cos).abs());
+        let round = kurbo::Rect::from_center_size(((low.0 + high.0) / 2.0, (low.1 + high.1) / 2.0), size);
+        round.is_finite().then_some(round)
+    });
+    boxes.reduce(|all, round| all.union(round))
 }
 
 /// Gives a shape that has none of the seven cells all seven. → the addresses written, for the recalculation.

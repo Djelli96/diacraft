@@ -43,6 +43,8 @@ fn the_shape_and_lane_menus_hold_hyperlink_and_add_comment_after_container() {
             "CanvasCopy",
             // Copy as draw.io Diagram, DiaCraft's own row, after Copy.
             "CanvasCopyDrawio",
+            // And Copy as Excalidraw, the same way.
+            "CanvasCopyExcalidraw",
             "CanvasPaste",
             "CanvasDuplicate",
             "CanvasGroupMenu",
@@ -64,6 +66,7 @@ fn the_shape_and_lane_menus_hold_hyperlink_and_add_comment_after_container() {
             "CanvasCopy",
             // Copy as draw.io Diagram, DiaCraft's own row, after Copy.
             "CanvasCopyDrawio",
+            "CanvasCopyExcalidraw",
             "CanvasPaste",
             "CanvasDuplicate",
             // A lane's own two rows, after the clipboard rows, in a group of their own.
@@ -238,13 +241,19 @@ const CENSUS_EMPTY_PAGE_ROWS: [&str; 6] = ["CanvasCut", "CanvasCopy", "CanvasPas
 /// entry; the owner ruled on 2026-12-12 that the submenu is an addition of ours and a deliberate difference from it.
 const OUR_GRID_ROW: &str = "CanvasGridMenu";
 
-/// The menu of a click on no shape is the census's six rows in the census's order, after the one row that is ours: the Grid submenu, whose
-/// three items are the View tab's Show Grid and Snap to Grid and the Ruler & Grid dialog.
+/// Copy Page as Excalidraw, after Copy: ours too, as the other copies for another editor are on a shape's menu.
+const OUR_COPY_ROW: &str = "CanvasCopyPageExcalidraw";
+
+/// The menu of a click on no shape is the census's six rows in the census's order, after the Grid submenu, which is ours and whose
+/// three items are the View tab's Show Grid and Snap to Grid and the Ruler & Grid dialog, and with our copy of the page after Copy.
 #[test]
 fn the_empty_page_menu_holds_the_census_rows_in_order_after_our_grid_submenu() {
     let ids: Vec<&str> = EMPTY_CANVAS_MENU.iter().map(|c| c.id).collect();
-    assert_eq!(ids.first(), Some(&OUR_GRID_ROW), "Grid is the one row that is ours, and it stands first: {ids:?}");
-    assert_eq!(ids[1..], CENSUS_EMPTY_PAGE_ROWS, "the census's rows, none lost and none moved: {ids:?}");
+    assert_eq!(ids.first(), Some(&OUR_GRID_ROW), "Grid is ours, and it stands first: {ids:?}");
+    let copy = ids.iter().position(|id| *id == "CanvasCopy").unwrap();
+    assert_eq!(ids.get(copy + 1), Some(&OUR_COPY_ROW), "the copy of the page follows Copy: {ids:?}");
+    let census: Vec<&str> = ids[1..].iter().copied().filter(|id| *id != OUR_COPY_ROW).collect();
+    assert_eq!(census, CENSUS_EMPTY_PAGE_ROWS, "the census's rows, none lost and none moved: {ids:?}");
     let grid = &EMPTY_CANVAS_MENU[0];
     assert_eq!((grid.label, grid.kind), ("Grid", Kind::Menu));
     let items: Vec<(&str, &str, Option<&str>)> = grid.items.iter().map(|c| (c.id, c.label, c.command)).collect();
@@ -256,8 +265,8 @@ fn the_empty_page_menu_holds_the_census_rows_in_order_after_our_grid_submenu() {
             ("CanvasGridSettings", "Grid Settings...", Some("window.rulerGrid")),
         ]
     );
-    // The captions follow: the census gives those of its own rows, and none of the four that are ours.
-    assert!(EMPTY_CANVAS_MENU[1..].iter().all(|c| c.confirmed), "the census confirms the captions of its rows");
+    // The captions follow: the census gives those of its own rows, and none of those that are ours.
+    assert!(EMPTY_CANVAS_MENU[1..].iter().all(|c| c.confirmed != (c.id == OUR_COPY_ROW)), "the census confirms the captions of its rows");
     grid.walk(&mut |c| assert!(!c.confirmed, "{}: `{}` is a caption of ours, which no source confirms", c.id, c.label));
 }
 
@@ -288,12 +297,17 @@ fn the_ticks_of_the_grid_submenu_are_the_drawings_own_and_a_press_is_no_undo_ste
     }
 }
 
-/// What a menu of a click on no shape shows, as the window draws it: the Grid row of ours first, then the census rows in order.
+/// What a menu of a click on no shape shows, as the window draws it: the Grid row of ours first, then the census rows in order, with our copy of the page.
 fn assert_census_rows_after_our_grid_row(w: &Window) {
     let names = open_names(w);
     let ids: Vec<&str> = names.iter().filter_map(|n| n.strip_prefix("menu.")).collect();
     assert_eq!(ids.first(), Some(&OUR_GRID_ROW), "the Grid submenu of ours stands first: {names:?}");
-    assert_eq!(ids[1..], CENSUS_EMPTY_PAGE_ROWS, "the census's rows follow it in the census's order: {names:?}");
+    let census: Vec<&str> = ids[1..].iter().copied().filter(|id| *id != OUR_COPY_ROW).collect();
+    assert_eq!(
+        (census.as_slice(), ids.len()),
+        (&CENSUS_EMPTY_PAGE_ROWS[..], CENSUS_EMPTY_PAGE_ROWS.len() + 2),
+        "the census's rows follow it in the census's order, and our copy of the page is among them: {names:?}"
+    );
 }
 
 #[test]
@@ -737,16 +751,20 @@ fn the_keyboard_menu_stays_inside_the_window_by_a_corner_and_for_a_shape_off_the
     }
 }
 
-/// The keys are the drawing's only: with a text box open, or a dialog over the window, Shift+F10 opens no menu.
+/// The drawing's keys stand aside for a text box and a dialog: in an open text Shift+F10 opens the text's own menu, and under a dialog it opens none.
 #[test]
-fn shift_f10_opens_no_menu_while_a_text_box_or_a_dialog_has_the_keyboard() {
+fn shift_f10_opens_the_text_menu_in_a_text_box_and_no_menu_under_a_dialog() {
     let (mut w, id, _) = selected_rectangle(4.0, 6.0);
     key(&mut w, Key::F2, Modifiers::NONE);
     assert_eq!(w.state().edited_text_shape(), Some(id));
     shift_f10(&mut w);
-    assert!(open_rows(&w).is_empty(), "the text box has the keyboard");
-    assert_eq!(w.state().edited_text_shape(), Some(id), "and it is still open");
+    assert!(w.state().element("menu.TextFont").is_some(), "the text's menu");
+    assert!(w.state().element("menu.CanvasFormatShape").is_none(), "and not the shape's");
+    assert_eq!(w.state().edited_text_shape(), Some(id), "and the box is still open");
     key(&mut w, Key::Escape, Modifiers::NONE);
+    assert_eq!(w.state().edited_text_shape(), Some(id), "Escape closes the menu first");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert_eq!(w.state().edited_text_shape(), None);
     run_command(&mut w, "window.zoomDialog", json!({}));
     w.rest();
     shift_f10(&mut w);

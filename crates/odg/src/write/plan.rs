@@ -93,6 +93,11 @@ pub(crate) fn apply_page(ed: &mut Editor<'_, '_>, scan: &ScanPage, diff: &PageDi
             return Err(WriteError::Unsupported(WORDS_POLY_GLUE));
         }
     }
+    // The new shapes an end of a connector of the file is glued to as to a connector, found before the connectors are written: the glue of such an end is carried in the connector's data.
+    ed.onto_targets.clear();
+    if diff.shapes.iter().any(|c| c.tier2.as_ref().is_some_and(|t| !t.onto.is_empty())) {
+        ed.onto_targets = ed.connector_targets(diff)?;
+    }
     for change in &diff.shapes {
         apply_shape(ed, scan, diff, change, &gone)?;
     }
@@ -940,6 +945,13 @@ fn apply_shape(ed: &mut Editor<'_, '_>, scan: &ScanPage, diff: &PageDiff, change
     let tier2 = outlined.as_ref().or(tier2);
     let stamped = tier2.zip(extruded.as_ref()).map(|(edit, done)| stamped_edit(edit, done));
     let tier2 = stamped.as_ref().or(tier2);
+    // Only the ends glued to a shape the save writes as a connector are carried in the data: an end glued to another shape is written with its glue, as before.
+    let carried_onto = tier2.filter(|edit| !edit.onto.is_empty()).map(|edit| {
+        let mut edit = edit.clone();
+        edit.onto.retain(|glue| ed.onto_targets.contains(&glue.to_sheet));
+        edit
+    });
+    let tier2 = carried_onto.as_ref().or(tier2);
     // What the style says besides what the restyle does: a flipped picture's mirror, and the colour of an extrusion's sides.
     let mut extra: Vec<Op> = mirror.into_iter().collect();
     extra.extend(extruded.and_then(|done| done.colour).map(super::stylemap::secondary_colour));
@@ -966,7 +978,7 @@ fn apply_shape(ed: &mut Editor<'_, '_>, scan: &ScanPage, diff: &PageDiff, change
             ed.zero.push((change.ord, done.expect));
         }
     }
-    // The connection points the model changed, as glue points of the file (CPDOUBLE.ODG). A rewritten element's are written with it (`flip::Editor::rewrite_element`).
+    // The connection points the model changed, as glue points of the file. A rewritten element's are written with it (`flip::Editor::rewrite_element`).
     // An element that says no flips of its own keeps the glue point elements it has through a flip that changes no row.
     let kept_points = |glue: &super::compare::PointsEdit| form.is_data() && change.flip.as_ref().is_some_and(Flip::changed) && glue.now == glue.was;
     if let Some(glue) = change.glue_rows.as_ref().filter(|glue| rewritten.is_none() && !kept_points(glue)) {

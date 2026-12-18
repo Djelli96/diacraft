@@ -2,7 +2,7 @@
 id: export-a-picture
 title: Export a page as a picture or a PDF
 summary: Write the page on view as a PNG, SVG or PDF file, or the whole drawing as a .drawio diagram, without changing the drawing.
-keywords: export, picture, image, png, svg, pdf, vector, raster, save as picture, page, share, publish, drawio, copy, resolution, dpi, transparent, outlines, web page, html
+keywords: export, picture, image, png, svg, pdf, vector, raster, save as picture, page, share, publish, drawio, copy, resolution, dpi, transparent, outlines, web page, html, presentation, pptx
 description: Export the page on view in DiaCraft as a PNG, SVG or PDF file, or the whole drawing as a .drawio diagram. The drawing and its own file stay as they were.
 ---
 Export writes a copy of what you see, for people who do not use DiaCraft: a picture to put in a document, a web page or a message. The drawing, its file and its unsaved changes stay as they were.
@@ -23,7 +23,9 @@ A name typed with no ending is saved as a PNG picture. While the file is made, t
 | SVG drawing (.svg) | The page on view as lines and shapes that stay sharp at any size. Letters are text where the font allows it. Each shape keeps its alt text, and the page keeps its own. |
 | PDF document (.pdf) | The page on view at the page's size, as lines and shapes. Letters are text you can select and search where the font allows it. Shadows, glows and other effects are drawn. |
 | Web page (.html) | Every page as one web page that opens in a browser, with working links and a table of shape data. A card asks which pages and how. See [Export the drawing as a web page](topic:export-a-web-page). |
+| Presentation (.pptx) | Every page as a wide slide, with the page's name as its title. See [Export the drawing as a presentation](topic:export-a-presentation). |
 | The `.drawio` types | A copy of the whole drawing, every page, as a diagram, alone or inside an SVG or PNG picture. See [Save a drawing as a .drawio diagram](topic:save-drawio-diagrams#export). |
+| The Excalidraw types | The page on view as an Excalidraw scene, alone or inside a PNG or SVG picture. See [Save a page as an Excalidraw scene](topic:save-excalidraw-scenes#export). |
 
 A picture shows one page, the page on view, whole. To export another page, show it first. An export never writes the drawing's own file.
 

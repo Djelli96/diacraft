@@ -2,7 +2,7 @@
 
 use super::app;
 use super::app_tests::{Dir, EMPTY_WASM, HEADERS, LOADER, glue_out, module, out_dir_with, repo, settings};
-use super::parts::{self, ASSETS, MAX_MODULE, MAX_PARTS, MODULE_BUDGET, PART_LIMIT};
+use super::parts::{self, MAX_MODULE, MAX_PARTS, MODULE_BUDGET, PART_LIMIT};
 use serde_json::{Value, json};
 use std::fs;
 
@@ -132,11 +132,12 @@ fn the_manifest_names_the_glue_the_parts_and_the_assets_with_their_sizes_and_has
     assert_eq!(fs::read(out.path().join(name)).unwrap(), bytes);
     // All assets, by the keys the program asks for.
     let assets = m["assets"].as_object().unwrap();
-    assert_eq!(
-        assets.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["cover", "empty-quick-shapes", "empty-search", "empty-start", "help-en", "imported-file", "licenses", "no-stencils", "splash"]
-    );
-    for (key, _, stem, extension, _) in ASSETS {
+    let mut wanted: Vec<&str> =
+        vec!["cover", "empty-quick-shapes", "empty-search", "empty-start", "help-en", "imported-file", "licenses", "no-stencils", "splash"];
+    wanted.extend(diacraft_i18n::CATALOG_ASSETS.iter().map(|(_, key)| *key));
+    wanted.sort_unstable();
+    assert_eq!(assets.keys().map(String::as_str).collect::<Vec<_>>(), wanted);
+    for parts::Row { key, stem, extension, .. } in parts::rows().into_iter().filter(|row| !row.is_dictionary()) {
         let entry = &assets[key];
         let file = entry["file"].as_str().unwrap();
         let on_disk = fs::read(out.path().join(file)).unwrap();
@@ -189,8 +190,12 @@ fn a_module_of_several_parts_is_cut_joined_and_checked() {
 
 #[test]
 fn a_module_over_the_budget_is_refused_by_the_check_and_one_at_it_is_not() {
-    // The owner's ruling of 2026-12-12 ((a)): at a release, the next whole MiB above the release candidate's module.
-    assert_eq!(MODULE_BUDGET, 28 * 1024 * 1024, "the budget is the one the doc comment of MODULE_BUDGET gives, with its reason");
+    // The owner's ruling of 2026-12-15: at a release candidate, the next whole MiB above its module.
+    assert_eq!(
+        MODULE_BUDGET,
+        31 * 1024 * 1024,
+        "the budget is the next whole MiB above the release candidate's module, as the doc comment of MODULE_BUDGET gives it"
+    );
     let at = module_of_size(MODULE_BUDGET as usize - 15);
     assert_eq!(at.len() as u64, MODULE_BUDGET);
     app::check(out_dir_with(&at).path()).unwrap();
@@ -382,7 +387,7 @@ fn an_asset_that_is_missing_damaged_or_over_its_limit_is_refused() {
             m["assets"].as_object_mut().unwrap().remove("cover");
             write_manifest(o, &m);
         },
-        &format!("{} assets", ASSETS.len() - 1),
+        &format!("{} assets", parts::rows().iter().filter(|row| !row.is_dictionary()).count() - 1),
     );
     refuses(
         |o| {
@@ -413,21 +418,21 @@ fn an_asset_that_is_missing_damaged_or_over_its_limit_is_refused() {
     let root = repo();
     root.write("THIRD-PARTY-LICENSES-WEB.txt", "Copyright (c) Microsoft Corporation\n");
     let out = Dir::new("named");
-    app::assemble(root.path(), &root.path().join("dist/web"), out.path(), &settings("https://app.example.invalid")).unwrap();
+    app::assemble(root.path(), &root.path().join("dist/web"), out.path(), &settings("https://app.example.invalid"), None).unwrap();
     assert!(app::check(out.path()).unwrap_err().contains("banned name microsoft"));
     // The copyright line of a licence that the repository's own check keeps as the licence has it is kept here too.
     let kept = xtask::brands::NAME_EXCEPTIONS.iter().find(|(file, _)| *file == "THIRD-PARTY-LICENSES-WEB.txt").map(|(_, line)| *line).unwrap();
     let root = repo();
     root.write("THIRD-PARTY-LICENSES-WEB.txt", format!("Copyright (c) 2026 {kept}\n"));
     let out = Dir::new("kept");
-    app::assemble(root.path(), &root.path().join("dist/web"), out.path(), &settings("https://app.example.invalid")).unwrap();
+    app::assemble(root.path(), &root.path().join("dist/web"), out.path(), &settings("https://app.example.invalid"), None).unwrap();
     app::check(out.path()).unwrap();
     // ... and any other line with that name is not.
     let root = repo();
     let name = kept.split(' ').next().unwrap();
     root.write("THIRD-PARTY-LICENSES-WEB.txt", format!("Copyright (c) 2026 {kept}\nBy {name}\n"));
     let out = Dir::new("other");
-    app::assemble(root.path(), &root.path().join("dist/web"), out.path(), &settings("https://app.example.invalid")).unwrap();
+    app::assemble(root.path(), &root.path().join("dist/web"), out.path(), &settings("https://app.example.invalid"), None).unwrap();
     assert!(app::check(out.path()).unwrap_err().contains(&format!("banned name {}", name.to_lowercase())));
 }
 
@@ -443,7 +448,8 @@ fn the_build_is_refused_when_what_the_repository_gives_it_is_missing_or_too_big(
         let root = repo();
         fs::remove_file(root.path().join(file)).unwrap();
         let out = Dir::new("missing");
-        let error = app::assemble(root.path(), &root.path().join("dist/web"), out.path(), &settings("https://app.example.invalid")).unwrap_err();
+        let error =
+            app::assemble(root.path(), &root.path().join("dist/web"), out.path(), &settings("https://app.example.invalid"), None).unwrap_err();
         assert!(error.contains(diagnostic), "{file}: {error}");
     }
     // Data over what the program takes of it is not copied into the site: it would only be refused by the program, at run time, on every visit.
@@ -451,7 +457,8 @@ fn the_build_is_refused_when_what_the_repository_gives_it_is_missing_or_too_big(
         let root = repo();
         fs::File::create(root.path().join(file)).unwrap().set_len(limit + 1).unwrap();
         let out = Dir::new("big");
-        let error = app::assemble(root.path(), &root.path().join("dist/web"), out.path(), &settings("https://app.example.invalid")).unwrap_err();
+        let error =
+            app::assemble(root.path(), &root.path().join("dist/web"), out.path(), &settings("https://app.example.invalid"), None).unwrap_err();
         assert!(error.contains("may be read"), "{file}: {error}");
     }
 }
@@ -523,4 +530,85 @@ fn a_page_full_of_tags_is_read_in_one_pass() {
     let (made, check_failed) = receiver.recv_timeout(std::time::Duration::from_secs(60)).expect("the page is read in one pass");
     assert!(made.unwrap() > page.len(), "the preload tags were added");
     assert!(check_failed, "a page that preloads nothing the manifest names is refused");
+}
+
+// -------------------------------------------------------------------------------------------------------------- the dictionaries of the language data
+
+/// A checkout of the language data with the two files of each English.
+fn language_data() -> Dir {
+    let data = Dir::new("data");
+    for english in ["us", "gb", "ca", "au"] {
+        data.write(&format!("language-data/en-{english}/spelling.aff"), format!("SET UTF-8\n# {english}\n"));
+        data.write(&format!("language-data/en-{english}/spelling.dic"), format!("1\n{english}\n"));
+    }
+    data
+}
+
+fn out_dir_from(data: Option<&std::path::Path>) -> (Dir, Result<(), String>) {
+    let root = repo();
+    let out = Dir::new("out");
+    let made = app::assemble(root.path(), &root.path().join("dist/web"), out.path(), &settings("https://app.example.invalid"), data);
+    (out, made)
+}
+
+#[test]
+fn the_dictionaries_are_served_by_their_names_and_hashes_from_the_language_data() {
+    let data = language_data();
+    let (out, made) = out_dir_from(Some(data.path()));
+    made.unwrap();
+    app::check(out.path()).unwrap();
+    let m = manifest(&out);
+    let keys: Vec<&String> = m["assets"].as_object().unwrap().keys().filter(|key| key.starts_with("dict-")).collect();
+    assert_eq!(keys.len(), 8, "{keys:?}");
+    let entry = &m["assets"]["dict-en-gb-dic"];
+    let file = entry["file"].as_str().unwrap();
+    let bytes = fs::read(out.path().join(file)).unwrap();
+    assert_eq!(bytes, b"1\ngb\n");
+    assert_eq!(file, format!("assets/dict-en-gb-{}.dic", &parts::sha256(&bytes)[..16]));
+    assert_eq!(entry["sha256"], parts::sha256(&bytes));
+}
+
+#[test]
+fn a_build_without_the_data_has_no_dictionary_and_passes() {
+    let (out, made) = out_dir_from(None);
+    made.unwrap();
+    app::check(out.path()).unwrap();
+    let m = manifest(&out);
+    assert!(m["assets"].as_object().unwrap().keys().all(|key| !key.starts_with("dict-")));
+    assert!(fs::read_dir(out.path().join("assets")).unwrap().all(|file| !file.unwrap().file_name().to_string_lossy().starts_with("dict-")));
+}
+
+#[test]
+fn data_with_a_file_missing_is_refused_by_name() {
+    let data = language_data();
+    fs::remove_file(data.path().join("language-data/en-ca/spelling.dic")).unwrap();
+    let error = out_dir_from(Some(data.path())).1.unwrap_err();
+    assert!(error.contains("en-ca"), "{error}");
+}
+
+#[test]
+fn the_check_refuses_a_folder_that_has_some_dictionaries_and_not_all() {
+    let data = language_data();
+    let (out, made) = out_dir_from(Some(data.path()));
+    made.unwrap();
+    let mut m = manifest(&out);
+    let file = m["assets"]["dict-en-au-aff"]["file"].as_str().unwrap().to_owned();
+    m["assets"].as_object_mut().unwrap().remove("dict-en-au-aff");
+    write_manifest(&out, &m);
+    fs::remove_file(out.path().join(file)).unwrap();
+    let error = app::check(out.path()).unwrap_err();
+    assert!(error.contains("assets, and the program fetches"), "{error}");
+}
+
+#[test]
+fn the_language_data_is_read_from_its_variable_and_a_release_must_have_it() {
+    let data = language_data();
+    let folder = data.path().as_os_str().to_owned();
+    assert_eq!(app::language_data(Some(folder.clone()), None).unwrap().as_deref(), Some(data.path()));
+    assert_eq!(app::language_data(None, None).unwrap(), None);
+    assert_eq!(app::language_data(Some(std::ffi::OsString::new()), None).unwrap(), None);
+    assert!(app::language_data(None, Some("1".into())).unwrap_err().contains("CRAFT_I18N_DIR is not set"));
+    assert!(app::language_data(Some(folder), Some("1".into())).is_ok());
+    let empty = Dir::new("empty");
+    assert!(app::language_data(Some(empty.path().as_os_str().to_owned()), None).unwrap_err().contains("not a checkout"));
 }

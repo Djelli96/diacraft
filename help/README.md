@@ -91,8 +91,11 @@ caption, a note that starts with `**words**` is a labelled note and one that sta
   Write keys as `key:` links.
 - A topic is about one task. It is 150 to 800 words. Put what a person looks for first.
 - Say what DiaCraft does not do yet where a person would look for it, in the words of the control's tip: "not available yet".
-- Write from the program as it is: run it and try each step. Claim nothing about any other program, and name none. The one exception is a
-  file-type label or a list of the formats DiaCraft opens and saves, which is written exactly as the window writes it.
+- Write from the program as it is: run it and try each step.
+- Name another program only where `docs/writing-style.md`, "Other programs in help topics", allows it: where the reader hands
+  something over. Excalidraw and LibreOffice Draw may be named there. The names that `xtask/src/brands.rs` denies stand only in the
+  texts of `PRODUCT_USES`, such as a file-type label or a list of the formats DiaCraft opens and saves, written exactly as the window
+  writes it. Every other program is "another program".
 - A topic needs no screenshot to be followed.
 - When a task adds or changes a command, a control, a dialog or a pane, it changes the topic, the tips row and the map row of that place in
   the same change. The tests that cover the window fail otherwise.

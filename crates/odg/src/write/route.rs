@@ -15,10 +15,16 @@
 //! **What it reads**: the rows of the connector's `Geometry` section 0, `MoveTo` first, then `LineTo` and `NURBSTo` rows (one cubic with its
 //! two control points, in the form the reader writes). The rows are in the connector's own frame (its begin the origin, its x axis toward
 //! its end); the points are taken to the page through the map of the group around it. A route of any other row, or of a second `MoveTo`, is
-//! [`Route::Unreadable`], and the writer keeps the file's path and says so.
+//! [`Route::Unreadable`], and the writer keeps the file's path and says so. **A curve of one straight leg is that leg** wherever a route the
+//! model holds is compared or placed (writes a curved connector of one leg as a cubic). The curve of a new curved connector is
+//! written as the cubics that draw it ([`curve`]).
 
-use diacraft_doc::Sheet;
+use diacraft_doc::{Row, Sheet, Value};
+use diacraft_geom::Nurbs;
+use diacraft_geom::kurbo::{Point, Size};
 
+use super::own;
+use super::poly::spline_pieces;
 use crate::read::Affine;
 use crate::read::geometry::Tokens;
 
@@ -56,29 +62,62 @@ pub(crate) fn control_points(row: &diacraft_doc::Row) -> Option<[f64; 4]> {
     }
 }
 
+/// The most bytes of a constructor that is looked at for a straight curve: a curve of one leg lists two control points.
+const MOST_STRAIGHT_BYTES: usize = 2_048;
+
+/// The constructor of a `NURBSTo` row that is a cubic of weights 1 in the connector's own lengths, of at most `most` bytes of text.
+fn local_cubic(row: &Row, most: usize) -> Option<Nurbs> {
+    let cell = row.cells.get("E")?;
+    let text = cell.formula.text().or_else(|| cell.value.as_ref().map(Value::text))?;
+    if text.len() > most {
+        return None;
+    }
+    let nurbs = Nurbs::from_text(text).ok()?;
+    (nurbs.degree == 3.0 && !nurbs.x_is_share && !nurbs.y_is_share && nurbs.points.iter().all(|p| p.weight == 1.0)).then_some(nurbs)
+}
+
+/// Whether the `NURBSTo` row from `pen` to `end` (in the connector's frame) draws the straight leg between them: a cubic whose control points all lie on the leg.
+fn is_straight(row: &Row, pen: (f64, f64), end: (f64, f64)) -> bool {
+    local_cubic(row, MOST_STRAIGHT_BYTES)
+        .is_some_and(|nurbs| nurbs.points.iter().map(|p| (p.x, p.y)).all(|at| near(at, pen) || near(at, end) || on_leg(pen, at, end)))
+}
+
 /// The route of the connector whose own sheet is `sheet`, in a group whose map to the page is `outer`: `None` when it is not a route this writes.
 pub(crate) fn of(sheet: &Sheet, outer: &Affine) -> Option<Vec<Seg>> {
+    read(sheet, outer, false)
+}
+
+/// [`of`], with a curve of one straight leg taken as that leg: the line a route the model holds draws.
+pub(crate) fn drawn(sheet: &Sheet, outer: &Affine) -> Option<Vec<Seg>> {
+    read(sheet, outer, true)
+}
+
+fn read(sheet: &Sheet, outer: &Affine, straight_is_a_leg: bool) -> Option<Vec<Seg>> {
     let (bx, by, ex, ey) = (number(sheet, "BeginX")?, number(sheet, "BeginY")?, number(sheet, "EndX")?, number(sheet, "EndY")?);
     let angle = (ey - by).atan2(ex - bx);
     let (s, c) = if angle.is_finite() { angle.sin_cos() } else { (0.0, 1.0) };
     let to_page = |u: f64, v: f64| outer.apply(bx + u * c - v * s, by + u * s + v * c);
     let section = sheet.sections.iter().find(|s| s.name.as_str() == "Geometry" && s.ix == Some(0))?;
     let mut out = Vec::with_capacity(section.rows.len());
+    let mut pen = (0.0, 0.0);
     for (i, row) in section.rows.iter().enumerate() {
         if row.del {
             return None;
         }
         let at = |name: &str| row.cells.get(name).and_then(|cell| cell.value.as_ref()?.number());
-        let end = to_page(at("X")?, at("Y")?);
+        let (u, v) = (at("X")?, at("Y")?);
+        let end = to_page(u, v);
         out.push(match (row.row_type.as_deref(), i) {
             (Some("MoveTo"), 0) => Seg::Move(end),
             (Some("LineTo"), 1..) => Seg::Line(end),
-            (Some("NURBSTo"), 1..) => {
-                let [x1, y1, x2, y2] = control_points(row)?;
-                Seg::Curve(to_page(x1, y1), to_page(x2, y2), end)
-            }
+            (Some("NURBSTo"), 1..) => match control_points(row) {
+                Some([x1, y1, x2, y2]) => Seg::Curve(to_page(x1, y1), to_page(x2, y2), end),
+                None if straight_is_a_leg && is_straight(row, pen, (u, v)) => Seg::Line(end),
+                None => return None,
+            },
             _ => return None,
         });
+        pen = (u, v);
     }
     (out.len() >= 2).then_some(out)
 }
@@ -90,7 +129,7 @@ const SAME_CORNER: f64 = 1.0e-6;
 /// whatever way its rows spell it (the rebuild of line jumps writes a connector's rows in the engine's form, and one it takes a hop away from has no
 /// hop left, but not the rows the file made). Every row's end is a point (the chord of a hop, an `ArcTo`, a `PolylineTo` or the `MoveTo` of a gap, ends on the
 /// leg it hops), and a point that lies on the leg between its two neighbours is dropped, which takes a hop's two chord ends out, and the points a file may hold
-/// on a leg. `None` for a route of any other row (a curve), of a deleted row, or of fewer than two rows; **a route whose rows are all one point has that one corner** (a connector whose ends are one point: the fuzz target's first find on the fix), and equals another such. Each row is one step of `steps`.
+/// on a leg. A curve of one straight leg is that leg. `None` for a route of any other row (a curve that bends), of a deleted row, or of fewer than two rows; **a route whose rows are all one point has that one corner** (a connector whose ends are one point: the fuzz target's first find on the fix), and equals another such. Each row is one step of `steps`.
 pub(crate) fn corners(sheet: &Sheet, outer: &Affine, steps: &mut u64) -> Option<Vec<(f64, f64)>> {
     corners_kept(sheet, outer, steps).map(|(corners, _)| corners)
 }
@@ -148,14 +187,15 @@ fn quadratic_controls(row: &diacraft_doc::Row) -> Option<Vec<(f64, f64)>> {
     Some(points)
 }
 
-/// The route of a new connector whose rows are a `MoveTo` and `LineTo` rows and **quadratic `NURBSTo` rows** (the engine's curved connector), as cubics: a clamped quadratic spline of
-/// `n` control points is `n - 2` quadratic pieces that join at the middles of the legs of its control polygon, and each piece raised to a cubic is the same curve. `None` for a route of any
-/// other row. The result is not the rows the reader makes of a path (it reads a cubic as degree 3), so the caller carries the model's own rows.
-pub(crate) fn quadratic(sheet: &Sheet, outer: &Affine) -> Option<Vec<Seg>> {
+/// The route of a new connector whose rows are a `MoveTo` and `LineTo` rows and **curves** (the engine's curved connector: one cubic `NURBSTo` row with every weight 1; a curve
+/// an import makes: quadratic `NURBSTo` rows), as cubics. A clamped quadratic spline of `n` control points is `n - 2` quadratic pieces that join at the middles of the legs of its
+/// control polygon, and each piece raised to a cubic is the same curve; a cubic spline is the pieces the renderer cuts it into. `None` for a route of any other row, or of no
+/// curve. The result is not the rows the reader makes of a path, so the caller carries the model's own rows. Each control point of a cubic is a step of `steps`.
+pub(crate) fn curve(sheet: &Sheet, outer: &Affine, steps: &mut u64) -> Option<Vec<Seg>> {
     let (bx, by, ex, ey) = (number(sheet, "BeginX")?, number(sheet, "BeginY")?, number(sheet, "EndX")?, number(sheet, "EndY")?);
     let angle = (ey - by).atan2(ex - bx);
     let (s, c) = if angle.is_finite() { angle.sin_cos() } else { (0.0, 1.0) };
-    let to_page = |u: f64, v: f64| outer.apply(bx + u * c - v * s, by + u * s + v * c);
+    let frame = own::compose(outer, &Affine { a: c, b: s, c: -s, d: c, e: bx, f: by });
     let section = sheet.sections.iter().find(|s| s.name.as_str() == "Geometry" && s.ix == Some(0))?;
     let mut out: Vec<Seg> = Vec::new();
     out.try_reserve(section.rows.len()).ok()?;
@@ -165,35 +205,45 @@ pub(crate) fn quadratic(sheet: &Sheet, outer: &Affine) -> Option<Vec<Seg>> {
             return None;
         }
         let at = |name: &str| row.cells.get(name).and_then(|cell| cell.value.as_ref()?.number());
-        let end = to_page(at("X")?, at("Y")?);
-        if !(end.0.is_finite() && end.1.is_finite()) {
+        let end = (at("X")?, at("Y")?);
+        let on_page = frame.apply(end.0, end.1);
+        if !(on_page.0.is_finite() && on_page.1.is_finite()) {
             return None;
         }
         match (row.row_type.as_deref(), i) {
-            (Some("MoveTo"), 0) => out.push(Seg::Move(end)),
-            (Some("LineTo"), 1..) => out.push(Seg::Line(end)),
-            (Some("NURBSTo"), 1..) => {
-                let mut polygon: Vec<(f64, f64)> = vec![pen?];
-                for (x, y) in quadratic_controls(row)? {
-                    polygon.push(to_page(x, y));
+            (Some("MoveTo"), 0) => out.push(Seg::Move(on_page)),
+            (Some("LineTo"), 1..) => out.push(Seg::Line(on_page)),
+            (Some("NURBSTo"), 1..) => match quadratic_controls(row) {
+                Some(controls) => {
+                    let points = std::iter::once(pen?).chain(controls).chain(std::iter::once(end));
+                    raised(&points.map(|p| frame.apply(p.0, p.1)).collect::<Vec<_>>(), &mut out)?;
                 }
-                polygon.push(end);
-                let pieces = polygon.len().checked_sub(2)?;
-                let mid = |a: (f64, f64), b: (f64, f64)| ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
-                for k in 0..pieces {
-                    let start = if k == 0 { *polygon.first()? } else { mid(*polygon.get(k)?, *polygon.get(k + 1)?) };
-                    let control = *polygon.get(k + 1)?;
-                    let stop = if k + 1 == pieces { *polygon.last()? } else { mid(*polygon.get(k + 1)?, *polygon.get(k + 2)?) };
-                    let lift = |from: (f64, f64)| (from.0 + (control.0 - from.0) * 2.0 / 3.0, from.1 + (control.1 - from.1) * 2.0 / 3.0);
-                    out.try_reserve(1).ok()?;
-                    out.push(Seg::Curve(lift(start), lift(stop), stop));
+                None => {
+                    local_cubic(row, usize::MAX)?;
+                    let (from, to) = (pen?, end);
+                    spline_pieces(row, (Point::new(from.0, from.1), Point::new(to.0, to.1)), Size::ZERO, &frame, &mut out, steps)?;
                 }
-            }
+            },
             _ => return None,
         }
         pen = Some(end);
     }
     (out.len() >= 2 && out.iter().any(|s| matches!(s, Seg::Curve(..)))).then_some(out)
+}
+
+/// The quadratic pieces of the clamped spline on `polygon`, each raised to a cubic, added to `out`.
+fn raised(polygon: &[(f64, f64)], out: &mut Vec<Seg>) -> Option<()> {
+    let pieces = polygon.len().checked_sub(2)?;
+    let mid = |a: (f64, f64), b: (f64, f64)| ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+    for k in 0..pieces {
+        let start = if k == 0 { *polygon.first()? } else { mid(*polygon.get(k)?, *polygon.get(k + 1)?) };
+        let control = *polygon.get(k + 1)?;
+        let stop = if k + 1 == pieces { *polygon.last()? } else { mid(*polygon.get(k + 1)?, *polygon.get(k + 2)?) };
+        let lift = |from: (f64, f64)| (from.0 + (control.0 - from.0) * 2.0 / 3.0, from.1 + (control.1 - from.1) * 2.0 / 3.0);
+        out.try_reserve(1).ok()?;
+        out.push(Seg::Curve(lift(start), lift(stop), stop));
+    }
+    Some(())
 }
 
 /// The corners of a route, and for each the row (by its place in the section) whose end it is, rising.
@@ -211,16 +261,19 @@ fn corners_kept(sheet: &Sheet, outer: &Affine, steps: &mut u64) -> Option<Kept> 
     let mut rows: Vec<usize> = Vec::new();
     out.try_reserve(section.rows.len()).ok()?;
     rows.try_reserve(section.rows.len()).ok()?;
+    let mut pen = (0.0, 0.0);
     for (i, row) in section.rows.iter().enumerate() {
         if row.del {
             return None;
         }
-        match (row.row_type.as_deref(), i) {
-            (Some("MoveTo"), 0) | (Some("LineTo" | "ArcTo" | "PolylineTo" | "MoveTo"), 1..) => {}
-            _ => return None,
-        }
         let at = |name: &str| row.cells.get(name).and_then(|cell| cell.value.as_ref()?.number());
         let (u, v) = (at("X")?, at("Y")?);
+        match (row.row_type.as_deref(), i) {
+            (Some("MoveTo"), 0) | (Some("LineTo" | "ArcTo" | "PolylineTo" | "MoveTo"), 1..) => {}
+            (Some("NURBSTo"), 1..) if is_straight(row, pen, (u, v)) => {}
+            _ => return None,
+        }
+        pen = (u, v);
         let end = outer.apply(bx + u * c - v * s, by + u * s + v * c);
         if !(end.0.is_finite() && end.1.is_finite()) {
             return None;
@@ -697,6 +750,48 @@ mod tests {
         assert!(text(&[Seg::Move(p), Seg::Line((f64::NAN, 0.0))], 1.0).is_none());
         assert!(text(&[Seg::Move(p), Seg::Move(p)], 1.0).is_none());
         assert!(text(&[Seg::Line(p)], 1.0).is_none(), "a route starts with its move");
+    }
+
+    /// A curve of one straight leg (control points at the quarters) is that leg where a route the model holds is drawn and where its corners are taken; a curve that
+    /// bends is neither, and [`of`] reads only the form the reader makes.
+    #[test]
+    fn a_curve_of_one_straight_leg_is_that_leg_and_a_curve_that_bends_is_not() {
+        let curve = |y: f64| format!("NURBS(1.5,3,1,1,0.75,{y},0,1,2.25,0,0,1,3,0,0.5,1)");
+        let rows = |e: &str| vec![row("MoveTo", 0.0, 0.0, &[]), row("NURBSTo", 3.0, 0.0, &[("E", nurbs(e))])];
+        let straight = connector(vec![(Some(0), rows(&curve(0.0)))]);
+        assert!(of(&straight, &Affine::IDENTITY).is_none());
+        assert!(
+            matches!(
+                drawn(&straight, &Affine::IDENTITY).as_deref(),
+                Some([Seg::Move(a), Seg::Line(b)]) if close(*a, (1.0, 2.0)) && close(*b, (1.0, 5.0))
+            ),
+            "the connector points up the page, so its x axis is the page's y"
+        );
+        assert!(same_as(&corners_of(rows(&curve(0.0))).0, &[(1.0, 2.0), (1.0, 5.0)]));
+        let bent = connector(vec![(Some(0), rows(&curve(0.25)))]);
+        assert!(drawn(&bent, &Affine::IDENTITY).is_none());
+        assert!(corners_of(rows(&curve(0.25))).0.is_none());
+    }
+
+    /// A new curved connector is written as the cubics that draw its clamped cubic: a move, then curves that join, from the first point of the route to its last.
+    #[test]
+    fn a_clamped_cubic_is_written_as_the_cubics_that_draw_it() {
+        let number = |v: f64| Cell::constant(Value::from_number(v).unwrap_or_else(|| Value::from_text("0")));
+        // One bend: (0, 0), a quarter along the first leg, the corner (2, 0), three quarters along the second, (2, 2).
+        let cells = [
+            ("A", number(0.833333)),
+            ("B", number(1.0)),
+            ("C", number(0.0)),
+            ("D", number(1.0)),
+            ("E", nurbs("NURBS(1.666667,3,1,1,0.5,0,0,1,2,0,0,1,2,1.5,0,1)")),
+        ];
+        let sheet = connector(vec![(Some(0), vec![row("MoveTo", 0.0, 0.0, &[]), row("NURBSTo", 2.0, 2.0, &cells)])]);
+        assert!(of(&sheet, &Affine::IDENTITY).is_none(), "not the form the reader makes");
+        let Some(written) = curve(&sheet, &Affine::IDENTITY, &mut 0) else { panic!("the curve was not written") };
+        // The connector points up the page: (u, v) is the page's (1 - v, 2 + u).
+        assert!(matches!(written.first(), Some(Seg::Move(p)) if close(*p, (1.0, 2.0))), "{written:?}");
+        assert!(written.iter().skip(1).all(|s| matches!(s, Seg::Curve(..))) && written.len() >= 3, "{written:?}");
+        assert!(matches!(written.last(), Some(Seg::Curve(_, _, p)) if close(*p, (-1.0, 4.0))), "{written:?}");
     }
 
     /// The corners of the `Geometry` section 0 rows of the test connector (from (1, 2) to (1, 4): its (u, v) is the page's (1 - v, 2 + u)), and the steps it took.

@@ -196,3 +196,6 @@ pub(super) fn effect_looks(r: &Reader<'_, '_>, at: &ShapeRef) -> EffectLooks {
     let rotation_3d = (fields.rotation_3d.rotation_type != 0 && (painted || words())).then_some(fields.rotation_3d);
     EffectLooks { reflection, glow, soft_edges, bevel, rotation_3d, fields }
 }
+
+#[cfg(kani)]
+mod kani_proofs;

@@ -83,6 +83,11 @@ fn saved(doc: &Document, options: &WriteOptions) -> Vec<u8> {
     write_with(doc, None, options).unwrap_or_else(|e| panic!("not saved: {e}")).bytes
 }
 
+/// Whether the characters `spoken` hold `word` as a word.
+fn holds_word(spoken: &[String], word: &str) -> bool {
+    spoken.iter().any(|chars| chars.split_whitespace().any(|w| w == word))
+}
+
 /// A shape that holds a `HideText` cell of its own that is not 0 is written with no characters, and its words come back with the cell; a shape that holds `HideText` 0, or none, is written as it was.
 #[test]
 fn a_shape_with_hide_text_set_writes_no_characters_and_gets_its_words_back() {
@@ -92,8 +97,11 @@ fn a_shape_with_hide_text_set_writes_no_characters_and_gets_its_words_back() {
         let id = o.index.next_id(0).unwrap();
         push_shape(&mut o.doc, a_rectangle_with_words(id, hidden));
         let bytes = saved(&o.doc, &WriteOptions::default());
-        let spoken: Vec<String> = shape_words(&part(&bytes, "content.xml")).into_iter().filter(|w| !w.is_empty()).collect();
-        assert_eq!(spoken.iter().any(|w| w == "hidden words"), shown, "{what}: the markup holds the words only when they are shown: {spoken:?}");
+        let content = part(&bytes, "content.xml");
+        let spoken: Vec<String> = shape_words(&content).into_iter().filter(|w| !w.is_empty()).collect();
+        for word in ["hidden", "words"] {
+            assert_eq!(holds_word(&spoken, word), shown, "{what}: the markup holds the word {word:?} only when the text is shown: {spoken:?}");
+        }
         let back = open_bytes(bytes);
         assert_eq!(text_of(&back.doc, id), "hidden words", "{what}: the words are the shape's, hidden or not");
         let hide =
@@ -111,7 +119,10 @@ fn a_shape_the_caller_says_has_hidden_text_writes_no_characters() {
     let page = o.doc.pages.get(0).unwrap().id;
     let options = WriteOptions { hidden_text: Arc::new([(page, id)].into_iter().collect()), ..WriteOptions::default() };
     let bytes = saved(&o.doc, &options);
-    assert!(shape_words(&part(&bytes, "content.xml")).iter().all(|w| w != "hidden words"), "the markup holds no characters of a hidden text");
+    let spoken = shape_words(&part(&bytes, "content.xml"));
+    for word in ["hidden", "words"] {
+        assert!(!holds_word(&spoken, word), "the markup holds the word {word:?} of a hidden text: {spoken:?}");
+    }
     let back = open_bytes(bytes);
     assert_eq!(text_of(&back.doc, id), "hidden words");
 }

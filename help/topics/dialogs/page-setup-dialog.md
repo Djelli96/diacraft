@@ -11,7 +11,7 @@ Page Setup sets up the page on view: the paper it prints on, its size and scale,
 
 Choose the launcher of the Page Setup group on the Design tab, [Page Setup](ctl:PageSetupDialog), or **Page Setup...** in a page tab's menu. [More Page Sizes...](ctl:MorePageSizes) and [Shift+F5](key:Shift+F5) open it on Page Size, and the launcher of the Layout group, [Layout & Routing](ctl:PageSetupLayoutAndRoutingDialog), on Layout and Routing. [Background Page...](ctl:BackgroundPageInsert) opens it on Page Properties for a new background page, which is made only when you choose **OK**.
 
-The dialog changes nothing until **OK**, which applies every tab's changes together as one step that [Undo](cmd:edit.undo) takes back. **Cancel** or [Esc](key:Escape) changes nothing.
+The dialog changes nothing until **OK** or **Apply**. **OK** applies every tab's changes together as one step that [Undo](cmd:edit.undo) takes back, and closes the dialog. **Apply** does the same and keeps the dialog open on the page as it now is. It is greyed until you change something. **Cancel** or [Esc](key:Escape) changes nothing more: what **Apply** sent stays.
 
 The Print Setup, Page Size and Drawing Scale tabs show a **Preview** at the right: the printer paper with the page on it, to scale, and three lines, **Printer paper**, **Drawing page** and **Print zoom**. It shows what **OK** will make.
 
@@ -24,16 +24,16 @@ The Print Setup, Page Size and Drawing Scale tabs show a **Preview** at the righ
 Five choices, one at a time:
 
 - **Let DiaCraft expand the page as needed**: the page grows as shapes reach past its edge.
-- **Pre-defined size**: a family, such as Standard or Metric (ISO), then a size of that family.
-- **Custom size**: a width and a height, in the unit named beside the boxes (the page's measurement unit when it is a paper unit, else inches or millimeters). A length typed with a unit, such as 10 in or 250 mm, is taken in that unit.
+- **Pre-defined size**: a family, such as Standard or Metric (ISO), then a size of that family. A family you choose picks its smallest size.
+- **Custom size**: a width and a height, each with its unit in the box (the page's measurement unit when it is a paper unit, else inches or millimeters). A length typed with a unit, such as 10 in or 250 mm, is taken in that unit.
 - **Same as printer paper size**.
 - **Size to fit drawing contents**: the page fits around its shapes. It is greyed on a page with no shapes.
 
-Under them, **Page orientation**. See [Set a page's size and printer paper](topic:page-setup#size).
+The two boxes show the size your choice gives the page, and are greyed until you choose **Custom size**. Under them, **Page orientation** is greyed under the first, fourth and fifth choices, where the page, the paper or the shapes decide. See [Set a page's size and printer paper](topic:page-setup#size).
 
 ## Drawing Scale {#drawing-scale}
 
-**No scale (1:1)**, **Pre-defined scale** with a family and a scale, or **Custom scale** with a length on paper and the length in the drawing it stands for, each with its unit. Under them, **Page size (in measurement units)** shows the page's width and height at that scale. A new scale keeps the page's size on paper, and the shapes stay as they are. See [Set a page's drawing scale](topic:drawing-scales).
+**No scale (1:1)**, **Pre-defined scale** with a family and a scale, or **Custom scale** with a length on paper and the length in the drawing it stands for, each with its unit. Under them, **Page size (in measurement units)** shows the page's width and height at that scale. The two boxes are greyed under **No scale (1:1)**. A new scale keeps the page's size on paper, and the shapes stay as they are. See [Set a page's drawing scale](topic:drawing-scales).
 
 ## Page Properties {#page-properties}
 

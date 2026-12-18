@@ -16,6 +16,7 @@
 #     is there (`ldd`), and packaging/smoke.sh passes on the programs in /usr/bin with the licence files of /usr/share/licenses/diacraft;
 #   * the stencil files in /usr/share/diacraft/stencils are exactly the files the stencil index names, each with its size and SHA-256, and smoke.sh has the command
 #     line in /usr/bin drop a master of a stencil that is a file, which it finds by its own place (`../share/diacraft/stencils`);
+#   * /usr/share/diacraft/language-packs holds exactly the language packs of packaging/language-packs.txt, each dictionary with its SHA-256;
 # then removes it and checks that none of its files, nor the package, is left. Uses bash 3.2 syntax like the other scripts.
 set -euo pipefail
 
@@ -78,6 +79,7 @@ licences=/usr/share/licenses/diacraft
 need_licences "$licences"
 desktop-file-validate /usr/share/applications/app.diacraft.desktop || die "desktop-file-validate does not accept the launcher entry"
 check_stencils /usr/share/diacraft/stencils "the installed package"
+check_language_packs /usr/share/diacraft/language-packs "the installed package"
 # The files rpm calls licence files are the five, and no others.
 listed=$(rpm -qL diacraft | sort | tr '\n' ' ')
 want=$(for f in $LICENCE_FILES; do echo "$licences/$f"; done | sort | tr '\n' ' ')

@@ -75,7 +75,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              direction: text, optional, the reading direction of the paragraphs: ltr or rtl; \
              vertical: boolean, optional, true to run the text down the block (`TextDirection` 1) and false to run it across; \
              position: text, optional, where the characters sit against the baseline (`Pos`): normal, superscript or subscript; \
-             language: text, optional, the language of the characters (`LangID`) as a language tag such as en-US or fr-FR, written in its canonical case; \
+             language: text, optional, the language of the characters (`LangID`) as a language tag such as en-US or fr-FR, written in its canonical case, or x-none for no language, which is never checked, marked or corrected. A shape with no text is given the language on its row 0 so that text typed there takes it, and a range splits the runs it starts or ends in, each new run keeping the other cells of the run it came from; \
+             no_proofing: boolean, optional, true for Do not check spelling and false to clear it (`NoProofing`): one cell of each shape named, written as a local cell and never on its runs, so with start and end it is the shape's; \
              transparency: number, optional, how see-through the colour of the text is (`ColorTrans`), from 0 (opaque) to 100 (clear) percent; \
              scale: number, optional, how wide the characters are (`FontScale`), from 1 to 600 percent of their width, 100 being normal; \
              spacing: number, optional, the space added between letters (`Letterspace`) in points, from -1584 (condensed) to 1584 (expanded), 0 being normal; \
@@ -345,11 +346,12 @@ fn text_format(s: &mut Session, p: &Value) -> Result<Value> {
     let ids = required_ids(p, "ids", ID)?;
     let page = target_page(s, p, &ids, ID)?;
     let range = optional_range(p, ID)?;
-    let format = text_format_of(p, ID)?;
+    let mut format = text_format_of(p, ID)?;
+    format.no_proofing = optional_bool(p, "no_proofing", ID)?;
     if format.is_empty() {
         return Err(bad(
             ID,
-            "nothing to format: give at least one of font, size, bold, italic, underline, strike, color, align, valign, bullet, indent, case, direction, vertical, position, language, transparency, scale, spacing, ind_left, ind_right, ind_first, space_before, space_after, line_spacing, line_height, bullet_chars, bullet_size, bullet_points, text_position, tabs, tabs_add, tabs_slots, default_tab or a margin",
+            "nothing to format: give at least one of font, size, bold, italic, underline, strike, color, align, valign, bullet, indent, case, direction, vertical, position, language, no_proofing, transparency, scale, spacing, ind_left, ind_right, ind_first, space_before, space_after, line_spacing, line_height, bullet_chars, bullet_size, bullet_points, text_position, tabs, tabs_add, tabs_slots, default_tab or a margin",
         ));
     }
     // A shape with LockFormat is passed over and listed, and a call every shape of which has it is refused.
@@ -426,6 +428,8 @@ pub(super) fn text_format_of(p: &Value, cmd: &str) -> Result<TextFormat> {
     let format = TextFormat {
         position,
         language,
+        // Do not check spelling is `text.format`'s own key: `document.next_format` shares this reading and takes no `no_proofing`.
+        no_proofing: None,
         transparency: optional_number(p, "transparency", cmd)?,
         scale: optional_number(p, "scale", cmd)?,
         spacing: optional_number(p, "spacing", cmd)?,

@@ -172,3 +172,22 @@ fn a_run_keeps_apply_theme_to_new_shapes_for_the_next_one() {
     assert!(!out.status.success());
     assert!(text().contains("apply_to_new_shapes = true"), "{}", text());
 }
+
+/// A session makes new drawings in the person's preferred editing language, and a run with no profile in en-US, whatever the system says.
+#[test]
+fn a_new_drawing_of_a_session_takes_the_preferred_editing_language() {
+    let dir = TempDir::new("prefs-doclang");
+    let folder = dir.path("settings");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("config.toml"), "schema_version = 1\n[language]\nediting = [\"fr-FR\", \"en-GB\"]\n").unwrap();
+    let ask = ["run", "--cmd", "file.new", "--cmd", "language.at"];
+    let out = cli_with(&ask, &[("DIACRAFT_CONFIG_DIR", folder.to_str().unwrap())]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(said.contains("\"language\":\"fr-FR\""), "{said}");
+
+    let out = cli_with(&ask, &[("DIACRAFT_NO_PREFS", "1"), ("LANGUAGE", ""), ("LC_ALL", "pt_BR.UTF-8"), ("LC_MESSAGES", ""), ("LANG", "")]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(said.contains("\"language\":\"en-US\""), "{said}");
+}

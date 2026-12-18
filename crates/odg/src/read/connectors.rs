@@ -1018,3 +1018,6 @@ mod tests {
         assert_eq!(place.page_share((f64::NAN, 0.5), (2.0, 1.0)), None);
     }
 }
+
+#[cfg(kani)]
+mod kani_proofs;

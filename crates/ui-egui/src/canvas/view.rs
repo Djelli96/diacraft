@@ -362,6 +362,12 @@ impl View {
         }
     }
 
+    /// Puts the page point `c` in the middle of the drawing area, at the same zoom.
+    pub(crate) fn center_on(&mut self, c: (f64, f64)) {
+        self.set_center(c);
+        self.fitted = false;
+    }
+
     fn set_center(&mut self, c: (f64, f64)) {
         if c.0.is_finite() && c.1.is_finite() {
             self.center = (c.0.clamp(-MAX_CENTER, MAX_CENTER), c.1.clamp(-MAX_CENTER, MAX_CENTER));

@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use diacraft_doc::{CellAddr, Document, Owner, Resolver, SheetRef, Value};
 use diacraft_engine::Session;
-use diacraft_engine::stencil::{MasterSpec, all_masters};
+use diacraft_engine::stencil::{MasterSpec, StencilSpec, all_masters};
 use diacraft_opc::{Limits, Package};
 use serde_json::json;
 
@@ -161,13 +161,22 @@ pub(crate) fn reads(d: &Document, id: u32, cell: &str) -> Option<f64> {
     found.value.cell.and_then(|c| c.value.as_ref()).and_then(Value::number)
 }
 
-/// The connector masters the sweeps below drop: the ones of [`connector_masters`] that drop as a connector a route is drawn for. 0.2.6's stencils add one-dimensional groups (their look is
-/// their members', GEN-1D-2, and an `.odg` refuses them), figures of a fixed geometry that no one routes, masters that drop with a filled body
+/// The parts the connector masters are cut into, each a test of its own that nextest runs side by side ([`connector_parts`]): a part holds the connectors of the stencils whose place among
+/// [`connector_stencils`] leaves its number when divided by this count. The masters of every stencil together on one page take a test past what nextest allows it.
+pub(crate) const CONNECTOR_PARTS: usize = 6;
+
+/// The stencils that hold a one-dimensional master, in the catalogue's order: the parts are cut by these.
+pub(crate) fn connector_stencils() -> impl Iterator<Item = &'static StencilSpec> {
+    diacraft_engine::stencil::stencils().iter().filter(|st| st.masters().iter().any(MasterSpec::is_connector))
+}
+
+/// The connector masters of one part the sweeps below drop: the ones of [`connector_masters`] in the part's stencils that drop as a connector a route is drawn for. 0.2.6's stencils add
+/// one-dimensional groups (their look is their members', GEN-1D-2, and an `.odg` refuses them), figures of a fixed geometry that no one routes, masters that drop with a filled body
 /// and the expanded timeline, which follows a timeline and refuses a bare page; the stencils' own sweeps hold those.
-pub(crate) fn swept_connectors() -> Vec<&'static MasterSpec> {
+pub(crate) fn swept_connectors_in(part: usize) -> Vec<&'static MasterSpec> {
     let mut probe = blank_session();
     let mut out = Vec::new();
-    for (st, m) in diacraft_engine::stencil::stencils().iter().flat_map(|st| st.masters().iter().map(move |m| (st.id, m))) {
+    for (st, m) in connector_stencils().skip(part).step_by(CONNECTOR_PARTS).flat_map(|st| st.masters().iter().map(move |m| (st.id, m))) {
         if !m.is_connector()
             || diacraft_engine::schedule::follows_another(m.id)
             || crate::connector_default_fill::drops_a_filled_body(st, m.id)
@@ -222,9 +231,9 @@ pub(crate) fn own_no_fill_over_the_masters(name: &str, cell: &str, own: Option<&
     OWN_NO_FILL.contains(&name) && cell == "FillPattern" && own == Some("0") && masters.is_some_and(|v| v != "0")
 }
 
-/// Drops every connector master of [`swept_connectors`] on page 1, in rows of four. → each master's id with its instance's `ID`.
-pub(crate) fn drop_all(s: &mut Session) -> Vec<(&'static str, u32)> {
-    swept_connectors()
+/// Drops every connector master of [`swept_connectors_in`] the part on page 1, in rows of four. → each master's id with its instance's `ID`.
+pub(crate) fn drop_all(s: &mut Session, part: usize) -> Vec<(&'static str, u32)> {
+    swept_connectors_in(part)
         .into_iter()
         .enumerate()
         .map(|(i, m)| {
@@ -233,6 +242,31 @@ pub(crate) fn drop_all(s: &mut Session) -> Vec<(&'static str, u32)> {
         })
         .collect()
 }
+
+/// The tests of a sweep over the connector masters, one of each for every part of [`CONNECTOR_PARTS`]: `connector_parts! { a_test, another }` makes the modules `part_1` to `part_6`, each
+/// with the tests `a_test` and `another`, which call the functions of those names in the place the macro is used, with the number of the part.
+macro_rules! connector_parts {
+    (@part $module:ident $k:literal [$($test:ident),*]) => {
+        mod $module {
+            $(
+                #[test]
+                fn $test() {
+                    super::$test($k);
+                }
+            )*
+        }
+    };
+    ($($test:ident),* $(,)?) => {
+        const _: () = assert!($crate::master_line_cells::CONNECTOR_PARTS == 6, "connector_parts! makes six parts");
+        connector_parts!(@part part_1 0 [$($test),*]);
+        connector_parts!(@part part_2 1 [$($test),*]);
+        connector_parts!(@part part_3 2 [$($test),*]);
+        connector_parts!(@part part_4 3 [$($test),*]);
+        connector_parts!(@part part_5 4 [$($test),*]);
+        connector_parts!(@part part_6 5 [$($test),*]);
+    };
+}
+pub(crate) use connector_parts;
 
 /// The `Master` of each instance in the session's drawing.
 pub(crate) fn masters_of(d: &Document, dropped: &[(&'static str, u32)]) -> Vec<(&'static str, u32, u32)> {
@@ -353,10 +387,9 @@ fn the_catalogue_has_the_connector_masters_the_application_was_checked_with() {
     assert!(names.len() >= 28, "{} one-dimensional masters: {names:?}", names.len());
 }
 
-#[test]
-fn a_dropped_connector_master_holds_no_style_link_of_its_own_and_reads_the_masters_look() {
+fn a_dropped_connector_master_holds_no_style_link_of_its_own_and_reads_the_masters_look(part: usize) {
     let mut s = blank_session();
-    let dropped = drop_all(&mut s);
+    let dropped = drop_all(&mut s, part);
     let d = doc(&s);
     for &(name, id) in &dropped {
         let at = d.find_shape(Owner::Page(1), id).unwrap();
@@ -380,10 +413,9 @@ fn a_dropped_connector_master_holds_no_style_link_of_its_own_and_reads_the_maste
     assert_eq!(check_session(&s), Ok(()));
 }
 
-#[test]
-fn every_connector_master_saved_by_the_model_writer_reaches_its_instance() {
+fn every_connector_master_saved_by_the_model_writer_reaches_its_instance(part: usize) {
     let mut s = blank_session();
-    let dropped = drop_all(&mut s);
+    let dropped = drop_all(&mut s, part);
     let instances = masters_of(doc(&s), &dropped);
     let dir = Dir::new();
     let path = dir.path("new.vsdx");
@@ -394,10 +426,9 @@ fn every_connector_master_saved_by_the_model_writer_reaches_its_instance() {
     assert_instances_take_the_masters_look(&path, &instances, false);
 }
 
-#[test]
-fn every_connector_master_saved_from_a_diacraft_drawing_reaches_its_instance() {
+fn every_connector_master_saved_from_a_diacraft_drawing_reaches_its_instance(part: usize) {
     let mut s = blank_session();
-    let dropped = drop_all(&mut s);
+    let dropped = drop_all(&mut s, part);
     let instances = masters_of(doc(&s), &dropped);
     let dir = Dir::new();
     let native = dir.path("drawing.diacraft");
@@ -409,8 +440,7 @@ fn every_connector_master_saved_from_a_diacraft_drawing_reaches_its_instance() {
     assert_instances_take_the_masters_look(&path, &instances, false);
 }
 
-#[test]
-fn every_connector_master_dropped_into_an_opened_vsdx_file_reaches_its_instance_through_the_splice() {
+fn every_connector_master_dropped_into_an_opened_vsdx_file_reaches_its_instance_through_the_splice(part: usize) {
     // A drawing of one box, saved and opened again: a save of it splices into its own bytes.
     let dir = Dir::new();
     let base = dir.path("base.vsdx");
@@ -419,18 +449,17 @@ fn every_connector_master_dropped_into_an_opened_vsdx_file_reaches_its_instance_
     run(&mut s, "file.save_as", json!({ "path": base }));
     let mut t = Session::isolated();
     run(&mut t, "file.open", json!({ "path": base }));
-    let dropped = drop_all(&mut t);
+    let dropped = drop_all(&mut t, part);
     let instances = masters_of(doc(&t), &dropped);
     run(&mut t, "file.save", json!({}));
     assert_instances_take_the_masters_look(&base, &instances, false);
 }
 
-#[test]
-fn every_connector_master_saved_from_an_odg_drawing_reaches_its_instance() {
+fn every_connector_master_saved_from_an_odg_drawing_reaches_its_instance(part: usize) {
     // An `.odg` holds each instance's look as its own graphic style, and the reader links the instance to the graphic style it reads. The look stays the master's (
     // `bpmn_inherit`), but for a custom line end, which the instance still holds with the master's value: the application reads the same.
     let mut s = blank_session();
-    let dropped = drop_all(&mut s);
+    let dropped = drop_all(&mut s, part);
     let dir = Dir::new();
     let odg = dir.path("drawing.odg");
     run(&mut s, "file.save_as", json!({ "path": odg }));
@@ -440,6 +469,41 @@ fn every_connector_master_saved_from_an_odg_drawing_reaches_its_instance() {
     let path = dir.path("from-odg.vsdx");
     run(&mut t, "file.save_as", json!({ "path": path }));
     assert_instances_take_the_masters_look(&path, &instances, true);
+}
+
+connector_parts! {
+    a_dropped_connector_master_holds_no_style_link_of_its_own_and_reads_the_masters_look,
+    every_connector_master_saved_by_the_model_writer_reaches_its_instance,
+    every_connector_master_saved_from_a_diacraft_drawing_reaches_its_instance,
+    every_connector_master_dropped_into_an_opened_vsdx_file_reaches_its_instance_through_the_splice,
+    every_connector_master_saved_from_an_odg_drawing_reaches_its_instance,
+}
+
+/// The parts together are the whole: the parts cut the stencils that hold a connector master, each once, and no connector master is a candidate of two stencils (the sweep takes the first
+/// of two of one id, which two parts would both take).
+#[test]
+fn the_parts_hold_every_connector_stencil_and_every_candidate_master_once() {
+    let whole: Vec<&str> = connector_stencils().map(|st| st.id).collect();
+    assert!(whole.len() >= CONNECTOR_PARTS, "{} stencils with a connector for {CONNECTOR_PARTS} parts", whole.len());
+    let mut parts: Vec<&str> = Vec::new();
+    for part in 0..CONNECTOR_PARTS {
+        let held: Vec<&str> = connector_stencils().skip(part).step_by(CONNECTOR_PARTS).map(|st| st.id).collect();
+        assert!(!held.is_empty(), "part {part} holds a stencil");
+        parts.extend(held);
+    }
+    parts.sort_unstable();
+    let mut sorted = whole.clone();
+    sorted.sort_unstable();
+    assert_eq!(parts, sorted, "the parts hold the stencils there are, each once");
+    let mut candidates: Vec<&str> = Vec::new();
+    for st in connector_stencils() {
+        let own = st.masters().iter().filter(|m| m.is_connector() && !diacraft_engine::schedule::follows_another(m.id));
+        candidates.extend(own.filter(|m| !crate::connector_default_fill::drops_a_filled_body(st.id, m.id)).map(|m| m.id));
+    }
+    let count = candidates.len();
+    candidates.sort_unstable();
+    candidates.dedup();
+    assert_eq!(candidates.len(), count, "a connector master is in one stencil only");
 }
 
 #[test]

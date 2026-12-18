@@ -1,7 +1,7 @@
 //! Where the index of a `Pages[...]` qualifier sits in a formula's text (`page_index_spans`), for a program that rewrites the name a formula gives a page and must leave
 //! every other byte as it was. A reference to a page is `Pages[<page>]!`; the bracket holds a name, a whole number or a quoted name.
 
-use diacraft_formula::{Index, MAX_SOURCE_BYTES, page_index_spans, parse};
+use diacraft_formula::{Index, MAX_SOURCE_BYTES, page_index_spans, page_index_text, parse};
 
 fn name(text: &str) -> Index {
     Index::Name(text.into())
@@ -96,5 +96,23 @@ fn an_index_longer_than_the_parser_reads_is_not_found_and_hostile_text_is_bounde
         ["Pages[".repeat(MAX_SOURCE_BYTES / 6), "'".repeat(MAX_SOURCE_BYTES), "Pages['".repeat(MAX_SOURCE_BYTES / 7), "\"".repeat(MAX_SOURCE_BYTES)]
     {
         assert!(page_index_spans(&hostile).len() <= hostile.len());
+    }
+}
+
+#[test]
+fn the_index_text_of_a_name_reads_back_as_that_name_in_a_formula() {
+    for (page, written) in [
+        ("Site-2", "[Site-2]"),
+        ("Site 2", "[Site 2]"),
+        ("2024", "['2024']"),
+        ("It's", "['It''s']"),
+        ("A]B", "['A]B']"),
+        (" padded ", "[' padded ']"),
+        ("Übersicht", "[Übersicht]"),
+    ] {
+        assert_eq!(page_index_text(page), written);
+        let source = format!("Pages{written}!ThePage!PAGENAME()");
+        assert!(parse(&source).is_parsed(), "{source}");
+        assert_eq!(found(&source).into_iter().map(|(_, index)| index).collect::<Vec<_>>(), [name(page)], "{source}");
     }
 }

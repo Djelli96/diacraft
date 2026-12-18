@@ -147,21 +147,37 @@ pub fn file_stamp(path: &Path) -> Result<FileStamp, FileError> {
 }
 
 /// The path to read `path` by: as it is given when no automation roots are in force, and the real path inside a read root when they are (`file_access`), or why it may not be read.
-fn readable(path: &Path) -> Result<PathBuf, FileError> {
+pub(crate) fn readable(path: &Path) -> Result<PathBuf, FileError> {
     crate::file_access::allow(path, crate::file_access::Access::Read).map_err(FileError::Refused)
 }
 
 /// [`read_file`], and the [`FileStamp`] of the file that was read, taken from what was opened.
 pub fn read_file_stamped(path: &Path, max_bytes: u64) -> Result<(Vec<u8>, FileStamp), FileError> {
+    read_stamped(path, max_bytes, "")
+}
+
+/// [`read_file_stamped`] for a file whose name may say which importer takes it, as Open and the command line's export read a drawing: such a file is held to the most its reader takes, when its
+/// first bytes are no other reader's ([`crate::import::file_limit`]).
+pub fn read_drawing_stamped(path: &Path, max_bytes: u64) -> Result<(Vec<u8>, FileStamp), FileError> {
+    read_stamped(path, max_bytes, path.to_str().unwrap_or_default())
+}
+
+/// The most bytes of the file called `name` that starts with `head`, never more than `max_bytes`.
+fn drawing_cap(name: &str, head: &[u8], max_bytes: u64) -> u64 {
+    crate::import::file_limit(name, head).map_or(max_bytes, |limit| limit.min(max_bytes))
+}
+
+fn read_stamped(path: &Path, max_bytes: u64, name: &str) -> Result<(Vec<u8>, FileStamp), FileError> {
     if crate::memfs::active() {
-        return crate::memfs::read(path, max_bytes);
+        let head = crate::memfs::head(path, crate::import::probe_length(name, file_len(path)?))?;
+        return crate::memfs::read(path, drawing_cap(name, &head, max_bytes));
     }
     let real = readable(path)?;
     let meta = std::fs::metadata(&real).map_err(|e| classify(&e))?;
     if !meta.is_file() {
         return Err(FileError::NotAFile);
     }
-    read_opened_stamped(&real, max_bytes)
+    read_opened_stamped(&real, max_bytes, name)
 }
 
 /// Why a file of the program's own (a pre-built stencil file) was not read.
@@ -217,10 +233,10 @@ pub(crate) fn read_own_file(dir: &Path, name: &str, bytes: u64) -> Result<Vec<u8
 /// answers for a path that changed after the first look, which a test cannot time and so runs on its own.
 #[cfg(test)]
 pub(crate) fn read_opened(path: &Path, max_bytes: u64) -> Result<Vec<u8>, FileError> {
-    read_opened_stamped(path, max_bytes).map(|(bytes, _)| bytes)
+    read_opened_stamped(path, max_bytes, "").map(|(bytes, _)| bytes)
 }
 
-fn read_opened_stamped(path: &Path, max_bytes: u64) -> Result<(Vec<u8>, FileStamp), FileError> {
+fn read_opened_stamped(path: &Path, max_bytes: u64, name: &str) -> Result<(Vec<u8>, FileStamp), FileError> {
     let file = open_without_waiting(path).map_err(|e| classify(&e))?;
     // Roots in force: what was opened is looked at before a byte of it is read, so a link put in the checked path's place meanwhile is refused (`file_access::verify_opened`).
     crate::file_access::verify_opened(&file, path, crate::file_access::Access::Read).map_err(FileError::Refused)?;
@@ -233,15 +249,29 @@ fn read_opened_stamped(path: &Path, max_bytes: u64) -> Result<(Vec<u8>, FileStam
     }
     // Taken before the bytes are: a file that changes while it is read then differs from its stamp, and the next save asks.
     let stamp = FileStamp::of(&meta);
+    read_within(file, meta.len(), max_bytes, name).map(|bytes| (bytes, stamp))
+}
+
+/// Reads `file`, `size` bytes long and called `name`, whole when it holds no more than it may. The first bytes that say how much that is are kept and the rest is read after them from the same
+/// file, so that one put in its place meanwhile cannot have another's cap.
+fn read_within(mut file: impl Read, size: u64, max_bytes: u64, name: &str) -> Result<Vec<u8>, FileError> {
     let mut bytes = Vec::new();
-    let wanted = usize::try_from(meta.len()).map_err(|_| FileError::TooLarge { limit: max_bytes })?;
-    bytes.try_reserve_exact(wanted).map_err(|_| FileError::OutOfMemory)?;
-    // One byte past the cap tells a file that grew while it was read.
-    file.take(max_bytes.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| classify(&e))?;
-    if bytes.len() as u64 > max_bytes {
-        return Err(FileError::TooLarge { limit: max_bytes });
+    let probe = crate::import::probe_length(name, size);
+    bytes.try_reserve_exact(probe).map_err(|_| FileError::OutOfMemory)?;
+    file.by_ref().take(probe as u64).read_to_end(&mut bytes).map_err(|e| classify(&e))?;
+    let max_bytes = drawing_cap(name, &bytes, max_bytes);
+    let too_large = FileError::TooLarge { limit: max_bytes };
+    if size > max_bytes {
+        return Err(too_large);
     }
-    Ok((bytes, stamp))
+    let Ok(wanted) = usize::try_from(size) else { return Err(too_large) };
+    bytes.try_reserve_exact(wanted.saturating_sub(bytes.len())).map_err(|_| FileError::OutOfMemory)?;
+    // One byte past the cap tells a file that grew while it was read.
+    file.take(max_bytes.saturating_sub(bytes.len() as u64).saturating_add(1)).read_to_end(&mut bytes).map_err(|e| classify(&e))?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(too_large);
+    }
+    Ok(bytes)
 }
 
 /// What a file looked like when a session read it or wrote it: its size and its modified time. A save compares it with the file as it is on the
@@ -430,6 +460,26 @@ pub(crate) fn drawio_caps() -> FileLimits {
     DRAWIO_CAPS.with(std::cell::Cell::get).unwrap_or_default()
 }
 
+thread_local! {
+    /// The budgets a scene is written within in this thread, when a test holds them small: `None` is the reader's own.
+    static SCENE_LIMITS: std::cell::RefCell<Option<diacraft_scenejson::Limits>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `work` with the scene writer held to `limits` in the calling thread, as [`with_drawio_caps`] holds the draw.io writer. Test support: `#[doc(hidden)]`, and nothing in the engine
+/// calls it.
+#[doc(hidden)]
+pub fn with_scene_limits<T>(limits: diacraft_scenejson::Limits, work: impl FnOnce() -> T) -> T {
+    let before = SCENE_LIMITS.with(|held| held.replace(Some(limits)));
+    let out = work();
+    SCENE_LIMITS.with(|held| held.replace(before));
+    out
+}
+
+/// The budgets a scene is written within: those the scene reader opens a file within, unless a test holds others ([`with_scene_limits`]).
+pub(crate) fn scene_limits() -> diacraft_scenejson::Limits {
+    SCENE_LIMITS.with(|held| held.borrow().clone()).unwrap_or_default()
+}
+
 /// How many files a save, or `file.check_compatibility`, has made in memory in the calling thread. Test support, so that the work of a dry run is held to the save's by a count and not a time: the
 /// writer runs once for each, and the save does not make its file twice. `#[doc(hidden)]`: nothing in the engine reads it.
 #[doc(hidden)]
@@ -537,7 +587,7 @@ impl fmt::Debug for ContentStamp {
 }
 
 /// The format of a drawing's working file: what a save of the drawing writes unless the person picks another, and what decides which of the two save paths
-/// (`cmd/file.rs`, `save_path`) a save takes. `.diacraft` is DiaCraft's own, and the other two are the formats it reads and writes beside it.
+/// (`cmd/file.rs`, `save_path`) a save takes. `.diacraft` is DiaCraft's own, and the others are the formats it writes beside it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FileFormat {
     /// DiaCraft's own format, `.diacraft`, `.diacraft-stencil` and `.diacraft-template`.
@@ -548,16 +598,20 @@ pub enum FileFormat {
     Odg,
     /// A draw.io file, `.drawio` or `.dio`: one that a Save As made the drawing's own. The session keeps none of its bytes, and every save writes it whole from the model.
     Drawio,
+    /// An Excalidraw scene, `.excalidraw`: one that a Save As made the drawing's own. It holds one page ([`SceneState`]), the session keeps none of its bytes, and every save writes it whole
+    /// from the model.
+    Excalidraw,
 }
 
 impl FileFormat {
-    /// The word `file.status` says: `diacraft`, `vsdx`, `odg` or `drawio`.
+    /// The word `file.status` says: `diacraft`, `vsdx`, `odg`, `drawio` or `excalidraw`.
     pub const fn word(self) -> &'static str {
         match self {
             FileFormat::Diacraft => "diacraft",
             FileFormat::Vsdx => "vsdx",
             FileFormat::Odg => "odg",
             FileFormat::Drawio => "drawio",
+            FileFormat::Excalidraw => "excalidraw",
         }
     }
 }
@@ -567,6 +621,55 @@ pub const DRAWIO_SAVE_TYPES: [&str; 1] = ["drawio"];
 
 /// The other name of a `.drawio` file: taken where it is typed, and listed nowhere (W-R1).
 pub const DRAWIO_OTHER_TYPE: &str = "dio";
+
+/// The type of an Excalidraw scene, as a list of types names it: the one of the three forms of [`ExcalidrawExport`] that is a drawing's own file and not a copy.
+pub const EXCALIDRAW_SAVE_TYPE: &str = "excalidraw";
+
+/// What a drawing whose own file is an Excalidraw scene keeps beside the path. The scene holds one page of it, and no byte of the file is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SceneState {
+    /// The `ID` of the page that the Save As wrote, which every save into the file writes again: the first page when it is gone.
+    pub page: u32,
+    /// Whether the drawing, as it was saved, had a page that the file does not hold: it then stays unsaved, so that closing it asks.
+    pub lacks_pages: bool,
+}
+
+/// One page as an Excalidraw scene: alone, or inside the picture of the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExcalidrawExport {
+    Scene,
+    Png,
+    Svg,
+}
+
+impl ExcalidrawExport {
+    /// All, in the order lists name them.
+    pub const ALL: [Self; 3] = [Self::Scene, Self::Png, Self::Svg];
+
+    /// The extension of its files, without the first dot.
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Scene => EXCALIDRAW_SAVE_TYPE,
+            Self::Svg => "excalidraw.svg",
+            Self::Png => "excalidraw.png",
+        }
+    }
+
+    /// What a list of file types calls it.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Scene => "Excalidraw scene (.excalidraw)",
+            Self::Png => "Excalidraw picture with scene (PNG)",
+            Self::Svg => "Excalidraw picture with scene (SVG)",
+        }
+    }
+
+    /// The form a file at `path` is named for, in any case.
+    pub fn of_path(path: &Path) -> Option<Self> {
+        let name = path.file_name()?.to_str()?.to_ascii_lowercase();
+        Self::ALL.into_iter().find(|format| name.strip_suffix(format.extension()).is_some_and(|stem| stem.ends_with('.')))
+    }
+}
 
 /// A draw.io diagram inside a picture (W-R14): a `.drawio.svg` or a `.drawio.png`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -651,6 +754,8 @@ pub struct OpenFile {
     native: Option<NativeState>,
     /// What a drawing whose own file is a draw.io file keeps beside the path ([`DrawioState`]): `None` for any other file. Such a file keeps no bytes.
     drawio: Option<DrawioState>,
+    /// What a drawing whose own file is an Excalidraw scene keeps beside the path ([`SceneState`]): `None` for any other file. Such a file keeps no bytes.
+    scene: Option<SceneState>,
     /// The stamp of the model's content as it was when the drawing was read from a foreign file (a VSDX one or an `.odg` package), or as a `.diacraft` file says it ([`ContentStamp`]): **pending**
     /// for a VSDX file or an `.odg` until something needs it (the pass that makes it is not made at the open), known for a `.diacraft` file, none for any other.
     content_stamp: ContentStamp,
@@ -689,6 +794,7 @@ impl OpenFile {
             odg: None,
             native: None,
             drawio: None,
+            scene: None,
             content_stamp: ContentStamp::none(),
             extension: None,
             model_bytes: 0,
@@ -730,6 +836,7 @@ impl OpenFile {
             odg: None,
             native: None,
             drawio: None,
+            scene: None,
             content_stamp: ContentStamp::none(),
             extension: None,
             model_bytes: 0,
@@ -846,6 +953,23 @@ impl OpenFile {
         self.drawio
     }
 
+    /// This file, an Excalidraw scene that a Save As wrote as `state` says. The file keeps no bytes.
+    #[must_use]
+    pub fn with_scene(mut self, state: SceneState) -> OpenFile {
+        self.scene = Some(state);
+        self
+    }
+
+    /// What a drawing keeps of the scene a Save As made its own, or `None` when its file is no scene.
+    pub fn scene(&self) -> Option<SceneState> {
+        self.scene
+    }
+
+    /// Whether the file holds less than the drawing had when it was saved: a page of it is in no file, so the drawing is not saved whatever was edited since.
+    pub(crate) fn lacks_pages(&self) -> bool {
+        self.scene.is_some_and(|scene| scene.lacks_pages)
+    }
+
     /// The format of the file: `.diacraft` when it holds the state of one, `.odg` for an OpenDocument drawing, `.drawio` for a draw.io file and VSDX for a file of one that
     /// has a path of its own. **`None` for bytes with no path** ([`OpenFile::from_template`]): the drawing has no file yet, whatever the bytes are.
     pub fn format(&self) -> Option<FileFormat> {
@@ -855,6 +979,8 @@ impl OpenFile {
             Some(FileFormat::Odg)
         } else if self.drawio.is_some() {
             Some(FileFormat::Drawio)
+        } else if self.scene.is_some() {
+            Some(FileFormat::Excalidraw)
         } else if self.named {
             Some(FileFormat::Vsdx)
         } else {
@@ -891,6 +1017,8 @@ impl OpenFile {
                 Some(image) => Some(image.extension()),
                 None => self.extension.filter(|extension| *extension == DRAWIO_OTHER_TYPE).or(Some("drawio")),
             }
+        } else if self.scene.is_some() {
+            Some(EXCALIDRAW_SAVE_TYPE)
         } else {
             self.extension
         }
@@ -965,6 +1093,33 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    /// Text without end that counts what is read of it.
+    struct Counted<'a>(&'a mut u64);
+
+    impl Read for Counted<'_> {
+        fn read(&mut self, room: &mut [u8]) -> std::io::Result<usize> {
+            room.fill(b'a');
+            *self.0 += room.len() as u64;
+            Ok(room.len())
+        }
+    }
+
+    #[test]
+    fn a_file_past_the_most_of_its_names_reader_is_refused_from_its_first_bytes() {
+        let most = crate::import::file_limit("graph.gv", b"").unwrap();
+        let mut read = 0;
+        let refused = read_within(Counted(&mut read), 1 << 30, 1 << 40, "graph.gv").unwrap_err();
+        assert!(matches!(refused, FileError::TooLarge { limit } if limit == most), "{refused:?}");
+        assert!(read <= 64 * 1024, "{read} bytes were read");
+        // One that is not too large is read whole, and one that grows past the most while it is read is refused.
+        read = 0;
+        assert!(matches!(read_within(Counted(&mut read), most, 1 << 40, "graph.gv"), Err(FileError::TooLarge { limit }) if limit == most));
+        assert_eq!(read_within(&b"graph {}"[..], 8, 1 << 40, "graph.gv").unwrap(), b"graph {}");
+        read = 0;
+        assert!(read_within(Counted(&mut read), 1 << 30, 1 << 20, "plan.vsdx").is_err());
+        assert_eq!(read, 0, "any other file is refused from its size");
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("diacraft-engine-file-{}", std::process::id()));

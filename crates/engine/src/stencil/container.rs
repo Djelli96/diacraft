@@ -445,16 +445,18 @@ pub fn edge_side(side: Side) -> Side {
 /// The user cells of a container that make it one: the role, and the settings (`User.DiaCraftContainer*`, ours: the specifications name no cell for the margin, the
 /// resizing, the lock or the heading). `margin` is in drawing units.
 pub(crate) fn user_rows(style: &StyleSpec, side: Side, margin: f64, resize: u8, locked: bool) -> Section {
-    user_rows_of(style.id, side, margin, resize, locked)
+    user_rows_of(Some(style.id), side, margin, resize, locked)
 }
 
-/// [`user_rows`] for the style named `style`, of the gallery or of the designs.
-fn user_rows_of(style: &str, side: Side, margin: f64, resize: u8, locked: bool) -> Section {
+/// [`user_rows`] for the style named `style`, of the gallery or of the designs, or for a container that has none and is drawn by its own cells.
+pub(crate) fn user_rows_of(style: Option<&str>, side: Side, margin: f64, resize: u8, locked: bool) -> Section {
     let mut user = Section::new("User", None);
     // A text a cell holds says `STR`.
     let text = |t: &str| Cell::with_formula(&format!("\"{t}\""), Some(Value::from_text(t))).with_unit("STR");
     user.rows.push(user_row("msvStructureType", text("Container")));
-    user.rows.push(user_row(STYLE_ROW, text(style)));
+    if let Some(style) = style {
+        user.rows.push(user_row(STYLE_ROW, text(style)));
+    }
     user.rows.push(user_row(HEADING_ROW, plain(f64::from(side.number()))));
     user.rows.push(user_row(MARGIN_ROW, length(margin)));
     user.rows.push(user_row(RESIZE_ROW, plain(f64::from(resize))));

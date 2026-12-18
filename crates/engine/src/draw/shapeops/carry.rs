@@ -147,10 +147,39 @@ fn pair(frame: &Frame, p: Point) -> String {
     )
 }
 
-/// The row `ix` for a carried row, its coordinates shares of `frame`.
-pub(crate) fn row_of(carried: &CRow, ix: u32, frame: &Frame) -> Arc<Row> {
-    let x = |p: Point| super::rows::share_cell("Width", super::rows::share_of(p.x - frame.min.x, frame.width), frame.width);
-    let y = |p: Point| super::rows::share_cell("Height", super::rows::share_of(p.y - frame.min.y, frame.height), frame.height);
+/// The row `ix` for a carried row, its coordinates shares of `frame`: the constant 0 for a share of 0 and the bare `Width` or `Height` for a share of 1 (the form of a master's rows and
+/// of Combine's).
+fn row_of(carried: &CRow, ix: u32, frame: &Frame) -> Arc<Row> {
+    row_in(carried, ix, frame, super::rows::share_cell)
+}
+
+/// The row `ix` for a carried row as the drawing tools and the edits of points write it: every coordinate a formula `Width*k` or `Height*k`, `Width*0` and `Width*1` included.
+pub(crate) fn drawn_row_of(carried: &CRow, ix: u32, frame: &Frame) -> Arc<Row> {
+    row_in(carried, ix, frame, super::rows::written_share_cell)
+}
+
+/// The row of a path that comes back to its first vertex, as [`drawn_row_of`] writes it, with `X` and `Y` the references to the first row of the section (`Geometry1.X1`): the path
+/// stays closed when the first row changes, whatever its cells hold. `section` is the `IX` of the section and `first` that of its first row.
+pub(crate) fn closing_row_of(carried: &CRow, ix: u32, frame: &Frame, section: u32, first: u32) -> Arc<Row> {
+    let mut row = (*drawn_row_of(carried, ix, frame)).clone();
+    tie_to_first(&mut row, &["X", "Y"], section, first);
+    Arc::new(row)
+}
+
+/// Gives each of the cells `names` of `row` that it holds the reference to the cell of the same name in row `first` of section `section`, the value it had kept.
+pub(crate) fn tie_to_first(row: &mut Row, names: &[&str], section: u32, first: u32) {
+    for name in names.iter().copied() {
+        let Some(held) = row.cells.get(name) else { continue };
+        let formula = format!("Geometry{}.{name}{first}", section.saturating_add(1));
+        let tied = Cell::with_formula(&formula, held.value.clone()).with_unit("IN");
+        // A row that cannot take another cell keeps the numbers it has.
+        row.put_cell(&diacraft_doc::CellName::new(name), tied).ok();
+    }
+}
+
+fn row_in(carried: &CRow, ix: u32, frame: &Frame, share: fn(&str, f64, f64) -> Cell) -> Arc<Row> {
+    let x = |p: Point| share("Width", super::rows::share_of(p.x - frame.min.x, frame.width), frame.width);
+    let y = |p: Point| share("Height", super::rows::share_of(p.y - frame.min.y, frame.height), frame.height);
     let xy = |p: Point| [("X", x(p)), ("Y", y(p))];
     match carried {
         CRow::Move(p) => row(ix, "MoveTo", xy(*p).into()),

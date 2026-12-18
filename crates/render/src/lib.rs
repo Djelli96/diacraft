@@ -123,6 +123,7 @@ pub use custom_pattern::{MAX_TILE_PICTURE_PX, TilePicture, TileRepeat, fill_tile
 pub use dash_styles::{BUTT, DASH_ROW, DASH_STYLES, DashStyle, ROUND, dash_style};
 pub use diacraft_fonts::Face;
 pub use diacraft_text::{GlyphRun, Laid, Line, PlacedGlyph};
+pub use ends::line_end_reach;
 pub use face::{FaceReader, with_face_reader};
 pub use geometry::{geom_rows, geom_rows_worked};
 
@@ -140,6 +141,7 @@ pub fn line_pattern_lengths(number: i64) -> Option<&'static [f64]> {
 }
 pub use limits::{Cancel, Limits};
 pub use par::{MAX_THREADS, ParStats, Parallel, default_threads, threads_from};
+pub use picture::pixels_decode;
 pub use read::{UNSAVED_STEPS, Val as CellValue, read_cell, read_cell_within};
 pub use record::{Node, Op, Recorder, Recording};
 pub use shape_text::ShapeText;

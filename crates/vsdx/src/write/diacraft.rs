@@ -43,7 +43,7 @@ use super::build::element;
 use super::parts::{Tree, VIS, folder_of, rel_type, relative_target};
 use super::{Plan, R, WriteError};
 use crate::limits::Limits;
-use crate::ns::{NS_REL, Scope, ScopeExt};
+use crate::ns::{Scope, ScopeExt};
 
 const CT_SOLUTIONS: &str = "application/vnd.ms-visio.solutions+xml"; // brand-ok: a content type the format defines
 const CT_SOLUTION: &str = "application/vnd.ms-visio.solution+xml"; // brand-ok: a content type the format defines
@@ -436,7 +436,7 @@ impl Plan<'_> {
         let index = match index {
             Some(index) => index,
             None => {
-                let made = self.create_index("solutions", "solutions.xml", "Solutions", CT_SOLUTIONS)?;
+                let made = self.create_index("solutions", "solutions", "Solutions", CT_SOLUTIONS)?;
                 self.solutions_made = Some(made.clone());
                 made
             }
@@ -456,32 +456,7 @@ impl Plan<'_> {
         if !sc.is(&tree.root, "Solutions") {
             return Err(WriteError::Mismatch("the solutions index has another root"));
         }
-        // The attribute that names a relationship in this index: the one its own rows use, else `r:id` with the prefix declared.
-        let mut existing = None;
-        'rows: for row in tree.root.elements() {
-            let rsc = sc.enter(row);
-            for rel in row.elements() {
-                let esc = rsc.enter(rel);
-                if let Some((name, _)) = rel.attrs.iter().find(|(k, _)| esc.is_rel_id_attr(k)) {
-                    existing = Some(name.clone());
-                    break 'rows;
-                }
-            }
-        }
-        let attr = match existing {
-            Some(name) => name,
-            None => {
-                if !tree.root.attrs.iter().any(|(k, _)| k == "xmlns:r") {
-                    tree.root.attrs.push(("xmlns:r".to_owned(), NS_REL.to_owned()));
-                }
-                "r:id".to_owned()
-            }
-        };
-        let prefix = tree.root.prefix().to_owned();
-        let rel = element("Rel", vec![(attr, rel_id)], Vec::new());
-        let mut row = element("Solution", vec![("Name".to_owned(), name.to_owned())], vec![Node::El(rel)]);
-        super::build::with_prefix(&mut row, &prefix);
-        tree.root.children.push(Node::El(row));
+        super::solution_rows::add_row(&mut tree, name, rel_id);
         let out = tree.bytes(index)?;
         self.set_part(index, out, None);
         Ok(())

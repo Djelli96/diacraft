@@ -217,6 +217,16 @@ struct Failure {
 struct Pick {
     set: u32,
     rx: Receiver<Option<PathBuf>>,
+    host: Arc<dyn FileHost>,
+}
+
+impl Drop for Pick {
+    fn drop(&mut self) {
+        // A chooser that answered before the refresh was dropped (the drawing changed) has put a file in memory that nobody takes.
+        if let Ok(Some(path)) = self.rx.try_recv() {
+            self.host.release(&path);
+        }
+    }
 }
 
 /// The data sets a refresh in the browser still has to ask a file for, and the chooser that is open.
@@ -707,7 +717,7 @@ impl DiacraftApp {
                 .and_then(|s| s.path)
                 .map_or(FileKind::Text, |path| FileKind::of_path(&path));
             let wanted = if kind == FileKind::Workbook { Wanted::Workbook } else { Wanted::Text };
-            web.current = Some(Pick { set, rx: host.choose(ctx, wanted.want()) });
+            web.current = Some(Pick { set, rx: host.choose(ctx, wanted.want()), host: Arc::clone(&host) });
         }
         if web.current.is_some() || !web.queue.is_empty() {
             self.ui.refresh.web = Some(web);
@@ -881,5 +891,57 @@ mod tests {
     fn a_time_is_shown_to_the_minute_in_utc() {
         assert_eq!(when_shown(Some("2026-12-11T20:15:42")), "2026-12-11 20:15 UTC");
         assert_eq!(when_shown(None), "Never");
+    }
+
+    /// A page that only remembers the files it was told to let go of.
+    #[derive(Default)]
+    struct Releases(std::sync::Mutex<Vec<PathBuf>>);
+
+    impl FileHost for Releases {
+        fn choose(&self, _: &Context, _: crate::file_host::Want) -> Receiver<Option<PathBuf>> {
+            std::sync::mpsc::channel().1
+        }
+
+        fn deliver(&self, _: &Context, _: &Path) -> Receiver<std::result::Result<crate::file_host::Delivered, String>> {
+            std::sync::mpsc::channel().1
+        }
+
+        fn dropped(&self) -> Vec<crate::file_host::DroppedFile> {
+            Vec::new()
+        }
+
+        fn refusals(&self) -> Vec<String> {
+            Vec::new()
+        }
+
+        fn release(&self, path: &Path) {
+            self.0.lock().unwrap().push(path.to_path_buf());
+        }
+    }
+
+    #[test]
+    fn a_file_the_chooser_answered_with_is_let_go_when_the_refresh_is_dropped_before_it_is_taken() {
+        let page = Arc::new(Releases::default());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let pick = Pick { set: 1, rx, host: page.clone() };
+        tx.send(Some(PathBuf::from("/web/1/costs.csv"))).unwrap();
+        drop(pick);
+        assert_eq!(*page.0.lock().unwrap(), [PathBuf::from("/web/1/costs.csv")]);
+    }
+
+    #[test]
+    fn a_chooser_with_no_answer_or_a_file_already_taken_lets_nothing_go() {
+        let page = Arc::new(Releases::default());
+        let (_waiting, rx) = std::sync::mpsc::channel::<Option<PathBuf>>();
+        drop(Pick { set: 1, rx, host: page.clone() });
+        let (tx2, rx2) = std::sync::mpsc::channel();
+        tx2.send(None).unwrap();
+        drop(Pick { set: 2, rx: rx2, host: page.clone() });
+        let (tx3, rx3) = std::sync::mpsc::channel();
+        tx3.send(Some(PathBuf::from("/web/1/costs.csv"))).unwrap();
+        let taken = Pick { set: 3, rx: rx3, host: page.clone() };
+        assert!(taken.rx.try_recv().is_ok());
+        drop(taken);
+        assert!(page.0.lock().unwrap().is_empty());
     }
 }

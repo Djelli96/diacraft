@@ -15,14 +15,20 @@ use crate::raw::{Passthrough, Placed, RawAttrs, RawElement, RawNode};
 /// The element that holds the words.
 const SETTINGS: &str = "DocumentSettings";
 
-/// The children of `DocumentSettings` that files write for snapping, in the order they write them. `SnapAngles` is not a
-/// word: it holds a list, and nothing here changes it.
+/// The children of `DocumentSettings` that files write for snapping, in the order they write them. `SnapAngles` holds a list
+/// (`SnapAngle` children) where the others hold a text.
 const GLUE: &str = "GlueSettings";
 const SNAP: &str = "SnapSettings";
 const EXTENSIONS: &str = "SnapExtensions";
 const ANGLES: &str = "SnapAngles";
 const DYNAMIC: &str = "DynamicGridEnabled";
 const ORDER: [&str; 5] = [GLUE, SNAP, EXTENSIONS, ANGLES, DYNAMIC];
+
+/// An angle of the list `SnapAngles` holds.
+const ANGLE: &str = "SnapAngle";
+
+/// The most angles of the list that are read. The dialog's box takes 10; a file that lists more costs no more than this.
+pub const MAX_SNAP_ANGLES_READ: usize = 64;
 
 /// The text of the Snap & Glue children of `DocumentSettings`, each as the file holds it (trimmed), or `None` for a child the file lacks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -35,6 +41,9 @@ pub struct SnapWords {
     pub extensions: Option<Arc<str>>,
     /// `DynamicGridEnabled`: 0 or 1 in files.
     pub dynamic_grid: Option<Arc<str>>,
+    /// `SnapAngles`: the text of each `SnapAngle` in it, in order, at most [`MAX_SNAP_ANGLES_READ`] (the isometric angles, in degrees). None for an empty list, for settings
+    /// with no list, and for a list that holds something else than angles, which is never written over.
+    pub angles: Vec<Arc<str>>,
 }
 
 /// An element name without its prefix.
@@ -93,6 +102,56 @@ fn word(settings: &RawElement, name: &str) -> Option<Arc<str>> {
     })
 }
 
+/// Whether a node is a blank.
+fn is_blank(node: &RawNode) -> bool {
+    matches!(node, RawNode::Text(t) if t.trim().is_empty())
+}
+
+/// Whether an element is a list of angles and nothing else: no attribute, and no child but a `SnapAngle` that holds text alone, or a blank.
+fn lists_angles(el: &RawElement) -> bool {
+    let plain = |c: &RawNode| match c {
+        RawNode::Element(a) => is_named(a, ANGLE) && a.attrs.is_empty() && a.children.iter().all(|n| matches!(n, RawNode::Text(_))),
+        _ => is_blank(c),
+    };
+    is_named(el, ANGLES) && el.attrs.is_empty() && el.children.iter().all(plain)
+}
+
+/// The list of angles of the settings, whatever it holds, and its place among their children.
+fn angles_at(settings: &RawElement) -> Option<(usize, &RawElement)> {
+    settings.children.iter().enumerate().find_map(|(i, c)| match c {
+        RawNode::Element(el) if is_named(el, ANGLES) => Some((i, el)),
+        _ => None,
+    })
+}
+
+/// The angles the settings list, as [`SnapWords::angles`] says.
+fn angles_of(settings: &RawElement) -> Vec<Arc<str>> {
+    let Some((_, list)) = angles_at(settings).filter(|(_, el)| lists_angles(el)) else { return Vec::new() };
+    let texts = list.children.iter().filter_map(|c| if let RawNode::Element(a) = c { Some(Arc::from(text_of(a).trim())) } else { None });
+    texts.take(MAX_SNAP_ANGLES_READ).collect()
+}
+
+/// Makes the list of angles of `settings` say `angles`. A list that holds something else than angles is left as it is.
+fn put_angles(settings: &mut RawElement, angles: &[Arc<str>]) {
+    if angles_of(settings) == angles {
+        return;
+    }
+    let element = |name: &str, children| RawNode::Element(RawElement { name: Arc::from(name), attrs: RawAttrs::new(), children });
+    let children: Vec<RawNode> = angles.iter().map(|a| element(ANGLE, vec![RawNode::Text(Arc::clone(a))])).collect();
+    match angles_at(settings).map(|(at, el)| (at, lists_angles(el))) {
+        Some((at, true)) => {
+            if let Some(RawNode::Element(el)) = settings.children.get_mut(at) {
+                el.children = children;
+            }
+        }
+        Some((_, false)) => {}
+        None => {
+            let at = place_for(&settings.children, ANGLES);
+            settings.children.insert(at, element(ANGLES, children));
+        }
+    }
+}
+
 /// Where a child called `name` goes in `children`: after the last known child that files write before it, else before the first they write
 /// after it, else at the end.
 fn place_for(children: &[RawNode], name: &str) -> usize {
@@ -131,14 +190,14 @@ fn put_word(settings: &mut RawElement, name: &str, value: Option<&Arc<str>>) {
     }
 }
 
-/// Whether a child element is one of the words.
+/// Whether a child element is one of the words, or the list of angles.
 fn is_word(node: &RawNode) -> bool {
-    matches!(node, RawNode::Element(el) if [GLUE, SNAP, EXTENSIONS, DYNAMIC].iter().any(|w| is_named(el, w)))
+    matches!(node, RawNode::Element(el) if [GLUE, SNAP, EXTENSIONS, DYNAMIC].iter().any(|w| is_named(el, w)) || lists_angles(el))
 }
 
 /// Whether a `DocumentSettings` holds the words alone: no attribute, and no child but a word or a blank.
 fn words_alone(settings: &RawElement) -> bool {
-    settings.attrs.is_empty() && settings.children.iter().all(|c| is_word(c) || matches!(c, RawNode::Text(t) if t.trim().is_empty()))
+    settings.attrs.is_empty() && settings.children.iter().all(|c| is_word(c) || is_blank(c))
 }
 
 /// Whether a node is a `DocumentSettings` that holds the words alone: no attribute, and no child but a word or a blank.
@@ -166,12 +225,19 @@ impl Document {
             snap: word(settings, SNAP),
             extensions: word(settings, EXTENSIONS),
             dynamic_grid: word(settings, DYNAMIC),
+            angles: angles_of(settings),
         }
     }
 
+    /// Whether the list of isometric angles can be changed: the settings have none, or one that holds angles and nothing else.
+    pub fn takes_snap_angles(&self) -> bool {
+        let settings = self.passthrough.iter().find_map(|p| is_settings(&p.node));
+        settings.and_then(angles_at).is_none_or(|(_, list)| lists_angles(list))
+    }
+
     /// Whether every `DocumentSettings` the document holds is the element [`Document::set_snap_words`] makes when there is none: no attribute, and no child but
-    /// a word or a blank. **The four words alone do not make an element the file's own**: a fresh VSDX write gives such a document the skeleton's settings,
-    /// with their attributes and the empty `SnapAngles` a file holds. An element with an attribute, a `SnapAngles` or any other child is the file's own and is
+    /// a word or a blank. **The words alone (the list of angles is one) do not make an element the file's own**: a fresh VSDX write gives such a document the
+    /// skeleton's settings, with their attributes and the `SnapAngles` a file holds. An element with an attribute or any other child is the file's own and is
     /// never replaced. `false` for a document with no `DocumentSettings`.
     pub fn snap_settings_are_words_only(&self) -> bool {
         let mut found = false;
@@ -187,8 +253,8 @@ impl Document {
     }
 
     /// Makes the Snap & Glue words of `DocumentSettings` `words`: a word that is the same is not touched, one that differs is replaced where it
-    /// is, one the element lacks goes in where files put it, and one that is `None` is taken out. The element is made, first in the document, when
-    /// there is none and a word is to be written. Nothing else in the element, or in the document, changes.
+    /// is, one the element lacks goes in where files put it, and one that is `None` is taken out; the list of angles becomes `words.angles`. The element
+    /// is made, first in the document, when there is none and a word or an angle is to be written. Nothing else in the element, or in the document, changes.
     pub fn set_snap_words(&mut self, words: &SnapWords) {
         let wanted = [(GLUE, &words.glue), (SNAP, &words.snap), (EXTENSIONS, &words.extensions), (DYNAMIC, &words.dynamic_grid)];
         if self.snap_words() == *words {
@@ -199,7 +265,7 @@ impl Document {
         let at = match at {
             Some(at) => at,
             None => {
-                if wanted.iter().all(|(_, v)| v.is_none()) {
+                if wanted.iter().all(|(_, v)| v.is_none()) && words.angles.is_empty() {
                     return;
                 }
                 let made = RawElement { name: Arc::from(SETTINGS), attrs: RawAttrs::new(), children: Vec::new() };
@@ -211,6 +277,7 @@ impl Document {
             for (name, value) in wanted {
                 put_word(settings, name, value.as_ref());
             }
+            put_angles(settings, &words.angles);
         }
     }
 
@@ -258,7 +325,7 @@ impl Document {
             };
             let mut rest = settings.clone();
             rest.children.retain(|c| !is_word(c));
-            let blank = rest.children.iter().all(|c| matches!(c, RawNode::Text(t) if t.trim().is_empty()));
+            let blank = rest.children.iter().all(is_blank);
             if rest.attrs.is_empty() && blank {
                 continue;
             }

@@ -1,7 +1,7 @@
 //! `stencil.search`, the shape search of the Shapes window.
 //!
 //! The words are whole words, in any case, of a master's name and its search words (`ShapeKeywords`), never of its stencil's name; every word must be found (AND, the default) or any
-//! one of them (OR, `mode: "any"`). A master of a stencil DiaCraft ships is searched by its stencil's subject words too. The stencils searched are the built-in ones, open or not, and the stencil files that are open, and the answer lists them in the order of their
+//! one of them (OR, `mode: "any"`). A master of a stencil DiaCraft ships is searched by its stencil's subject words too. The stencils searched are the built-in ones, open or not, and the stencil files that are open, and the answer lists the open stencils' headings first and the closed ones after, each in the order of their
 //! names, each one's masters in the order of theirs (to -4). Every stencil package is built in code.
 
 use diacraft_testkit::package::{MasterSpec, VsdxBuilder, shape};
@@ -135,9 +135,9 @@ fn a_master_is_found_by_its_search_words_in_either_form_of_the_cell() {
     );
     // A word of the name and a word of the search words together, for the AND.
     assert_eq!(names(&run(&mut s, "stencil.search", json!({"text": "two heating"}))), ["Unit Two"]);
-    // Blocks' Box is a "unit" by its search words, and Blocks comes before the file `k` by name.
+    // Blocks' Box is a "unit" by its search words, and the open file `k` stands before the closed Blocks.
     let unit = run(&mut s, "stencil.search", json!({"text": "unit"}));
-    assert_eq!(names(&unit).first().map(String::as_str), Some("Box"));
+    assert!(names(&unit).contains(&"Box".to_owned()), "{unit}");
     assert_eq!(file_names(&unit), ["Unit One", "Unit Three", "Unit Two"], "in the order of the names");
     assert!(file_names(&run(&mut s, "stencil.search", json!({"text": "cooling heating"}))).is_empty(), "no master of the file has both");
     assert_eq!(file_names(&run(&mut s, "stencil.search", json!({"text": "cooling heating", "mode": "any"}))), ["Unit One", "Unit Two"]);
@@ -294,7 +294,7 @@ fn a_shape_of_a_closed_stencil_is_found_by_its_own_search_words() {
     assert_eq!((plumbing["id"].as_str(), plumbing["builtin"].as_bool(), plumbing["open"].as_bool()), (Some("plumbing"), Some(true), Some(false)));
 }
 
-/// Each stencil has one group, and a built-in stencil comes before a stencil file of the same name. A hidden master is not found.
+/// Each stencil has one group, and a built-in stencil comes before a stencil file of the same name that is open with it. A hidden master is not found.
 #[test]
 fn each_stencil_has_one_group_and_a_built_in_one_comes_before_a_file_of_its_name() {
     let dir = Dir::new();
@@ -302,6 +302,7 @@ fn each_stencil_has_one_group_and_a_built_in_one_comes_before_a_file_of_its_name
     stencil_with(&mut s, &dir, "parts.vssx", vec![master(1, "Box Wrench", None, false), master(2, "Hammer", None, false)]);
     let hidden = MasterSpec::new(3, "Box Spare").attrs(&format!(r#"{} Hidden="1""#, ids(3, 1_000_003))).shapes(&shape(5, &box_cells(1.0, 1.0)));
     stencil_with(&mut s, &dir, "blocks.vssx", vec![master(1, "Box Trap", None, false), master(2, "Elbow", None, false), hidden]);
+    run(&mut s, "stencil.open", json!({"id": "blocks"}));
     let v = run(&mut s, "stencil.search", json!({"text": "box"}));
     let all = v["results"].as_array().unwrap();
     let built_in = all.iter().position(|g| g["name"] == "Blocks" && g["builtin"] == true).unwrap_or_else(|| panic!("{v}"));
@@ -315,26 +316,73 @@ fn each_stencil_has_one_group_and_a_built_in_one_comes_before_a_file_of_its_name
     assert_eq!(seen.len(), all.len(), "one group for each stencil");
 }
 
-/// The engine's half: the groups stand in the order of the stencils' names, whether or not a stencil is open and in whatever order the files were opened. Two stencil
-/// files of one name stay in the order they were opened in.
+/// The headings of the open stencils come first and those of the closed ones after, each run in the order of the names; the
+/// title list's order and the order the files were opened in make no difference. Two stencil files of one name stay in the order they were opened in.
 #[test]
-fn the_groups_stand_in_the_order_of_the_stencils_names() {
+fn the_open_headings_come_first_then_the_closed_ones_by_name() {
     let (first, second) = (Dir::new(), Dir::new());
     let mut s = blank_session();
     stencil_with(&mut s, &first, "zeta.vssx", vec![master(1, "Arrow One", None, false)]);
     stencil_with(&mut s, &first, "alpha.vssx", vec![master(1, "Arrow Two", None, false)]);
     stencil_with(&mut s, &first, "twin.vssx", vec![master(1, "Arrow Early", None, false)]);
     stencil_with(&mut s, &second, "twin.vssx", vec![master(1, "Arrow Late", None, false)]);
-    let v = run(&mut s, "stencil.search", json!({"text": "arrow"}));
-    let headings: Vec<String> = groups(&v).into_iter().map(|(stencil, _)| stencil).collect();
-    // The folder that tells two built-in stencils of one name apart is no part of the name they are ordered by.
-    let names: Vec<String> = headings.iter().map(|h| h.split(" (").next().unwrap().to_lowercase()).collect();
-    assert!(names.windows(2).all(|pair| pair[0] <= pair[1]), "{headings:?}");
-    let at = |name: &str| headings.iter().position(|h| h == name).unwrap_or_else(|| panic!("no {name} in {headings:?}"));
-    assert!(at("alpha") < at("zeta"), "the files by name, not as they were opened");
-    assert!(at("Annotations") < at("Basic Shapes"), "a closed stencil comes before an open one that sorts after it");
+    run(&mut s, "stencil.open", json!({"id": "plumbing"}));
+    let v = run(&mut s, "stencil.search", json!({"text": "arrow plumbing", "mode": "any"}));
+    let all = v["results"].as_array().unwrap();
+    let key = |name: &str| name.split(" (").next().unwrap().to_lowercase();
+    let open: Vec<&str> = all.iter().filter(|g| g["open"] == true).map(|g| g["name"].as_str().unwrap()).collect();
+    let closed: Vec<&str> = all.iter().filter(|g| g["open"] == false).map(|g| g["name"].as_str().unwrap()).collect();
+    assert!(!open.is_empty() && !closed.is_empty(), "{v}");
+    assert_eq!(all.len(), open.len() + closed.len());
+    assert!(all[..open.len()].iter().all(|g| g["open"] == true), "an open stencil comes before every closed one: {v}");
+    assert!(open.windows(2).all(|pair| key(pair[0]) <= key(pair[1])), "the open headings A to Z: {open:?}");
+    assert!(closed.windows(2).all(|pair| key(pair[0]) <= key(pair[1])), "the closed headings A to Z: {closed:?}");
+    let at = |name: &str| all.iter().position(|g| g["name"] == name).unwrap_or_else(|| panic!("no {name} in {v}"));
+    assert!(at("alpha") < at("Plumbing") && at("Plumbing") < at("zeta"), "the open headings A to Z, not the title list's order: {open:?}");
     let twins: Vec<String> = groups(&v).into_iter().filter(|(stencil, _)| stencil == "twin").flat_map(|(_, masters)| masters).collect();
     assert_eq!(twins, ["Arrow Early", "Arrow Late"], "two files of one name keep the order they were opened in");
+}
+
+/// With Value Stream Map Shapes the only open stencil, `arrow` begins with it and then lists the closed ones in the order of their names.
+#[test]
+fn an_open_stencil_stands_before_the_closed_ones_that_sort_before_it() {
+    let mut s = blank_session();
+    for id in ["basic", "flowchart", "decorative", "arrows", "gane-sarson", "cross-functional", "orgchart"] {
+        run(&mut s, "stencil.close", json!({"id": id}));
+    }
+    run(&mut s, "stencil.open", json!({"id": "value-stream"}));
+    let v = run(&mut s, "stencil.search", json!({"text": "arrow"}));
+    let headings: Vec<(&str, bool)> =
+        v["results"].as_array().unwrap().iter().map(|g| (g["name"].as_str().unwrap(), g["open"].as_bool().unwrap())).collect();
+    assert_eq!(headings[0], ("Value Stream Map Shapes", true), "{v}");
+    let closed: Vec<&str> = headings[1..].iter().map(|(name, _)| *name).collect();
+    assert!(headings[1..].iter().all(|(_, open)| !*open), "the closed stencils follow the open one: {closed:?}");
+    assert_eq!(&closed[..4], ["Annotations", "Arrow Shapes", "Basic Flowchart", "Basic Shapes"], "{v}");
+}
+
+/// Two open stencil files and the built-in Plumbing, closed then open. The open files come first, and once the built-in
+/// stencil is open too it stands before the file of its name, which holds one match and no subject words; the hidden master is not listed.
+#[test]
+fn open_files_stand_before_a_closed_built_in_and_a_built_in_before_a_file_of_its_name() {
+    let dir = Dir::new();
+    let mut s = blank_session();
+    let parts = stencil_with(&mut s, &dir, "parts.vssx", vec![master(1, "Plumbing Wrench", None, false), master(2, "Hammer", None, false)]);
+    let hidden = MasterSpec::new(3, "Spare").attrs(&format!(r#"{} Hidden="1""#, ids(3, 1_000_003))).shapes(&shape(5, &box_cells(1.0, 1.0)));
+    let file = stencil_with(&mut s, &dir, "plumbing.vssx", vec![master(1, "Plumbing Trap", None, false), master(2, "Elbow", None, false), hidden]);
+    let v = run(&mut s, "stencil.search", json!({"text": "plumbing"}));
+    let headings: Vec<(&str, bool)> =
+        v["results"].as_array().unwrap().iter().map(|g| (g["name"].as_str().unwrap(), g["open"].as_bool().unwrap())).collect();
+    assert_eq!(headings, [("parts", true), ("plumbing", true), ("Plumbing", false)], "{v}");
+    assert_eq!((v["matches"].as_u64(), v["listed"].as_u64()), (Some(24), Some(24)), "{v}");
+    assert_eq!(under(&v, &parts), ["Plumbing Wrench"]);
+    assert_eq!(under(&v, &file), ["Plumbing Trap"], "the file's other shape holds no word, and its hidden master is not found");
+    assert_eq!(under(&v, "plumbing"), shapes_of("plumbing"));
+    // Opened, the built-in Plumbing stands before the file of its name, both in the run of the open stencils.
+    run(&mut s, "stencil.open", json!({"id": "plumbing"}));
+    let v = run(&mut s, "stencil.search", json!({"text": "plumbing"}));
+    let headings: Vec<(&str, bool)> =
+        v["results"].as_array().unwrap().iter().map(|g| (g["name"].as_str().unwrap(), g["open"].as_bool().unwrap())).collect();
+    assert_eq!(headings, [("parts", true), ("Plumbing", true), ("plumbing", true)], "{v}");
 }
 
 /// Under a heading the shapes stand in the order of their names, compared in lower case, character by character; two of one name keep the stencil's order.
@@ -455,6 +503,7 @@ fn arrow_shapes_gives_its_shapes_no_subject_words() {
 }
 
 /// A stencil file a person opened has no subject words, whatever it is named: the `Elbow` of a file named `plumbing` is not found by that word.
+/// The open files come first, and the built-in Plumbing, closed, after them.
 #[test]
 fn a_stencil_file_a_person_opened_has_no_subject_words() {
     let dir = Dir::new();
@@ -468,8 +517,8 @@ fn a_stencil_file_a_person_opened_has_no_subject_words() {
         groups(&v),
         [
             ("parts".to_owned(), vec!["Plumbing Wrench".to_owned()]),
-            ("Plumbing".to_owned(), shapes_of("plumbing")),
             ("plumbing".to_owned(), vec!["Plumbing Trap".to_owned()]),
+            ("Plumbing".to_owned(), shapes_of("plumbing")),
         ],
         "{v}"
     );
@@ -626,9 +675,10 @@ fn the_other_commands_that_take_a_master_take_one_of_a_closed_bundled_stencil() 
     assert!(listed_ids(&mut s, "stencils").iter().all(|id| !BUNDLED.contains(&id.as_str())), "none of them opens a stencil");
 }
 
-/// A bundled stencil stands among the headings by its title, closed as open, and a stencil file of the same name comes after it.
+/// An open stencil file comes before a closed bundled stencil of the same name; once the bundled stencil is open too, it stands before the file, as a stencil
+/// DiaCraft ships does in one group.
 #[test]
-fn a_closed_bundled_stencil_stands_by_its_title_before_a_file_of_the_same_name() {
+fn an_open_file_comes_before_a_closed_bundled_stencil_and_the_bundled_one_before_the_file_once_open() {
     let dir = Dir::new();
     let mut s = blank_session();
     let file = stencil_with(&mut s, &dir, "Flowers.vssx", vec![master(1, "Flower Pot", None, false)]);
@@ -642,7 +692,7 @@ fn a_closed_bundled_stencil_stands_by_its_title_before_a_file_of_the_same_name()
             .collect()
     };
     let closed = run(&mut s, "stencil.search", json!({"text": "flower"}));
-    assert_eq!(order(&closed), ["crops-flowers", file.as_str()], "{closed}");
+    assert_eq!(order(&closed), [file.as_str(), "crops-flowers"], "{closed}");
     run(&mut s, "stencil.open", json!({"id": "crops-flowers"}));
     let open = run(&mut s, "stencil.search", json!({"text": "flower"}));
     assert_eq!(order(&open), ["crops-flowers", file.as_str()], "{open}");
@@ -690,19 +740,24 @@ fn a_subject_word_with_a_mark_in_it_is_found_as_it_is_typed() {
     }
 }
 
-/// A word of a title that names no subject is no subject word: `3d`, `classic` and `shapes` find no shape by what its stencil is called.
+/// A word of a title that names no subject is no subject word, but Basic Shapes carries `shapes`: `3d` and `classic` find no shape by what its stencil is called, and `shapes` finds
+/// Basic Shapes' shapes and no other stencil by it.
 #[test]
-fn the_words_of_a_title_that_name_no_subject_find_nothing() {
+fn the_words_of_a_title_that_name_no_subject_are_no_subject_words() {
     let mut s = blank_session();
     for (text, stencils) in [
-        ("3d", ["workflow-departments-3d", "workflow-objects-3d", "workflow-steps-3d"]),
-        ("classic", ["workflow-actions-classic", "workflow-conditions-classic", "workflow-terminators-classic"]),
-        ("shapes", ["basic", "arrows", "decorative"]),
+        ("3d", &["workflow-departments-3d", "workflow-objects-3d", "workflow-steps-3d"][..]),
+        ("classic", &["workflow-actions-classic", "workflow-conditions-classic", "workflow-terminators-classic"][..]),
+        ("shapes", &["arrows", "decorative"][..]),
     ] {
         let v = run(&mut s, "stencil.search", json!({ "text": text }));
         for id in stencils {
             assert!(under(&v, id).is_empty(), "{text} finds shapes of {id}: {v}");
         }
+    }
+    for text in ["shapes", "basic shapes"] {
+        let v = run(&mut s, "stencil.search", json!({ "text": text }));
+        assert_eq!(under(&v, "basic"), shapes_of("basic"), "{text}: {v}");
     }
 }
 
@@ -768,7 +823,8 @@ fn cloud_lists_the_network_cloud_and_stops_at_five_hundred() {
 }
 
 /// The places go to a shape's own name and search words first, wherever its stencil stands: a stencil file whose name is last of all keeps both of its matches beside the hundreds
-/// that stencils' subject words find. What is listed stands as it always does, the headings and the shapes under them in the order of their names.
+/// that stencils' subject words find. The open file's heading comes first, and what is listed stands as it always does: the open headings and then the closed ones, each run and the
+/// shapes under them in the order of their names.
 #[test]
 fn a_shapes_own_word_takes_a_place_before_a_stencils_word() {
     let dir = Dir::new();
@@ -777,10 +833,14 @@ fn a_shapes_own_word_takes_a_place_before_a_stencils_word() {
     let v = run(&mut s, "stencil.search", json!({"text": "cloud"}));
     assert_eq!(under(&v, &last), ["Pet", "Rain cloud"], "{}", v["matches"]);
     assert_eq!(v["listed"], 500);
-    let listed = groups(&v);
-    assert_eq!(listed.last().unwrap().0, "zzz");
-    assert!(listed.is_sorted_by_key(|(stencil, _)| stencil.to_lowercase()), "{:?}", listed.iter().map(|g| &g.0).collect::<Vec<_>>());
-    for (stencil, shapes) in &listed {
+    let all = v["results"].as_array().unwrap();
+    let closed_from = all.iter().position(|g| g["open"] == false).unwrap_or_else(|| panic!("{v}"));
+    let names = |groups: &[Value]| groups.iter().map(|g| g["name"].as_str().unwrap().to_lowercase()).collect::<Vec<_>>();
+    assert!(names(&all[..closed_from]).is_sorted(), "the open headings A to Z: {:?}", names(&all[..closed_from]));
+    assert!(names(&all[closed_from..]).is_sorted(), "the closed headings A to Z: {:?}", names(&all[closed_from..]));
+    let zzz = all.iter().position(|g| g["id"] == last.as_str()).unwrap_or_else(|| panic!("{v}"));
+    assert!(zzz < closed_from, "the open file's heading comes before every closed one");
+    for (stencil, shapes) in &groups(&v) {
         assert!(shapes.is_sorted_by_key(|name| name.to_lowercase()), "{stencil}: {shapes:?}");
     }
 }

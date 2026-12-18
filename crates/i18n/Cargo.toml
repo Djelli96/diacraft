@@ -1,0 +1,26 @@
+[package]
+name = "diacraft-i18n"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The languages DiaCraft's window is offered in: the built-in catalogs, the current language, the lookups and the choice of a language from the system's preferences, all bounded"
+publish = false
+# The build script reads `i18n/languages.toml` and the catalogs it names, and embeds them (`build.rs`).
+build = "build.rs"
+
+[lints]
+workspace = true
+
+# Standalone (layer 0): no workspace crate, and no window type in the API.
+[dependencies]
+# The lookups and the plural rules, on the catalog format the Craft apps share.
+craft-i18n = { workspace = true }
+log = { workspace = true }
+# The preferred languages of the system: the environment on Unix, the system's calls on Windows and macOS, the browser's languages on the web.
+sys-locale = { workspace = true }
+
+[build-dependencies]
+# `i18n/languages.toml`, read at build time only.
+toml = { workspace = true }

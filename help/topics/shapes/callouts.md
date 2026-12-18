@@ -11,7 +11,7 @@ A callout is a short note that can point at a shape. It moves with the shape it 
 
 1. Select the shape the callout is about, or select nothing.
 2. On the Insert tab, choose [Callout](ctl:CalloutGallery).
-3. Choose a tile. The 14 tiles at the top take the page's theme. The 18 tiles under **Decorative** keep their own colours.
+3. Choose a tile. The 14 tiles at the top take the page's theme. The 18 tiles under **Decorative** keep their own colours. Rest the pointer on a tile to [see the callout on the page](topic:align-and-space-shapes#preview).
 
 With a shape selected the callout is added beside it and points at it. With nothing selected it appears in the middle of the view and points at nothing. Adding a callout is one step that [Cmd+Z](key:Cmd+Z) takes back.
 
@@ -53,4 +53,4 @@ A program or a script can add a callout with [callout.insert](cmd:callout.insert
 
 ## Not available yet
 
-The gallery does not preview a callout on the page, and a callout cannot point at a shape inside a group.
+A callout cannot point at a shape inside a group.

@@ -127,7 +127,7 @@ fn a_saved_group_is_moved_and_deleted() {
 }
 
 /// The review: a group's own text was dropped with no word (a group of new shapes with `shape.set_text` on it saved with no warning and read back with
-/// none), and was then refused in words. ORG.GROUPS.ODG: **R45 writes it as one more member of the group, its face**, so the save is made and the file reads back with the
+/// none), and was then refused in words. **R45 writes it as one more member of the group, its face**, so the save is made and the file reads back with the
 /// group's text, for a group of new shapes and for a group of the file; a save of what was read is no edit.
 #[test]
 fn the_text_of_a_group_is_saved_in_its_face_and_never_dropped() {

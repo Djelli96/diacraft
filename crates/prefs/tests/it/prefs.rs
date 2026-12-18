@@ -519,7 +519,23 @@ fn many_programs_adding_words_at_once_lose_none() {
             std::thread::spawn(move || {
                 let custom = dictionary_file("Custom.dic");
                 for n in 0..12 {
-                    p.add_word(&custom, &format!("word{t}x{n}")).unwrap();
+                    let word = format!("word{t}x{n}");
+                    let mut tries = 0;
+                    let mut last = None;
+                    while tries < 10 {
+                        tries += 1;
+                        match p.add_word(&custom, &word) {
+                            Ok(_) => {
+                                last = None;
+                                break;
+                            }
+                            Err(e @ PrefsError::Io(_)) => last = Some(e),
+                            Err(e) => panic!("adding {word} failed: {e}"),
+                        }
+                    }
+                    if let Some(e) = last {
+                        panic!("adding {word} failed after {tries} tries: {e}");
+                    }
                 }
             })
         })
@@ -671,6 +687,18 @@ fn a_change_a_session_recorded_is_saved_as_it_was_made() {
     assert_eq!(p.save_change(&ProfileChange::RemoveFile { file: list.clone() }).unwrap().len(), 1);
     assert!(p.save_change(&ProfileChange::RemoveFile { file: list.clone() }).unwrap().is_empty());
     assert_eq!(q.list_files(FileKind::AutoCorrect).unwrap().len(), 0);
+}
+
+#[test]
+fn a_proofing_change_leaves_the_other_sections_as_the_profile_has_them() {
+    let tmp = TempDir::new();
+    let (mut p, _) = open(tmp.path());
+    p.update(|e| e.language.editing = vec!["de-DE".into()]);
+    let proofing = ProofingPrefs { flag_repeated: false, ..ProofingPrefs::default() };
+    let named = p.save_change(&ProfileChange::Proofing(Box::new(proofing.clone()))).unwrap();
+    assert_eq!(named.iter().map(|c| c.setting.as_str()).collect::<Vec<_>>(), ["proofing.flag_repeated"]);
+    assert_eq!(p.get().language.editing, ["de-DE"], "a change of the proofing section leaves the editing languages");
+    assert_eq!(p.get().proofing, proofing);
 }
 
 #[test]

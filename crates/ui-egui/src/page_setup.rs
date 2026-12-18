@@ -4,7 +4,8 @@
 //! `docs/editing-commands.md` "Page setup") and are marked from `page.setup`'s state, read once for each revision of the drawing
 //! ([`DiacraftApp::refresh_page_view`]). **The dialog** has the tabs of (Print Setup, Page Size, Drawing Scale, Page
 //! Properties, Layout and Routing, Alt Text). It works on a **draft**: nothing reaches the drawing until OK, which sends what the person changed as
-//! the page commands (one command, or one `command.batch` that is one undo step), and Cancel or Escape sends nothing. **The Layout and Routing tab**
+//! the page commands (one command, or one `command.batch` that is one undo step), and Cancel or Escape sends nothing. **Apply** (`page_setup/apply.rs`) sends the same and
+//! keeps the dialog open on the page as it now is; it is greyed while the draft would send nothing. **The Layout and Routing tab**
 //! (`page_setup/routing.rs`, its Spacing dialog `routing_spacing.rs` and its preview `routing_preview.rs`) reads `page.routing` and adds a
 //! `page.set_routing` and a `connector.line_jumps` to what OK sends, always in a batch. **The Alt Text tab** (`page_setup/alt_text.rs`) holds the page's Title and Description and
 //! adds a `page.alt_text` with the text that was changed. **The Drawing Scale tab** has three
@@ -25,7 +26,8 @@
 //! `foreground`; no menu item opens it) offers `Page-N`, the name a new page is given, and keeps it when the Type is switched to Background. OK sends a `page.add` with the name, the Type
 //! and `like`, then what the person changed on the other tabs for the page it makes, all in one `command.batch` labelled Add background page (one undo step);
 //! Cancel and Escape make nothing. `page.add` from a script never opens the dialog. The box "Open page in new window" is drawn quiet and clear: DiaCraft has one
-//! drawing window.
+//! drawing window. **A page tab's Insert** opens the same dialog on a foreground draft with the background page of the tab's page, and its OK makes the page right after
+//! that tab's page, in one step labelled Insert Page.
 //!
 //! **What the Print Setup tab cannot change yet** (the engine has no command for any of it: left print margins and centring out and the
 //! printing task reads the cells without writing them): print zoom (`ScaleX`, `OnPage`, `PagesX`, `PagesY`), the four margins, centring and the
@@ -38,13 +40,14 @@
 //!
 //! Choices no specification settles (ours): the dialog applies on OK and not as it goes; **the Custom size boxes are read and shown in the unit the page measures in when that is a unit of paper** (inches, millimetres, centimetres, points,
 //! picas, ciceros or didots), **and otherwise in inches on a page of feet, yards or miles and in millimetres on a page of meters or kilometres** (says
-//! their units are the Measurement units of the Page Properties tab, and a custom size is a length on paper), the unit named beside them, a plain number typed in them is of that unit, a length typed with a unit (`10 in`, `25 cm`) is taken in
-//! it, and a unit chosen on the Page Properties tab with the dialog open shows the same size in the new one; turning the orientation on
-//! the Page Size tab swaps the two typed sizes; Insert in the page tab's menu makes the page first and opens the dialog on it (the reference app opens the dialog
-//! first, which needs a page that does not exist yet); while Pre-defined scale is chosen, the greyed Custom scale boxes show the chosen scale's drawing
+//! their units are the Measurement units of the Page Properties tab, and a custom size is a length on paper), the unit in the text (`210 mm`, as the other length boxes of the window show it), a plain number typed in them is of that unit, a length typed with a unit (`10 in`, `25 cm`) is taken in
+//! it, and a unit chosen on the Page Properties tab with the dialog open shows the same size in the new one; **the two boxes are greyed unless Custom size is chosen and show the size the choice gives the page**
+//! (`page_setup/size_choice.rs`), a length typed in them chooses Landscape or Portrait at once, and **the orientation buttons are live under Pre-defined size and Custom size only**; turning the orientation on
+//! the Page Size tab swaps the two typed sizes; Insert in the page tab's menu opens the dialog on a page not made yet
+//! (below); while Pre-defined scale is chosen, the greyed Custom scale boxes show the chosen scale's drawing
 //! length in the largest unit of their list in which it is a whole number (1 : 1000 reads 1 mm = 1 m, as the census read it); **the Page Size tab** opens on the family that holds the page's size with that size chosen, on Custom size when no family
 //! holds it, and on Let DiaCraft expand the page as needed when the page grows by itself; the family box and the size box on a page with no named
-//! size show Metric (ISO) and A4 on a metric page and Standard and Letter on any other; choosing a family chooses no size; **a size chosen turns Auto
+//! size show Metric (ISO) and A4 on a metric page and Standard and Letter on any other; **choosing a family picks the smallest size the reference lists in it** (Letter, A5, B5 (JIS), A, Arch A); **a size chosen turns Auto
 //! Size off** (the five are one set of choices); Same as printer paper size gives the page the size of the paper the draft holds, held its way; the
 //! two boxes are greyed unless Pre-defined size is chosen, and the size box is a box like the Drawing Scale tab's (R4 says "a size list"; a list
 //! of every size does not fit the dialog beside the Preview); R4 does not settle where Same as printer paper size and Size to fit drawing contents sit:
@@ -73,10 +76,12 @@ use crate::measure::{length_text, parse_length};
 use crate::theme::{self, Tokens, size};
 
 mod alt_text;
+mod apply;
 mod preview;
 mod routing;
 mod routing_preview;
 mod routing_spacing;
+mod size_choice;
 
 /// The tabs of the dialog, in the order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,6 +150,8 @@ struct Fresh {
     /// The kind of page asked for: it decides the name the dialog offers when it opens (`Background-N` or `Page-N`) and which Type the draft starts with. The name is
     /// not changed when the Type is switched (owner ruling 2026-12-12, census part 60 addendum 1).
     asked: NewPage,
+    /// A page tab's **Insert**: OK makes the page in a step called "Insert Page", right after the tab's page when both are not background pages.
+    tab_insert: bool,
 }
 
 /// The `ID` the next page added to `doc` gets: the document gives a page the `ID` after the highest (`Document::add_page`). No page has it, so a command
@@ -333,8 +340,6 @@ struct Draft {
     size_option: SizeOption,
     size_family: &'static str,
     size_preset: &'static str,
-    /// The person chose `size_preset` in the size box; else it is the size the tab opened on.
-    size_chosen: bool,
     width: String,
     height: String,
     /// The unit `width` and `height` are read in: what the boxes show and a plain number typed in them is. It follows the units the draft measures
@@ -430,9 +435,9 @@ fn typed_length(text: &str) -> Option<f64> {
     text.trim().parse::<f64>().ok().filter(|n| n.is_finite() && *n > 0.0)
 }
 
-/// A length in inches as the Custom size boxes show it, in `unit`: the number to six places, with no unit (the unit is named beside the boxes).
+/// A length in inches as the Custom size boxes show it, in `unit`, with the unit in the text (`210 mm`, `8.5 in`): the text the dialog's other length boxes show.
 fn size_text(inches: f64, unit: Unit) -> String {
-    number_text(unit.from_internal(inches))
+    length_text(inches, unit)
 }
 
 /// A length typed in a Custom size box, in inches: a plain number is in `unit`, and a length with a unit is taken in it (`10 in`, `25 cm`); `None` for text that
@@ -445,7 +450,7 @@ fn typed_size(text: &str, unit: Unit) -> Option<f64> {
 /// millimetres, centimetres, points, picas, ciceros or didots, and otherwise inches for a unit of the US kind and millimetres for a metric one, since the boxes are lengths
 /// on paper. Feet, yards and miles are the US kind, meters and kilometres the metric kind, and a unit that says nothing of paper (a unit of time) goes by `metric`, the
 /// page as the dialog opened on it.
-fn custom_unit(measure: Unit, metric: bool) -> Unit {
+pub(crate) fn custom_unit(measure: Unit, metric: bool) -> Unit {
     match measure {
         Unit::Inch | Unit::InchFine | Unit::Millimetre | Unit::Centimetre | Unit::Point | Unit::Pica | Unit::Cicero | Unit::Didot => measure,
         Unit::Foot | Unit::Yard | Unit::Mile | Unit::MileFine | Unit::FeetInches => Unit::Inch,
@@ -545,11 +550,6 @@ impl Draft {
         self.size_unit = unit;
     }
 
-    /// Whether the size box shows the size the draft holds: the size is of the family the family box shows.
-    fn size_shown(&self) -> bool {
-        SIZES.iter().any(|s| s.id == self.size_preset && s.group == self.size_family)
-    }
-
     /// The custom size the two boxes ask for, in inches: the exact size a typed length gave (or the page's own) while the boxes still show it, else what they hold, read
     /// in the unit they are in: a plain number is that unit's, and a length with a unit is taken in it.
     fn custom_size(&self) -> Option<(f64, f64)> {
@@ -585,7 +585,6 @@ impl Draft {
             size_option,
             size_family,
             size_preset,
-            size_chosen: false,
             width: size_text(base.width, size_unit),
             height: size_text(base.height, size_unit),
             size_unit,
@@ -740,14 +739,40 @@ impl Dialog {
         Ok(out)
     }
 
+    /// Whether OK is a page tab's Insert, which is one step called "Insert Page" even when the dialog changed nothing (and so is a batch of one command).
+    fn is_tab_insert(&self) -> bool {
+        self.fresh.as_ref().is_some_and(|fresh| fresh.tab_insert)
+    }
+
+    /// The name of the undo step OK makes.
+    fn step_label(&self) -> &'static str {
+        match &self.fresh {
+            None => "Page setup",
+            Some(fresh) if fresh.tab_insert => undo_label::INSERT_PAGE,
+            Some(_) if self.draft.background => "Add background page",
+            Some(_) => undo_label::NEW_PAGE,
+        }
+    }
+
     /// The commands OK sends for a page not made yet: a `page.add` with the name, the Type and the setup of the page the dialog started from
     /// (`like`), then its background and what the other tabs changed, for page `id`, the one the `page.add` makes ([`next_page_id`]). `now` is that page's setup as
     /// OK is pressed: where a program changed it since the dialog opened, the new page is put back to the setup the dialog showed ([`restore_commands`]).
     fn new_page_commands(&self, id: u32, now: Option<&PageSetup>) -> std::result::Result<Vec<(&'static str, Value)>, String> {
         let name = self.typed_name()?;
-        let mut out: Vec<(&'static str, Value)> = vec![("page.add", json!({"name": name, "like": self.page, "background": self.draft.background}))];
-        if let Some(back) = self.draft.back_page {
-            out.push(("page.background", json!({"background": back, "page": id})));
+        let mut add = json!({"name": name, "like": self.page, "background": self.draft.background});
+        // A tab's Insert puts a foreground page right after that tab's page. A background page has no place among the pages that are not backgrounds.
+        if self.is_tab_insert()
+            && !self.draft.background
+            && now.is_some_and(|n| !n.background)
+            && let Some(map) = add.as_object_mut()
+        {
+            map.insert("after".to_owned(), json!(self.page));
+        }
+        let mut out: Vec<(&'static str, Value)> = vec![("page.add", add)];
+        // `page.add` gives a new foreground page the background page of the foreground page it is like: the Background box says which it has.
+        let given = now.filter(|n| !self.draft.background && !n.background).and_then(|n| n.back_page);
+        if self.draft.back_page != given {
+            out.push(("page.background", json!({"background": self.draft.back_page, "page": id})));
         }
         if let Some(now) = now {
             restore_commands(&self.base, now, id, &mut out);
@@ -797,17 +822,14 @@ impl Dialog {
                         }
                     }
                     None if base.size.map(|s| s.id) != Some(d.size_preset) => {
-                        // Choosing a family chooses no size, so a family other than the opening size's leaves the box blank and nothing chosen: the opening size is not sent.
-                        if !d.size_chosen && !d.size_shown() {
-                            return Err("Choose a size in the list: no size is chosen.".to_owned());
-                        }
                         out.push(("page.size", json!({"preset": d.size_preset, "page": page})));
                     }
                     None => {}
                 }
             }
         }
-        if d.orientation_chosen && d.orientation != held && d.size_option != SizeOption::Fit {
+        // The orientation buttons are live under a listed size and a custom size only: under Auto Size, the paper and the fit the page's own decides.
+        if d.orientation_chosen && d.orientation != held && matches!(d.size_option, SizeOption::Predefined | SizeOption::Custom) {
             out.push(("page.orientation", json!({"orientation": d.orientation.name(), "page": page})));
         }
         // The drawing scale (No scale (1:1), the scale of the scale box, or the custom lengths; nothing when the page has that scale already), then the units chosen
@@ -930,6 +952,17 @@ impl DiacraftApp {
         Ok(())
     }
 
+    /// A page tab's **Insert**: the Page Setup dialog on Page Properties for a page like the one of tab `like`, not made yet. OK makes it, in one
+    /// step called "Insert Page"; Cancel makes none. Any Page Setup dialog that is open is replaced.
+    pub(crate) fn open_insert_page_setup(&mut self, like: u32) -> Result<()> {
+        let mut dialog = self.page_setup_for(DialogTab::PageProperties, like, Some(NewPage::Foreground))?;
+        if let Some(fresh) = dialog.fresh.as_mut() {
+            fresh.tab_insert = true;
+        }
+        self.ui.page_setup.dialog = Some(dialog);
+        Ok(())
+    }
+
     /// Opens the Page Setup dialog on `tab` for a page **not made yet**, of the kind `kind`, that takes the setup of page `like` or of the page on view
     /// Nothing is made until OK. A dialog open for a new page of that kind changes tab (and keeps what was typed); any other is replaced.
     pub(crate) fn open_new_page_setup(&mut self, tab: DialogTab, like: Option<u32>, kind: NewPage) -> Result<()> {
@@ -961,14 +994,15 @@ impl DiacraftApp {
         let alt = alt_text::Alt::read(doc, page);
         // A page not made yet starts as the kind asked for, with the name the dialog gives that kind and no background of its own. The name
         // stays what the dialog offered here, whatever the Type is switched to.
-        let fresh = new.map(|asked| Fresh { asked });
+        let fresh = new.map(|asked| Fresh { asked, tab_insert: false });
         if let Some(fresh) = &fresh {
             draft.background = fresh.asked == NewPage::Background;
             draft.name = match fresh.asked {
                 NewPage::Background => background_name(doc),
                 NewPage::Foreground => next_page_id(doc).map_or_else(|| "Page".to_owned(), |id| doc.default_page_name(id)),
             };
-            draft.back_page = None;
+            // A foreground page starts with the background page of the foreground page it is made like, as `page.add` gives it one.
+            draft.back_page = base.back_page.filter(|_| fresh.asked == NewPage::Foreground && !base.background);
         }
         // The pages the Background box lists: the background pages, but the page itself and those that would make a loop (a background that has this page for its own).
         // A page not made yet is none of them, and no page has it for a background.
@@ -1045,6 +1079,7 @@ impl DiacraftApp {
         self.close_rename_data_graphic();
         self.close_delete_data_graphic();
         self.ui.zoom_dialog = None;
+        self.ui.proof.language_dialog = None;
         self.ui.reports_dialog = None;
         self.forget_compare();
         self.ui.data.forget_dialogs();
@@ -1056,12 +1091,17 @@ impl DiacraftApp {
         self.ui.data_graphic_edit = None;
         self.ui.palette = None;
         self.ui.relayout = Default::default();
+        self.ui.distribute = None;
+        self.ui.array = None;
+        self.ui.move_shapes = None;
+        self.ui.behavior = None;
         self.forget_find();
         self.ui.tabs = crate::page_tabs::TabsState::default();
     }
 
-    /// Sends what the dialog changed (OK). On a refusal the dialog stays open and says why.
-    fn apply_page_setup(&mut self) {
+    /// Sends what the dialog changed (OK, which closes the dialog, or Apply, which keeps it open on the page as it now is: `close` is false). On a refusal the dialog stays open
+    /// and says why.
+    fn apply_page_setup(&mut self, close: bool) {
         let Some(dialog) = self.ui.page_setup.dialog.as_ref() else { return };
         // A page not made yet: the `ID` it will get is read now, from the drawing as it is when OK is pressed, and not when the dialog opened (a page added since would have it).
         let made = dialog.fresh.as_ref().map(|_| self.session.document().and_then(next_page_id));
@@ -1071,11 +1111,7 @@ impl DiacraftApp {
             Some(Some(id)) => (dialog.page, dialog.new_page_commands(id, now.as_ref())),
             Some(None) => (dialog.page, Err("The drawing has no page number left for a new page.".to_owned())),
         };
-        let label = match made {
-            None => "Page setup",
-            Some(_) if dialog.draft.background => "Add background page",
-            Some(_) => undo_label::NEW_PAGE,
-        };
+        let (label, insert) = (dialog.step_label(), dialog.is_tab_insert());
         let commands = match commands {
             Ok(commands) => commands,
             Err(words) => {
@@ -1086,11 +1122,11 @@ impl DiacraftApp {
             }
         };
         let refit = commands.iter().any(|(id, _)| matches!(*id, "page.size" | "page.orientation" | "page.fit_to_drawing"));
-        // A routing command goes in the batch whatever else is sent: the dialog's one undo step is labelled Page setup (Add background page for a new background page, New Page for a new page that is not one).
+        // A routing command goes in the batch whatever else is sent, and so does a tab's Insert: the dialog's one undo step is labelled by `step_label`.
         let routing = commands.iter().any(|(id, _)| matches!(*id, "page.set_routing" | "connector.line_jumps"));
         let result = match commands.as_slice() {
             [] => Ok(vec![]),
-            [(id, params)] if !routing => self.execute(id, params).map(|answer| vec![answer]),
+            [(id, params)] if !routing && !insert => self.execute(id, params).map(|answer| vec![answer]),
             many => {
                 let steps: Vec<Value> = many.iter().map(|(id, params)| json!({"command": id, "params": params})).collect();
                 self.execute("command.batch", &json!({"commands": steps, "label": label}))
@@ -1101,7 +1137,11 @@ impl DiacraftApp {
             Ok(answers) => {
                 // The page `page.add` made is the first step's answer.
                 let answer = answers.first().cloned().unwrap_or(Value::Null);
-                self.ui.page_setup.dialog = None;
+                if close {
+                    self.ui.page_setup.dialog = None;
+                } else {
+                    self.reread_page_setup();
+                }
                 // A fit that found nothing to fit to (the shapes are on hidden layers) changed nothing of the size: the engine's words say why.
                 if let Some(says) = answers.iter().find(|a| a["fitted"] == json!(false)).and_then(|a| a["says"].as_str()) {
                     self.set_notice(says);
@@ -1149,6 +1189,9 @@ impl DiacraftApp {
         if self.ui.zoom_dialog.is_some() {
             self.zoom_dialog(ctx, t);
         }
+        if self.ui.proof.language_dialog.is_some() {
+            self.language_dialog(ctx, t);
+        }
         if self.web_page_card_open() {
             self.web_page_card(ctx, t);
         }
@@ -1191,6 +1234,9 @@ impl DiacraftApp {
             self.colors_dialog(ctx, t);
         }
         self.relayout_dialogs(ctx, t);
+        self.distribute_dialogs(ctx, t);
+        self.array_dialogs(ctx, t);
+        self.move_dialogs(ctx, t);
         self.layers_dialogs(ctx, t);
         self.shape_data_dialogs(ctx, t);
         self.link_data_dialogs(ctx, t);
@@ -1199,8 +1245,15 @@ impl DiacraftApp {
         if self.ui.find.dialog.is_some() {
             self.find_dialog_window(ctx, t);
         }
+        // Under Options and the dictionaries, which open over it and take the keys first.
+        if self.ui.proof.spelling.is_some() {
+            self.spelling_dialog(ctx, t);
+        }
         if self.ui.options_dialog.is_some() {
             self.options_dialog(ctx, t);
+        }
+        if self.ui.proof.dictionaries.is_some() {
+            self.custom_dictionaries_dialog(ctx, t);
         }
         if self.ui.select_by_type.is_some() {
             self.select_by_type_dialog(ctx, t);
@@ -1208,6 +1261,8 @@ impl DiacraftApp {
         if self.ui.protection.is_some() {
             self.protection_dialog(ctx, t);
         }
+        // Draws nothing while it is closed.
+        self.behavior_dialog(ctx, t);
         if self.ui.callout_fields.is_some() {
             self.callout_fields_dialog(ctx, t);
         }
@@ -1265,11 +1320,14 @@ impl DiacraftApp {
                 dialog.fitted = Some((read_for, size));
             }
         }
+        // The Custom size boxes show the size the choice gives the page, now that the fitted page is read.
+        dialog.follow_size();
         // While the Spacing dialog is open over this one it takes the keys, and so does a list that is open: Escape closes it, in the frame it is pressed, before the dialog could see
         // it, so whether one was open is asked first.
         let spacing_open = dialog.routing.as_ref().is_some_and(|r| r.dialog.is_some());
         let list_open = egui::Popup::is_any_open(ctx);
         let mut ok = false;
+        let mut apply = false;
         let mut cancel = false;
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
         let modal = egui::Modal::new(Id::unique("page_setup_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
@@ -1306,11 +1364,19 @@ impl DiacraftApp {
             }
             ui.horizontal(|ui| {
                 crate::widgets::dialog_help(ui, "page_setup", Some(dialog.tab.name()));
-                for (label, key, primary) in [("OK", "pagesetup.ok", true), ("Cancel", "pagesetup.cancel", false)] {
-                    let button = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(egui::vec2(84.0, 26.0)));
-                    seen.push((key.to_owned(), button.rect, true));
+                let can_apply = dialog.can_apply();
+                for (label, key, enabled) in
+                    [("OK", "pagesetup.ok", true), ("Apply", "pagesetup.apply", can_apply), ("Cancel", "pagesetup.cancel", true)]
+                {
+                    let words = RichText::new(label).font(theme::font(size::LABEL));
+                    let button = ui.add_enabled(enabled, egui::Button::new(words).min_size(egui::vec2(84.0, 26.0)));
+                    seen.push((key.to_owned(), button.rect, enabled));
                     if button.clicked() {
-                        if primary { ok = true } else { cancel = true }
+                        match key {
+                            "pagesetup.ok" => ok = true,
+                            "pagesetup.apply" => apply = true,
+                            _ => cancel = true,
+                        }
                     }
                 }
             });
@@ -1331,7 +1397,9 @@ impl DiacraftApp {
         if cancel {
             self.close_page_setup();
         } else if ok {
-            self.apply_page_setup();
+            self.apply_page_setup(true);
+        } else if apply {
+            self.apply_page_setup(false);
         }
         // The Spacing dialog is drawn last, so that it is the one on top.
         self.routing_spacing_dialog(ctx, t);
@@ -1409,20 +1477,38 @@ fn label(ui: &mut Ui, t: &Tokens, words: impl Into<String>) {
 
 /// A small box for a typed number.
 fn field(ui: &mut Ui, text: &mut String, id: &str, enabled: bool, seen: &mut Vec<(String, egui::Rect, bool)>) -> egui::Response {
+    field_of_width(ui, text, id, enabled, 64.0, seen)
+}
+
+/// A box for a typed number or length, `width` points wide.
+fn field_of_width(ui: &mut Ui, text: &mut String, id: &str, enabled: bool, width: f32, seen: &mut Vec<(String, egui::Rect, bool)>) -> egui::Response {
     let response =
-        ui.add_enabled(enabled, egui::TextEdit::singleline(text).desired_width(64.0).char_limit(FIELD_CHARS).font(theme::font(size::LABEL)));
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, enabled, id));
+        ui.add_enabled(enabled, egui::TextEdit::singleline(text).desired_width(width).char_limit(FIELD_CHARS).font(theme::font(size::LABEL)));
+    response.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::TextInput, enabled, id);
+        info.current_text_value = Some(text.clone());
+        info
+    });
     seen.push((id.to_owned(), response.rect, enabled));
     response
 }
 
-/// The two radio buttons of a way the page or the paper is held.
-fn orientation_choice(ui: &mut Ui, t: &Tokens, way: &mut Orientation, prefix: &str, seen: &mut Vec<(String, egui::Rect, bool)>) -> bool {
+/// The two radio buttons of a way the page or the paper is held, greyed unless `enabled`.
+fn orientation_choice(
+    ui: &mut Ui,
+    t: &Tokens,
+    way: &mut Orientation,
+    prefix: &str,
+    enabled: bool,
+    seen: &mut Vec<(String, egui::Rect, bool)>,
+) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
         for (choice, words) in [(Orientation::Portrait, "Portrait"), (Orientation::Landscape, "Landscape")] {
-            let r = ui.radio(*way == choice, RichText::new(words).font(theme::font(size::LABEL)).color(t.text));
-            seen.push((format!("{prefix}.{}", choice.name()), r.rect, true));
+            let colour = if enabled { t.text } else { t.text_disabled };
+            let r =
+                ui.add_enabled(enabled, egui::RadioButton::new(*way == choice, RichText::new(words).font(theme::font(size::LABEL)).color(colour)));
+            seen.push((format!("{prefix}.{}", choice.name()), r.rect, enabled));
             if r.clicked() && *way != choice {
                 *way = choice;
                 changed = true;
@@ -1490,7 +1576,7 @@ fn print_tab(ui: &mut Ui, t: &Tokens, dialog: &mut Dialog, list_h: f32, seen: &m
     ui.add_space(2.0);
     ui.horizontal(|ui| {
         label(ui, t, "Paper is held");
-        orientation_choice(ui, t, &mut dialog.draft.paper_way, "pagesetup.paper_orientation", seen);
+        orientation_choice(ui, t, &mut dialog.draft.paper_way, "pagesetup.paper_orientation", true, seen);
     });
     ui.add_space(4.0);
     // What the page's cells say about printing, drawn quiet: the engine has no command that writes them yet.
@@ -1539,9 +1625,11 @@ fn print_tab(ui: &mut Ui, t: &Tokens, dialog: &mut Dialog, list_h: f32, seen: &m
 
 /// The Page Size tab: Let DiaCraft expand the page as needed, Pre-defined size with a family
 /// box over a size box of that family's sizes (two boxes, as the Drawing Scale tab has, so that the tab fits the dialog), Custom size with its two boxes, Same as printer paper size and Size to fit drawing contents
-/// (quiet on a page with no shape to fit to), one under the other; then the page's orientation.
+/// (quiet on a page with no shape to fit to), one under the other; then the page's orientation. The two boxes of Custom size show the size the choice gives the page, greyed
+/// until Custom size is chosen, and the orientation buttons are live under a listed size and a custom size only.
 fn size_tab(ui: &mut Ui, t: &Tokens, dialog: &mut Dialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
     let can_fit = dialog.can_fit;
+    let shown_way = dialog.followed_orientation();
     let d = &mut dialog.draft;
     size_choice(ui, t, d, SizeOption::Auto, ("Let DiaCraft expand the page as needed", "pagesetup.size.auto"), seen);
     size_choice(ui, t, d, SizeOption::Predefined, ("Pre-defined size", "pagesetup.size.predefined"), seen);
@@ -1556,18 +1644,17 @@ fn size_tab(ui: &mut Ui, t: &Tokens, dialog: &mut Dialog, seen: &mut Vec<(String
     });
     ui.add_space(4.0);
     size_choice(ui, t, d, SizeOption::Custom, ("Custom size", "pagesetup.size.custom"), seen);
+    let custom = d.size_option == SizeOption::Custom;
     ui.horizontal(|ui| {
         ui.add_space(SCALE_INDENT);
         ui.horizontal_wrapped(|ui| {
             label(ui, t, "Width");
-            if field(ui, &mut d.width, "pagesetup.size.width", true, seen).changed() {
-                d.size_option = SizeOption::Custom;
-            }
+            let width = field_of_width(ui, &mut d.width, "pagesetup.size.width", custom, REAL_BOX_W, seen).changed();
             label(ui, t, "Height");
-            if field(ui, &mut d.height, "pagesetup.size.height", true, seen).changed() {
-                d.size_option = SizeOption::Custom;
+            let height = field_of_width(ui, &mut d.height, "pagesetup.size.height", custom, REAL_BOX_W, seen).changed();
+            if width || height {
+                d.follow_typed_orientation();
             }
-            label(ui, t, short_name(d.size_unit));
         });
     });
     ui.add_space(4.0);
@@ -1586,7 +1673,10 @@ fn size_tab(ui: &mut Ui, t: &Tokens, dialog: &mut Dialog, seen: &mut Vec<(String
     }
     ui.add_space(6.0);
     heading(ui, t, "Page orientation");
-    if orientation_choice(ui, t, &mut dialog.draft.orientation, "pagesetup.orientation", seen) {
+    let live = matches!(dialog.draft.size_option, SizeOption::Predefined | SizeOption::Custom);
+    let mut way = if live { dialog.draft.orientation } else { shown_way };
+    if orientation_choice(ui, t, &mut way, "pagesetup.orientation", live, seen) && live {
+        dialog.draft.orientation = way;
         // The page turns with the sizes typed: the width and the height change places.
         std::mem::swap(&mut dialog.draft.width, &mut dialog.draft.height);
         dialog.draft.exact = dialog.draft.exact.map(|(w, h)| (h, w));
@@ -1612,7 +1702,7 @@ fn quiet_choice(ui: &mut Ui, t: &Tokens, chosen: bool, (words, name): (&str, &st
     ui.add_space(2.0);
 }
 
-/// The Page Size tab's family box: the groups of the size table, in its order. Choosing a family fills the size box and chooses no size.
+/// The Page Size tab's family box: the groups of the size table, in its order. Choosing a family fills the size box with the smallest size the family lists.
 fn size_family_box(ui: &mut Ui, d: &mut Draft, enabled: bool, seen: &mut Vec<(String, egui::Rect, bool)>) {
     let shown = d.size_family;
     let combo = ui.add_enabled_ui(enabled, |ui| {
@@ -1625,11 +1715,7 @@ fn size_family_box(ui: &mut Ui, d: &mut Draft, enabled: bool, seen: &mut Vec<(St
                     let item = ui.selectable_label(shown == group, RichText::new(group).font(theme::font(size::LABEL)));
                     seen.push((format!("pagesetup.size.family.{}", family_slug(group)), item.rect, true));
                     if item.clicked() {
-                        // Choosing another family chooses no size: whatever the family before had chosen is left behind (CodeRabbit p2-13 #2).
-                        if group != d.size_family {
-                            d.size_chosen = false;
-                        }
-                        d.size_family = group;
+                        d.choose_family(group);
                     }
                 }
             })
@@ -1673,7 +1759,6 @@ fn size_box(ui: &mut Ui, d: &mut Draft, enabled: bool, seen: &mut Vec<(String, e
                     seen.push((format!("pagesetup.size.{}", preset.id), item.rect, true));
                     if item.clicked() {
                         d.size_preset = preset.id;
-                        d.size_chosen = true;
                     }
                 }
             })
@@ -1756,6 +1841,8 @@ fn real_size_group(ui: &mut Ui, t: &Tokens, dialog: &mut Dialog, seen: &mut Vec<
     let custom = dialog.custom_unit();
     heading(ui, t, "Page size (in measurement units)");
     let d = &mut dialog.draft;
+    // The page's size in the drawing is the page's own under No scale (1:1): the boxes are for a scale that is chosen.
+    let live = d.scale_option != ScaleOption::None;
     ui.horizontal(|ui| {
         ui.add_space(SCALE_INDENT);
         ui.horizontal_wrapped(|ui| {
@@ -1770,15 +1857,15 @@ fn real_size_group(ui: &mut Ui, t: &Tokens, dialog: &mut Dialog, seen: &mut Vec<
                 if !ui.memory(|m| m.has_focus(id)) {
                     *text = length_text(on_paper * k, unit);
                 }
-                let r =
-                    ui.add(egui::TextEdit::singleline(text).id(id).desired_width(REAL_BOX_W).char_limit(FIELD_CHARS).font(theme::font(size::LABEL)));
+                let edit = egui::TextEdit::singleline(text).id(id).desired_width(REAL_BOX_W).char_limit(FIELD_CHARS).font(theme::font(size::LABEL));
+                let r = ui.add_enabled(live, edit);
                 let now = text.clone();
                 r.widget_info(|| {
-                    let mut info = egui::WidgetInfo::labeled(egui::Role::TextInput, true, described);
+                    let mut info = egui::WidgetInfo::labeled(egui::Role::TextInput, live, described);
                     info.current_text_value = Some(now.clone());
                     info
                 });
-                seen.push((name.to_owned(), r.rect, true));
+                seen.push((name.to_owned(), r.rect, live));
                 let typed = parse_length(text, unit).ok().map(|inches| inches / k).filter(|n| n.is_finite() && *n > 0.0);
                 if let Some(length) = typed.filter(|_| r.changed()) {
                     let size = if axis == 0 { (length, outcome.page.1) } else { (outcome.page.0, length) };
@@ -2070,8 +2157,19 @@ impl DiacraftApp {
 
 /// The commands that put shapes on a page or move them, and so can make the page grow when it has Auto Size on (`docs/editing-commands.md`,
 /// "Where it hooks").
-const GROWS: [&str; 9] =
-    ["shape.drop", "shape.move", "shape.align", "shape.resize", "shape.rotate", "shape.flip", "edit.paste", "shape.duplicate", "text.box"];
+const GROWS: [&str; 11] = [
+    "shape.drop",
+    "shape.move",
+    "shape.align",
+    "shape.resize",
+    "shape.rotate",
+    "shape.flip",
+    "edit.paste",
+    "shape.duplicate",
+    "text.box",
+    "shape.array",
+    "shape.move_by",
+];
 
 /// The most shapes whose places are remembered to find out how far a growth carried the drawing.
 const MAX_REFERENCES: usize = 16;
@@ -2085,13 +2183,16 @@ pub(crate) struct Watch {
 
 impl DiacraftApp {
     /// Before a command that may make the page grow. **Only a page that grows by itself (Auto Size) and is looked at by a view of its own**
-    /// (not one that follows Fit, which shows the whole page whatever it grows to) needs it: `None` for any other command or page.
+    /// (not one that follows Fit, which shows the whole page whatever it grows to) needs it: `None` for any other command or page. Any of the drawing's views
+    /// may be the one, and the shapes the measure is taken from are read from the drawing, so that no view's scene or selection is touched.
     pub(crate) fn watch_growth(&mut self, id: &str, params: &Value) -> Option<Watch> {
         if !GROWS.contains(&id) {
             return None;
         }
         let page = params.get("page").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).or(self.ui.page)?;
-        self.ui.views.get(&page).filter(|view| !view.fitted)?;
+        if !self.ui.views.get(&page).is_some_and(|view| !view.fitted) && !self.ui.drawing_views.holds_view_of(page) {
+            return None;
+        }
         let setup = self.session.document().and_then(|doc| read_setup(doc, page).ok()).filter(|setup| setup.auto_size)?;
         let named: Vec<u64> = params
             .get("ids")
@@ -2099,41 +2200,50 @@ impl DiacraftApp {
             .map(|list| list.iter().filter_map(Value::as_u64).collect())
             .or_else(|| params.get("id").and_then(Value::as_u64).map(|id| vec![id]))
             .unwrap_or_default();
-        if !self.ensure_scene(page) {
-            return None;
-        }
-        let scene = self.ui.edit.scene()?;
-        let references = scene
-            .items
-            .iter()
-            .filter(|item| item.kind != crate::edit::scene::Kind::Connector && !named.contains(&u64::from(item.id)))
-            .take(MAX_REFERENCES)
-            .map(|item| (item.id, item.pin))
-            .collect();
+        let references = self.measured_on(page, |scene| {
+            scene
+                .items
+                .iter()
+                .filter(|item| item.kind != crate::edit::scene::Kind::Connector && !named.contains(&u64::from(item.id)))
+                .take(MAX_REFERENCES)
+                .map(|item| (item.id, item.pin))
+                .collect::<Vec<_>>()
+        })?;
         Some(Watch { page, size: (setup.width, setup.height), references })
     }
 
+    /// Runs `f` on the scene of `page` as the drawing is now. **The page in front has its scene made and kept in the view in front**, which the frame reads next. Any other page
+    /// has one made for the measure alone and let go, so that the selection and the scene of the view in front are not touched: a command that adds shapes to a page that no
+    /// view in front shows leaves what is selected where it was.
+    fn measured_on<T>(&mut self, page: u32, f: impl FnOnce(&crate::edit::scene::Scene) -> T) -> Option<T> {
+        if self.ui.page == Some(page) {
+            return if self.ensure_scene(page) { self.ui.edit.scene().map(f) } else { None };
+        }
+        let scene = crate::edit::scene::Scene::build(self.session.document()?, page, self.session.revision())?;
+        Some(f(&scene))
+    }
+
     /// After the command: the drawing is read again (the scene and the picture follow the revision), and **when the page grew on its left or its
-    /// bottom the view follows the drawing**: the engine carried every shape, so a shape the command did not touch is the measure of how far, and the
-    /// view's middle moves by as much, so that nothing jumps on the screen. A page that grew right or up has carried nothing.
+    /// bottom every view that has a view of the page follows the drawing**: the engine carried every shape, so a shape the command did not touch is the measure of how far, and the
+    /// middle of each view moves by as much, so that nothing jumps on the screen in any of them. A page that grew right or up has carried nothing.
     pub(crate) fn settle_growth(&mut self, watch: Watch) {
         let Some(now) = self.session.document().and_then(|doc| read_setup(doc, watch.page).ok()) else { return };
         if (now.width - watch.size.0).abs() < 1e-9 && (now.height - watch.size.1).abs() < 1e-9 {
             return;
         }
-        if !self.ensure_scene(watch.page) {
-            return;
-        }
         let carried = self
-            .ui
-            .edit
-            .scene()
-            .and_then(|scene| watch.references.iter().find_map(|(id, was)| scene.get(*id).map(|item| (item.pin.0 - was.0, item.pin.1 - was.1))));
-        if let (Some((dx, dy)), Some(view)) = (carried, self.ui.views.get_mut(&watch.page))
+            .measured_on(watch.page, |scene| {
+                watch.references.iter().find_map(|(id, was)| scene.get(*id).map(|item| (item.pin.0 - was.0, item.pin.1 - was.1)))
+            })
+            .flatten();
+        if let Some((dx, dy)) = carried
             && dx.is_finite()
             && dy.is_finite()
         {
-            view.center = (view.center.0 + dx, view.center.1 + dy);
+            if let Some(view) = self.ui.views.get_mut(&watch.page) {
+                view.center = (view.center.0 + dx, view.center.1 + dy);
+            }
+            self.ui.drawing_views.carry_views_of(watch.page, (dx, dy));
         }
     }
 }

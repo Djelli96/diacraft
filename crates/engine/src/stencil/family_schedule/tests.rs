@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use vectors::VECTORS;
 
 use crate::Session;
+use crate::stencil::flowchart::b01_tests::every_item;
 
 /// One master's vectors, from its M20 line and its stencil's order table.
 pub(super) struct Vector {
@@ -99,7 +100,7 @@ pub(super) fn cell(s: &Session, id: u32, name: &str) -> f64 {
 
 fn menu(s: &mut Session, id: u32) -> Vec<String> {
     let items = run(s, "shape.actions", json!({"id": id, "page": 1}));
-    items["items"].as_array().unwrap().iter().map(|i| i["label"].as_str().unwrap().to_owned()).collect()
+    every_item(&items).iter().map(|i| i["label"].as_str().unwrap().to_owned()).collect()
 }
 
 /// What differs between a drop of the master and its vectors, in words.
@@ -283,7 +284,7 @@ fn every_declared_menu_row_runs_once_in_one_undo_step() {
         };
         let id = part(&s).unwrap_or(id);
         let items = run(&mut s, "shape.actions", json!({"id": id, "page": 1}));
-        for item in items["items"].as_array().unwrap() {
+        for item in every_item(&items) {
             let (Some(row), Some(effect)) = (item["row"].as_str(), item["effect"].as_str()) else { continue };
             if item["disabled"].as_bool() == Some(true) {
                 continue;

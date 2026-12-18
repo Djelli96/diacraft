@@ -66,6 +66,13 @@ fn made() -> Session {
     s
 }
 
+/// The fields `fields` as a save as a VSDX file gives them back: the date field holds the formula that file writes beside a date.
+fn as_vsdx_gives_back(mut fields: Json) -> Json {
+    let due = fields.as_array_mut().unwrap().iter_mut().find(|f| f["row"] == "Due").unwrap();
+    due["formula"] = json!("DATETIME(46085.604166666664)");
+    fields
+}
+
 #[test]
 fn fields_come_back_from_a_new_drawing_saved_in_each_format() {
     for ext in ["diacraft", "vsdx", "odg"] {
@@ -77,6 +84,7 @@ fn fields_come_back_from_a_new_drawing_saved_in_each_format() {
         run(&mut s, "file.save_as", json!({ "path": path }));
         let mut back = reopened(&path);
         let got = fields_at(&mut back, 0);
+        let want = if ext == "vsdx" { as_vsdx_gives_back(want) } else { want };
         assert_eq!(got, want, "{ext}: the fields, their values, formats, prompts, order and flags");
         // The second shape has none.
         assert_eq!(fields_at(&mut back, 1), json!([]), "{ext}");
@@ -118,6 +126,7 @@ fn a_value_entered_in_a_drawing_read_from_a_file_is_kept_in_its_own_format() {
         let saved = run(&mut s, "file.save", json!({}));
         let mut back = reopened(&source);
         let got = fields_at(&mut back, 0);
+        let want = if ext == "vsdx" { as_vsdx_gives_back(want) } else { want };
         assert_eq!(got, want, "{ext}: the splice keeps the fields and the values entered");
         assert_eq!(
             got.as_array().unwrap().iter().find(|f| f["row"] == "Tag").unwrap()["format"],
@@ -144,6 +153,7 @@ fn a_drawing_carried_across_formats_keeps_its_fields() {
         let second_path = dir.path(&format!("two.{to}"));
         run(&mut one, "file.save_as", json!({ "path": second_path }));
         let mut two = reopened(&second_path);
+        let want = if to == "vsdx" { as_vsdx_gives_back(want) } else { want };
         assert_eq!(fields_at(&mut two, 0), want, "{from} to {to}");
     }
 }

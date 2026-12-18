@@ -1,5 +1,5 @@
 //! Kani proof harnesses for the byte code of the print in black and white: the luma of a colour ([`luma`]), the grey of a colour ([`Rgba::gray`]) and the
-//! grey of a picture's pixels ([`gray_pixels`]). Run with `cargo xtask kani` (`docs/development.md`, Proofs).
+//! grey of a picture's pixels ([`gray_pixels`]); and for the byte of a channel given as a share ([`Rgba::from_f64`]). Run with `cargo xtask kani` (`docs/development.md`, Proofs).
 
 use crate::{Rgba, gray_pixels, luma};
 
@@ -66,3 +66,57 @@ fn the_pixels_turn_grey_in_place_and_keep_their_alpha_and_the_bytes_past_them() 
     assert!(after[8] == before[8] && after[9] == before[9] && after[10] == before[10]);
     kani::cover!(after != before, "a picture with a colour");
 }
+
+/// The least share that rounds to each byte: at `k`, the least number whose product with 255 is at least `k` less a half; at 0 and 256, the infinities.
+const EDGES: [f64; 257] = {
+    let mut edges = [f64::NEG_INFINITY; 257];
+    let mut k = 1;
+    while k < 256 {
+        let half = k as f64 - 0.5;
+        let mut edge = half / 255.0;
+        while edge * 255.0 >= half {
+            edge = f64::from_bits(edge.to_bits() - 1);
+        }
+        while edge * 255.0 < half {
+            edge = f64::from_bits(edge.to_bits() + 1);
+        }
+        edges[k] = edge;
+        k += 1;
+    }
+    edges[256] = f64::INFINITY;
+    edges
+};
+
+/// `Rgba::from_f64`, a channel at a time, for **every** number: NaN and the infinities give 0, and any other number the byte nearest 255 times its share of 0 to 1, a half up;
+/// so 0 or less gives 0 and 1 or more 255. The byte is pinned from both sides by the shares where one byte turns into the next ([`EDGES`]), without a second product beside the
+/// code's. The other three channels keep their own shares.
+macro_rules! channel_law {
+    ($name:ident, $channel:ident, |$v:ident| $colour:expr, $others:expr) => {
+        #[kani::proof]
+        fn $name() {
+            let $v: f64 = kani::any();
+            let colour: Rgba = $colour;
+            let byte = colour.$channel;
+            if $v.is_finite() {
+                let k = usize::from(byte);
+                assert!(EDGES[k] <= $v);
+                assert!($v < EDGES[k + 1]);
+                assert!(($v > 0.0) | (byte == 0));
+                assert!(($v < 1.0) | (byte == 255));
+            } else {
+                assert!(byte == 0);
+            }
+            assert!(Rgba { $channel: 0, ..colour } == $others);
+            kani::cover!((byte == 255) & ($v < 1.0), "just under 1");
+            kani::cover!(byte == 128, "a half");
+            kani::cover!((byte == 0) & ($v > 0.0) & $v.is_finite(), "a share too small for a byte");
+            kani::cover!((byte == 0) & ($v == f64::INFINITY), "an infinity");
+            kani::cover!($v.is_nan(), "not a number");
+        }
+    };
+}
+
+channel_law!(a_red_share_gives_its_nearest_byte, r, |v| Rgba::from_f64(v, 1.0, 0.0, 1.0), Rgba { r: 0, g: 255, b: 0, a: 255 });
+channel_law!(a_green_share_gives_its_nearest_byte, g, |v| Rgba::from_f64(1.0, v, 0.0, 1.0), Rgba { r: 255, g: 0, b: 0, a: 255 });
+channel_law!(a_blue_share_gives_its_nearest_byte, b, |v| Rgba::from_f64(1.0, 0.0, v, 1.0), Rgba { r: 255, g: 0, b: 0, a: 255 });
+channel_law!(an_alpha_share_gives_its_nearest_byte, a, |v| Rgba::from_f64(1.0, 0.0, 1.0, v), Rgba { r: 255, g: 0, b: 255, a: 0 });

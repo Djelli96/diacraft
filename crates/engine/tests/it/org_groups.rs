@@ -2,7 +2,7 @@
 //!
 //! The fixtures stand for a position master of until its masters land: [`group_position`] is a group of two members, a `look` and a `frame`, with the marker,
 //! the five data rows, the two fields of its text, `DisplayMode` 1 and `SelectMode` 1 (census G2), made from a dropped `orgchart.position` whose master is turned into the group; and
-//! [`compact_position`] is a group of four members whose third and fourth hold the title and the name, as Compact's do. And ORG.GROUPS.ODG add their cases
+//! [`compact_position`] is a group of four members whose third and fourth hold the title and the name, as Compact's do. The engine's tests and the `.odg` tests add their cases
 //! here on the same fixtures. The reference's own positions ([`reference_group`]) carry `User.msvReplaceClass` and `User.ShapeType`, or Compact's
 //! `User.msvShapeCategories`, and no marker.
 

@@ -7,7 +7,7 @@
 //! * **The page's data and the file's**: the root cell's wrapper gives the page sheet its `Property` rows, but for the three names draw.io reserves (`animation`, `styleRules`, `dataSources`),
 //!   which are lost and counted (`drawio_page_data_dropped`); the file's `vars` are the document's custom properties, each a string, as the `.odg` reader's are.
 //! * **Links**: a wrapper's `link`, or else the first link of its label, is the row `Row_1` of `Hyperlink`: `Address` for an `http`, `https` or `mailto` address, with `NewWindow` 1 for
-//!   `linkTarget="_blank"`; `SubAddress` the name of the page that has the id for a page link. Any other link is lost, counted in `drawio_link_dropped`. A page that comes later than the shape has
+//!   `linkTarget="_blank"`; `SubAddress` a reference to the page that has the id for a page link. Any other link is lost, counted in `drawio_link_dropped`. A page that comes later than the shape has
 //!   no name yet: the row waits for it ([`fixups`]).
 //! * **A tooltip** is the shape's `Comment`, with its placeholders copied when they are on; **tags** are the row `drawio_tags`, whose value is the tags as written.
 //!
@@ -17,7 +17,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{CustomProp, Document, Format, MAX_ROWS_PER_SECTION, RawAttrs, Section};
+use diacraft_container::text::turns_text_round;
+use diacraft_doc::{Cell as DocCell, CustomProp, Document, Format, FormulaSlot, MAX_ROWS_PER_SECTION, RawAttrs, Section, Value};
+use diacraft_formula::page_index_text;
 
 use super::fixups::What;
 use super::kit::{named_row, plain, put, text};
@@ -213,6 +215,26 @@ pub(super) fn write(
     Ok(())
 }
 
+pub(super) fn page_ref_source(name: &str) -> Option<String> {
+    if name.is_empty() || name.trim() != name {
+        return None;
+    }
+    Some(format!("Pages{}!ThePage!PAGENAME()", page_index_text(name)))
+}
+
+pub(super) fn page_ref_cell(name: &str) -> DocCell {
+    let Some(source) = page_ref_source(name) else {
+        return text(name).with_unit("STR");
+    };
+    let mut budget = usize::MAX;
+    let formula = FormulaSlot::read(&source, &mut budget);
+    if matches!(&formula, FormulaSlot::Local(f) if f.is_parsed()) {
+        DocCell { formula, value: Some(Value::from_text(name)), unit: Some(Arc::from("STR")), ..DocCell::default() }
+    } else {
+        text(name).with_unit("STR")
+    }
+}
+
 /// The shape's link: the row `Row_1` of `Hyperlink`. An address is kept as it is; a page link is made at once for a page already read and waits for the last page for another.
 pub(super) fn put_link(
     b: &mut Builder,
@@ -234,7 +256,14 @@ pub(super) fn put_link(
         Link::Page(id) => {
             let known = (id.len() <= MAX_PAGE_ID).then(|| b.page_names.get(id.as_str()).cloned()).flatten();
             if let Some(name) = known {
-                cells.push(("SubAddress", text(&name)));
+                let cell = match page_ref_source(&name) {
+                    Some(source) => {
+                        let cell = b.forms().text_formula(&source, &name)?;
+                        if matches!(&cell.formula, FormulaSlot::Local(f) if f.is_parsed()) { cell } else { text(&name).with_unit("STR") }
+                    }
+                    None => text(&name).with_unit("STR"),
+                };
+                cells.push(("SubAddress", cell));
             } else if id.len() <= MAX_PAGE_ID {
                 // A page that comes after this one may have the id: the row waits for it.
                 b.wait_for(facts.text.page_id, out.id, What::Link(Box::from(id.as_str())))?;
@@ -279,6 +308,7 @@ fn tooltip(
     } else {
         tip.to_owned()
     };
+    let shown: String = shown.chars().filter(|c| !turns_text_round(*c)).collect();
     b.tally.charge(cost::text_bytes(shown.len()))?;
     put(&mut out.sheet.cells, "Comment", text(&shown));
     Ok(())

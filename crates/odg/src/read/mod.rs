@@ -689,6 +689,11 @@ impl<'l> Reader<'l> {
         self.report.work.name_bytes = self.report.work.name_bytes.saturating_add(n as u64);
     }
 
+    /// `n` steps of the search for rings among the connectors that name connectors.
+    pub(crate) fn ring_steps(&mut self, n: u64) {
+        self.report.work.ring_steps = self.report.work.ring_steps.saturating_add(n);
+    }
+
     /// `n` more style values parsed.
     pub(crate) fn value_parses(&mut self, n: u64) {
         self.report.work.value_parses = self.report.work.value_parses.saturating_add(n);

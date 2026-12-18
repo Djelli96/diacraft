@@ -422,8 +422,9 @@ impl Encoder<'_> {
     }
 
     pub(super) fn vsdx_held(&mut self, h: &VsdxHeld, keyed: &mut Keyed<'_>) -> Result<El, CodecError> {
-        let VsdxHeld { rels, content_types, props_rest, windows } = h;
+        let VsdxHeld { rels, content_types, props_rest, windows, shape_data_sets_unread } = h;
         let mut e = self.elem(el::VSDX_HELD);
+        Self::put_flag(&mut e, at::SETS_UNREAD, *shape_data_sets_unread);
         for r in rels {
             let r = self.rel(r, keyed)?;
             self.add(&mut e, r)?;
@@ -891,7 +892,14 @@ impl Dec<'_> {
     }
 
     pub(super) fn vsdx_held(&mut self, e: &El, sc: &Scope<Ours>) -> Result<VsdxHeld, CodecError> {
-        self.fields(e, sc, |_, _, _| Ok(false))?;
+        let mut shape_data_sets_unread = false;
+        self.fields(e, sc, |d, n, v| {
+            if n == at::SETS_UNREAD {
+                shape_data_sets_unread = d.flag(&v)?;
+                return Ok(true);
+            }
+            Ok(false)
+        })?;
         let (mut rels, mut content_types, mut props_rest, mut windows) = (Vec::new(), Vec::new(), Vec::new(), None);
         self.children(e, sc, None, |d, child, local, csc| {
             match local {
@@ -903,7 +911,7 @@ impl Dec<'_> {
             }
             Ok(true)
         })?;
-        Ok(VsdxHeld { rels, content_types, props_rest, windows })
+        Ok(VsdxHeld { rels, content_types, props_rest, windows, shape_data_sets_unread })
     }
 
     /// A `part` element. `None` when its bytes are lost, with a note.

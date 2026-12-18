@@ -37,7 +37,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use diacraft_doc::Document;
 
-use super::{DEFAULT_ZOOM, Edges, Extras, OwnFrame, Query, Rect, SnapPage, SnapSettings, Subject, Turn, Use, snap_ext, snap_turn};
+use super::{DEFAULT_ZOOM, Edges, Extras, Hovered, OwnFrame, Query, Rect, SnapPage, SnapSettings, Subject, Turn, Use, hover, snap_ext, snap_turn};
 
 /// About the most bytes the kept reads of a session hold in all (checked when a read is kept or found: see the module's "about"). A page of [`super::index::MAX_INDEXED`] shapes is
 /// about 19 MiB by [`SnapPage::held_bytes`] (the review's page of 10,000 turned stock shapes, at the measured prices), so three of them fit and a drawing of several big pages keeps the
@@ -58,10 +58,12 @@ pub struct Counts {
     pub kept_missing: usize,
     /// Drops made on a copy of the document to find the shape a master's drop makes (`snap::drop_preview`: the window's ghost and the places it is pulled by, U49).
     pub drops: usize,
+    /// Reads of a page's containers for the dynamic grid inside them (`snap/rooms.rs`): one for a page read that is asked, whatever the moves.
+    pub room_reads: usize,
 }
 
 thread_local! {
-    static COUNTS: Cell<Counts> = const { Cell::new(Counts { page_reads: 0, index_builds: 0, target_builds: 0, kept_found: 0, kept_missing: 0, drops: 0 }) };
+    static COUNTS: Cell<Counts> = const { Cell::new(Counts { page_reads: 0, index_builds: 0, target_builds: 0, kept_found: 0, kept_missing: 0, drops: 0, room_reads: 0 }) };
 }
 
 /// What the calling thread has read since [`reset_counts`].
@@ -119,6 +121,8 @@ pub fn make_ready(doc: &Document, page: &SnapPage, settings: &SnapSettings, movi
         Kind::Point(using) => {
             let query = Query { subject: Subject::Point((0.0, 0.0)), using, moving, zoom: DEFAULT_ZOOM, own_points: &[] };
             snap_ext(doc, page, settings, &query, Extras::default());
+            // What the extension lines of the shapes under the pointer are looked for in, while their option is on.
+            hover(doc, page, settings, Hovered::default(), (0.0, 0.0), DEFAULT_ZOOM, moving);
         }
         Kind::Turn => {
             snap_turn(doc, page, settings, moving, Turn { pivot: (0.0, 0.0), angle: 0.0, radius: 1.0, zoom: DEFAULT_ZOOM });

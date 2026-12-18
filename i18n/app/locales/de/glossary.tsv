@@ -1,0 +1,181 @@
+# The German terms of DiaCraft's window, each with the reason for its choice. The style note is in docs/translating.md.
+# A row is: the English term, the German term, the reason, separated by tabs.
+# The terms were chosen from the meaning of the English text and from everyday German. No other program's translated interface was used.
+shape	Form	The everyday German word for a drawn figure. Compounds stay short: Formdaten, Formstile, Formname.
+master	Master	German speakers use the English word for the pattern that copies are made from. A compound takes a hyphen: Master-Explorer.
+stencil	Schablone	The plain German word for a sheet of ready shapes to draw from.
+drawing	Zeichnung	What the person makes and saves.
+diagram	Diagramm	The picture as a whole: Diagramm prüfen, Diagramm drehen.
+chart	Schaubild	A chart of figures. Kept apart from Diagramm, which is the drawing itself.
+flowchart	Flussdiagramm	The established German name of the diagram type.
+cross-functional flowchart	Schwimmbahndiagramm	A plain description: a flowchart drawn in Schwimmbahnen. Short enough for the name of a tab.
+swimlane	Schwimmbahn	The German picture for the same thing, a lane of a pool.
+lane	Bahn	The short form inside compounds: Bahnbeschriftung.
+org chart	Organigramm	The everyday German word.
+subordinate	Unterstellte	Neutral in gender in the plural, and plain: the people placed under a position.
+position type	Stellentyp	The position of an org chart is a job (Stelle). Position alone is a place on the page.
+connector	Verbinder	Short, and from verbinden, the verb people use for joining two shapes.
+connection point	Verbindungspunkt	The point a Verbinder is tied to.
+glue	Kleben	The plain verb for the same picture as the English.
+snap	Einrasten	To click into place. Ausrichten is kept for align.
+align	Ausrichten	The everyday word in drawing and text programs.
+arrange	Anordnen	Covers order, position and layout of shapes.
+re-layout	Neu anordnen	Lays the shapes out again. No German verb is made from Layout.
+layout	Layout	German speakers use the English word.
+routing	Linienführung	How a line is led from one shape to another.
+reroute	Neu führen	From Linienführung: the line is led again.
+line jump	Liniensprung	The hop one line makes over another.
+page	Seite	The everyday word.
+background page	Hintergrundseite	A page that lies behind another.
+page setup	Seite einrichten	The command form: object first, verb last.
+page break	Seitenumbruch	The everyday word from text programs.
+orientation	Orientierung	Of the page (Hochformat, Querformat) and of swimlanes. Ausrichtung would read as alignment.
+portrait	Hochformat	The everyday word.
+landscape	Querformat	The everyday word.
+margin	Rand	Plural Ränder. Also the edge of a shape: Linker Rand.
+layer	Ebene	The everyday word in graphics programs.
+group (verb)	Gruppieren	The command. The thing is a Gruppe.
+ungroup	Gruppierung aufheben	Plain German for undoing a group.
+container	Container	German speakers use the English word.
+heading (of a container)	Überschrift	The line of text at the top of a box.
+membership	Zugehörigkeit	Which shapes belong to a container.
+disband	Auflösen	The container goes, its shapes stay.
+callout	Hinweis	A note tied to a shape: the drawn callout of the Insert tab, in any of its forms; a word for a speech bubble would fit only some of them. Legende is kept for the key of a data graphic.
+legend	Legende	The key that explains a data graphic.
+theme	Design	The everyday German word for a ready look of a program or a document.
+Design (the tab)	Entwurf	Where the look of the drawing is worked out. Also Entwurfsmodus and ShapeSheet-Entwurf.
+design (a ready decorative look)	Gestaltung	Kept apart from Design, which is a theme.
+variant	Variante	The everyday word.
+style	Stil	Short and everyday. Plural Stile: Schnellstile, Formstile, Containerstile.
+embellishment	Verzierung	How much ornament a theme adds.
+effect	Effekt	The everyday word.
+fill	Füllung	What fills a shape.
+line	Linie	The outline of a shape and a drawn line.
+weight (of a line)	Stärke	Linienstärke is the drafting word for how thick a line is.
+thickness (of a pen)	Dicke	Kept apart from Stärke, the weight of a line.
+dash	Strich	The stroke of a broken line. Close is Eng and wide is Weit, for how near the strokes stand.
+dot	Punkt	The everyday word.
+arrow	Pfeil	The everyday word. The ends of a line are Pfeil am Anfang and Pfeil am Ende.
+crossbar	Querstrich	A short stroke across the line.
+open head	Offene Spitze	An arrow head drawn as two strokes.
+hollow	hohl	Drawn as an outline, not filled.
+disc	Scheibe	A filled circle at the end of a line.
+diamond	Raute	The everyday word for the four-cornered figure on its point.
+gradient	Farbverlauf	The everyday word for one colour running into another.
+pattern	Muster	The everyday word.
+grid	Raster	The lines shapes click to, and a fill pattern of straight crossing lines (Feines Raster).
+lattice	Gitter	A fill pattern of slanted crossing lines. Kept apart from Raster.
+speckle	Sprenkel	Small irregular dots.
+transparency	Transparenz	The everyday word.
+opaque	deckend	A colour that covers what lies under it.
+clear	durchsichtig	Nothing of the colour is seen.
+shadow	Schatten	The everyday word.
+offset	Versatz	A shadow or an outline moved to one side. The command is Versatz erzeugen.
+reflection	Spiegelung	The mirrored picture under a shape.
+glow	Leuchten	A rim of light around a shape.
+soft edges	Weiche Kanten	Edges that fade out.
+bevel	Abschrägung	A slanted edge.
+3-D rotation	3D-Drehung	A number and a word are joined by a hyphen.
+rotate	Drehen	The everyday word.
+flip	Spiegeln	To mirror a shape.
+bring to front	In den Vordergrund	Where the shape goes, said in a short phrase.
+bring forward	Nach vorn	One step. Ebene is not used, since it means a layer.
+send to back	In den Hintergrund	The opposite of In den Vordergrund.
+send backward	Nach hinten	One step.
+clipboard	Zwischenablage	The everyday word.
+cut	Ausschneiden	The everyday word.
+copy	Kopieren	The everyday word.
+paste	Einfügen	The everyday word. Insert is Einfügen too, as German uses one verb for both.
+paste special	Einfügen als	The person chooses the form the content is pasted in.
+duplicate	Duplizieren	The everyday word.
+format painter	Format übertragen	Says what the tool does: it carries a format to another shape.
+font	Schriftart	The everyday word.
+bold	Fett	The everyday word.
+italic	Kursiv	The everyday word.
+small caps	Kapitälchen	The printers' word, known from text programs.
+bullet	Aufzählungszeichen	The mark before a list item.
+indent	Einzug	The everyday word from text programs.
+justify	Blocksatz	The printers' word, known from text programs.
+text box	Textfeld	The everyday word.
+text block	Textblock	The text area of a shape.
+field	Feld	A value that DiaCraft writes into a text.
+symbol	Symbol	A character such as the copyright sign.
+icon	Icon	German speakers use the English word for a small picture. Kept apart from Symbol, which is a character. A compound takes a hyphen: Icon-Satz.
+picture	Bild	The everyday word.
+stock image	Stockbild	German speakers use the English word Stock for pictures bought ready.
+decorative	dekorativ	One word for the ornamental line ends, dashes and callouts.
+ScreenTip	Tooltip	German speakers use this English word for a note that shows over a shape.
+link	Link	German speakers use the English word. The group of links is Hyperlinks, since Links also means left.
+link (data to shapes)	Verknüpfen	To tie a row of data to a shape.
+data graphic	Datengrafik	A compound of two everyday words.
+data bar	Datenbalken	A bar that shows a value.
+shape data	Formdaten	The data a shape holds.
+refresh	Aktualisieren	The everyday word.
+import	Importieren	The everyday word. The noun is Import: Schnellimport.
+export	Exportieren	The everyday word.
+subprocess	Teilprozess	A part of a process, drawn on a page of its own.
+rule set	Regelsatz	A set of rules a diagram is checked by.
+issue	Problem	What a check of the diagram finds.
+proofing	Textprüfung	A plain description: the checking of a text, with spelling and its dictionaries.
+spelling	Rechtschreibung	The everyday word.
+dictionary	Wörterbuch	The everyday word.
+preferred (language)	bevorzugt	The language that comes first.
+display language	Anzeigesprache	The language the window is shown in.
+editing language	Bearbeitungssprache	A language texts are written and checked in.
+regional format	Regionales Format	How dates and numbers are written in a region.
+comment	Kommentar	The everyday word.
+pane	Bereich	A part of the window: Kommentarbereich. The list of them is Bereiche.
+window	Fenster	The everyday word.
+ribbon	Befehlsleiste	A plain description: the bar that holds the commands. The word another program made for its own ribbon is not used.
+tab	Registerkarte	The everyday word for a page of a ribbon or a dialog.
+Quick Access Toolbar	Schnellzugriffsleiste	A bar for quick reach of chosen commands.
+mini toolbar	Minileiste	A small bar of buttons beside the selection. Leiste as in Befehlsleiste.
+ruler	Lineal	The everyday word.
+guide	Hilfslinie	The everyday word in graphics programs for a line shapes are set against.
+zoom	Zoom	German speakers use the English word. The verb is zoomen.
+pan	Schwenken	To move the view sideways.
+full screen	Vollbild	The everyday word.
+macro	Makro	The everyday word.
+add-in	Add-In	German speakers use the English word, with capitals as a German noun.
+control (of a form)	Steuerelement	A button or a box placed on the page.
+event	Ereignis	The everyday word in programming.
+formula	Formel	The everyday word.
+section (of a ShapeSheet)	Abschnitt	A part of the sheet. The names of the sections stay English.
+row	Zeile	The everyday word.
+precedent	Vorgänger	A cell a formula reads.
+dependent	Abhängige	A cell that reads this one.
+ink	Freihand	What is drawn by hand with a pen: Freihand in Form.
+pen	Stift	The everyday word.
+union	Vereinigen	The shapes become one.
+join	Zusammenfügen	Lines whose ends meet become one shape. Verbinden is kept for connectors.
+fragment	Zerlegen	The shapes are cut into their parts.
+intersect	Schnittmenge	What the shapes have in common.
+subtract	Abziehen	One shape is taken away from another.
+trim	Stutzen	Lines are cut where they cross.
+alignment box	Ausrichtungsrahmen	The frame a shape is aligned by.
+default	Standard	The everyday word.
+custom	Benutzerdefiniert	Made by the person, not shipped with DiaCraft.
+built-in	Integriert	Shipped with DiaCraft.
+recent	Zuletzt verwendet	The colours used last.
+options	Optionen	The everyday word.
+settings	Einstellungen	The everyday word.
+solid (a line)	durchgehend	A line with no dashes.
+solid (a fill)	einfarbig	A fill of one colour with no pattern.
+center (the command)	zentrieren	The command that centres the paragraphs of a text: an infinitive, as "Links ausrichten" is.
+center (a place)	Mitte	The place between left and right in a list of places.
+callout (of a data graphic)	Beschriftung	The text a data graphic writes beside a shape is a label. "Hinweis" is the drawn callout of the Insert tab.
+custom dictionary	Benutzerwörterbuch	A dictionary the person keeps.
+word list	Wortliste	The words of one custom dictionary.
+suggestion	Vorschlag	A word the spelling check offers.
+repeated word	wiederholtes Wort	A word written twice in a row.
+AutoCorrect	automatische Korrektur	A plain description of what it does; the name another program gave the feature is not taken.
+distribute	verteilen	The plain verb for spreading shapes evenly; the noun is "Verteilung".
+gap	Abstand	The room between two shapes.
+edge	Kante	The side of a shape. "Rand" is a margin.
+array (of shapes)	Matrix	Copies of a shape in rows and columns. "Raster" is the grid.
+right-click menu	Kontextmenü	The everyday German word for the menu a right click opens.
+file chooser	Dateiauswahl	The system's window in which a file is chosen.
+general (a page of Options)	allgemein	What fits no other page.
+save (a page of Options)	Speichern	The infinitive names the page, as it names a group.
+advanced (a page of Options)	erweitert	The settings few people change: the everyday word in a list of settings.
+Trust Center	Vertrauenszentrum	Word for word: the place (Zentrum) where a person says what is trusted (Vertrauen).

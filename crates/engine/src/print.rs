@@ -101,6 +101,16 @@ fn regional_fields(formats: &DateFormat, at: craft_i18n::DateTime) -> [String; 3
     [SHORT_DATE, FULL_DATE, TIME].map(|style| formats.format(at, style).replace('\u{202f}', " "))
 }
 
+/// The short date and the time with seconds of `at` in the system's regional formats (owner's ruling of 2026-12-12), the narrow no-break space written as a
+/// plain space: the date and time fields of a printed header and footer, and the Issues pane's status line.
+pub fn system_short_date_and_time(at: jiff::civil::DateTime) -> Option<(String, String)> {
+    let moment = regional_time(&at)?;
+    Some(SYSTEM_FORMATS.with(|formats| {
+        let [short_date, _, time] = regional_fields(formats, moment);
+        (short_date, time)
+    }))
+}
+
 impl PrintOrigin {
     pub fn from_session(s: &crate::Session) -> Self {
         Self { source: s.path().map(Path::to_path_buf), unix_seconds: s.now(), zone: None, unsaved_name: None, region: None }
@@ -146,11 +156,18 @@ impl PrintOrigin {
         let Some(at) = self.local_datetime() else { return fields };
         fields.short_time = at.strftime(SHORT_TIME).to_string();
         if let Some(moment) = regional_time(&at) {
-            let [short_date, long_date, time] = match &self.region {
-                Some(tag) => regional_fields(&DateFormat::from_tag(tag), moment),
-                None => SYSTEM_FORMATS.with(|formats| regional_fields(formats, moment)),
-            };
-            (fields.short_date, fields.long_date, fields.time) = (short_date, long_date, time);
+            match &self.region {
+                Some(tag) => {
+                    let [short_date, long_date, time] = regional_fields(&DateFormat::from_tag(tag), moment);
+                    (fields.short_date, fields.long_date, fields.time) = (short_date, long_date, time);
+                }
+                None => {
+                    if let Some((short_date, time)) = system_short_date_and_time(at) {
+                        (fields.short_date, fields.time) = (short_date, time);
+                    }
+                    fields.long_date = SYSTEM_FORMATS.with(|formats| formats.format(moment, FULL_DATE).replace('\u{202f}', " "));
+                }
+            }
         }
         fields
     }

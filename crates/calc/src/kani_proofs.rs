@@ -1,6 +1,14 @@
 //! Kani proof harnesses for the calculator's number code: the conversions of `convert.rs`, and the arithmetic and comparisons of `ops.rs`.
 //! Run with `cargo xtask kani` (`docs/development.md`, Proofs).
 //!
+//! **Harnesses beside the code they prove**, in child modules that reach its private items: `fn_math/kani_k12.rs` (`BOUND`'s sweep and bounds,
+//! `quotient`'s sign) and `fn_math/kani_k11.rs` (the snap of `CEILING`, `FLOOR`, `TRUNC` and `ROUND` to a whole number); `fn_color/kani_proofs.rs`
+//! (the hue, lightness and saturation of a colour and back, `TINT`'s step, the test for a selected theme) and `fn_color/kani_custom_set.rs` (the cell
+//! and the formula that hold a custom colour set's number); `theme_eval/kani_proofs.rs` (the theme part whose lists answer, the entry a Quick Style
+//! matrix cell asks for, the colour a Quick Style number names); `theme_effects/kani_proofs.rs` (the share a DrawingML percentage gives);
+//! `fn_measure/kani_proofs.rs` (the bytes `TEXTWIDTH` and `TEXTHEIGHT` charge for a text's formats) and `fn_measure/kani_space.rs` (the width of the
+//! space that ends a measured text).
+//!
 //! Checks the connection-row scanner's decimal reader on up to sixteen bytes and on every canonical decimal spelling through 256.
 //! The full formula splice timed out at 120 s. Its bracketed printer alone timed out at 150 s on one-digit numbers in standard formatting.
 //!

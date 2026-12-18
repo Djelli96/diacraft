@@ -265,3 +265,39 @@ pub fn stretch_dibits(dest: [i32; 4], dib: &(Vec<u8>, Vec<u8>), rop: u32) -> Vec
     f.extend(bits);
     r(81, &f)
 }
+
+/// `EMR_EXTTEXTOUTW`: a string at a reference point, with an advance for each character when `advances` has them.
+pub fn text_record(reference: [i32; 2], chars: &str, advances: &[i32], options: u32) -> Vec<u8> {
+    let units: Vec<u16> = chars.encode_utf16().collect();
+    let mut f = i32s(&[0, 0, 0, 0]);
+    f.extend(u32s(&[1]));
+    f.extend(f32s(&[0.0, 0.0]));
+    f.extend(i32s(&reference));
+    let n = units.len() as u32;
+    // The rectangle is present: the string is at 76, and the advances after it padded to four bytes.
+    let string_at = 76u32;
+    let dx_at = string_at + (n * 2).div_ceil(4) * 4;
+    f.extend(u32s(&[n, string_at, options]));
+    f.extend(i32s(&[0, 0, 0, 0]));
+    f.extend(u32s(&[if advances.is_empty() { 0 } else { dx_at }]));
+    let mut strings = u16s(&units);
+    while !strings.len().is_multiple_of(4) {
+        strings.push(0);
+    }
+    f.extend(strings);
+    f.extend(i32s(advances));
+    r(84, &f)
+}
+
+/// `EMR_EXTCREATEFONTINDIRECTW` in its 356-byte form: font `index`, of weight 400, the escapement in tenths of a degree.
+pub fn font_record(index: u32, height: i32, face: &str, charset: u8, escapement: i32) -> Vec<u8> {
+    let mut f = u32s(&[index]);
+    f.extend(i32s(&[height, 0, escapement, 0, 400]));
+    f.extend([0, 0, 0, charset, 0, 0, 0, 0]);
+    let mut name: Vec<u16> = face.encode_utf16().collect();
+    name.resize(32, 0);
+    f.extend(u16s(&name));
+    // The 356-byte form: the rest of the extended log font is zeros.
+    f.extend(vec![0u8; 356 - 8 - 4 - 92]);
+    r(82, &f)
+}

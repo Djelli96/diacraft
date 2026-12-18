@@ -128,7 +128,7 @@ const THEMES: [&str; 5] = ["tidepool", "fernwood", "cinderglow", "inkstone", "pl
 
 /// Theme, colour variant, style variant and master of the shapes whose words stay under [`READABLE`] with the theme's lists as the owner ruled them (Q-FLOWTEXT (a)): the pale
 /// tint of style 1 under words of its own colour, on Cinderglow's light yellow (`#efc24f` on `#f9e9d0`, 1.41:1), which only the Opposite colours give a Quick Style 100 shape. It is
-/// left as it is in 0.2.6 and listed for 0.2.9 (the owner's ruling Q-FLOWSWEEP1 (a), 2026-12-08); every other shape must read.
+/// left as it is in 0.2.6 and listed for 0.3.1 (the owner's ruling Q-FLOWSWEEP1 (a), 2026-12-08); every other shape must read.
 const PALE_ON_LIGHT: [(&str, u32, u32, &str); 2] = [("cinderglow", 3, 0, "process"), ("cinderglow", 3, 3, "process")];
 
 #[test]
@@ -295,26 +295,92 @@ fn sweep_start(template: &str, units: &str, label: &str, stencils: &[&'static st
     }
 }
 
-/// The owner's sweep: for every bundled template whose page selects a theme, in each of its unit systems, every master of the stencils it opens is dropped with a word
-/// typed on it, and the words must read on what they stand on. A page with no theme takes no colour from the theme's lists, and a stencil seen with the same theme and variants on an
-/// earlier template is not dropped again: the colours are the same.
-#[test]
-fn on_every_themed_template_the_words_of_every_master_it_opens_read_on_the_shapes_fill() {
+/// One start of a template whose page selects a theme: the template, the units, the label that names the theme in a failure, and the stencils whose masters this is the first start to drop with
+/// that theme.
+struct Start {
+    template: &'static str,
+    units: String,
+    label: String,
+    fresh: Vec<&'static str>,
+}
+
+/// The starts of the owner's sweep, in the order of the templates: every bundled template whose page selects a theme, each of its starts in each unit system. A page with no
+/// theme takes no colour from the theme's lists, and a stencil seen with the same theme and variants on an earlier start is not dropped again: the colours are the same. No session is made.
+fn themed_starts() -> Vec<Start> {
     let mut seen = std::collections::BTreeSet::new();
-    let mut found = Sweep::default();
+    let mut starts = Vec::new();
     for template in diacraft_engine::template::templates() {
         for start in template.variants() {
             let Some(theme) = start.page.theme else { continue };
-            let fresh: Vec<&str> = start.stencils.iter().copied().filter(|st| seen.insert((theme, *st))).collect();
+            let fresh: Vec<&'static str> = start.stencils.iter().copied().filter(|st| seen.insert((theme, *st))).collect();
             if !fresh.is_empty() {
-                sweep_start(template.id, start.units.word(), &format!(", {theme:?}"), &fresh, &mut found);
+                starts.push(Start { template: template.id, units: start.units.word().to_owned(), label: format!(", {theme:?}"), fresh });
             }
         }
     }
+    starts
+}
+
+/// The parts the sweep is cut into, each a test of its own that nextest runs side by side: a part holds every start whose place in the list leaves its number when divided by this count, so
+/// that the parts together hold each start once.
+const START_PARTS: usize = 12;
+
+/// The owner's sweep of the starts of one part: every master of the stencils each start opens is dropped with a word typed on it, and the words must read on what they
+/// stand on.
+fn the_words_of_the_masters_of_a_part_read_on_the_shapes_fill(part: usize) {
+    let mut found = Sweep::default();
+    for start in themed_starts().iter().skip(part).step_by(START_PARTS) {
+        sweep_start(start.template, &start.units, &start.label, &start.fresh, &mut found);
+    }
     let Sweep { checked, refused, unreadable } = found;
-    assert!(checked > 300, "the themed templates open hundreds of masters: {checked} checked, {refused} refused");
+    assert!(checked > 0, "part {part} opens masters: {checked} checked, {refused} refused");
     assert!(refused * 20 < checked, "most masters drop on a bare page: {refused} refused of {}", checked + refused);
     assert!(unreadable.is_empty(), "{} of {checked} shapes draw their words where they cannot be read:\n{}", unreadable.len(), unreadable.join("\n"));
+}
+
+macro_rules! start_parts {
+    ($($part:ident => $k:literal),* $(,)?) => {
+        $(
+            mod $part {
+                #[test]
+                fn on_every_themed_template_the_words_of_every_master_it_opens_read_on_the_shapes_fill() {
+                    super::the_words_of_the_masters_of_a_part_read_on_the_shapes_fill($k);
+                }
+            }
+        )*
+
+        /// The parts there is a test for.
+        const TESTED_PARTS: &[usize] = &[$($k),*];
+    };
+}
+
+start_parts! {
+    part_1 => 0,
+    part_2 => 1,
+    part_3 => 2,
+    part_4 => 3,
+    part_5 => 4,
+    part_6 => 5,
+    part_7 => 6,
+    part_8 => 7,
+    part_9 => 8,
+    part_10 => 9,
+    part_11 => 10,
+    part_12 => 11,
+}
+
+#[test]
+fn the_parts_of_the_sweep_hold_every_start_once_and_the_masters_of_hundreds() {
+    assert_eq!(TESTED_PARTS, (0..START_PARTS).collect::<Vec<_>>(), "a test for each part of the sweep");
+    let starts = themed_starts();
+    assert!(starts.len() >= START_PARTS, "{} starts for {START_PARTS} parts: a part holds none", starts.len());
+    let masters: usize = starts
+        .iter()
+        .flat_map(|start| start.fresh.iter())
+        .filter_map(|stencil| diacraft_engine::stencil::builtin_stencil(stencil))
+        .map(|spec| spec.listed().filter(|m| !m.is_hidden()).count())
+        .sum();
+    assert!(masters > 300, "the themed templates open hundreds of masters: {masters}");
 }
 
 /// The same sweep on the Directional Map, whose page has no theme: its signs keep white words of their own (M13), which must stand on a dark sign.

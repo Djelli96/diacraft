@@ -209,10 +209,3 @@ For frames, the Chiseled and Square trials changed control and member readings, 
 * A group ornament's text is its group's own; an `.odg` save refuses text typed on any group, these among them.
 * The cell values follow the file formats: `.odg` holds lengths in hundredths of a millimetre.
 * The files have not been opened in the reference app, LibreOffice Draw or draw.io.
-
-## Revision history
-
-| Date | Change | Summary |
-|---|---|---|
-| 2026-11-28 | minor | Added the first 32 functional drops, scoped aliases, protection and Quick Shapes defaults. |
-| 2026-11-28 | minor | Recorded board cells, code symbols and provisional sizes for the 23 further ornaments. |

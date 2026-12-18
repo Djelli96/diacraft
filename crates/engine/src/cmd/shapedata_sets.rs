@@ -50,8 +50,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             None,
             "name: text, the set; \
              fields: array of objects, the set's whole list of fields, as shapedata.define takes a shape's: a field that gives row keeps that field, one with no row is new and a field the list leaves out is \
-             taken out of the set. The shapes the set was applied to do not change, only what a later apply writes. Answers {name, changed, fields, notes}. One undo step, and a list that changes \
-             nothing is none",
+             taken out of the set. The shapes and masters the set was applied to follow it in the same step: each cell the change made to a field goes to theirs, but its value, a field the set gained is added to \
+             them and a field it lost stays as their own. One of them whose LockCustProp is set refuses the whole change in words, with nothing changed and no undo step. Answers {name, changed, fields, notes}. \
+             One undo step, and a list that changes nothing is none",
             has_document,
             define
         ),

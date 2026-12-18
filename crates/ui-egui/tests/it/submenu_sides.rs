@@ -23,6 +23,11 @@ const FRAME: f32 = 40.0;
 /// The least strip of its rows a parent menu keeps clear of the list when neither side has room for the whole list, in points.
 const REACHABLE: f32 = 24.0;
 
+/// The frames the mini toolbar takes to find its place beside a menu a right click opened: it waits one for the menu's size, is measured in the next, and in the third the menu has gone
+/// down to make room for it where the window is low. Only then does the menu scroll, and the row that has come under the pointer opens its list. All of them one after another are more
+/// than [`Rest::rest`] allows, so these are drawn first; `rest` still fails for a window that never stops.
+const STRIP_FRAMES: usize = 3;
+
 /// A window on a drawing whose selection is what a right click's menu is for: a shape, a connector or a lane. → the window and the rows of the menu it opens.
 fn window_with(kind: &str, size: [f32; 2]) -> (Window, &'static [Ctl]) {
     let mut w = edit_window(size);
@@ -258,6 +263,7 @@ fn every_submenu_of_a_right_click_menu_opens_beside_its_parent() {
                     });
                     w.step();
                 }
+                w.run_steps(STRIP_FRAMES);
                 w.rest();
                 assert!(menu_is_open(&w), "{kind}: the right click at {at:?} in a window {size:?} opened no menu");
                 let marker = match kind {

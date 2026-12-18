@@ -18,8 +18,8 @@ use diacraft_sheetxml::model::held_bytes_of;
 use diacraft_vsdx::{Kind, check_extension};
 use serde_json::{Value, json};
 
-use super::file::{load_for_read, read_package};
-use super::params::optional_whole;
+use super::file::{can_not_open, file_problem, load_for_read, read_package};
+use super::params::{optional_bool, optional_whole};
 use super::{CommandSpec, always, has_document, optional_text, required_text};
 use crate::draw::Problem;
 use crate::error::{Result, bad, cannot_open, failed, shown, stencil_unavailable};
@@ -46,7 +46,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             ["Home", "Shapes", "More Shapes"],
             None,
             "path: the stencil file to open (.diacraft-stencil, .vssx or .vssm), and not a drawing or a template; \
-             id: text, the id of a built-in stencil to open, one of the stable ids stencil.list gives (`available` lists those not open, such as uml-class or network, and `stencils` the open ones, such as flowchart, which answer already_open), and give path or id and not both",
+             id: text, the id of a built-in stencil to open, one of the stable ids stencil.list gives (`available` lists those not open, such as uml-class or network, and `stencils` the open ones, such as flowchart, which answer already_open); \
+             my_shapes: text, the name of a file of My Shapes with its type, as stencil.my_shapes lists it, which is read through the session's store and saves back through it, and give path or id or my_shapes and not more than one",
             always,
             open
         ),
@@ -55,7 +56,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Close Stencil",
             ["Home", "Shapes", "More Shapes"],
             None,
-            "id: text, the id of an open stencil (see stencil.list), a built-in one or a stencil file: it leaves the list, and stencil.open {id} opens a built-in one again",
+            "id: text, the id of an open stencil (see stencil.list), a built-in one or a stencil file: it leaves the list, and stencil.open {id} opens a built-in one again; \
+             discard: true or false, optional (default false), for a stencil open for editing (stencil.new, stencil.edit): it is refused with unsaved changes unless discard is true, which drops them",
             always,
             close
         ),
@@ -117,7 +119,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Master Icon",
             [],
             None,
-            "stencil: text, the id of an opened stencil, or of a bundled stencil, open or closed; master: the master's id (a whole number or its text) or its name",
+            "stencil: text, the id of an opened stencil, or of a bundled stencil, open or closed, or `document` for the drawing's own masters; master: the master's id (a whole number or its text) or its name",
             always,
             icon
         ),
@@ -172,19 +174,42 @@ pub(super) fn master_key(p: &Value, cmd: &str) -> Result<String> {
 /// text of the file, and nothing is changed.
 fn open(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "stencil.open";
-    let text = match (optional_text(p, "path", ID)?, optional_text(p, "id", ID)?) {
-        (Some(_), Some(_)) => return Err(bad(ID, "give `path` (a stencil file) or `id` (a built-in stencil), not both")),
-        (None, Some(id)) => return open_builtin(s, id),
-        (Some(path), None) => path,
-        (None, None) => return Err(bad(ID, "missing `path` (a stencil file to open) or `id` (a built-in stencil to open)")),
+    let place;
+    let text = match (optional_text(p, "path", ID)?, optional_text(p, "id", ID)?, optional_text(p, "my_shapes", ID)?) {
+        (Some(_), Some(_), _) => return Err(bad(ID, "give `path` (a stencil file) or `id` (a built-in stencil), not both")),
+        (Some(_), None, Some(_)) | (None, Some(_), Some(_)) => {
+            return Err(bad(ID, "give `my_shapes` (a file of My Shapes) or `path` (a stencil file) or `id` (a built-in stencil), only one"));
+        }
+        (None, Some(id), None) => return open_builtin(s, id),
+        (Some(path), None, None) => path,
+        (None, None, Some(name)) => {
+            place = super::my_shapes::place::path_of(&super::my_shapes::place::exact(name, ID)?).to_string_lossy().into_owned();
+            place.as_str()
+        }
+        (None, None, None) => {
+            return Err(bad(
+                ID,
+                "missing `path` (a stencil file to open), `id` (a built-in stencil to open) or `my_shapes` (a file of My Shapes to open)",
+            ));
+        }
     };
     if text.len() > MAX_PATH_BYTES {
         return Err(bad(ID, format!("`path` is longer than {MAX_PATH_BYTES} bytes")));
     }
     let path = Path::new(text);
+    if !crate::memfs::active()
+        && super::my_shapes::place::name_of(path).is_none()
+        && let Err(refusal) = crate::file::readable(path)
+    {
+        return Err(cannot_open(ID, file_problem(&refusal), can_not_open(&refusal)));
+    }
     // The file a link leads to names the stencil: the same file by two names is one stencil. A path that leads nowhere is read below and refused there.
     // A file in memory (the browser's) has one name, which is its place in the store.
-    let canonical = if crate::memfs::active() { Some(path.to_path_buf()) } else { std::fs::canonicalize(path).ok() };
+    let canonical = if crate::memfs::active() || super::my_shapes::place::name_of(path).is_some() {
+        Some(path.to_path_buf())
+    } else {
+        std::fs::canonicalize(path).ok()
+    };
     if let Some(found) = canonical.as_deref().and_then(|c| s.stencils().of_file(c)) {
         return Ok(answer(found, true, json!({ "bytes": found.file_bytes() })));
     }
@@ -590,6 +615,9 @@ fn answer(stencil: &OpenedStencil, already_open: bool, file: Value) -> Value {
 fn close(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "stencil.close";
     let id = required_text(p, "id", ID)?;
+    let discard = optional_bool(p, "discard", ID)?.unwrap_or(false);
+    // A stencil open for editing is refused in words while it has unsaved changes, and its document leaves the session with it.
+    super::stencil_edit::close_editable(s, id, discard, ID)?;
     let closed = match stencil::named_stencil(id) {
         Some(builtin) => s.stencils_mut().close_builtin(builtin.id),
         // A bundled stencil that waits for its file is listed by the window, and closing it ends the wait.
@@ -742,13 +770,18 @@ fn reset_stencil(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// A master's icon → `{format, bytes, data}`: `format` is `ico`, `png`, `bmp`, `gif`, `jpeg`, `emf`, `wmf` or `unknown`, `bytes` the size of the picture
-/// and `data` its base64 text. A master with no icon, and one whose icon is not base64 or is larger than a quarter of a megabyte, is refused in words
-/// (`stencil.list` says which masters have one). A window in this process reads the bytes with `OpenedStencil::icon_bytes`.
+/// and `data` its base64 text. A master with no icon, one whose icon is not base64 or is larger than a quarter of a megabyte, and one that cannot be read from the
+/// stencil's file are refused in words (`stencil.list` says which masters have one). A window in this process reads the bytes with `OpenedStencil::icon_bytes`.
 fn icon(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "stencil.icon";
     let sid = required_text(p, "stencil", ID)?;
     let key = master_key(p, ID)?;
-    let stencil = stencil_for_use(s, sid, ID)?.ok_or_else(|| bad(ID, format!("no stencil `{}` is open (see stencil.list)", shown(sid))))?;
+    let stencil = if sid == stencil::document_stencil::ID {
+        // The drawing's own masters, read now.
+        Arc::new(stencil::document_stencil::opened(s.document().ok_or_else(|| failed(ID, "no document open"))?))
+    } else {
+        stencil_for_use(s, sid, ID)?.ok_or_else(|| bad(ID, format!("no stencil `{}` is open (see stencil.list)", shown(sid))))?
+    };
     let entry = stencil.find(&key).ok_or_else(|| bad(ID, format!("no master `{}` in stencil `{}` (see stencil.list)", shown(&key), stencil.id())))?;
     let named = shown(&entry.name);
     match stencil.icon_bytes(entry) {

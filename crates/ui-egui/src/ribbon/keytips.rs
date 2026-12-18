@@ -74,6 +74,9 @@ pub(crate) const CHROME: &[Chrome] = &[
 /// The File view's boxes beside those of its rail: the account in the title bar, which shows over the File view too. It does nothing yet.
 pub(crate) const FILE_CHROME: &[Chrome] = &[Chrome { key: "G", element: ACCOUNT_ELEMENT, button: None, ready: false }];
 
+/// The keys of the first nine rows of the Switch Windows menu: the windows of the drawing are numbered in the order they were opened.
+const WINDOW_KEYS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
 /// How many sub-menus deep a menu is followed: Line, then Arrows, then Begin Arrow.
 const MENU_DEPTH: usize = 4;
 
@@ -922,6 +925,11 @@ impl DiacraftApp {
             let usable = menu.command.is_some_and(|c| self.command_enabled(c).is_ok());
             tips.extend(palette_rows(palette).into_iter().map(|(name, key)| row(key, format!("palette.{}.{name}", palette.key), usable)));
         }
+        // The windows of the drawing are numbered: the first nine take 1 to 9, in the order they were opened (Switch Windows).
+        if menu.body == Body::Windows {
+            let views = self.view_rows();
+            tips.extend(views.iter().zip(WINDOW_KEYS).map(|(view, key)| row(key, super::window_rows::element(view.id), true)));
+        }
         tips
     }
 
@@ -1032,7 +1040,7 @@ impl DiacraftApp {
                     });
                 }
             } else {
-                tips.extend(keyed_controls(group).map(|c| self.keytip_of(tab, c)));
+                tips.extend(self.shown_keyed(group).map(|c| self.keytip_of(tab, c)));
             }
         }
         tips
@@ -1040,7 +1048,13 @@ impl DiacraftApp {
 
     /// The controls of the card of the folded group `group`.
     fn card_tips(&self, tab: &'static spec::Tab, group: &str) -> Vec<Tip> {
-        tab.groups.iter().filter(|g| g.id == group).flat_map(keyed_controls).map(|c| self.keytip_of(tab, c)).collect()
+        tab.groups.iter().filter(|g| g.id == group).flat_map(|g| self.shown_keyed(g)).map(|c| self.keytip_of(tab, c)).collect()
+    }
+
+    /// The controls of a group that have a key and are on the ribbon: the ones no language in play calls for are not.
+    fn shown_keyed(&self, group: &'static Group) -> impl Iterator<Item = &'static Ctl> {
+        let kinds = self.ui.proof.kinds.kinds();
+        keyed_controls(group).filter(move |c| kinds.shows(c.id))
     }
 
     fn keytip_of(&self, tab: &'static spec::Tab, ctl: &'static Ctl) -> Tip {

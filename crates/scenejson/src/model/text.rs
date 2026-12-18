@@ -3,7 +3,7 @@ use super::{
     cells::{put, text},
     styles::{choice, number},
 };
-use crate::{ImportError, scene::Element, setting::Setting, work::Budget};
+use crate::{ImportError, scene::Element, setting::Setting, tables, work::Budget};
 use diacraft_doc::{Row, Section, Shape, Text, TextPart};
 use std::sync::Arc;
 /// The font family number: 5 when the file leaves it out, `None` for a custom family named by a string.
@@ -14,33 +14,12 @@ fn family(e: &Element) -> Option<f64> {
         _ => None,
     }
 }
-/// The font families the source editor has a number for.
-const FAMILIES: [(u8, &str); 9] = [
-    (1, "Virgil"),
-    (2, "Helvetica"),
-    (3, "Cascadia"),
-    (5, "Excalifont"),
-    (6, "Nunito"),
-    (7, "Lilita One"),
-    (8, "Comic Shanns"),
-    (9, "Liberation Sans"),
-    (10, "Assistant"),
-];
-/// The number of the family called `name`.
-pub(crate) fn family_number(name: &str) -> Option<f64> {
-    FAMILIES.iter().find(|(_, known)| *known == name).map(|(number, _)| f64::from(*number))
-}
 pub(super) fn font(e: &Element) -> Option<&'static str> {
-    let wanted = family(e)?;
-    FAMILIES.iter().find(|(number, _)| f64::from(*number).to_bits() == wanted.to_bits()).map(|(_, name)| *name)
+    family(e).and_then(tables::family).map(|family| family.name)
 }
 /// The line height, in font sizes, of a text that names none: the family's own.
 fn own_line_height(e: &Element) -> f64 {
-    match family(e) {
-        Some(2. | 7. | 9.) => 1.15,
-        Some(3.) => 1.2,
-        _ => 1.25,
-    }
+    family(e).and_then(tables::family).map_or(tables::OTHER_LINE_HEIGHT, |family| family.line_height)
 }
 pub(super) fn apply(shape: &mut Shape, e: &Element, b: &mut Budget<'_>) -> Result<(), ImportError> {
     if e.kind != "text" {
@@ -71,7 +50,7 @@ pub(super) fn apply(shape: &mut Shape, e: &Element, b: &mut Budget<'_>) -> Resul
     }
     let mut chars = Section::new("Character", None);
     let mut r = Row { ix: Some(0), ..Default::default() };
-    let size = number(&e.font_size, 20., 1., 10000., b)? / 96.;
+    let size = number(&e.font_size, tables::USUAL_SIZE, tables::SIZES[0], tables::SIZES[1], b)? / 96.;
     put(&mut r.cells, "Size", size, Some("PT"), b)?;
     if let Some(f) = font(e) {
         text(&mut r.cells, "Font", f, b)?;
@@ -95,7 +74,7 @@ pub(super) fn apply(shape: &mut Shape, e: &Element, b: &mut Budget<'_>) -> Resul
     put(&mut r.cells, "HorzAlign", align, None, b)?;
     let lh = match e.line_height {
         Setting::Null => own_line_height(e),
-        _ => number(&e.line_height, own_line_height(e), 0.1, 10., b)?,
+        _ => number(&e.line_height, own_line_height(e), tables::LINE_HEIGHTS[0], tables::LINE_HEIGHTS[1], b)?,
     };
     put(&mut r.cells, "SpLine", -lh, None, b)?;
     paras.rows.push(Arc::new(r));

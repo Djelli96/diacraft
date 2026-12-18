@@ -224,6 +224,34 @@ fn a_drop_into_a_drawing_that_holds_the_master_of_0_2_5_adds_the_new_master_besi
     assert!(wrong.is_empty(), "{} of 105 masters:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// Item 1 changed Basic Shapes' Rectangle under its identity (it holds no `ObjType`), so it writes a new one (`meta/renewed.rs`): a drop into a drawing that holds the
+/// Rectangle that held `ObjType` 1, on a page of either units, adds the new master beside it and leaves the old one the drawing's own.
+#[test]
+fn a_drop_of_the_rectangle_into_a_drawing_that_holds_the_one_with_objtype_1_adds_the_new_master_beside_it() {
+    for (units, variant, page_units) in [("us", 1_u16, Units::Us), ("metric", 2, Units::Metric)] {
+        let old = format!("{{D1AC0001-{variant:04X}-4000-8000-000000000001}}");
+        let new = format!("{{D1AC0001-{variant:04X}-4000-8000-000000000039}}");
+        assert_eq!(crate::stencil::find_master("rectangle").unwrap().guid_for(page_units), new, "{units}: the identity Rectangle writes");
+        let mut s = Session::new();
+        s.execute("file.new", &json!({"units": units})).unwrap();
+        s.edit_view("test", |doc: &mut Document| {
+            let mut held = held_master(&old);
+            held.id = doc.masters.iter().map(|m| m.id).max().unwrap_or(0) + 1;
+            doc.add_master(held).unwrap();
+            Ok(((), true))
+        })
+        .unwrap();
+        let page = s.document().unwrap().pages.get(0).unwrap().id;
+        let dropped = s.execute("shape.drop", &json!({"master": "rectangle", "page": page, "x": 2.0, "y": 2.0})).unwrap();
+        let doc = s.document().unwrap();
+        assert_eq!((count(doc, &new), count(doc, &old)), (1, 1), "{units}: the new master beside the old one");
+        let shape = doc.pages.get(0).unwrap().shapes.iter().find(|x| Some(u64::from(x.id)) == dropped["id"].as_u64()).unwrap();
+        let master = doc.masters.iter().find(|m| Some(m.id) == shape.master).unwrap();
+        assert_eq!(master.raw.get("BaseID"), Some(new.as_str()), "{units}: the drop draws from the new master");
+        assert!(crate::stencil::builtin_of_master(&held_master(&old)).is_none(), "{units}: the Rectangle that held ObjType 1 is the drawing's own");
+    }
+}
+
 #[test]
 fn no_two_masters_write_one_identity_and_no_master_declares_a_new_ordinal() {
     let all: Vec<&MasterSpec> = stencils().iter().flat_map(|s| s.masters()).chain(line_ends::MASTERS.iter()).collect();

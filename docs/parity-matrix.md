@@ -114,15 +114,3 @@ channel (each of the others can be driven by another program). Doubled connectio
   header in bold does this), the page claims no link with the foundation, and no logo is used. The footer already says that
   LibreOffice is a registered trademark of The Document Foundation and that DiaCraft is not affiliated with or endorsed by it.
 - The reference app's own trademark line is the footer's.
-
-## Revision history
-
-| Date | Change | Summary |
-|---|---|---|
-| 2026-12-13 | trivial | Read again for 0.2.7: the draw.io row says its library shapes open as DiaCraft's own, and the browser row names a few built-in typefaces; DiaCraft's counts are 24 Full, 108 Partial and 23 Not yet, with the checklist's rows read again for 0.2.7 (Themes is Full) and the window run on Windows (Desktop app for Windows is Full); the text says how an addition of DiaCraft is scored, and the row of shapes moved between pages carries a note on it |
-| 2026-12-09 | trivial | The `checklist` field counts 978 rows (it said 977, the count before a change new row) |
-| 2026-11-30 | minor | The Organization charts row names the checklist's new row "Org chart families of position shapes"; the page is made again from the data by the release's last task (`cargo xtask site --write`) |
-| 2026-11-27 | minor | The draw.io row's DiaCraft cell is Partial, read again from the Common diagram formats row of [file format parity](file-format-parity.md) (it said Not yet, that no command opens a draw.io file): `.drawio` and `.dio` files, plain or compressed, open as new drawings with their pages, layers, shapes, connectors, text and data, the pictures, page colours, inline stencils and the drawings inside images are not read yet, and nothing writes a draw.io file. DiaCraft's counts are 16 Full, 85 Partial and 54 Not yet: the table said 14, 79 and 62, the counts, and the checklist's scores since then had made the page 16, 84 and 55. The comparison page is made again from it by the release's last task (`cargo xtask site --write`) |
-| 2026-11-26 | minor | The seven manual rows read again for 0.2.4 (no value moved), and the Linux row's note names the four downloads (an AppImage, a `.deb`, an `.rpm` and a `.tar.gz`) |
-| 2026-11-26 | minor | `cargo xtask site --write` makes the page from the data; DiaCraft's counts follow the checklist (79 Partial and 62 Not yet, one row having moved since the research); the wording of two features only DiaCraft has says what the docs say (the format's public specification and kept details; no connection once loaded, with the two files the editor asks for), and a note of the offline item names the vendor's plan comparison |
-| 2026-11-26 | major | Created, with the data file of 155 rows, the rules of each column, the sources and their dates, the DiaCraft-only items and the notices the page carries |

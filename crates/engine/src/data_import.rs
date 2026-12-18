@@ -57,6 +57,8 @@ pub(crate) struct Request<'a> {
     pub input: Input<'a>,
     /// A workbook's worksheet, named range or range.
     pub selection: Option<&'a str>,
+    /// The selection is a named range, which a worksheet of the same name does not stand for.
+    pub named_range: bool,
     pub headers: bool,
     pub delimiter: Option<char>,
     pub encoding: Option<table::Encoding>,
@@ -193,12 +195,13 @@ struct Picked {
     other: Option<String>,
 }
 
-/// The table `selection` names: a worksheet, a named range (a sheet's own as `Sheet!Name`) or a range a person types; the first worksheet when there is none.
-fn pick(source: &table::Source, selection: Option<&str>) -> Result<Picked, Problem> {
+/// The table `selection` names: a worksheet, a named range (a sheet's own as `Sheet!Name`) or a range a person types; the first worksheet when there is none. With `named_range`
+/// the selection is a named range even when a worksheet has the same name, and is never a worksheet or a typed range.
+fn pick(source: &table::Source, selection: Option<&str>, named_range: bool) -> Result<Picked, Problem> {
     let reader = |e: table::Error| Problem::Reader(e.to_string());
     if source.delimiter().is_some() {
-        if selection.is_some() {
-            return Err(Problem::Asked("`selection` is for a workbook: a text file holds one table".to_owned()));
+        if selection.is_some() || named_range {
+            return Err(Problem::Asked("`selection` and `named_range` are for a workbook: a text file holds one table".to_owned()));
         }
         let cells = source.table(0, false).map_err(reader)?;
         return Ok(Picked { cells, selection: None, named_range: false, worksheet: None, other: None });
@@ -207,7 +210,7 @@ fn pick(source: &table::Source, selection: Option<&str>) -> Result<Picked, Probl
     let first = choices.iter().position(|c| c.kind == table::SourceKind::Worksheet).unwrap_or(0);
     let wanted = match selection {
         None => Some(first),
-        Some(text) => find_choice(choices, text),
+        Some(text) => find_choice(choices, text, named_range),
     };
     if let Some(index) = wanted {
         let choice = choices.get(index).ok_or_else(|| reader(table::Error::Selection))?;
@@ -226,6 +229,9 @@ fn pick(source: &table::Source, selection: Option<&str>) -> Result<Picked, Probl
         return Ok(Picked { cells, selection: Some(kept), named_range, worksheet, other });
     }
     let text = selection.unwrap_or_default();
+    if named_range {
+        return Err(Problem::Reader(format!("the workbook has no named range called \"{}\"", shown(text))));
+    }
     match source.range_table(text) {
         Ok((written, cells)) => Ok(Picked { cells, selection: Some(written.clone()), named_range: false, worksheet: None, other: Some(written) }),
         Err(table::Error::Selection) => {
@@ -240,9 +246,11 @@ fn of_kind(choices: &[table::Choice], kind: table::SourceKind) -> impl Iterator<
     choices.iter().enumerate().filter(move |(_, c)| c.kind == kind)
 }
 
-/// The place in `choices` of the worksheet or named range `text` names: exactly first, then ignoring case, a sheet before a name; a sheet's own name as `Sheet!Name`.
-fn find_choice(choices: &[table::Choice], text: &str) -> Option<usize> {
-    let sheets_then_names = || of_kind(choices, table::SourceKind::Worksheet).chain(of_kind(choices, table::SourceKind::NamedRange));
+/// The place in `choices` of the worksheet or named range `text` names: exactly first, then ignoring case, a sheet before a name; a sheet's own name as `Sheet!Name`. With `names_only` the
+/// worksheets are not looked at.
+fn find_choice(choices: &[table::Choice], text: &str, names_only: bool) -> Option<usize> {
+    let sheets = || of_kind(choices, table::SourceKind::Worksheet).filter(move |_| !names_only);
+    let sheets_then_names = || sheets().chain(of_kind(choices, table::SourceKind::NamedRange));
     let found = sheets_then_names()
         .find(|(_, c)| c.name == text)
         .or_else(|| sheets_then_names().find(|(_, c)| c.name.eq_ignore_ascii_case(text)))
@@ -296,7 +304,7 @@ struct Headed {
 
 /// The table the request selects of `source`, with its headings read.
 fn headed(request: &Request<'_>, source: &table::Source) -> Result<Headed, Problem> {
-    let Picked { cells, selection, named_range, worksheet, other } = pick(source, request.selection)?;
+    let Picked { cells, selection, named_range, worksheet, other } = pick(source, request.selection, request.named_range)?;
     let table::Table { rows: mut all, blank_formulas, .. } = cells;
     let width = all.first().map_or(0, Vec::len);
     let empty = || Problem::Reader(table::Error::Empty.to_string());

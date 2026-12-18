@@ -34,6 +34,7 @@ Which type to choose:
 | `.vsdx` and the other VSDX types | Share with programs that read VSDX files. See [VSDX drawings, stencils and templates](topic:vsdx-files). |
 | `.odg` or `.otg` | Share as an OpenDocument drawing or template. See [OpenDocument drawings](topic:opendocument-drawings). |
 | `.drawio`, `.drawio.svg` or `.drawio.png` | Share as a diagram. See [Save a drawing as a .drawio diagram](topic:save-drawio-diagrams). |
+| `.excalidraw` | Share one page as an Excalidraw scene. See [Save a page as an Excalidraw scene](topic:save-excalidraw-scenes). |
 | `.diacraft-template`, `.vstx`, `.vstm` or `.otg` | Make a template. See [Make and change a template](topic:make-a-template). |
 
 A picture or a PDF is not a Save As type: use [Export a page as a picture or a PDF](topic:export-a-picture). [Save in another format](topic:save-across-formats) says what a type keeps of a drawing that came from another one.
@@ -47,6 +48,8 @@ Before [New](cmd:file.new), Open or closing the window would throw changes away,
 - **Cancel**, or [Esc](key:Escape), goes back to your drawing as it was.
 
 A label you are typing counts as part of the drawing when DiaCraft asks.
+
+A master window is opened by a command in DiaCraft 0.2.8: see [Edit a master](topic:edit-masters). With a master window in front, DiaCraft asks about the drawing. Close a master window that has changes, with Update or without it, before you choose **Save**.
 
 ## When the file changed on the disk {#changed}
 

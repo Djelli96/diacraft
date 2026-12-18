@@ -384,10 +384,18 @@ fn the_network_c4_and_uml_stencils_label_their_shapes_in_text_cells_that_say_str
     }
 }
 
-#[test]
-fn every_master_of_every_shipped_stencil_says_str_on_its_text_cells() {
-    let mut seen = BTreeSet::new();
-    for stencil in diacraft_engine::stencil::stencils() {
+/// The parts the sweep of the shipped stencils is cut into, each a test of its own that nextest runs side by side: a part holds every stencil whose place in the catalogue leaves its number
+/// when divided by this count, so that the parts together hold each stencil once.
+const STENCIL_PARTS: usize = 6;
+
+/// The stencils one part of the sweep drops every master of.
+fn stencils_of(part: usize) -> impl Iterator<Item = &'static diacraft_engine::stencil::StencilSpec> {
+    diacraft_engine::stencil::stencils().iter().skip(part).step_by(STENCIL_PARTS)
+}
+
+/// Every master of each stencil of the part dropped on a new page, one drawing for each stencil, and saved: no text cell of the file lacks its `STR`.
+fn every_master_says_str_on_its_text_cells(part: usize) {
+    for stencil in stencils_of(part) {
         let masters: Vec<&str> = stencil.masters().iter().filter(|m| !m.is_hidden()).map(|m| m.id).collect();
         let dir = Dir::new();
         let mut s = Session::isolated();
@@ -401,8 +409,47 @@ fn every_master_of_every_shipped_stencil_says_str_on_its_text_cells() {
         let bytes = save_as(&mut s, &dir, "all.vsdx");
         let found = problems(&bytes);
         assert!(found.is_empty(), "the {} stencil:\n{}", stencil.id, found.join("\n"));
-        seen.insert(stencil.id);
     }
+}
+
+macro_rules! stencil_parts {
+    ($($part:ident => $k:literal),* $(,)?) => {
+        $(
+            mod $part {
+                #[test]
+                fn every_master_of_every_shipped_stencil_says_str_on_its_text_cells() {
+                    super::every_master_says_str_on_its_text_cells($k);
+                }
+            }
+        )*
+
+        /// The parts there is a test for.
+        const TESTED_PARTS: &[usize] = &[$($k),*];
+    };
+}
+
+stencil_parts! {
+    part_1 => 0,
+    part_2 => 1,
+    part_3 => 2,
+    part_4 => 3,
+    part_5 => 4,
+    part_6 => 5,
+}
+
+#[test]
+fn the_parts_of_the_sweep_hold_every_shipped_stencil_once() {
+    assert_eq!(TESTED_PARTS, (0..STENCIL_PARTS).collect::<Vec<_>>(), "a test for each part of the sweep");
+    let mut seen = BTreeSet::new();
+    for part in 0..STENCIL_PARTS {
+        let held: Vec<&str> = stencils_of(part).map(|stencil| stencil.id).collect();
+        assert!(!held.is_empty(), "part {part} holds a stencil");
+        for id in held {
+            assert!(seen.insert(id), "{id} is in two parts");
+        }
+    }
+    let shipped: BTreeSet<&str> = diacraft_engine::stencil::stencils().iter().map(|stencil| stencil.id).collect();
+    assert_eq!(seen, shipped, "the parts hold the stencils there are");
     assert!(seen.len() >= 8, "the sweep looked at the stencils there are: {seen:?}");
 }
 

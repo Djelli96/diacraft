@@ -216,6 +216,18 @@ impl DiacraftApp {
         None
     }
 
+    /// Where a finger takes hold of the block of the shape selected: its rotation handle and its handles, on the screen.
+    pub(super) fn block_handles(&self, cx: &Cx) -> Vec<Pos2> {
+        let Some(view) = self.block_shown(cx.page) else { return Vec::new() };
+        let mut at = vec![cx.screen_at(rotation_handle(view, cx).1)];
+        if let Some(basis) = Basis::of_corners(&view.corners) {
+            let (lo, hi) = basis.local_box();
+            let size = f64::from(crate::theme::select::HANDLE);
+            at.extend(geom::visible_handles(lo, hi, cx.view.scale(), size).into_iter().map(|h| cx.screen_at(basis.to_page(h.at(lo, hi)))));
+        }
+        at
+    }
+
     /// The cursor over the page with the Text Block tool: a grab over the rotation handle, the resize arrows over a handle, a move over the block.
     pub(super) fn block_cursor(&self, cx: &Cx, p: P) -> CursorIcon {
         let Some(view) = self.block_shown(cx.page) else { return CursorIcon::Crosshair };
@@ -338,8 +350,8 @@ impl DiacraftApp {
             painter.line_segment([*end, *end + vec2(2.6, -1.0)], Stroke::new(1.25, t.edit_line));
             painter.line_segment([*end, *end + vec2(-0.5, -2.8)], Stroke::new(1.25, t.edit_line));
         }
-        // The pin the block turns about: a small circle.
-        painter.circle(cx.screen_at(view.pin), 3.5, t.handle_fill, stroke);
+        // The pin the block turns about, drawn as the pin of a shape is (`pin.rs`).
+        super::pin::paint_mark(painter, t.edit_line, Some(t.handle_fill), cx.screen_at(view.pin));
     }
 
     /// Paints the block as the drag in progress would leave it.
@@ -370,7 +382,7 @@ impl DiacraftApp {
         if let Mode::BlockRotate { pin, .. } = &gesture.mode {
             let (at, pointer) = (cx.screen_at(*pin), cx.screen_at(gesture.now));
             painter.extend(Shape::dashed_line(&[at, pointer], Stroke::new(1.0, t.edit_line), 5.0, 3.0));
-            painter.circle(at, 3.5, t.handle_fill, Stroke::new(1.5, t.edit_line));
+            super::pin::paint_mark(painter, t.edit_line, Some(t.handle_fill), at);
         }
     }
 }

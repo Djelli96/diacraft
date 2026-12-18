@@ -8,6 +8,7 @@ use diacraft_engine::draw::shape_corners;
 use serde_json::json;
 
 use crate::edit::{doc, drop_shape, id_of, route};
+use crate::route_around::number_or_zero;
 use crate::{blank_session, check_session, run, snapshot};
 
 type P = (f64, f64);
@@ -17,7 +18,7 @@ fn near(a: f64, b: f64) -> bool {
 }
 
 /// The box of a shape on page 1: left, bottom, right, top.
-fn bounds(d: &Document, id: u32) -> (f64, f64, f64, f64) {
+pub(crate) fn bounds(d: &Document, id: u32) -> (f64, f64, f64, f64) {
     let c = shape_corners(d, 1, id).unwrap();
     let xs = c.iter().map(|p| p.0);
     let ys = c.iter().map(|p| p.1);
@@ -29,7 +30,7 @@ fn bounds(d: &Document, id: u32) -> (f64, f64, f64, f64) {
     )
 }
 
-fn centre(d: &Document, id: u32) -> P {
+pub(crate) fn centre(d: &Document, id: u32) -> P {
     let b = bounds(d, id);
     ((b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0)
 }
@@ -143,6 +144,15 @@ fn one_undo_step_takes_the_whole_layout_back_and_a_second_layout_is_no_step() {
 }
 
 #[test]
+fn the_undo_step_of_a_layout_is_lay_out_shapes() {
+    let mut s = blank_session();
+    chain(&mut s, 3);
+    run(&mut s, "page.relayout", json!({"style": "flowchart", "direction": "top_to_bottom", "spacing": 1.0}));
+    assert_eq!(s.history().unwrap().next_undo_label(), Some("Lay Out Shapes"), "the step the Undo button would take back");
+    assert_eq!(run(&mut s, "edit.undo", json!({}))["label"], "Lay Out Shapes", "edit.undo answers the same name");
+}
+
+#[test]
 fn every_style_places_a_tree_with_no_two_shapes_overlapping() {
     // A root, two children and a grandchild each: the styles of the gallery, with the page's spaces. Catches a style that puts two shapes on one place.
     let styles = [
@@ -233,7 +243,7 @@ fn the_page_cells_are_the_ones_the_specifications_name_and_a_second_call_keeps_w
     run(
         &mut s,
         "page.relayout",
-        json!({"style": "hierarchy", "direction": "right_to_left", "alignment": "end", "spacing_x": 0.5, "spacing_y": 0.75, "block_x": 1.5, "block_y": 2.0, "depth": 2, "flip": 9, "connector_style": "straight", "appearance": "curved", "enlarge_page": true}),
+        json!({"style": "hierarchy", "direction": "right_to_left", "alignment": "end", "spacing_x": 0.5, "spacing_y": 0.75, "block_x": 1.5, "block_y": 2.0, "depth": 2, "flip": 9, "connector_style": "straight", "appearance": "curved", "apply_routing": true, "enlarge_page": true}),
     );
     let d = doc(&s);
     for (name, want) in [
@@ -268,16 +278,15 @@ fn the_page_cells_are_the_ones_the_specifications_name_and_a_second_call_keeps_w
 }
 
 #[test]
-fn apply_routing_writes_the_style_to_every_connector_and_a_hand_edited_route_is_made_again() {
+fn apply_routing_gives_the_page_the_style_and_the_connectors_follow_it() {
+    // The box ticked on a whole page writes the style on the page, and no connector holds one of its own.
     let mut s = blank_session();
     let (_, wires) = chain(&mut s, 3);
     run(&mut s, "page.relayout", json!({"style": "flowchart", "direction": "top_to_bottom", "connector_style": "straight", "apply_routing": true}));
     let d = doc(&s);
+    assert_eq!(page_cell(d, "RouteStyle"), Some(2.0));
     for w in &wires {
-        let found = Resolver::new(d)
-            .resolve(&SheetRef::Shape(d.find_shape(diacraft_doc::Owner::Page(1), *w).unwrap()), &CellAddr::direct("ShapeRouteStyle"))
-            .unwrap();
-        assert_eq!(found.value.cell.and_then(|c| c.value.as_ref()).and_then(|v| v.number()), Some(2.0), "connector {w}");
+        assert_eq!(number_or_zero(d, *w, "ShapeRouteStyle"), 0.0, "connector {w}");
     }
     // Straight: a connector with two glued ends is one leg from one to the other.
     assert_eq!(route(d, wires[0]).len(), 2, "{:?}", route(d, wires[0]));
@@ -467,7 +476,7 @@ fn three_squares(s: &mut Session) -> Vec<u32> {
 }
 
 /// A connector glued from shape `a` to shape `b`, each end at the shape's connection point nearest the other.
-fn join(s: &mut Session, a: u32, b: u32) -> u32 {
+pub(crate) fn join(s: &mut Session, a: u32, b: u32) -> u32 {
     id_of(&run(s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})))
 }
 
@@ -482,13 +491,13 @@ fn at_x(d: &Document, ids: &[u32], want: &[f64]) -> bool {
 }
 
 /// What a call that changes nothing leaves as it was: the drawing, the undo and redo lists and the revision (the journal notes every call, so it is not one of them).
-fn marks(s: &Session) -> (Option<Document>, usize, usize, u64) {
+pub(crate) fn marks(s: &Session) -> (Option<Document>, usize, usize, u64) {
     let shot = snapshot(s);
     (shot.document, shot.undo_steps, shot.redo_steps, shot.revision)
 }
 
 /// The `Connect` rows of a connector on page 1: the end's cell and the shape it is glued to.
-fn glue_of(d: &Document, wire: u32) -> Vec<(Option<String>, u32)> {
+pub(crate) fn glue_of(d: &Document, wire: u32) -> Vec<(Option<String>, u32)> {
     d.page(1).unwrap().connects.iter().filter(|c| c.from_sheet == wire).map(|c| (c.from_cell.as_deref().map(str::to_owned), c.to_sheet)).collect()
 }
 
@@ -581,7 +590,7 @@ fn formula_of(d: &Document, id: u32, cell: &str) -> Option<String> {
 /// Gives each of `shapes` (1 inch wide) a data graphic (Estuary Gauge on a number field), standing under it by its own formulas, and makes each graphic run from `left` inches before
 /// its shape's left edge to `right` inches past its right edge: its `Width` is written, and its `PinX` formula is moved by half the difference, so that it still follows its shape.
 /// → the graphics, in the order of the shapes.
-fn graphics_reaching(s: &mut Session, shapes: &[u32], left: f64, right: f64) -> Vec<u32> {
+pub(crate) fn graphics_reaching(s: &mut Session, shapes: &[u32], left: f64, right: f64) -> Vec<u32> {
     for id in shapes {
         run(s, "shapedata.define", json!({"id": id, "fields": [{"label": "Progress", "name": "Progress", "type": "number", "value": "40"}]}));
     }
@@ -694,7 +703,7 @@ fn auto_space_spaces_a_selection_of_unconnected_shapes_as_before() {
 
 /// A blank drawing in US units whose page spacing is pinned to `spacing` inches on both axes: the vectors are in inches at a given spacing, and a new drawing's units and spacing must
 /// not be left to the system the tests run on.
-fn us_page(spacing: f64) -> Session {
+pub(crate) fn us_page(spacing: f64) -> Session {
     let mut s = blank_session();
     run(&mut s, "page.spacing", json!({"horizontal": spacing, "vertical": spacing}));
     assert!(near(diacraft_engine::draw::units_per_inch(doc(&s), 1), 1.0), "a US drawing: one drawing unit to the inch");
@@ -704,7 +713,7 @@ fn us_page(spacing: f64) -> Session {
 }
 
 /// Squares of `size` inches, one centred at each point of `at`.
-fn squares(s: &mut Session, at: &[P], size: f64) -> Vec<u32> {
+pub(crate) fn squares(s: &mut Session, at: &[P], size: f64) -> Vec<u32> {
     at.iter()
         .map(|&(x, y)| {
             let id = drop_shape(s, "rectangle", x, y);
@@ -720,11 +729,11 @@ fn on_row(xs: &[f64], y: f64) -> Vec<P> {
 }
 
 /// The middle of each shape.
-fn centres(d: &Document, ids: &[u32]) -> Vec<P> {
+pub(crate) fn centres(d: &Document, ids: &[u32]) -> Vec<P> {
     ids.iter().map(|id| centre(d, *id)).collect()
 }
 
-fn same_places(have: &[P], want: &[P]) -> bool {
+pub(crate) fn same_places(have: &[P], want: &[P]) -> bool {
     have.len() == want.len() && have.iter().zip(want).all(|(a, b)| near(a.0, b.0) && near(a.1, b.1))
 }
 

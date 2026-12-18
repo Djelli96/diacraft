@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use diacraft_engine::{EngineError, guard};
+use diacraft_i18n::tl;
 use egui::{ComboBox, Rect, RichText, TextEdit, Ui, vec2};
 use serde_json::{Value, json};
 
@@ -32,6 +33,11 @@ const SHOW_EXTERNAL_DATA: &str = "window.externalData";
 
 /// What the box says when there is no chooser to open.
 const NO_CHOOSER: &str = "Browse needs a file dialog, which this build does not have: type the path of the file.";
+
+/// What a dialog says when its chooser failed instead of answering: it could not open.
+pub(crate) fn chooser_closed() -> &'static str {
+    tl!("The file chooser closed.")
+}
 
 /// What a file is to a data set, as `data.import` names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -173,6 +179,21 @@ type Held = (Arc<dyn FileHost>, PathBuf);
 /// A chooser that is open: the page that will answer it in the browser, and where the answer comes.
 type Choosing = (Option<Arc<dyn FileHost>>, Receiver<Option<PathBuf>>);
 
+/// A file the browser holds in memory that a box handed on to another dialog: the page lets it go when the last holder drops it.
+pub(crate) struct HeldFile(Held);
+
+impl std::fmt::Debug for HeldFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HeldFile").field("path", &self.0.1).finish()
+    }
+}
+
+impl Drop for HeldFile {
+    fn drop(&mut self) {
+        self.0.0.release(&self.0.1);
+    }
+}
+
 /// A box that holds the path of a file.
 #[derive(Default)]
 pub(crate) struct PathBox {
@@ -212,6 +233,11 @@ impl PathBox {
         }
     }
 
+    /// The file the browser holds for the path in the box, taken out of the box to be held by the dialog that goes on with it; nothing on the desktop.
+    pub(crate) fn take_held(&mut self) -> Option<Arc<HeldFile>> {
+        self.held.take().map(|held| Arc::new(HeldFile(held)))
+    }
+
     /// Takes the answer of a chooser, when it has come. → whether it changed the path.
     pub(crate) fn poll(&mut self) -> Result<bool, String> {
         let Some((host, rx)) = &self.choosing else { return Ok(false) };
@@ -220,7 +246,7 @@ impl PathBox {
             Err(TryRecvError::Empty) => return Ok(false),
             Err(TryRecvError::Disconnected) => {
                 self.choosing = None;
-                return Err("The file chooser closed.".to_owned());
+                return Err(chooser_closed().to_owned());
             }
         };
         let host = host.clone();
@@ -320,6 +346,8 @@ pub(crate) struct Choice {
 pub(crate) struct Preview {
     pub choices: Vec<Choice>,
     pub selection: Option<String>,
+    /// The selection is a named range, not a worksheet of the same name.
+    pub named_range: bool,
     pub delimiter: Option<String>,
     pub encoding: Option<String>,
     pub encoding_label: Option<String>,
@@ -362,6 +390,7 @@ impl Preview {
         Preview {
             choices: entries.iter().filter(|e| e["kind"] != "text").map(|e| choice_of(e, &ranges)).collect(),
             selection: text_of(&answer["selection"]),
+            named_range: answer["named_range"].as_bool().unwrap_or(false),
             delimiter: text_of(&answer["delimiter"]),
             encoding: text_of(&answer["encoding"]),
             encoding_label: text_of(&answer["encoding_label"]),
@@ -458,9 +487,11 @@ impl DiacraftApp {
         let (tx, rx) = channel();
         let wake = ctx.clone();
         let spawned = std::thread::Builder::new().name("diacraft-data-file".into()).spawn(move || {
-            let chosen = guard::catch_panic(|| picker()).ok().flatten();
-            // The dialog may have closed meanwhile: there is nobody to answer.
-            let _ = tx.send(chosen);
+            // A chooser that failed answers nothing, so that the box says it closed: an answer of no file would look like Cancel.
+            if let Ok(chosen) = guard::catch_panic(|| picker()) {
+                // The dialog may have closed meanwhile: there is nobody to answer.
+                let _ = tx.send(chosen);
+            }
             wake.request_repaint();
         });
         spawned.map_err(|e| format!("The file dialog could not be started: {e}"))?;

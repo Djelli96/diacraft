@@ -278,6 +278,7 @@ fn what_both_formats_hold_beyond_the_cells_comes_back() {
         ],
         props_rest: vec![(Arc::from("Company"), Kept::default())],
         windows: Some(Arc::new(RawElement { name: Arc::from("Windows"), attrs: RawAttrs::new(), children: Vec::new() })),
+        shape_data_sets_unread: true,
     }));
     let odf = d.ext.make_mut();
     odf.odf = OdfDoc {

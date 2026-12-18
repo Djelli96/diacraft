@@ -1,11 +1,11 @@
 ---
 id: copy-and-paste
 title: Copy and paste shapes
-summary: Copy, cut and paste shapes, put a copy where you click, paste a diagram copied as diagram text, and copy a whole page as a picture.
-keywords: copy, cut, paste, clipboard, duplicate, paste duplicate, shapes, place, step, diagram, diagram text, drawio, XML, other editor, ctrl+c, ctrl+x, ctrl+v, copy page as picture, page picture, page tab
+summary: Copy, cut and paste shapes, put a copy where you click, paste a diagram or a scene copied as text, and copy a page as a picture or for Excalidraw.
+keywords: copy, cut, paste, clipboard, duplicate, paste duplicate, shapes, place, step, diagram, diagram text, drawio, excalidraw, XML, other editor, ctrl+c, ctrl+x, ctrl+v, copy page as picture, page picture, page tab
 site: no
 ---
-Copy or cut the shapes you select, and paste them where you want them. A diagram copied in another editor as diagram text pastes as shapes too.
+Copy or cut the shapes you select, and paste them where you want them. A diagram or a scene copied in another editor as text pastes as shapes too.
 
 ## Copy and paste {#copy}
 
@@ -37,6 +37,8 @@ A diagram copied in draw.io pastes as shapes you can edit. DiaCraft reads the di
 - What DiaCraft draws in another way is said in the same words as when such a diagram is opened as a file.
 - Text that only looks like a diagram is pasted as text. A diagram that is broken, or larger than 16 MiB or 50,000 shapes, is refused, and nothing is pasted.
 
+The text of a Mermaid flowchart pastes as shapes too: see [Open or paste a Mermaid flowchart](topic:open-mermaid-flowcharts#paste).
+
 [Copy as draw.io Diagram](ctl:CanvasCopyDrawio), on the right-click menu of the shapes, puts the shapes you selected, or the page you see when none is selected, on the clipboard as diagram text. Paste it in that editor. It holds:
 
 - Rectangles, ellipses, diamonds, triangles, text boxes, pictures (PNG, JPEG, GIF, BMP, WebP and SVG), groups and connectors, with their labels, colours, line widths, dashes, shadows, protection (a locked aspect ratio too), connection points, links and glue. A text that is not in the middle of its shape keeps its place.
@@ -60,6 +62,12 @@ To paste another of the forms the clipboard holds, such as the picture instead o
 - The drawing does not change, and there is no step for Undo to take back. The status bar says "Copied page" and the page's name.
 
 A program that drives DiaCraft runs the command on a window that is open. To write the picture of a page to a file instead, use [Export](cmd:file.export) with the page.
+
+## Copy to Excalidraw {#excalidraw}
+
+[Copy as Excalidraw](ctl:CanvasCopyExcalidraw), on the right-click menu of the shapes, puts the shapes you selected on the clipboard as an Excalidraw scene. [Copy Page as Excalidraw](ctl:CanvasCopyPageExcalidraw), on the right-click menu of empty paper, puts the whole page there. Paste in Excalidraw. See [Save a page as an Excalidraw scene](topic:save-excalidraw-scenes) for what a scene keeps.
+
+A scene copied in Excalidraw pastes in DiaCraft as shapes you can edit, and so does the copy above. Its notes say what was changed. A scene that is broken, over 64 MiB or over 50,000 elements is refused, and nothing is pasted.
 
 ## More about the clipboard {#more}
 

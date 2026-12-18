@@ -519,3 +519,6 @@ fn style_variant(el: &El, tally: &Tally) -> Option<StyleVariant> {
     // A `varStyle` that cannot be read keeps its place as a default one: an index into the variant still lands on the entry it names.
     Some(StyleVariant { embellishment, styles: styles.into_iter().map(Option::unwrap_or_default).collect() })
 }
+
+#[cfg(kani)]
+mod kani_proofs;

@@ -7,6 +7,8 @@
 //! same for the web build, `diacraft-web` on `wasm32-unknown-unknown`, which runs in the browser from the website: the web app's licences window shows it, and
 //! the app's page links it (`policy::OUTPUTS` says which platforms each file covers).
 //!
+//! The desktop file also lists the language packs of `packaging/language-packs.txt` (module [`packs`]), and both commands hold the packs' licences to their own list.
+//!
 //! * `cargo xtask licenses` writes both files.
 //! * `cargo xtask licenses --check` fails when a crate has no licence text, when a crate's licence (or a licence file in it) is outside `deny.toml`'s list,
 //!   when a crate compiles C code that `policy.rs` does not name, when a list of `policy.rs` is stale, or when a file in the repository is not what the
@@ -19,6 +21,7 @@ pub mod assemble;
 pub mod classify;
 pub mod files;
 pub mod gather;
+pub mod packs;
 pub mod policy;
 pub mod render;
 pub mod spdx;
@@ -88,10 +91,25 @@ fn summary(assembly: &Assembly, inputs: &Inputs, file: &str) {
     }
 }
 
+/// The language packs of the table, checked: a licence a download may not carry stops the command.
+fn language_packs(root: &Path) -> Result<Vec<packs::Pack>, String> {
+    let rows = packs::read(root)?;
+    let problems = packs::problems(&rows);
+    if problems.is_empty() { Ok(rows) } else { Err(problems_text(packs::TABLE, &problems)) }
+}
+
+/// The notices of one file of `OUTPUTS`, with the language packs in the one the desktop downloads carry.
+fn made(inputs: &Inputs, output: &Output, rows: &[packs::Pack]) -> Result<(String, Assembly), String> {
+    let (text, assembly) = notices_for(inputs, output).map_err(|p| problems_text(output.file, &p))?;
+    let text = if output.language_packs { packs::with_packs(&text, rows)? } else { text };
+    Ok((text, assembly))
+}
+
 fn write(root: &Path) -> Result<(), String> {
+    let rows = language_packs(root)?;
     let inputs = gather::inputs(root)?;
     for output in OUTPUTS {
-        let (text, assembly) = notices_for(&inputs, output).map_err(|p| problems_text(output.file, &p))?;
+        let (text, assembly) = made(&inputs, output, &rows)?;
         let path = root.join(output.file);
         std::fs::write(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
         summary(&assembly, &inputs.only(output.triples), output.file);
@@ -101,14 +119,15 @@ fn write(root: &Path) -> Result<(), String> {
 }
 
 fn check(root: &Path) -> Result<(), String> {
+    let rows = language_packs(root)?;
     let inputs = gather::inputs(root)?;
     // Every file is looked at before the first failure is told, so that one run shows what is out of date.
     let mut failures = Vec::new();
     for output in OUTPUTS {
-        let (text, assembly) = match notices_for(&inputs, output) {
+        let (text, assembly) = match made(&inputs, output, &rows) {
             Ok(made) => made,
-            Err(problems) => {
-                failures.push(problems_text(output.file, &problems));
+            Err(problem) => {
+                failures.push(problem);
                 continue;
             }
         };

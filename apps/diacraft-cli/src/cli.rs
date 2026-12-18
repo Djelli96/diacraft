@@ -33,7 +33,7 @@ pub const COMMANDS: [&str; 11] = ["mcp", "run", "commands", "oracle", "export", 
 pub const SHELLS: [&str; 5] = ["bash", "zsh", "fish", "powershell", "elvish"];
 
 /// The types of drawing, stencil and template that `file.open` reads.
-pub const DRAWINGS: [&str; 18] = [
+pub const DRAWINGS: [&str; 27] = [
     "diacraft",
     "diacraft-stencil",
     "diacraft-template",
@@ -52,9 +52,18 @@ pub const DRAWINGS: [&str; 18] = [
     "svgz",
     "excalidraw",
     "json",
+    "dot",
+    "gv",
+    "graphml",
+    "bpmn",
+    "mmd",
+    "mermaid",
+    "vdx",
+    "vsx",
+    "vtx",
 ];
 
-/// Input formats supported by the round-trip reader (scene import is not part of that command).
+/// Input formats supported by the round-trip reader: it writes the type it reads, so the imports no command writes (a scene, a legacy XML drawing) are not part of that command.
 pub const ROUNDTRIP_DRAWINGS: [&str; 16] = [
     "diacraft",
     "diacraft-stencil",
@@ -74,8 +83,8 @@ pub const ROUNDTRIP_DRAWINGS: [&str; 16] = [
     "svgz",
 ];
 
-/// The types `export` writes: the three pictures `convert` writes too (the first three), and a web page (`.html` or `.htm`), which `convert` does not write.
-pub const EXPORT_TYPES: [&str; 5] = ["png", "svg", "pdf", "html", "htm"];
+/// The types `export` writes: the pictures, the presentation and the scenes `convert` writes too (the first seven), and a web page (`.html` or `.htm`), which `convert` does not write.
+pub const EXPORT_TYPES: [&str; 9] = ["png", "svg", "pdf", "pptx", "excalidraw", "excalidraw.png", "excalidraw.svg", "html", "htm"];
 
 /// What a completion script offers where a command takes a file, by the type of file, as (command, argument, extensions in lower case without the dot). The arguments of no row
 /// complete every file: a script of steps, which can be called anything. A drawing is any type [`DRAWINGS`] names; `oracle` and `compare` read the types their help says.
@@ -104,6 +113,10 @@ pub const FILE_TYPES: &[(&str, &str, &[&str])] = &[
             "png",
             "svg",
             "pdf",
+            "pptx",
+            "excalidraw",
+            "excalidraw.png",
+            "excalidraw.svg",
         ],
     ),
     ("roundtrip", "file", &ROUNDTRIP_DRAWINGS),
@@ -272,7 +285,7 @@ pub fn command(registry: Option<&[CommandId]>) -> Command {
                 .arg(option("oracle", "cap", "N").help("with --aggregate, the most files one source adds to the capped figure (5 by default)")),
         )
         .subcommand(
-            sub("export", "Write one page of a drawing as a PNG, an SVG or a PDF")
+            sub("export", "Write a page as a picture, or every page as a web page or a presentation")
                 .arg(file_arg(words("file", "FILE", "the drawing to read")))
                 .arg(option("export", "out", "PATH").value_hint(ValueHint::FilePath))
                 .arg(option("export", "page", "N"))
@@ -292,7 +305,7 @@ pub fn command(registry: Option<&[CommandId]>) -> Command {
                 .arg(option("report", "separator", "WORD").value_parser(Suggest::words(&["comma", "semicolon", "tab"]))),
         )
         .subcommand(
-            sub("convert", "Write a drawing as another type, or as a picture")
+            sub("convert", "Write a drawing as another type, a picture or a presentation")
                 .arg(file_arg(words("file", "FILE", "the drawing, stencil or template to read")))
                 .arg(option("convert", "out", "PATH").value_hint(ValueHint::FilePath))
                 .arg(flag("convert", "drop-macros"))
@@ -377,6 +390,17 @@ pub fn app_command() -> Command {
                 .long("automation-open-links")
                 .action(ArgAction::SetTrue)
                 .help("Let window.followLink, on the control channel, open a web, FTP or mail address of a link (needs --control)"),
+        )
+        .arg(
+            Arg::new("lang")
+                .long("lang")
+                .value_name("code")
+                .num_args(1)
+                .action(ArgAction::Set)
+                .value_hint(ValueHint::Other)
+                .help(
+                    "Show the window in this language for this start: auto (the system's preferred languages) or a code that Options > Language lists, such as en or de (or DIACRAFT_LANG); it is not saved",
+                ),
         )
         .arg(
             Arg::new("reset-graphics")

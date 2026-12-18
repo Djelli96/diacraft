@@ -7,7 +7,7 @@
 //!   tree in eight, radial, circular), and **writes the choice into the page's own cells, as the reference application does**, so that it rides in a VSDX file and in a
 //!   `.diacraft` one: `PlaceStyle` (the number of the table, [`place_code`]), `AvenueSizeX` and `AvenueSizeY` (the spacing box's "space between shapes", which the
 //!   dialog's one Spacing field sets both of: **ours**, the specifications give the field no cell), `ResizePage`, and what the dialog's other fields hold (`BlockSizeX`,
-//!   `BlockSizeY`, `PlaceDepth`, `PlaceFlip`, the page's `RouteStyle` and `LineRouteExt`). A cell that holds what it is given is not written.
+//!   `BlockSizeY`, `PlaceDepth`, `PlaceFlip`). A cell that holds what it is given is not written. The routing style is written (`route_style.rs`).
 //! * Our rule, the reference application publishes no algorithm. The layout is `diacraft-layout`'s ([`diacraft_layout`]): the shapes keep their sizes, no
 //!   two boxes overlap, the spaces are at least the page's `AvenueSizeX` and `AvenueSizeY` (along the flow and across it, as the flow's direction says), and the corner of
 //!   the diagram stays where it was. The graph is the shapes and the connectors **glued at both ends** to two of them (a connector glued to a shape inside a group is glued to the
@@ -15,9 +15,9 @@
 //! * **One edit.** The shapes move, the connectors are routed again once (at most [`MAX_CONNECTORS`], refused in words before anything is
 //!   written), the settings are written, and a page that grows (Auto Size, or `ResizePage`) does. A layout that changes nothing is no edit. **What moves with what**: a shape's
 //!   callouts and a container's members go with it (`callouts::followers`); a shape on a locked layer is left where it is, and listed; a shape inside a group is the group's.
-//! * **Apply routing style to connectors** writes `ShapeRouteStyle` and `ConLineRouteExt` on every connector of the scope, as the Connectors menu does
-//!   (`style.rs`), and sets the page's `RouteStyle` and `LineRouteExt` to the same. A connector whose route was edited by hand (`ConFixedCode` 3) is routed again whatever
-//!   the box says: a route made by hand for places that are no more is not one a layout can keep.
+//! * **Apply routing style to connectors** writes the routing style ([`Routing`], `route_style.rs`): the page's cells on a whole page
+//!   (a connector's own cells stay as they are), the connectors' own on a selection. A connector whose route was edited by hand (`ConFixedCode` 3) is routed again
+//!   whatever the box says: a route made by hand for places that are no more is not one a layout can keep.
 //! * Our rule. A connector glued at both ends to two shapes of the scope is **glued again at the pair of connection points that face each other**, as a new connector between
 //!   the shapes would be, so that a flow down the page leaves a shape by its bottom and comes to the next by its top (one walk of the page and one pass over its glue for all of them).
 //!   Rotate Diagram and Flip Diagram glue no end again (`turn.rs`): an end keeps the point or the whole shape it is glued to, as the reference application's readings of them
@@ -26,24 +26,27 @@
 //!   glued ends is **refused in words**, naming the count and the limit and saying to select part of the diagram; nothing is made before the counts are checked. A layout whose
 //!   places would pass `MAX_COORD` is refused too.
 //!
-//! Auto Space and the page breaks are in [`spacing`] and [`breaks`], Rotate Diagram in `turn.rs`.
+//! Auto Space and the page breaks are in [`spacing`] and [`breaks`], Auto Align in `align.rs`, Rotate Diagram in `turn.rs`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use diacraft_doc::{CellAddr, CellEdit, Document, ShapeRef, SheetRef, Value};
 use diacraft_layout::{Align, Direction, Graph, Node, Settings, Side, Style, Work};
 
+use super::obstacle_detour::Lanes;
 use super::read::Reader;
 use super::route::P;
 use super::settle::settle_forced;
 use super::{MAX_COORD, Problem, callouts, connectors, page_fit, scan, shapes, write_cells};
 use crate::stencil::number_text;
 
+mod align;
 mod breaks;
 #[cfg(test)]
 mod glue_cost;
 #[cfg(test)]
 mod hostile;
+mod lanes;
 pub mod org;
 pub mod org_family;
 pub mod org_group;
@@ -53,16 +56,19 @@ pub mod org_picture;
 #[cfg(test)]
 mod org_review_tests;
 pub mod org_style;
+mod route_style;
 mod scope;
 mod spacing;
 #[cfg(test)]
 mod tests;
 mod turn;
 
+pub use align::{Aligned, autoalign, autoalign_space};
 pub use breaks::{Breaks, MovedOff, move_off_breaks, page_breaks};
 /// For the Kani harnesses of the crate (`crate::kani_proofs`).
 #[cfg(kani)]
 pub(crate) use breaks::{TOUCH as BREAK_TOUCH, off_breaks};
+pub use route_style::Routing;
 pub use scope::{MAX_CONNECTORS, MAX_GLUE_ROWS, MAX_LISTED, MAX_NODES, MAX_PAGE_SHAPES};
 pub use spacing::{Spaced, autospace, set_spacing, spacing_of};
 pub use turn::{DiagramTurned, Way, rotate_diagram};
@@ -316,14 +322,22 @@ pub struct Request {
     pub avenue: (f64, f64),
     /// More page cells to write, by name (`BlockSizeX`, `PlaceDepth`, `PlaceFlip`, ...): numbers in the cell's own unit (lengths in drawing units).
     pub cells: Vec<(&'static str, f64)>,
-    /// The page's connector style and appearance to write (`RouteStyle`, `LineRouteExt`), and whether every connector of the scope takes them too.
-    pub route: Option<(f64, f64)>,
-    pub apply_routing: bool,
+    /// Where the connectors' style and appearance are written.
+    pub routing: Routing,
     /// `Some` writes `ResizePage`; the page is enlarged to take in the drawing when the cell says so.
     pub resize_page: Option<bool>,
     /// The shapes are laid out as an org chart (`org.rs`): the style must be a hierarchy or a compact tree, and each shape's own `ShapePlaceStyle` says how its reports sit.
     pub org: bool,
+    /// The connectors stay glued where they are, to a point or to the whole of a shape: the glue an importer took from its file. Else they are glued again at the points that face each other.
+    pub keep_glue: bool,
+    /// A straight connector bends where it comes to the lane the layout kept for it and where it leaves it, where one straight piece would meet a shape (DOT's `splines=polyline`). Else
+    /// it stays one straight piece, through a shape too ([`STRAIGHT_BENDS_AT_LANES`]).
+    pub straight_bends: bool,
 }
+
+/// **Whether a straight connector of Re-Layout Page bends at the lane the layout kept for it** where one straight piece would meet a shape: no, it stays one straight piece through the
+/// shape, as it is drawn without a layout (item 1). GraphML and BPMN drawings laid out as they open do the same; DOT's `splines=polyline` asks for the bends.
+pub const STRAIGHT_BENDS_AT_LANES: bool = false;
 
 /// What [`relayout`] did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -352,36 +366,38 @@ pub struct Done {
     pub changed: bool,
 }
 
-/// The graph of a scope: its shapes, and the connectors glued at both ends to two of them (a shape joined to itself is left out by the layout).
-fn graph_of(scope: &Scope) -> (Graph, usize) {
+/// The graph of a scope: its shapes, and the connectors glued at both ends to two of them (a shape joined to itself is left out by the layout), with the `ID` of each.
+fn graph_of(scope: &Scope) -> (Graph, Vec<u32>) {
     let nodes: Vec<Node> = scope.nodes.iter().map(|n| Node { width: n.size.0, height: n.size.1, x: n.centre.0, y: n.centre.1 }).collect();
-    let edges: Vec<(u32, u32)> = scope
+    let (edges, ids): (Vec<(u32, u32)>, Vec<u32>) = scope
         .wires
         .iter()
         .filter_map(|w| match w.ends {
-            [Some(a), Some(b)] if a != b => Some((u32::try_from(a).ok()?, u32::try_from(b).ok()?)),
+            [Some(a), Some(b)] if a != b => Some(((u32::try_from(a).ok()?, u32::try_from(b).ok()?), w.id)),
             _ => None,
         })
-        .collect();
-    let joins = edges.len();
-    (Graph { nodes, edges }, joins)
+        .unzip();
+    (Graph { nodes, edges }, ids)
 }
 
 /// Lays out the shapes (see the module documentation) → what was done. `ids` are the shapes to lay out (`None`: the page).
 pub fn relayout(doc: &mut Document, page: u32, ids: Option<&[u32]>, req: &Request) -> Result<Done, Problem> {
     let before = doc.clone();
     let scope = scope::read(doc, page, ids)?;
-    let (graph, joins) = graph_of(&scope);
+    let (graph, edge_ids) = graph_of(&scope);
+    let joins = edge_ids.len();
     let mut work = Work::new();
     let settings = Settings { style: req.style, gap_x: req.avenue.0, gap_y: req.avenue.1 };
     let plan = if req.org { Some(org::plan(doc, &scope, req)?) } else { None };
-    let places = if let Some(plan) = &plan {
-        org::places(&graph, plan, req, &mut work)?
+    let (places, lanes) = if let Some(plan) = &plan {
+        (org::places(&graph, plan, req, &mut work)?, Lanes::default())
     } else {
-        diacraft_layout::layout_with(&graph, &settings, &mut work).map_err(|e| match e {
+        let rooms = lanes::rooms(doc, page, &edge_ids, req.style)?;
+        let laid = diacraft_layout::layout_lanes(&graph, &rooms, &settings, &mut work).map_err(|e| match e {
             diacraft_layout::Error::Invalid(words) => Problem::bad(words),
             diacraft_layout::Error::TooLarge(words) => Problem::failed(words),
-        })?
+        })?;
+        (laid.places, lanes::kept(&edge_ids, laid.lanes, req.straight_bends))
     };
     let paths = moves_of(&scope, &places)?;
     let mut done = Done {
@@ -393,17 +409,19 @@ pub fn relayout(doc: &mut Document, page: u32, ids: Option<&[u32]>, req: &Reques
         followers: scope.followers,
         ..Done::default()
     };
-    done.cells = write_settings(doc, page, req)?;
+    done.cells = write_settings(doc, page, req, ids.is_some())?;
     let wires: Vec<u32> = scope.wires.iter().map(|w| w.id).collect();
     let touched = move_all(doc, page, &paths)?;
     // The connectors: their style, a hand edit taken off, and both ends glued again at the points that face each other; then every connector of the scope is routed
     // again, whatever its own setting. A route is made once.
-    if req.apply_routing || !wires.is_empty() {
-        done.not_reglued =
-            write_connectors(doc, page, &scope.wires, req.route.filter(|_| req.apply_routing), plan.as_ref(), Some(connectors::reglue_all))?;
+    if !wires.is_empty() {
+        let glue: Option<GlueFn> = if req.keep_glue { None } else { Some(connectors::reglue_all) };
+        let cells = route_style::connector_cells(req.routing, ids, &scope.wires);
+        done.not_reglued = write_connectors(doc, page, &scope.wires, Some(&cells), plan.as_ref(), glue)?;
     }
     if !touched.is_empty() || !wires.is_empty() || done.cells > 0 {
-        settle_forced(doc, &before, page, &touched, &[], &wires)?;
+        // The connectors go along the lanes the layout kept for them (`lanes.rs`).
+        super::settle::with_lanes(page, lanes, || settle_forced(doc, &before, page, &touched, &[], &wires))?;
     }
     done.routed = wires.len();
     done.enlarged = grow(doc, page, &touched, req)?;
@@ -465,8 +483,9 @@ fn number_edit(n: f64) -> CellEdit {
     CellEdit::Value(Value::from_text(&number_text(n)))
 }
 
-/// Writes the page's cells the request holds, those that differ from what the page resolves them to. → how many were written.
-fn write_settings(doc: &mut Document, page: u32, req: &Request) -> Result<usize, Problem> {
+/// Writes the page's cells the request holds, those that differ from what the page resolves them to. `selection` is whether the layout works on the shapes named. → how many were
+/// written.
+fn write_settings(doc: &mut Document, page: u32, req: &Request, selection: bool) -> Result<usize, Problem> {
     let sheet = SheetRef::Page(page);
     let mut wanted: Vec<(&'static str, f64)> =
         vec![("PlaceStyle", f64::from(place_code(req.style))), ("AvenueSizeX", req.avenue.0), ("AvenueSizeY", req.avenue.1)];
@@ -474,12 +493,9 @@ fn write_settings(doc: &mut Document, page: u32, req: &Request) -> Result<usize,
     if let Some(on) = req.resize_page {
         wanted.push(("ResizePage", f64::from(u8::from(on))));
     }
-    if let Some((style, appearance)) = req.route {
-        wanted.push(("RouteStyle", style));
-        wanted.push(("LineRouteExt", appearance));
-    }
     let writes: Vec<(SheetRef, CellAddr, CellEdit)> = {
         let reader = Reader::new(doc);
+        wanted.extend(route_style::page_cells(&reader, page, req.routing, selection));
         wanted
             .iter()
             .filter(|(name, v)| (reader.number(&sheet, name) - v).abs() > 1.0e-9 || (*v != 0.0 && !reader.is_set(&sheet, &CellAddr::direct(name))))
@@ -496,16 +512,17 @@ fn write_settings(doc: &mut Document, page: u32, req: &Request) -> Result<usize,
 /// How the connectors of a layout are glued again: a function of the document, the page and the connectors ([`connectors::reglue_all`]).
 type GlueFn = fn(&mut Document, u32, &[connectors::Reglue]) -> Result<connectors::Reglued, Problem>;
 
-/// The connectors' own cells: the style and appearance `routing` gives them (Apply routing style to connectors), the hand edit taken off a route that has one (`ConFixedCode` 3 becomes 0), as
-/// the Connectors menu does (`style.rs`), and ours: a connector glued at both ends to two shapes of the scope is **glued again at the pair of connection points that face
-/// each other**, as a new connector between them would be, so that a flow down the page leaves a shape by its bottom and comes to the next by its top (the reference application's
-/// connectors choose their sides again when a page is laid out again). Rotate Diagram gives it the connectors whose shapes turned about each other, with `glue` `None`: **it glues no end
-/// again**, and only the hand edit is taken off. `glue` is how the others are glued: [`connectors::reglue_all`] for a layout. → how many were not glued again.
+/// The connectors' own cells: the style and appearance `routing` gives each by its `ID` (a connector with no entry keeps what it holds), the hand edit taken off a route that has one
+/// (`ConFixedCode` 3 becomes 0), as the Connectors menu does (`style.rs`), and ours: a connector glued at both ends to two shapes of the scope is **glued again at
+/// the pair of connection points that face each other**, as a new connector between them would be, so that a flow down the page leaves a shape by its bottom and comes to the next by its
+/// top (the reference application's connectors choose their sides again when a page is laid out again). Rotate Diagram gives it the connectors whose shapes turned about each other, with
+/// `glue` `None`: **it glues no end again**, and only the hand edit is taken off. `glue` is how the others are glued: [`connectors::reglue_all`] for a layout. → how many
+/// were not glued again.
 fn write_connectors(
     doc: &mut Document,
     page: u32,
     wires: &[scope::Wire],
-    routing: Option<(f64, f64)>,
+    routing: Option<&HashMap<u32, (f64, f64)>>,
     plan: Option<&org::Plan>,
     glue: Option<GlueFn>,
 ) -> Result<usize, Problem> {
@@ -517,12 +534,13 @@ fn write_connectors(
     let mut writes: Vec<(SheetRef, CellAddr, CellEdit)> = Vec::new();
     {
         let reader = Reader::new(doc);
-        for at in found.values() {
+        for (id, at) in &found {
             let sheet = SheetRef::Shape(at.clone());
             let held = |name: &str| reader.number(&sheet, name);
-            if let Some((style, appearance)) = routing {
+            if let Some(&(style, appearance)) = routing.and_then(|cells| cells.get(id)) {
                 for (name, v) in [("ShapeRouteStyle", style), ("ConLineRouteExt", appearance)] {
-                    if (held(name) - v).abs() > 0.5 || held(name) == 0.0 {
+                    let differs = if v == 0.0 { held(name) != 0.0 } else { (held(name) - v).abs() > 0.5 || held(name) == 0.0 };
+                    if differs {
                         writes.push((sheet.clone(), CellAddr::direct(name), number_edit(v)));
                     }
                 }

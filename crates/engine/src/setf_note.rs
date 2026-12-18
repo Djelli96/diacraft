@@ -53,12 +53,17 @@ impl Drop for EditSetf {
 
 /// Adds the `SETF` calls a commit dropped to the count of the edit that is running on this thread, if one is: a commit made outside an edit has no answer to say them in.
 pub(crate) fn note(report: &CommitReport) {
-    if report.setf_dropped == 0 {
+    note_dropped(report.setf_dropped);
+}
+
+/// [`note`] for `calls` calls that no commit counted: those of a menu item's own formula (`draw/actions/set_cells.rs`).
+pub(crate) fn note_dropped(calls: u64) {
+    if calls == 0 {
         return;
     }
     DROPPED.with(|dropped| {
         if let Some(so_far) = dropped.get() {
-            dropped.set(Some(so_far.saturating_add(report.setf_dropped)));
+            dropped.set(Some(so_far.saturating_add(calls)));
         }
     });
 }

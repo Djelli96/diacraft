@@ -8,6 +8,7 @@ use egui::{CornerRadius, Painter, Pos2, Rect, Response, Sense, Stroke, Ui, pos2,
 
 use crate::app::DiacraftApp;
 use crate::help::ScreenTips as _;
+use crate::inner_window::Window;
 use crate::state::StripList;
 use crate::stencils::tree::{self, Folder, Offered};
 use crate::stencils::{AvailableStencil, Kind, StencilInfo};
@@ -343,7 +344,7 @@ impl DiacraftApp {
         let real = stencil.kind == Kind::Normal;
         let rows = [
             ("Reset Stencil", "shapes.titleMenu.reset", real && self.session.document().is_some(), TitleChoice::Reset),
-            ("Float Window", "shapes.titleMenu.float", self.ui.stencils.pane.floating.is_none(), TitleChoice::Float),
+            ("Float Window", "shapes.titleMenu.float", !self.ui.panes.floats.is_floating(Window::Shapes), TitleChoice::Float),
             ("Close", "shapes.titleMenu.close", real, TitleChoice::Close),
         ];
         for (label, name, enabled, choice) in rows {
@@ -403,7 +404,7 @@ impl DiacraftApp {
     /// The pane's own menu (Alt+Spacebar): Float Window, and Dock Window for a floating pane. → whether to float it.
     pub(super) fn pane_menu_rows(&mut self, ui: &mut Ui, t: &Tokens) -> Option<bool> {
         ui.set_width(MENU_WIDTH);
-        let floating = self.ui.stencils.pane.floating.is_some();
+        let floating = self.ui.panes.floats.is_floating(Window::Shapes);
         let mut chosen = None;
         for (label, name, enabled, float) in
             [("Float Window", "shapes.paneMenu.float", !floating, true), ("Dock Window", "shapes.paneMenu.dock", floating, false)]

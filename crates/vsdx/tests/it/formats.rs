@@ -6,9 +6,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, CellEdit, Document, Owner, ShapeRef, SheetRef, Value, WriteOrigin};
+use diacraft_doc::{CellAddr, CellEdit, Document, Owner, PartRole, ShapeRef, SheetRef, Value, WriteOrigin};
 use diacraft_opc::{Limits, Package};
-use diacraft_testkit::package::{MasterSpec, OD, PK, PageSpec, Pkg, VIS, VsdxBuilder, cell, shape};
+use diacraft_testkit::package::{DIR, MasterSpec, OD, PK, PageSpec, Pkg, VIS, VsdxBuilder, cell, shape};
 use diacraft_vsdx::{Kind, OriginalBytes, Variant, WriteError, WriteOptions, Written, write_with};
 
 use crate::read_ok;
@@ -401,6 +401,67 @@ fn a_project_that_only_a_content_type_names_is_a_macro_project_too() {
 }
 
 #[test]
+fn a_macro_type_in_another_letter_case_with_no_relationship_is_a_macro_project() {
+    let stray = format!("{DIR}/stray.bin");
+    let original = VsdxBuilder::new()
+        .document_type(variant("vsdm").content_type())
+        .page(PageSpec::new(1, "A"))
+        .with(Pkg::new().part(&stray, "application/vnd.ms-office.VBAProject", VBA_BYTES))
+        .build();
+    let (doc, _) = read_ok(&original);
+    assert_eq!(diacraft_vsdx::holds(&original, &diacraft_vsdx::Limits::default()).unwrap().macro_parts, [stray.as_str()]);
+    let to_vsdx = WriteOptions { variant: Some(variant("vsdx")), ..options() };
+    assert_eq!(save(&original, &doc, None, &to_vsdx).unwrap_err(), WriteError::MacroProject);
+    let dropped = save(&original, &doc, None, &WriteOptions { drop_macros: true, ..to_vsdx }).unwrap();
+    assert!(!parts(&dropped.bytes).contains_key(&stray));
+    assert!(dropped.macros_dropped.iter().any(|n| n == &stray), "{:?}", dropped.macros_dropped);
+}
+
+#[test]
+fn a_macro_part_that_a_page_names_as_its_object_stays_out_once_it_is_dropped() {
+    let part = format!("{DIR}/embeddings/oleObject1.bin");
+    let object = r#"<Shape ID="1" Type="Foreign"><ForeignData ForeignType="Object" ObjectType="2"><Rel r:id="rId2"/></ForeignData></Shape>"#;
+    let by_type = Pkg::new().part(&part, "application/vnd.ms-office.vbaProject", VBA_BYTES);
+    let by_row =
+        macros().part(&part, "application/octet-stream", b"sig").rel(&format!("{DIR}/vbaProject.bin"), "rId9", SIG_REL, "embeddings/oleObject1.bin");
+    for (case, macros) in [("by its type", by_type), ("by a row of the project", by_row)] {
+        let page = PageSpec::new(1, "A").shapes(object).rel("rId2", &format!("{OD}oleObject"), "../embeddings/oleObject1.bin");
+        let original = VsdxBuilder::new().document_type(variant("vsdm").content_type()).page(page).with(macros).build();
+        let (doc, _) = read_ok(&original);
+        let held = doc.parts.iter().find(|p| *p.name == *part).unwrap();
+        assert_eq!(held.role, PartRole::Embedding, "{case}: the page's row names its role");
+        let to_vsdx = WriteOptions { variant: Some(variant("vsdx")), drop_macros: true, ..options() };
+        let first = save(&original, &doc, None, &to_vsdx).unwrap();
+        assert!(!parts(&first.bytes).contains_key(&part), "{case}: the save that drops it");
+        let second = save(&first.bytes, &doc, None, &to_vsdx).unwrap();
+        assert!(!parts(&second.bytes).contains_key(&part), "{case}: the next save into that file");
+    }
+}
+
+#[test]
+fn a_pages_relationship_to_a_dropped_macro_part_is_left_out_by_both_writers() {
+    let object = r#"<Shape ID="1" Type="Foreign"><ForeignData ForeignType="Object" ObjectType="2"><Rel r:id="rId2"/></ForeignData></Shape>"#;
+    let page = PageSpec::new(1, "A").shapes(object).rel("rId2", &format!("{OD}oleObject"), "../vbaProject.bin");
+    let original = VsdxBuilder::new().document_type(variant("vsdm").content_type()).page(page).with(macros()).build();
+    let (doc, _) = read_ok(&original);
+    let to_vsdx = WriteOptions { variant: Some(variant("vsdx")), drop_macros: true, ..options() };
+    let splice = save(&original, &doc, None, &to_vsdx).unwrap();
+    let model = write_with(&doc, None, &to_vsdx).unwrap();
+    let page_part = format!("{DIR}/pages/page1.xml");
+    for (path, written) in [("splice", splice), ("model", model)] {
+        let pkg = Package::read(&written.bytes, &Limits::default()).unwrap();
+        let rels = pkg.rels(&page_part).unwrap();
+        let dangling: Vec<&str> = rels
+            .items
+            .iter()
+            .filter(|row| row.target.as_deref().is_some_and(|target| pkg.part(target).is_none()))
+            .map(|row| row.id.as_str())
+            .collect();
+        assert!(dangling.is_empty(), "{path}: the page keeps rows to parts the package does not hold: {dangling:?}");
+    }
+}
+
+#[test]
 fn other_relationships_of_the_document_keep_their_ids_when_the_project_goes() {
     let original = package_with_macros("vsdm");
     let (doc, _) = read_ok(&original);
@@ -475,6 +536,36 @@ fn a_drawing_with_no_file_is_written_with_the_creation_date_it_holds_and_with_th
             let wanted = (new_copy || a_new_document_has_the_saves).then_some(SAVED);
             assert_eq!(created_in(&written.bytes).as_deref(), wanted, "{what}, new_copy {new_copy}: it holds none");
         }
+    }
+}
+
+/// A last printing the drawing holds that is a date and time of XML Schema.
+const PRINTED: &str = "2031-05-09T04:05:06Z";
+
+/// **A time the model holds that is no date is not written into `docProps/core.xml`** (a damaged `.odg` or `.diacraft` may hold one): a creation date the schema
+/// refuses counts as none, so the save's time stands, and a last printing that is no date and time is left out. The times the schema takes are written as they are.
+#[test]
+fn a_date_of_the_model_that_the_schema_refuses_is_not_written() {
+    // Both writers of a drawing with no file: the skeleton (a model with no package data) and the model writer (a model that holds some).
+    let new_model = Document::new_blank();
+    let from_a_package = read_ok(&package("vstx")).0;
+    for (what, doc) in [("a new model", new_model), ("a model with package data", from_a_package)] {
+        let mut damaged = doc.clone();
+        Arc::make_mut(&mut damaged.props).created = Some(Arc::from("yesterday"));
+        Arc::make_mut(&mut damaged.props).last_printed = Some(Arc::from("12/31/2026"));
+        let written = write_with(&damaged, None, &options()).unwrap();
+        let core = text_of(&parts(&written.bytes), "/docProps/core.xml");
+        assert!(!core.contains("yesterday") && !core.contains("12/31/2026"), "{what}: {core}");
+        assert_eq!(created_in(&written.bytes).as_deref(), Some(SAVED), "{what}: the save's time stands: {core}");
+        assert!(!core.contains("cp:lastPrinted"), "{what}: a last printing that is no date and time is left out: {core}");
+
+        let mut held = doc.clone();
+        Arc::make_mut(&mut held.props).created = Some(Arc::from(MADE));
+        Arc::make_mut(&mut held.props).last_printed = Some(Arc::from(PRINTED));
+        let written = write_with(&held, None, &options()).unwrap();
+        let core = text_of(&parts(&written.bytes), "/docProps/core.xml");
+        assert_eq!(created_in(&written.bytes).as_deref(), Some(MADE), "{what}: the creation date it holds: {core}");
+        assert!(core.contains(&format!("<cp:lastPrinted>{PRINTED}</cp:lastPrinted>")), "{what}: the last printing it holds: {core}");
     }
 }
 

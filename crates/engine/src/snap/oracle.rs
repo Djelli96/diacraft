@@ -297,7 +297,8 @@ fn pull(
         if !dist.is_finite() || radius.is_some_and(|r| dist > r) {
             continue;
         }
-        let hit = Hit { target, axis: Some(axis), normal: None, line, at: None, anchor: *anchor, shape, point: None, span, gap: None };
+        let hit =
+            Hit { target, axis: Some(axis), normal: None, line, at: None, anchor: *anchor, shape, point: None, span, gap: None, extension: None };
         best.offer(Some(Found { rank, dist, delta: along(axis, d), hit, glue: None }));
     }
     best.best
@@ -385,7 +386,7 @@ fn guide_glue(work: &Work<'_>, axis: Axis) -> Vec<Found> {
 
 /// A hit on a place.
 fn on_place(target: Target, at: P, shape: Option<u32>, point: Option<u32>) -> Hit {
-    Hit { target, axis: None, normal: None, line: at.0, at: Some(at), anchor: Anchor::Point, shape, point, span: None, gap: None }
+    Hit { target, axis: None, normal: None, line: at.0, at: Some(at), anchor: Anchor::Point, shape, point, span: None, gap: None, extension: None }
 }
 
 /// The rectangle round the subject and the places of the moving shapes that are pulled with it (a connection point may lie outside its shape's box).
@@ -622,6 +623,7 @@ fn spacing_targets(work: &Work<'_>, doc: &Document, axis: Axis, out: &mut Snappe
             point: None,
             span: Some((from, to)),
             gap: Some(gap),
+            extension: None,
         };
         found.push(Found { rank: RANK_ALIGNMENT, dist: delta.abs(), delta: along(axis, delta), hit, glue: None });
     };

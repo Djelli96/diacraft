@@ -1,0 +1,195 @@
+# The Spanish glossary: the term DiaCraft's Spanish catalog uses for each core word, and why. A translation and a correction keep to it.
+# Each term was chosen from the plain meaning of the English word and from everyday Spanish; no other program's translation was consulted.
+# A row is: the English term, the Spanish term, the reason, separated by tabs.
+shape	forma	The everyday word for a drawn figure in office and drawing programs.
+master	patrón	The model that copies are made from, which is the dictionary's first sense of the word. "Forma maestra" is longer, and "modelo" has too many other senses in a drawing program.
+stencil	catálogo de formas	A set of shapes to choose from, said plainly. "Plantilla" is the template, "esténcil" is said in some countries only, and "galería" is kept for the lists of tiles in the ribbon. Inside the Stencil group the short form "catálogo" stands.
+template	plantilla	The everyday word in every office program.
+drawing	dibujo	The plain word for what a person draws.
+diagram	diagrama	The plain word.
+flowchart	diagrama de flujo	The name people use for it.
+org chart	organigrama	The everyday word. Kept from the contributed rows.
+cross-functional	interfuncional	Across the functions of an organization. Kept from the contributed rows.
+page	página	The plain word.
+background page	página de fondo	A page that lies behind another.
+background	fondo	What lies behind the shapes of a page.
+layer	capa	The word every drawing program uses.
+container	contenedor	The plain word for a thing that holds others.
+callout	llamada	A note tied to a place, the sense the dictionary gives the word: it fits the plain label beside a shape that a data graphic draws as well as the balloon of the Insert tab. "Globo" and "bocadillo" would name the balloon only.
+connector	conector	The plain word.
+connection point	punto de conexión	The plain words.
+glue	adherencia	"Pegar" is Paste, so the connector that stays on a shape adheres to it. The verb is "adherir".
+snap	ajuste	The word drawing programs use for a shape that takes a place exactly. The verb is "ajustar a".
+fit	adaptar	A page, a view or a container that takes the size of something. Kept apart from snap. Curve fitting alone is "ajustar curva", the term of mathematics.
+grid	cuadrícula	The everyday word for squared lines.
+lattice	enrejado	Crossed lines of a fill pattern, kept apart from the grid.
+ruler	regla	The plain word. A rule of a diagram check is "regla" as well: the two never stand in one place.
+guide	guía	The plain word.
+page break	salto de página	The name people use for it.
+theme	tema	The plain word.
+variant	variante	The plain word.
+style	estilo	The plain word.
+design	diseño	The look of a thing, and the Design tab.
+layout	distribución	How things are placed in a space, as in "distribución del teclado". "Diseño" is Design.
+re-layout	redistribuir	To place the shapes again, from "distribución".
+routing	enrutamiento	The path connectors take between shapes.
+reroute	recalcular ruta	What a route planner says. "Redirigir" reads as sending something elsewhere.
+line jump	salto de cruce	The hop a connector makes where it crosses another. "Salto de línea" is a line break of text.
+swimlane	carril	A lane. Understood in every country, where "calle" is said of a pool in some only.
+separator	separador	The plain word.
+subordinate	subordinado	The plain word for a person who reports to another.
+position	posición	A place on the page.
+position type	tipo de puesto	Here a position is a job, which is "puesto".
+process	proceso	The plain word.
+subprocess	subproceso	The plain word.
+workflow	flujo de trabajo	The name people use for it.
+data graphic	gráfico de datos	A picture of a shape's data, on the shape.
+chart	gráfico	The everyday word. A data graphic is the compound "gráfico de datos".
+shape data	datos de forma	The data a shape holds.
+field	campo	The plain word.
+data bar	barra de datos	The plain words.
+icon set	conjunto de iconos	The plain words.
+icon	icono	Right in every country. "Ícono" is said in the Americas only.
+legend	leyenda	The key of a map or chart.
+link	vínculo	One family serves links and linked data: "vincular", "desvincular", "hipervínculo".
+hyperlink	hipervínculo	From "vínculo".
+picture	imagen	The everyday word in programs.
+stock images	imágenes de archivo	Pictures kept ready for use, as "imágenes de archivo" in the press.
+text block	bloque de texto	The plain words.
+text box	cuadro de texto	The name people use for it.
+font	fuente	The everyday word in programs.
+bold	negrita	The name of the format.
+italic	cursiva	The name of the format.
+underline	subrayado	The name of the format.
+strikethrough	tachado	The name of the format.
+small caps	versalitas	The printer's word.
+bullet	viñeta	The everyday word in programs.
+indent	sangría	The printer's word, in everyday use.
+paragraph	párrafo	The plain word. The sign § is called "párrafo" too.
+reconvert	reconvertir	To hand typed text back to the input method so that it converts the text again; built from "convertir".
+heading	cabecera	The band at an edge of a container. "Encabezado" is the header of a printed page and "título" the title of Borders & Titles.
+header and footer	encabezado y pie de página	The names people use for them.
+fill	relleno	The plain word.
+line	línea	The plain word.
+weight	grosor	How thick a line is.
+thickness	grosor	How thick a pen's stroke is: the same thing as weight.
+dash	raya	As in "punto y raya". "Trazo" is a stroke.
+dot	punto	The plain word.
+stroke	trazo	A mark made in one movement of a pen.
+pattern	trama	The weave of a fill. "Patrón" is the master.
+gradient	degradado	The everyday word in drawing programs.
+transparency	transparencia	The plain word.
+solid (a fill)	sólido	A fill of one colour with no pattern.
+hollow	hueco	A mark that is not filled.
+arrow	flecha	The plain word.
+arrowhead	punta	The head of an arrow is its "punta".
+crossbar	barra transversal	A bar across the line.
+fork	horquilla	A line end that splits in branches.
+shadow	sombra	The plain word.
+reflection	reflejo	The plain word.
+glow	resplandor	Light around a shape. "Brillo" is brightness.
+soft edges	bordes suaves	The plain words.
+bevel	bisel	The plain word.
+offset	desplazamiento	A copy or a shadow moved a set distance.
+rotate	girar	The everyday verb. The noun is "giro".
+flip	voltear	"Reflejar" is near Reflection and "invertir" is Reverse.
+reverse	invertir	The plain word.
+align	alinear	The plain word.
+arrange	organizar	To put shapes or windows in order.
+group	agrupar	The verb. The noun is "grupo", and "desagrupar" undoes it.
+bring to front	traer al frente	The plain words. Send to Back is "enviar al fondo".
+select	seleccionar	The everyday word in programs. The noun is "selección".
+find	buscar	The everyday word.
+replace	reemplazar	Read easily in every country.
+add	agregar	Read easily in every country. "Añadir" is rare in the Americas.
+remove	quitar	To take a thing out of a list or a group. To destroy it is "eliminar".
+delete	eliminar	The everyday word in programs.
+cut	cortar	The everyday word.
+copy	copiar	The everyday word.
+paste	pegar	The everyday word. The noun is "pegado".
+duplicate	duplicar	The plain word.
+clipboard	portapapeles	The everyday word.
+format painter	pincel de formato	Said plainly: the brush that paints a format onto another shape.
+insert	insertar	The everyday word.
+edit	editar	The everyday word. The noun is "edición".
+refresh	actualizar	The everyday word for reading data again.
+update	actualizar	The same everyday word serves update.
+import	importar	The plain word.
+export	exportar	The plain word.
+check	comprobar	"Revisar" is the Review tab.
+issue	problema	What a check finds.
+rule set	conjunto de reglas	The plain words.
+ignore	ignorar	The plain word.
+proofing	corrección	The checking of a text's spelling. "Revisar" is the Review tab.
+spelling	ortografía	The everyday word.
+thesaurus	sinónimos	What people call the list of words of like meaning.
+language	idioma	The everyday word in programs.
+display language	idioma de la interfaz	The language the window is shown in.
+editing language	idioma de edición	A language texts are written in.
+preferred	preferido	The plain word.
+comment	comentario	The plain word.
+feedback	opiniones	What a person thinks of the program. Kept apart from comments.
+ScreenTip	sugerencia en pantalla	Said plainly: a tip shown on the screen at the pointer.
+pane	panel	The everyday word.
+window	ventana	The everyday word.
+ribbon	cinta	The plain Spanish word for a ribbon, which is what the English says. No longer name that a program gives its own band of tabs is used. Kept from the contributed rows.
+tab	pestaña	The everyday word. Kept from the contributed rows.
+Quick Access Toolbar	barra de acceso rápido	The plain words for a bar that gives quick access, kept short.
+mini toolbar	minibarra de herramientas	The plain words: "barra de herramientas" with the prefix joined, as Spanish spelling asks.
+dialog launcher	iniciador del cuadro de diálogo	Said plainly: the button that starts a group's dialog.
+tool	herramienta	The plain word.
+pointer	puntero	The plain word.
+pen	pluma	Kept apart from the pencil, "lápiz".
+ink	tinta	The plain word.
+eraser	borrador	The plain word.
+union	unión	The term of set mathematics.
+join	empalmar	To join lines end to end. "Unir" is too near Union.
+intersect	intersección	The term of set mathematics, as a noun.
+subtract	restar	The everyday word.
+trim	recortar	The everyday word.
+size	tamaño	The plain word.
+width	ancho	The everyday word.
+height	altura	"Alto" is the level High.
+margin	margen	The plain word.
+portrait	vertical	The everyday name of the upright page.
+landscape	horizontal	The everyday name of the page on its side.
+zoom	zoom	English kept: people say "zoom".
+pan	panorámica	Moving the view over the page, as a camera does.
+macro	macro	People say "una macro".
+add-in	complemento	A part added to the program.
+add-on	extensión	Kept apart from the add-ins.
+report	informe	Right in every country. "Reporte" is said in the Americas only.
+support	soporte	The everyday word for help from the makers.
+training	formación	Understood in every country.
+developer	desarrollo	The tab for those who develop. Kept from the contributed rows.
+ShapeSheet	ShapeSheet	English kept: formulas and programs use the name.
+trace	rastrear	To follow a formula to the cells it reads. The noun is "rastreo".
+default	predeterminado	The everyday word in programs.
+custom	personalizado	The everyday word in programs.
+built-in	integrado	What comes with the program.
+embellishment	adorno	How much decoration a theme adds.
+membership	pertenencia	Being inside a container.
+disband	disolver	To end a group and keep its members.
+settings	configuración	The everyday word. "Ajustes" would be mistaken for snap.
+file	archivo	Read easily in every country. "Fichero" is said in Spain only.
+alt text	texto alternativo	The name people use for it.
+solid (a line)	continua	A line with no dashes: "línea continua".
+center (the command)	centrar	The command that centres the paragraphs of a text: an infinitive, as every command.
+center (a place)	centro	The place between left and right in a list of places.
+none (no bullet, no line end)	ninguna	Feminine in both places: "viñeta" and "flecha" are feminine.
+dictionary	diccionario	The everyday word for the list of words a spelling check knows.
+custom dictionary	diccionario personalizado	A dictionary the person keeps.
+word list	lista de palabras	The words of one custom dictionary.
+suggestion	sugerencia	A word the spelling check offers.
+repeated word	palabra repetida	A word written twice in a row.
+AutoCorrect	corrección automática	A plain description of what it does; the name another program gave the feature is not taken.
+distribute	repartir	To spread shapes evenly. "Distribución" and "redistribuir" are the words of the layout, so this verb is another; the noun is "reparto".
+gap	espacio	The room between two shapes.
+edge	borde	The side of a shape. "Margen" is a margin.
+array (of shapes)	matriz	Copies of a shape in rows and columns.
+right-click menu	menú contextual	The everyday word for the menu a right click opens.
+file chooser	selector de archivos	The system's window in which a file is chosen.
+general (a page of Options)	generales	Agrees with "opciones", the dialog's name: the options that fit no other page.
+save (a page of Options)	guardado	The page is named by a noun: the saving of a drawing. "Guardar" is the command.
+advanced (a page of Options)	avanzadas	Agrees with "opciones", the dialog's name: the options few people change.
+Trust Center	centro de confianza	Word for word: the place where a person says what is trusted.

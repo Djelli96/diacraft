@@ -7,7 +7,7 @@
 //!
 //! * **The tokenizer** ([`lexer`]) is adapted from WordCraft's (`docs/provenance.md`): it cuts the text into tags, ends of tags and text, takes a tag's attributes as slices of the
 //!   label, and never allocates for a character. A tag with no `>` before the end is dropped, and so is everything a raw-text element (`script`, `style`) holds.
-//! * **The references** ([`entity`]) are the six names the table of S-R25 reads (`&amp;` `&lt;` `&gt;` `&quot;` `&apos;` `&nbsp;`) and numeric references; any other name stays as
+//! * **The references** ([`diacraft_container::entity`]) are the six names the table of S-R25 reads (`&amp;` `&lt;` `&gt;` `&quot;` `&apos;` `&nbsp;`) and numeric references; any other name stays as
 //!   its literal text. A character XML cannot hold is removed (R11 step 4, design §4), and a reference to a number no character has is U+FFFD.
 //! * **The walk** ([`label`]) keeps a stack of at most [`MAX_LABEL_DEPTH`](crate::limits::MAX_LABEL_DEPTH) open elements, each with the format it gives its text, collapses white
 //!   space as HTML does, and merges the runs whose formats are equal. A line break (`br`) is U+2028 inside the paragraph and a block (`div`, `p`, `li` and the rest) ends it.
@@ -21,7 +21,6 @@
 //! nothing indexes. A plain label is cut at the cap too, and charged for its bytes and what it builds.
 
 mod css;
-pub mod entity;
 mod label;
 mod lexer;
 

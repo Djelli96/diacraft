@@ -252,6 +252,14 @@ pub(crate) fn bring_carried(doc: &mut Document, from: &Document, position: usize
     bring_into(doc, from, position, identity, MAX_PASTE_NODES, true)
 }
 
+/// [`bring_master`] for a copy a person asks for: the master is **always added**, and one the target holds already is not matched. The copy keeps its `BaseID`, and its `UniqueID`
+/// is renewed when the target holds one that starts as it does ([`unique_id_for`]), as a copy is.
+pub(crate) fn bring_added(doc: &mut Document, from: &Document, position: usize) -> Result<Brought, Refusal> {
+    let source = from.masters.get(position).ok_or(Refusal::NoSuchMaster)?;
+    let plan = plan(doc, from, source, MAX_BRING_NODES, false)?;
+    apply(doc, plan)
+}
+
 fn bring_into(doc: &mut Document, from: &Document, position: usize, identity: Identity, budget: usize, carried: bool) -> Result<Brought, Refusal> {
     let source = from.masters.get(position).ok_or(Refusal::NoSuchMaster)?;
     if let Some(id) = find_same_master(doc, source, identity) {

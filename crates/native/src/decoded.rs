@@ -137,35 +137,29 @@ pub(crate) fn blobs_named(tree: &El) -> Option<Vec<u32>> {
 /// The numbers of the blobs a part's **bytes** name, as [`blobs_named`] says them of its tree, **found by a scan of the text and not a parse of it** (a page part is read as a stream of
 /// its children, and no tree of it is ever made): every attribute named `blob`, wherever it stands, sorted and without repeats. **It reads more than it must, and never less:**
 /// a text that holds ` blob="7"` (in a comment, a value or an element's text) is counted as an attribute, a value that is no number is `None` (the part is not copied as it is),
-/// and an attribute named `blob` is found whatever the whitespace around its `=` and whichever quote it uses. The text is the decoded one, so a part in UTF-16 is scanned as the
-/// text it is. `None` when the bytes are no text, or the part names more than a package has blobs.
+/// and an attribute named `blob` is found whatever the whitespace around its `=` and whichever quote it uses. **The decoder reads a field in two forms more** (3.1): the
+/// attribute `blob-b64`, and a child `s` whose attribute `n` is `blob`. A text that holds either (an attribute of that name, or an `n` whose value is `blob` or holds an entity,
+/// which could spell it) is `None` too: this scan cannot say which numbers it names, so the part is written again and copied never. The text is the decoded one, so a part in UTF-16 is scanned as
+/// the text it is. `None` when the bytes are no text, or the part names more than a package has blobs.
 pub(crate) fn blobs_named_bytes(bytes: &[u8]) -> Option<Vec<u32>> {
     let text = XmlText::new(bytes).ok()?;
     let text = text.as_str().as_bytes();
     let mut named: Vec<u32> = Vec::new();
     let mut from = 0usize;
-    while let Some(found) = find(text, b"blob", from) {
-        from = found + 4;
-        // An attribute's name stands after whitespace, and is exactly `blob`: the byte after it is whitespace or `=`.
-        if found == 0 || !text.get(found - 1).is_some_and(u8::is_ascii_whitespace) {
-            continue;
+    while let Some(found) = text.get(from..)?.iter().position(|b| *b == b'=') {
+        let equals = from + found;
+        from = equals + 1;
+        let (name, value, next) = match attribute_before(text, equals) {
+            Equals::Field { name, value, next } => (name, value, next),
+            Equals::Other => continue,
+            Equals::Unclosed => return None,
+        };
+        match name {
+            b"blob" => named.push(std::str::from_utf8(value).ok()?.parse::<u32>().ok()?),
+            b"blob-b64" => return None,
+            b"n" if value == b"blob" || value.contains(&b'&') => return None,
+            _ => continue,
         }
-        let mut at = found + 4;
-        while text.get(at).is_some_and(u8::is_ascii_whitespace) {
-            at += 1;
-        }
-        if text.get(at) != Some(&b'=') {
-            continue;
-        }
-        at += 1;
-        while text.get(at).is_some_and(u8::is_ascii_whitespace) {
-            at += 1;
-        }
-        let Some(&quote) = text.get(at).filter(|q| **q == b'"' || **q == b'\'') else { continue };
-        let rest = text.get(at + 1..)?;
-        let end = rest.iter().position(|b| *b == quote)?;
-        let value = std::str::from_utf8(rest.get(..end)?).ok()?;
-        named.push(value.parse::<u32>().ok()?);
         if named.len() > 4 * MAX_NAMED {
             named.sort_unstable();
             named.dedup();
@@ -173,16 +167,50 @@ pub(crate) fn blobs_named_bytes(bytes: &[u8]) -> Option<Vec<u32>> {
                 return None;
             }
         }
-        from = at + 1 + end;
+        from = next;
     }
     named.sort_unstable();
     named.dedup();
     (named.len() <= MAX_NAMED).then_some(named)
 }
 
-/// The position of `needle` in `text` at or after `from`.
-fn find(text: &[u8], needle: &[u8], from: usize) -> Option<usize> {
-    text.get(from..)?.windows(needle.len()).position(|w| w == needle).map(|i| i + from)
+/// The attribute whose `=` stands at `equals` in `text` when it is one this scan asks about (`blob`, `blob-b64` or `n`, after whitespace, with a quoted value): its name, its
+/// value and where the scan goes on; [`Equals::Other`] for any other `=`; and [`Equals::Unclosed`] for **a value that is not closed** (the part is no part to copy: the caller's scan ends).
+fn attribute_before(text: &[u8], equals: usize) -> Equals<'_> {
+    let mut end = equals;
+    while end > 0 && text.get(end - 1).is_some_and(u8::is_ascii_whitespace) {
+        end -= 1;
+    }
+    let mut start = end;
+    while start > 0 && text.get(start - 1).is_some_and(|b| !b.is_ascii_whitespace() && !matches!(*b, b'=' | b'"' | b'\'' | b'<' | b'>' | b'/')) {
+        start -= 1;
+    }
+    // An attribute's name stands after whitespace.
+    if start == end || start == 0 || !text.get(start - 1).is_some_and(u8::is_ascii_whitespace) {
+        return Equals::Other;
+    }
+    let Some(name) = text.get(start..end).filter(|name| matches!(*name, b"blob" | b"blob-b64" | b"n")) else { return Equals::Other };
+    let mut at = equals + 1;
+    while text.get(at).is_some_and(u8::is_ascii_whitespace) {
+        at += 1;
+    }
+    // No quote: no value, and no attribute.
+    let Some(&quote) = text.get(at).filter(|q| **q == b'"' || **q == b'\'') else { return Equals::Other };
+    let rest = text.get(at + 1..).unwrap_or_default();
+    match rest.iter().position(|b| *b == quote).and_then(|close| Some((rest.get(..close)?, at + 1 + close))) {
+        Some((value, next)) => Equals::Field { name, value, next },
+        None => Equals::Unclosed,
+    }
+}
+
+/// What an `=` of a text is to the scan of [`blobs_named_bytes`].
+enum Equals<'t> {
+    /// An attribute the scan asks about, with its quoted value, and where the scan goes on (the closing quote).
+    Field { name: &'t [u8], value: &'t [u8], next: usize },
+    /// Any other `=`.
+    Other,
+    /// An attribute the scan asks about whose value is not closed.
+    Unclosed,
 }
 
 /// The items of a tree as the XML reader counts them: each element, attribute, text, comment and instruction.
@@ -246,6 +274,26 @@ mod tests {
         assert_eq!(blobs_named_bytes(b"<a blob=6/>"), Some(Vec::new()), "no quote: no value");
         // Bytes that are no text name no blob.
         assert_eq!(blobs_named_bytes(&[0xFF, 0xFE, 0x00]), None);
+    }
+
+    #[test]
+    fn a_blob_named_in_a_form_the_scan_does_not_read_makes_the_part_one_that_is_never_copied() {
+        // 3.1: a field is the attribute `x`, the attribute `x-b64` or an `s` child with `n="x"`, and the decoder reads a picture's `blob` in each of them.
+        for xml in [
+            "<a><p blob-b64=\"MA==\"/></a>",
+            "<a><p><s n=\"blob\">0</s></p></a>",
+            "<a><p><x:s n = 'blob' b64=\"1\">MA==</x:s></p></a>",
+            "<a><p blob=\"1\"><s\nn\t=\n\"blob\">0</s></p></a>",
+            // An entity can spell the name of the field.
+            "<a><s n=\"b&#108;ob\">0</s></a>",
+            "<a><s n='&#x62;lob'>0</s></a>",
+            "<a blob=\"1\" blob-b64=\"MQ==\"/>",
+        ] {
+            assert_eq!(blobs_named_bytes(xml.as_bytes()), None, "{xml}");
+        }
+        // A long field of another name, an attribute that only ends in `n`, and a name with a prefix are no blob's.
+        assert_eq!(blobs_named_bytes(b"<a><s n=\"title\">x</s><b xn=\"blob\" x:blob=\"2\" x:blob-b64=\"Mg==\"/></a>"), Some(Vec::new()));
+        assert_eq!(blobs_named_bytes(b"<a><s n=\"title\">x</s><b blob=\"2\"/></a>"), Some(vec![2]));
     }
 
     #[test]

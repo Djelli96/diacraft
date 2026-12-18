@@ -111,13 +111,16 @@ impl TextCell {
     /// The box of the cell in device pixels, 15 twips each: the four corners P + s b + t v, P the reference point in twips, s
     /// from 0 to the length and t from the ascent to minus the descent (both times the em in twips), b along the baseline and v towards the
     /// letters' tops, y down. Left and top are the floor of the corners' least x and y, right and bottom the ceiling of their greatest; a
-    /// corner within 10⁻⁹ of a whole pixel counts as on it. Not clamped to the picture. A share that is not a finite number counts as 0, and
-    /// an edge past `i32` stops at it.
+    /// corner within 10⁻⁹ of a whole pixel counts as on it. Not clamped to the picture. A share whose product with the em is not a finite number
+    /// counts as 0, and an edge past `i32` stops at it.
     pub(crate) fn bounds(self) -> [i32; 4] {
         let d = f64::from(self.unit);
         let em = f64::from(self.height.unsigned_abs()) * d;
-        let share = |s: f64| if s.is_finite() { s } else { 0.0 };
-        let (up, down) = (share(self.ascent) * em, share(self.descent) * em);
+        let share = |s: f64| {
+            let scaled = s * em;
+            if scaled.is_finite() { scaled } else { 0.0 }
+        };
+        let (up, down) = (share(self.ascent), share(self.descent));
         let along = self.length as f64 * d;
         let at = [f64::from(self.at[0]) * d, f64::from(self.at[1]) * d];
         let (sin, cos) = (f64::from(self.escapement) * std::f64::consts::PI / 1800.0).sin_cos();
@@ -368,6 +371,20 @@ mod tests {
         }
     }
 
+    /// A share whose product with the em overflows counts as 0, as one that is not finite does: the box stays a box.
+    #[test]
+    fn a_cell_whose_shares_overflow_is_still_a_box() {
+        let with =
+            |ascent: f64, descent: f64, escapement: i32| TextCell { at: [360, 360], length: 533, unit: 1, height: -240, escapement, ascent, descent };
+        for (ascent, descent) in [(1e307, 1e307), (1e307, 0.2), (0.2, 1e307)] {
+            for escapement in [0, 450, 900] {
+                let [left, top, right, bottom] = with(ascent, descent, escapement).bounds();
+                assert!(left <= right && top <= bottom, "{ascent}, {descent} at {escapement}: {left} {top} {right} {bottom}");
+            }
+        }
+        assert_eq!(with(1e307, 1e307, 0).bounds(), with(0.0, 0.0, 0).bounds());
+    }
+
     #[test]
     fn advances_come_from_rounded_places() {
         // Ten glyphs 14.4 twips apart, the last advance 14.4: the places round, not the steps.
@@ -377,3 +394,6 @@ mod tests {
         assert_eq!(a.iter().sum::<i32>(), 144);
     }
 }
+
+#[cfg(kani)]
+mod kani_proofs;

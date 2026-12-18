@@ -11,7 +11,8 @@
 //! * **Which references.** Each reference of such a formula is read **by the evaluator's own reading** ([`diacraft_calc::Locator`]: `Sheet.<id>!`, `ThePage!`, `TheDoc!`, a peer's
 //!   name, a row's name in any letter case), so a reference is followed exactly when the evaluator would have read the row it names. A reference with a call before it
 //!   (`LISTSHEETREF()!Width`) and a formula that builds a reference as text (`EVALTEXT`) are chosen when the formula runs and are not followed; a reference that names a row by a name
-//!   (`Prop.Cost`) is not renumbered, since a name does not move.
+//!   (`Prop.Cost`) is not renumbered, since a name does not move. A reference that names a row of `Controls`, `Connections` or `Actions` by its number follows the row to
+//!   the place it takes, also where the row has a name.
 //! * **What is written.** The bytes of the number and nothing else (`diacraft_formula::reference_spans` says where they are), or `REF()` for the whole reference of a row that
 //!   went: the spacing, the strings and every other reference of a formula are kept as they were (a formula is kept verbatim). The formula is parsed again within the
 //!   parser's limits and the call's budget, and a text that does not parse is an error and changes nothing.
@@ -27,8 +28,8 @@ use std::sync::Arc;
 
 use diacraft_calc::{Budget, EvalCtx, EvalOptions, Locator, cell_address, reference_name};
 use diacraft_doc::{
-    Cell, CellAddr, Connect, Connects, Document, FormulaSlot, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, RowKey, Section, Shape, ShapeList,
-    ShapeRef, Sheet, SheetRef, ix_to_row_number, section_spelling,
+    Cell, CellAddr, Connect, Connects, Document, FormulaSlot, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, RowKey, RowShape, Section, Shape,
+    ShapeList, ShapeRef, Sheet, SheetRef, ix_to_row_number, section_spelling,
 };
 use diacraft_formula::{MAX_NODES, RefSpan, SegmentSpan, parse_with_budget, reference_spans};
 use diacraft_sort::SharedSort as _;
@@ -66,16 +67,28 @@ pub(super) struct Remap {
     /// The section whose rows are numbered again, and what becomes of each row by its `IX`.
     pub rows_of: Option<Option<u32>>,
     pub rows: HashMap<u32, Fate>,
+    /// The named rows of that section that take another place, by the row's name: the place it takes (for `Fate::To`) or that it goes.
+    pub named_rows: HashMap<Arc<str>, Fate>,
+    /// The same named rows by their old place, for the `Connect` rows that name a connection point by its number.
+    pub named_places: HashMap<u32, Fate>,
 }
 
 impl Remap {
     pub(super) fn new(sheet: SheetRef, name: &str) -> Remap {
-        Remap { sheet, name: Arc::from(name), sections: HashMap::new(), rows_of: None, rows: HashMap::new() }
+        Remap {
+            sheet,
+            name: Arc::from(name),
+            sections: HashMap::new(),
+            rows_of: None,
+            rows: HashMap::new(),
+            named_rows: HashMap::new(),
+            named_places: HashMap::new(),
+        }
     }
 
     /// Whether nothing is numbered again.
     pub(super) fn is_empty(&self) -> bool {
-        self.sections.is_empty() && self.rows.is_empty()
+        self.sections.is_empty() && self.rows.is_empty() && self.named_rows.is_empty() && self.named_places.is_empty()
     }
 
     /// How a reference to the cell `addr` of `sheet`, spelled as `span` says in `source`, is written now: `None` for a reference that is as it was.
@@ -93,20 +106,96 @@ impl Remap {
             Some(Fate::To(ix)) => return renumbered(source, span.segments.first()?, ix.checked_add(1)?, false),
             None => {}
         }
-        if self.rows_of == Some(key.ix)
-            && let Some(RowKey::Ix(row)) = addr.row
-        {
-            return match self.rows.get(&row)? {
-                Fate::Goes => Some((span.start..span.end, "REF()".to_owned())),
-                Fate::To(ix) => {
-                    // The number a reference spells for the new `IX`: a Geometry row's is the `IX`, any other's one more.
-                    let number = ix_to_row_number(geometry, *ix)?;
-                    renumbered(source, span.segments.get(1)?, number, true)
-                }
-            };
+        if self.rows_of == Some(key.ix) {
+            if let Some(RowKey::Ix(row)) = addr.row {
+                return match self.rows.get(&row)? {
+                    Fate::Goes => Some((span.start..span.end, "REF()".to_owned())),
+                    Fate::To(ix) => {
+                        // The number a reference spells for the new `IX`: a Geometry row's is the `IX`, any other's one more.
+                        let number = ix_to_row_number(geometry, *ix)?;
+                        renumbered(source, span.segments.get(1)?, number, true)
+                    }
+                };
+            }
+            if let Some(RowKey::Name(name)) = &addr.row
+                && let Some(fate) = self.named_rows.get(name)
+            {
+                let segment = numbered_row_segment(span, name)?;
+                return match fate {
+                    Fate::Goes => Some((span.start..span.end, "REF()".to_owned())),
+                    Fate::To(place) => {
+                        let number = ix_to_row_number(geometry, *place)?;
+                        renumbered(source, segment, number, true)
+                    }
+                };
+            }
         }
         None
     }
+}
+
+/// The segment of a reference that spells a row's number, in `Controls`, `Connections` or `Actions`: `None` for a reference that spells the row's name instead, which stays.
+fn numbered_row_segment<'a>(span: &'a RefSpan, row_name: &str) -> Option<&'a SegmentSpan> {
+    if span.reference.path.len() != 2 {
+        return None;
+    }
+    let second = span.reference.path.get(1)?;
+    let segment = span.segments.get(1)?;
+    if second.index.is_none() && second.name.eq_ignore_ascii_case(row_name) {
+        return None;
+    }
+    Some(segment)
+}
+
+/// The named rows of a section whose number is their place that take another place: by the row's name and by its old place.
+#[derive(Clone, Debug, Default)]
+pub(super) struct NamedMoves {
+    pub by_name: HashMap<Arc<str>, Fate>,
+    pub by_place: HashMap<u32, Fate>,
+}
+
+impl NamedMoves {
+    /// Whether no named row takes another place.
+    pub(super) fn is_empty(&self) -> bool {
+        self.by_name.is_empty()
+    }
+}
+
+/// The named rows that take another place when a row goes in at the old place `at`.
+pub(super) fn named_after_insert(effective: &[RowShape], at: usize) -> NamedMoves {
+    let mut moves = NamedMoves::default();
+    for (place, row) in effective.iter().enumerate() {
+        let RowKey::Name(name) = &row.key else { continue };
+        if place < at {
+            continue;
+        }
+        let Ok(old) = u32::try_from(place) else { continue };
+        let Some(to) = old.checked_add(1) else { continue };
+        moves.by_name.insert(Arc::clone(name), Fate::To(to));
+        moves.by_place.insert(old, Fate::To(to));
+    }
+    moves
+}
+
+/// The named rows that take another place when the row at the place `gone` goes: the row goes with them.
+pub(super) fn named_after_delete(effective: &[RowShape], gone: usize) -> NamedMoves {
+    let mut moves = NamedMoves::default();
+    for (place, row) in effective.iter().enumerate() {
+        let RowKey::Name(name) = &row.key else { continue };
+        let fate = if place == gone {
+            Fate::Goes
+        } else if place > gone {
+            let Some(to) = place.checked_sub(1).and_then(|new| u32::try_from(new).ok()) else { continue };
+            Fate::To(to)
+        } else {
+            continue;
+        };
+        moves.by_name.insert(Arc::clone(name), fate);
+        if let Ok(old) = u32::try_from(place) {
+            moves.by_place.insert(old, fate);
+        }
+    }
+    moves
 }
 
 /// The edit that puts `number` where a segment of a path holds one: the digits in its `[index]`, the digits that end its name (`X4`, `Geometry3`), or, for a row's name with
@@ -439,7 +528,7 @@ fn follow_connects(doc: &mut Document, remap: &Remap) -> Result<usize, Problem> 
         if whole {
             return Some(Fate::Goes);
         }
-        if remap.rows_of == Some(None) { remap.rows.get(&ix).copied() } else { None }
+        if remap.rows_of == Some(None) { remap.rows.get(&ix).copied().or_else(|| remap.named_places.get(&ix).copied()) } else { None }
     };
     let mut changed = 0_usize;
     let mut list: Vec<Connect> = Vec::with_capacity(held.connects.len());

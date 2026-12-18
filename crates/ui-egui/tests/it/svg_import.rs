@@ -100,6 +100,25 @@ fn v37_the_group_menus_convert_a_selected_svg_picture() {
     assert_eq!(kinds(&w), [diacraft_engine::doc::ShapeType::Group]);
 }
 
+/// In the window: an EMF picture converts from the same menu, its group is selected, and the status bar says what the clip that was dropped did.
+#[test]
+fn v45_the_group_menu_converts_a_selected_emf_picture_and_says_what_differs() {
+    use crate::emf_build::{emf, i32s, r, u32s};
+    // A black ellipse with a black line, cut in half by a clip.
+    let select = |stock: u32| r(37, &u32s(&[stock]));
+    let records = [select(0x8000_0004), select(0x8000_0007), r(30, &i32s(&[0, 0, 40, 40])), r(42, &i32s(&[10, 5, 70, 35]))];
+    let dir = TempDir::new("emf-menu");
+    let mut w = with_picture(&dir, "a.emf", &emf(&records));
+    hit(&mut w, "ribbon.Home.ObjectsGroupMenu");
+    hit(&mut w, "menu.ObjectsConvertToGroup");
+    assert_eq!(kinds(&w), [diacraft_engine::doc::ShapeType::Group]);
+    assert_eq!(w.state().selection(), shape_ids(&w).as_slice(), "the group is selected");
+    let notice = w.state().notice().unwrap_or_default().to_owned();
+    assert!(notice.contains("a clip was dropped (1)"), "{notice}");
+    run_command(&mut w, "edit.undo", json!({}));
+    assert_eq!(kinds(&w), [diacraft_engine::doc::ShapeType::Foreign], "one undo gives the picture back");
+}
+
 /// Convert to Group renders live for a rectangle, and a click makes it a group of no members, the very shape, still selected. For a PNG picture it renders
 /// live too, and the click is refused in words and leaves the picture.
 #[test]
@@ -112,7 +131,7 @@ fn v37_the_convert_row_converts_a_rectangle_alone_and_refuses_a_png_alone_in_wor
     assert!(enabled(&w, "menu.ObjectsConvertToGroup"), "a PNG alone");
     hit(&mut w, "menu.ObjectsConvertToGroup");
     let notice = w.state().notice().unwrap_or_default().to_owned();
-    assert!(notice.contains("is a PNG: Convert to Group converts only SVG pictures"), "{notice}");
+    assert!(notice.contains("is a PNG: Convert to Group converts only SVG, EMF and WMF pictures"), "{notice}");
     assert_eq!(w.state().selection(), [picture]);
     let mut w = edit_window([1280.0, 900.0]);
     run_command(&mut w, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[3.0, 3.0], [5.0, 5.0]]}));
@@ -218,13 +237,9 @@ fn v27_a_text_file_dropped_is_refused_in_the_opens_words() {
     let opens = DocumentOpens::default();
     let mut w = dropped_window(&opens, [1280.0, 900.0]);
     opens.push_dropped(&text);
-    let mut tries = 0;
-    while w.state().open_error().is_none() && tries < 200 {
-        w.step();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        tries += 1;
-    }
-    assert!(w.state().open_error().is_some(), "file.open's refusal");
+    w.rest();
+    let said = w.state().open_error().expect("file.open's refusal").to_owned();
+    assert!(said.contains("notes.txt is not a drawing file DiaCraft can open"), "{said}");
     assert!(pictures(&w).is_empty());
 }
 
@@ -245,7 +260,9 @@ fn v30_drop_files_places_pictures_opens_drawings_and_refuses_past_eight() {
     let nine: Vec<&PathBuf> = std::iter::repeat_n(&svg, 9).collect();
     let answer = call(&mut w, &tx, "engine.execute", json!({"command": "window.dropFiles", "params": {"paths": nine}})).unwrap();
     assert_eq!(answer["placed"].as_array().unwrap().len(), 8, "{answer}");
-    assert_eq!(answer["refused"].as_array().unwrap().len(), 1, "{answer}");
+    let refused = answer["refused"].as_array().unwrap();
+    assert_eq!(refused.len(), 1, "{answer}");
+    assert_eq!(refused[0]["says"], "at most 8 files are taken at once", "{answer}");
     // A point goes with the other.
     let bad = call(&mut w, &tx, "engine.execute", json!({"command": "window.dropFiles", "params": {"paths": [svg], "x": 1.0}}));
     assert!(bad.is_err_and(|why| why.contains("together")));
@@ -263,7 +280,12 @@ fn v30_drop_files_keeps_to_the_read_roots() {
     call(&mut w, &tx, "engine.execute", json!({"command": "file.new", "params": {}})).unwrap();
     let answer = call(&mut w, &tx, "engine.execute", json!({"command": "window.dropFiles", "params": {"paths": [outside]}})).unwrap();
     assert_eq!(answer["placed"], json!([]), "{answer}");
-    assert_eq!(answer["refused"].as_array().unwrap().len(), 1, "{answer}");
+    let refused = answer["refused"].as_array().unwrap();
+    assert_eq!(refused.len(), 1, "{answer}");
+    assert_eq!(
+        refused[0]["says"], "automation path rejected: the file is outside the folders granted for reading (--automation-read-root)",
+        "{answer}"
+    );
 }
 
 /// A point of the browser's drop: the middle of the picture goes under it.

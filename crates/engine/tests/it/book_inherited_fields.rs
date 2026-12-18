@@ -191,9 +191,7 @@ fn svg_swatch_labels(s: &mut Session, dir: &Dir, name: &str, page: u32) -> Vec<(
         let Some(gt) = rest[open..].find('>') else { break };
         let body = &rest[open + gt + 1..];
         let Some(close) = body.find("</text>") else { break };
-        if let Some(colour) = swatch_before(&rest[..open]) {
-            out.push((body[..close].to_owned(), colour));
-        }
+        out.push((body[..close].to_owned(), swatch_before(&rest[..open]).unwrap_or_default()));
         rest = &body[close..];
     }
     out

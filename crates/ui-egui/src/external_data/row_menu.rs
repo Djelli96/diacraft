@@ -524,7 +524,7 @@ impl DiacraftApp {
             [one] => self.execute("data.unlink", one),
             many => {
                 let steps: Vec<Value> = many.iter().map(|params| json!({"command": "data.unlink", "params": params})).collect();
-                self.execute("command.batch", &json!({"commands": steps, "label": "Unlink"}))
+                self.execute("command.batch", &json!({"commands": steps, "label": "Unlink Row from Shape"}))
             }
         }
     }

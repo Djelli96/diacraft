@@ -909,7 +909,7 @@ pub(crate) fn group_sheet(design: &Design, side: Side, (width, height): (f64, f6
         put(cells, flat, plain(0.0));
     }
     group_cells(cells);
-    sheet.push_section(Arc::new(user_rows_of(design.id, side, margin, resize, false)));
+    sheet.push_section(Arc::new(user_rows_of(Some(design.id), side, margin, resize, false)));
     sheet.push_section(Arc::new(super::sides(width, height)));
     sheet
 }

@@ -1089,6 +1089,55 @@ fn a_click_selects_a_master_and_places_nothing_and_ctrl_and_shift_add_the_clicke
     assert!(w.state().command_enabled("edit.undo").is_err());
 }
 
+/// A drag of a tile selects the dragged master alone, where a click before selected another; the drop adds one shape.
+#[test]
+fn a_drag_of_a_tile_selects_the_dragged_master_alone() {
+    let mut w = pane_window(1.0);
+    click_on(&mut w, "shapes.tile.Rectangle");
+    assert_eq!(selection(&w), json!(["rectangle"]));
+    drag_tile_to(&mut w, "Circle", 4.0, 4.0);
+    assert_eq!(selection(&w), json!(["circle"]), "the dragged master is the selected one alone");
+    assert_eq!(page_shape_count(&w), 1, "the drop adds one shape");
+}
+
+/// A drag of a tile let go over the pane selects the dragged master alone and drops nothing.
+#[test]
+fn a_drag_of_a_tile_released_over_the_pane_selects_it_alone_and_places_nothing() {
+    let mut w = pane_window(1.0);
+    click_on(&mut w, "shapes.tile.Rectangle");
+    let from = tile(&w, "Circle");
+    let pane = rect_of(&w, "shapes.pane");
+    let to = pos2(pane.center().x, pane.top() + 8.0);
+    drag(&mut w, from, to - from);
+    w.rest();
+    assert_eq!(selection(&w), json!(["circle"]), "the dragged master is the selected one alone");
+    assert_eq!(page_shape_count(&w), 0, "let go in the pane, nothing is dropped");
+}
+
+/// Of two masters Ctrl+clicked, a drag of the second selects it alone; the drop adds one shape.
+#[test]
+fn a_drag_of_a_master_of_several_selected_selects_it_alone() {
+    let mut w = pane_window(1.0);
+    click_on(&mut w, "shapes.tile.Rectangle");
+    let second = tile(&w, "Square");
+    click_holding(&mut w, second, ctrl());
+    assert_eq!(selection(&w), json!(["rectangle", "square"]));
+    drag_tile_to(&mut w, "Square", 4.0, 4.0);
+    assert_eq!(selection(&w), json!(["square"]), "the dragged master is the selected one alone");
+    assert_eq!(page_shape_count(&w), 1, "the drop adds one shape");
+}
+
+/// After a drag of a tile onto the page, Delete works on the new shape: the drag does not take the keyboard to the tile.
+#[test]
+fn a_drop_of_a_dragged_tile_leaves_the_keyboard_on_the_drawing() {
+    let mut w = pane_window(1.0);
+    click_on(&mut w, "shapes.tile.Rectangle");
+    drag_tile_to(&mut w, "Circle", 4.0, 4.0);
+    assert_eq!(page_shape_count(&w), 1);
+    key(&mut w, Key::Delete, Modifiers::NONE);
+    assert_eq!(page_shape_count(&w), 0, "Delete removes the shape the drag dropped");
+}
+
 #[test]
 fn a_stationary_tile_follows_the_grid_when_the_display_scale_changes() {
     for redraw in [false, true] {
@@ -1111,7 +1160,7 @@ fn hold_rectangle_tile(w: &mut Window, to: Pos2) {
 fn drop_at_new_display_scale(redraw: bool) {
     let mut w = pane_window(1.0);
     // Float the pane so the canvas keeps its logical bounds on both displays.
-    run_command(&mut w, "window.shapesFloat", json!({"floating": true}));
+    run_command(&mut w, "window.paneFloat", json!({"pane": "shapes", "floating": true}));
     let heading = rect_of(&w, "shapes.title").center();
     drag(&mut w, heading, vec2(600.0, 0.0));
     w.rest();
@@ -1716,9 +1765,9 @@ fn the_pane_floats_by_its_heading_and_docks_by_a_double_click() {
     assert!(floating.left() > docked.right() - 60.0, "over the drawing: {floating:?}");
     assert!(rect_of(&w, "canvas").width() > canvas.width() + 200.0, "the drawing takes the room");
     let title = rect_of(&w, "shapes.title").center();
-    drag(&mut w, title, vec2(30.0, 20.0));
+    drag(&mut w, title, vec2(30.0, -20.0));
     w.rest();
-    assert!((rect_of(&w, "shapes.pane").min - floating.min - vec2(30.0, 20.0)).length() <= 2.0, "the floating pane moves by its heading");
+    assert!((rect_of(&w, "shapes.pane").min - floating.min - vec2(30.0, -20.0)).length() <= 2.0, "the floating pane moves by its heading");
     let title = rect_of(&w, "shapes.title").center();
     double_click(&mut w, title);
     assert_eq!(state(&w)["shapesFloating"], false);
@@ -1735,7 +1784,7 @@ fn the_pane_floats_by_its_heading_and_docks_by_a_double_click() {
     key(&mut w, Key::Space, Modifiers::ALT);
     click_on(&mut w, "shapes.paneMenu.float");
     assert_eq!(state(&w)["shapesFloating"], true);
-    run_command(&mut w, "window.shapesFloat", json!({"floating": false}));
+    run_command(&mut w, "window.paneFloat", json!({"pane": "shapes", "floating": false}));
     assert_eq!(rect_of(&w, "shapes.pane"), docked);
 }
 
@@ -1747,7 +1796,7 @@ fn a_drop_below_a_floating_quick_group_reaches_the_drawing() {
     for master in flow.masters() {
         run_command(&mut w, "stencil.add_quick", json!({"stencil": "flowchart", "master": master.id}));
     }
-    run_command(&mut w, "window.shapesFloat", json!({"floating": true}));
+    run_command(&mut w, "window.paneFloat", json!({"pane": "shapes", "floating": true}));
     let heading = rect_of(&w, "shapes.title").center();
     drag(&mut w, heading, vec2(240.0, 22.0 - heading.y));
     w.rest();
@@ -2218,7 +2267,7 @@ fn a_look_at_the_pane() {
             click_on(&mut w, "shapes.collapse");
             shot(&w, "strip");
             click_on(&mut w, "shapes.expand");
-            run_command(&mut w, "window.shapesFloat", json!({"floating": true}));
+            run_command(&mut w, "window.paneFloat", json!({"pane": "shapes", "floating": true}));
             shot(&w, "floating");
         }
     }

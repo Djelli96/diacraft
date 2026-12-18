@@ -826,19 +826,21 @@ mod guard_of_an_edit {
         // A figure that leaves room for 200 cells more, beside nothing else.
         b.model_most = held + held / 2;
         add_cells(&mut b, 2, 200).expect("room for them");
-        let after_one = b.model_held().unwrap();
+        // The edit's landings are looked for through the session's index of the page's chunks and its routing scene, which it keeps and charges beside the drawing.
+        let beside = |s: &Session| s.route_scene_held() + s.page_index.held_bytes();
+        let after_one = b.model_held().unwrap() + beside(&b);
         assert_eq!(crate::memory::held() - base, after_one, "the hold moves with each edit");
         b.execute("edit.undo", &json!({})).unwrap();
-        assert_eq!(crate::memory::held() - base, b.model_held().unwrap(), "and with an undo, which leaves the count as it was");
+        assert_eq!(crate::memory::held() - base, b.model_held().unwrap() + beside(&b), "and with an undo, which leaves the count as it was");
         // Another session in the process holds a drawing of the same size: what is left of the figure for the first is what that one does not hold, and 200 cells more are refused.
         let a = opened(unshared(500));
         let others = a.model_held().unwrap();
-        assert_eq!(crate::memory::held() - base, b.model_held().unwrap() + others);
+        assert_eq!(crate::memory::held() - base, b.model_held().unwrap() + beside(&b) + others);
         let refused = add_cells(&mut b, 3, 200).expect_err("the other session holds what the figure left");
         assert!(refused.to_string().contains("hold more than"), "{refused}");
         // When the other session is gone its hold is given back, and the edit is made.
         drop(a);
-        assert_eq!(crate::memory::held() - base, b.model_held().unwrap(), "a dropped session gives its hold back");
+        assert_eq!(crate::memory::held() - base, b.model_held().unwrap() + beside(&b), "a dropped session gives its hold back");
         add_cells(&mut b, 3, 200).expect("room for them again");
     }
 
@@ -1883,10 +1885,10 @@ mod guard_of_an_edit {
         assert_eq!(save_check_within(doc, &caps), Ok(()), "{what}: {f:?}");
     }
 
-    #[test]
-    fn every_built_in_master_dropped_is_saved_within_its_figures() {
+    /// Drops each master of `masters` into a drawing of its own and checks its figures, and answers how many were dropped.
+    fn drop_masters_within_their_figures(masters: impl Iterator<Item = &'static crate::stencil::MasterSpec>) -> usize {
         let mut dropped = 0;
-        for master in crate::stencil::all_masters() {
+        for master in masters {
             let mut s = new_drawing();
             let drop = |s: &mut Session, x: f64| s.execute("shape.drop", &json!({"master": master.id, "page": 1, "x": x, "y": 3.0}));
             if drop(&mut s, 3.0).is_err() {
@@ -1900,7 +1902,66 @@ mod guard_of_an_edit {
             }
             within_its_figures(s.document().expect("a document"), master.id);
         }
-        assert!(dropped > 400, "the masters were dropped: {dropped}");
+        dropped
+    }
+
+    /// The built-in masters are dropped in this many groups, one test each, which nextest runs side by side: together they take every master once.
+    const MASTER_GROUPS: usize = 6;
+
+    /// The built-in masters of one group, in the catalogue's order: every master whose place there leaves `group` when divided by [`MASTER_GROUPS`].
+    fn masters_of_group(group: usize) -> impl Iterator<Item = &'static crate::stencil::MasterSpec> {
+        crate::stencil::all_masters().skip(group).step_by(MASTER_GROUPS)
+    }
+
+    #[test]
+    fn every_built_in_master_dropped_is_saved_within_its_figures_group_1() {
+        let dropped = drop_masters_within_their_figures(masters_of_group(0));
+        assert!(dropped > 400 / MASTER_GROUPS, "the masters were dropped: {dropped}");
+    }
+
+    #[test]
+    fn every_built_in_master_dropped_is_saved_within_its_figures_group_2() {
+        let dropped = drop_masters_within_their_figures(masters_of_group(1));
+        assert!(dropped > 400 / MASTER_GROUPS, "the masters were dropped: {dropped}");
+    }
+
+    #[test]
+    fn every_built_in_master_dropped_is_saved_within_its_figures_group_3() {
+        let dropped = drop_masters_within_their_figures(masters_of_group(2));
+        assert!(dropped > 400 / MASTER_GROUPS, "the masters were dropped: {dropped}");
+    }
+
+    #[test]
+    fn every_built_in_master_dropped_is_saved_within_its_figures_group_4() {
+        let dropped = drop_masters_within_their_figures(masters_of_group(3));
+        assert!(dropped > 400 / MASTER_GROUPS, "the masters were dropped: {dropped}");
+    }
+
+    #[test]
+    fn every_built_in_master_dropped_is_saved_within_its_figures_group_5() {
+        let dropped = drop_masters_within_their_figures(masters_of_group(4));
+        assert!(dropped > 400 / MASTER_GROUPS, "the masters were dropped: {dropped}");
+    }
+
+    #[test]
+    fn every_built_in_master_dropped_is_saved_within_its_figures_group_6() {
+        let dropped = drop_masters_within_their_figures(masters_of_group(5));
+        assert!(dropped > 400 / MASTER_GROUPS, "the masters were dropped: {dropped}");
+    }
+
+    #[test]
+    fn every_built_in_master_dropped_is_saved_within_its_figures_groups_hold_every_master_once() {
+        let mut walked = 0;
+        let mut ids = std::collections::BTreeSet::new();
+        for group in 0..MASTER_GROUPS {
+            assert!(masters_of_group(group).next().is_some(), "group {group} holds a master");
+            for master in masters_of_group(group) {
+                walked += 1;
+                ids.insert(master.id);
+            }
+        }
+        let all = crate::stencil::all_masters().count();
+        assert_eq!((walked, ids.len()), (all, all), "the groups hold the masters there are, each once");
     }
 
     /// The figures the guard kept of the session's drawing are never under those of a walk of it.

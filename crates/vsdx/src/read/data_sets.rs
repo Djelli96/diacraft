@@ -1,10 +1,13 @@
-//! The data parts read into the model (FEAT.LINKDATA.VSDX; the forms are `crate::data_parts`'s). The document's relationship
+//! The data parts read into the model (the forms are `crate::data_parts`'s). The document's relationship
 //! of the type `recordsets` names the list of data sets, the one of the type `connections` the list of connections, and each `DataRecordSet`'s `Rel` names the part of its rows.
 //!
 //! **Opening a file never connects to, queries or reads what a connection names**: the source is only what the connection's text says.
 //!
 //! **A data set DiaCraft cannot read in full is read only**: one with no rows part, rows that do not read, a column of a type that is none, a connection of another form or none,
 //! or a command DiaCraft does not run. Its rows' bytes are kept, and a save writes them as they were.
+//!
+//! **What a record holds that the model has no field for is kept with it** (`markup.rs`): attributes, nodes and numbers that are no numbers. A rows part that several data sets name is
+//! parsed once (`shared_rows.rs`).
 //!
 //! **What cannot be a data set of the model is held as bytes**, as before, with a note: a list that does not read, more data sets, columns or links than the model holds, two sets or
 //! columns of one name, or more memory than the read has. A link or a conflict that names a shape the drawing does not have, a link that names a row the rows do not hold, and a row that repeats
@@ -14,21 +17,25 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::data_sets::{
-    Cell, Column, ColumnType, Conflict, ConflictKind, Connection, DEFAULT_COLUMN_WIDTH, DataSet, DataSetParts, DataSets, FileRecord, Key, Link,
-    LinkRule, LinkTarget, MAX_DATA_COLUMNS, MAX_DATA_SETS, MAX_LINK_RULES, MAX_ROW_LINKS, ReadOnly, Row, SetsRecord, Sort, WindowState,
+    Cell, Column, ColumnType, Conflict, ConflictKind, Connection, DEFAULT_COLUMN_WIDTH, DataRecord, DataSet, DataSetParts, DataSets, FileRecord, Key,
+    Link, LinkReplace, LinkRule, LinkTarget, MAX_DATA_COLUMNS, MAX_DATA_SETS, MAX_LINK_RULES, MAX_ROW_LINKS, ReadOnly, Row, SetsRecord, Sort,
+    WindowState,
 };
 use diacraft_doc::{Document, Passthrough, RawAttrs, RawNode, ShapeList};
 use diacraft_formula::currency_by_id;
-use diacraft_opc::xml::El;
+use diacraft_opc::xml::{El, Node};
 use diacraft_sheetxml::passthrough::{element_bytes, element_cost, keep, raw_element};
 
-use crate::data_parts::{Rowset, connections_type, read_rowset, recordsets_type, source_of};
+use crate::data_parts::{MAX_DATA_PART_BYTES, Rowset, connections_type, recordsets_type, source_of};
 use crate::error::VsdxError;
 use crate::ns::{NS_2012, NS_REL, Scope, ScopeExt};
 use crate::reader::Reader;
 
-/// The most bytes of one data part that is read: a rowset of 16,384 rows of a hundred short values is under this.
-const MAX_DATA_PART_BYTES: u64 = 64 * 1024 * 1024;
+mod markup;
+mod shared_rows;
+
+use markup::{Extras, keep_next_row_text};
+use shared_rows::SharedRows;
 
 /// The most attributes the model keeps beside the fields of one record, and the most elements beside them in a part.
 const MAX_RAW_ATTRS: usize = 64;
@@ -68,7 +75,7 @@ fn flag(text: &str) -> bool {
 
 /// Whether the attribute is a declaration of one of the namespaces the writer declares, or `xml:space`: no content.
 fn declaration(name: &str, value: &str) -> bool {
-    name == "xml:space" || (name == "xmlns" && value == NS_2012) || (name.starts_with("xmlns:") && value == NS_REL)
+    name == "xml:space" || (name == "xmlns" && value == NS_2012) || (name == "xmlns:r" && value == NS_REL)
 }
 
 fn keep_attr(raw: &mut RawAttrs, name: &str, value: &str) -> Result<(), Held> {
@@ -125,12 +132,24 @@ struct Element<'a> {
     bad_type: bool,
     sort: Option<(Arc<str>, bool)>,
     keys: Vec<Arc<str>>,
-    key_elements: Vec<(usize, &'a El)>,
-    maps: Vec<(u32, u32, u32)>,
-    conflicts: Vec<(u32, u32, u32)>,
+    key_elements: Vec<(usize, &'a El, Scope)>,
+    maps: Vec<Place>,
+    conflicts: Vec<Place>,
+    /// The links and conflicts that lack a number.
+    unnumbered: usize,
+    /// The `NextRowID` that is no number.
+    next_row_text: Option<Arc<str>>,
     rules: Vec<LinkRule>,
     parts: DataSetParts,
     record: FileRecord,
+}
+
+/// What a `RowMap` or a `RefreshConflict` names, and what it holds beside.
+struct Place {
+    row: u32,
+    page: u32,
+    shape: u32,
+    extras: Extras,
 }
 
 /// A data set read, with what the list needs of it.
@@ -157,13 +176,14 @@ fn link_rule(e: &El, columns: &[Column]) -> Option<LinkRule> {
 }
 
 /// One `DataColumn`, and whether its `DataType` is none of the eight.
-fn column(e: &El, at: usize) -> Result<(Column, bool), Held> {
+fn column(e: &El, at: usize) -> Result<(Column, bool, Extras), Held> {
     let required = |name: &str| e.attr(name).filter(|v| !v.is_empty()).ok_or(Held::because("a column with no ColumnNameID or Name"));
     let identity: Arc<str> = Arc::from(required("ColumnNameID")?);
     let mut column = Column::new(Arc::clone(&identity), required("Name")?);
     column.order = u32::try_from(at).unwrap_or(u32::MAX);
     column.width = DEFAULT_COLUMN_WIDTH;
     let mut bad_type = false;
+    let mut numbers = Extras::default();
     if let Some(read) = e.attr("DataType") {
         match number(read).and_then(ColumnType::from_code) {
             Some(kind) => column.kind = kind,
@@ -175,8 +195,14 @@ fn column(e: &El, at: usize) -> Result<(Column, bool), Held> {
         match k.as_str() {
             "ColumnNameID" | "Name" => {}
             "Label" => column.display_name = Arc::from(v),
-            "DisplayOrder" => column.order = number(v).unwrap_or(column.order),
-            "DisplayWidth" => column.width = number(v).unwrap_or(column.width),
+            "DisplayOrder" => match number(v) {
+                Some(n) => column.order = n,
+                None => numbers.number_is_none(k, v, column.order),
+            },
+            "DisplayWidth" => match number(v) {
+                Some(n) => column.width = n,
+                None => numbers.number_is_none(k, v, column.width),
+            },
             "DataType" => {
                 // A number of the eight is the type; `0` and anything else is also kept as it was.
                 if bad_type || column.kind == ColumnType::String {
@@ -202,7 +228,7 @@ fn column(e: &El, at: usize) -> Result<(Column, bool), Held> {
             _ => keep_attr(&mut column.raw, k, v)?,
         }
     }
-    Ok((column, bad_type))
+    Ok((column, bad_type, numbers))
 }
 
 impl Reader<'_> {
@@ -247,7 +273,7 @@ impl Reader<'_> {
     }
 
     /// A data part's tree, held in the pool until the caller gives its bytes back; `None` for one that does not read, is too large or does not fit. **Each parse comes out of the read's total of
-    /// XML bytes**: a part of rows is parsed for every data set that names it.
+    /// XML bytes.**
     fn data_tree(&mut self, name: &str) -> Result<Option<(El, u64)>, Held> {
         let Some(bytes) = self.bytes_of(name).filter(|bytes| bytes.len() as u64 <= MAX_DATA_PART_BYTES) else { return Ok(None) };
         self.take_xml_bytes(bytes.len()).map_err(|_| Held::because("more XML than the read takes"))?;
@@ -295,7 +321,11 @@ impl Reader<'_> {
             }
         }
         let mut typed = 0_usize;
-        for child in root.elements() {
+        for node in &root.children {
+            let Node::El(child) = node else {
+                self.keep_node(&mut out.kept, typed, node)?;
+                continue;
+            };
             if child.local() != "DataConnection" {
                 self.keep_child(&mut out.kept, typed, child)?;
                 continue;
@@ -309,7 +339,11 @@ impl Reader<'_> {
                 self.pay((k.len() as u64).saturating_add(v.len() as u64).saturating_add(64))?;
                 keep_attr(&mut attrs, k, v)?;
             }
-            out.list.push(Arc::new(Connection { id, attrs }));
+            let mut inside = Passthrough::new();
+            for node in &child.children {
+                self.keep_node(&mut inside, 0, node)?;
+            }
+            out.list.push(Arc::new(Connection { id, attrs, kept: inside }));
             typed += 1;
         }
         Ok(out)
@@ -378,7 +412,12 @@ impl Reader<'_> {
         let mut derived = HashSet::new();
         let mut used = HashSet::new();
         let mut present = Present::default();
-        for child in root.elements() {
+        let mut shared = SharedRows::of(root, &sc, rels);
+        for node in &root.children {
+            let Node::El(child) = node else {
+                self.keep_node(&mut record.kept, sets.len(), node)?;
+                continue;
+            };
             let csc = sc.enter(child);
             if child.local() != "DataRecordSet" || !csc.ns_of(child).is_ours() {
                 self.keep_child(&mut record.kept, sets.len(), child)?;
@@ -388,7 +427,7 @@ impl Reader<'_> {
                 return Err(Held::because("more data sets than the model holds"));
             }
             let element = self.record_set_element(child, &csc)?;
-            let one = self.record_set(element, recordsets, rels, connections, doc, &mut present)?;
+            let one = self.record_set(element, recordsets, rels, connections, doc, &mut present, &mut shared)?;
             if let Some((column, ascending)) = one.sort {
                 sorts.push(Sort { set: one.set.id(), column, ascending });
             }
@@ -397,6 +436,7 @@ impl Reader<'_> {
             used.extend(one.connection);
             sets.push(one.set);
         }
+        self.give_bytes(shared.charged());
         record.unused_connections = connections.list.iter().filter(|c| !used.contains(&c.id)).cloned().collect();
         let active = active.filter(|id| sets.iter().any(|s: &DataSet| s.id() == *id));
         // What a VSDX file says of Refresh Data's box is in DiaCraft's own part (`carry`), which is read after this.
@@ -415,28 +455,52 @@ impl Reader<'_> {
             let v = v.as_str();
             match k.as_str() {
                 "ID" => out.id = number(v),
-                "ConnectionID" => out.connection = number(v),
+                "ConnectionID" => match number(v) {
+                    Some(n) => out.connection = Some(n),
+                    // Counts as absent, and is written as it was: the writer writes no number of its own for a set with no connection.
+                    None => keep_attr(&mut out.record.attrs, k, v)?,
+                },
                 "Command" => out.record.command = Some(Arc::from(v)),
                 "Name" => out.parts.name = Arc::from(v),
                 "TimeRefreshed" => out.parts.settings.time_refreshed = Some(Arc::from(v)),
-                "NextRowID" => out.parts.next_row_id = number(v).unwrap_or(0),
+                "NextRowID" => match number(v) {
+                    Some(n) => out.parts.next_row_id = n,
+                    None => out.next_row_text = Some(Arc::from(v)),
+                },
                 "RowOrder" => out.row_order = Some(Arc::from(v)),
                 "RefreshOverwriteAll" => out.parts.settings.overwrite = flag(v),
                 "RefreshNoReconciliationUI" => out.parts.settings.no_conflict_window = flag(v),
-                "RefreshInterval" => out.parts.settings.interval = number(v).unwrap_or(0),
-                "Options" => out.parts.settings.options = number(v).unwrap_or(0),
+                // One that is no number counts as 0, and is written as it was while the value stays 0 (a writer writes no number of its own for 0).
+                "RefreshInterval" => match number(v) {
+                    Some(n) => out.parts.settings.interval = n,
+                    None => keep_attr(&mut out.record.attrs, k, v)?,
+                },
+                "Options" => match number(v) {
+                    Some(n) => out.parts.settings.options = n,
+                    None => keep_attr(&mut out.record.attrs, k, v)?,
+                },
+                // Never and Always are the rule; any other value counts as Prompt and is kept as read.
+                "ReplaceLinks" if matches!(v, "0" | "1") => {
+                    out.parts.settings.replace_links = number(v).and_then(LinkReplace::from_code).unwrap_or_default()
+                }
                 _ if declaration(k, v) => {}
                 _ => keep_attr(&mut out.record.attrs, k, v)?,
             }
         }
         let mut typed = 0_usize;
-        for child in e.elements() {
+        for node in &e.children {
+            let Node::El(child) = node else {
+                self.keep_node(&mut out.record.kept, typed, node)?;
+                continue;
+            };
             let csc = sc.enter(child);
             let ours = csc.ns_of(child).is_ours();
-            let ids =
-                |a: &str, b: &str, c: &str| Some((child.attr(a).and_then(number)?, child.attr(b).and_then(number)?, child.attr(c).and_then(number)?));
             match child.local() {
-                "Rel" if ours && out.rel_id.is_none() => out.rel_id = csc.rel_id(child).map(str::to_owned),
+                "Rel" if ours && out.rel_id.is_none() && csc.rel_id(child).is_some() => {
+                    out.rel_id = csc.rel_id(child).map(str::to_owned);
+                    let extras = self.extras(child, &csc, &[], |_| false)?;
+                    out.record.records.extend(extras.of(DataRecord::Rel));
+                }
                 "DataColumns" if ours && out.columns.is_empty() => self.data_columns(child, &mut out)?,
                 "PrimaryKey" if ours => {
                     // Every one counts, whether it names a column or not.
@@ -444,27 +508,37 @@ impl Reader<'_> {
                         return Err(Held::because("a key of more columns than the model holds"));
                     }
                     out.keys.extend(child.attr("ColumnNameID").map(Arc::from));
-                    out.key_elements.push((typed, child));
+                    out.key_elements.push((typed, child, csc));
                 }
                 "RowMap" if ours => {
                     if out.maps.len() >= MAX_LINKS_PER_SET {
                         return Err(Held::because("more links than the model holds"));
                     }
                     self.pay(LINK_BYTES)?;
-                    out.maps.extend(ids("RowID", "PageID", "ShapeID"));
+                    match self.place(child, &csc)? {
+                        Some(place) => out.maps.push(place),
+                        None => out.unnumbered += 1,
+                    }
                 }
                 "RefreshConflict" if ours => {
                     if out.conflicts.len() >= MAX_LINKS_PER_SET {
                         return Err(Held::because("more conflicts than the model holds"));
                     }
                     self.pay(LINK_BYTES)?;
-                    out.conflicts.extend(ids("RowID", "PageID", "ShapeID"));
+                    match self.place(child, &csc)? {
+                        Some(place) => out.conflicts.push(place),
+                        None => out.unnumbered += 1,
+                    }
                 }
                 "AutoLinkComparison" if ours => {
                     self.pay(LINK_BYTES)?;
-                    match link_rule(child, &out.columns).filter(|_| out.rules.len() < MAX_LINK_RULES) {
-                        Some(rule) => out.rules.push(rule),
-                        // A rule the model cannot hold stays as it was.
+                    match link_rule(child, &out.columns).filter(|rule| out.rules.len() < MAX_LINK_RULES && !out.rules.contains(rule)) {
+                        Some(rule) => {
+                            let extras = self.extras(child, &csc, &["ColumnName", "ContextType", "ContextTypeLabel"], |_| false)?;
+                            out.record.records.extend(extras.of(DataRecord::Rule(rule.clone())));
+                            out.rules.push(rule);
+                        }
+                        // A rule the model cannot hold, and one that repeats another, stay as they were.
                         None => {
                             self.keep_child(&mut out.record.kept, typed, child)?;
                             continue;
@@ -481,6 +555,14 @@ impl Reader<'_> {
         Ok(out)
     }
 
+    /// A `RowMap` or a `RefreshConflict` and what it holds beside its three numbers; `None` for one that lacks a number.
+    fn place(&mut self, e: &El, sc: &Scope) -> Result<Option<Place>, Held> {
+        let read = |name: &str| e.attr(name).and_then(number);
+        let (Some(row), Some(page), Some(shape)) = (read("RowID"), read("PageID"), read("ShapeID")) else { return Ok(None) };
+        let extras = self.extras(e, sc, &["RowID", "PageID", "ShapeID"], |_| false)?;
+        Ok(Some(Place { row, page, shape, extras }))
+    }
+
     fn data_columns(&mut self, e: &El, out: &mut Element<'_>) -> Result<(), Held> {
         let (mut sort_column, mut ascending) = (None, true);
         for (k, v) in &e.attrs {
@@ -491,16 +573,31 @@ impl Reader<'_> {
                 _ => keep_attr(&mut out.record.columns_attrs, k, v)?,
             }
         }
-        for child in e.elements().filter(|c| c.local() == "DataColumn") {
+        let mut inside = Extras::default();
+        let mut typed = 0_usize;
+        for node in &e.children {
+            let child = match node {
+                Node::El(child) if child.local() == "DataColumn" => child,
+                other => {
+                    self.keep_node(&mut inside.kept, typed, other)?;
+                    continue;
+                }
+            };
             if out.columns.len() >= MAX_DATA_COLUMNS {
                 return Err(Held::because("more columns than a data set holds"));
             }
             let size: usize = child.attrs.iter().map(|(k, v)| k.len().saturating_add(v.len())).sum();
             self.pay(COLUMN_BYTES.saturating_add(size as u64))?;
-            let (column, bad) = column(child, out.columns.len())?;
+            let (column, bad, mut extras) = column(child, out.columns.len())?;
+            for node in &child.children {
+                self.keep_node(&mut extras.kept, 0, node)?;
+            }
+            out.record.records.extend(extras.of(DataRecord::Column(Arc::clone(&column.identity))));
             out.bad_type |= bad;
             out.columns.push(column);
+            typed += 1;
         }
+        out.record.records.extend(inside.of(DataRecord::Columns));
         // The column a sort names is found by its name, else by the name of its field.
         out.sort = sort_column.and_then(|named| {
             let found = out.columns.iter().find(|c| &*c.identity == named).or_else(|| out.columns.iter().find(|c| &*c.field_name == named))?;
@@ -510,6 +607,7 @@ impl Reader<'_> {
     }
 
     /// A data set of an element: its rows, its connection, its links and conflicts.
+    #[expect(clippy::too_many_arguments, reason = "the parts of one data set are read from what the list's read holds")]
     fn record_set(
         &mut self,
         mut e: Element<'_>,
@@ -518,6 +616,7 @@ impl Reader<'_> {
         connections: &ConnectionList,
         doc: &Document,
         present: &mut Present,
+        shared: &mut SharedRows,
     ) -> Result<One, Held> {
         let id = e.id.ok_or(Held::because("a data set with no ID"))?;
         let rel = e.rel_id.as_deref().and_then(|id| rels.items.iter().find(|r| r.id == id));
@@ -527,7 +626,7 @@ impl Reader<'_> {
             None => Some(ReadOnly::NoRows),
         };
         let rows = match &part {
-            Some(part) => match self.rows_of_part(part, &e.columns)? {
+            Some(part) => match self.rows_of_part(part, &e.columns, shared)? {
                 Some(rows) => rows,
                 None => {
                     why = Some(ReadOnly::Rows);
@@ -559,23 +658,15 @@ impl Reader<'_> {
             }
         }
         e.parts.key = if named.is_empty() { Key::RowOrder } else { Key::Columns(named) };
-        if !rows_read {
-            for (after, element) in std::mem::take(&mut e.key_elements) {
-                self.keep_child(&mut e.record.kept, after, element)?;
-            }
-            if let Some(order) = &e.row_order {
-                keep_attr(&mut e.record.attrs, "RowOrder", order)?;
-            }
-        }
+        self.key_records(&mut e, rows_read)?;
         let derived =
             rel.filter(|r| part.as_deref().is_some_and(|p| r.target_raw == crate::write::relative_target(recordsets, p))).map(|r| r.id.clone());
         e.record.part = part.as_deref().map(Arc::from);
         e.record.rel_id = e.rel_id.as_deref().map(Arc::from);
         if why.is_some()
-            && let Some(bytes) = part.as_deref().and_then(|p| self.bytes_of(p))
+            && let Some(part) = &part
         {
-            self.pay(bytes.len() as u64)?;
-            e.record.rowset = Some(Arc::from(bytes));
+            e.record.rowset = self.shared_bytes(part, shared)?;
         }
         if let Some(why) = why {
             self.notes.warn("data_set_read_only", || format!("data set {id} is read only: {}", why.tip()));
@@ -588,7 +679,44 @@ impl Reader<'_> {
         parts.file = Some(e.record);
         let mut set = DataSet::new(parts).map_err(|_| Held::because("a data set the model cannot hold"))?;
         set.set_link_rules(e.rules).map_err(|_| Held::because("a data set the model cannot hold"))?;
+        if let Some(text) = e.next_row_text {
+            keep_next_row_text(&mut set, &text);
+        }
         Ok(One { set, sort: e.sort, part, derived, connection: e.connection })
+    }
+
+    /// The key elements of a data set as markup of the records they are, and whole where they are not: those of a data set whose rows did not read, one that names no column of
+    /// the set, and one that names a column another named already.
+    fn key_records(&mut self, e: &mut Element<'_>, rows_read: bool) -> Result<(), Held> {
+        let mut seen: Vec<Arc<str>> = Vec::new();
+        for (after, element, sc) in std::mem::take(&mut e.key_elements) {
+            let known =
+                element.attr("ColumnNameID").and_then(|name| e.columns.iter().find(|c| &*c.identity == name)).map(|c| Arc::clone(&c.identity));
+            match known.filter(|name| rows_read && !seen.contains(name)) {
+                Some(column) => {
+                    self.key_markup(&mut e.record, &column, element, &sc)?;
+                    seen.push(column);
+                }
+                None => self.keep_child(&mut e.record.kept, after, element)?,
+            }
+        }
+        if !rows_read && let Some(order) = &e.row_order {
+            keep_attr(&mut e.record.attrs, "RowOrder", order)?;
+        }
+        Ok(())
+    }
+
+    /// What one `PrimaryKey` and each of its `RowKeyValue`s hold beside the model's.
+    fn key_markup(&mut self, record: &mut FileRecord, column: &Arc<str>, element: &El, sc: &Scope) -> Result<(), Held> {
+        let row_of = |child: &El| (child.local() == "RowKeyValue").then(|| child.attr("RowID").and_then(number)).flatten();
+        let extras = self.extras(element, sc, &["ColumnNameID"], |child| row_of(child).is_some())?;
+        record.records.extend(extras.of(DataRecord::Key(Arc::clone(column))));
+        for child in element.elements() {
+            let Some(row) = row_of(child) else { continue };
+            let extras = self.extras(child, &sc.enter(child), &["RowID", "Value"], |_| false)?;
+            record.records.extend(extras.of(DataRecord::KeyValue { column: Arc::clone(column), row }));
+        }
+        Ok(())
     }
 
     /// The links and conflicts of the element, into its parts: those that name a shape of the drawing and a row of the set, a shape once.
@@ -597,7 +725,7 @@ impl Reader<'_> {
         let mut linked: HashSet<(u32, u32)> = HashSet::new();
         let mut per_row: HashMap<u32, usize> = HashMap::new();
         let (mut no_shape, mut no_row, mut twice) = (0_usize, 0_usize, 0_usize);
-        for &(row, page, shape) in &e.maps {
+        for Place { row, page, shape, extras } in std::mem::take(&mut e.maps) {
             if !present.holds(doc, (page, shape)) {
                 no_shape += 1;
             } else if rows_read && !ids.contains(&row) {
@@ -611,18 +739,24 @@ impl Reader<'_> {
                     return Err(Held::because("more shapes linked to a row than the model holds"));
                 }
                 e.parts.links.push(Link { row, page, shape });
+                e.record.records.extend(extras.of(DataRecord::Link { row, page, shape }));
             }
         }
         // A conflict names a row that is gone, or one that can no longer be told apart from another.
-        e.parts.conflicts = e
-            .conflicts
-            .iter()
-            .filter(|&&(_, page, shape)| present.holds(doc, (page, shape)))
-            .map(|&(row, page, shape)| {
-                let kind = if ids.contains(&row) { ConflictKind::RowRepeated } else { ConflictKind::RowDeleted };
-                Conflict { row, page, shape, kind }
-            })
-            .collect();
+        for Place { row, page, shape, extras } in std::mem::take(&mut e.conflicts) {
+            if !present.holds(doc, (page, shape)) {
+                continue;
+            }
+            let kind = if ids.contains(&row) { ConflictKind::RowRepeated } else { ConflictKind::RowDeleted };
+            e.parts.conflicts.push(Conflict { row, page, shape, kind });
+            e.record.records.extend(extras.of(DataRecord::Conflict { row, page, shape }));
+        }
+        if e.unnumbered > 0 {
+            let count = e.unnumbered;
+            self.notes.warn("data_link_dropped", || {
+                format!("{count} links or conflicts of data set {set} lack a row, page or shape number and were left out")
+            });
+        }
         for (count, what) in
             [(no_shape, "a shape the drawing does not have"), (no_row, "a row the data set does not have"), (twice, "a shape linked already")]
         {
@@ -634,18 +768,14 @@ impl Reader<'_> {
     }
 
     /// The rows of a rows part, by the columns of the data set: `None` for a part that does not read as rows of them (a column the set does not have).
-    fn rows_of_part(&mut self, part: &str, columns: &[Column]) -> Result<Option<Vec<Row>>, Held> {
-        let Some((root, held)) = self.data_tree(part)? else { return Ok(None) };
-        let rowset = read_rowset(&root);
-        let rows = match rowset {
-            Some(rowset) => self.rows_by_column(rowset, columns),
+    fn rows_of_part(&mut self, part: &str, columns: &[Column], shared: &mut SharedRows) -> Result<Option<Vec<Row>>, Held> {
+        match self.rowset_of_part(part, shared)? {
+            Some(rowset) => self.rows_by_column(&rowset, columns),
             None => Ok(None),
-        };
-        self.give_bytes(held);
-        rows
+        }
     }
 
-    fn rows_by_column(&mut self, rowset: Rowset, columns: &[Column]) -> Result<Option<Vec<Row>>, Held> {
+    fn rows_by_column(&mut self, rowset: &Rowset, columns: &[Column]) -> Result<Option<Vec<Row>>, Held> {
         let places: HashMap<&str, usize> = rowset.headings.iter().enumerate().map(|(at, h)| (h.as_str(), at)).collect();
         if places.len() != rowset.headings.len() || rowset.headings.iter().any(|h| !columns.iter().any(|c| &*c.identity == h)) {
             return Ok(None);
@@ -660,7 +790,7 @@ impl Reader<'_> {
         let mut rows = Vec::with_capacity(rowset.rows.len());
         let mut seen = HashSet::new();
         let (mut unnumbered, mut repeated) = (0_usize, 0_usize);
-        for row in rowset.rows {
+        for row in &rowset.rows {
             let Some(id) = row.number else {
                 unnumbered += 1;
                 continue;
@@ -673,9 +803,9 @@ impl Reader<'_> {
             let text: usize = row.values.iter().map(|(_, value)| value.len()).sum();
             self.pay(ROW_BYTES.saturating_add((columns.len() as u64).saturating_mul(CELL_BYTES)).saturating_add(text as u64))?;
             let mut cells: Vec<Cell> = vec![None; columns.len()];
-            for (place, value) in row.values {
-                if let Some(cell) = column_of.get(place).copied().flatten().and_then(|column| cells.get_mut(column)) {
-                    *cell = Some(value.into_boxed_str());
+            for (place, value) in &row.values {
+                if let Some(cell) = column_of.get(*place).copied().flatten().and_then(|column| cells.get_mut(column)) {
+                    *cell = Some(value.as_str().into());
                 }
             }
             rows.push(Row { id, values: cells.into_boxed_slice() });

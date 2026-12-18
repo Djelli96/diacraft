@@ -645,13 +645,9 @@ impl<'p> Reader<'p> {
             }
             match self.decode_in(|budget, notes| diacraft_sheetxml::model::decode_data_source(item.fragment, budget, notes)) {
                 Decoded::Made(source, notes) => {
-                    let rule = item.wrapper.attr("replace-links").and_then(diacraft_doc::data_sets::LinkReplace::from_word);
                     let sets = Arc::make_mut(&mut doc.data_sets);
                     if let Some(set) = sets.get_mut(id) {
                         set.set_source(Some(source));
-                        if let Some(rule) = rule {
-                            set.settings_mut().replace_links = rule;
-                        }
                     }
                     if item.wrapper.attr("refresh-on-open") == Some("1") && !sets.window().refresh_on_open {
                         let window = diacraft_doc::data_sets::WindowState { refresh_on_open: true, ..sets.window().clone() };

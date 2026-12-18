@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use diacraft_color::Rgba;
-use diacraft_render::export::{ExportError, PageLayout, export_png};
+use diacraft_render::export::{ExportError, PageLayout, export_png, export_png_on_white};
 use diacraft_render::{Paint, Pixmap, Renderer, SkipKind, Target, TextRun};
 use diacraft_testkit::build::ShapeBuilder;
 use kurbo::{Affine, BezPath, Shape as _, Stroke};
@@ -272,6 +272,56 @@ fn the_png_of_a_page_with_no_paper_is_transparent_where_nothing_is_drawn_and_not
     let inside = at(2.0, 1.5);
     // Half transparent red, written as straight colour: the red stays full, and only the alpha is half.
     assert!(inside[0] >= 253 && inside[1] <= 2 && inside[2] <= 2 && (126..=129).contains(&inside[3]), "{inside:?}");
+}
+
+#[test]
+fn a_page_laid_on_white_is_opaque_to_its_last_row_and_column() {
+    // 4.01 inches at 50 to the inch are 200 pixels and a half.
+    let doc = base().page(1, page(4.01, 4.01).shape(red_box())).build();
+    let pixels = |out: &[u8]| {
+        let mut reader = png::Decoder::new(std::io::Cursor::new(out)).read_info().expect("a PNG");
+        let mut pixels = vec![0u8; reader.output_buffer_size().expect("a size")];
+        reader.next_frame(&mut pixels).expect("pixels");
+        pixels
+    };
+    let mut coloured = Renderer::new();
+    coloured.set_paper(Some(Rgba::rgb(0, 0, 255)));
+    let plain = export_png(&mut coloured, &doc, 1, 50.0).expect("exports");
+    let laid = export_png_on_white(&mut Renderer::new(), &doc, 1, 50.0).expect("exports");
+    assert_eq!((laid.width, laid.height), (201, 201));
+    let (plain, laid) = (pixels(&plain.bytes), pixels(&laid.bytes));
+    // The box is 1 to 2 inches up the page, so row 125 is at its middle.
+    let (last, inside) = (200 * 201 * 4 + 400, (125 * 201 + 100) * 4);
+    assert!(plain[last + 3] < 255, "the last row is covered in part");
+    assert_eq!(laid[last..last + 4], [255; 4]);
+    assert_eq!((&laid[inside..inside + 4], &plain[inside..inside + 4]), (&[255, 0, 0, 255][..], &[255, 0, 0, 255][..]), "what is drawn is as it was");
+    assert!(laid.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 255));
+}
+
+#[test]
+fn a_png_on_white_paper_is_opaque_to_its_last_row_and_column() {
+    // 8.27 by 11.69 inches at 96 to the inch are 793.92 by 1,122.24 pixels.
+    let doc = base().page(1, page(8.27, 11.69)).build();
+    let out = export_png(&mut Renderer::new(), &doc, 1, 96.0).expect("exports");
+    assert_eq!((out.width, out.height), (794, 1123));
+    let mut reader = png::Decoder::new(std::io::Cursor::new(out.bytes.as_slice())).read_info().expect("a PNG");
+    let mut pixels = vec![0u8; reader.output_buffer_size().expect("a size")];
+    reader.next_frame(&mut pixels).expect("pixels");
+    let not_opaque = pixels.as_chunks::<4>().0.iter().filter(|pixel| pixel[3] != 255).count();
+    assert_eq!(not_opaque, 0, "white paper is opaque to the last row and column");
+}
+
+#[test]
+fn a_png_with_no_paper_keeps_its_clear_edge() {
+    let doc = base().page(1, page(8.27, 11.69).shape(red_box())).build();
+    let mut renderer = Renderer::new();
+    renderer.set_paper(None);
+    let out = export_png(&mut renderer, &doc, 1, 96.0).expect("exports");
+    assert_eq!((out.width, out.height), (794, 1123));
+    let mut reader = png::Decoder::new(std::io::Cursor::new(out.bytes.as_slice())).read_info().expect("a PNG");
+    let mut pixels = vec![0u8; reader.output_buffer_size().expect("a size")];
+    reader.next_frame(&mut pixels).expect("pixels");
+    assert_eq!(pixels[pixels.len() - 4..], [0, 0, 0, 0], "no paper: the last, partly covered pixel is clear");
 }
 
 #[test]

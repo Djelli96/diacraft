@@ -1,8 +1,8 @@
 ---
 id: shape-operations
 title: Combine and cut shapes with the shape operations
-summary: Unite, combine, fragment, intersect, subtract, join and trim shapes, draw lines a distance from them with Offset, and smooth paths with Fit Curve.
-keywords: operations, shape operations, union, unite, merge, combine, fragment, intersect, subtract, cut out, hole, join, trim, offset, outline, fit curve, smooth, simplify, boolean
+summary: Unite, combine, fragment, intersect, subtract, join and trim shapes, offset and smooth their paths, and fit a shape's box to what it draws.
+keywords: operations, shape operations, update alignment box, union, unite, merge, combine, fragment, intersect, subtract, cut out, hole, join, trim, offset, outline, fit curve, smooth, simplify, boolean
 description: Build new shapes from the outlines of others in DiaCraft: unite, combine, fragment, intersect, subtract, join and trim, offset a path, or smooth it.
 ---
 The shape operations make new shapes out of the outlines of the shapes you select. They are under [Operations](ctl:DrawShapeOperations) on the Draw tab, and under Operations in the Shape Design group of the Developer tab.
@@ -52,6 +52,18 @@ A tolerance of 0 changes nothing. Fit Curve is on the Draw tab only.
 
 In both dialogs nothing changes until **OK**. When the operation is refused, the dialog says why and stays open. **Cancel** or [Esc](key:Escape) closes it.
 
-## Not available yet {#later}
+## Update Alignment Box {#alignment-box}
 
-**Update Alignment Box**, the last row of the menu, is not available yet.
+[Update Alignment Box](ctl:ShapesObjectUpdateAlignmentBox) makes the box of each shape the box of what it draws. Use it after you change a shape's points, or when a shape draws past its box. Nothing you see moves. Only the box, its handles and the pin change.
+
+1. Select one or more shapes. A group takes the box of its members and of its own lines.
+2. Choose **Update Alignment Box**, the last row of Operations. The shapes stay selected.
+
+Some shapes are left as they are, and the status bar says why:
+
+- a shape whose size is locked against this (`LockCalcWH`);
+- a line or a connector, whose box runs between its ends;
+- a guide or a picture;
+- a shape whose formulas would move a point.
+
+A shape whose `UpdateAlignBox` cell is 1 is fitted again when you let go of one of its control handles. The `NoAlignBox` cell hides the box line of a selected shape, and `NoObjHandles` hides its handles.

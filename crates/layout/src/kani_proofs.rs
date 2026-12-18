@@ -7,6 +7,8 @@
 
 use crate::MAX_WORK;
 use crate::forest::csr;
+use crate::lanes::lane;
+use crate::layered::{Band, room_of};
 use crate::model::charged;
 
 /// `model::charged` (`Work::charge`'s arithmetic, the budget of work a layout charges before each pass) for **three** charges in a row of any steps, each taken
@@ -64,4 +66,45 @@ fn the_list_of_each_shape_holds_the_shapes_its_pairs_lead_to_in_their_order() {
     assert!(listed == valid);
     kani::cover!((valid == 4) & (lists.row(0).len() == 2), "a shape with two pairs");
     kani::cover!(valid < 4, "a pair from no shape");
+}
+
+/// `layered::room_of`: the stand-in that takes the room of a label is inside its run, and it is the one `skeleton` makes as wide, at the middle step of a connector over `count + 1`
+/// layers; an empty run has none.
+#[kani::proof]
+fn the_label_of_a_connector_has_its_room_at_the_middle_stand_in_of_its_run() {
+    let count: u32 = kani::any();
+    match room_of(count) {
+        None => {
+            assert!(count == 0);
+        }
+        Some(at) => {
+            assert!(at < count as usize);
+            let span = u64::from(count) + 1;
+            assert!(at as u64 + 1 == span / 2);
+        }
+    }
+}
+
+/// `lanes::lane` for a run of two stand-ins of any places across on any of four layers, three of which have places along: a lane is a list of lines, two corners each, every corner
+/// on the place across of a stand-in of the run, and a label only where a room is asked for, on a stand-in's place across. (Three stand-ins on five layers ran CBMC out of memory.)
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_lane_is_lines_of_two_corners_on_the_places_of_its_stand_ins() {
+    let across: [f64; 2] = kani::any();
+    let layers: [u8; 2] = kani::any();
+    kani::assume(layers.iter().all(|&layer| layer < 4));
+    let run = [(across[0], usize::from(layers[0])), (across[1], usize::from(layers[1]))];
+    let bands = [0.0, 1.0, 2.0].map(|at| Band { middle: at, after: at + 0.5 });
+    let room: Option<u8> = kani::any();
+    let room = room.map(usize::from).filter(|&at| at < 3);
+    let made = lane(run.iter().copied(), room, &bands);
+    assert!(made.corners.len() % 2 == 0);
+    assert!(made.corners.len() <= 4);
+    for corner in &made.corners {
+        assert!(corner.0.to_bits() == across[0].to_bits() || corner.0.to_bits() == across[1].to_bits());
+    }
+    if let Some(label) = made.label {
+        assert!(room.is_some());
+        assert!(label.0.to_bits() == across[0].to_bits() || label.0.to_bits() == across[1].to_bits());
+    }
 }

@@ -128,6 +128,17 @@ fn pin_at(p: &Value, cmd: &str, k: f64) -> Result<PinAt> {
     }
 }
 
+/// The name of a place's step: a two-dimensional shape takes the reference's name, while a one-dimensional shape, or shapes of both kinds,
+/// keeps DiaCraft's.
+fn place_label(doc: &diacraft_doc::Document, page: u32, ids: &[u32]) -> &'static str {
+    let all_two_d = !ids.is_empty()
+        && draw::Named::of(doc, page, ids.iter().copied()).is_ok_and(|named| {
+            let reader = draw::Reader::new(doc);
+            ids.iter().all(|id| named.get(*id).is_some_and(|at| !reader.is_one_d(&diacraft_doc::SheetRef::Shape(at.clone()))))
+        });
+    if all_two_d { undo_label::SIZE_POSITION_TWO_D } else { undo_label::SET_POSITION }
+}
+
 /// Puts the pin of each shape named at `x` and/or `y` on the page → `{page, moved, unplaced}`: how many shapes moved, and how many were
 /// left because they have no place to move from or to (their pin is not a finite number, or a cell would be written past the page's reach). A shape
 /// whose pin is there already, or that has nothing of its own to move, is not counted, and when none moves the call is no undo step; a place the move locks hold to nothing
@@ -154,7 +165,8 @@ fn place(s: &mut Session, p: &Value) -> Result<Value> {
     };
     // The pull is on the axes given: an axis left out does not move, snapped or not.
     let (x, y) = snapped.as_ref().map_or((x, y), |sn| (x.map(|v| v + sn.dx), y.map(|v| v + sn.dy)));
-    let (mut out, held) = s.edit_if(undo_label::SET_POSITION, |doc| {
+    let label = s.document().map_or(undo_label::SET_POSITION, |doc| place_label(doc, page, &ids));
+    let (mut out, held) = s.edit_if(label, |doc| {
         // A shape is not placed on an axis its move locks hold, and is listed with words that say why.
         let placed = draw::place_shapes(doc, page, &ids, x.map(|v| v * k), y.map(|v| v * k)).map_err(|problem| problem.into_engine(ID))?;
         if placed.moved > 0 {

@@ -300,3 +300,6 @@ pub fn copy_offers_in(
     }
     Ok(offers)
 }
+
+#[cfg(kani)]
+mod kani_proofs;

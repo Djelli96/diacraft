@@ -14,7 +14,10 @@ use super::{CommandSpec, has_document, required_text, required_u32};
 use crate::Session;
 use crate::error::{Result, bad, failed};
 use crate::snap::guides::{add_guide, add_guide_point, delete_guide, delete_guides, move_guide, move_guide_point, move_guides, read_guides};
-use crate::snap::{Axis, DEFAULT_ZOOM, Edges, Nudge, OPTIONS, OwnFrame, Rect, STRENGTH_MAX, STRENGTHS, SnapSettings, Subject, Use};
+use crate::snap::{
+    Angles, Axis, DEFAULT_ZOOM, Edges, Hovered, MAX_ANGLES, NotAngles, Nudge, OPTIONS, OwnFrame, Rect, STRENGTH_MAX, STRENGTHS, SnapSettings,
+    Subject, Use,
+};
 use crate::undo_label;
 
 pub(super) fn specs() -> Vec<CommandSpec> {
@@ -37,14 +40,18 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              ruler: boolean, optional, snap to the ruler's subdivisions (flag 1 of SnapSettings); grid: boolean, optional, snap to the grid (2); guides: boolean, optional, snap to guides (4); \
              snap_handles: boolean, optional, a shape snaps to the corners and side middles of other shapes' boxes (8); snap_vertices: boolean, optional, a shape snaps to other shapes' vertices (16); \
              snap_connection_points: boolean, optional, a shape snaps to other shapes' connection points (32); snap_geometry: boolean, optional, a shape snaps to other shapes' outlines (256); \
-             alignment_box: boolean, optional, snap to the edges and middles of other shapes (512); snap_extensions: boolean, optional, snap to shape extensions (1024); \
+             alignment_box: boolean, optional, snap to the edges and middles of other shapes (512); \
+             snap_extensions: boolean, optional, a drawing tool's point snaps along the shape extension lines that the ext_ options turn on (1024); \
              intersections: boolean, optional, snap to where shape geometry crosses (65536); \
              glue_guides: boolean, optional, a connector's end glues to guides (flag 1 of GlueSettings); glue_handles: boolean, optional, to the corners and side middles of a shape's box (2); \
              glue_vertices: boolean, optional, to a shape's vertices (4); glue_connection_points: boolean, optional, to connection points (8); glue_geometry: boolean, optional, to a point on a shape's outline (32); \
-             ext_alignment_box: boolean, optional, extension line (flag 1 of SnapExtensions); ext_centre_axes: boolean, optional, (2); ext_tangents: boolean, optional, (4); \
-             ext_segment_ends: boolean, optional, (8); ext_segment_midpoints: boolean, optional, (16); ext_linear: boolean, optional, (32); ext_curved: boolean, optional, (64); \
-             ext_perpendicular_end: boolean, optional, (128); ext_perpendicular_mid: boolean, optional, (256); ext_horizontal_end: boolean, optional, (512); \
-             ext_vertical_end: boolean, optional, (1024); ext_ellipse_centres: boolean, optional, (2048); ext_isometric: boolean, optional, (4096); \
+             ext_alignment_box: boolean, optional, the sides of a shape's alignment box, run on (flag 1 of SnapExtensions); ext_centre_axes: boolean, optional, the lines through the middle of the box (2); \
+             ext_tangents: boolean, optional, the tangent of a curve where the pointer was over it (4); ext_segment_ends: boolean, optional, the ends of a segment (8); \
+             ext_segment_midpoints: boolean, optional, its middle (16); ext_linear: boolean, optional, a line run on from its end (32); ext_curved: boolean, optional, a curve run on from its end (64); \
+             ext_perpendicular_end: boolean, optional, the line at right angles to a segment at its end (128); ext_perpendicular_mid: boolean, optional, at its middle (256); \
+             ext_horizontal_end: boolean, optional, the level line through an end (512); ext_vertical_end: boolean, optional, the upright one (1024); \
+             ext_ellipse_centres: boolean, optional, the centre of an ellipse or an arc (2048); ext_isometric: boolean, optional, the lines through an end at the isometric angles (4096); \
+             isometric_angles: array of numbers, optional, at most 10 angles in degrees from -360 to 360, counterclockwise from level (SnapAngles), in place of the ones the drawing lists; \
              dynamic_grid: boolean, optional, the dynamic grid (DynamicGridEnabled: alignment with other shapes, the page margins, equal spacing); \
              strength_ruler: whole number, optional, 0 to 999 screen pixels, how far the ruler's subdivisions pull a shape (4 at first, the Rulers slider of the Advanced tab); \
              strength_grid: whole number, optional, 0 to 999 pixels, how far the grid's lines pull (5 at first, Grid); strength_guides: whole number, optional, 0 to 999 pixels, guides (10 at first, Guides); \
@@ -72,6 +79,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              nudge: object, optional, with a box: {direction, tick}, one press of an arrow key, direction being right, left, up or down, so the box goes to the next place it can snap to that way however far, \
              or by tick inches (the ruler's tick at the zoom when it is left out) when nothing is ahead, and dx and dy being the press; \
              view: array of four numbers, optional, [x0, y0, x1, y1], the visible part of the page in inches, so a resize stops at the width or height of a shape in it (every shape when it is left out); \
+             hovered: array of objects, optional, with a place: [{shape, x, y}], at most 3 places of shapes the pointer came near, the last one first, each with where it was over it, \
+             and the place is pulled along their extension lines while snap_extensions and the ext_ options have them on; \
              rotate: object, optional, with one id and no place or box: {angle, radius}, a turn by the rotation handle, angle being the pointer's in degrees counterclockwise and radius how far it is from the pin in inches, \
              and the answer's angle being where the turn comes to",
             has_document,
@@ -139,6 +148,7 @@ fn settings_json(s: &SnapSettings, words: &diacraft_doc::SnapWords) -> Value {
     for (index, def) in STRENGTHS.iter().enumerate() {
         out.insert(def.name.to_owned(), json!(s.strength.get(index)));
     }
+    out.insert("isometric_angles".to_owned(), json!(s.angles.degrees().collect::<Vec<_>>()));
     out.insert(
         "words".to_owned(),
         json!({ "SnapSettings": word(&words.snap), "GlueSettings": word(&words.glue), "SnapExtensions": word(&words.extensions), "DynamicGridEnabled": word(&words.dynamic_grid) }),
@@ -147,7 +157,7 @@ fn settings_json(s: &SnapSettings, words: &diacraft_doc::SnapWords) -> Value {
 }
 
 /// → the document's Snap & Glue settings, each option a boolean, the six snap strengths (`strength_ruler`, `strength_grid`, `strength_guides`, `strength_points`,
-/// `strength_geometry` and `strength_extensions`: whole screen pixels from 0 to 999), and `words`: the text of `SnapSettings`, `GlueSettings`, `SnapExtensions` and
+/// `strength_geometry` and `strength_extensions`: whole screen pixels from 0 to 999), `isometric_angles` in degrees, and `words`: the text of `SnapSettings`, `GlueSettings`, `SnapExtensions` and
 /// `DynamicGridEnabled` as the document holds them (`null` for one it lacks). The options are the flags of those words; only the
 /// two switches, `snap` and `glue`, and the strengths are DiaCraft's own, kept in its part of the file.
 fn settings(s: &mut Session, _: &Value) -> Result<Value> {
@@ -176,7 +186,23 @@ fn pixels(p: &Value, key: &str, cmd: &str) -> Result<Option<u16>> {
     }
 }
 
-/// Changes the options and the snap strengths named → the settings as `snap.settings` has them. The drawing is changed (unsaved) and **no undo step is made** (they are
+/// The isometric angles `p` gives: an array of at most ten numbers of degrees, else a refusal in words.
+fn angles(p: &Value, cmd: &str) -> Result<Option<Angles>> {
+    const KEY: &str = "isometric_angles";
+    let list = match p.get(KEY) {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::Array(list)) => list,
+        Some(_) => return Err(bad(cmd, format!("`{KEY}` must be an array of at most {MAX_ANGLES} numbers of degrees"))),
+    };
+    if list.len() > MAX_ANGLES {
+        return Err(bad(cmd, format!("`{KEY}`: {}", NotAngles::TooMany(list.len()))));
+    }
+    // A value that is no number is refused as a number that is no angle is.
+    let degrees: Vec<f64> = list.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect();
+    Angles::new(&degrees).map(Some).map_err(|why| bad(cmd, format!("`{KEY}`: {why}")))
+}
+
+/// Changes the options, the snap strengths and the isometric angles named → the settings as `snap.settings` has them. The drawing is changed (unsaved) and **no undo step is made** (they are
 /// settings of View > Visual Aids, "unsaved, not undo"; undo and redo leave them as they are set); nothing changes when every value given is the one the drawing holds.
 fn set(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "snap.set";
@@ -192,6 +218,7 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
             strengths.push((index, px));
         }
     }
+    let angles = angles(p, ID)?;
     s.edit_snap_setting(ID, |doc| {
         let before = SnapSettings::of(doc);
         let mut now = before;
@@ -201,11 +228,14 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
         for (index, px) in &strengths {
             now.strength.put(*index, *px);
         }
+        if let Some(angles) = angles {
+            now.angles = angles;
+        }
         let changed = now != before;
         if changed && !now.apply(doc) {
             return Err(failed(
                 ID,
-                "a word of the file's DocumentSettings is text that is not a whole number or a boolean, or the file's DiaCraft data is of a version this build does not change, so these options cannot be changed here",
+                "a word of the file's DocumentSettings is text that is not a whole number or a boolean, its list of isometric angles holds something else than angles, or the file's DiaCraft data is of a version this build does not change, so these options cannot be changed here",
             ));
         }
         Ok((settings_json(&now, &doc.snap_words()), changed))
@@ -224,6 +254,8 @@ struct AtWords {
     view: Option<[f64; 4]>,
     /// A turn by the rotation handle: the pointer's angle in degrees, and how far it is from the pin in inches.
     rotate: Option<(f64, f64)>,
+    /// The shapes the pointer came near, whose extension lines pull a place.
+    hovered: Hovered,
 }
 
 /// The most degrees a `rotate.angle` may be: past any angle a person types.
@@ -296,6 +328,7 @@ impl AtWords {
             nudge,
             view: snap_params::view_word(p.get("view"), cmd, "view")?,
             rotate,
+            hovered: snap_params::hovered_word(p.get("hovered"), cmd, "hovered")?,
         })
     }
 }
@@ -357,6 +390,12 @@ fn at(s: &mut Session, p: &Value) -> Result<Value> {
         }
         _ => return Err(bad(ID, "give x and y for a place, or left, bottom, right and top for a box, and not both")),
     };
+    if !words.hovered.is_empty() && !matches!(subject, Subject::Point(_)) {
+        return Err(bad(
+            ID,
+            "`hovered` goes with a place (`x` and `y`): the extension lines of the shapes the pointer came near pull a drawing tool's point",
+        ));
+    }
     if words.edges.is_some() && !matches!(subject, Subject::Edges(..)) {
         return Err(bad(ID, "`edges` goes with a box: the sides of it that a resize moves"));
     }
@@ -407,7 +446,17 @@ fn at(s: &mut Session, p: &Value) -> Result<Value> {
             .map(|f| OwnFrame { centre: (f.centre.0 + r.x0 - b.rect.x0, f.centre.1 + r.y0 - b.rect.y0), ..f }),
         _ => None,
     };
-    let ask = Ask { scaling, lock: words.lock, view: words.view, keep: words.keep, ratio, pressed: press, frame, ..Ask::at_zoom(zoom) };
+    let ask = Ask {
+        scaling,
+        lock: words.lock,
+        view: words.view,
+        keep: words.keep,
+        ratio,
+        pressed: press,
+        frame,
+        hovered: words.hovered,
+        ..Ask::at_zoom(zoom)
+    };
     let mut snapped = snap_params::run_with(doc, read.as_deref(), subject, using, &moving, &own, ask);
     if let Some(b) = &bounds {
         snapped.corner_boxes = b.by_corners;

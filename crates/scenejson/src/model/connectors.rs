@@ -5,6 +5,7 @@ use crate::{
     geom::{PageTransform, Point, source_point},
     scene::{Element, Scene, memory},
     setting::Setting,
+    tables,
     work::Budget,
 };
 use diacraft_doc::{Connect, Links, Row, Section, Shape, Sheet};
@@ -101,30 +102,14 @@ fn arrow(value: &Setting, default: f64, e: &Element, b: &mut Budget<'_>) -> Resu
     Ok(match value {
         Setting::Missing => default,
         Setting::Null => 0.,
-        Setting::Text(s) => match s.as_str() {
-            "arrow" => 1.,
-            // The editor's bar is at the very end of the line; the crossbar here sits 1.5 line weights back.
-            "bar" => {
-                b.note("arrow_approximated", &e.id)?;
-                24.
+        Setting::Text(s) => match tables::head_called(s) {
+            Some(head) => {
+                if head.nearest {
+                    b.note("arrow_approximated", &e.id)?;
+                }
+                f64::from(head.end)
             }
-            // The `crowfoot_*` names are older files' spelling of the cardinality ends.
-            "cardinality_one" | "crowfoot_one" => 24.,
-            "dot" | "circle" => 10.,
-            "circle_outline" => 20.,
-            "triangle" => 4.,
-            "triangle_outline" => 16.,
-            "diamond_outline" => 22.,
-            "diamond" => {
-                b.note("arrow_approximated", &e.id)?;
-                22.
-            }
-            "cardinality_exactly_one" => 25.,
-            "cardinality_many" | "crowfoot_many" => 27.,
-            "cardinality_one_or_many" | "crowfoot_one_or_many" => 28.,
-            "cardinality_zero_or_one" => 30.,
-            "cardinality_zero_or_many" => 29.,
-            _ => {
+            None => {
                 b.note("arrow_approximated", &e.id)?;
                 1.
             }
@@ -164,7 +149,7 @@ pub(super) fn attach(scene: &Scene, shapes: &mut [Shape], b: &mut Budget<'_>) ->
                 continue;
             };
             let target_element = scene.elements.get(target_source).ok_or_else(ImportError::malformed)?;
-            if target_element.degenerate || !matches!(target_element.kind.as_str(), "rectangle" | "ellipse" | "diamond" | "text") {
+            if target_element.degenerate || !matches!(target_element.kind.as_str(), "rectangle" | "ellipse" | "diamond" | "text" | "image") {
                 b.note("binding_unresolved", &e.id)?;
                 continue;
             }

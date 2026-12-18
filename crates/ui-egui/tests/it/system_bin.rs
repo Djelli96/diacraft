@@ -722,7 +722,7 @@ fn a_bin_that_does_not_answer_is_told_within_a_second() {
     assert!(w.state().bin_copy_question_open());
 }
 
-/// CR2UI (CodeRabbit p2-13 #4): a bin that tells where its safety copy is only after it has gone unanswered does not lose the warning: the copy's line does
+/// A bin that tells where its safety copy is only after it has gone unanswered keeps the warning, which now says where the copy is: the copy's line does
 /// not take the place of the words that say the system may be asking a question behind this window.
 #[test]
 fn a_safety_copy_told_after_the_warning_keeps_the_warning() {
@@ -747,13 +747,15 @@ fn a_safety_copy_told_after_the_warning_keeps_the_warning() {
         platform_system_name()
     );
     assert_eq!(w.state().notice(), Some(waiting.as_str()), "the warning is shown before the copy is told");
-    // The slow copy is told at last: the warning stays, for the system may still be asking its question.
+    // The slow copy is told at last: the warning stays, now saying where the copy is, for the system may still be asking its question.
     release_copy.send(()).unwrap();
     frames_until(&mut w, |_| bin.copies_told() == 1);
     w.step();
     w.step();
-    assert_eq!(w.state().notice(), Some(waiting.as_str()), "the copy's line did not take the warning's place");
-    assert_eq!(w.state().bin_outcome(), Some(&Outcome::Working(waiting.clone())));
+    let copy = dir.file("copies").join("plan.vsdx");
+    let waiting_with_copy = format!("{waiting} A safety copy is kept in {}, whatever the answer.", copy.display());
+    assert_eq!(w.state().notice(), Some(waiting_with_copy.as_str()), "the warning stays and now says where the copy is");
+    assert_eq!(w.state().bin_outcome(), Some(&Outcome::Working(waiting_with_copy.clone())));
     assert!(w.state().binning_now(), "the move goes on");
     release_move.send(()).unwrap();
     frames_until(&mut w, |w| !w.state().binning_now());

@@ -35,6 +35,14 @@ fn app() -> DiacraftApp {
     DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()).with_snap_reader(SnapReader::inline()).with_build_info(build())
 }
 
+/// The notice of Excalidraw's mark: the line NOTICE has, and the words every page of the site says after the trademark line.
+const EXCALIDRAW: &str = "Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.";
+
+/// The whole of About's notice: the trademark line and then the Excalidraw notice, in one paragraph.
+fn about_notice() -> String {
+    format!("{TRADEMARK} {EXCALIDRAW}")
+}
+
 /// A window of `size` points at `ppp` pixels to the point, on a manual clock that stands still until the test advances it.
 fn splash_window_at(size: [f32; 2], ppp: f32, app: DiacraftApp) -> Window {
     let mut w = Harness::builder().with_size(size).with_pixels_per_point(ppp).build_eframe(|_| app.with_clock(Clock::manual()));
@@ -188,7 +196,7 @@ fn at_two_pixels_to_the_point_the_panel_is_836_by_470_points_painted_from_the_co
     w.rest();
     assert_eq!(w.state().splash_kind(), Some(SplashKind::About));
     assert_eq!(panel_picture(&w), ("diacraft-cover".to_owned(), COVER), "About is the same panel");
-    w.get_by_label(TRADEMARK);
+    w.get_by_label(&about_notice());
     // One pixel to the point: the copy, at its own pixels.
     let w = splash_window_at([1280.0, 800.0], 1.0, app().with_start_splash());
     assert_eq!(panel_picture(&w), ("diacraft-splash".to_owned(), COPY));
@@ -287,12 +295,11 @@ fn the_notice_keeps_its_first_sentence_and_names_the_owners_of_the_other_marks()
     );
 }
 
-/// The notice is legible: with the window's faces it is laid out two steps of the fit under its usual size at the most (9.93 of the picture's pixels, where the other rows of
-/// the panel are 12 and 16), and never at the least size the fit allows a face too wide for the corner. Measured when it gained draw.io's sentence (0.2.4): 120 of the picture's
-/// pixels tall at 10.45 (it was 108, and 130 at 11), in a corner of 112, so it is laid out at 9.93 (99 tall) at five of the six sizes, and at 10.45 at 480 by 320 points, where
-/// the smaller panel's whole pixels leave it 112. A longer notice that would take it smaller still fails here: its corner needs another layout, not a smaller type.
+/// The notice is legible: with the window's faces it is laid out three steps of the fit under its usual size at the most (9.43 of the picture's pixels, where the other rows of
+/// the panel are 12 and 16), two steps (9.93) where the panel is at its full size on a screen of one pixel to the point, and never at the least size the fit allows a face too
+/// wide for the corner. A longer notice that would take it smaller still fails here: its corner needs another layout, not a smaller type.
 #[test]
-fn the_notice_is_two_steps_under_its_usual_size_at_the_most_with_the_windows_faces() {
+fn the_notice_is_three_steps_under_its_usual_size_at_the_most_with_the_windows_faces() {
     for (size, ppp) in SIX_SIZES {
         let mut w = splash_window_at(size, ppp, app());
         run_command(&mut w, "app.about", json!({}));
@@ -300,26 +307,31 @@ fn the_notice_is_two_steps_under_its_usual_size_at_the_most_with_the_windows_fac
         let k = panel.width() / ART_SIZE.x;
         let (width, height) = ((LEGAL_ZONE[2] - LEGAL_ZONE[0]) * k, (LEGAL_ZONE[3] - LEGAL_ZONE[1]) * k);
         let tall = |w: &mut Window, s: f32| {
-            w.ctx.fonts_mut(|f| f.layout(TRADEMARK.to_owned(), egui::FontId::proportional(s * k), egui::Color32::BLACK, width).size().y)
+            w.ctx.fonts_mut(|f| f.layout(about_notice(), egui::FontId::proportional(s * k), egui::Color32::BLACK, width).size().y)
         };
-        // The fit's first step under 11 is 10.45 and its second 9.9275: the first at which the notice fits its corner is the size it is drawn at.
+        // The fit's first step under 11 is 10.45, its second 9.9275 and its third 9.43: the first at which the notice fits its corner is the size it is drawn at.
         let two_steps = 11.0 * 0.95 * 0.95;
-        let at_two = tall(&mut w, two_steps);
-        assert!(at_two <= height, "{size:?} at {ppp}: {at_two} tall at two steps under 11 (9.93), in a corner of {height}");
+        if k > 0.99 && ppp < 1.5 {
+            let at_two = tall(&mut w, two_steps);
+            assert!(at_two <= height, "{size:?} at {ppp}: {at_two} tall at two steps under 11 (9.93), in a corner of {height}");
+        }
+        let at_three = tall(&mut w, two_steps * 0.95);
+        assert!(at_three <= height, "{size:?} at {ppp}: {at_three} tall at three steps under 11 (9.43), in a corner of {height}");
         let shown = rect_of(&w, "splash.trademark").height();
         assert!(shown <= height + 0.6, "{size:?} at {ppp}: the notice shown is {shown} tall, in a corner of {height}");
         assert_eq!(w.state().ui_panics(), 0);
     }
 }
 
-/// About DiaCraft says the notice (owner, 2026-11-23: in NOTICE, the About box and the site), in the clear corner of the picture over its title,
-/// whole and inside that zone at every size of the window and the pixels to the point; the start splash, which is the same panel on a timer, does not.
+/// About DiaCraft says the notice (owner, 2026-11-23: in NOTICE, the About box and the site), the trademark line and then whose mark Excalidraw is (the owner, 2026-12-14), in
+/// the clear corner of the picture over its title, whole and inside that zone at every size of the window and the pixels to the point; the start splash, which is the same
+/// panel on a timer, does not.
 #[test]
 fn about_shows_the_trademark_line_in_the_clear_corner_and_the_start_splash_does_not() {
     for (size, ppp) in SIX_SIZES {
         let mut w = splash_window_at(size, ppp, app());
         run_command(&mut w, "app.about", json!({}));
-        w.get_by_label(TRADEMARK);
+        w.get_by_label(&about_notice());
         let (panel, line) = (rect_of(&w, "splash.panel"), rect_of(&w, "splash.trademark"));
         let k = panel.width() / ART_SIZE.x;
         let zone = Rect::from_min_max(panel.min + vec2(LEGAL_ZONE[0], LEGAL_ZONE[1]) * k, panel.min + vec2(LEGAL_ZONE[2], LEGAL_ZONE[3]) * k);
@@ -331,7 +343,8 @@ fn about_shows_the_trademark_line_in_the_clear_corner_and_the_start_splash_does_
     let w = splash_window([1280.0, 800.0]);
     assert_eq!(w.state().splash_kind(), Some(SplashKind::Start));
     assert!(w.state().element("splash.trademark").is_none(), "the start splash has no trademark line");
-    assert!(w.query_by_label(TRADEMARK).is_none());
+    assert!(w.query_by_label(&about_notice()).is_none());
+    assert!(w.query_by_label_contains("Excalidraw").is_none(), "nor the notice of Excalidraw's mark");
 }
 
 /// The licence line says what the licence file says, each licence name is a link, and a click opens the right page through egui's `OpenUrl`, in a new tab (the web
@@ -761,7 +774,7 @@ fn assert_the_notice_keeps_its_corner(w: &Window, (size, ppp): ([f32; 2], f32), 
     assert!(max.y + 8.0 <= title_top, "{size:?} at {ppp}: the notice ends at {}, too near the title, which starts at {title_top}", max.y);
     assert!(line.max.y < rect_of(w, "splash.version").min.y, "{size:?} at {ppp}: apart from the version row");
     // Whole: the one label holds every sentence.
-    w.get_by_label(TRADEMARK);
+    w.get_by_label(&about_notice());
     assert_eq!(w.state().ui_panics(), 0);
 }
 
@@ -796,7 +809,7 @@ fn a_wider_face_makes_the_notice_smaller_and_not_longer_than_its_corner() {
         let panel = rect_of(&w, "splash.panel");
         let k = panel.width() / ART_SIZE.x;
         let (width, height) = ((LEGAL_ZONE[2] - LEGAL_ZONE[0]) * k, (LEGAL_ZONE[3] - LEGAL_ZONE[1]) * k);
-        let usual = w.ctx.fonts_mut(|f| f.layout(TRADEMARK.to_owned(), FontId::proportional(11.0 * k), egui::Color32::BLACK, width).size().y);
+        let usual = w.ctx.fonts_mut(|f| f.layout(about_notice(), FontId::proportional(11.0 * k), egui::Color32::BLACK, width).size().y);
         assert!(
             usual > height + 1.0,
             "{size:?} at {ppp}: the wide face is not wide enough to need the fit ({usual} tall at the usual size, a corner of {height})"
@@ -840,5 +853,25 @@ fn the_two_inks_come_from_the_art_and_read_on_its_cream() {
             let worst = region(&picture, TEXT_ZONE).into_iter().map(|bg| contrast(colour, bg)).fold(f64::INFINITY, f64::min);
             assert!(worst >= 4.5, "the {what} reads at {worst:.2} to 1 on the cream");
         }
+    }
+}
+
+// ---- a look ---------------------------------------------------------------------------------------------------------------------------
+
+/// Pictures of About DiaCraft, written to the folder `ABOUT_SHOTS` names, at full size, on a dense screen and in two small windows, for a person to look at. Not a test of
+/// anything.
+#[test]
+#[ignore = "writes pictures of About DiaCraft to ABOUT_SHOTS, for a person to look at"]
+fn a_look_at_about() {
+    let dir = std::path::PathBuf::from(std::env::var_os("ABOUT_SHOTS").expect("ABOUT_SHOTS names the folder to write to"));
+    for (size, ppp) in [([1280.0_f32, 800.0_f32], 1.0_f32), ([1280.0, 800.0], 2.0), ([480.0, 320.0], 1.0), ([800.0, 300.0], 1.0)] {
+        let textures = crate::stencils::Textures::default();
+        let builder = Harness::builder().with_size(size).with_pixels_per_point(ppp).renderer(textures.clone());
+        let mut w = builder.build_eframe(|_| app().with_clock(Clock::manual()));
+        w.rest();
+        run_command(&mut w, "app.about", json!({}));
+        w.rest();
+        let name = format!("about-{}x{}-at-{ppp}.png", size[0], size[1]);
+        crate::stencils::save_png(&dir.join(name), crate::stencils::paint(&w, &textures));
     }
 }

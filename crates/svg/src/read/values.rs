@@ -11,7 +11,7 @@ use svgtypes::{Color, Length, LengthUnit, NumberListParser, Transform};
 pub(super) const MAX_NUMBER: f64 = 1.0e9;
 
 /// CSS pixels to an inch.
-pub(super) const PX_PER_IN: f64 = 96.0;
+pub const PX_PER_IN: f64 = 96.0;
 
 /// The size of a letter when nothing says one, in user units (CSS `medium`).
 pub(super) const DEFAULT_FONT_SIZE: f64 = 16.0;

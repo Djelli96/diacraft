@@ -139,6 +139,35 @@ fn a_vsdx_comments_part_goes_through_diacraft_and_back_as_the_content_it_was() {
     crate::native_common::same_but_for_the_save_time(&original, &dir.read("b.vsdx"));
 }
 
+/// A VSDX file whose two lists carry attributes of their own, one of another namespace and one of the format's own kind.
+fn listed_comments_vsdx() -> Vec<u8> {
+    use diacraft_testkit::package::{NS_2012, NS_R, PageSpec, Pkg, VIS, VsdxBuilder};
+    let xml = format!(
+        r#"<Comments xmlns="{NS_2012}" xmlns:r="{NS_R}"><AuthorList xmlns:x="urn:example:x" x:mark="a" Kind="people"><AuthorEntry ID="1" Name="Ada" Initials="A"/></AuthorList><CommentList y:lang="de" xmlns:y="urn:example:y"><CommentEntry AuthorID="1" PageID="1" Date="2031-03-07T20:05:09Z" CommentID="1">plain</CommentEntry></CommentList></Comments>"#
+    );
+    let extra = Pkg::new().part("/visio/comments.xml", "application/vnd.ms-visio.comments+xml", &xml).rel(
+        "/visio/document.xml",
+        "rId91",
+        &format!("{VIS}comments"),
+        "comments.xml",
+    );
+    VsdxBuilder::new().page(PageSpec::new(1, "P")).with(extra).build()
+}
+
+#[test]
+fn the_attributes_of_the_comment_lists_of_a_vsdx_file_go_through_diacraft_and_back() {
+    let dir = Dir::new();
+    let mut v = Session::isolated();
+    run(&mut v, "file.open", json!({ "path": dir.write("a.vsdx", &listed_comments_vsdx()) }));
+    run(&mut v, "file.save_as", json!({ "path": dir.path("a.diacraft") }));
+    let mut t = Session::isolated();
+    run(&mut t, "file.open", json!({ "path": dir.path("a.diacraft") }));
+    run(&mut t, "file.save_as", json!({ "path": dir.path("b.vsdx") }));
+    let (back, _) = diacraft_vsdx::read(&dir.read("b.vsdx"), &diacraft_vsdx::Limits::default()).unwrap();
+    let kept = ["AuthorList/Kind", "AuthorList/x:mark", "CommentList/y:lang"].map(|k| back.comments.raw.get(k).map(str::to_owned));
+    assert_eq!(kept, [Some("people".to_owned()), Some("a".to_owned()), Some("de".to_owned())]);
+}
+
 #[test]
 fn what_an_odg_cannot_hold_of_a_comment_is_said_in_the_save() {
     let dir = Dir::new();

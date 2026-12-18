@@ -328,5 +328,8 @@ fn first_direction(ways: &[Vec2]) -> Vec2 {
         .map_or(Vec2::ZERO, |(w, length)| w / length)
 }
 
+#[cfg(kani)]
+mod kani_proofs;
+
 #[cfg(test)]
 mod tests;

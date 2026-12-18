@@ -1,5 +1,5 @@
 //! Check Diagram on drawings, the ignore commands, the two rule sets, the rules a file brings, and the files a checked drawing is saved in.
-//! The vectors are (V4 and the alt text rule are 0.2.9's).
+//! The vectors are (V4 and the alt text rule are 0.3.1's).
 
 use diacraft_engine::{EngineError, Session};
 use diacraft_testkit::package::{DIR, NS_2012, PageSpec, Pkg, VIS, VsdxBuilder};
@@ -69,6 +69,25 @@ fn a_flowchart_drawing_is_checked_against_the_flowchart_rule_set_it_starts_with(
     assert_eq!((no_end.len(), no_end[0]["page"].clone(), no_end[0]["shape"].clone()), (1, json!(page), Value::Null));
     assert_eq!(answer["issues"], 3);
     assert!(answer["last_validated"].is_string());
+}
+
+#[test]
+fn a_page_issue_of_a_checked_drawing_is_saved_with_no_shape_and_read_back_as_a_page_issue() {
+    // The page issue, saved as a .vsdx and opened again.
+    let (mut s, page, _ids) = flowchart();
+    run(&mut s, "process.check_diagram", json!({}));
+    let dir = Dir::new();
+    run(&mut s, "file.save_as", json!({"path": dir.path("page-issue.vsdx")}));
+    let pkg = diacraft_opc::Package::read(&dir.read("page-issue.vsdx"), &diacraft_opc::Limits::default()).unwrap();
+    let xml = String::from_utf8(pkg.part("/visio/validation.xml").unwrap().to_vec()).unwrap();
+    assert!(xml.contains(&format!(r#"<IssueTarget PageID="{page}" ShapeID="4294967295"/>"#)), "{xml}");
+    let mut back = Session::isolated();
+    back.execute("file.open", &json!({"path": dir.path("page-issue.vsdx")})).unwrap();
+    let list = issues(&mut back, false);
+    let no_end = named(&list, "NoEndTerminator");
+    assert_eq!((no_end.len(), no_end[0]["page"].clone()), (1, json!(page)));
+    assert!(no_end[0]["shape"].is_null(), "{}", no_end[0]);
+    assert!(no_end[0]["note"].is_null(), "4294967295 is no shape id: {}", no_end[0]);
 }
 
 #[test]

@@ -47,12 +47,13 @@ In the browser DiaCraft cannot read a path, so Refresh opens the browser's file 
 
 ## Conflicts {#conflicts}
 
-A refresh can leave shapes in conflict, and the **Refresh Conflicts** pane opens at the right to list them, unless the data set's file says it never shows the pane. Each shape is listed as the data set's name, a colon and the shape's name, under its page.
+A refresh can leave shapes in conflict, and the **Refresh Conflicts** pane opens at the right to list them, unless the data set's file says it never shows the pane. Each shape is listed as the data set's name, a colon and the shape's name, under its page. The pane lists at most 4,096 shapes. When more are in conflict, a line under the introduction says so, such as "Listed: 4096 of 5000. Resolve these, and the rest are listed."
 
-- **Delete Shape** deletes the shape selected, and **Delete All Listed Shapes** every shape whose row is gone.
+- **Delete Shape** deletes the shape selected, and **Delete All Listed Shapes** every listed shape whose row is gone.
 - **Keep Shape** and **Keep All Listed Shapes** keep the shapes, with their values and no link. Undo offers Delete Conflict.
+- Both "All Listed" buttons leave the shapes the list does not show. Resolve the listed ones, and the next ones appear.
 - **Automatically Link...** opens the Automatic Link wizard for the data set of the shape selected.
-- **Select Matching Row...** is for a shape whose row now has the key of another row. It lists the rows the shape could belong to, and **OK** links it to the one you pick.
+- **Select Matching Row...** is for a shape whose row now has the key of another row. It lists the rows the shape could belong to, and **OK** links it to the one you pick. It lists at most 64 rows. When the shape could belong to more, a line under the list says so, such as "Listed: 64 of 300 rows."
 - **Ignore All Conflicts** unlinks every shape of such a row. They keep their values, and both rows stay.
 
 Delete Shape, Keep Shape and Automatically Link... are greyed until you select a shape in the list. A shape on a locked layer is refreshed like any other, and Delete Shape does not delete a shape that a lock keeps.

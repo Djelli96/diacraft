@@ -37,8 +37,9 @@ pub(crate) struct Facts {
 /// What the Org Chart tab shows.
 #[derive(Debug, Default)]
 pub struct OrgView {
-    /// The drawing's revision, the page and the selection this was read for.
-    key: Option<(u64, u32, Vec<u32>)>,
+    /// The drawing's generation and revision, the page and the selection this was read for: a session that is opened starts its revision again, so the revision alone
+    /// would match what was read for the drawing it replaced.
+    key: Option<(u64, u64, u32, Vec<u32>)>,
     /// Whether the drawing holds an org chart: what makes the tab show.
     pub(crate) present: bool,
     /// The layout the page holds (one of the six of `orgchart.layout`), if it holds one.
@@ -64,7 +65,7 @@ impl DiacraftApp {
             return;
         };
         let selection: Vec<u32> = self.selection().iter().copied().take(MAX_ASKED).collect();
-        let key = (self.session.revision(), page, selection.clone());
+        let key = (self.ui.generation, self.session.revision(), page, selection.clone());
         if self.ui.org.key.as_ref() == Some(&key) {
             return;
         }

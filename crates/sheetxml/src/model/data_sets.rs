@@ -1,4 +1,4 @@
-//! The data sets of a document as the elements `data-recordsets`, `data-set` and those inside them of `vocab.rs`, and back (FEAT.LINKDATA.VSDX).
+//! The data sets of a document as the elements `data-recordsets`, `data-set` and those inside them of `vocab.rs`, and back.
 //!
 //! The `data-recordsets` element stands in the document part, after the validation. It holds the window state (the order of the tabs, the tab in front and the sorts), what the file the data sets
 //! came from held of the list ([`SetsRecord`]), and one `data-set` for each data set, in the order the model holds them. A data set holds its source, its columns, its rows, its links, its
@@ -11,6 +11,8 @@
 //! built: the element and its attributes, the bytes of each text, the room of a row's values by their number, and the counts against the model's caps before a record is made.
 
 use std::sync::Arc;
+
+mod markup;
 
 use diacraft_container::xml::El;
 use diacraft_doc::Passthrough;
@@ -163,6 +165,7 @@ impl Encoder<'_> {
         let mut e = self.elem(el::DATA_CONNECTION);
         e.attrs.push((at::ID.to_owned(), connection.id.to_string()));
         self.raw_attrs(&mut e, &connection.attrs)?;
+        self.kept(&mut e, &connection.kept)?;
         Ok(e)
     }
 
@@ -253,6 +256,10 @@ impl Encoder<'_> {
                 }
             }
             self.add(&mut e, r)?;
+        }
+        for markup in record.iter().flat_map(|r| r.records.iter()) {
+            let m = self.data_markup_el(markup)?;
+            self.add(&mut e, m)?;
         }
         Ok(e)
     }
@@ -436,8 +443,11 @@ impl Dec<'_> {
         let _ = self.native_attrs(sc)?;
         let Some(id) = id else { return Err(self.bad("a connection with no number")) };
         let mut rest = Rest::default();
-        self.children(e, sc, None, |d, child, local, csc| if local == el::ATTR { d.rest_child(&mut rest, child, csc) } else { Ok(false) })?;
-        Ok(Connection { id, attrs: rest.raw })
+        self.children(e, sc, None, |d, child, local, csc| match local {
+            el::ATTR | el::KEPT => d.rest_child(&mut rest, child, csc),
+            _ => Ok(false),
+        })?;
+        Ok(Connection { id, attrs: rest.raw, kept: rest.kept })
     }
 
     fn data_sort(&mut self, e: &El, sc: &Scope<Ours>) -> Result<Sort, CodecError> {
@@ -523,6 +533,12 @@ impl Dec<'_> {
                         return Err(limit("Link Data rules of a data set", MAX_LINK_RULES));
                     }
                     read.rules.push(d.data_rule(child, csc)?);
+                }
+                el::DATA_MARKUP => {
+                    if read.record.records.len() >= MAX_LINKS_PER_SET {
+                        return Err(limit("markup of the records of a data set", MAX_LINKS_PER_SET));
+                    }
+                    read.record.records.push(d.data_markup(child, csc)?);
                 }
                 el::ATTR | el::KEPT => return d.rest_child(&mut rest, child, csc),
                 _ => return Ok(false),

@@ -10,6 +10,7 @@
 //! the same mapping of its path, and [`reference_name`] is its inverse, so that a command names a cell as a formula does and gives back the name it was
 //! given. Both are bounded ([`MAX_REFERENCE_BYTES`]), and a refusal is a [`RefError`] that says why.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
@@ -22,8 +23,9 @@ use diacraft_formula::{CellRef, Expr, Index, ParseError, ParseErrorKind, Qualifi
 
 use crate::eval::{Env, Evaluator};
 use crate::row_names::{RowNames, Spelled, fold};
+use crate::row_numbers::{Numbered, numbered_form};
 use crate::rules::{KEY_BYTES, LOOP_ERROR, MISSING_ROW_ERROR, NAME_ENTRY_BYTES, UNITS_PER_STEP};
-use crate::shapes::{ShapeIndex, peer_names};
+use crate::shapes::{ShapeIndex, master_stem, peer_names};
 use crate::value::{CellError, Value};
 
 /// The cell a named row reads when the reference gives none (the table).
@@ -38,7 +40,7 @@ fn default_cell(section: &str) -> &'static str {
 
 /// A trailing number split off a name: `B3` is `B` and 3, `X` has none. A name that is all digits has no name part. Digits that do not fit a `u32` are
 /// an error, never a name with its digits left off: `A4294967296` was read as `A`, row 1, and a write to it would have landed on the wrong cell.
-fn split_digits(name: &str) -> Result<(&str, Option<u32>), RefError> {
+pub(crate) fn split_digits(name: &str) -> Result<(&str, Option<u32>), RefError> {
     let cut = name.trim_end_matches(|c: char| c.is_ascii_digit()).len();
     match (name.get(..cut), name.get(cut..)) {
         (Some(head), Some(tail)) if cut > 0 && !tail.is_empty() => Ok((head, Some(tail.parse().map_err(|_| RefError::NumberTooLarge)?))),
@@ -330,6 +332,28 @@ fn is_word(segment: &Segment, word: &str) -> bool {
     segment.index.is_none() && segment.name.eq_ignore_ascii_case(word)
 }
 
+/// The whole name a path qualifier gives a shape, as the calculation reads it (`qualifier_path` and `sheet_by_name` here): the names of its segments joined by points, where none has
+/// an index (`Pages[..]` and `Masters[..]` are no shape's name) and the path is no word that means something else: `ThePage`, `TheDoc`, `Styles` and `Sheet.<n>`. `'A.B'`, `A.B` and
+/// `Big disc.v2.8` are the names "A.B", "A.B" and "Big disc.v2.8", however they were written; R67 then reads the whole name, the name and `ID` it ends in, and the instance with no name.
+pub fn shape_name_of(segments: &[Segment]) -> Option<String> {
+    if segments.is_empty() || segments.iter().any(|s| s.index.is_some()) {
+        return None;
+    }
+    match segments {
+        [one] if ["ThePage", "TheDoc", "Styles"].iter().any(|word| one.name.eq_ignore_ascii_case(word)) => return None,
+        [word, _] if word.name.eq_ignore_ascii_case("Sheet") => return None,
+        _ => {}
+    }
+    Some(segments.iter().map(|s| &*s.name).collect::<Vec<_>>().join("."))
+}
+
+/// A whole name split at its last point into the name before it and the `ID` after it: what is tried after the whole name (R67 step 2), and for a nameless instance its master's stem
+/// and its `ID` (step 3).
+pub fn name_and_id(whole: &str) -> Option<(&str, u32)> {
+    let (name, number) = whole.rsplit_once('.')?;
+    Some((name, number.parse().ok()?))
+}
+
 impl Evaluator<'_, '_> {
     /// The context a call or reference is read in once its qualifiers are applied: `None` when there are none and it is the
     /// formula's own. An error is the value to give: `#REF!` for a sheet that is not there, or the error a sheet-returning call gave.
@@ -414,12 +438,16 @@ impl Evaluator<'_, '_> {
                 let n: u32 = id.name.parse().ok()?;
                 self.sheet_by_id(n, env, here, container, use_rebind)
             }
-            [name] if name.index.is_none() => self.sheet_by_name(&name.name, None, env, here, container),
+            [name] if name.index.is_none() => self.sheet_by_name(segments, env, here, container),
             // `<name>.<number>`: the number is digits, which need not fit an `ID` where the whole name is a shape's.
             [name, id]
                 if name.index.is_none() && id.index.is_none() && (id.name.bytes().all(|b| b.is_ascii_digit()) || id.name.parse::<u32>().is_ok()) =>
             {
-                self.sheet_by_name(&name.name, Some(&id.name), env, here, container)
+                self.sheet_by_name(segments, env, here, container)
+            }
+            // A bare name that holds points (`a.b.7`, `Big disc.8`): the whole run is the name, and the steps are tried on it. A style is found by its first word only, as before.
+            _ if !matches!(container, Some(Container::Styles)) && segments.iter().all(|s| s.index.is_none()) => {
+                self.sheet_by_name(segments, env, here, container)
             }
             _ => None,
         }
@@ -457,31 +485,34 @@ impl Evaluator<'_, '_> {
         }
     }
 
-    /// A name, with the number after its point if it has one: a peer of the shape the reference is in, a shape of the chosen page or master by `NameU`, or a style.
+    /// A name: the segments of a path that names a shape, with no index among them. A peer of the shape the reference is in, a shape of the chosen page or
+    /// master by `NameU`, or a style (found by its first word).
     fn sheet_by_name(
         &mut self,
-        name: &str,
-        number: Option<&str>,
+        segments: &[Segment],
         env: &Env,
         here: &Option<SheetRef>,
         container: Option<Container>,
     ) -> Option<(Option<SheetRef>, Option<Container>)> {
         let _ = env;
+        let first = segments.first()?;
         match container {
             Some(Container::Styles) => {
-                let style = self.style_named(name)?;
+                let style = self.style_named(&first.name)?;
                 Some((Some(SheetRef::Style(style)), None))
             }
             Some(Container::Part(owner)) => {
                 // The top level of a part, by name: `Pages[Site-2]!Door!Width`.
-                let place = self.peer_place(owner, &[], name, number)?;
+                let text = self.joined(segments)?;
+                let place = self.peer_place(owner, &[], &text)?;
                 Some((Some(SheetRef::Shape(ShapeRef::top(owner, place))), Some(Container::Part(owner))))
             }
             None => {
                 // A peer: a shape of the same level as the one the reference is in.
                 let SheetRef::Shape(shape) = here.as_ref()? else { return None };
                 let parent_path: Vec<u32> = shape.path.split_last().map(|(_, up)| up.to_vec()).unwrap_or_default();
-                let place = self.peer_place(shape.owner, &parent_path, name, number)?;
+                let text = self.joined(segments)?;
+                let place = self.peer_place(shape.owner, &parent_path, &text)?;
                 let mut path = parent_path;
                 path.push(place);
                 Some((Some(SheetRef::Shape(ShapeRef { owner: shape.owner, path })), Some(Container::Part(shape.owner))))
@@ -489,37 +520,64 @@ impl Evaluator<'_, '_> {
         }
     }
 
-    /// The place, in the level at `parent` (empty for the top level of the part), of the shape a name finds. `number` is the text after the name's point in `<name>.<number>`.
+    /// The names of the segments of a path, joined by points: the whole name as the text wrote it. The bytes of a name made of several are charged before it is made.
+    fn joined<'s>(&mut self, segments: &'s [Segment]) -> Option<Cow<'s, str>> {
+        if let [one] = segments {
+            return Some(Cow::Borrowed(&*one.name));
+        }
+        let bytes = segments.iter().fold(0usize, |sum, s| sum.saturating_add(s.name.len()).saturating_add(1));
+        if !self.work(bytes) {
+            return None;
+        }
+        Some(Cow::Owned(segments.iter().map(|s| &*s.name).collect::<Vec<_>>().join(".")))
+    }
+
+    /// The place, in the level at `parent` (empty for the top level of the part), of the shape a name finds. `text` is the whole name as written, points included.
     ///
-    /// With no number it is the first shape of that name. With one, **the shape whose whole name is `<name>.<number>` is read first, whatever its `ID`** (
-    /// census answer): the second and later instances of a master are so named ("Rectangle.2"), and
-    /// a file's formulas name a shape by its `NameU`. When no shape has the whole name, it is the shape called `name` whose `ID` is the number; a name and an `ID`
-    /// that match no shape stay a lost reference. The level's names are listed once, a step for each shape, and then found in lookups.
-    fn peer_place(&mut self, owner: Owner, parent: &[u32], name: &str, number: Option<&str>) -> Option<u32> {
+    /// **Three steps, each after the one before**. The shape whose whole name is `text` is read first, whatever its `ID`: the
+    /// second and later instances of a master are so named ("Rectangle.2"), and a file's formulas name a shape by
+    /// its `NameU`. Where `text` ends in a point and a number, the shape called what stands before the point whose `ID` is the number comes next. Last, a shape with no
+    /// name of its own, an instance of a master, is found by the master's stem and its `ID`. A name and an `ID` that match no shape stay a lost reference. The level is listed once,
+    /// a step for each shape, and then found in lookups.
+    fn peer_place(&mut self, owner: Owner, parent: &[u32], text: &str) -> Option<u32> {
         let key = (owner, parent.to_vec());
         if !self.peers.contains_key(&key) {
             let level =
                 if parent.is_empty() { self.res.shapes(owner)? } else { &self.res.shape(&ShapeRef { owner, path: parent.to_vec() })?.children };
             let ctx = &mut *self.ctx;
-            let names = peer_names(level, &mut |n| ctx.take_steps(n as u64) && ctx.hold_bytes((n as u64).saturating_mul(NAME_ENTRY_BYTES)));
-            self.peers.insert(key.clone(), names);
+            let (res, stems) = (&self.res, &mut self.stems);
+            let mut stem_of = |id: u32| -> Option<Arc<str>> {
+                if let Some(known) = stems.get(&id) {
+                    return known.clone();
+                }
+                let stem = res.master(id).and_then(|master| master_stem(master));
+                if stem.is_some() {
+                    stems.insert(id, stem.clone());
+                }
+                stem
+            };
+            let listed =
+                peer_names(level, &mut stem_of, &mut |n| ctx.take_steps(n as u64) && ctx.hold_bytes((n as u64).saturating_mul(NAME_ENTRY_BYTES)));
+            self.peers.insert(key.clone(), listed);
         }
-        let Some(number) = number else { return self.listed_place(&key, name, None) };
-        // The bytes of the whole name are charged before it is made.
-        if !self.work(name.len().saturating_add(number.len())) {
+        if let Some(place) = self.listed_place(&key, text, None) {
+            return Some(place);
+        }
+        // The text is split at its last point; the bytes looked at are charged.
+        if !self.work(text.len()) {
             return None;
         }
-        let whole = format!("{name}.{number}");
-        self.listed_place(&key, &whole, None).or_else(|| self.listed_place(&key, name, Some(number.parse().ok()?)))
+        let (stem, id) = name_and_id(text)?;
+        self.listed_place(&key, stem, Some(id)).or_else(|| self.peers.get(&key)?.nameless(stem, id))
     }
 
     /// The place `name` has in the listed level `key` (its owner and the path of its parent): the first of the name, or the one whose `ID` is `id`.
     fn listed_place(&self, key: &(Owner, Vec<u32>), name: &str, id: Option<u32>) -> Option<u32> {
-        let places = self.peers.get(key)?.get(name)?;
+        let listed = self.peers.get(key)?;
         let (owner, parent) = key;
         let level =
             if parent.is_empty() { self.res.shapes(*owner)? } else { &self.res.shape(&ShapeRef { owner: *owner, path: parent.clone() })?.children };
-        places.pick(level, id)
+        listed.named(level, name, id)
     }
 
     /// The shape with this `ID` in a part: the first in document order, found through the part's index (`Document::find_shape` walks the
@@ -556,35 +614,63 @@ impl Evaluator<'_, '_> {
             Some(t) => t.sheet.clone(),
             None => env.sheet.clone(),
         };
-        let Some(addr) = address_of(&r.path) else { return Err(Value::Error(CellError::Ref)) };
-        let addr = self.respell_row(&sheet, addr);
+        let named = address_of(&r.path);
+        // A row of `Controls`, `Connections` or `Actions` may be named by its number: a row's name is read first.
+        if let Some(form) = numbered_form(&r.path) {
+            let addr = self.locate_numbered(&sheet, named, &form);
+            return Ok((sheet, addr));
+        }
+        let Some(addr) = named else { return Err(Value::Error(CellError::Ref)) };
+        let (addr, _) = self.respell_row(&sheet, addr);
         Ok((sheet, addr))
+    }
+
+    /// The cell a path names that may be a row's number (`row_numbers.rs`): the cell of the row of that name where the section has one (`Controls.X1` is the cell `X` of a row named
+    /// `X1`), and the row of that number where it has none.
+    fn locate_numbered(&mut self, sheet: &SheetRef, named: Option<CellAddr>, form: &Numbered) -> CellAddr {
+        if let Some(addr) = named {
+            let (addr, row_held) = self.respell_row(sheet, addr);
+            // The row of a number is found by its `IX`, which only a row with no name has: a row that has none to find is the number's to read.
+            let held = row_held
+                && match (&addr.section, &addr.row) {
+                    (Some(section), Some(row @ RowKey::Ix(_))) => self.res.row_cell_names(sheet, section, row).is_some_and(|cells| !cells.is_empty()),
+                    _ => true,
+                };
+            if held {
+                return addr;
+            }
+        }
+        self.numbered_address(sheet, form)
     }
 
     /// A row named in another letter case is the row the file spells: the exact spelling first, then without regard to
     /// case, then the lower `IX`. The resolver's lookup is exact and is the common case, so the sheet itself is asked first; only a name it does not
-    /// find is looked up in the index of the section's rows (`row_names.rs`), which is listed once for a sheet and a section.
-    fn respell_row(&mut self, sheet: &SheetRef, mut addr: CellAddr) -> CellAddr {
-        let (Some(section), Some(RowKey::Name(name))) = (&addr.section, &addr.row) else { return addr };
+    /// find is looked up in the index of the section's rows (`row_names.rs`), which is listed once for a sheet and a section. **Also whether the section has the row**: `false` only
+    /// for a name no row has in any letter case.
+    fn respell_row(&mut self, sheet: &SheetRef, mut addr: CellAddr) -> (CellAddr, bool) {
+        let (Some(section), Some(RowKey::Name(name))) = (&addr.section, &addr.row) else { return (addr, true) };
         if keying(section.name.as_str()) == Keying::Indexed {
-            return addr;
+            return (addr, true);
         }
         let held = self.res.sheet(sheet).is_some_and(|here| matches!(self.res.lookup(here, &addr), Lookup::Found(_) | Lookup::Deleted));
         if held {
-            return addr;
+            return (addr, true);
         }
         let (section, name) = (section.clone(), Arc::clone(name));
         // The name is folded: a pass over it, charged by its length.
         if !self.work(name.len()) {
-            return addr;
+            return (addr, true);
         }
         let folded = fold(&name);
-        if let Some(names) = self.row_names_of(sheet, &section)
-            && let Spelled::As(spelling) = names.spell(&name, &folded)
-        {
-            addr.row = Some(RowKey::Name(spelling));
+        let mut found = true;
+        if let Some(names) = self.row_names_of(sheet, &section) {
+            match names.spell(&name, &folded) {
+                Spelled::As(spelling) => addr.row = Some(RowKey::Name(spelling)),
+                Spelled::Nowhere => found = false,
+                Spelled::Exact => {}
+            }
         }
-        addr
+        (addr, found)
     }
 
     /// The names of the rows of `section` as `sheet` sees them, listed on first use and kept. Each row is a step and its name's bytes are charged,

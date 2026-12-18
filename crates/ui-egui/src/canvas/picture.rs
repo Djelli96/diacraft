@@ -25,7 +25,11 @@ use diacraft_render::{Limits, Rendered, SkipKind, Skipped, View};
 use egui::{Context, Rect, TextureHandle, TextureOptions, pos2, vec2};
 use kurbo::Affine;
 
-use crate::render_worker::{Done, Job, MakeDrawer, RenderWorker, bundled_drawer, system_drawer};
+use crate::render_worker::{Done, Job, MakeDrawer, RenderWorker, bundled_drawer};
+
+mod source;
+
+pub(crate) use source::PictureSource;
 
 /// How far past the drawing area the image reaches on each side, as a share of the area: a small pan stays inside it.
 pub const MARGIN: f32 = 0.25;
@@ -224,15 +228,10 @@ fn serves(page: u32, generation: u64, revision: u64, ppi: f64, covers: &Coverage
     page == w_page && generation == w_generation && revision == w_revision && (ppi - w_ppi).abs() <= 1e-3 * w_ppi && covers.holds(needed, 0.5 / w_ppi)
 }
 
-/// How pictures are drawn: on a thread started when the first page with something on it is shown, or on the window's own.
-enum Mode {
-    Thread(Option<MakeDrawer>),
-    Inline(Option<MakeDrawer>),
-}
-
 /// The pictures of the pages: the worker, the picture on the screen and the requests in flight.
 pub struct Pictures {
-    mode: Mode,
+    /// Where the worker's drawer comes from, and whether it runs on a thread: a thread started when the first page with something on it is shown, or the window's own.
+    source: Arc<PictureSource>,
     worker: Option<RenderWorker>,
     generation: u64,
     serial: u64,
@@ -273,22 +272,23 @@ impl Default for Pictures {
 impl Pictures {
     /// Pictures drawn on a worker thread over the machine's fonts.
     pub fn new() -> Pictures {
-        Pictures::with_mode(Mode::Thread(Some(system_drawer())))
+        Pictures::from_source(Arc::new(PictureSource::system()))
     }
 
     /// Pictures drawn by `make`'s drawer on a worker thread.
     pub fn threaded(make: MakeDrawer) -> Pictures {
-        Pictures::with_mode(Mode::Thread(Some(make)))
+        Pictures::from_source(Arc::new(PictureSource::given(make, false)))
     }
 
     /// Pictures drawn by `make`'s drawer on the calling thread, at once.
     pub fn inline(make: MakeDrawer) -> Pictures {
-        Pictures::with_mode(Mode::Inline(Some(make)))
+        Pictures::from_source(Arc::new(PictureSource::given(make, true)))
     }
 
-    fn with_mode(mode: Mode) -> Pictures {
+    /// Pictures drawn by the drawers `source` makes.
+    pub(crate) fn from_source(source: Arc<PictureSource>) -> Pictures {
         Pictures {
-            mode,
+            source,
             worker: None,
             generation: 1,
             serial: 0,
@@ -476,13 +476,38 @@ impl Pictures {
     }
 
     fn start(&mut self, ctx: &Context) -> Option<RenderWorker> {
-        match &mut self.mode {
-            Mode::Thread(make) => {
-                let make = make.take()?;
-                RenderWorker::spawn(ctx.clone(), make).or_else(|| Some(RenderWorker::inline(bundled_drawer())))
-            }
-            Mode::Inline(make) => Some(RenderWorker::inline(make.take()?)),
+        let make = self.source.make();
+        if self.source.is_inline() {
+            Some(RenderWorker::inline(make))
+        } else {
+            RenderWorker::spawn(ctx.clone(), make).or_else(|| Some(RenderWorker::inline(bundled_drawer())))
         }
+    }
+
+    /// The view that owns these pictures is not shown: the worker, with its thread and what the renderer keeps, is given up, and the requests in flight with it. The last image stays,
+    /// so the view paints it again at once when it is shown, until the next picture is ready. A worker is started again by the next request.
+    pub(crate) fn rest(&mut self) {
+        if let Some(mut worker) = self.worker.take() {
+            // A picture still being drawn is stopped, and the thread ends when its channel is let go.
+            worker.clear_caches();
+        }
+        self.pending.clear();
+        self.doc = None;
+    }
+
+    /// Whether a render worker is held.
+    pub(crate) fn has_worker(&self) -> bool {
+        self.worker.is_some()
+    }
+
+    /// How many pixels the image kept holds.
+    pub(crate) fn image_pixels(&self) -> u64 {
+        self.image.as_ref().map_or(0, |i| (i.size[0] as u64).saturating_mul(i.size[1] as u64))
+    }
+
+    /// Lets go of the image kept, for a view that is not shown and whose images together hold more pixels than the budget allows.
+    pub(crate) fn drop_image(&mut self) {
+        self.image = None;
     }
 
     /// Takes in the answers that have arrived. → the message of the first failure among them.
@@ -774,6 +799,32 @@ mod tests {
         assert_eq!(limits_for(true, false, 2).frame_time, Some(MOVING_FRAME_TIME));
         assert_eq!(limits_for(false, true, 2).frame_time, Some(INLINE_FRAME_TIME));
         assert_eq!(limits_for(false, true, 0).frame_time, Some(INLINE_FRAME_TIME));
+    }
+
+    /// A view that is not shown gives up its worker and keeps its last image: the image is painted again when the view is shown, a request starts a worker again, and the image
+    /// can be let go of.
+    #[test]
+    fn a_resting_view_gives_up_its_worker_and_keeps_its_image() {
+        use crate::render_worker::bundled_drawer;
+        let mut session = diacraft_testkit::fixtures::landscape_session();
+        session.execute("shape.drop", &serde_json::json!({"master": "rectangle", "page": 1, "x": 4.0, "y": 4.0})).unwrap();
+        let ctx = Context::default();
+        let mut pictures = Pictures::inline(bundled_drawer());
+        assert!(!pictures.has_worker() && pictures.image_pixels() == 0);
+        pictures.update(&ctx, &session, &want(), Duration::ZERO);
+        assert!(pictures.has_worker(), "the first picture started a worker");
+        let kept = pictures.image_pixels();
+        assert!(kept > 0 && pictures.image(1).is_some(), "and the inline drawer answered at once");
+        pictures.rest();
+        assert!(!pictures.has_worker(), "a view that is not shown holds no worker");
+        assert!(pictures.image(1).is_some() && pictures.image_pixels() == kept, "and keeps the last image");
+        // Shown again at another place: the image kept does not serve, so a worker starts again; the old image stays until the new one is there.
+        let moved = Want { page_rect: want().page_rect.translate(vec2(900.0, 0.0)), ..want() };
+        pictures.update(&ctx, &session, &moved, Duration::ZERO);
+        assert!(pictures.has_worker(), "a request starts a worker again");
+        pictures.rest();
+        pictures.drop_image();
+        assert!(pictures.image(1).is_none() && pictures.image_pixels() == 0);
     }
 
     /// The report said the web's inline limit applied, but the web is built in thread mode and falls back to an inline worker, so the

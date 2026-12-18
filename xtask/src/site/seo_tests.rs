@@ -612,14 +612,14 @@ fn a_preview_names_the_real_address_of_the_app_in_its_page_and_the_build_is_made
     let one = root.path().join("one");
     let two = root.path().join("two");
     let dist = root.path().join("dist/web");
-    app::assemble(root.path(), &dist, &one, &app_settings("https://app.example.invalid")).unwrap();
-    app::assemble(root.path(), &dist, &two, &app_settings("https://app.example.invalid")).unwrap();
+    app::assemble(root.path(), &dist, &one, &app_settings("https://app.example.invalid"), None).unwrap();
+    app::assemble(root.path(), &dist, &two, &app_settings("https://app.example.invalid"), None).unwrap();
     for name in ["index.html", "robots.txt", "sitemap.xml", "social.jpg"] {
         assert_eq!(fs::read(one.join(name)).unwrap(), fs::read(two.join(name)).unwrap(), "{name}");
     }
     // Another address in the settings moves every address in the page, and nothing else in it.
     let moved = root.path().join("moved");
-    app::assemble(root.path(), &dist, &moved, &app_settings("https://other.example.invalid")).unwrap();
+    app::assemble(root.path(), &dist, &moved, &app_settings("https://other.example.invalid"), None).unwrap();
     let page = fs::read_to_string(moved.join("index.html")).unwrap();
     assert!(page.contains("https://other.example.invalid/social.jpg") && !page.contains("app.example.invalid"), "{page}");
     app::check(&moved).unwrap();
@@ -629,7 +629,7 @@ fn a_preview_names_the_real_address_of_the_app_in_its_page_and_the_build_is_made
 fn a_build_page_without_a_title_or_description_or_with_the_tags_already_is_refused() {
     let root = repo();
     let dist = root.path().join("dist/web");
-    let assemble = |name: &str| app::assemble(root.path(), &dist, &root.path().join(name), &app_settings("https://app.example.invalid"));
+    let assemble = |name: &str| app::assemble(root.path(), &dist, &root.path().join(name), &app_settings("https://app.example.invalid"), None);
     for (from, to, diagnostic) in [
         ("<title>DiaCraft: free online diagram editor</title>", "<title> </title>", "no title"),
         (

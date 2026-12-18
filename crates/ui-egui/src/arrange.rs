@@ -20,6 +20,17 @@ fn reverse_calls(ids: &[u32], page: u32) -> Vec<Value> {
 }
 
 impl DiacraftApp {
+    /// `arrange.array_shapes` and `arrange.move_shapes`: open the dialog of the command `id`, or with `close` close it.
+    pub(crate) fn arrange_dialog(&mut self, id: &str, close: bool) -> Result<()> {
+        match (id == "arrange.array_shapes", close) {
+            (true, true) => self.close_array_dialog(),
+            (true, false) => self.open_array_dialog()?,
+            (false, true) => self.close_move_dialog(),
+            (false, false) => self.open_move_dialog()?,
+        }
+        Ok(())
+    }
+
     /// `arrange.rotate`: turns the selection by `by` degrees counterclockwise (`shape.rotate`).
     pub(crate) fn arrange_rotate(&mut self, by: f64) -> Result<()> {
         let (page, ids) = self.selection_target("arrange.rotate")?;
@@ -85,12 +96,19 @@ impl DiacraftApp {
         self.arrange("shape.order", &json!({"ids": ids, "to": to, "page": page}), page, &ids, false)
     }
 
+    /// The page, the shapes and the `shape.align` params that `arrange.align` with `how` sends (the preview of the row makes the same call).
+    pub(crate) fn align_call(&mut self, how: &str) -> Result<(u32, Vec<u32>, serde_json::Value)> {
+        let (page, ids) = self.selection_target("arrange.align")?;
+        let params = json!({"ids": ids, "how": how, "page": page});
+        Ok((page, ids, params))
+    }
+
     /// `arrange.align`: moves the shapes selected after the first to it (`shape.align`). What the engine says of the shapes their move locks held is put in the
     /// status bar once `arrange.align` has ended (`DiacraftApp::execute`), since the end of the window's command takes away the notice its `shape.align` left.
     pub(crate) fn arrange_align(&mut self, how: &str) -> Result<()> {
-        let (page, ids) = self.selection_target("arrange.align")?;
+        let (page, ids, params) = self.align_call(how)?;
         let before = self.session.revision();
-        let answer = self.execute("shape.align", &json!({"ids": ids, "how": how, "page": page}))?;
+        let answer = self.execute("shape.align", &params)?;
         if self.session.revision() != before {
             self.keep_preview(page, &ids);
         }

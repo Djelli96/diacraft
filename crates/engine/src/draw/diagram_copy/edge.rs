@@ -12,6 +12,7 @@ use diacraft_mxfile::{MIDDLE_X, MIDDLE_Y};
 use super::outline::{self, Section, Step};
 use super::shape::{Mapper, Node, Place, is_boxed_line};
 use super::{PX, text};
+use crate::draw::rows::cubic;
 use crate::draw::style::{RouteStyle, route_style};
 use crate::draw::{Problem, line_glue, reading_direction};
 
@@ -36,7 +37,7 @@ struct Path {
 }
 
 fn path_of(mapper: &Mapper<'_, '_>, sheet: &SheetRef) -> (Path, bool) {
-    let (sections, cut) = outline::shown(mapper.reader, sheet, mapper.rows);
+    let (sections, cut) = outline::shown_for(mapper.reader, sheet, mapper.rows, mapper.is_hidden(sheet));
     let routed = mapper.reader.is_routed(sheet);
     let straight = sections.iter().flat_map(|s| &s.rows).all(|row| match row {
         GeomRow::MoveTo { .. } | GeomRow::LineTo { .. } | GeomRow::RelMoveTo { .. } | GeomRow::RelLineTo { .. } | GeomRow::PolylineTo { .. } => true,
@@ -457,6 +458,10 @@ fn route_points(mapper: &Mapper<'_, '_>, node: &Node, sheet: &SheetRef, path: &P
     let mut short = false;
     if curved {
         (local, short) = control_points(&section.rows, size);
+        // A curve made is written with its route's points, through which the other program draws its own curve.
+        if let Some(route) = cubic::route_of(&local) {
+            local = route;
+        }
     } else if path.straight && node.left_out.is_empty() && section.rows.iter().any(|r| matches!(r, GeomRow::ArcTo { .. })) {
         // A route with line jumps: the vertices the route passes through, without the jumps. The section is the shown one, as drawn.
         if let Some(parent_frame) = crate::draw::hand::route_of_section(reader, sheet, &reader.pose(sheet), section.ix) {
@@ -570,8 +575,10 @@ fn label_place(mapper: &Mapper<'_, '_>, node: &Node, sheet: &SheetRef, points: &
     let (f, d, offset) = nearest(points, centre)?;
     let (x, y) = (2.0 * f - 1.0, d);
     let place = LabelPlace { x, y, dx: offset.0, dy: offset.1 };
-    let nothing = |v: f64| (v * 100.0).round() == 0.0;
-    (!(nothing(place.x) && nothing(place.y) && nothing(place.dx) && nothing(place.dy))).then_some(place)
+    // What the writer writes as 0: the place along the path with four decimals, a length with two.
+    let nothing = |v: f64, places: f64| (v * places).round() == 0.0;
+    let lengths = [place.y, place.dx, place.dy];
+    (!(nothing(place.x, 10_000.0) && lengths.into_iter().all(|v| nothing(v, 100.0)))).then_some(place)
 }
 
 /// The nearest point of the polyline `points` to `at`: the fraction of its length to it (0 to 1), the signed distance of `at` from it, positive to the left of the way of travel

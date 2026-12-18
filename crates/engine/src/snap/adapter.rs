@@ -22,15 +22,20 @@ use diacraft_doc::Document;
 use kurbo::{BezPath, Point, Rect as KRect, Vec2};
 
 use super::Nudge;
+use super::extend;
 use super::geometry::{self, outline};
 use super::index::{Item, MAX_VISITS};
 use super::label;
+use super::offers;
 use super::{
     Anchor, Axis, DEFAULT_ZOOM, Edges, Extras, Glue, Hit, Hold, MAX_CANDIDATES, MAX_CONNECTION_ROWS, MAX_CONNECTION_ROWS_PER_QUERY,
-    MAX_OUTLINE_SHAPES, MAX_OWN_POINTS, MAX_PATH_PAIRS, MAX_TARGET_PIECES, MAX_TARGET_POINTS, OwnFrame, P, Query, Rect, SPACING_REACH, SnapMark,
-    SnapPage, SnapSettings, Snapped, Strength, Subject, Target, Turn, Use,
+    MAX_LIBRARY_QUERIES, MAX_OUTLINE_SHAPES, MAX_OWN_POINTS, MAX_PATH_PAIRS, MAX_TARGET_PIECES, MAX_TARGET_POINTS, OwnFrame, P, Query, Rect,
+    SPACING_REACH, SnapMark, SnapPage, SnapSettings, Snapped, Strength, Subject, Target, Turn, Use,
 };
 use crate::draw::Reader;
+
+mod guide_point;
+mod room;
 
 /// The rules of the design's table that the engine decides besides its pulls, as data: [`Policy::TODAY`] is the snapping as it was before the library (what the
 /// harness holds the adapter equal to), and [`Policy::ADOPTED`] is what the engine does now, each field moved by one row of the design's table.
@@ -61,6 +66,10 @@ pub(super) struct Policy {
     /// snaps along its own axes (row 3): the objects offer their own lines, the library's own directions are on, and a call that is told its subject's frame
     /// ([`Extras::frame`]) is asked by it.
     pub turned_sides: bool,
+    /// A connection point of the moving shapes is pulled to a line guide as an edge or a middle is (`guide_point.rs`).
+    pub points_to_guides: bool,
+    /// The lines of the room of the container the subject would join are targets of the dynamic grid (`room.rs`).
+    pub room_lines: bool,
 }
 
 impl Policy {
@@ -78,6 +87,8 @@ impl Policy {
         locked_places: cs::TravelPlaces::Ignore,
         nudge_places: cs::TravelPlaces::Ignore,
         turned_sides: false,
+        points_to_guides: false,
+        room_lines: false,
     };
     /// Each row of the design's table that is built moves one field. Row 13 (spec): a side lines up with the same side of another shape. Row 12: a box lines up with shapes anywhere on the page. Row 9: a box may repeat any gap of its row. Row 15: a shape with no line is no alignment target.
     pub(super) const ADOPTED: Policy = Policy {
@@ -100,10 +111,14 @@ impl Policy {
         nudge_places: cs::TravelPlaces::OnLine,
         // Row 3: a turned shape lines up by its own sides and snaps to slanted guides parallel to them.
         turned_sides: true,
+        // A connection point of the shape lines up with a guide as its edges do, and the dynamic grid draws the room of a container.
+        points_to_guides: true,
+        room_lines: true,
     };
 }
 
-// Extended (the design's table): the order kinds of target win in, strongest first.
+// Extended (the design's table): the order kinds of target win in, strongest first. An extension point ranks as a vertex and an extension line as an alignment
+// `offers.rs` weighs them.
 const PRIORITY_CONNECTION_POINT: u8 = 0;
 const PRIORITY_VERTEX: u8 = 1;
 const PRIORITY_HANDLE: u8 = 2;
@@ -310,8 +325,11 @@ fn build(doc: &Document, page: &SnapPage, moving: &[u32], objects: bool, slanted
         let standing = crate::draw::layers::page_standing(doc, page.page).unwrap_or_default();
         let off: std::collections::HashSet<u32> = standing.iter().filter(|(_, st)| st.no_snap).map(|(id, _)| *id).collect();
         no_glue = standing.iter().filter(|(_, st)| st.no_glue).map(|(id, _)| *id).collect();
-        for item in page.shapes(doc).items() {
-            if moving.binary_search(&item.id).is_ok() || off.contains(&item.id) {
+        let index = page.shapes(doc);
+        // A shape that moves takes its members with it, and the groups it is a member of are no target for it (the box of a group is the box of what it holds).
+        let held_by = index.groups_of(moving);
+        for item in index.items() {
+            if index.skipped(item.id, &|id| moving.binary_search(&id).is_ok()) || held_by.contains(&item.id) || off.contains(&item.id) {
                 continue;
             }
             let (object, framed) = object_of(item, policy);
@@ -535,6 +553,7 @@ impl Rules {
             cs::Kind::Size,
             cs::KindRule { on: self.size, reach: cs::Reach::Screen(f64::from(s.extensions)), priority: PRIORITY_ALIGNMENT, scope: cs::Scope::View },
         );
+        // A turn's kinds keep their places whatever the sliders say: no page gives a turn a strength.
         t.set(cs::Kind::Angle, rule(self.angle, ROTATION_PULL, PRIORITY_ALIGNMENT));
         t.set(cs::Kind::AngleStep, any(self.step, PRIORITY_GRID));
         t.set(cs::Kind::Grid, rule(self.grid, s.grid, PRIORITY_GRID));
@@ -591,6 +610,10 @@ struct Spent {
     pieces: u64,
     flattened: u64,
     pairs: u64,
+    /// The containers a question for a room looked at.
+    rooms_looked: usize,
+    /// The pairs of a line guide and a connection point of the moving shapes weighed for a pull (`guide_point.rs`).
+    guide_pairs: usize,
 }
 
 impl Spent {
@@ -609,6 +632,8 @@ impl Spent {
             pieces: 0,
             flattened: 0,
             pairs: 0,
+            rooms_looked: 0,
+            guide_pairs: 0,
         }
     }
 
@@ -647,6 +672,9 @@ impl Spent {
         out.points = to_usize(self.points);
         out.pieces = to_usize(self.pieces);
         out.flattened = to_usize(self.flattened);
+        out.rooms_looked = self.rooms_looked;
+        out.guide_pairs = self.guide_pairs;
+        out.queries = to_usize(u64::from(self.queries));
         out.outline = self.geometry.spent();
         out.truncated |= self.cut;
     }
@@ -660,6 +688,8 @@ struct Call<'a> {
     settings: &'a SnapSettings,
     extras: Extras,
     spent: Spent,
+    /// The room of the container the subject would join, once asked for (`room.rs`): the outer `None` is not asked yet.
+    room: Option<Option<Arc<room::RoomCall>>>,
 }
 
 /// Snaps the subject of `query` on `page` of `doc`, by `settings` (its options and its [`Strength`]).
@@ -679,21 +709,50 @@ pub(super) fn snap_with(policy: Policy, doc: &Document, page: &SnapPage, setting
 }
 
 fn snap_in(policy: Policy, extras: Extras, doc: &Document, page: &SnapPage, settings: &SnapSettings, query: &Query<'_>) -> Snapped {
-    let mut call = Call { policy, doc, page, settings, extras, spent: Spent::new() };
-    let mut out = match (query.subject, extras.lock) {
-        // An arrow key is one query: the next place ahead on the axis, from the box where it is (the library does the rest: a line, a lattice line, an equal gap or, under
-        // `nudge_places`, a place on the line of travel, whichever is nearest).
-        (Subject::Box(_), _) if extras.nudge.is_some() => call.run(query, Opts { nudge: extras.nudge, ..Opts::new() }),
-        // A move that keeps to an axis is one query with the move bound to it: the library solves inside the lock (a place pulls it where it lies on a line the box travels
-        // along, under `locked_places`), so what is drawn is where the box lands.
-        (Subject::Box(_) | Subject::Point(_), Some(axis)) => call.run(query, Opts { constraint: cs::Constraint::Axis(axis_of(axis)), ..Opts::new() }),
-        (subject, _) => call.free(subject, query),
-    };
+    let mut call = Call { policy, doc, page, settings, extras, spent: Spent::new(), room: None };
+    let mut out = call.solve(query);
+    if let Subject::Point(p) = query.subject {
+        call.offer(query, p, &mut out);
+    }
     call.spent.tell(&mut out);
     out
 }
 
 impl Call<'_> {
+    /// Pulls the place `p` to what is worked out for it beside the targets of the page (`offers.rs`), `out` being what the library gave. An end that is glued stays on its point.
+    fn offer(&mut self, query: &Query<'_>, p: P, out: &mut Snapped) {
+        let (doc, page, settings) = (self.doc, self.page, self.settings);
+        if out.glue.is_some() || !extend::offered(settings, page.inhibit) || !(p.0.is_finite() && p.1.is_finite()) {
+            return;
+        }
+        let zoom = if super::takes_zoom(query.zoom) { query.zoom } else { DEFAULT_ZOOM };
+        let (hovered, at) = (self.extras.hovered, Point::new(p.0, p.1));
+        let reach = f64::from(settings.strength.extensions) / zoom;
+        let offered = extend::hover::offers((doc, page, settings), &hovered, at, reach, query.moving);
+        self.spent.cut |= offered.cut;
+        if offered.offers.is_empty() {
+            return;
+        }
+        let (strength, offers, stubs) = (settings.strength, offered.offers.as_slice(), offered.newest);
+        let mut asked = offers::Asked { at, lock: self.extras.lock, zoom, strength, offers, stubs, crossings: &[] };
+        // Where a line crosses the outline of a shape is a crossing, of the outlines the library's query read.
+        let crossings = if settings.intersections { self.crossings(&asked) } else { Vec::new() };
+        asked.crossings = &crossings;
+        offers::settle(&asked, out);
+    }
+
+    /// Where the lines offered cross the outlines of other shapes that this call read, near the place asked about: charged to the pieces of the call.
+    fn crossings(&mut self, asked: &offers::Asked<'_>) -> Vec<(Point, u32)> {
+        let mut outlines: Vec<(u32, &Vec<BezPath>)> = self.spent.outlines_read.iter().map(|(id, paths)| (*id, paths)).collect();
+        outlines.sort_unstable_by_key(|(id, _)| *id);
+        let mut left = (MAX_TARGET_PIECES as u64).saturating_sub(self.spent.pieces);
+        let given = left;
+        let found = offers::crossings(asked, &outlines, &mut left);
+        self.spent.cut |= left == 0;
+        self.spent.pieces = self.spent.pieces.saturating_add(given - left);
+        found
+    }
+
     /// The subject's own frame, when the policy has own sides and the caller told one that is a box: a frame with a size and numbers, which the library can use.
     fn subject_frame(&self) -> Option<OwnFrame> {
         self.extras.frame.filter(|f| self.policy.turned_sides && to_turned(*f).is_valid())
@@ -747,7 +806,7 @@ impl Call<'_> {
             return out;
         }
         for axis in [Axis::X, Axis::Y] {
-            if lines.contains(&axis) {
+            if lines.contains(&axis) || !self.queries_left() {
                 continue;
             }
             let outline = if split { OutlineMode::Without } else { OutlineMode::Normal };
@@ -971,7 +1030,38 @@ impl Call<'_> {
         if opts.nudge.is_some() && out.hits.is_empty() && res.delta.x.is_finite() && res.delta.y.is_finite() {
             (out.dx, out.dy) = (res.delta.x, res.delta.y);
         }
+        // A connection point of the moving shapes is pulled to a line guide as an edge or a middle is.
+        if self.policy.points_to_guides {
+            out = self.with_guide_points(&query, opts, &own, out);
+        }
+        // The lines of the room of the container the shape would join, where the dynamic grid is on (to 3).
+        if let Some(room) = self.policy.room_lines.then(|| self.room_for(&query)).flatten() {
+            out = self.with_room(&query, &q, opts, &room, out);
+        }
         out
+    }
+}
+
+impl Call<'_> {
+    /// The subject of `query` snapped to the kinds the call asks for.
+    fn solve(&mut self, query: &Query<'_>) -> Snapped {
+        let extras = self.extras;
+        match (query.subject, extras.lock) {
+            // An arrow key is one query: the next place ahead on the axis, from the box where it is (the library does the rest: a line, a lattice line, an equal gap or, under
+            // `nudge_places`, a place on the line of travel, whichever is nearest).
+            (Subject::Box(_), _) if extras.nudge.is_some() => self.run(query, Opts { nudge: extras.nudge, ..Opts::new() }),
+            // A move that keeps to an axis is one query with the move bound to it: the library solves inside the lock (a place pulls it where it lies on a line the box travels
+            // along, under `locked_places`), so what is drawn is where the box lands.
+            (Subject::Box(_) | Subject::Point(_), Some(axis)) => {
+                self.run(query, Opts { constraint: cs::Constraint::Axis(axis_of(axis)), ..Opts::new() })
+            }
+            (subject, _) => self.free(subject, query),
+        }
+    }
+
+    /// Whether the call may still ask the library: a call asks it at most [`MAX_LIBRARY_QUERIES`] times.
+    fn queries_left(&self) -> bool {
+        usize::try_from(self.spent.queries).is_ok_and(|asked| asked < MAX_LIBRARY_QUERIES)
     }
 }
 
@@ -1015,16 +1105,16 @@ enum OutlineMode {
     Alone,
 }
 
-/// As a number: the lower wins.
-fn rank_of(target: Target) -> u8 {
+/// As a number: the lower wins, whatever the strengths are (a strength is how far a kind reaches, never where it stands).
+pub(super) fn rank_of(target: Target) -> u8 {
     match target {
         Target::ConnectionPoint => PRIORITY_CONNECTION_POINT,
-        Target::Vertex => PRIORITY_VERTEX,
+        Target::Vertex | Target::ExtensionPoint => PRIORITY_VERTEX,
         Target::Handle => PRIORITY_HANDLE,
         Target::Intersection => PRIORITY_INTERSECTION,
         Target::Guide => PRIORITY_GUIDE,
         Target::Outline => PRIORITY_OUTLINE,
-        Target::Alignment | Target::PageMargin | Target::Spacing | Target::Size | Target::Angle => PRIORITY_ALIGNMENT,
+        Target::Alignment | Target::Extension | Target::PageMargin | Target::Spacing | Target::Size | Target::Angle => PRIORITY_ALIGNMENT,
         Target::Grid | Target::AngleStep => PRIORITY_GRID,
         Target::Ruler => PRIORITY_RULER,
     }
@@ -1183,6 +1273,7 @@ impl Call<'_> {
                     point: None,
                     span: None,
                     gap: None,
+                    extension: None,
                 };
                 match target {
                     Target::Alignment => {
@@ -1257,6 +1348,7 @@ impl Call<'_> {
                     point,
                     span: None,
                     gap: None,
+                    extension: None,
                 });
                 if gluing {
                     out.glue = match target {
@@ -1305,6 +1397,7 @@ impl Call<'_> {
                     point: None,
                     span: None,
                     gap: Some(*value),
+                    extension: None,
                 });
                 match axis {
                     Axis::X => dx = d,
@@ -1370,6 +1463,7 @@ fn own_hit(target: Target, h: &cs::Hit, direction: cs::Direction, frame: &OwnFra
         point: None,
         span: None,
         gap: None,
+        extension: None,
     };
     let sorted = |a: f64, b: f64| (a.min(b), a.max(b));
     match target {
@@ -1441,6 +1535,7 @@ impl Call<'_> {
                 point: None,
                 span: None,
                 gap: None,
+                extension: None,
             });
         }
         // A size match: the width (along the shape's own x axis) or the height, whichever the mark's side runs along, pulled by the side that moves on that axis (the middle,
@@ -1468,6 +1563,7 @@ impl Call<'_> {
                     point: None,
                     span: None,
                     gap: Some(*value),
+                    extension: None,
                 });
             }
         }
@@ -1613,7 +1709,7 @@ pub(super) fn snap_turn(doc: &Document, page: &SnapPage, settings: &SnapSettings
         grid: false,
         ruler: false,
     };
-    let call = Call { policy, doc, page, settings, extras: Extras::default(), spent: Spent::new() };
+    let call = Call { policy, doc, page, settings, extras: Extras::default(), spent: Spent::new(), room: None };
     let targets = targets_for(doc, page, moving, matching, false, policy).targets;
     let settings_cs = settings_of(policy, &rules, None);
     let q = cs::Query {
@@ -1648,6 +1744,7 @@ pub(super) fn snap_turn(doc: &Document, page: &SnapPage, settings: &SnapSettings
             point: None,
             span: None,
             gap: None,
+            extension: None,
         });
     }
     out.marks = marks_of(&res, page);
@@ -2145,3 +2242,6 @@ mod kani_proofs {
         assert!(holds[0].is_none() && holds[1].is_none());
     }
 }
+
+#[cfg(test)]
+mod tests;

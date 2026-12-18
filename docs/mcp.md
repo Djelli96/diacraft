@@ -190,6 +190,9 @@ itself: a command that fails or is not enabled, a parameter the command refuses,
 the server caught in the tool (`internal error in …`, with a request to report it). A failed command changes nothing.
 A protocol error is a JSON-RPC error. Replies hold no raw U+2028 or U+2029, which some line readers split a line at.
 
+**The language of text.** An agent sets the language of shapes with `text.format {ids, language}`, of the drawing with `document.language {language}`, and reads it with `language.at {ids}`
+(`docs/editing-commands.md`, "Language of text (LANG)"). A session with no profile makes new drawings in `en-US`.
+
 ### A session
 
 These are real lines, from the built binary. Keys come out in alphabetical order. The client's lines are marked `>`, the
@@ -227,6 +230,8 @@ hold `file.new`, `edit.undo`, `edit.redo` or another batch. Every step is checke
 A command's parameters are described in prose, in the `params` of its listing; the registry does not give a schema.
 
 **Asking for help**. `command_run` of `help.search {query, limit?, topics?, lang?}` finds the commands and help topics for some words, `help.topic {id}` reads one topic as Markdown and `help.topics` lists them, with no drawing and no network: `{"id":"help.search","params":{"query":"page size"}}` as the arguments of `command_run` answers `{commands, topics}`. `command_list` lists the three with their parameters. They search the engine's commands; the window's own commands are in `command_list` with the app attached. See [Editing commands](editing-commands.md), "Help for programs".
+
+**Checking spelling.** `command_run` of `spelling.check_text {text, language?}` proofs a text before an agent writes it, `{"id":"spelling.check_text","params":{"text":"teh cat"}}` answering each word found with its suggestions. `spelling.check` lists what a drawing holds, `spelling.change_all` corrects a word, and `dictionary.add_word` adds a word to the person's list, saved with their settings unless `DIACRAFT_NO_PREFS` is set. See [Editing commands](editing-commands.md), "Spelling (LANG)".
 
 **Reading a ShapeSheet**. `command_run` of `sheet.read {id, page?, sections?, from?, count?, all?}` (or with `page`, `master`, `style` or `document: true` for another sheet) reads the sections of a sheet in the window's order, each cell with its formula, its value in its unit, the text a window shows and where it comes from; `sheet.cell {id, cell}` reads one cell whole with the sheets it is looked for on, `sheet.sections {id}` says what Insert Section and Delete Section offer, and **`sheet.evaluate {id, formula, cell?}` tries a formula on the sheet and writes nothing**, so an agent can read first and test a formula before a later task lets it write one. The answers are the command's own JSON, as for every command (`command_list {filter: "sheet."}` lists them with their parameters); a sheet that is not there, a bad mix of sheet parameters and a cell that is no reference are `isError` results in words. A read gives at most 2000 lines, cuts a text at 4096 characters (`truncated`) and an answer at 8 MiB (`more`). See [Editing commands](editing-commands.md), "The ShapeSheet (SHEETWIN)".
 
@@ -305,7 +310,7 @@ prints when it starts, which names its backend. `RUST_LOG` sets the level (`off`
 
 ## Not yet
 
-`file.open` reads, and `file.save`, `file.save_as` and `file.export` (a picture of one page, the first page that is not a background when none is named, `.png`, `.svg` or `.pdf`, or with a `.html` name every page as one self-contained web page, `pages`, `title` and `details` given; neither ever writes the open drawing's own file) and `file.print` (the PDF a printer would be given, a page for each sheet of paper; it reaches no printer) write, the paths the server may reach: **any path the user can, with no root given, and only the granted folders with one** ([Keeping files to the folders you grant](#keeping-files-to-the-folders-you-grant); gaps A2 and A5). What is refused, whatever the roots, is a link at the path of a save that does not lead to the drawing's own file, a name without a drawing extension, a folder, a device or a pipe (an export has its own extensions, `.png`, `.svg`, `.pdf`, `.html` and `.htm`). The six tools will grow with the commands, which
+`file.open` reads, and `file.save`, `file.save_as` and `file.export` (a picture of one page, the first page that is not a background when none is named, `.png`, `.svg` or `.pdf`, or with a `.html` name every page as one self-contained web page, `pages`, `title` and `details` given, or with a `.pptx` name every page as a slide of a presentation, `pages` given, or a draw.io copy (`.drawio`, `.dio`, `.drawio.svg` or `.drawio.png`); neither ever writes the open drawing's own file) and `file.print` (the PDF a printer would be given, a page for each sheet of paper; it reaches no printer) write, the paths the server may reach: **any path the user can, with no root given, and only the granted folders with one** ([Keeping files to the folders you grant](#keeping-files-to-the-folders-you-grant); gaps A2 and A5). What is refused, whatever the roots, is a link at the path of a save that does not lead to the drawing's own file, a name without a drawing extension, a folder, a device or a pipe (an export has its own extensions, `.png`, `.svg`, `.pdf`, `.html`, `.htm` and `.pptx`). The six tools will grow with the commands, which
 `command_list` shows.
 
 **The check after a save**. A `file.save_as` through a model writer (a VSDX type or an `.odg` written from the model, a `.diacraft` file written from a drawing of another format or made from a template file of one) reads the file back and compares it with the drawing, and its result has a `checked` field, `{done, classes: [{class, words, count}], as_values, reason}`, next to `carried`: each class that differs with the number of its items, `as_values` for the same content in the forms the format holds, and a formula that does not come back as a formula counted in `formulas`. A save that splices into the drawing's own file (a `file.save`, or a `file.save_as` of that drawing to a VSDX type, or of an `.odg` drawing to an `.odg` or `.otg`) is checked the same way. `null` for the saves that are not checked (a `.diacraft` file written from a `.diacraft` drawing or a new one, and a draw.io file). The agent can say what differs to the person, and the drawing in the session is as it was (`docs/diacraft-format.md`, 7.7).
@@ -331,65 +336,24 @@ then `command_run` of `file.save_as {path: "/work/flow.diacraft"}` converts it.
 
 ## Scene JSON imports
 
-**A scene JSON file**. The existing `file.open` command also reads supported scene and saved clipboard JSON by their contents. It opens a new drawing with `file.variant: "excalidraw"`, `file.form: "scene"` or `"clipboard"` and `file.new_from_import: true`. The shared `imported` report lists counted approximations. Save As writes a native drawing; the source has no save baseline. Automation read and write roots apply as they do to every other drawing.
+**A scene JSON file**. The existing `file.open` command also reads supported scene and saved clipboard JSON by their contents. It opens a new drawing with `file.variant: "excalidraw"`, `file.form: "scene"` or `"clipboard"` and `file.new_from_import: true`. The shared `imported` report lists counted approximations. Save As writes a native drawing, or a scene when the name ends in `.excalidraw`; the source has no save baseline. Automation read and write roots apply as they do to every other drawing.
+
+`command_run` of `file.save_as` or `file.export` with an `.excalidraw` name and an optional `page` id writes one page as a scene, and `file.export` with `.excalidraw.png` or `.excalidraw.svg` the page's picture with the scene inside it. `edit.copy_excalidraw {ids}` and `edit.copy_page_excalidraw {page}` answer the scene as clipboard text in `text` and put nothing on a clipboard. The answer's `written` counts what the scene could not keep.
 
 MCP uses `command_run` with `id: "file.open"`; it adds no tool or dialog. A `command_batch` cannot open a drawing, because opening replaces the session and cannot be part of an undo group. A refusal returns `isError` with the engine's words and keeps the previous drawing.
 
-## Revision history
+## DOT graphs
 
-| Date | Change | Summary |
-|---|---|---|
-| 2026-12-12 | minor | A reply of exactly 16 MiB is read whether its line ends in `\n` or `\r\n` (the reader takes two bytes beyond the limit, and refuses a line still over it once the ending is off), as the line limit counts it (contributed by Djelli96, public PR #87) |
-| 2026-12-09 | minor | `file.export` writes a `.html` or `.htm` name as one web page; the server and the roots reach it as they reach the pictures, and no browser is started |
-| 2026-12-08 | minor | The instructions name `help.search` and `help.topic`; `command_run` answers the help queries |
-| 2026-12-06 | minor | "The check after a save" covers a save that splices into an `.odg` drawing's own file |
-| 2026-12-06 | minor | Scene JSON opens through the existing command, with counted import notes and unchanged automation roots |
-| 2026-12-05 | minor | "The check after a save" covers a save that splices into a VSDX drawing's own file |
-| 2026-12-03 | minor | A web or mail address of a link opens only by a person's click, and `window.followLink` opens it only in an app started with `--automation-open-links` |
-| 2026-11-30 | minor | `doc_inspect` lists the pages in the order they are numbered, the foreground pages first and then the background pages, and each page has `background` (public issue #19) |
-| 2026-11-26 | minor | "The tools" has an example of `connector.reverse_ends` through `command_run` (real lines: a connector reversed, a box refused in words) |
-| 2026-11-26 | minor | `shape.connection_points`, which doubles and halves the connection points of a shape's edges as one undo step, with real lines of a doubling, a halving and the refusal of `set_count` ([Editing commands](editing-commands.md), "Connection points: double and halve (CPDOUBLE)") |
-| 2026-11-26 | minor | "How a path is judged" says that where the system does not say which file a handle is, the look at it is the file's identity on Windows too (its volume serial number and file index), no longer a size and a modified time, so another file of that size and time put in the place is refused, and "What it keeps to" says a read's race is closed on Linux and narrowed elsewhere, to a folder on the way swapped for a link and back |
-| 2026-11-26 | minor | "How a path is judged" says a `..` below a missing folder is refused on Windows too, that on Linux the system's answer for the handle a read opened is final (and on Windows the look is weaker), and that a write is made at its folder's real path and its own name, a link standing at the name refused |
-| 2026-11-26 | minor | The refusal of an `.odg` save for a group with no name that holds data names the group and does not say to undo |
-| 2026-11-26 | minor | A paragraph on the shape operations through `command_run` (Offset's distance and Fit Curve's tolerance in the cells' own units, the answer `{page, ids, deleted, kept, changed, not_fitted}`; the dialogs are the window's) |
-| 2026-11-27 | minor | `command_batch` whose steps leave the drawing as it was is no undo step (of the editing commands) |
-| 2026-11-26 | minor | "Keeping files to the folders you grant" says the folders are the flags' and the variables' alone: the server does not ask the client for its roots (`roots/list`) and does not read the roots a client announces |
-| 2026-11-26 | minor | `command_run` of `file.open` reads a draw.io file by its bytes and opens it as a new drawing, with the `imported` field; a refusal is an `isError` result in words that name a class and no path |
-| 2026-11-26 | minor | Round 2: the sentence on what `file.export` writes keeps both the first page that is not a background and the folders of the automation roots |
-| 2026-11-26 | minor | Follow-up: a command that is not given a page, `file.export` among them, works on the first page that is not a background (of the editing commands) |
-| 2026-11-26 | minor | `shape.connection_edges`, a query of the edges of a shape's outline, the connection points on each and what a doubling of each would make under a minimum distance between points ([Editing commands](editing-commands.md), "Connection points: double and halve (CPDOUBLE)") |
-| 2026-11-26 | minor | "Keeping files to the folders you grant": `--automation-read-root` and `--automation-write-root` (and the two variables) keep a session of this process to folders, how a path is judged, the words of a refusal, that `initialize` names the folders, that `--connect` with a root flag is an error and the default mode stops when the app answers, and what is not kept; the bundle's paragraph and "Not yet" say so |
-| 2026-11-26 | minor | `command_run` of `sheet.set_cell` and `sheet.set_cells` writes a cell of any sheet (one undo step, all or nothing), with an example |
-| 2026-11-26 | minor | `command_run` of `sheet.add_row`, `sheet.delete_row`, `sheet.add_section` and `sheet.delete_section` adds and deletes the rows and sections of any sheet (one undo step each; the rows after an insert numbered again and the formulas that name them written again), with an example |
-| 2026-11-26 | minor | Follow-up: an insert in the middle of a section the sheet inherits takes a copy of the rows first (`renumbered.copied`), and a section that holds an Ellipse or an Infinite Line row holds it alone |
-| 2026-11-25 | minor | `command_run` of `sheet.read`, `sheet.cell`, `sheet.sections` and `sheet.evaluate` reads a sheet and tries a formula on it, with nothing written |
-| 2026-11-25 | minor | "The tools" has an example of the page's routing settings (`page.set_routing`) and a connector's route (`connector.path`) run through `command_run` |
-| 2026-11-25 | minor | `command_run` of `file.check_compatibility` answers what a save would carry and lose, with no file written |
-| 2026-11-25 | minor | "Installing it from a bundle or a directory": the six `.mcpb` bundles of a release (one for each system and CPU), what a bundle holds and starts, the files being unsigned, the registry's entry `app.diacraft/diacraft` and what was tried |
-| 2026-11-23 | minor | The reference product is named only in the format lists ("the reference app" or VSDX elsewhere), and the page keeps to the words of the public tree |
-| 2026-11-23 | minor | The trip of an `.odg` through `.diacraft` writes the last leg from the drawing (it said an `isError` until a later change), a drawing of another type is saved as an `.odg` and an `.odg` as another type (it said never), an `.otg` opens (it said not yet), and the open of an `.odg` names what the drawing does not hold |
-| 2026-11-23 | minor | `checked` covers a drawing made from a template file of another format. |
-| 2026-11-22 | minor | The result of `file.save_as` has `checked`: the file read back and compared with the drawing after a save through a model writer. |
-| 2026-11-22 | minor | `command_list` lists `file.save_as` enabled for a drawing opened from a flat file and keeps it in `enabled_only`, and a `command_run` of it writes the drawing as a `.diacraft` file, an `.odg` or a VSDX type; a `.fodg` is still refused |
-| 2026-11-22 | minor | `file.save_as` saves across the VSDX and OpenDocument formats, takes `drop_macros` and `drop_objects`, and its result has `carried`. |
-| 2026-11-21 | minor | The `.odg` save's `warnings` say two kinds of loss, and `connector.add` and `connector.style` carry none for a curved connector |
-| 2026-11-21 | minor | The `.diacraft` paragraph says a new drawing keeps no file's bytes, so `command_run` of `file.save_as` writes `.diacraft` from it with nothing copied and a VSDX type from the drawing alone, and a drawing opened from a VSDX file is saved as VSDX, silently |
-| 2026-11-21 | minor | The paragraph on the trip through `.diacraft` says an `.odg` is saved as `.diacraft` and refused at the save back as an `.odg`, and not at the first save (it said the first `file.save_as` of an `.odg` was refused, which lifted) |
-| 2026-11-21 | minor | `command_run` of `file.save_as` of a drawing opened from an `.odg` writes a `.diacraft` file; a save across to a VSDX type is still an `isError` result in words |
-| 2026-11-21 | minor | The `.diacraft` paragraph says the trip through `.diacraft` is `file.open`, `file.save_as`, and in a new server session `file.open` and `file.save_as`, which the command line's `roundtrip --via diacraft` makes in one step, and that its content check, `compare --content`, is no MCP tool; no new tool |
-| 2026-11-21 | minor | The `.diacraft` paragraph says a `.diacraft` drawing is saved as a VSDX type, from the drawing alone, and is not yet saved as an `.odg` |
-| 2026-11-21 | minor | `command_run` of `file.open` reads a `.diacraft` file by its bytes, `file.save` and `file.save_as` write one and switch the drawing's own file, a save across the formats that is not written yet is an `isError` result that names the way out, and `file.status` answers `{dirty, has_file, format, variant, kind}`; no new tool |
-| 2026-11-20 | minor | The status line's date is that of the newest row, 2026-11-20 (it said 2026-11-19) |
-| 2026-11-20 | minor | A hit on a line along no axis has a `normal` and its mark `axis` null, a resize of a turned or flipped shape tells `frame`, `corner_boxes` is also told by `shape.place` and `snap.at`, and `snap.at` refuses `connect` beside a box, `edges`, `nudge`, `keep` and `rotate` |
-| 2026-11-19 | minor | A command takes only the words of `snap` it has, and `snap.at` takes `edges`, `keep`, `lock`, `nudge`, `view` and `rotate` |
-| 2026-11-19 | minor | Third part: the `snap` result of `shape.move` carries `corner_boxes`, how many moving shapes lined up by the box round their corners |
-| 2026-11-19 | minor | `command_list` lists `file.save_as` with `enabled: false` and the reason for a drawing opened from a flat file, `enabled_only` leaves it out, and a `command_run` of it is an `isError` result that says why; `file.open`'s `warnings` are at most 20 with the notes of the open itself first and last |
-| 2026-11-19 | minor | "The tools" names the words of `snap` (`lock`, `nudge`, `view`, `keep`, `radius`) and `marks` |
-| 2026-11-18 | minor | `file.open` reads a flat OpenDocument drawing (`.fodg`) by what the file is and says `file.form: "flat"`; `file.save` writes it back as a flat file in place, and a `file.save_as` of it, and a Save As of another drawing to a `.fodg`, are `isError` results with words and nothing written |
-| 2026-11-09 | minor | `command_run` of `file.open`, `file.save` and `file.save_as` reaches an OpenDocument drawing (`.odg`), and a change its writer does not write is an `isError` result whose text is the writer's own words, with nothing written |
-| 2026-11-01 | minor | `file.export` writes a picture of a page, and the page on the automation roots says so |
-| 2026-11-01 | minor | Saving exists; no granted folders (gaps A2, A5) |
-| 2026-10-31 | minor | Final review: a 16 MiB line costs about 1.1 to 1.5 GiB to parse when it holds small objects and up to about 2 GiB when the objects are nested deeply (the page said about 1.1 GiB), measured on the release binary; the line of one-key steps that took 6,669 MiB before the tools stopped copying held 1.5 million steps, not 1.4 |
-| 2026-10-31 | minor | What a 16 MiB line costs (and that the tools add nothing to it), one budget for sending a request and waiting for its reply, `_meta` in the params of every request (what the specification says), a reconnect is logged and what to do after one; the status line said three backends, there are two |
-| 2026-10-31 | minor | Created: the six tools, the headless and app backends and the identity check, the limits, and what each kind of bad input gets; run with a Python client against the built binary |
+`file.open` reads a Graphviz DOT file whose name ends in `.dot` or `.gv` through the same command. It opens a new drawing with `file.variant: "dot"`, `file.form: "text"` and `file.new_from_import: true`, and the shared `imported` report counts what was approximated or left out. No tool writes DOT.
+
+## GraphML graphs
+
+`file.open` reads a GraphML file whose name ends in `.graphml` through the same command. It opens a new drawing with `file.variant: "graphml"`, `file.form: "text"`, `file.new_from_import: true` and a page for each graph of the file, and the shared `imported` report counts what was approximated or left out. No tool writes GraphML.
+
+## BPMN models
+
+`file.open` reads a BPMN 2.0 model whose name ends in `.bpmn` through the same command. It opens a new drawing with `file.variant: "bpmn"`, `file.form: "xml"` and `file.new_from_import: true`, and the shared `imported` report counts what was approximated or left out. No tool writes BPMN.
+
+## Mermaid flowcharts
+
+`file.open` reads a Mermaid flowchart whose name ends in `.mmd` or `.mermaid` through the same command. It opens a new drawing with `file.variant: "mermaid"`, `file.form: "text"` and `file.new_from_import: true`, and the shared `imported` report counts what was approximated or left out. No tool writes Mermaid.

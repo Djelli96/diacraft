@@ -46,6 +46,10 @@ The stencils
   The stencils (sets of shapes) that are not built into the program are files in DiaCraft.app, in Contents/Resources/stencils.
   The app and diacraft-cli read a file the first time you use a shape of it.
 
+The spelling dictionaries
+  The dictionaries are folders in DiaCraft.app, in Contents/Resources/language-packs, each with its licence texts in LICENCES.
+  Each is a separate work under its own licence, shipped beside the program and not linked into it.
+
 What it needs
   macOS 11 or newer, on @CHIP@.
 

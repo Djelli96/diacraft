@@ -1,4 +1,4 @@
-//! The data graphic of the shapes made from rows dropped on the page.
+//! The data graphic of the shapes made from rows dropped on the page, and of the shapes rows are linked to when no shape of the row shows one and no design was applied on the page.
 //!
 //! **What was read** (census, 2026-12-13): rows of a data set of the columns Part (text), Qty (number), Due (date) and Price (number), dropped on blank paper, made shapes
 //! that each showed a Progress bar for Price and Flags for Part, one row alone and three together alike: a red flag for Bolt, an orange one for Nut and a yellow one for Washer, the first
@@ -8,7 +8,7 @@
 //!
 //! **What DiaCraft makes of it** (the owner's ruling (a), 2026-12-13): the shapes of a data set share one data graphic of the drawing, called after it, "Data - Parts". Its items are
 //!
-//! 1. the icon set **Flags** on the first shown column of text, at Right and Top, a flag for each of the first five values the column has, in the order of the rows: red, orange, yellow, green
+//! 1. the icon set **Flags** on the last shown column of text, at Right and Top, a flag for each of the first five values the column has, in the order of the rows: red, orange, yellow, green
 //!    and blue. A row with another value shows no flag; and
 //! 2. a **Progress bar** of the last shown column of numbers or amounts of money, at the default position, from 0 to the column's greatest value rounded up to a whole number. A column with no
 //!    value above 0 has a bar to 100.
@@ -38,7 +38,7 @@ const NUMBER_CHARS: usize = 12;
 pub(super) fn graphic_of(set: &DataSet) -> Option<Definition> {
     let shown: Vec<&Column> = set.columns_in_window().into_iter().filter(|c| c.visible && usable(&c.display_name)).collect();
     let number = shown.iter().rev().find(|c| matches!(c.kind, ColumnType::Number | ColumnType::Currency));
-    let text = shown.iter().find(|c| c.kind == ColumnType::String);
+    let text = shown.iter().rev().find(|c| c.kind == ColumnType::String);
     let mut made = Definition::new(&name_of(set.name()));
     made.items.extend(text.map(|column| flags(set, column)));
     made.items.extend(number.map(|column| bar(set, column)));

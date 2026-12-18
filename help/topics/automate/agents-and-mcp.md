@@ -38,6 +38,20 @@ The server offers six tools:
 
 An agent can learn what DiaCraft does by searching DiaCraft's help: see [Ask for help from a program](topic:help-from-programs).
 
+## Work in more than one document {#documents}
+
+A drawing can have other documents open beside it: a stencil you are editing, or a master window. Only one is the active document, and every command works on it. The others wait, each with its own undo steps.
+
+- `document.list` lists the open documents. Each has an id: `drawing`, `stencil:` and the stencil's id, or `master:` and a number. It says which one is active and which have unsaved changes.
+- `document.activate` makes a document the active one, as clicking its window does. Nothing is changed in either document, and there is no undo step. A stencil has no page to show, so it is never made active.
+- `document.run` runs one command in a document and puts the active document back when it ends. The step the command makes is in that document's undo steps. `document.run` of `edit.undo` takes back that document's last step.
+
+A command that fails inside `document.run` leaves every document as it was. The command may not open, close or switch documents: `document.activate`, `document.run`, `file.new`, `file.open` and the commands that open, close or save a master window or a stencil are refused in words. A stencil you are editing is made with `stencil.new` or `stencil.edit`, saved with `stencil.save` or `stencil.save_as`, and closed with `stencil.close`: each takes the stencil's id. Inside a stencil, `file.save`, `file.save_as` and the commands that add, copy, move or delete pages are refused, and the reason names the stencil commands.
+
+A master window has one page, and it is saved with its drawing. While a master window is the active document, `file.save`, `file.save_as` and the commands that add, copy, move or delete pages are refused with the reason. `file.new` and `file.open` are refused while any master window is open, whichever document is active. At most 8 master windows are open at once, and an undo history of a document other than the drawing keeps its last 200 steps.
+
+What you copy in one document you can paste in another: the clipboard goes with you when you switch.
+
 ## Keep its files to your folders {#folders}
 
 With no limits, the agent's commands can open and save any file you can. To keep them to folders you choose, add these arguments after `--headless`, each followed by a folder:

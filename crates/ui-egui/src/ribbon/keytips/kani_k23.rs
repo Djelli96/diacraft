@@ -9,7 +9,7 @@
 //!
 //! **Not proved: the same of `inside` for any finite numbers.** It is false by rounding: a box moved inward can start or end one `f32` step outside the screen, and its size
 //! can differ by one step, because the box is moved by the difference of two numbers and egui's `Rect::translate` adds its size back to the moved corner. A box one step of
-//! 1/10,000,000 point outside a screen looks the same (the red harness is on the branch task/KANI.ALL.K23-red).
+//! 1/10,000,000 point outside a screen looks the same (the red harness is on the branch).
 
 use egui::{Key, Rect, pos2};
 

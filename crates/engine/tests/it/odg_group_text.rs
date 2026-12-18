@@ -1,4 +1,4 @@
-//! ORG.GROUPS.ODG: **a group's own text in an `.odg`**. The words are written in one more member of the group, the face: the
+//! **A group's own text in an `.odg`**. The words are written in one more member of the group, the face: the
 //! custom shape that holds the group's own figure (`diacraft:face="1"`), or for a group that draws none a custom shape with no fill and no line (`diacraft:face="text"`). Other programs
 //! draw the words in place; DiaCraft folds the face back into the group, so the group holds its words as the session had them. An org chart position that is a group is
 //! the case it is for: its words, its data, its parts, the picture on its frame member and the glue of its links all ride through an `.odg`.
@@ -322,7 +322,7 @@ fn a_group_position_saves_as_odg_with_its_words_data_parts_picture_and_glue() {
     assert!(!outer.contains(">Chief<"), "the face's words in the file are the new ones: {outer}");
 }
 
-/// Writes the files another program is asked to draw (ORG.GROUPS.ODG's check by LibreOffice, a script outside the repository): the fixture's position in Belt's pattern with a picture and a
+/// Writes the files another program is asked to draw (the check by LibreOffice, a script outside the repository): the fixture's position in Belt's pattern with a picture and a
 /// report, saved as `org-position-plain.odg` with no style family (the picture in its frame member) and as `org-position.odg` styled with Tide Ledger (a family with no picture slot, which
 /// holds the picture and does not show it), in the folder `ORGODG_LO_DIR` names. Run with `cargo test -p diacraft-engine --test it
 /// write_the_group_position_for_another_program -- --ignored`.
@@ -350,7 +350,7 @@ fn own_formula(s: &Session, id: u32, name: &str) -> Option<String> {
     doc.shape(&at).unwrap().sheet.cell(name).and_then(|c| c.formula.text().map(str::to_owned))
 }
 
-/// **A member's own formula of its place rides through an `.odg` when its group keeps its frame** (ORG.GROUPS.ODG; the families pose a position's frame and name by formulas of the
+/// **A member's own formula of its place rides through an `.odg` when its group keeps its frame** (the families pose a position's frame and name by formulas of the
 /// group's size, `Sheet.<group>!Width*0.5`, and the check named 30 lost on a chart of five): a group with words of its own is written with a face on its frame, which the file gives it back on, so
 /// its member's `PinX` that names the group comes back with its formula and the check names nothing lost. **A group with no face is read back as the box of its members**, the session's frame as
 /// well, so its members' formulas come back too.
@@ -386,7 +386,7 @@ fn a_members_own_formula_of_its_place_rides_through_an_odg_when_its_group_keeps_
     }
 }
 
-// ---- ORG.GROUPS.ODG delta 2: the 0 × 0 picture member and its crop ---------------------------------------------
+// ---- delta 2: the 0 × 0 picture member and its crop ---------------------------------------------
 
 /// A PNG of `w` by `h` pixels, one flat grey: enough for a picture whose aspect the crop cells are worked out from.
 fn png_of(w: u32, h: u32) -> Vec<u8> {
@@ -444,7 +444,7 @@ fn frame_state(s: &Session, group: u32) -> Value {
     })
 }
 
-/// **A position whose picture is hidden saves as `.odg` and reads back hidden, its picture kept, by both writers** (ORG.GROUPS.ODG delta 2): Hide writes the
+/// **A position whose picture is hidden saves as `.odg` and reads back hidden, its picture kept, by both writers** (delta 2): Hide writes the
 /// group's flag and the master's `IF`s leave the picture member 0 × 0 at the card's left edge (PinX 0, PinY half the 0.875 in card), its `ForeignData` still on it. LibreOffice
 /// draws a shown picture stretched to its frame, its writer putting no `fo:clip`: a known look difference, not tested here.
 #[test]
@@ -471,7 +471,7 @@ fn an_org_positions_hidden_picture_member_rides_through_an_odg_on_both_writer_pa
     assert_eq!(frame_state(&back, group), want, "the file writer keeps the hidden member");
 }
 
-/// **A position whose picture was deleted saves as `.odg` and reads back the same way, by both writers** (ORG.GROUPS.ODG delta 2): Delete takes the
+/// **A position whose picture was deleted saves as `.odg` and reads back the same way, by both writers** (delta 2): Delete takes the
 /// `ForeignData` away and its `Type` back to `Shape`, writes the group's flag 1, and leaves the member 0 × 0 at the card's left edge with its `Geometry` hidden.
 #[test]
 fn an_org_positions_deleted_picture_member_rides_through_an_odg_on_both_writer_paths() {
@@ -501,7 +501,7 @@ fn an_org_positions_deleted_picture_member_rides_through_an_odg_on_both_writer_p
     assert_eq!(frame_state(&back, group), want, "the file writer keeps the deleted member");
 }
 
-/// **The crop cells ride through an `.odg` as DiaCraft's own data** (ORG.GROUPS.ODG delta 2): `ImgWidth`, `ImgHeight`, `ImgOffsetX` and `ImgOffsetY` say how the
+/// **The crop cells ride through an `.odg` as DiaCraft's own data** (delta 2): `ImgWidth`, `ImgHeight`, `ImgOffsetX` and `ImgOffsetY` say how the
 /// picture fills the frame's shorter side and is cropped, and no markup of an `.odg` says them, so they are in DiaCraft's own data and read back equal. LibreOffice draws a shown
 /// picture stretched to its frame, its writer putting no `fo:clip`: a known look difference, not tested here.
 #[test]
@@ -536,7 +536,7 @@ fn family_row(s: &Session, page: u32) -> Option<String> {
     }
 }
 
-/// **The page's family row rides through both `.odg` save paths** (ORG.GROUPS.ODG's "the page family row ... survive[s] both `.odg` save paths"): a family chosen with
+/// **The page's family row rides through both `.odg` save paths** (the "the page family row ... survive[s] both `.odg` save paths"): a family chosen with
 /// `orgchart.change_family` is the page's `User.DiaCraftOrgFamily` row, and the model writer and a save into an opened file each write it into DiaCraft's document file and read it back,
 /// so `orgchart.info` names the same family and `chosen` before and after the round trip.
 #[test]
@@ -611,7 +611,7 @@ fn protection(s: &Session, id: u32) -> [f64; 4] {
     NAME_LOCKS.map(|name| sheet.cell(name).and_then(|c| c.value.as_ref()?.number()).unwrap_or(f64::NAN))
 }
 
-/// **The name member's Protection cells ride through both `.odg` save paths** (ORG.GROUPS.ODG's "the name member's Protection cells survive both `.odg` save paths"):
+/// **The name member's Protection cells ride through both `.odg` save paths** (the "the name member's Protection cells survive both `.odg` save paths"):
 /// the four locks are the member's own cells, and the model writer and a save into an opened file each carry them in DiaCraft's data and read them back.
 #[test]
 fn the_org_charts_name_member_protection_cells_save_into_an_odg_and_read_back_on_both_paths() {

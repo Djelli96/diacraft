@@ -1,4 +1,4 @@
-//! The search: A\* over (vertex, the way the route arrived) on the Hanan grid of an area, at three clearances, with the limits of every input.
+//! The search: A\* over (vertex, the way the route arrived) on the Hanan grid of an area, at four clearances, with the limits of every input.
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
@@ -156,23 +156,23 @@ pub fn enters_any(obstacles: &Obstacles, points: &[Point], exempt: &[u32], work:
         if cut || work.is_spent() {
             return true;
         }
-        let level = (a.y - b.y).abs() <= EPS;
-        let upright = (a.x - b.x).abs() <= EPS;
-        for o in &hits {
-            if exempt.contains(&o.id) {
-                continue;
-            }
-            let passes = match (level, upright) {
-                (true, false) => o.pass_level,
-                (false, true) => o.pass_upright,
-                _ => o.pass_level && o.pass_upright,
-            };
-            if !passes && clip_enters(*a, *b, &o.rect) {
-                return true;
-            }
+        if hits.iter().any(|o| !exempt.contains(&o.id) && enters(*a, *b, o)) {
+            return true;
         }
     }
     false
+}
+
+/// Whether the leg `a` to `b` goes into the box of obstacle `o` and `o` does not let it through: the test of [`enters_any`] for one leg and one obstacle.
+pub fn enters(a: Point, b: Point, o: &Obstacle) -> bool {
+    let level = (a.y - b.y).abs() <= EPS;
+    let upright = (a.x - b.x).abs() <= EPS;
+    let passes = match (level, upright) {
+        (true, false) => o.pass_level,
+        (false, true) => o.pass_upright,
+        _ => o.pass_level && o.pass_upright,
+    };
+    !passes && clip_enters(a, b, &o.rect)
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -213,9 +213,12 @@ pub fn route(obstacles: &Obstacles, wires: &Wires, request: &Request, settings: 
 
 fn route_levels(obstacles: &Obstacles, wires: &Wires, request: &Request, s: &Clean, work: &mut Work) -> Outcome {
     let mut expanded = 0u64;
-    let flat = s.clearance.0 <= 0.0 && s.clearance.1 <= 0.0;
-    let levels: &[(Clearance, f64)] =
-        if flat { &[(Clearance::Full, 1.0)] } else { &[(Clearance::Full, 1.0), (Clearance::Half, 0.5), (Clearance::None, 0.0)] };
+    let flat = s.clearance.0 <= 0.0 && s.clearance.1 <= 0.0 && s.stub.0 <= 0.0 && s.stub.1 <= 0.0;
+    let levels: &[(Clearance, f64)] = if flat {
+        &[(Clearance::Full, 1.0)]
+    } else {
+        &[(Clearance::Full, 1.0), (Clearance::Half, 0.5), (Clearance::Quarter, 0.25), (Clearance::None, 0.0)]
+    };
     for (level, factor) in levels {
         for area_try in 0..2 {
             let mut sc = Sc::new(obstacles, wires, request, s, *factor);

@@ -2,6 +2,8 @@
 //! `equals` with an empty value. Icon set 1 has three rules, Icon set 2 and 4 two, Lights four and every other set five. The tests hold the colour of each icon, and the kind of mark it is,
 //! where the reading gave them; where it did not, the drawing is DiaCraft's own and no test holds it.
 
+use std::collections::HashMap;
+
 use diacraft_doc::{CellAddr, RowKey, Shape};
 use diacraft_engine::Session;
 use diacraft_engine::draw::data_graphic::definition::{self, Item, ItemType, Operator, Rule};
@@ -9,6 +11,7 @@ use serde_json::{Value as Json, json};
 
 use super::{close, doc, num, shape, txt, user_of, value};
 use crate::edit::drop_shape;
+use crate::native_common::Dir;
 use crate::{blank_session, check_session, run, snapshot};
 
 const GREEN: &str = "#009944";
@@ -420,5 +423,100 @@ fn a_data_graphic_of_a_traffic_signal_draws_its_lamps() {
     assert_eq!(snapshot(&s).undo_steps, steps + 1);
     let signal = holder(&member(&s, a));
     assert_eq!(in_order(lit_lamps(&s, signal.id, &signal), false), [YELLOW]);
+    check_session(&s).unwrap();
+}
+
+/// The Open alerts of the four stations of a drawing whose icon set is changed.
+const OPEN_ALERTS: [u32; 4] = [0, 2, 1, 4];
+
+/// The icon each of the four stations shows with the first `rows` of the rules "0", "1 to 2" and "3 or more" (rule N shows icon N): 0 for none.
+fn station_icons(rows: usize) -> Vec<usize> {
+    let rule_of = |alerts: u32| match alerts {
+        0 => 1,
+        1 | 2 => 2,
+        _ => 3,
+    };
+    OPEN_ALERTS.iter().map(|alerts| Some(rule_of(*alerts)).filter(|rule| *rule <= rows).unwrap_or(0)).collect()
+}
+
+/// An icon set item on Open alerts with the rules of a status light: equals 0, between 1 and 2, 3 or more, and the rest unused: an item always holds five rules, and a set uses as many as it has icons.
+fn station_item(style: &str) -> Json {
+    let all = [
+        json!({"operator": "equals", "operands": [0]}),
+        json!({"operator": "between", "operands": [1, 2]}),
+        json!({"operator": "greater_than_or_equal_to", "operands": [3]}),
+        json!({"operator": "not_used"}),
+        json!({"operator": "not_used"}),
+    ];
+    json!({"type": "icon_set", "field": "{Open alerts}", "style": style, "horizontal": "right", "vertical": "above", "rules": all})
+}
+
+/// Four rectangles in a row, each with an Open alerts field of one of [`OPEN_ALERTS`].
+fn stations(s: &mut Session) -> Vec<u32> {
+    (0..)
+        .zip(OPEN_ALERTS)
+        .map(|(i, alerts)| {
+            let id = drop_shape(s, "rectangle", 2.0 + 2.5 * f64::from(i), 5.0);
+            run(
+                s,
+                "shapedata.define",
+                json!({"id": id, "fields": [{"label": "Open alerts", "name": "OpenAlerts", "type": "number", "value": alerts.to_string()}]}),
+            );
+            id
+        })
+        .collect()
+}
+
+/// The page as a picture of 72 pixels to the inch, in bytes.
+fn page_picture(s: &mut Session, dir: &Dir, name: &str) -> Vec<u8> {
+    let path = dir.path(name);
+    run(s, "file.export", json!({"path": path, "dpi": 72}));
+    std::fs::read(path).unwrap()
+}
+
+/// The picture of a drawing made with the icon set `style` from the start.
+fn fresh_picture(dir: &Dir, style: &str) -> Vec<u8> {
+    let mut s = blank_session();
+    let ids = stations(&mut s);
+    run(&mut s, "data_graphic.define", json!({"name": "Station", "items": [station_item(style)]}));
+    run(&mut s, "data_graphic.apply", json!({"graphic": "Station", "ids": ids}));
+    page_picture(&mut s, dir, &format!("fresh-{}.png", style.replace(' ', "-")))
+}
+
+#[test]
+fn the_flags_of_a_status_light_rules_are_the_first_three_of_the_set() {
+    // Rule N shows icon N of the set, so the first three flags (red, orange, yellow) show for the stations a status light would colour green, orange and red.
+    assert_eq!(station_icons(5), [1, 2, 2, 3]);
+    let mut s = blank_session();
+    let ids = stations(&mut s);
+    run(&mut s, "data_graphic.define", json!({"name": "Station", "items": [station_item("Flags")]}));
+    run(&mut s, "data_graphic.apply", json!({"graphic": "Station", "ids": ids}));
+    let shown: Vec<usize> = ids.iter().map(|id| icon_shown(&s, &member(&s, *id))).collect();
+    assert_eq!(shown, [1, 2, 2, 3]);
+}
+
+#[test]
+fn a_set_changed_many_times_draws_as_a_drawing_made_with_it() {
+    let dir = Dir::new();
+    let mut fresh: HashMap<&str, Vec<u8>> = HashMap::new();
+    let mut s = blank_session();
+    let ids = stations(&mut s);
+    run(&mut s, "data_graphic.define", json!({"name": "Station", "items": [station_item(SETS[13].0)]}));
+    run(&mut s, "data_graphic.apply", json!({"graphic": "Station", "ids": ids}));
+    // The sets in the order of the list, in the reverse order, and in the order of the list again.
+    let order: Vec<(&str, usize)> = SETS.iter().chain(SETS.iter().rev()).chain(SETS.iter()).copied().collect();
+    for (step, (style, rows)) in order.into_iter().enumerate() {
+        run(&mut s, "data_graphic.edit", json!({"name": "Station", "items": [station_item(style)]}));
+        let shown: Vec<usize> = ids.iter().map(|id| icon_shown(&s, &member(&s, *id))).collect();
+        assert_eq!(shown, station_icons(rows), "step {step}: {style}");
+        let edited = page_picture(&mut s, &dir, "edited.png");
+        let want = fresh.entry(style).or_insert_with(|| fresh_picture(&dir, style));
+        assert!(edited == *want, "step {step}: the first picture of {style} is not a fresh drawing's");
+    }
+    // The pictures are not all the same: each set draws its own icons.
+    let mut pictures: Vec<&Vec<u8>> = fresh.values().collect();
+    pictures.sort();
+    pictures.dedup();
+    assert!(pictures.len() > 10, "{} different pictures of {} sets", pictures.len(), fresh.len());
     check_session(&s).unwrap();
 }

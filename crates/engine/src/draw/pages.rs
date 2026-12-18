@@ -14,10 +14,11 @@
 //!   left alone. `NameU` is not touched, as `page.rename` leaves it.
 //! * Our rule. A copy of a page ("a copy of the page on view, with its shapes, for separate
 //!   editing") is the page whole: its page cells (so its layers, its size and its scale), its shapes with their ids, its connects and what it names as its
-//!   background. It has an `ID` of its own, one past the highest, and **the name a new page would take** (census: `Page-N` as `page.add`
-//!   names one, `Page-5` when `Page-1` to `Page-4` exist, not its source's name and a number; the copy of a background page, and a background page copied along with its
-//!   source, are named `VBackground-N` as `page.add {background}` names one, which is provisional and ours: `copy_name`). It stands **right after its source** in the list, a background page's copy
-//!   being a background page. What belongs to the place the page had in its package (its part, its relationship, the `Rel` its row held, the unknown markup of its
+//!   background. It has an `ID` of its own, one past the highest. A copy of a page that is not a background takes **the name a new page would take** (
+//!   census: `Page-N` as `page.add` names one, `Page-5` when `Page-1` to `Page-4` exist, not its source's name and a number) and stands **right after its
+//!   source** in the list. A copy of a background page is a background page called `Background-N`, N the number of background pages plus one or the next number no page is
+//!   called by, and goes **after the last background page** (census). A background page copied along with its source, because its size
+//!   follows the source's, is named `VBackground-N` as `page.add {background}` names one and stands with the backgrounds (DiaCraft's own). What belongs to the place the page had in its package (its part, its relationship, the `Rel` its row held, the unknown markup of its
 //!   ODF page element) is left behind, and the file the drawing is saved into gives the copy a part of its own. **A picture or an object that a file names by a relationship of its page's
 //!   part is copied with the page**: the VSDX writers give the copy's new part a row for every picture, object and other part its shapes name, leading to the parts the
 //!   source's rows lead to (one part, two rows), so both pages show it after a save and a reopen, through either writer. A picture with no relationship (one that came from another
@@ -131,12 +132,21 @@ pub struct Duplicated {
     pub name: String,
 }
 
-/// The name a copy of `source` is given, the copy having the `ID` `id` (census): **the name a new page would take**, as `page.add` names one,
-/// and not the source's name and a number. For a page that is not a background that is `Page-N` ([`Document::default_page_name`]: `Page-5` when `Page-1` to `Page-4` exist). The copy of a
-/// background page, and a background page copied along with its source, take the name a new background page takes, `VBackground-N` ([`background_name`]): **provisional, ours**, since
-/// the census read the copy of a page that is not a background only. This is the one place the copy's name is chosen.
+/// The name a copy of `source` is given, the copy having the `ID` `id`. A page that is not a background: **the name a new page would take**, as
+/// `page.add` names one, not the source's name and a number: `Page-N` ([`Document::default_page_name`]: `Page-5` when `Page-1` to `Page-4` exist). A background page: the
+/// name [`background_copy_name`] gives. A background page copied along with its source is not named here.
 fn copy_name(doc: &Document, source: &Page, id: u32) -> Option<String> {
-    if source.background { background_name(doc) } else { Some(doc.default_page_name(id)) }
+    if source.background { background_copy_name(doc) } else { Some(doc.default_page_name(id)) }
+}
+
+/// The name a copy of a background page is given (census): `Background-N`, N the number of background pages plus one, or the next
+/// number no page is called by.
+fn background_copy_name(doc: &Document) -> Option<String> {
+    let taken = taken_names(doc);
+    let first = (doc.pages.iter().filter(|p| p.background).count() as u64).saturating_add(1);
+    // There are at most `taken.len()` names to step over, so one of this many numbers is free.
+    let last = first.saturating_add(taken.len() as u64);
+    (first..=last).map(|n| format!("Background-{n}")).find(|name| !taken.contains(&page_name_key(name)))
 }
 
 /// The names the pages have, `Name` and `NameU`, as the keys names are compared by (without regard to case): a name given to a new page is none of these.
@@ -152,7 +162,7 @@ fn next_id(doc: &Document) -> Result<u32, Problem> {
     doc.pages.iter().map(|p| p.id).max().map_or(Some(1), |highest| highest.checked_add(1)).ok_or_else(|| from_doc(DocError::IdsExhausted))
 }
 
-/// Puts a copy of page `from` right after it. → the copy's `ID` and name.
+/// Puts a copy of page `from` right after it, or, for a background page, after the last background page. → the copy's `ID` and name.
 pub fn duplicate_page(doc: &mut Document, from: u32) -> Result<Duplicated, Problem> {
     let at = doc.pages.iter().position(|p| p.id == from).ok_or_else(|| Problem::bad(format!("there is no page {from}")))?;
     let id = next_id(doc)?;
@@ -167,7 +177,7 @@ pub fn duplicate_page(doc: &mut Document, from: u32) -> Result<Duplicated, Probl
             return Err(from_doc(DocError::TooManyPages));
         }
         let back_id = id.checked_add(1).ok_or_else(|| from_doc(DocError::IdsExhausted))?;
-        let back_name = copy_name(doc, back, back_id).ok_or_else(|| Problem::failed("no name was left for the background copy"))?;
+        let back_name = background_name(doc).ok_or_else(|| Problem::failed("no name was left for the background copy"))?;
         let mut back = copied_page(back, back_id, &back_name);
         let universal =
             doc.free_page_universal_name(&id.to_string()).ok_or_else(|| Problem::failed("no universal name was left for the page copy"))?;
@@ -184,7 +194,8 @@ pub fn duplicate_page(doc: &mut Document, from: u32) -> Result<Duplicated, Probl
     } else {
         None
     };
-    doc.pages.insert(at.saturating_add(1), Arc::new(copy)).map_err(|_| Problem::failed("the list of pages went away"))?;
+    let place = copy_place(doc, at, copy.background);
+    doc.pages.insert(place, Arc::new(copy)).map_err(|_| Problem::failed("the list of pages went away"))?;
     let copied_back = background.as_ref().map(|back| back.id);
     if let Some(back) = background {
         doc.pages.insert(background_place(doc), Arc::new(back)).map_err(|_| Problem::failed("the list of pages went away"))?;
@@ -199,6 +210,12 @@ pub fn duplicate_page(doc: &mut Document, from: u32) -> Result<Duplicated, Probl
         }
     }
     Ok(Duplicated { id, name })
+}
+
+/// The place the copy of the page at `at` is put: after the last background page when the copy is one, and right after its source otherwise.
+fn copy_place(doc: &Document, at: usize, background: bool) -> usize {
+    let after = if background { doc.pages.iter().rposition(|p| p.background).unwrap_or(at) } else { at };
+    after.saturating_add(1)
 }
 
 /// Copy package-independent content without changing the source or its shared cells.
@@ -438,6 +455,14 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_of_a_background_page_goes_after_the_last_background_page_and_counts_them() {
+        let mut doc = doc_of(&[(9, "Back", true, None), (1, "A", false, None), (8, "B2", true, None), (2, "C", false, None)]);
+        let made = duplicate_page(&mut doc, 9).unwrap();
+        assert_eq!(made.name, "Background-3");
+        assert_eq!(names(&doc), ["Back", "A", "B2", "Background-3", "C"]);
+    }
+
+    #[test]
     fn moving_a_page_reorders_the_foreground_pages_and_leaves_the_backgrounds_in_their_places() {
         // A file lists its backgrounds first.
         let mut doc = doc_of(&[(9, "Back", true, None), (1, "A", false, None), (2, "B", false, None), (3, "C", false, None)]);
@@ -582,9 +607,9 @@ mod tests {
         assert_eq!(made, Duplicated { id: 5, name: "Page-5".to_owned() });
         let again = duplicate_page(&mut doc, 1).unwrap();
         assert_eq!(again.name, "Page-6");
-        // The copy of a background page is named as a new background page is.
+        // The copy of a background page is called `Background-N`, N one more than the number of background pages.
         let back = duplicate_page(&mut doc, 2).unwrap();
-        assert_eq!(back.name, "VBackground-4", "VBackground-1 to VBackground-3 are taken");
+        assert_eq!(back.name, "Background-4", "three background pages are there");
         assert!(doc.page(back.id).unwrap().background);
         // A name that fails the rule for names (a file may hold one) is not carried to the copy.
         let mut hostile = doc_of(&[(1, "bad\nname", false, None)]);

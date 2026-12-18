@@ -6,7 +6,9 @@
 //! not `Validation`, a number or flag that is not one, an `ID` missing or used twice, an `IssueTarget`, `RuleInfo`, `RuleFilter` or `RuleTest` with an attribute or an element the model has no
 //! field for, an issue with no `RuleInfo`, a cap of the model (`diacraft_doc::MAX_RULE_SETS` and its kin), and a part over the small-part size
 //! ([`crate::limits::Limits::max_small_part_bytes`]). **Every other attribute and element is kept** in the `kept` of the record it was on (an element after the typed ones when the part is
-//! written), and `LastValidated` is optional (85 of 91 sample files omit it).
+//! written), and `LastValidated` is optional (85 of 91 sample files omit it). **The `xml:space` of the six elements whose other attributes the model has no field for** (`ValidationProperties`,
+//! `RuleSets`, `Issues`, `RuleSetFlags`, `RuleFilter` and `RuleTest`) is kept in the `raw` of the record they sit on, under the element's name, a slash (no XML name holds one) and the
+//! attribute's name (`RuleTest/xml:space`), as the comments part keeps its lists' attributes, and is written on that element.
 //!
 //! **Written** by [`root`]: `Validation` with `ValidationProperties`, `RuleSets` and `Issues` as the model holds them, in the schema's order. A save into a file writes the part back **byte for byte
 //! while the model equals what was read**, and rewrites it from the model otherwise; a validation with nothing in it and no part read writes no part.
@@ -26,6 +28,9 @@ use crate::ns::{NS_2012, Scope, ScopeExt};
 use crate::reader::Reader;
 
 const VIS: &str = "http://schemas.microsoft.com/visio/2010/relationships/"; // brand-ok: a URI the format defines
+
+/// The number an issue's target gives for a page and for a shape that is none.
+const NO_ID: u32 = u32::MAX;
 
 /// Most attributes the model keeps beside the fields of one record: a part with more is not read.
 const MAX_RAW_ATTRS: usize = 32;
@@ -69,6 +74,11 @@ fn number(text: &str) -> Option<u32> {
     crate::comments::number(text)
 }
 
+/// The id an issue target names, where [`NO_ID`] names none.
+fn id_or_none(id: u32) -> Option<u32> {
+    (id != NO_ID).then_some(id)
+}
+
 fn flag(text: &str) -> Option<bool> {
     match text {
         "1" | "true" => Some(true),
@@ -86,6 +96,25 @@ fn keep_attr(raw: &mut RawAttrs, name: &str, value: &str) -> Result<(), Why> {
     Ok(())
 }
 
+/// The elements whose `xml:space` is kept in the `kept.raw` of the record they sit on, under their name and a slash ([`keep_space`]).
+const CHILD_ELEMENTS: [&str; 6] = ["ValidationProperties", "RuleSets", "Issues", "RuleSetFlags", "RuleFilter", "RuleTest"];
+
+/// Keeps the `xml:space` of the child element `name` in the `raw` of the record it sits on, under `"{name}/xml:space"` (no XML name holds a slash).
+fn keep_space(raw: &mut RawAttrs, name: &str, value: &str) -> Result<(), Why> {
+    keep_attr(raw, &format!("{name}/xml:space"), value)
+}
+
+/// Whether `name` is the key of an attribute of a child element in a record's `raw` ([`CHILD_ELEMENTS`]).
+fn child_key(name: &str) -> bool {
+    CHILD_ELEMENTS.iter().any(|element| name.strip_prefix(element).is_some_and(|rest| rest.starts_with('/')))
+}
+
+/// The attributes the model kept for the child element `name` of a record (its `raw` keys `"{name}/{attribute}"`), the key's prefix taken off.
+fn child_attrs(kept: &Kept, name: &str) -> Vec<(String, String)> {
+    let prefix = format!("{name}/");
+    kept.raw.iter().filter_map(|(key, value)| key.strip_prefix(prefix.as_str()).map(|attribute| (attribute.to_owned(), value.to_owned()))).collect()
+}
+
 /// Keeps an element the model has no field for, after `typed` typed children.
 fn keep_element(kept: &mut Kept, typed: usize, child: &El, tally: &mut Tally) -> Result<(), Why> {
     if tally.kept_elements >= MAX_KEPT_ELEMENTS {
@@ -98,10 +127,17 @@ fn keep_element(kept: &mut Kept, typed: usize, child: &El, tally: &mut Tally) ->
     Ok(())
 }
 
-/// The text of a one-text element (`RuleFilter`, `RuleTest`): refused when it has an attribute or an element, which the model has no place for.
-fn expression(e: &El) -> Result<Arc<str>, Why> {
-    // `xml:space` says nothing the root's does not (the text is kept as it is); any other attribute has no place in the model.
-    if e.attrs.iter().any(|(k, _)| k != "xml:space") || e.elements().next().is_some() {
+/// The text of a one-text element (`RuleFilter`, `RuleTest`): its `xml:space` is kept in the rule's `raw` under the element's name, and any other attribute or an element inside it has no
+/// place in the model.
+fn expression(e: &El, kept: &mut RawAttrs, name: &str) -> Result<Arc<str>, Why> {
+    for (key, value) in &e.attrs {
+        if key == "xml:space" {
+            keep_space(kept, name, value)?;
+        } else {
+            return Err(Why::Shape("an expression with an attribute or an element inside it"));
+        }
+    }
+    if e.elements().next().is_some() {
         return Err(Why::Shape("an expression with an attribute or an element inside it"));
     }
     Ok(Arc::from(e.text().as_str()))
@@ -126,7 +162,7 @@ fn parse(root: &El, tally: &mut Tally) -> Result<Validation, Why> {
     for node in &root.children {
         let Node::El(child) = node else { continue };
         if child.is("ValidationProperties") && v.properties.is_none() {
-            v.properties = Some(properties(child)?);
+            v.properties = Some(properties(child, &mut v.kept.raw)?);
             typed += 1;
         } else if child.is("RuleSets") && !seen_sets {
             seen_sets = true;
@@ -144,16 +180,30 @@ fn parse(root: &El, tally: &mut Tally) -> Result<Validation, Why> {
     Ok(v)
 }
 
-/// An element the model keeps nothing beside the attributes it names of: any other attribute (but `xml:space`) or element has no place, and the part stays bytes.
-fn bare(e: &El, allowed: &[&str], what: &'static str) -> Result<(), Why> {
-    if e.attrs.iter().any(|(k, _)| k != "xml:space" && !allowed.contains(&k.as_str())) || e.elements().next().is_some() {
+/// An element the model keeps nothing beside the attributes it names of: its `xml:space` is kept in the record's `raw` under the element's name, and any other attribute or element has no
+/// place, and the part stays bytes.
+fn bare(e: &El, allowed: &[&str], kept: &mut RawAttrs, name: &str, what: &'static str) -> Result<(), Why> {
+    for (key, value) in &e.attrs {
+        if key == "xml:space" {
+            keep_space(kept, name, value)?;
+        } else if !allowed.contains(&key.as_str()) {
+            return Err(Why::Shape(what));
+        }
+    }
+    if e.elements().next().is_some() {
         return Err(Why::Shape(what));
     }
     Ok(())
 }
 
-fn properties(e: &El) -> Result<Properties, Why> {
-    bare(e, &["LastValidated", "ShowIgnored"], "ValidationProperties with an attribute or an element the model has no field for")?;
+fn properties(e: &El, kept: &mut RawAttrs) -> Result<Properties, Why> {
+    bare(
+        e,
+        &["LastValidated", "ShowIgnored"],
+        kept,
+        "ValidationProperties",
+        "ValidationProperties with an attribute or an element the model has no field for",
+    )?;
     let mut p = Properties::default();
     for (k, val) in &e.attrs {
         match k.as_str() {
@@ -166,8 +216,12 @@ fn properties(e: &El) -> Result<Properties, Why> {
 }
 
 fn parse_sets(e: &El, v: &mut Validation, tally: &mut Tally) -> Result<(), Why> {
-    if e.attrs.iter().any(|(k, _)| k != "xml:space") {
-        return Err(Why::Shape("RuleSets with an attribute the model has no field for"));
+    for (key, value) in &e.attrs {
+        if key == "xml:space" {
+            keep_space(&mut v.kept.raw, "RuleSets", value)?;
+        } else {
+            return Err(Why::Shape("RuleSets with an attribute the model has no field for"));
+        }
     }
     for child in e.elements() {
         if !child.is("RuleSet") {
@@ -198,7 +252,7 @@ fn rule_set(e: &El, tally: &mut Tally) -> Result<RuleSet, Why> {
     let mut typed = 0_usize;
     for child in e.elements() {
         if child.is("RuleSetFlags") && set.hidden.is_none() {
-            set.hidden = Some(rule_set_flags(child)?);
+            set.hidden = Some(rule_set_flags(child, &mut set.kept.raw)?);
             typed += 1;
         } else if child.is("Rule") {
             // The cap is on all the rules of the part together, which `Validation::check` holds; this one bounds the work of one set.
@@ -214,8 +268,8 @@ fn rule_set(e: &El, tally: &mut Tally) -> Result<RuleSet, Why> {
     Ok(set)
 }
 
-fn rule_set_flags(e: &El) -> Result<bool, Why> {
-    bare(e, &["Hidden"], "RuleSetFlags with an attribute or an element the model has no field for")?;
+fn rule_set_flags(e: &El, kept: &mut RawAttrs) -> Result<bool, Why> {
+    bare(e, &["Hidden"], kept, "RuleSetFlags", "RuleSetFlags with an attribute or an element the model has no field for")?;
     let mut hidden = false;
     for (k, val) in &e.attrs {
         if k == "Hidden" {
@@ -245,11 +299,11 @@ fn rule(e: &El, tally: &mut Tally) -> Result<Rule, Why> {
     for child in e.elements() {
         if child.is("RuleFilter") && !seen_filter {
             seen_filter = true;
-            r.filter = expression(child)?;
+            r.filter = expression(child, &mut r.kept.raw, "RuleFilter")?;
             typed += 1;
         } else if child.is("RuleTest") && !seen_test {
             seen_test = true;
-            r.test = expression(child)?;
+            r.test = expression(child, &mut r.kept.raw, "RuleTest")?;
             typed += 1;
         } else {
             keep_element(&mut r.kept, typed, child, tally)?;
@@ -259,8 +313,12 @@ fn rule(e: &El, tally: &mut Tally) -> Result<Rule, Why> {
 }
 
 fn parse_issues(e: &El, v: &mut Validation, tally: &mut Tally) -> Result<(), Why> {
-    if e.attrs.iter().any(|(k, _)| k != "xml:space") {
-        return Err(Why::Shape("Issues with an attribute the model has no field for"));
+    for (key, value) in &e.attrs {
+        if key == "xml:space" {
+            keep_space(&mut v.kept.raw, "Issues", value)?;
+        } else {
+            return Err(Why::Shape("Issues with an attribute the model has no field for"));
+        }
     }
     for child in e.elements() {
         if !child.is("Issue") {
@@ -296,8 +354,8 @@ fn issue(e: &El, tally: &mut Tally) -> Result<Issue, Why> {
             }
             for (k, val) in &child.attrs {
                 match k.as_str() {
-                    "PageID" => i.page = Some(number(val).ok_or(Why::Shape("a PageID that is not a number"))?),
-                    "ShapeID" => i.shape = Some(number(val).ok_or(Why::Shape("a ShapeID that is not a number"))?),
+                    "PageID" => i.page = id_or_none(number(val).ok_or(Why::Shape("a PageID that is not a number"))?),
+                    "ShapeID" => i.shape = id_or_none(number(val).ok_or(Why::Shape("a ShapeID that is not a number"))?),
                     _ => return Err(Why::Shape("an issue target with an attribute the model has no field for")),
                 }
             }
@@ -415,9 +473,9 @@ impl<'p> Reader<'p> {
     }
 }
 
-/// An attribute list for a record: the typed attributes first, then what the file had beside them.
+/// An attribute list for a record: the typed attributes first, then what the file had beside them (the attributes of its child elements are written on those elements).
 fn attrs_with(mut typed: Vec<(String, String)>, kept: &Kept) -> Vec<(String, String)> {
-    typed.extend(kept.raw.iter().map(|(k, v)| (k.to_owned(), v.to_owned())));
+    typed.extend(kept.raw.iter().filter(|(key, _)| !child_key(key)).map(|(k, v)| (k.to_owned(), v.to_owned())));
     typed
 }
 
@@ -437,8 +495,8 @@ fn flag_text(on: bool) -> String {
     if on { "1" } else { "0" }.to_owned()
 }
 
-fn text_el(name: &str, text: &str) -> Node {
-    Node::El(El { name: name.to_owned(), attrs: Vec::new(), children: if text.is_empty() { Vec::new() } else { vec![Node::Text(text.to_owned())] } })
+fn text_el(name: &str, text: &str, attrs: Vec<(String, String)>) -> Node {
+    Node::El(El { name: name.to_owned(), attrs, children: if text.is_empty() { Vec::new() } else { vec![Node::Text(text.to_owned())] } })
 }
 
 /// The `Validation` element the model's validation is written as.
@@ -452,7 +510,7 @@ pub fn root(v: &Validation) -> El {
     if v.part.is_none() && v.kept.raw.get("xml:space").is_none() {
         attrs.push(("xml:space".to_owned(), "preserve".to_owned()));
     }
-    attrs.extend(v.kept.raw.iter().map(|(k, val)| (k.to_owned(), val.to_owned())));
+    attrs.extend(v.kept.raw.iter().filter(|(key, _)| !child_key(key)).map(|(k, val)| (k.to_owned(), val.to_owned())));
     let mut children: Vec<Node> = Vec::new();
     if let Some(p) = &v.properties {
         let mut typed = Vec::new();
@@ -462,14 +520,19 @@ pub fn root(v: &Validation) -> El {
         if let Some(on) = p.show_ignored {
             typed.push(("ShowIgnored".to_owned(), flag_text(on)));
         }
+        typed.extend(child_attrs(&v.kept, "ValidationProperties"));
         children.push(Node::El(El { name: "ValidationProperties".to_owned(), attrs: typed, children: Vec::new() }));
     }
     children.push(Node::El(El {
         name: "RuleSets".to_owned(),
-        attrs: Vec::new(),
+        attrs: child_attrs(&v.kept, "RuleSets"),
         children: v.rule_sets.iter().map(|s| Node::El(rule_set_el(s))).collect(),
     }));
-    children.push(Node::El(El { name: "Issues".to_owned(), attrs: Vec::new(), children: v.issues.iter().map(|i| Node::El(issue_el(i))).collect() }));
+    children.push(Node::El(El {
+        name: "Issues".to_owned(),
+        attrs: child_attrs(&v.kept, "Issues"),
+        children: v.issues.iter().map(|i| Node::El(issue_el(i))).collect(),
+    }));
     children.extend(kept_children(&v.kept));
     El { name: "Validation".to_owned(), attrs, children }
 }
@@ -484,7 +547,9 @@ fn rule_set_el(set: &RuleSet) -> El {
     ];
     let mut children: Vec<Node> = Vec::new();
     if let Some(hidden) = set.hidden {
-        children.push(Node::El(El { name: "RuleSetFlags".to_owned(), attrs: vec![("Hidden".to_owned(), flag_text(hidden))], children: Vec::new() }));
+        let mut attrs = vec![("Hidden".to_owned(), flag_text(hidden))];
+        attrs.extend(child_attrs(&set.kept, "RuleSetFlags"));
+        children.push(Node::El(El { name: "RuleSetFlags".to_owned(), attrs, children: Vec::new() }));
     }
     children.extend(set.rules.iter().map(|r| Node::El(rule_el(r))));
     children.extend(kept_children(&set.kept));
@@ -500,7 +565,8 @@ fn rule_el(r: &Rule) -> El {
         ("RuleTarget".to_owned(), r.target.to_string()),
         ("Ignored".to_owned(), flag_text(r.ignored)),
     ];
-    let mut children = vec![text_el("RuleFilter", &r.filter), text_el("RuleTest", &r.test)];
+    let mut children =
+        vec![text_el("RuleFilter", &r.filter, child_attrs(&r.kept, "RuleFilter")), text_el("RuleTest", &r.test, child_attrs(&r.kept, "RuleTest"))];
     children.extend(kept_children(&r.kept));
     El { name: "Rule".to_owned(), attrs: attrs_with(typed, &r.kept), children }
 }
@@ -508,13 +574,7 @@ fn rule_el(r: &Rule) -> El {
 fn issue_el(i: &Issue) -> El {
     let typed = vec![("ID".to_owned(), i.id.to_string()), ("Ignored".to_owned(), flag_text(i.ignored))];
     let mut children: Vec<Node> = Vec::new();
-    let mut target = Vec::new();
-    if let Some(page) = i.page {
-        target.push(("PageID".to_owned(), page.to_string()));
-    }
-    if let Some(shape) = i.shape {
-        target.push(("ShapeID".to_owned(), shape.to_string()));
-    }
+    let target = vec![("PageID".to_owned(), i.page.unwrap_or(NO_ID).to_string()), ("ShapeID".to_owned(), i.shape.unwrap_or(NO_ID).to_string())];
     children.push(Node::El(El { name: "IssueTarget".to_owned(), attrs: target, children: Vec::new() }));
     children.push(Node::El(El {
         name: "RuleInfo".to_owned(),

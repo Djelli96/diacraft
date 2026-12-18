@@ -124,7 +124,7 @@ fn nothing_but_the_clock_and_what_is_about_real_time_reads_the_time() {
 /// machine's time. The files that ask for one are listed with what each wakes up for; another file that does asks the person who adds it to look at this.
 #[test]
 fn a_timed_repaint_is_asked_for_only_where_it_is_known_what_it_wakes_up() {
-    let known: [(&str, &str); 29] = [
+    let known: [(&str, &str); 33] = [
         (
             "app.rs",
             "a frame after a panic, so that the notice shows, and while the shared scan of the faces goes, so that the Font box reads them when it ends",
@@ -140,10 +140,15 @@ fn a_timed_repaint_is_asked_for_only_where_it_is_known_what_it_wakes_up() {
             "the end of the rest before AutoConnect's arrows show, before its flyout opens and before the flyout's grace runs out, by the window's clock",
         ),
         ("edit/mod.rs", "the outline of a finished edit, until the picture shows it or the window's clock runs out its patience"),
+        ("edit/pin.rs", "the end of the half second the pin stays after the pointer has left the handle, the pin and the box, by the window's clock"),
         ("export.rs", "the thread of an export"),
         ("file_host.rs", "a file handed to the page that the page has not answered for yet (a download or a write in place)"),
         ("file_open.rs", "the thread of a file being read"),
         ("font_list.rs", "the scan of the machine's fonts"),
+        (
+            "gallery_preview.rs",
+            "the end of the rest of the pointer on a row or tile of a gallery, after which its preview is made, by the window's clock",
+        ),
         ("help/links.rs", "the end of the two seconds a control a help link points at stays outlined, by the window's clock"),
         ("help/mod.rs", "the end of the wait for the browser's help file, after which the pane calls it late, by the window's clock"),
         ("help/tips.rs", "the end of the rest before a tip shows and of the 30 seconds it stays, by egui's frame time, which a test's frames drive"),
@@ -157,6 +162,7 @@ fn a_timed_repaint_is_asked_for_only_where_it_is_known_what_it_wakes_up() {
             "a change of the person's settings that waits out its quiet period before it is saved; a profile over a host has no wait but the one after a failed write",
         ),
         ("print.rs", "the threads of the printers and of a job"),
+        ("proof/dictionary_file.rs", "the thread of the chooser of a dictionary file (Add a dictionary from a file)"),
         (
             "refresh_data.rs",
             "the next look at which data sets are due for a refresh by their interval, by the window's clock (a test advances it), and the wait for the file chooser of the browser",
@@ -168,6 +174,10 @@ fn a_timed_repaint_is_asked_for_only_where_it_is_known_what_it_wakes_up() {
         ("save.rs", "the thread of a save"),
         ("splash.rs", "the end of the start splash's four seconds, by the window's clock; none while the pointer holds it, and none for About"),
         ("stencil_files.rs", "the thread of a stencil file being read"),
+        (
+            "theme_preview.rs",
+            "the end of the moment the preview of the tile before stays on the page while the preview of the next is made, by the window's clock",
+        ),
         ("web_export.rs", "the thread that starts the web browser on a saved web page, until it answers"),
     ];
     let mut found = Vec::new();

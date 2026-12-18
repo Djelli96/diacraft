@@ -1,6 +1,6 @@
 //! Random scenes. Every route found holds the fuzz target's invariants (the law of `fuzz/src/lib.rs`, included below) and **costs what the independent oracle says the
 //! cheapest route costs** (`oracle.rs`): a Dijkstra over the whole Hanan grid at the clearance the outcome names, and none at the clearances before it; a scene the router
-//! calls `NoWay` has no route at any of the three. Scenes of whole numbers with no clearance are also held to a search over the unit lattice.
+//! calls `NoWay` has no route at any of the four. Scenes of whole numbers with no clearance are also held to a search over the unit lattice.
 
 use diacraft_route::{
     Clearance, Dir, DirSet, End, Obstacle, Obstacles, Outcome, Overlap, Point, Rect, Request, Separate, Settings, Wire, Wires, Work, route,
@@ -69,14 +69,16 @@ fn settings_strategy() -> impl Strategy<Value = Settings> {
     (
         (clear.clone(), clear),
         (prop::sample::select(vec![0.0, 0.5, 1.0]), prop::sample::select(vec![0.0, 0.5, 1.0])),
+        (prop::sample::select(vec![0.0, 0.25, 0.5, 1.0]), prop::sample::select(vec![0.0, 0.25, 0.5, 1.0])),
         prop::sample::select(vec![0.5, 1.0, 2.0]),
         prop::sample::select(vec![0.0, 0.25, 1.0]),
         prop::sample::select(vec![0.0, 1.0]),
         prop::option::weighted(0.25, (dir(), prop::sample::select(vec![1.0, 3.0]))),
         (0u8..3, 0u8..3),
     )
-        .prop_map(|(clearance, spacing, bend, cross, near, lean, (sep, ovl))| Settings {
+        .prop_map(|(clearance, spacing, stub, bend, cross, near, lean, (sep, ovl))| Settings {
             clearance,
+            stub,
             spacing,
             bend,
             cross,
@@ -140,7 +142,7 @@ fn compare(case: &Case) -> Result<(), String> {
     let wires = Wires::new(case.wires.clone());
     let mut work = Work::new(50_000_000);
     let outcome = route(&obstacles, &wires, &case.request, &case.settings, &mut work);
-    let levels = [Clearance::Full, Clearance::Half, Clearance::None];
+    let levels = [Clearance::Full, Clearance::Half, Clearance::Quarter, Clearance::None];
     let wants: Vec<Option<f64>> = levels.iter().map(|l| best(case, *l)).collect();
     match outcome {
         Outcome::Routed { points, clearance, .. } => {
@@ -187,6 +189,7 @@ proptest! {
         let mut case = case;
         case.wires.clear();
         case.settings.clearance = (0.0, 0.0);
+        case.settings.stub = (0.0, 0.0);
         case.settings.lean = None;
         // Free ends: a route between ends that face each other the wrong way needs lines the unit lattice has and a grid of the ends and boxes does not.
         for e in [&mut case.request.begin, &mut case.request.end] {
@@ -228,6 +231,7 @@ proptest! {
         let mut case = case;
         case.wires.clear();
         case.settings.clearance = (0.0, 0.0);
+        case.settings.stub = (0.0, 0.0);
         case.settings.lean = None;
         for e in [&mut case.request.begin, &mut case.request.end] {
             e.ways = DirSet::ANY;

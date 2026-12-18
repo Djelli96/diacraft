@@ -29,6 +29,7 @@ use egui::{Context, CornerRadius, Id, Key, Modifiers, RichText, Sense, Stroke, S
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
+use crate::data_file::chooser_closed;
 use crate::insert_link_target::{TargetPicker, zoom_of};
 use crate::theme::{self, Tokens, size};
 
@@ -433,16 +434,19 @@ impl DiacraftApp {
             self.start_link_file_picker(ctx);
         }
         let Some(rx) = &self.ui.insert.link_pick else { return };
-        let chosen = match rx.try_recv() {
-            Ok(chosen) => chosen,
+        let (chosen, failed) = match rx.try_recv() {
+            Ok(chosen) => (chosen, false),
             Err(TryRecvError::Empty) => {
                 ctx.request_repaint_after(POLL);
                 return;
             }
-            Err(TryRecvError::Disconnected) => None,
+            Err(TryRecvError::Disconnected) => (None, true),
         };
         self.ui.insert.link_pick = None;
         self.take_link_file(chosen);
+        if failed {
+            self.set_notice(chooser_closed());
+        }
         ctx.request_repaint();
     }
 
@@ -455,10 +459,11 @@ impl DiacraftApp {
         let (tx, rx) = channel();
         let wake = ctx.clone();
         let spawned = std::thread::Builder::new().name("diacraft-link-file-dialog".into()).spawn(move || {
-            // A dialog that panics is no file chosen.
-            let chosen = guard::catch_panic(|| picker()).ok().flatten();
-            // A picker whose window was closed has nobody to answer: the send fails and nothing is lost.
-            let _ = tx.send(chosen);
+            // A chooser that failed answers nothing, so that the window says it closed: an answer of no file would look like Cancel.
+            if let Ok(chosen) = guard::catch_panic(|| picker()) {
+                // A picker whose window was closed has nobody to answer: the send fails and nothing is lost.
+                let _ = tx.send(chosen);
+            }
             wake.request_repaint();
         });
         match spawned {

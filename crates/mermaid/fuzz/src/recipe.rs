@@ -1,0 +1,122 @@
+//! The flowcharts the fuzzer's bytes stand for. The fuzz target of the engine's open includes this file too (`crates/engine/fuzz/src/graph.rs`).
+
+/// The words a byte below their number stands for: the syntax's own, and values of every kind.
+pub const WORDS: &[&str] = &[
+    "A",
+    "B ",
+    "é1 ",
+    "end",
+    "\nend\n",
+    "\n",
+    ";",
+    " ",
+    "\r\n",
+    " & ",
+    " --> ",
+    "-->",
+    " --- ",
+    "---o",
+    " ==> ",
+    " -.-> ",
+    " ~~~ ",
+    " <--> ",
+    " x--x ",
+    " -- ",
+    " == ",
+    " -. ",
+    " .-> ",
+    "|",
+    "|t|",
+    "\"",
+    "`",
+    "\"`**b** _i_`\"",
+    "[",
+    "]",
+    "(",
+    ")",
+    "((",
+    "))",
+    "([s])",
+    "[[p]]",
+    "[(d)]",
+    ">o]",
+    "{",
+    "}",
+    "{{h}}",
+    "[/l/]",
+    "[\\t/]",
+    "(((dc)))",
+    "@{ ",
+    " }",
+    "shape: ",
+    "label: ",
+    "'a\n  b'",
+    "card, ",
+    "icon: x, ",
+    "view: collapsed",
+    " e1@",
+    "e1@{ animate: true }",
+    ":::",
+    ":",
+    ",",
+    "\nsubgraph ",
+    "\nsubgraph S [T]\n",
+    "S",
+    "\ndirection LR\n",
+    "\nclassDef ",
+    "default ",
+    "hot ",
+    "\nclass A ",
+    "\nstyle ",
+    "\nlinkStyle ",
+    "0,1 ",
+    "interpolate basis ",
+    "\nclick A ",
+    "\naccTitle: ",
+    "\naccDescr { ",
+    "fill:#f9f",
+    "stroke:none",
+    "stroke-width:4px",
+    "font-size:16px",
+    "stroke-dasharray:5 5",
+    "color:rgb(1\\,2\\,3)",
+    "opacity:0",
+    "#quot;",
+    "#9829;",
+    "#99999999999;",
+    "#copy;",
+    "<br>",
+    "<b>x</b>",
+    "fa:fa-car",
+    "\\n",
+    "\n%% c\n",
+    "\n%%{init: {}}%%\n",
+    "%%",
+    "\u{202e}",
+    "\0",
+];
+
+/// The text `data` stands for: a word for a byte below their number, else the byte.
+pub fn spelled(data: &[u8]) -> Vec<u8> {
+    let mut text = Vec::new();
+    for byte in data.iter().take(4_096) {
+        match WORDS.get(usize::from(*byte)) {
+            Some(word) => text.extend_from_slice(word.as_bytes()),
+            None => text.push(*byte),
+        }
+    }
+    text
+}
+
+/// The flowchart `data` stands for: a header, and the words as its statements.
+pub fn chart(data: &[u8]) -> Vec<u8> {
+    let Some((first, rest)) = data.split_first() else { return Vec::new() };
+    let header = match first % 5 {
+        0 => "graph\n",
+        1 => "flowchart LR\n",
+        2 => "---\ntitle: T\n---\nflowchart BT\n",
+        3 => "flowchart TB\nA --> B\n",
+        _ => "graph RL;",
+    };
+    [header.as_bytes(), &spelled(rest)].concat()
+}

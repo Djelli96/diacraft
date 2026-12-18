@@ -5,8 +5,8 @@
 //! Trust Center), and its Main Tabs list orders the tabs as they sit on the row, with Developer unticked. **The Developer tab is off in a new window**, and
 //! until this dialog the only way to turn it on was the window command `window.developer` (the control channel): the Operations menu is on it.
 //!
-//! **What works, and what is drawn quiet.** General, Advanced and Customize Ribbon are the three sections with anything behind them, and **Save** is a fourth on the desktop (one row, AutoRecover's, in
-//! `options_dialog/save.rs`), so they are the sections that are not quiet and that a click chooses; the other six (seven in the browser) are listed and say in a tooltip that they are not available yet. **General holds the first rows of its page**, under the group User Interface options:
+//! **What works, and what is drawn quiet.** General, Proofing, Language, Advanced and Customize Ribbon are the five sections with anything behind them, and **Save** is a sixth on the desktop (one row, AutoRecover's, in
+//! `options_dialog/save.rs`), so they are the sections that are not quiet and that a click chooses; the other four (five in the browser) are listed and say in a tooltip that they are not available yet. **Language** (`options_dialog/language.rs`) holds the display language and the regional format. **General holds the first rows of its page**, under the group User Interface options:
 //! the **ScreenTip style** (Show feature descriptions in ScreenTips, Don't show feature descriptions in ScreenTips, Don't show ScreenTips; `help/tips.rs`) and **Collapse the Search box by default**; both are kept with the person's settings. In Customize Ribbon's Main Tabs list the Developer tab's box is the one that can be
 //! changed; the other tabs are ticked, because they always show, and quiet, because the window cannot hide them yet. **Advanced holds one box**, under the group Editing options:
 //! "Select shapes partially within area" (off at first, and the window's own, not saved); the rest of that page is not built.
@@ -16,7 +16,7 @@
 //!): Off, Option or Shift+Option, off at first and saved with the settings. Last, under the group General (**ours:** names the page only), it holds
 //! "Run in developer mode": off at first, saved with the settings, and no part of a drawing. It is not the Developer tab's box of Customize Ribbon.
 //! **OK sends one `window.developer`** when the Developer box was changed, one `window.recoveryInterval` when the Save page's choice was, one `window.screentipStyle` when the style was, one `window.selectPartially`, `window.shapesTips`, `window.otherTips`,
-//! `window.tipKeys`, `window.collapseSearch`, `window.newScreenOnLaunch` and `window.developerMode` each when its box was, one `window.macKeyTips` when the Mac's choice was, and nothing when none was; Cancel and Escape send nothing. The dialog opens from the File view's Options (the File view closes behind it, as the Office
+//! `window.tipKeys`, `window.collapseSearch`, `window.newScreenOnLaunch`, `window.developerMode`, `window.displayLanguage` and `window.regionalFormat` each when its box or row was, one `window.macKeyTips` when the Mac's choice was, and nothing when none was; Cancel and Escape send nothing. The dialog opens from the File view's Options (the File view closes behind it, as the Office
 //! apps' does) and from `window.options`.
 //!
 //! **The minimum distance between doubled connection points** is a box on the Advanced page, under Editing options: a length with a unit, in millimetres
@@ -31,6 +31,7 @@ use egui::{Context, CornerRadius, Id, Key, Modifiers, RichText, Sense, Stroke, S
 use serde_json::json;
 
 use diacraft_engine::draw::conn_points::{MAX_MIN_GAP, MIN_MIN_GAP};
+use diacraft_i18n::{n_, tl};
 use diacraft_units::Unit;
 
 use crate::app::DiacraftApp;
@@ -39,14 +40,40 @@ use crate::help::ScreenTips as _;
 use crate::measure::{length_text, parse_length};
 use crate::ribbon::keytips::MacKeyTips;
 use crate::theme::{self, Tokens, size};
-use crate::widgets::tip;
 
+mod language;
+mod proofing;
 #[cfg(not(target_arch = "wasm32"))]
 mod save;
 
-/// The sections of the dialog's list, in the order.
-pub const SECTIONS: [&str; 10] =
-    ["General", "Proofing", "Save", "Language", "Accessibility", "Advanced", "Customize Ribbon", "Quick Access Toolbar", "Add-ins", "Trust Center"];
+/// The sections of the dialog's list, in the order. An English name is the section's key; [`section_caption`] gives the name the dialog shows.
+pub const SECTIONS: [&str; 10] = [
+    // i18n: A page of the Options dialog: the settings that fit no other page.
+    n_!("General"),
+    // i18n: A page of the Options dialog: the settings of the spelling check.
+    n_!("Proofing"),
+    // i18n: A page of the Options dialog: the settings of saving. A noun where the language has one, not the command.
+    n_!("Save"),
+    // i18n: A page of the Options dialog: the languages of the window and of text.
+    n_!("Language"),
+    // i18n: A page of the Options dialog.
+    n_!("Accessibility"),
+    // i18n: A page of the Options dialog: the settings few people change.
+    n_!("Advanced"),
+    // i18n: A page of the Options dialog: which tabs the ribbon shows. Its row of the list has room for about 22 letters.
+    n_!("Customize Ribbon"),
+    // i18n: A page of the Options dialog: the small toolbar over the ribbon. Its row of the list has room for about 22 letters.
+    n_!("Quick Access Toolbar"),
+    // i18n: A page of the Options dialog: the programs added to DiaCraft.
+    n_!("Add-ins"),
+    // i18n: A page of the Options dialog: where a person says which files and macros are trusted.
+    n_!("Trust Center"),
+];
+
+/// The name of the section `name` as the dialog shows it: the catalog's row for the English name, else the English name.
+fn section_caption(name: &str) -> &str {
+    diacraft_i18n::text(name)
+}
 
 /// The section the dialog opens on.
 const WORKING: &str = "Customize Ribbon";
@@ -55,9 +82,11 @@ const WORKING: &str = "Customize Ribbon";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OptionsTab {
     General,
+    Proofing,
     /// AutoRecover's row; the browser writes no recovery copies and has no such page.
     #[cfg(not(target_arch = "wasm32"))]
     Save,
+    Language,
     CustomizeRibbon,
     Advanced,
 }
@@ -66,8 +95,10 @@ impl OptionsTab {
     /// Every tab that works, in the order of the list of sections.
     pub const ALL: &'static [OptionsTab] = &[
         OptionsTab::General,
+        OptionsTab::Proofing,
         #[cfg(not(target_arch = "wasm32"))]
         OptionsTab::Save,
+        OptionsTab::Language,
         OptionsTab::Advanced,
         OptionsTab::CustomizeRibbon,
     ];
@@ -75,8 +106,10 @@ impl OptionsTab {
     pub const fn name(self) -> &'static str {
         match self {
             OptionsTab::General => "General",
+            OptionsTab::Proofing => "Proofing",
             #[cfg(not(target_arch = "wasm32"))]
             OptionsTab::Save => "Save",
+            OptionsTab::Language => "Language",
             OptionsTab::CustomizeRibbon => WORKING,
             OptionsTab::Advanced => "Advanced",
         }
@@ -131,6 +164,11 @@ pub struct OptionsDialog {
     /// Save AutoRecover information every [n] minutes: the Save page's check box and box, and what the window had when the dialog opened.
     #[cfg(not(target_arch = "wasm32"))]
     recovery: save::RecoveryDraft,
+    /// The Language page's rows.
+    language: language::LanguageDraft,
+    /// The Proofing page's boxes, and whether its button for the custom dictionaries was pressed.
+    proofing: proofing::ProofingDraft,
+    proofing_dictionaries: bool,
 }
 
 impl OptionsDialog {
@@ -211,6 +249,11 @@ impl DiacraftApp {
         self.ui.options_dialog.as_ref().map(|d| d.recovery.shown())
     }
 
+    /// The editing languages the dialog shows now, the preferred one first (`None`: the dialog is closed). For tests and agents.
+    pub fn options_dialog_editing_languages(&self) -> Option<Vec<String>> {
+        self.ui.options_dialog.as_ref().map(|d| d.language.editing.languages_shown().to_vec())
+    }
+
     /// What the dialog's box "Show this number of Recent Documents" shows now (`None`: the dialog is closed). For tests and agents.
     pub fn options_dialog_recent_text(&self) -> Option<String> {
         self.ui.options_dialog.as_ref().map(|d| d.recent.clone())
@@ -232,6 +275,8 @@ impl DiacraftApp {
                 let recent = self.recent_count().to_string();
                 #[cfg(not(target_arch = "wasm32"))]
                 let recovery = save::RecoveryDraft::of(self.recovery_interval());
+                let language = language::LanguageDraft::of(self);
+                let proofing = proofing::ProofingDraft::of(self);
                 self.ui.options_dialog = Some(OptionsDialog {
                     tab,
                     start: on,
@@ -261,6 +306,9 @@ impl DiacraftApp {
                     recent_error: None,
                     #[cfg(not(target_arch = "wasm32"))]
                     recovery,
+                    language,
+                    proofing,
+                    proofing_dictionaries: false,
                 });
             }
         }
@@ -268,6 +316,7 @@ impl DiacraftApp {
 
     pub(crate) fn close_options_dialog(&mut self) {
         self.ui.options_dialog = None;
+        self.forget_half_dictionary();
     }
 
     /// OK: one `window.developer` if the Developer box was changed, one `window.selectPartially` if the Advanced box was and one `window.connectionMinGap` if the distance was, and the dialog closes. **A
@@ -309,13 +358,15 @@ impl DiacraftApp {
         }
         let tips = self.ui.options_dialog.as_ref().filter(|d| d.tips != d.tips_start).map(|d| d.tips);
         let tip_changes = self.ui.options_dialog.as_ref().map(OptionsDialog::tip_changes).unwrap_or_default();
+        let language_changes = self.ui.options_dialog.as_ref().map(|d| d.language.changes()).unwrap_or_default();
+        let proofing_change = self.ui.options_dialog.as_ref().and_then(|d| d.proofing.change());
         let new_screen = self.ui.options_dialog.as_ref().filter(|d| d.new_screen != d.new_screen_start).map(|d| d.new_screen);
         let developer_mode = self.ui.options_dialog.as_ref().filter(|d| d.developer_mode != d.developer_mode_start).map(|d| d.developer_mode);
         let mac_keytips = self.ui.options_dialog.as_ref().and_then(|d| d.mac_keytips).filter(|(start, now)| start != now).map(|(_, now)| now);
         self.close_options_dialog();
         #[cfg(not(target_arch = "wasm32"))]
         self.send_recovery_choice(recovery);
-        for (command, params) in tip_changes {
+        for (command, params) in proofing_change.into_iter().chain(language_changes).chain(tip_changes) {
             if let Err(e) = self.execute(command, &params) {
                 self.set_notice(&e.to_string());
             }
@@ -368,14 +419,21 @@ impl DiacraftApp {
         let width = (screen.width() - 60.0).clamp(280.0, 560.0);
         let content_h = (screen.height() - 190.0).clamp(140.0, 400.0);
         let mut pressed = Pressed::default();
+        // The Custom Dictionaries window stands over the dialog and takes the keys and the pointer.
+        let covered = self.ui.proof.dictionaries.is_some();
         // Enter is OK while no control has the keyboard; one that has it (reached by Tab) takes Enter as a press of its own.
-        if !egui::Popup::is_any_open(ctx) && ctx.memory(|m| m.focused().is_none()) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+        if !covered
+            && !egui::Popup::is_any_open(ctx)
+            && ctx.memory(|m| m.focused().is_none())
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
+        {
             pressed.ok = true;
         }
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
         let modal = egui::Modal::new(Id::unique("options_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Options").font(theme::font(size::TAB + 1.0)).color(t.text));
+            // i18n: The title of the Options dialog.
+            ui.label(RichText::new(tl!("Options")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(8.0);
             ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
             egui::ScrollArea::vertical()
@@ -391,7 +449,7 @@ impl DiacraftApp {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 crate::widgets::dialog_help(ui, "options", Some(dialog.tab.name()));
-                for (label, key, ok) in [("OK", "options.ok", true), ("Cancel", "options.cancel", false)] {
+                for (label, key, ok) in [(tl!("OK"), "options.ok", true), (tl!("Cancel"), "options.cancel", false)] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -404,9 +462,24 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if !covered && !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             pressed.cancel = true;
         }
+        if dialog.language.take_guide_click() {
+            self.click_opens(ctx, language::GUIDE_URL);
+        }
+        if dialog.language.editing.take_dictionary_pick() {
+            self.ask_for_dictionary();
+        }
+        // A dictionary was added: the states the page lists are read again.
+        if self.take_language_added() {
+            dialog.language.editing.read_states(self);
+        }
+        if std::mem::take(&mut dialog.proofing_dictionaries) {
+            self.open_custom_dictionaries();
+        }
+        // The line under the list is in the marked language, so that language's catalog is wanted while the page shows.
+        self.fetch_catalog(ctx, dialog.language.previewed());
         self.ui.options_dialog = Some(dialog);
         if pressed.cancel {
             self.close_options_dialog();
@@ -432,7 +505,8 @@ fn body(ui: &mut Ui, t: &Tokens, dialog: &mut OptionsDialog, seen: &mut Vec<(Str
         // The list of sections does not fit beside the page: the ones that work are a row of buttons over it, so that a narrow window reaches both (`options.page.<name>`: the list itself, `options.section.<name>`, is left out there).
         ui.horizontal_wrapped(|ui| {
             for tab in OptionsTab::ALL.iter().copied() {
-                let button = ui.selectable_label(dialog.tab == tab, RichText::new(tab.name()).font(theme::font(size::LABEL)).color(t.text));
+                let caption = section_caption(tab.name());
+                let button = ui.selectable_label(dialog.tab == tab, RichText::new(caption).font(theme::font(size::LABEL)).color(t.text));
                 seen.push((format!("options.page.{}", tab.name()), button.rect, true));
                 if button.clicked() {
                     dialog.tab = tab;
@@ -459,24 +533,26 @@ fn body(ui: &mut Ui, t: &Tokens, dialog: &mut OptionsDialog, seen: &mut Vec<(Str
     });
 }
 
-/// The list of the ten sections: the three that work can be chosen (the open one is shaded), and the rest are quiet and say they are not available yet. → the section a click chose.
+/// The list of the ten sections: those that work can be chosen (the open one is shaded), and the rest are quiet and say they are not available yet. → the section a click chose.
 fn sections(ui: &mut Ui, t: &Tokens, open: OptionsTab, seen: &mut Vec<(String, egui::Rect, bool)>) -> Option<OptionsTab> {
     ui.spacing_mut().item_spacing.y = 2.0;
     let mut chosen = None;
     for name in SECTIONS {
         let tab = OptionsTab::from_name(name);
         let works = tab.is_some();
+        let caption = section_caption(name);
         let (rect, resp) = ui.allocate_exact_size(vec2(LIST_W, ROW_H), if works { Sense::click() } else { Sense::hover() });
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, works, tab == Some(open), name));
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, works, tab == Some(open), caption));
         let painter = ui.painter_at(rect);
         if tab == Some(open) {
             painter.rect_filled(rect, CornerRadius::same(3), t.hover);
         }
         let colour = if works { t.text } else { t.text_disabled };
-        painter.text(egui::pos2(rect.left() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, name, theme::font(size::LABEL), colour);
+        painter.text(egui::pos2(rect.left() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, caption, theme::font(size::LABEL), colour);
         seen.push((format!("options.section.{name}"), rect, works));
         if !works {
-            resp.screen_tip(tip(name, false));
+            // i18n: The tip of a page of the Options dialog that is not built. {name} is the page's name.
+            resp.screen_tip(tl!("{name} (not available yet)").replace("{name}", caption));
         } else if resp.clicked() {
             chosen = tab;
         }
@@ -490,6 +566,8 @@ fn page(ui: &mut Ui, t: &Tokens, dialog: &mut OptionsDialog, seen: &mut Vec<(Str
         OptionsTab::General => general_page(ui, t, dialog, seen),
         #[cfg(not(target_arch = "wasm32"))]
         OptionsTab::Save => save::save_page(ui, t, dialog, seen),
+        OptionsTab::Language => language::language_page(ui, t, dialog, seen),
+        OptionsTab::Proofing => proofing::proofing_page(ui, t, dialog, seen),
         OptionsTab::CustomizeRibbon => ribbon_page(ui, t, dialog, seen),
         OptionsTab::Advanced => advanced_page(ui, t, dialog, seen),
     }
@@ -497,7 +575,7 @@ fn page(ui: &mut Ui, t: &Tokens, dialog: &mut OptionsDialog, seen: &mut Vec<(Str
 
 /// The page of General: the group User Interface options, with the ScreenTip style and the box of the search box.
 fn general_page(ui: &mut Ui, t: &Tokens, dialog: &mut OptionsDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    ui.label(RichText::new("General").font(theme::font(size::TAB)).color(t.text));
+    ui.label(RichText::new(tl!("General")).font(theme::font(size::TAB)).color(t.text));
     ui.add_space(4.0);
     ui.label(RichText::new("User Interface options").font(theme::font(size::LABEL)).color(t.text_dim));
     ui.spacing_mut().item_spacing.y = 2.0;
@@ -519,7 +597,7 @@ fn general_page(ui: &mut Ui, t: &Tokens, dialog: &mut OptionsDialog, seen: &mut 
 
 /// The page of Advanced: the group Editing options, with the one box that works.
 fn advanced_page(ui: &mut Ui, t: &Tokens, dialog: &mut OptionsDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    ui.label(RichText::new("Advanced").font(theme::font(size::TAB)).color(t.text));
+    ui.label(RichText::new(tl!("Advanced")).font(theme::font(size::TAB)).color(t.text));
     ui.add_space(4.0);
     ui.label(RichText::new("Editing options").font(theme::font(size::LABEL)).color(t.text_dim));
     ui.spacing_mut().item_spacing.y = 2.0;
@@ -675,7 +753,8 @@ fn parse_min_gap(text: &str) -> Result<f64, String> {
 
 /// The page of Customize Ribbon: the Main Tabs, with the Developer tab's box.
 fn ribbon_page(ui: &mut Ui, t: &Tokens, dialog: &mut OptionsDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    ui.label(RichText::new("Customize the ribbon").font(theme::font(size::TAB)).color(t.text));
+    // i18n: The heading of the Customize Ribbon page of the Options dialog.
+    ui.label(RichText::new(tl!("Customize the ribbon")).font(theme::font(size::TAB)).color(t.text));
     ui.add_space(4.0);
     ui.label(RichText::new("Main Tabs").font(theme::font(size::LABEL)).color(t.text_dim));
     ui.spacing_mut().item_spacing.y = 2.0;
@@ -771,7 +850,8 @@ mod tests {
         assert_eq!(OptionsTab::from_name(" customize ribbon "), Some(OptionsTab::CustomizeRibbon));
         assert_eq!(OptionsTab::from_name("advanced"), Some(OptionsTab::Advanced));
         assert_eq!(OptionsTab::from_name("General"), Some(OptionsTab::General));
-        assert_eq!(OptionsTab::from_name("Proofing"), None);
+        assert_eq!(OptionsTab::from_name("Proofing"), Some(OptionsTab::Proofing));
+        assert_eq!(OptionsTab::from_name("Accessibility"), None);
     }
 
     #[test]

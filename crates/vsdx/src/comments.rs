@@ -5,11 +5,16 @@
 //! does, and the read says why: a root that is not `Comments`, more than [`MAX_COMMENTS`] comments or [`MAX_COMMENT_AUTHORS`] authors, a comment of more than
 //! [`MAX_COMMENT_TEXT_BYTES`] bytes of text or all of them more than [`MAX_COMMENTS_TEXT_BYTES`], a number that is not a number, an `AuthorID`, `PageID`, `CommentID` or `Date`
 //! missing, an id used twice, a comment with an element inside it, and a part over the small-part size ([`crate::limits::Limits::max_small_part_bytes`]). The attributes the
-//! model has no field for (`ResolutionID`, `SMTP`, `SIP`, `AutoCommentType`, and the root's others) are kept in the entry's `raw`. **What is left out, and said:** an element of
-//! the part that is neither of the two lists, or a list's child that is neither entry, is not kept (`comments_unread_elements`, with the count), and a save that rewrites the part
-//! says so again.
+//! model has no field for (`ResolutionID`, `SMTP`, `SIP`, `AutoCommentType`, the root's others, and those of other namespaces such as `xml:lang` or `mc:`) are kept in the entry's
+//! `raw`, with the namespace declarations they need: the root's own on the root, and a list's on each entry that uses it. The attributes of the two lists are kept in the root's `raw`,
+//! each under the list's name, a slash and its own name (`AuthorList/x:mark`; no XML name holds a slash), the first list of a kind only: a second list of one kind with attributes of
+//! its own is a part the model cannot hold, and stays as bytes. **Only an element in the part's own namespace is read** (any prefix bound to it, or none, as every part of the crate reads); a list or
+//! an entry of another namespace is not one. **What is left out, and said:** an element of the part that is neither of the two lists, or a list's child that is neither entry, is not
+//! kept (`comments_unread_elements`, with the count), and a save that rewrites the part says so again; so does an attribute whose prefix nothing in the part declares, which cannot be
+//! written back ([`left_out_words`]).
 //!
-//! **Written** by [`root`]: `Comments` in the VSDX namespace, with the `ShowCommentTags` the model holds, then both lists, the comments in `CommentID` order. VSDX's part has no thread,
+//! **Written** by [`root`]: `Comments` in the VSDX namespace, with the `ShowCommentTags` the model holds, then both lists, the comments in `CommentID` order. A value the model could
+//! not read (`Done="maybe"`, a `ShowCommentTags` that is no flag) is written as it was until the model has a value of its own for the attribute, which replaces it. VSDX's part has no thread,
 //! so a reply is written as a comment on the page and shape of its thread's first comment, with nothing that links the two, as the reference application writes one in a local
 //! file. Which comment answers which stays in DiaCraft's own record (`docs/diacraft-format.md`, the item `comments`), written when [`needs_record`] says so.
 //!
@@ -165,6 +170,52 @@ fn declaration(name: &str) -> bool {
     name == "xmlns" || name.starts_with("xmlns:")
 }
 
+/// The prefix that the attribute `name` declares, `xml` aside (XML binds it itself).
+fn declared_prefix(name: &str) -> Option<&str> {
+    name.strip_prefix("xmlns:").filter(|p| *p != "xml")
+}
+
+/// Whether the root's declaration `name="value"` is kept: every prefix but `r` bound to the relationships namespace, which the writer declares itself.
+fn kept_at_root(name: &str, value: &str) -> bool {
+    declared_prefix(name).is_some_and(|p| !(p == "r" && value == NS_REL))
+}
+
+/// Whether an attribute of `raw` needs `prefix`: its own name has it, or it is a markup compatibility list of prefixes (`mc:Ignorable`) that names it.
+fn needs_prefix(raw: &RawAttrs, prefix: &str) -> bool {
+    raw.iter().any(|(name, value)| {
+        name.split_once(':').is_some_and(|(p, local)| {
+            p == prefix || (matches!(local, "Ignorable" | "MustUnderstand") && value.split_ascii_whitespace().any(|w| w == prefix))
+        })
+    })
+}
+
+/// The prefix declarations of a list element, at most [`MAX_RAW_ATTRS`] (every entry of the list is looked up in them).
+fn list_declarations(list: &El) -> Result<Vec<(&str, &str)>, Why> {
+    let mut out = Vec::new();
+    for (name, value) in &list.attrs {
+        if declared_prefix(name).is_some() {
+            if out.len() >= MAX_RAW_ATTRS {
+                return Err(Why::Cap("a list with more declarations than the model keeps"));
+            }
+            out.push((name.as_str(), value.as_str()));
+        }
+    }
+    Ok(out)
+}
+
+/// Keeps on an entry the declarations of its list that its attributes need: the writer's lists have no attributes, so a prefix only the list bound would be bound nowhere. Each copy is
+/// taken from `left`, the bytes all the copies of the part may take, before it is made.
+fn inherit(raw: &mut RawAttrs, declared: &[(&str, &str)], left: &mut u64) -> Result<(), Why> {
+    for &(name, value) in declared {
+        if raw.get(name).is_none() && declared_prefix(name).is_some_and(|p| needs_prefix(raw, p)) {
+            let cost = (name.len() as u64).saturating_add(value.len() as u64);
+            *left = left.checked_sub(cost).ok_or(Why::Cap("more declarations copied onto entries than the part holds"))?;
+            keep(raw, name, value)?;
+        }
+    }
+    Ok(())
+}
+
 /// Why a comments part is not read into the model.
 enum Why {
     /// What is wrong, in the words of the warning.
@@ -173,13 +224,104 @@ enum Why {
     Cap(&'static str),
 }
 
-/// The comments of a `Comments` element, or why it is not one the model holds exactly. `unread` counts the elements left out.
-fn parse(root: &El, unread: &mut usize) -> Result<Comments, Why> {
+/// Which of the part's two lists an element is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Authors,
+    Comments,
+}
+
+impl Kind {
+    const BOTH: [Kind; 2] = [Kind::Authors, Kind::Comments];
+
+    /// The name of the list element.
+    fn list(self) -> &'static str {
+        match self {
+            Kind::Authors => "AuthorList",
+            Kind::Comments => "CommentList",
+        }
+    }
+
+    /// The name of the entries of the list.
+    fn entry(self) -> &'static str {
+        match self {
+            Kind::Authors => "AuthorEntry",
+            Kind::Comments => "CommentEntry",
+        }
+    }
+
+    /// The name the model keeps one attribute of the list under, in the root's `raw`: the list's name, a slash (no XML name holds one) and the attribute's name.
+    fn key(self, name: &str) -> String {
+        format!("{}/{name}", self.list())
+    }
+}
+
+/// The list `el` is, in the format's own namespace (`scope` is the scope inside `el`): its local name is a list's and any prefix bound to the namespace, or none, will do.
+fn list_kind(scope: &Scope, el: &El) -> Option<Kind> {
+    Kind::BOTH.into_iter().find(|kind| scope.is(el, kind.list()))
+}
+
+/// Whether `name` is the key of an attribute of a list in the root's `raw` ([`Kind::key`]).
+fn list_key(name: &str) -> bool {
+    Kind::BOTH.iter().any(|kind| name.strip_prefix(kind.list()).is_some_and(|rest| rest.starts_with('/')))
+}
+
+/// How many elements of a `Comments` root the model does not hold: what is neither list, and a list's child that is neither entry. An element of another namespace is neither, whatever
+/// its name.
+pub(crate) fn unread_elements(root: &El) -> usize {
+    let top = Scope::empty().enter(root);
+    root.elements().fold(0, |sum, list| {
+        let inside = top.enter(list);
+        let Some(kind) = list_kind(&inside, list) else { return sum.saturating_add(1) };
+        sum.saturating_add(list.elements().filter(|e| !inside.enter(e).is(e, kind.entry())).count())
+    })
+}
+
+/// What a read, and a save that rewrites the part, say of the `unread` elements left out.
+pub(crate) fn unread_words(unread: usize) -> String {
+    format!(
+        "{unread} elements of the comments part are neither an author nor a comment and are not kept; a save that rewrites the part leaves them out"
+    )
+}
+
+/// What a save that rewrites the part says of the `left` attributes it cannot write: each names a prefix that nothing in the part declares, and a part that used it would not be
+/// well-formed for a program that resolves namespaces.
+pub(crate) fn left_out_words(left: usize) -> String {
+    if left == 1 {
+        return "1 attribute of the comments part names a prefix that nothing in the part declares, and is left out of the part a save writes"
+            .to_owned();
+    }
+    format!("{left} attributes of the comments part name a prefix that nothing in the part declares, and are left out of the part a save writes")
+}
+
+/// Keeps the attributes of a list element in the root's `raw`, under the keys of [`Kind::key`], those of the first list of its kind only (the model has one place for them): the default
+/// namespace and `xml` are the writer's, as for an entry. A later list of the kind keeps no attribute but a declaration (the entries that use it keep it), and one with another is a part
+/// the model cannot hold exactly.
+fn keep_list_attrs(raw: &mut RawAttrs, kind: Kind, list: &El, first: bool) -> Result<(), Why> {
+    for (name, value) in &list.attrs {
+        if name == "xmlns" || name == "xmlns:xml" {
+            continue;
+        }
+        if first {
+            keep(raw, &kind.key(name), value)?;
+        } else if !declaration(name) {
+            return Err(Why::Shape("a second list of one kind with attributes of its own"));
+        }
+    }
+    Ok(())
+}
+
+/// The setting of a `Comments` root and the attributes it keeps beside it: every declaration but the writer's own, and `ShowCommentTags` only where it says a flag.
+fn root_settings(root: &El) -> Result<(Option<bool>, RawAttrs), Why> {
     let mut show_tags = None;
     let mut raw = RawAttrs::new();
     for (name, value) in &root.attrs {
-        // The declarations are the writer's. `xml:space` is kept where the file had it (in the root's `raw`), so that the part is written with it only then, or where a text needs it.
+        // The default namespace and `r` are the writer's; every other declaration is kept. `xml:space` is kept where the file had it (in the root's `raw`), so that the part is written with
+        // it only then, or where a text needs it.
         if declaration(name) {
+            if kept_at_root(name, value) {
+                keep(&mut raw, name, value)?;
+            }
             continue;
         }
         if name == "ShowCommentTags" {
@@ -191,46 +333,76 @@ fn parse(root: &El, unread: &mut usize) -> Result<Comments, Why> {
             keep(&mut raw, name, value)?;
         }
     }
+    Ok((show_tags, raw))
+}
+
+/// The authors the entries of one list say, added to `authors`: each counted against the cap before it is made.
+fn authors_of<'a>(
+    entries: impl Iterator<Item = &'a El>,
+    declared: &[(&str, &str)],
+    authors: &mut Vec<CommentAuthor>,
+    left: &mut u64,
+) -> Result<(), Why> {
+    for entry in entries {
+        if authors.len() >= MAX_COMMENT_AUTHORS {
+            return Err(Why::Cap("more authors than the model holds"));
+        }
+        work::comment_entry();
+        let mut a = author(entry)?;
+        inherit(&mut a.raw, declared, left)?;
+        authors.push(a);
+    }
+    Ok(())
+}
+
+/// The comments the entries of one list say, added to `comments`: each counted against the caps before it is made, `text_bytes` the bytes of text of all so far.
+fn comments_of<'a>(
+    entries: impl Iterator<Item = &'a El>,
+    declared: &[(&str, &str)],
+    comments: &mut Vec<Comment>,
+    text_bytes: &mut usize,
+    left: &mut u64,
+) -> Result<(), Why> {
+    for entry in entries {
+        if comments.len() >= MAX_COMMENTS {
+            return Err(Why::Cap("more comments than the model holds"));
+        }
+        work::comment_entry();
+        let mut c = comment(entry)?;
+        inherit(&mut c.raw, declared, left)?;
+        if c.text.len() > MAX_COMMENT_TEXT_BYTES {
+            return Err(Why::Cap("a comment longer than the model holds"));
+        }
+        *text_bytes = text_bytes.saturating_add(c.text.len());
+        if *text_bytes > MAX_COMMENTS_TEXT_BYTES {
+            return Err(Why::Cap("more text of comments than the model holds"));
+        }
+        comments.push(c);
+    }
+    Ok(())
+}
+
+/// The comments of a `Comments` element, or why it is not one the model holds exactly. Only the elements of the part's own namespace are lists and entries. The declarations a list
+/// gives its entries take no more than `part_bytes`, the size of the part they were read from.
+fn parse(root: &El, part_bytes: u64) -> Result<Comments, Why> {
+    let (show_tags, mut raw) = root_settings(root)?;
     let (mut authors, mut comments): (Vec<CommentAuthor>, Vec<Comment>) = (Vec::new(), Vec::new());
     let mut text_bytes: usize = 0;
-    for node in &root.children {
-        let Node::El(list) = node else {
+    let mut left = part_bytes;
+    let top = Scope::empty().enter(root);
+    let (mut authors_seen, mut comments_seen) = (false, false);
+    for list in root.elements() {
+        let inside = top.enter(list);
+        let Some(kind) = list_kind(&inside, list) else {
             continue;
         };
-        if list.is("AuthorList") {
-            for entry in list.elements() {
-                if !entry.is("AuthorEntry") {
-                    *unread = unread.saturating_add(1);
-                    continue;
-                }
-                if authors.len() >= MAX_COMMENT_AUTHORS {
-                    return Err(Why::Cap("more authors than the model holds"));
-                }
-                work::comment_entry();
-                authors.push(author(entry)?);
-            }
-        } else if list.is("CommentList") {
-            for entry in list.elements() {
-                if !entry.is("CommentEntry") {
-                    *unread = unread.saturating_add(1);
-                    continue;
-                }
-                if comments.len() >= MAX_COMMENTS {
-                    return Err(Why::Cap("more comments than the model holds"));
-                }
-                work::comment_entry();
-                let c = comment(entry)?;
-                if c.text.len() > MAX_COMMENT_TEXT_BYTES {
-                    return Err(Why::Cap("a comment longer than the model holds"));
-                }
-                text_bytes = text_bytes.saturating_add(c.text.len());
-                if text_bytes > MAX_COMMENTS_TEXT_BYTES {
-                    return Err(Why::Cap("more text of comments than the model holds"));
-                }
-                comments.push(c);
-            }
-        } else {
-            *unread = unread.saturating_add(1);
+        let seen = if kind == Kind::Authors { &mut authors_seen } else { &mut comments_seen };
+        keep_list_attrs(&mut raw, kind, list, !std::mem::replace(seen, true))?;
+        let declared = list_declarations(list)?;
+        let entries = list.elements().filter(|e| inside.enter(e).is(e, kind.entry()));
+        match kind {
+            Kind::Authors => authors_of(entries, &declared, &mut authors, &mut left)?,
+            Kind::Comments => comments_of(entries, &declared, &mut comments, &mut text_bytes, &mut left)?,
         }
     }
     Comments::from_parts(show_tags, raw, authors, comments).map_err(|_| Why::Shape("an id used twice"))
@@ -256,7 +428,8 @@ fn author(e: &El) -> Result<CommentAuthor, Why> {
                     keep(&mut raw, k, v)?;
                 }
             }
-            _ if declaration(k) => {}
+            // The default namespace and `xml` are the writer's; a prefix the entry declares is kept with the attributes that use it.
+            "xmlns" | "xmlns:xml" => {}
             _ => keep(&mut raw, k, v)?,
         }
     }
@@ -282,7 +455,7 @@ fn comment(e: &El) -> Result<Comment, Why> {
                 Some(on) => done = on,
                 None => keep(&mut raw, k, v)?,
             },
-            _ if declaration(k) => {}
+            "xmlns" | "xmlns:xml" => {}
             _ => keep(&mut raw, k, v)?,
         }
     }
@@ -329,6 +502,7 @@ impl<'p> Reader<'p> {
     /// One candidate: whether it was taken into the model as the comments part.
     fn read_comments_part(&mut self, part: &str, doc: &mut Document) -> Result<bool, VsdxError> {
         let Some(bytes) = self.bytes_of(part) else { return Ok(false) };
+        let part_bytes = bytes.len() as u64;
         let kept = |what: &str| format!("the comments part is {what}, and is held as the bytes it is");
         let Ok((root, tree)) = self.parse_held(part, bytes) else {
             self.notes.warn("comments_unreadable", || kept("not read as XML or past the size of a small part"));
@@ -339,8 +513,8 @@ impl<'p> Reader<'p> {
             self.give_bytes(tree);
             return Ok(false);
         }
-        let mut unread = 0_usize;
-        let read = parse(&root, &mut unread);
+        let unread = unread_elements(&root);
+        let read = parse(&root, part_bytes);
         let comments = match read {
             Ok(c) => c,
             Err(why) => {
@@ -377,9 +551,7 @@ impl<'p> Reader<'p> {
         }
         self.give_bytes(tree);
         if unread > 0 {
-            self.notes.warn("comments_unread_elements", || {
-                format!("{unread} elements of the comments part are neither an author nor a comment and are not kept; a save that rewrites the part leaves them out")
-            });
+            self.notes.warn("comments_unread_elements", || unread_words(unread));
         }
         let mut comments = comments;
         // The part this read took: the one part a save rewrites (a relationship alone leads wherever a file says).
@@ -400,13 +572,29 @@ fn attr_written(attrs: &[(String, String)], name: &str) -> bool {
     attrs.iter().any(|(k, _)| k == name)
 }
 
-/// The `Comments` element the model's comments are written as: both lists, always.
-#[must_use]
-pub fn root(c: &Comments) -> El {
+/// Whether the part written binds the prefix of the attribute `name` of an element: one with no prefix, `xml:`, a declaration, `r` (the root declares it), or a prefix the element or the root declares.
+fn bound(name: &str, own: &RawAttrs, root: &RawAttrs) -> bool {
+    let Some((prefix, _)) = name.split_once(':') else { return true };
+    matches!(prefix, "xml" | "xmlns" | "r") || own.iter().chain(root.iter()).any(|(k, _)| declared_prefix(k) == Some(prefix))
+}
+
+/// Writes a kept attribute when the part binds its prefix, and counts it in `left` when it does not (see [`left_out_words`]).
+fn push_kept(attrs: &mut Vec<(String, String)>, (name, value): (&str, &str), own: &RawAttrs, root: &RawAttrs, left: &mut usize) {
+    if bound(name, own, root) {
+        attrs.push((name.to_owned(), value.to_owned()));
+    } else {
+        *left = left.saturating_add(1);
+    }
+}
+
+/// The attributes of the `Comments` element: the declarations first, then what the model holds of the root.
+fn root_attrs(c: &Comments, left: &mut usize) -> Vec<(String, String)> {
     // `xml:space` is written where the file had it (its own value, kept in `raw`); a part **made new** (comments that no package part was read into) gets it only where a text needs it:
     // a line break, a tab, a run of blanks or a blank at an end, which a reader that collapses white space would not give back. **A part read from a file that had none is written with
     // none, whatever its texts say**: the file's own comments, line breaks included, were written that way (GATE.ea42: it was written on every part, and the file had none).
-    let mut attrs = vec![("xmlns".to_owned(), NS_2012.to_owned()), ("xmlns:r".to_owned(), NS_REL.to_owned())];
+    let relationships = c.raw.get("xmlns:r").unwrap_or(NS_REL);
+    let mut attrs = vec![("xmlns".to_owned(), NS_2012.to_owned()), ("xmlns:r".to_owned(), relationships.to_owned())];
+    attrs.extend(c.raw.iter().filter(|(k, _)| declared_prefix(k).is_some_and(|p| p != "r")).map(|(k, v)| (k.to_owned(), v.to_owned())));
     if let Some(value) = c.raw.get("xml:space") {
         attrs.push(("xml:space".to_owned(), value.to_owned()));
     } else if c.part.is_none() && c.iter().any(|m| text_needs_space(&m.text)) {
@@ -415,58 +603,81 @@ pub fn root(c: &Comments) -> El {
     if let Some(on) = c.show_tags {
         attrs.push(("ShowCommentTags".to_owned(), if on { "1" } else { "0" }.to_owned()));
     }
-    for (k, v) in c.raw.iter() {
-        if k != "ShowCommentTags" && k != "xml:space" {
-            attrs.push((k.to_owned(), v.to_owned()));
+    for pair in c.raw.iter() {
+        // The model's setting replaces a `ShowCommentTags` it could not read; the lists' attributes are written on their lists.
+        let replaced = pair.0 == "xml:space" || (pair.0 == "ShowCommentTags" && c.show_tags.is_some());
+        if !replaced && !declaration(pair.0) && !list_key(pair.0) {
+            push_kept(&mut attrs, pair, &c.raw, &c.raw, left);
         }
     }
-    let authors: Vec<Node> = c
-        .authors()
-        .map(|a| {
-            // `Name` and `Initials` are written where they say something, or where the file had them (empty, kept in `raw`): never an attribute the file lacked.
-            let mut attrs = vec![("ID".to_owned(), a.id.to_string())];
-            if !a.name.is_empty() {
-                attrs.push(("Name".to_owned(), a.name.to_string()));
-            }
-            if !a.initials.is_empty() {
-                attrs.push(("Initials".to_owned(), a.initials.to_string()));
-            }
-            let kept: Vec<(String, String)> = a
-                .raw
-                .iter()
-                .filter(|(k, v)| !(matches!(*k, "Name" | "Initials") && (!v.is_empty() || attr_written(&attrs, k))))
-                .map(|(k, v)| (k.to_owned(), v.to_owned()))
-                .collect();
-            attrs.extend(kept);
-            Node::El(El { name: "AuthorEntry".to_owned(), attrs, children: Vec::new() })
-        })
-        .collect();
-    let entries: Vec<Node> = written(c)
-        .into_iter()
-        .map(|(m, page, shape)| {
-            let mut attrs = vec![("AuthorID".to_owned(), m.author.to_string()), ("PageID".to_owned(), page.to_string())];
-            if let Some(shape) = shape {
-                attrs.push(("ShapeID".to_owned(), shape.to_string()));
-            }
-            attrs.push(("Date".to_owned(), m.date.to_string()));
-            if let Some(edit) = &m.edit_date {
-                attrs.push(("EditDate".to_owned(), edit.to_string()));
-            }
-            attrs.push(("CommentID".to_owned(), m.id.to_string()));
-            if m.done {
-                attrs.push(("Done".to_owned(), "1".to_owned()));
-            }
-            // What another format kept beside a comment is prefixed (`svg:x` of an `.odg`); a VSDX attribute is not, and the part holds only those.
-            attrs.extend(m.raw.iter().filter(|(k, _)| !k.contains(':')).map(|(k, v)| (k.to_owned(), v.to_owned())));
-            Node::El(El { name: "CommentEntry".to_owned(), attrs, children: vec![Node::Text(m.text.to_string())] })
-        })
-        .collect();
-    El {
-        name: "Comments".to_owned(),
-        attrs,
-        children: vec![
-            Node::El(El { name: "AuthorList".to_owned(), attrs: Vec::new(), children: authors }),
-            Node::El(El { name: "CommentList".to_owned(), attrs: Vec::new(), children: entries }),
-        ],
+    attrs
+}
+
+/// An `AuthorEntry`: the fields the model has, then the attributes it kept.
+fn author_entry(a: &CommentAuthor, root: &RawAttrs, left: &mut usize) -> Node {
+    // `Name` and `Initials` are written where they say something, or where the file had them (empty, kept in `raw`): never an attribute the file lacked.
+    let mut attrs = vec![("ID".to_owned(), a.id.to_string())];
+    if !a.name.is_empty() {
+        attrs.push(("Name".to_owned(), a.name.to_string()));
     }
+    if !a.initials.is_empty() {
+        attrs.push(("Initials".to_owned(), a.initials.to_string()));
+    }
+    for pair in a.raw.iter() {
+        let stale = matches!(pair.0, "Name" | "Initials") && !pair.1.is_empty();
+        if !stale && !attr_written(&attrs, pair.0) {
+            push_kept(&mut attrs, pair, &a.raw, root, left);
+        }
+    }
+    Node::El(El { name: "AuthorEntry".to_owned(), attrs, children: Vec::new() })
+}
+
+/// A `CommentEntry` on the page `page` and the shape `shape` (a reply is written where its thread's first comment is): the fields the model has, then the attributes it kept.
+fn comment_entry(m: &Comment, (page, shape): (u32, Option<u32>), root: &RawAttrs, left: &mut usize) -> Node {
+    let mut attrs = vec![("AuthorID".to_owned(), m.author.to_string()), ("PageID".to_owned(), page.to_string())];
+    if let Some(shape) = shape {
+        attrs.push(("ShapeID".to_owned(), shape.to_string()));
+    }
+    attrs.push(("Date".to_owned(), m.date.to_string()));
+    if let Some(edit) = &m.edit_date {
+        attrs.push(("EditDate".to_owned(), edit.to_string()));
+    }
+    attrs.push(("CommentID".to_owned(), m.id.to_string()));
+    if m.done {
+        attrs.push(("Done".to_owned(), "1".to_owned()));
+    }
+    // What the model writes from a field replaces a kept value of the attribute (a `Done` that is no flag); a prefix nothing in the part declares (`svg:x` of an `.odg`) is not written.
+    for pair in m.raw.iter() {
+        if !attr_written(&attrs, pair.0) {
+            push_kept(&mut attrs, pair, &m.raw, root, left);
+        }
+    }
+    Node::El(El { name: "CommentEntry".to_owned(), attrs, children: vec![Node::Text(m.text.to_string())] })
+}
+
+/// A list element with the attributes the model kept for it (`kind`'s keys in the root's `raw`) and `children`.
+fn list_element(kind: Kind, c: &Comments, children: Vec<Node>, left: &mut usize) -> Node {
+    let prefix = format!("{}/", kind.list());
+    let own = RawAttrs::from_pairs(c.raw.iter().filter_map(|(k, v)| k.strip_prefix(prefix.as_str()).map(|name| (name, v))));
+    let mut attrs = Vec::new();
+    for pair in own.iter() {
+        push_kept(&mut attrs, pair, &own, &c.raw, left);
+    }
+    Node::El(El { name: kind.list().to_owned(), attrs, children })
+}
+
+/// The `Comments` element the model's comments are written as: both lists, always.
+#[must_use]
+pub fn root(c: &Comments) -> El {
+    root_counted(c).0
+}
+
+/// [`root`], and how many attributes the model holds that the part cannot write, for the save's warning ([`left_out_words`]).
+pub(crate) fn root_counted(c: &Comments) -> (El, usize) {
+    let mut left = 0;
+    let authors: Vec<Node> = c.authors().map(|a| author_entry(a, &c.raw, &mut left)).collect();
+    let entries: Vec<Node> = written(c).into_iter().map(|(m, page, shape)| comment_entry(m, (page, shape), &c.raw, &mut left)).collect();
+    let children = vec![list_element(Kind::Authors, c, authors, &mut left), list_element(Kind::Comments, c, entries, &mut left)];
+    let attrs = root_attrs(c, &mut left);
+    (El { name: "Comments".to_owned(), attrs, children }, left)
 }

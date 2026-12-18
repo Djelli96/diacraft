@@ -844,7 +844,7 @@ fn line_pattern_note(page: usize, shape: &diacraft_doc::Shape) -> Option<crate::
         .then_some(crate::SaveNote::LinePatternSolid { page, shape: shape.id })
 }
 
-/// The style of a text face (ORG.GROUPS.ODG; [`super::groups::FaceMark::Text`]): no fill and no line, so that the face draws only the words, and what the sheet that holds the words says of
+/// The style of a text face ([`super::groups::FaceMark::Text`]): no fill and no line, so that the face draws only the words, and what the sheet that holds the words says of
 /// them natively, its margins and the vertical alignment of its text.
 fn text_face_ops(sheet: &Sheet) -> Vec<Op> {
     let mut only = Sheet::default();
@@ -891,11 +891,24 @@ fn drawn_line_glue(n: &NewShape) -> Option<(Vec<super::geometry::GluePoint>, sup
 }
 
 /// Where the new connector `shape` has its begin or its end, on the page in millionths of an inch: what the markup says of an end that is written free is judged by it when the file is read.
+/// The markup is the page's, so the cells of a member of a group are taken through the groups round it (`NewShape::outer`).
 fn written_place(shape: &NewShape, begin: bool) -> Option<(i64, i64)> {
     let sheet = &*shape.shape.sheet;
     let (x, y) = if begin { ("BeginX", "BeginY") } else { ("EndX", "EndY") };
     let number = |name: &str| sheet.cell(name).and_then(|c| c.value.as_ref()?.number()).filter(|v| v.is_finite() && v.abs() < 1.0e9);
-    Some(((number(x)? * 1.0e6).round() as i64, (number(y)? * 1.0e6).round() as i64))
+    own::place_micro(shape.outer.apply(number(x)?, number(y)?))
+}
+
+/// Whether the new shape at `i` is a shape an end may be glued to as to a connector: a new connector, or a drawn line whose points no element can say (`unnamed_lines`). `polys` are the
+/// new shapes written as the outline they draw ([`Editor::polys_of`]).
+fn is_connector_new(
+    news: &[NewShape],
+    i: usize,
+    (polys, unnamed_lines): (&[Option<super::poly::Placed>], &HashSet<usize>),
+    by_connector: &HashMap<u32, Vec<&Connect>>,
+) -> bool {
+    unnamed_lines.contains(&i)
+        || news.get(i).is_some_and(|t| is_new_connector(t, polys.get(i).is_some_and(Option::is_some), by_connector.contains_key(&t.shape.id)))
 }
 
 /// The glue of the new ends that are glued to a point of a connector, by the connector they belong to: written free where DiaCraft draws them (LibreOffice cannot hold glue to a connector, the
@@ -1233,22 +1246,11 @@ impl Editor<'_, '_> {
         };
         // **A connector another connector's end is glued to** (the owner's ruling Q-CG1 of 2026-12-05): LibreOffice cannot hold such glue (it puts the end at the connector's own end
         // or middle), so the end is written free where DiaCraft draws it, and the glue rides in DiaCraft's data.
-        // A connector of the file keeps the glue its markup says (a formula of a new connector may name no shape of the file): not built for it.
+        // A connector of the file glued anew to such a shape carries its glue in its own data ([`Editor::connector_targets`]).
         // **So is a drawn line whose points no `draw:glue-point` can say** ([`drawn_line_glue`]): there is no point for the end to name.
-        let mut unnamed_lines: HashSet<usize> = HashSet::new();
-        for (i, n) in news.iter().enumerate().filter(|(_, n)| is_drawn_line(n)) {
-            match drawn_line_glue(n) {
-                Some((points, _)) => self.work.charge_steps(points.len())?,
-                None => {
-                    unnamed_lines.insert(i);
-                }
-            }
-        }
-        let is_connector_target = |id: u32| -> bool {
-            matches!(target_of(id), Ok(Target::New(i)) if unnamed_lines.contains(&i) || news.get(i).is_some_and(|t| {
-                is_new_connector(t, polys.get(i).is_some_and(Option::is_some), by_connector.contains_key(&t.shape.id))
-            }))
-        };
+        let unnamed_lines = self.unnamed_lines(news)?;
+        let is_connector_target =
+            |id: u32| -> bool { matches!(target_of(id), Ok(Target::New(i)) if is_connector_new(news, i, (&polys, &unnamed_lines), &by_connector)) };
         let onto_glue = glue_onto_connectors(&by_connector, &is_connector_target, (news, &new_at));
         // The glue of the connectors of the file that the model changed: the ends glued to a shape now, each as the connection the writer is to name.
         let glued_now: Vec<(GlueEdit, GlueTo)> = diff.glue.iter().filter_map(|e| e.to.map(|to| (*e, to))).collect();
@@ -1409,7 +1411,7 @@ impl Editor<'_, '_> {
                     // A group whose frame is not the box of its members is written as its members all the same, and says so, **but for one whose frame the file keeps**
                     // (and the owner's Q36 (a): a package's entry, a flat drawing's style on the group), which reads back as the session has it.
                     let inside = inside.get(k).copied().unwrap_or(super::groups::Span::Empty);
-                    // **A group with a face keeps its frame** (ORG.GROUPS.ODG): the face is written on it, and the reader puts the group back on it, with or without an entry.
+                    // **A group with a face keeps its frame**: the face is written on it, and the reader puts the group back on it, with or without an entry.
                     let faced = self.has_face(n);
                     // **A turned or flipped group's frame has no place but in the file's kept frame or its face**: it is said where it has neither, whatever its frame is.
                     let boxed = super::groups::check_frame(n, inside)?;
@@ -1523,6 +1525,38 @@ impl Editor<'_, '_> {
         if kind != Kind::Object && (asread::holds_object_element(&n.shape) || asread::is_form_control(&n.shape)) {
             self.notes.push(crate::SaveNote::ObjectStandIn { page, shape: n.shape.id });
         }
+    }
+
+    /// The new drawn lines whose points no `draw:glue-point` can say ([`drawn_line_glue`]), by the shape's place in the list: an end glued to one is written free. The points of the others are charged.
+    fn unnamed_lines(&mut self, news: &[NewShape]) -> Result<HashSet<usize>, WriteError> {
+        let mut unnamed: HashSet<usize> = HashSet::new();
+        for (i, n) in news.iter().enumerate().filter(|(_, n)| is_drawn_line(n)) {
+            match drawn_line_glue(n) {
+                Some((points, _)) => self.work.charge_steps(points.len())?,
+                None => {
+                    unnamed.insert(i);
+                }
+            }
+        }
+        Ok(unnamed)
+    }
+
+    /// The `ID`s of the new shapes an end of a connector of the file may be glued to as to a connector, found before the elements of the file are written: the save carries the glue of such an
+    /// end in the data of the connector of the file (`Tier2Edit::onto`), which is written with its style.
+    pub(crate) fn connector_targets(&mut self, diff: &PageDiff) -> Result<HashSet<u32>, WriteError> {
+        let news = &diff.new;
+        let mut by_connector: HashMap<u32, Vec<&Connect>> = HashMap::new();
+        for c in &diff.new_connects {
+            by_connector.entry(c.from_sheet).or_default().push(c);
+        }
+        let polys = self.polys_of(news, diff, &by_connector)?;
+        let unnamed_lines = self.unnamed_lines(news)?;
+        Ok(news
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| is_connector_new(news, *i, (&polys, &unnamed_lines), &by_connector))
+            .map(|(_, n)| n.shape.id)
+            .collect())
     }
 
     /// The new shapes written as the outline they draw ([`Self::poly_of`]), by the shape's place in the list: **none for a segment glued at an end** (a polyline
@@ -2490,7 +2524,7 @@ impl Editor<'_, '_> {
         Ok(if face.behind { (text, String::new()) } else { (String::new(), text) })
     }
 
-    /// **The element of a group's face** (ORG.GROUPS.ODG; [`super::groups::Face`]): a custom shape on the group's frame, placed on the page by `outer` (the map
+    /// **The element of a group's face** ([`super::groups::Face`]): a custom shape on the group's frame, placed on the page by `outer` (the map
     /// of the groups round the group) as a member is. For a face that holds the group's figure, its `draw:enhanced-path` is the group's own `Geometry` and its new automatic style says what the
     /// figure's sheet says natively (its fill, its line, its shadow, its margins), with `diacraft:face="1"`; for a text face, the path is the frame's rectangle and the style has no fill and no line
     /// (and the margins and the vertical alignment of the text), with `diacraft:face="text"`. Either is on the style sheet its links name, has the group's layer (from `group`), no name and no id.
@@ -2585,7 +2619,7 @@ impl Editor<'_, '_> {
         Ok((xml, plain))
     }
 
-    /// **DiaCraft's data of a face's words** (ORG.GROUPS.ODG): the attributes of the extension, on the face's own style, that carry the text as the model has it (its
+    /// **DiaCraft's data of a face's words**: the attributes of the extension, on the face's own style, that carry the text as the model has it (its
     /// markers and its fields) and its rows (`Character`, `Paragraph`, `Tabs` and `Field`), stamped by the characters written (`plain`) and, in a save into a file, by the formatting a plain text
     /// says (tier 3). The reader puts them over what the face's markup gives while the characters are the ones written, and the markup's words stand once another program changed them. No `ID`
     /// rides with them: the face is no shape of the model. The bytes made are charged as copied.
@@ -3491,7 +3525,7 @@ impl Editor<'_, '_> {
         // **A route with line jumps is written without them** (a new connector that crossed another, as connectors glued to a flipped shape often do,
         // was refused): the file's path has no place for a hop and LibreOffice draws none, so the path is the route's corners, and the rows the session has (the
         // hops) are tier 2, which DiaCraft reads back. A route of any other row (a rounded corner, a deleted row) is refused as before.
-        // **A curved route** (the engine's: quadratic `NURBSTo` rows) is written as the cubics it is (the second refusal), and its rows are tier 2 as a hop's are.
+        // **A curved route** (`NURBSTo` rows) is written as the cubics it is (the second refusal), and its rows are tier 2 as a hop's are.
         // **The route the file held is written as it was** while the rows are as they were read and the ends are where the file had them; a connector the file wrote
         // no path for, whose rows are still the straight line the reader makes of it, is written with none.
         let file_route: Option<Vec<(String, String)>> = asread.as_ref().filter(|r| self.ends_as_read(r, ends)).and_then(|r| r.route.clone());
@@ -3506,7 +3540,7 @@ impl Editor<'_, '_> {
                 None => match route::without_hops(sheet, &n.outer, &mut self.work.cells_compared) {
                     Some(segs) => (segs, true),
                     None => (
-                        route::quadratic(sheet, &n.outer)
+                        route::curve(sheet, &n.outer, &mut self.work.cells_compared)
                             .ok_or(WriteError::Unsupported("a new connector whose route is not a path the writer writes"))?,
                         true,
                     ),
@@ -3671,7 +3705,7 @@ impl Editor<'_, '_> {
         if !sheet.section(&key).is_some_and(|section| section.rows.len() == 4) {
             return Ok(None);
         }
-        Ok(route::of(sheet, outer).and_then(|route| connector_label_padding(sheet, outer, &route)))
+        Ok(route::drawn(sheet, outer).and_then(|route| connector_label_padding(sheet, outer, &route)))
     }
 }
 

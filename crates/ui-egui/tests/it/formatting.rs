@@ -88,7 +88,7 @@ fn three() -> (Window, Vec<u32>) {
 
 // ---- the controls follow the selection --------------------------------------------------------------------------------------------------------
 
-/// An arrange control is quiet with nothing selected and works with a shape selected; Align wants two shapes, as it moves the others to the first. The format controls work
+/// An arrange control is quiet with nothing selected and works with a shape selected; the six sides of Align want two shapes, as they move the others to the first. The format controls work
 /// with nothing selected too, on the next shapes drawn (`next_shape.rs`). The words of a quiet one say why.
 #[test]
 fn the_formatting_controls_work_on_a_selection_and_are_quiet_without_one() {
@@ -106,12 +106,22 @@ fn the_formatting_controls_work_on_a_selection_and_are_quiet_without_one() {
     for c in controls.iter().chain(arrange.iter()) {
         assert!(enabled(&w, c), "{c} acts on the shape selected");
     }
-    assert!(!enabled(&w, "AlignGallery"), "one shape has nothing to align to");
+    // Align opens in any drawing that has a shape, for Auto Align, its last row; the six rows above it want two shapes.
+    let rows = |w: &mut Window| {
+        hit(w, "ribbon.Home.AlignGallery");
+        let live =
+            ["menu.AlignShapesLeft", "menu.AutoAlign"].map(|name| w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).enabled);
+        key(w, Key::Escape, Modifiers::NONE);
+        live
+    };
+    assert_eq!(rows(&mut w), [false, true], "one shape has nothing to align to");
     click_with(&mut w, (3.0, 6.0), Modifiers::SHIFT);
     assert_eq!(w.state().selection().len(), 2);
-    assert!(enabled(&w, "AlignGallery"), "two shapes can be aligned");
+    assert_eq!(rows(&mut w), [true, true], "two shapes can be aligned");
     key(&mut w, Key::Escape, Modifiers::NONE);
-    assert!(enabled(&w, "Bold") && !enabled(&w, "AlignGallery"), "and Escape leaves Align nothing again, and Bold the next shapes");
+    assert!(w.state().selection().is_empty());
+    assert!(enabled(&w, "Bold"), "Escape leaves Bold the next shapes");
+    assert_eq!(rows(&mut w), [false, true], "and the six rows nothing again");
     // Groups the controls hold are still there, and the commands that wait for others stay quiet (Group, Paste).
     assert!(!enabled(&w, "ObjectsGroupMenu"), "Group waits for its command");
     assert!(!w.state().element("ribbon.Home.PasteMenu").unwrap().enabled, "and so does Paste");

@@ -66,9 +66,11 @@
 mod build;
 mod comments;
 mod data_sets;
+mod date_formulas;
 mod diacraft;
 mod held;
 mod model;
+mod object_parts;
 mod objects;
 mod page_rows;
 mod par;
@@ -79,6 +81,7 @@ mod root;
 mod settings;
 mod shape_data_sets;
 mod skeleton;
+mod solution_rows;
 pub use skeleton::new_windows_part;
 mod themes;
 mod types;
@@ -88,6 +91,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
 use diacraft_doc::{Connects, Document, Ext, Format, Master, Page, Shape, ShapeList};
+use diacraft_opc::dates::is_w3cdtf;
 use diacraft_opc::name::{fold, is_rels_part, rels_source, resolve};
 use diacraft_opc::xml::{El, Node};
 use diacraft_opc::{Package, PackageWriter};
@@ -102,6 +106,7 @@ use self::par::{Rewrite, patch_together};
 pub(crate) use self::parts::relative_target;
 use self::parts::{CT_RELS, NS_TYPES, OD, PK, RelRow, RelsTree, Tree, VIS, folder_of, rel_type, rels_name};
 use self::types::TypesTree;
+use crate::holds::is_macro_type;
 use crate::limits::Limits;
 use crate::ns::Scope;
 use crate::props::{CT_APP, CT_CORE, CT_CUSTOM};
@@ -116,8 +121,6 @@ const CT_MASTER: &str = "application/vnd.ms-visio.master+xml"; // brand-ok: a co
 const CT_MASTERS: &str = "application/vnd.ms-visio.masters+xml"; // brand-ok: a content type the format defines
 const CT_OCTET: &str = "application/octet-stream";
 const VBA_PROJECT: &str = "http://schemas.microsoft.com/office/2006/relationships/vbaProject"; // brand-ok: a URI the format defines
-/// The content types of the VBA project and its signature parts all begin with this.
-const VBA_CONTENT_TYPE: &str = "application/vnd.ms-office.vbaProject";
 /// The most part names a warning about dropped macros lists; the count says the rest.
 const MACRO_NAMES_SHOWN: usize = 6;
 const REMOVABLE_TARGETS: [&str; 4] = ["/image", "/oleObject", "/package", "/activeXControlBinary"];
@@ -195,6 +198,8 @@ pub struct Written {
     /// model without these parts: the writer judges what rides by comparing the model with the file, and would find a part riding that the file does not carry, and write the object a second time
     /// in DiaCraft's own part. Empty when no object was written as an embedding.
     pub natively: Vec<std::sync::Arc<str>>,
+    /// The file that was read holds a data list DiaCraft could not read, and this save left it out of the file it made. A caller that saves over that file refuses the save.
+    pub unread_data_left_out: bool,
     /// **The drawing a save into a file wrote, where the writer gave it forms of its own**: the caller's with the page names the program that opens the file keeps, the language cells as
     /// the files hold them and the unit of a text cell. It is what a check of the file compares the file with. `None` when the writer wrote the drawing as it was given,
     /// and for a file written from the model alone, whose caller asks for these forms before it writes.
@@ -254,6 +259,8 @@ pub enum WriteError {
     SelfCheck(String),
     /// A worker thread of the save stopped while it made a part of the file (a bug, which the save reports and does not abort for). Nothing was written.
     Worker(&'static str),
+    /// The drawing holds data sets of its own and the file holds a data list DiaCraft could not read, which writing them into it would hide. Nothing was written.
+    UnreadData,
 }
 
 impl WriteError {
@@ -270,6 +277,7 @@ impl WriteError {
             WriteError::Carried { .. } => "carried_part_refused",
             WriteError::SelfCheck(_) => "write_self_check",
             WriteError::Worker(_) => "write_worker",
+            WriteError::UnreadData => "write_unread_data",
         }
     }
 }
@@ -300,6 +308,10 @@ impl fmt::Display for WriteError {
             }
             WriteError::SelfCheck(why) => write!(f, "the file just made does not read back, so it was not kept: {why}"),
             WriteError::Worker(what) => write!(f, "a worker thread of the save stopped while it {what}, so nothing was saved"),
+            WriteError::UnreadData => write!(
+                f,
+                "this drawing's own data sets could not be read; saving a new one would hide them: save as a new file or remove the new data set"
+            ),
         }
     }
 }
@@ -444,7 +456,9 @@ fn run(doc: &Document, bytes: &[u8], baseline: Option<&Document>, options: &Writ
     plan.validation()?;
     plan.masters()?;
     plan.parts_for_pages()?;
+    let loose = plan.objects_back()?;
     plan.pages()?;
+    plan.objects_gone(loose)?;
     plan.data_sets()?;
     plan.diacraft()?;
     plan.shape_data_sets()?;
@@ -548,6 +562,8 @@ struct Plan<'a> {
     carried_report: Carried,
     /// The parts of the other format this save wrote as embeddings (`Written::natively`).
     natively_parts: Vec<std::sync::Arc<str>>,
+    /// The parts of a data list that was not read, left out of the file (`data_sets/unread.rs`).
+    unread_left: Vec<String>,
     /// This save wrote the model's DiaCraft data into the file (or took it out): the baseline it returns is then the model's.
     diacraft_written: bool,
     /// The parts of DiaCraft's own that this save wrote from bytes of the model, by name: the check of the file made shares them with the model.
@@ -620,6 +636,7 @@ impl<'a> Plan<'a> {
             macros_dropped: Vec::new(),
             carried_report: Carried::default(),
             natively_parts: Vec::new(),
+            unread_left: Vec::new(),
             diacraft_written: false,
             carried_blobs: Vec::new(),
             words_left: false,
@@ -909,8 +926,23 @@ impl<'a> Plan<'a> {
             }
         }
         for name in &self.order {
-            if self.alive(name) && !is_rels_part(name) && self.pkg.content_type(name).is_some_and(|t| t.starts_with(VBA_CONTENT_TYPE)) {
+            if self.alive(name) && !is_rels_part(name) && self.pkg.content_type(name).is_some_and(is_macro_type) {
                 found.add(name.clone());
+            }
+        }
+        let pages_and_masters = self.base_page_parts.iter().chain(self.base_master_parts.iter()).filter_map(Option::as_deref);
+        for source in pages_and_masters.filter(|p| self.alive(p)) {
+            let rows = match self.rels.get(&fold(source)) {
+                Some(tree) => tree.rows(),
+                None => match self.pkg.rels(source) {
+                    Ok(rels) => rows_of(&rels),
+                    Err(_) => continue,
+                },
+            };
+            for row in rows.iter().filter(|r| !r.external) {
+                if resolve(source, &row.target).is_some_and(|target| found.seen.contains(&fold(&target))) {
+                    found.rows.push((source.to_owned(), row.id.clone()));
+                }
             }
         }
         Ok(found)
@@ -1169,7 +1201,7 @@ impl<'a> Plan<'a> {
         let index = match self.masters_index.clone() {
             Some(index) => index,
             None if n.is_empty() => return Ok(()),
-            None => self.create_index("masters", "masters.xml", "Masters", CT_MASTERS)?,
+            None => self.create_index("masters", "masters", "Masters", CT_MASTERS)?,
         };
         self.rels_mut(&index)?;
         // **The rows of the masters that get a part of their own**: a row for every picture their shapes name, found before any master is taken out, as for the pages
@@ -1240,8 +1272,15 @@ impl<'a> Plan<'a> {
     }
 
     /// Makes an index part (`Pages` or `Masters`) that the file lacks: an empty one, the document's relationship to it, its type.
-    fn create_index(&mut self, folder: &str, file: &str, root: &str, content_type: &str) -> R<String> {
-        let name = format!("{}{folder}/{file}", folder_of(&self.document_part));
+    fn create_index(&mut self, folder: &str, stem: &'static str, root: &str, content_type: &str) -> R<String> {
+        let dir = format!("{}{folder}/", folder_of(&self.document_part));
+        let preferred = format!("{dir}{stem}.xml");
+        // A part of the file may have the name with no relationship to it: it stays.
+        let name = if !self.present.contains_key(&fold(&preferred)) && !self.reserved.contains(&fold(&preferred)) {
+            preferred
+        } else {
+            self.fresh_names(&dir, stem, ".xml", 1).pop().ok_or(WriteError::Limit("no part name was left for an index"))?
+        };
         let tree = Tree::new(skeleton::part_root(root, Vec::new()));
         let bytes = tree.bytes(&name)?;
         self.set_part(&name, bytes, Some(content_type));
@@ -1449,7 +1488,7 @@ impl<'a> Plan<'a> {
             Some(index) => index,
             None if n.is_empty() => return Ok(()),
             None => {
-                let name = self.create_index("pages", "pages.xml", "Pages", CT_PAGES)?;
+                let name = self.create_index("pages", "pages", "Pages", CT_PAGES)?;
                 self.pages_index = Some(name.clone());
                 name
             }
@@ -1777,7 +1816,8 @@ impl<'a> Plan<'a> {
             let fresh = self.opts.new_copy && !self.new_file;
             let modified = if (self.edited || fresh || self.opts.save_as) && !self.new_file { time.as_deref() } else { None };
             // The creation date the drawing was given when it was made new is the copy's; the one the file holds is the template's, so the save's time stands for it.
-            let own = doc.props.created.as_deref().filter(|own| base.props.created.as_deref() != Some(*own));
+            // A creation date that is no date is no date the schema takes: the save's time stands for it too.
+            let own = doc.props.created.as_deref().filter(|own| base.props.created.as_deref() != Some(*own) && is_w3cdtf(own));
             let created = if fresh { own.or(time.as_deref()) } else { None };
             if (title.is_some() || untitled || modified.is_some() || created.is_some() || fields_changed)
                 && let Some(mut tree) = self.property_tree(&part, "coreProperties")?
@@ -1793,7 +1833,10 @@ impl<'a> Plan<'a> {
                 }
             }
         } else if !self.new_file && (fields_changed || base.title != doc.title) {
-            let tree = props::new_core(Some(&doc.title), &doc.props, doc.props.created.as_deref(), time.as_deref());
+            // A creation date that is no date is no date the schema takes: the save's time stands for it, as it does for one the model holds none of.
+            let own = doc.props.created.as_deref();
+            let created = own.filter(|date| is_w3cdtf(date)).or_else(|| own.and(time.as_deref()));
+            let tree = props::new_core(Some(&doc.title), &doc.props, created, time.as_deref());
             self.add_property_part("core", &core_rel, CT_CORE, tree)?;
         }
         // **The part holds the VSDX custom properties, and only they are compared** (the vector): the user-defined fields of an `.odg` ride in DiaCraft's part, which compares
@@ -1986,7 +2029,8 @@ impl<'a> Plan<'a> {
             crate::read::read_back(&out, limits, &known).map_err(read_back_failed)?;
         // The parts the model holds as bytes are the model's: the baseline holds those, and not a second copy of what the check read (`read_back`). Unless the save wrote objects of the other format as
         // embeddings, or left a part out: then the parts are the ones the file holds (`objects::baseline_parts`).
-        document.parts = objects::baseline_parts(self.doc, &self.natively_parts, &self.macros_dropped, self.made_embeddings());
+        let left_out: Vec<String> = self.macros_dropped.iter().chain(&self.unread_left).cloned().collect();
+        document.parts = objects::baseline_parts(self.doc, &self.natively_parts, &left_out, self.made_embeddings());
         // The baseline the next save compares with is what the caller's model says, in the two places where the file may hold more than the model.
         // A drawing that was never opened from a file is the skeleton plus the model: the skeleton wrote a `DocumentSettings` that its model does not
         // hold, and a font table that may list more faces than the model's (the ones its cells name, or a default). **That is so for every save of
@@ -2036,6 +2080,7 @@ impl<'a> Plan<'a> {
             macros_dropped: self.macros_dropped,
             carried: self.carried_report,
             natively: self.natively_parts,
+            unread_data_left_out: !self.unread_left.is_empty(),
             as_written: None,
         })
     }

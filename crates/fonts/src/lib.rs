@@ -25,6 +25,8 @@
 mod catalog;
 mod db;
 mod face;
+#[cfg(kani)]
+mod kani_proofs;
 pub mod script;
 pub mod standin;
 mod system;

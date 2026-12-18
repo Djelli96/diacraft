@@ -7,7 +7,8 @@
 //!   alignment box 512, shape extensions 1024, intersections 65536;
 //! * `GlueSettings` (what a connector's end glues to): guides 1, handles 2, vertices 4, connection points 8, shape geometry 32;
 //! * `SnapExtensions` (the extension lines): the thirteen flags 1 to 4096, one option each (`ext_*`);
-//! * `DynamicGridEnabled`: a boolean, written `1` or `0` and read as `true`, `false`, `1` or `0`.
+//! * `DynamicGridEnabled`: a boolean, written `1` or `0` and read as `true`, `false`, `1` or `0`;
+//! * `SnapAngles`: the isometric angles, a `SnapAngle` for each, in degrees ([`Angles`]).
 //!
 //! **Reading.** Each option is the bit of its word when the word is a whole number (or the boolean), and its default when the word is absent, empty or text.
 //! **Writing.** A change to an option sets or clears *its* flag and nothing else of the word: every other bit the file holds (the flag 32768 that R55 reads as
@@ -55,6 +56,8 @@
 use std::sync::Arc;
 
 use diacraft_doc::{Document, SnapWords};
+
+use super::angles::Angles;
 
 /// The most characters of a word that are read: a longer one is not a number a flag mask is.
 const MAX_WORD_CHARS: usize = 32;
@@ -233,12 +236,14 @@ pub struct OptionDef {
 
 macro_rules! options {
     ($($field:ident = $name:literal, $home:expr, $flag:literal, $default:literal, $doc:literal;)*) => {
-        /// The options of Snap & Glue the document holds, each a boolean, and the six snap strengths in screen pixels ([`Strength`]).
+        /// The options of Snap & Glue the document holds, each a boolean, the six snap strengths in screen pixels ([`Strength`]) and the isometric angles ([`Angles`]).
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub struct SnapSettings {
             $(#[doc = $doc] pub $field: bool,)*
             /// How far each kind of target pulls, in screen pixels. DiaCraft's part.
             pub strength: Strength,
+            /// The isometric angles (`SnapAngles`), which `ext_isometric` draws its lines at.
+            pub angles: Angles,
         }
 
         /// Every option, in the order of the struct.
@@ -249,19 +254,19 @@ macro_rules! options {
 
         impl Default for SnapSettings {
             fn default() -> Self {
-                SnapSettings { $($field: $default,)* strength: Strength::default() }
+                SnapSettings { $($field: $default,)* strength: Strength::default(), angles: Angles::default() }
             }
         }
 
         impl SnapSettings {
             /// Every option off (the strengths are the defaults).
             pub fn none() -> SnapSettings {
-                SnapSettings { $($field: false,)* strength: Strength::default() }
+                SnapSettings { $($field: false,)* strength: Strength::default(), angles: Angles::default() }
             }
 
             /// Every option on (the strengths are the defaults).
             pub fn all() -> SnapSettings {
-                SnapSettings { $($field: true,)* strength: Strength::default() }
+                SnapSettings { $($field: true,)* strength: Strength::default(), angles: Angles::default() }
             }
         }
     };
@@ -278,7 +283,7 @@ options! {
     snap_connection_points = "snap_connection_points", Home::Word(Word::Snap), 32, true, "Snap a shape to the connection points of other shapes: flag 32 of `SnapSettings`.";
     snap_geometry = "snap_geometry", Home::Word(Word::Snap), 256, true, "Snap a shape to the outlines of other shapes, as drawn: flag 256 of `SnapSettings`.";
     alignment_box = "alignment_box", Home::Word(Word::Snap), 512, false, "Snap to the alignment boxes of other shapes (their edges and middles): flag 512 of `SnapSettings`.";
-    snap_extensions = "snap_extensions", Home::Word(Word::Snap), 1024, false, "Snap to shape extensions: flag 1024 of `SnapSettings`. Kept and set; nothing draws extension lines yet.";
+    snap_extensions = "snap_extensions", Home::Word(Word::Snap), 1024, false, "Snap to shape extensions: flag 1024 of `SnapSettings`. The options `ext_*` say which (`extend.rs`).";
     intersections = "intersections", Home::Word(Word::Snap), 65536, true, "Snap to the intersections of shape geometry: flag 65536 of `SnapSettings`.";
     glue_guides = "glue_guides", Home::Word(Word::Glue), 1, true, "Glue to guides: flag 1 of `GlueSettings`.";
     glue_handles = "glue_handles", Home::Word(Word::Glue), 2, false, "Glue a connector's end to shape handles: flag 2 of `GlueSettings`.";
@@ -386,6 +391,7 @@ impl SnapSettings {
     }
 
     fn read_words(&mut self, words: &SnapWords) {
+        self.angles = Angles::of_words(&words.angles);
         for word in Word::ALL {
             let held = word.held(words);
             for (index, option) in OPTIONS.iter().enumerate() {
@@ -434,6 +440,7 @@ impl SnapSettings {
             let text = if word == Word::Dynamic { (if self.dynamic_grid { "1" } else { "0" }).to_owned() } else { self.fold(word, 0).to_string() };
             word.put(&mut words, text);
         }
+        words.angles = self.angles.words();
         words
     }
 
@@ -459,7 +466,7 @@ impl SnapSettings {
     /// Makes the document hold these settings. **Each word whose options changed is changed in its flags and its flags alone**; a word no option of which changed
     /// is not touched, even when it is not there. The switches go into DiaCraft's part (or out of it when both are on), and the part's child is written again
     /// with those two attributes (and the strengths that are not the defaults) only when it differs from them. → `false`, and nothing written, for a word that
-    /// is text and not a number (or a boolean) when one of its options changes, and for a document with data of another version in its part when a switch changes.
+    /// is text and not a number (or a boolean) when one of its options changes, for new angles where the file's list holds something else than angles, and for a document with data of another version in its part when a switch changes.
     pub fn apply(&self, doc: &mut Document) -> bool {
         let was = SnapSettings::of(doc);
         if was == *self {
@@ -481,6 +488,12 @@ impl SnapSettings {
                 WordChange::Write(text) => word.put(&mut next, text.to_string()),
                 WordChange::Refuse => return false,
             }
+        }
+        if was.angles != self.angles {
+            if !doc.takes_snap_angles() {
+                return false;
+            }
+            next.angles = self.angles.words();
         }
         if !clean {
             let wrote = if wanted.is_empty() {
@@ -524,7 +537,7 @@ mod tests {
 
     fn words(glue: Option<&str>, snap: Option<&str>, extensions: Option<&str>, dynamic: Option<&str>) -> SnapWords {
         let a = |s: Option<&str>| s.map(Arc::<str>::from);
-        SnapWords { glue: a(glue), snap: a(snap), extensions: a(extensions), dynamic_grid: a(dynamic) }
+        SnapWords { glue: a(glue), snap: a(snap), extensions: a(extensions), dynamic_grid: a(dynamic), angles: Vec::new() }
     }
 
     fn doc_with(words: &SnapWords) -> Document {
@@ -908,9 +921,36 @@ mod tests {
                 let px = if seed & 1 == 1 { def.default } else { u16::try_from((seed >> 8) % 1000).unwrap_or(0) };
                 s.strength.put(i, px);
             }
+            let listed: Vec<f64> = (0..seed % 11).map(|n| ((seed >> n) % 720_000) as f64 / 1_000.0 - 360.0).collect();
+            s.angles = Angles::new(&listed).unwrap();
             let mut doc = if round % 3 == 0 { Document::new_blank() } else { doc_with(&words(Some("9"), Some("65847"), Some("34"), Some("1"))) };
             assert!(s.apply(&mut doc));
             assert_eq!(SnapSettings::of(&doc), s, "round {round}");
         }
+    }
+
+    /// The isometric angles are the file's own list: changed whole, kept beside every other change, and not changed in a list that is no list of angles.
+    #[test]
+    fn the_isometric_angles_are_kept_in_the_files_list() {
+        let mut doc = doc_with(&SnapSettings::default().words());
+        let before = doc.snap_words();
+        let angles = Angles::new(&[30.0, 90.0]).unwrap();
+        assert!(SnapSettings { angles, ..SnapSettings::of(&doc) }.apply(&mut doc));
+        assert_eq!(doc.snap_words(), SnapWords { angles: vec![Arc::from("30"), Arc::from("90")], ..before }, "and no word moves");
+        assert!(SnapSettings { ext_isometric: true, ..SnapSettings::of(&doc) }.apply(&mut doc));
+        assert_eq!((SnapSettings::of(&doc).angles, doc.snap_words().extensions.as_deref()), (angles, Some("4130")));
+        assert!(SnapSettings { angles: Angles::default(), ..SnapSettings::of(&doc) }.apply(&mut doc));
+        assert!(doc.snap_words().angles.is_empty());
+        // A list with something else in it is the file's: another option is changed, and the angles are refused.
+        let node = |name: &str, attrs: &[(&str, &str)], children: Vec<diacraft_doc::RawNode>| {
+            let attrs = diacraft_doc::RawAttrs::from_pairs(attrs.iter().copied());
+            diacraft_doc::RawNode::Element(diacraft_doc::RawElement { name: Arc::from(name), attrs, children })
+        };
+        let mut odd = Document::new_blank();
+        odd.passthrough.push(0, node("DocumentSettings", &[], vec![node("SnapAngles", &[("k", "v")], Vec::new())]));
+        let kept = odd.passthrough.clone();
+        assert!(!SnapSettings { angles, ..SnapSettings::of(&odd) }.apply(&mut odd), "refused");
+        assert_eq!(odd.passthrough, kept);
+        assert!(SnapSettings { grid: false, ..SnapSettings::of(&odd) }.apply(&mut odd));
     }
 }

@@ -73,9 +73,3 @@ The written recipe is the implementation target; the raster cells were resized f
 | Bay Aperture | contours of 2 px | the picture's ring is heavier than its note |
 | Shell Murmur | paper ellipse and bubble circles; the bubbles are open | the picture draws open bubbles |
 | Badges (Lantern Pin, Net Float) | text in the badge, 8 px from its contour | long words wrap and reach past the badge: they suit short labels, and a larger box makes the badge larger |
-
-## Revision history
-
-| Date | Change | Summary |
-|---|---|---|
-| 2026-11-28 | major | The record of the 18 callout designs |

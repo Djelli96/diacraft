@@ -13,7 +13,7 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use diacraft_ui_egui::{Asset, AssetHost, Bytes, Fetch};
+use diacraft_ui_egui::{Asset, AssetHost, Bytes, EnglishDictionaries, Fetch};
 use js_sys::{Array, Reflect, Uint8Array};
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -111,6 +111,11 @@ impl AssetHost for WebAssets {
             })
         })
         .unwrap_or(Fetch::Waiting)
+    }
+
+    fn english_dictionaries(&self) -> EnglishDictionaries {
+        // The manifest says whether this build's site holds them: a build made without the language data lists none.
+        assets::english_dictionaries(|asset| entry(asset).is_ok())
     }
 
     fn release(&self, asset: Asset) {

@@ -10,6 +10,7 @@ use serde_json::{Value as Json, json};
 
 use crate::endfill_roundtrip::{is, px, render};
 use crate::odg_build::Dir;
+use crate::stencil_meta::every_item;
 use crate::{blank_session, run, snapshot};
 
 const MM: f64 = 25.4;
@@ -485,8 +486,7 @@ fn fills_a_person_picks_and_an_opened_drawing_holds_come_back_from_each_format()
 /// The shown rows of the menu of a shape: not the separators.
 fn menu_of(s: &mut Session, id: u32) -> Vec<Json> {
     let listed = run(s, "shape.actions", json!({ "id": id }));
-    let items = listed["items"].as_array().unwrap();
-    items.iter().filter(|item| item["menu"] != "-").cloned().collect()
+    every_item(&listed).into_iter().filter(|item| item["menu"] != "-").collect()
 }
 
 #[test]

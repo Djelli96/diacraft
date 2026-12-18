@@ -2090,7 +2090,7 @@ fn a_locked_connector_that_is_no_member_does_not_keep_the_flowchart() {
 }
 
 /// Project rule, as built; census: the list of lanes of a BPMN pool, made here or told by the category `Pool` of a file, and a container
-/// round a list that is no list of lanes keep their list whole, and the container keeps itself. A pool's frame goes (`a_pools_lane_that_holds_a_locked_shape_stays_with_all_it_holds_and_the_other_lanes_go`).
+/// round a list that is no list of lanes keep their list whole, and the container keeps itself. A pool's frame goes (`a_pools_free_lane_goes_and_the_locked_shape_in_it_stays_alone_and_a_locked_lane_stays_with_all_it_holds`).
 #[test]
 fn a_pools_list_and_a_container_round_another_list_stay_whole_for_a_locked_shape_in_an_item() {
     let mut s = blank_session();
@@ -3343,11 +3343,26 @@ fn the_pool_goes(s: &mut Session, pool: u32, stay: &[u32], listed: &[u32]) {
     }
 }
 
-/// A BPMN pool's frame deleted or cut goes also when a shape in the pool is locked against deletion: here a pool of one lane with a locked rectangle in it. The lane and the
-/// rectangle stay where they are, the rectangle keeps its lock and is still in the lane, the lane is in no pool any more, and the note names the rectangle. No census row reads a
-/// lane with no lock of its own that holds a locked shape, and DiaCraft keeps it as it keeps a locked lane (project rule).
+/// A delete and then a cut of the pool's frame `pool` (`the_pool_goes`) that leaves the locked shape `r` alone, with no tie left to a shape that went.
+fn the_pool_goes_leaving_alone(s: &mut Session, pool: u32, stay: &[u32], listed: &[u32], r: u32) {
+    let gone: Vec<u32> = every_shape(s).into_iter().filter(|id| !stay.contains(id)).collect();
+    the_pool_goes(s, pool, stay, listed);
+    for cmd in BOTH {
+        trial(s, cmd, &[pool], |s, answer| {
+            let held = ties(doc(s), r);
+            assert!(
+                gone.iter().all(|id| !held.contains(&format!("Sheet.{id}!"))),
+                "{cmd}: the ties of {r} are {held:?}, which name a shape that went: {answer}"
+            );
+            assert_eq!(num(doc(s), r, "LockDelete"), 1.0, "{cmd}: the rectangle keeps its lock");
+        });
+    }
+}
+
+/// Observed, census part 8, for the Delete key; a pool's frame follows a flowchart's frame: a pool of one lane with a locked rectangle in it, the
+/// frame selected alone. The frame, the lists, the lane and the Separator go. The rectangle stays alone where it stood, with its lock, in no lane and no list, and the note names it.
 #[test]
-fn a_pools_frame_goes_and_its_one_lane_stays_with_the_locked_rectangle_in_it() {
+fn a_pools_frame_goes_and_the_locked_rectangle_in_its_one_lane_stays_alone() {
     let (mut s, pool, lanes) = a_pool(1);
     let lane = lanes[0];
     let list = one(&crate::swimlane::structure(&mut s), "lane_list");
@@ -3355,13 +3370,11 @@ fn a_pools_frame_goes_and_its_one_lane_stays_with_the_locked_rectangle_in_it() {
     lock_delete(&mut s, &[r]);
     assert!(names(&s, lane, pool) || names(&s, lane, list), "the fixture: the lane is tied to the pool");
     let name_r = shown(&s, r);
-    the_pool_goes(&mut s, pool, &[lane, r], &[r]);
+    the_pool_goes_leaving_alone(&mut s, pool, &[r], &[r], r);
     for cmd in BOTH {
         trial(&mut s, cmd, &[pool], |s, answer| {
             assert_eq!(says(answer), format!("{name_r} is locked against deletion, so it was not {}", done_word(cmd)));
-            assert!(!names(s, lane, pool) && !names(s, lane, list), "{cmd}: the lane is in no list and no frame");
-            assert_eq!(members(s, lane), [r], "{cmd}: the lane still holds the rectangle");
-            assert_eq!(num(doc(s), r, "LockDelete"), 1.0, "{cmd}: the rectangle keeps its lock");
+            assert!(none_on_page(s, &[pool, lane, list]), "{cmd}: the frame, the list and the lane went");
         });
     }
 }
@@ -3382,38 +3395,45 @@ fn a_pools_frame_goes_and_its_locked_lane_stays_with_the_rectangle_in_it() {
     the_pool_goes(&mut s, c.d, &[c.lanes[0], r], &[c.lanes[0]]);
 }
 
-/// A pool's lane that holds a locked shape, at any depth, stays with all it holds, and a lane that holds no lock goes with all it holds (project rule but for the lanes that go:
-/// observed, census, F985).
+/// Observed, census part 8; project rule where the reading had none: a pool's lane with no lock of its own goes whatever it holds, and a locked
+/// shape in it stays alone, at any depth; a lane with its own lock stays with all it holds.
 #[test]
-fn a_pools_lane_that_holds_a_locked_shape_stays_with_all_it_holds_and_the_other_lanes_go() {
-    // A free shape beside the locked one stays with it, and the other lane goes with its shape.
+fn a_pools_free_lane_goes_and_the_locked_shape_in_it_stays_alone_and_a_locked_lane_stays_with_all_it_holds() {
+    // A free shape beside the locked one goes with it, and so does the other lane with its shape.
     let (mut s, pool, lanes) = a_pool(2);
     let r = drop_in(&mut s, lanes[0], 0.3);
-    let beside = drop_in(&mut s, lanes[0], 0.7);
+    drop_in(&mut s, lanes[0], 0.7);
     drop_in(&mut s, lanes[1], 0.5);
     lock_delete(&mut s, &[r]);
-    the_pool_goes(&mut s, pool, &[lanes[0], r, beside], &[r]);
+    the_pool_goes_leaving_alone(&mut s, pool, &[r], &[r], r);
 
-    // A locked shape in a container that stands in a lane.
+    // A locked shape in a container that stands in a lane: the container goes and the shape stays.
     let (mut s, pool, lanes) = a_pool(2);
     let r = drop_in(&mut s, lanes[1], 0.5);
     let k = contain(&mut s, &[r]);
     assert!(members(&mut s, lanes[1]).contains(&k), "the fixture: the container is in the lane");
     lock_delete(&mut s, &[r]);
-    the_pool_goes(&mut s, pool, &[lanes[1], k, r], &[r]);
+    the_pool_goes_leaving_alone(&mut s, pool, &[r], &[r], r);
 
-    // A locked lane and a lane that holds a locked shape: both stay, and the free third lane goes.
+    // A locked lane that holds a free rectangle, and a locked shape in a free lane: the locked lane stays with the rectangle, the locked shape stays alone, the third lane goes.
     let (mut s, pool, lanes) = a_pool(3);
+    let held = drop_in(&mut s, lanes[0], 0.5);
     let r = drop_in(&mut s, lanes[1], 0.5);
     lock_delete(&mut s, &[lanes[0], r]);
-    the_pool_goes(&mut s, pool, &[lanes[0], lanes[1], r], &[lanes[0], r]);
+    the_pool_goes_leaving_alone(&mut s, pool, &[lanes[0], held, r], &[lanes[0], r], r);
 
-    // A pool of a file.
+    // A locked shape in every free lane: each stays alone.
+    let (mut s, pool, lanes) = a_pool(2);
+    let (r, q) = (drop_in(&mut s, lanes[0], 0.5), drop_in(&mut s, lanes[1], 0.5));
+    lock_delete(&mut s, &[r, q]);
+    the_pool_goes(&mut s, pool, &[r, q], &[r, q]);
+
+    // A pool of a file (told by the category `Pool`): its lane goes, the locked shape stays with no tie to the lane.
     let (mut s, _dir, c) = a_flowchart_of_a_file(Some("CFF Container;Pool"));
     let r = drop_shape(&mut s, "rectangle", 2.5, 7.5);
     member_by_ties(&mut s, c.lanes[0], r);
     lock_delete(&mut s, &[r]);
-    the_pool_goes(&mut s, c.d, &[c.lanes[0], r], &[r]);
+    the_pool_goes_leaving_alone(&mut s, c.d, &[r], &[r], r);
 }
 
 /// What a pool with a locked shape in its lane still refuses, as before: the locked shape selected itself, the list of lanes selected, the frame with Lock Container on, and the

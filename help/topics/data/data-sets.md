@@ -41,21 +41,21 @@ The commands below, from linking to the tabs, are greyed until the drawing holds
 
 A shape holds one row of a data set, and can hold rows of several data sets. If a shape already has another row of the set, the data set's rule decides: replace it, keep it, or ask, which means the command needs to be told to replace it.
 
-A shape that has no data graphic gets one. If another shape on the page is linked to the same row and has a data graphic, the new shape gets the same one. If more than one such shape has a data graphic, the first of them on the page gives it. Otherwise the new shape gets the design you used last on the page, or a bar for the first number column, or the text of the first column.
+A shape that has no data graphic gets one. If another shape on the page is linked to the same row and has a data graphic, the new shape gets the same one. If more than one such shape has a data graphic, the first of them on the page gives it. Otherwise the new shape gets the design you used last on the page, or the data graphic of its data set.
 
 If you copy or duplicate a linked shape, the copy is linked to the same row. Deleting a shape takes its link away, and Undo brings it back. If you type a new value into a linked field, that field stops following the data, so a later refresh keeps what you typed.
 
 ## Link many shapes at once {#autolink}
 
-[Link Data](cmd:data.autolink) matches rows to shapes by what they say. You choose which column must equal the shape's text, its name or a Shape Data field with a certain label; with two or more rules, all must match. A shape that matches two rows takes the first. Capitals and spaces must match exactly. It looks at the shapes you name, or at every shape on the page, and by default replaces the links shapes already have.
+[Link Data](cmd:data.autolink) matches rows to shapes by what they say. You choose which column must equal the shape's text, its name or a Shape Data field with a certain label; with two or more rules, all must match. A shape that matches two rows takes the first. Capitals and spaces at the end do not matter. It looks at the shapes you name, or at every shape on the page, and by default replaces the links shapes already have. It is one step of Undo, called Automatically Link.
 
 ## Unlink {#unlink}
 
-[Unlink](cmd:data.unlink) takes links away, from the shapes you name or from the rows you name. The shapes keep their fields and values, but nothing refreshes them any more.
+[Unlink](cmd:data.unlink) takes links away, from the shapes you name or from the rows you name. The shapes keep their fields and values, but nothing refreshes them any more. It is one step of Undo, called Unlink Row from Shape, whatever the number of shapes.
 
 ## Make shapes from rows {#create}
 
-[Create Shapes from Data](cmd:data.create_shapes) draws one shape for each row you name and links it to its row. It uses the Rectangle unless you name another master, and puts each shape a little down and to the right of the one before. The shapes get the data graphic of a shape already linked to the same row, or else one named after the data set, with a flag for each of the first five values of its first text column and a progress bar of its last number column. All of them are one step of Undo.
+[Create Shapes from Data](cmd:data.create_shapes) draws one shape for each row you name and links it to its row. It uses the Rectangle unless you name another master, and puts each shape down and to the right of the one before, by 3 % of the longer side of the page as it prints. The shapes get the data graphic of a shape already linked to the same row, or else one named after the data set, with a flag for each of the first five values of its last text column and a progress bar of its last number column. All of them are one step of Undo.
 
 ## Refresh from the file {#refresh}
 
@@ -86,6 +86,8 @@ A refresh can leave shapes in conflict. [Refresh Conflicts](cmd:data.conflicts) 
 
 - The row of a shape is gone from the file. Delete the shape, or keep it. A kept shape keeps its values, with no link.
 - Two rows now have the same key, so DiaCraft cannot tell which one belongs to the shape. Pick the row, or ignore all the conflicts of this kind: those shapes keep their values and lose their links, and both rows stay.
+
+A script can name the shapes to delete or keep, each with its page. Without that list, the command acts on every shape whose row is gone.
 
 Each choice is one step of Undo. Undoing a refresh takes its conflicts away too.
 

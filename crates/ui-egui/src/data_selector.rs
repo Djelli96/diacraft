@@ -102,6 +102,8 @@ const ENCODINGS: [(&str, &str); 3] = [("utf-8", "UTF-8"), ("utf-16", "UTF-16"), 
 struct Options {
     /// A workbook's worksheet, named range or range; the first worksheet when there is none.
     selection: Option<String>,
+    /// The selection is a named range, which a worksheet of the same name does not stand for.
+    named_range: bool,
     /// The first row is data and not headings.
     no_headings: bool,
     delimiter: Delimiter,
@@ -284,6 +286,9 @@ impl Selector {
             FileKind::Workbook => {
                 if let Some(selection) = &self.options.selection {
                     p.insert("selection".to_owned(), json!(selection));
+                    if self.options.named_range {
+                        p.insert("named_range".to_owned(), json!(true));
+                    }
                 }
             }
             FileKind::Text => {
@@ -458,8 +463,12 @@ impl Selector {
             return false;
         }
         let selection = self.preview.as_ref().and_then(|p| p.selection.clone());
-        app.chose_new_source(Value::Object(self.file_params()), self.path(), selection.as_deref());
+        let source = Value::Object(self.file_params());
+        let path = self.path().to_owned();
         app.imported_data_file(&self.file);
+        // The browser's file goes with the choice: it is let go of when Configure Refresh is done with it.
+        let held = self.file.take_held();
+        app.chose_new_source(source, &path, selection.as_deref(), held);
         true
     }
 
@@ -490,7 +499,7 @@ impl Selector {
     fn sheet_now(&self) -> Option<String> {
         let preview = self.preview.as_ref()?;
         let selection = preview.selection.as_deref().unwrap_or_default();
-        let chosen = preview.choices.iter().find(|c| c.selection == selection).map(|c| c.sheet.clone());
+        let chosen = preview.choices.iter().find(|c| c.selection == selection && !c.worksheet == preview.named_range).map(|c| c.sheet.clone());
         let typed = selection.rsplit_once('!').map(|(sheet, _)| sheet.trim_matches('\'').replace("''", "'"));
         chosen.or(typed).or_else(|| preview.choices.iter().find(|c| c.worksheet).map(|c| c.name.clone()))
     }
@@ -499,6 +508,7 @@ impl Selector {
         let Some(sheet) = self.sheet_now() else { return };
         let mut params = self.file_params();
         params.insert("selection".to_owned(), json!(range_text(&sheet, (0, 0), (GRID_ROWS - 1, GRID_COLUMNS - 1))));
+        params.remove("named_range");
         params.insert("headers".to_owned(), json!(false));
         params.insert("count".to_owned(), json!(GRID_ROWS));
         let cells = match data_file::preview(app, &Value::Object(params)) {
@@ -551,9 +561,11 @@ impl Selector {
         }
         let mut params = self.file_params();
         params.insert("selection".to_owned(), json!(text));
+        params.remove("named_range");
         match data_file::preview(app, &Value::Object(params)) {
             Ok(preview) if preview.refusal.is_none() => {
                 self.options.selection = preview.selection.clone().or(Some(text));
+                self.options.named_range = false;
                 self.preview = Some(preview);
                 self.picks = Picks::default();
                 self.message = None;
@@ -606,8 +618,9 @@ impl Selector {
     fn table_act(&mut self, app: &mut DiacraftApp, act: Act) {
         match act {
             Act::Choose(n) => {
-                if let Some(selection) = self.preview.as_ref().and_then(|p| p.choices.get(n)).map(|c| c.selection.clone()) {
+                if let Some((selection, named)) = self.preview.as_ref().and_then(|p| p.choices.get(n)).map(|c| (c.selection.clone(), !c.worksheet)) {
                     self.options.selection = Some(selection);
+                    self.options.named_range = named;
                     self.reread(app);
                 }
             }
@@ -796,19 +809,23 @@ impl Selector {
     fn sheet_page(&self, ui: &mut Ui, view: &View<'_>, seen: &mut Seen, acts: &mut Vec<Act>) {
         heading(ui, view.t, "What worksheet or range do you want to use?");
         let Some(preview) = &self.preview else { return };
-        let selection = preview.selection.as_deref().or(self.options.selection.as_deref());
+        let (selection, named) = match preview.selection.as_deref() {
+            Some(selection) => (Some(selection), preview.named_range),
+            None => (self.options.selection.as_deref(), self.options.named_range),
+        };
+        // A named range and a worksheet may have the same name: the kind tells which is chosen.
+        let chosen = |c: &data_file::Choice| selection == Some(c.selection.as_str()) && !c.worksheet == named;
         let height = view.list_h.min(ROW_H * 5.0);
         ScrollArea::vertical().id_salt("data_choices").min_scrolled_height(height).max_height(height).auto_shrink([false, false]).show(ui, |ui| {
             for (n, choice) in preview.choices.iter().enumerate() {
-                let row =
-                    ui.selectable_label(selection == Some(choice.selection.as_str()), RichText::new(&choice.label).font(theme::font(size::LABEL)));
+                let row = ui.selectable_label(chosen(choice), RichText::new(&choice.label).font(theme::font(size::LABEL)));
                 seen.push((format!("data.selector.choice.{n}"), row.rect, true));
                 if row.clicked() {
                     acts.push(Act::Choose(n));
                 }
             }
         });
-        if let Some(range) = selection.filter(|s| preview.choices.iter().all(|c| c.selection != *s)) {
+        if let Some(range) = selection.filter(|_| !preview.choices.iter().any(chosen)) {
             ui.label(RichText::new(format!("Range: {range}")).font(theme::font(size::LABEL)).color(view.t.text));
         }
         ui.add_space(4.0);

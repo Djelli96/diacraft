@@ -155,10 +155,15 @@ pub fn check_set_name(name: &str) -> Result<(), String> {
     if name.trim().is_empty() || name.chars().count() > MAX_SET_NAME_CHARS {
         return Err(format!("the name of a set of theme colors is 1 to {MAX_SET_NAME_CHARS} characters"));
     }
-    if name.chars().any(|c| c.is_control() || matches!(c, '\u{FFFE}' | '\u{FFFF}')) {
+    if name.chars().any(never_in_a_name) {
         return Err("the name of a set of theme colors holds no control characters".to_owned());
     }
     Ok(())
+}
+
+/// Whether `c` is a character no set's name holds: a control character, or one of the two last of the first plane, which no XML file may hold.
+fn never_in_a_name(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{FFFE}' | '\u{FFFF}')
 }
 
 /// Whether a master other than `except` is called `name`, in any letter case: a set's name is what a cell finds its master by.
@@ -596,3 +601,6 @@ pub fn delete_set(doc: &mut Document, set: &CustomSet) -> Result<(), Problem> {
     }
     Ok(())
 }
+
+#[cfg(kani)]
+mod kani_proofs;

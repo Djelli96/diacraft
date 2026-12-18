@@ -22,11 +22,14 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
+use diacraft_engine::file::ExcalidrawExport;
 use diacraft_engine::file_access::ScopeHandle;
 use egui::{Context, Id, Key, Modifiers, vec2};
 
 use crate::app::DiacraftApp;
-use crate::save_kinds::{DRAWIO_EXTENSION, DRAWIO_PNG, DRAWIO_SVG, SaveKind, SaveRequest, extension_of, kind_of, names_kind, stem_of};
+use crate::save_kinds::{
+    DRAWIO_EXTENSION, DRAWIO_PNG, DRAWIO_SVG, EXCALIDRAW_EXTENSION, SaveKind, SaveRequest, extension_of, kind_of, names_kind, stem_of,
+};
 use crate::theme::{self, Tokens, size};
 
 /// What a file is chosen for: the kind decides what the host lets the person choose.
@@ -46,6 +49,8 @@ pub enum Want {
     DataText,
     /// A workbook or a text file that a data set is read from, chosen in Quick Import.
     DataFile,
+    /// A Hunspell `.aff` or `.dic` file, or an archive of them, to add as a dictionary (`language.add_dictionary`): one file is chosen at a time.
+    Dictionary,
 }
 
 impl Want {
@@ -641,19 +646,23 @@ impl DiacraftApp {
         self.hosting.card = Some(card);
     }
 
-    /// The kinds an export is offered as: what the engine writes, as the desktop's dialog lists them. A diagram of every page comes last, and only where the engine writes one for this drawing
-    /// (never for a stencil).
+    /// The kinds an export is offered as: what the engine writes, as the desktop's dialog lists them. A diagram of every page and a scene of one come last, and only where the engine writes
+    /// them for this drawing (never for a stencil).
     pub(crate) fn export_kinds(&self) -> Vec<SaveKind> {
         let mut kinds = vec![
             SaveKind { label: "PNG image (.png)", extension: "png" },
             SaveKind { label: "SVG drawing (.svg)", extension: "svg" },
             SaveKind { label: "PDF document (.pdf)", extension: "pdf" },
             SaveKind { label: "Web page (.html)", extension: "html" },
+            SaveKind { label: "Presentation (.pptx)", extension: "pptx" },
         ];
         for extension in [DRAWIO_EXTENSION, DRAWIO_SVG, DRAWIO_PNG] {
             if self.session.save_as_allows(extension) {
                 kinds.extend(kind_of(extension));
             }
+        }
+        if self.session.save_as_allows(EXCALIDRAW_EXTENSION) {
+            kinds.extend(ExcalidrawExport::ALL.map(|form| SaveKind { label: form.label(), extension: form.extension() }));
         }
         kinds
     }

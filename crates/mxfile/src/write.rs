@@ -5,7 +5,7 @@
 //! Our rule. *What is written.* This module writes only what it is given: the engine says what each shape is (its box in px, its style's keys, its label,
 //! its link, its connector's ends and points), the inverse of the reader's mapping, and this module writes it as the reader reads
 //! it (a cell, its geometry, a wrapper `UserObject` for a link). Every value is escaped for an attribute: `&`, `<`, `>`, `"` and the
-//! three white-space characters as references, and the characters XML cannot hold (R11 step 4's) left out. Every number is finite, rounded to a hundredth of a px.
+//! three white-space characters as references, and the characters XML cannot hold (R11 step 4's) left out. Every number is finite, rounded to a hundredth of a px, a share to four decimals.
 //! A style's keys never hold `;` or `=` and its values never `;` (one is left out with the character), so a style reads back as it was written (S-R1: a key ends at its
 //! first `=`, and the value is all the rest; W-R10).
 //!
@@ -106,7 +106,7 @@ pub fn number(n: f64) -> String {
     decimals(n, 100.0, 2)
 }
 
-/// `n` as a share of 1 (a place on a box, S-W2; a page's scale): rounded to four decimals, with no trailing zeros, and 0 for a number that is none.
+/// `n` as a share of 1 (a place on a box, S-W2; a page's scale; a label's place along its path): rounded to four decimals, with no trailing zeros, and 0 for a number that is none.
 pub fn share(n: f64) -> String {
     decimals(n, 10_000.0, 4)
 }
@@ -222,7 +222,8 @@ fn write_cell(out: &mut String, cell: &Cell) {
         }
         Shape::Label { x, y, offset, size } => {
             let _ = write!(out, r#" vertex="1" connectable="0" parent="{}"><mxGeometry"#, attr(&cell.parent));
-            let at = (number(*x), number(*y));
+            // The place along the path is a share of its length, the distance from it a length.
+            let at = (share(*x), number(*y));
             if at.0 != "0" || at.1 != "0" {
                 let _ = write!(out, r#" x="{}" y="{}""#, at.0, at.1);
             }
@@ -374,6 +375,20 @@ mod tests {
     #[test]
     fn encoding_is_encode_uri_component() {
         assert_eq!(encode_component("A-z_0.!~*'() <é>", 100).unwrap(), "A-z_0.!~*'()%20%3C%C3%A9%3E");
+    }
+
+    #[test]
+    fn a_label_place_along_the_path_is_written_as_a_share_and_a_distance_as_a_hundredth() {
+        let label = Cell {
+            id: "l".to_owned(),
+            parent: "e".to_owned(),
+            label: String::new(),
+            style: Vec::new(),
+            link: None,
+            shape: Shape::Label { x: 0.123_46, y: 10.006, offset: (0.0, 0.0), size: (0.0, 0.0) },
+        };
+        let xml = write_model(&[label], 1 << 20).unwrap();
+        assert!(xml.contains(r#"<mxGeometry x="0.1235" y="10.01" relative="1""#), "{xml}");
     }
 
     #[test]

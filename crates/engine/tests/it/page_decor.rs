@@ -487,6 +487,18 @@ fn a_person_made_background_page_stays_under_the_design_and_comes_back_without_i
     assert_eq!(shapes(&s, watermark), before);
 }
 
+/// The copy of a shared design page is named as a new background page is, its universal name too, and not as a person's copy of a background page.
+#[test]
+fn the_copy_of_a_shared_design_page_is_named_as_a_new_background_page_is() {
+    let mut s = blank_session();
+    apply(&mut s, "page.design_background", "inkwell-bank", 1);
+    let second = u32::try_from(run(&mut s, "page.duplicate", json!({"id": 1}))["id"].as_u64().unwrap()).unwrap();
+    let own = apply(&mut s, "page.design_background", "salt-ladder", second);
+    let page = doc(&s).page(own).unwrap();
+    assert!(page.name.starts_with("VBackground-"), "{}", page.name);
+    assert_eq!(page.name_u.as_deref(), Some(&*page.name), "no universal name of its own");
+}
+
 #[test]
 fn a_design_for_one_page_does_not_change_the_background_another_page_shares() {
     let mut s = blank_session();

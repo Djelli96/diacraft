@@ -123,6 +123,8 @@ pub(super) const MENUS: &[Menu] = &[
     ("FillGradientMenu", &[("FillGradientMore", "M")]),
     ("FillTransparencyMenu", &[("FillTransparencyMore", "M")]),
     ("LineColorGallery", &[("LineWeightGallery", "W"), ("LinePatternGallery", "D"), ("LineArrowsGallery", "A"), ("LineDialog", "L"), ("LineTransparencyMenu", "T"), ("DecorativeDashMenu", "E")]),
+    ("LineWeightGallery", &[("LineWeightMore", "L")]),
+    ("LinePatternGallery", &[("LineDashesMore", "L")]),
     ("LineTransparencyMenu", &[("LineTransparencyMore", "M")]),
     ("LineArrowsGallery", &[("ArrowsMore", "M"), ("BeginArrowMenu", "B"), ("EndArrowMenu", "E"), ("DecorativeBeginMenu", "DB"), ("DecorativeEndMenu", "DE")]),
     ("ShapeEffectsMenu", &[("ObjectEffectShadowGallery", "S"), ("ReflectionGallery", "R"), ("ObjectEffectGlowGallery", "G"), ("ObjectEffectSoftEdgesGallery", "E"), ("BevelShapeGallery", "B"), ("_3DRotationGallery", "D")]),
@@ -132,8 +134,10 @@ pub(super) const MENUS: &[Menu] = &[
     ("ObjectEffectSoftEdgesGallery", &[("SoftEdgesMoreOptions", "S")]),
     ("BevelShapeGallery", &[("_3DBevelOptionsDialog", "O")]),
     ("_3DRotationGallery", &[("_3DRotationOptionsDialog", "R")]),
-    ("AlignGallery", &[("AlignShapesLeft", "L"), ("AlignShapesCenter", "C"), ("AlignShapesRight", "R"), ("AlignShapesTop", "T"), ("AlignShapesMiddle", "M"), ("AlignShapesBottom", "B")]),
-    ("PositionMenu", &[("AvoidPageBreaks", "A"), ("ShapesMoveOffPageBreaks", "P"), ("SpacingOptionsDialog", "O"), ("ShapesRotateGallery", "T"), ("RotateDiagram", "D")]),
+    ("AlignGallery", &[("AlignShapesLeft", "L"), ("AlignShapesCenter", "C"), ("AlignShapesRight", "R"), ("AlignShapesTop", "T"), ("AlignShapesMiddle", "M"), ("AlignShapesBottom", "B"), ("AutoAlign", "A")]),
+    ("PositionMenu", &[("AvoidPageBreaks", "A"), ("ShapesMoveOffPageBreaks", "P"), ("SpacingOptionsDialog", "O"), ("DistributeCenter", "H"), ("DistributeMiddle", "V"), ("DistributeShapesDialog", "M"), ("ShapesRotateGallery", "T"), ("RotateDiagram", "D"), ("ArrayShapes", "R"), ("MoveShapes", "S")]),
+    ("AddOnsMenu", &[("AddOnsExtras", "V")]),
+    ("AddOnsExtras", &[("ArrayShapes", "R"), ("MoveShapes", "S")]),
     ("ShapesRotateGallery", &[("ShapesRotateRight", "R"), ("ShapesRotateLeft", "L"), ("ShapesFlipVertical", "V"), ("ShapesFlipHorizontal", "H"), ("ShapesReverseEnds", "E")]),
     ("RotateDiagram", &[("DiagramRotateRight", "R"), ("DiagramRotateLeft", "L"), ("DiagramFlipVertical", "V"), ("DiagramFlipHorizontal", "H")]),
     ("ObjectsGroupMenu", &[("ObjectsGroup", "G"), ("ObjectsUngroup", "U"), ("ObjectsAddToGroup", "A"), ("ObjectsRemoveFromGroup", "R"), ("ObjectsConvertToGroup", "C")]),
@@ -167,10 +171,4 @@ pub(super) const PALETTES: &[(&str, &[&str])] =
     &[("FontColorGallery", &["U", "M"]), ("FillColorGallery", &["U", "N", "M"]), ("LineColorGallery", &["U", "N", "M"])];
 
 /// The reference's keys of a menu that DiaCraft has no row for, so that no key of its own takes them.
-pub(super) const RESERVED_MENUS: &[(&str, &[&str])] = &[
-    ("AlignGallery", &["A"]),
-    ("PositionMenu", &["H", "V", "M"]),
-    ("LineWeightGallery", &["L"]),
-    ("LinePatternGallery", &["L"]),
-    ("AddOnsMenu", &["B", "M", "R", "T", "V"]),
-];
+pub(super) const RESERVED_MENUS: &[(&str, &[&str])] = &[("AddOnsMenu", &["B", "M", "R", "T"])];

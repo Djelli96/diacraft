@@ -375,6 +375,26 @@ fn within(share: f64, margin: f64) -> f64 {
     rounded_to(margin + (1.0 - 2.0 * margin) * share, 4)
 }
 
+/// The length of a fibre, in units, for the share `share` of 0 to 1: 3 to 9.
+fn fibre_length(share: f64) -> f64 {
+    3.0 + 6.0 * share
+}
+
+/// How far a fibre `length` units long bows to a side, in units, for the share `share` of 0 to 1: up to a fifth of its length either way.
+fn fibre_bow(share: f64, length: f64) -> f64 {
+    rounded_to((2.0 * share - 1.0) * length / 5.0, 3)
+}
+
+/// How far an end of a fibre `length` units long lies from its middle along one axis, in units: `along` is the cosine or the sine of its angle.
+fn fibre_reach(along: f64, length: f64) -> f64 {
+    rounded_to(along * length / 2.0, 3)
+}
+
+/// The radius of a speck, in units, for the share `share` of 0 to 1: 0.25 to 0.6.
+fn speck_radius(share: f64) -> f64 {
+    rounded_to(0.25 + 0.35 * share, 3)
+}
+
 /// The paper's fibres and specks, one shape each; the ground under them is the design's own.
 fn sketch_paper() -> Vec<Piece> {
     vec![paper_fibres(), paper_specks()]
@@ -386,10 +406,10 @@ fn paper_fibres() -> Piece {
         .flat_map(|n| {
             // The ends of a fibre are at most 4.5 units from its centre, which is 0.015 of a side at most (a unit is a 300th of the height at most): a margin of 0.02 holds them on the page.
             let (x, y) = (within(scatter(n, 0), 0.02), within(scatter(n, 1), 0.02));
-            let length = 3.0 + 6.0 * scatter(n, 2);
+            let length = fibre_length(scatter(n, 2));
             let angle = TAU * scatter(n, 3);
-            let bow = rounded_to((2.0 * scatter(n, 4) - 1.0) * length / 5.0, 3);
-            let (dx, dy) = (rounded_to(angle.cos() * length / 2.0, 3), rounded_to(angle.sin() * length / 2.0, 3));
+            let bow = fibre_bow(scatter(n, 4), length);
+            let (dx, dy) = (fibre_reach(angle.cos(), length), fibre_reach(angle.sin(), length));
             [Seg::Move(past(x, -dx), past(y, -dy)), Seg::Bow { to: (past(x, dx), past(y, dy)), bow }]
         })
         .collect();
@@ -403,9 +423,12 @@ fn paper_specks() -> Piece {
         .map(|n| {
             let mark = FIBRES + n;
             let (x, y) = (within(scatter(mark, 0), 0.005), within(scatter(mark, 1), 0.005));
-            let radius = rounded_to(0.25 + 0.35 * scatter(mark, 2), 3);
+            let radius = speck_radius(scatter(mark, 2));
             Path { segments: vec![Seg::Speck { x: at(x), y: at(y), radius }], filled: true, stroked: false }
         })
         .collect();
     Piece { frame: page(), paths, fill: Some(Fill::Tinted { ink: Fibre, transparency: 0.25 }), line: None }
 }
+
+#[cfg(kani)]
+mod kani_proofs;

@@ -18,15 +18,17 @@
 use std::sync::Arc;
 
 use diacraft_engine::formatting::Rgb;
+use diacraft_i18n::tc;
 use egui::{Align2, CornerRadius, Painter, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
-use super::controls::{Cx, chosen};
+use super::controls::{Cx, MINI_TAB, chosen};
 use super::pickers::{colour_of, paint_bar};
 use super::spec::{Caption, Ctl, Palette};
 use crate::app::DiacraftApp;
 use crate::format::Mix;
 use crate::help::ScreenTips as _;
+use crate::i18n::ribbon_label;
 use crate::theme::{self, size};
 use crate::widgets::{self, label_colour, paint_button_bg};
 
@@ -227,15 +229,24 @@ pub fn colour_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, palett
             None => view.as_ref().and_then(|v| default_swatch(v, key)),
         };
         let use_default =
-            row(app, ui, cx, format!("palette.{key}.default"), palette.default.text, enabled, false, |painter, r| match default_colour {
-                Some(Rgb(red, green, blue)) => {
-                    painter.rect_filled(r, CornerRadius::same(2), theme::document_colour(red, green, blue));
-                    painter.rect_stroke(r, CornerRadius::same(2), Stroke::new(1.0, cx.t.input_border), StrokeKind::Inside);
-                }
-                None => {
-                    painter.rect_stroke(r, CornerRadius::same(2), Stroke::new(1.0, cx.t.input_border), StrokeKind::Inside);
-                }
-            });
+            row(
+                app,
+                ui,
+                cx,
+                format!("palette.{key}.default"),
+                ribbon_label(palette.default.text),
+                enabled,
+                false,
+                |painter, r| match default_colour {
+                    Some(Rgb(red, green, blue)) => {
+                        painter.rect_filled(r, CornerRadius::same(2), theme::document_colour(red, green, blue));
+                        painter.rect_stroke(r, CornerRadius::same(2), Stroke::new(1.0, cx.t.input_border), StrokeKind::Inside);
+                    }
+                    None => {
+                        painter.rect_stroke(r, CornerRadius::same(2), Stroke::new(1.0, cx.t.input_border), StrokeKind::Inside);
+                    }
+                },
+            );
         if use_default {
             picked = Some(Pick::Word("default".to_owned()));
         }
@@ -248,14 +259,23 @@ pub fn colour_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, palett
     recent_colours(app, ui, cx, key, enabled, current_rgb, &mut picked);
     ui.add_space(3.0);
     if let Some(Caption { text: label, .. }) = palette.none
-        && row(app, ui, cx, format!("palette.{key}.none"), label, enabled, current_rgb == Some(None), |painter, r| {
+        && row(app, ui, cx, format!("palette.{key}.none"), ribbon_label(label), enabled, current_rgb == Some(None), |painter, r| {
             paint_bar(painter, r.shrink2(vec2(0.0, 2.0)), &Mix::One(None), &cx.t, enabled)
         })
     {
         picked = Some(Pick::Word("none".to_owned()));
     }
-    if row(app, ui, cx, format!("palette.{key}.more"), palette.more.text, enabled, false, |_, _| {}) {
+    if row(app, ui, cx, format!("palette.{key}.more"), ribbon_label(palette.more.text), enabled, false, |_, _| {}) {
         picked = Some(Pick::More);
+    }
+    // A pick from the mini toolbar's palette is what its left part gives from now (`mini_toolbar/text.rs`).
+    if cx.tab == MINI_TAB {
+        match &picked {
+            Some(Pick::Word(word)) => app.mini_picked(key, word.clone()),
+            Some(Pick::Recent(rgb)) => app.mini_picked(key, rgb.hex()),
+            Some(Pick::More) => app.mini_picks_from_dialog(key),
+            None => {}
+        }
     }
     match picked {
         None => {}
@@ -300,7 +320,7 @@ pub(crate) fn chooser(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, key: &str, cur
     standard_colours(app, ui, cx, key, view.as_deref(), true, current, &mut picked);
     recent_colours(app, ui, cx, key, true, current, &mut picked);
     ui.add_space(3.0);
-    if row(app, ui, cx, format!("palette.{key}.more"), "More Colors...", true, false, |_, _| {}) {
+    if row(app, ui, cx, format!("palette.{key}.more"), tc!("ribbon", "More Colors..."), true, false, |_, _| {}) {
         picked = Some(Pick::More);
     }
     match picked? {
@@ -332,7 +352,7 @@ pub(crate) fn word_chooser(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, key: &str
     let marked = Some(current);
     let mut picked: Option<Pick> = None;
     ui.set_min_width(WIDTH);
-    if use_default && row(app, ui, cx, format!("palette.{key}.default"), "Use Default", true, current.is_none(), |_, _| {}) {
+    if use_default && row(app, ui, cx, format!("palette.{key}.default"), tc!("ribbon", "Use Default"), true, current.is_none(), |_, _| {}) {
         return Some(WordChoice::Default);
     }
     if let Some(view) = &view {
@@ -342,7 +362,7 @@ pub(crate) fn word_chooser(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, key: &str
     standard_colours(app, ui, cx, key, view.as_deref(), true, marked, &mut picked);
     recent_colours(app, ui, cx, key, true, marked, &mut picked);
     ui.add_space(3.0);
-    if row(app, ui, cx, format!("palette.{key}.more"), "More Colors...", true, false, |_, _| {}) {
+    if row(app, ui, cx, format!("palette.{key}.more"), tc!("ribbon", "More Colors..."), true, false, |_, _| {}) {
         picked = Some(Pick::More);
     }
     Some(match picked? {
@@ -366,7 +386,7 @@ pub(crate) fn colour_of_word(view: Option<&PaletteView>, word: &str) -> Option<R
 
 /// The colour a control's Use Default row shows: the theme's first accent for a fill, its dark colour for a line and for text. It is the top swatch of the column that picks that colour,
 /// found by what the swatch picks and not by where the column stands (the ten columns are Light, Dark, Light, Dark and the six accents).
-fn default_swatch(view: &PaletteView, key: &str) -> Option<Rgb> {
+pub(crate) fn default_swatch(view: &PaletteView, key: &str) -> Option<Rgb> {
     let pick = if key == "fill" { "theme:accent1" } else { "theme:dark" };
     view.columns.iter().filter_map(|column| column.first()).find(|top| top.pick == pick)?.colour
 }
@@ -391,7 +411,7 @@ fn theme_colours(
     current: Option<Option<Rgb>>,
     picked: &mut Option<Pick>,
 ) {
-    heading(ui, cx, "Theme Colors");
+    heading(ui, cx, tc!("ribbon", "Theme Colors"));
     let columns = view.columns.len().max(1);
     let rows = view.columns.iter().map(Vec::len).max().unwrap_or(0);
     let pitch = (WIDTH - 2.0 * PAD) / columns as f32;
@@ -423,7 +443,7 @@ fn variant_colours(
     current: Option<Option<Rgb>>,
     picked: &mut Option<Pick>,
 ) {
-    heading(ui, cx, "Variant Colors");
+    heading(ui, cx, tc!("ribbon", "Variant Colors"));
     let (grid, _) = ui.allocate_exact_size(vec2(WIDTH, SWATCH + 2.0 * GAP), Sense::hover());
     let count = view.variants.len().max(1);
     let pitch = (WIDTH - 2.0 * PAD) / count as f32;
@@ -493,7 +513,7 @@ fn standard_colours(
     current: Option<Option<Rgb>>,
     picked: &mut Option<Pick>,
 ) {
-    heading(ui, cx, "Standard Colors");
+    heading(ui, cx, tc!("ribbon", "Standard Colors"));
     // The engine's list when the page was read, else the same list as the engine gives it (a window with no drawing has none to ask).
     let colours: Vec<(String, Rgb)> = match view {
         Some(v) => v.standard.clone(),
@@ -504,8 +524,9 @@ fn standard_colours(
 
 /// The Recent Colors section: the colours chosen from More Colors and the ones chosen from here, newest first.
 fn recent_colours(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, key: &str, enabled: bool, current: Option<Option<Rgb>>, picked: &mut Option<Pick>) {
-    heading(ui, cx, "Recent Colors");
-    let colours: Vec<(String, Rgb)> = app.ui.recent_colours.iter().map(|c| ("Recent".to_owned(), *c)).collect();
+    heading(ui, cx, tc!("ribbon", "Recent Colors"));
+    // i18n: The name of a colour that was used lately, in the tip of its square.
+    let colours: Vec<(String, Rgb)> = app.ui.recent_colours.iter().map(|c| (tc!("ribbon", "Recent").to_owned(), *c)).collect();
     if let Some(rgb) = fixed_row(app, ui, cx, key, "recent", &colours, enabled, current, picked) {
         *picked = Some(Pick::Recent(rgb));
     }

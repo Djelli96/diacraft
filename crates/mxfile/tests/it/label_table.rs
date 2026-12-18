@@ -117,6 +117,13 @@ fn design_4_a_numeric_reference_to_a_control_character_is_removed_and_a_number_n
     assert_eq!(lines(&html("&#150;&#133;")), ["\u{2013}\u{2026}"]);
 }
 
+#[test]
+fn s_r25_a_label_leaves_out_every_character_that_turns_text_round() {
+    assert_eq!(lines(&html("a\u{202e}b\u{2066}c&#x202e;d&#8238;e")), ["abcde"]);
+    assert_eq!(lines(&plain("a\u{202e}b\u{2066}c")), ["abc"]);
+    assert_eq!(lines(&html("a\u{fffe}b\u{ffff}c")), ["abc"], "and the two noncharacters");
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------------------------- br, blocks, hr
 
 #[test]

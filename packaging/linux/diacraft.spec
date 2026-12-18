@@ -79,7 +79,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/app.diacraft.desktop
 %{_datadir}/applications/app.diacraft.desktop
 %{_datadir}/icons/hicolor/256x256/apps/app.diacraft.png
 %{_datadir}/mime/packages/app.diacraft.xml
-# The stencil files, in the folder beside the programs' own (`/usr/bin/../share/diacraft/stencils`), which the programs look in: the package owns the folder and what is under it.
+# The stencil files and the spelling dictionaries, in folders beside the programs' own (`/usr/bin/../share/diacraft/stencils` and `language-packs`), which the programs look in: the package owns the folders and what is under them.
 %{_datadir}/diacraft
 %{_datadir}/icons/hicolor/*/mimetypes/app.diacraft-*.png
 %if 0%{?diacraft_extras}

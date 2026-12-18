@@ -10,13 +10,13 @@ pub(crate) struct Binding {
     #[serde(rename = "elementId")]
     pub target: String,
     #[serde(default, rename = "focus")]
-    pub _focus: Option<f64>,
+    pub focus: Option<f64>,
     #[serde(default, rename = "gap")]
-    pub _gap: Option<f64>,
+    pub gap: Option<f64>,
     #[serde(default, rename = "fixedPoint")]
-    pub _fixed_point: Option<[f64; 2]>,
+    pub fixed_point: Option<[f64; 2]>,
     #[serde(default, rename = "mode")]
-    pub _mode: Option<String>,
+    pub mode: Option<String>,
 }
 /// What the reader takes from inside the three objects an element may hold, kept beside the typed fields.
 #[derive(Default)]
@@ -142,7 +142,7 @@ const KNOWN_TYPES: [&str; 14] = [
     "stickynote",
     "selection",
 ];
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub(crate) struct Element {
     #[serde(default, deserialize_with = "text_or_empty")]
     pub id: String,
@@ -240,6 +240,12 @@ pub(crate) struct Element {
     pub original_text: Option<String>,
     #[serde(default, rename = "link")]
     pub link: Option<String>,
+    /// The seed of the hand-drawn look.
+    #[serde(default)]
+    pub seed: Setting,
+    /// Whether the file gives the element no id, or one that an earlier element has, so that `id` is not its own.
+    #[serde(skip)]
+    pub renamed: bool,
 }
 pub(crate) struct Scene {
     pub elements: Vec<Element>,
@@ -338,6 +344,10 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                     }
                 }
                 inner.read(key, raw.get(span.clone()))?;
+                if matches!(key, "roundness" | "crop" | "seed") {
+                    // Read as an object or a number, and kept as it is when the file writes a text there.
+                    budget.charge(0, u64::try_from(span.len()).map_err(|_| ImportError::limit())?)?;
+                }
                 if key == "scale" {
                     let mut count = 0;
                     json::array(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, |_| {
@@ -474,6 +484,7 @@ fn renumber(elements: &mut [Element], renamed: &[usize], ids: &mut BTreeSet<Stri
         };
         ids.insert(candidate.clone());
         let e = elements.get_mut(at).ok_or_else(ImportError::malformed)?;
+        e.renamed = true;
         let old = std::mem::replace(&mut e.id, candidate);
         if !e.deleted {
             budget.note("id_repaired", &old)?;
@@ -516,7 +527,7 @@ fn admit(e: &mut Element, ids: &mut BTreeSet<String>, budget: &mut Budget<'_>) -
         return Err(ImportError::limit());
     }
     for binding in [&e.start_binding, &e.end_binding].into_iter().flatten() {
-        if binding.target.len() > cap || binding._mode.as_ref().is_some_and(|s| s.len() > 256) {
+        if binding.target.len() > cap || binding.mode.as_ref().is_some_and(|s| s.len() > 256) {
             return Err(ImportError::limit());
         }
     }

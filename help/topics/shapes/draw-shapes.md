@@ -38,25 +38,31 @@ The tool the button keeps belongs to the window, not to the drawing. Choosing a 
 
 The Rectangle, Ellipse, Line and Arc tools draw between the place you pressed and the place you let go. Hold Shift for a square, a circle, or a line or arc at a step of 45 degrees. The Freeform tool turns the whole stroke into one smooth curve, and the Pencil turns it into lines and arcs. While you drag, the outline shows what will be drawn. Press Esc during the drag to drop it; a click that does not move draws nothing.
 
+To draw in line with a shape that is on the page, along the tangent of a curve or at a fixed angle, turn on its extension lines: see [Draw along an extension line](topic:snap-and-glue#extension-lines).
+
 ## Lines, arcs and curves have two ends {#ends}
 
 A line, an arc, a freeform curve and a pencil stroke of one segment have a start and an end instead of a box. Select one with the [Pointer Tool](ctl:PointerTool) and drag the handle at either end to move that end. Let the end go on a shape or a connection point and it stays joined to it when the shape moves. The line, arc or curve keeps its form between its two ends: it does not turn corners as a connector does. You can also join an end as you draw it: start the drag on a connection point, or let go on one, and the point lights up when the end will join it. Hold Alt while you draw to turn the snap off: the end then joins a connection point only when you press or let go right on it, and is not pulled to one nearby. Flip Horizontal and Flip Vertical mirror a line, an arc or a curve, and its bulge goes to the mirrored side. A rectangle, an ellipse, a closed path and a path of two or more segments have a box with resize handles.
 
 ## Go on from a path and close it {#path}
 
-With Line, Arc, Freeform or Pencil on and one open path selected, press on its end point to draw the next segment as part of the same shape. A line, arc or curve that gets a second segment then has a box, and loses any joins at its ends. Let go over the path's first point to close it, and the closed shape takes the fill. The two ends of the path are marked while one of these tools is on.
+With Line, Arc, Freeform or Pencil on and one open path selected, press on its end point to draw the next segment as part of the same shape. A line, arc or curve that gets a second segment then has a box, and loses any joins at its ends.
+
+Let go over the path's first point to close it, and the closed shape takes the fill. The two ends of the path are marked while one of these tools is on.
+
+With the Pencil, you can also press on the first point of a line. The new segment then comes before the line, and a stroke let go over the line's end closes the shape.
 
 ## Edit the points of a shape {#edit-points}
 
 The [Pencil](ctl:PencilTool) also reshapes a shape by its points. Choose it and select one shape. The shape shows a square at each vertex and a round mark in the middle of each segment. Each change below is one step that Undo takes back.
 
-- **Move a vertex.** Press a square and drag it. The outline shows where the shape will be, and the vertex snaps as a shape does when you move it. Hold Alt to turn the snap off. Press Esc during the drag to leave the vertex where it was.
+- **Move a vertex.** Press a square and drag it. On a line of one segment, a drag from either end draws on instead, so move such an end with the [Pointer Tool](ctl:PointerTool). The outline shows where the shape will be, and the vertex snaps as a shape does when you move it. Hold Alt to turn the snap off. Press Esc during the drag to leave the vertex where it was.
 - **Add a vertex.** Hold Ctrl and click the outline where the new vertex goes. A straight segment becomes two; an arc becomes two arcs on the same curve.
 - **Delete a vertex.** Click a square to select it, then press [Delete](key:Delete). The next segment then starts from the vertex before it. A path keeps at least two vertices.
 - **Bend a segment.** Drag the round mark. A straight segment becomes an arc. Drag the mark of an arc back onto the straight line between its ends and the segment is straight again.
 - **Change an arc.** Hold Ctrl and press the round mark of an elliptical arc to show two yellow handles. Drag one to turn the arc's axis or to change how flat the arc is.
 
-Press [Esc](key:Escape) once to clear the selected vertex and a second time to leave the Pencil. A press on the end of an open path still goes on drawing from it.
+Press [Esc](key:Escape) once to clear the selected vertex and a second time to leave the Pencil. A press on the end of an open path still goes on drawing from it, and so does a press on the first point of a line.
 
 A line, arc or curve keeps its two ends while it has one segment, so moving a vertex or bending it keeps its ends. Adding a vertex gives it a box. A line joined to a shape at an end counts as a connector and has no points to edit.
 

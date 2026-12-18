@@ -6,6 +6,7 @@
 //!   the first cap reached; asking spends nothing).
 //! - `plus/kani_k3.rs`: the cursor over an EMF+ object's optional data (`Cursor::take`, `take_if`) and the positions of a string's
 //!   characters (`merge_positions`).
+//! - `bmp/kani_proofs.rs`: the file header a packed bitmap is given (its size, and pixels that start inside the bitmap).
 //! - `emf/kani_k3.rs`: no harness yet; the advances of an EMF string's characters (`merge_pairs`) ran CBMC out of memory in 0.2.7.
 //!
 //! Beside the list, the model of the text harnesses: where each character of a list of UTF-16 code units starts.

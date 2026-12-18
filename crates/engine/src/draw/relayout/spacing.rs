@@ -31,7 +31,7 @@ use diacraft_sort::SharedSort as _;
 
 use super::breaks::{BREAK_MARGIN_INCHES, Breaks, delta_off, has_breaks, page_breaks};
 use super::scope::{self, Closing, Piece};
-use super::{Problem, carry_out, current};
+use super::{Current, Problem, carry_out, current};
 use crate::draw::route::P;
 use crate::draw::{checked, write_cells};
 use crate::stencil::number_text;
@@ -178,16 +178,8 @@ pub fn autospace(doc: &mut Document, page: u32, ids: Option<&[u32]>, gap: (Optio
     let before = doc.clone();
     let (scope, closing) = scope::read_autospace(doc, page, ids)?;
     let layout = current(doc, page)?;
-    let gap = (gap.0.unwrap_or(layout.avenue.0), gap.1.unwrap_or(layout.avenue.1));
-    for (name, v) in [("horizontal", gap.0), ("vertical", gap.1)] {
-        if !(v.is_finite() && v >= 0.0) {
-            return Err(Problem::bad(format!("the {name} space must be a number of at least 0")));
-        }
-        checked(name, v)?;
-    }
-    let breaks = if layout.avoid_page_breaks { page_breaks(doc, page).ok() } else { None };
-    let margin = BREAK_MARGIN_INCHES * crate::draw::units_per_inch(doc, page);
-    let (moves, columns, rows) = plan(&scope.nodes, gap, &closing, breaks.as_ref().map(|b| (b, margin)));
+    let gap = gap_of(&layout, gap)?;
+    let (moves, columns, rows) = moves(doc, page, &layout, &scope.nodes, gap, &closing);
     let mut paths = Vec::new();
     for (node, d) in scope.nodes.iter().zip(&moves) {
         if d.0.abs() > 1.0e-9 || d.1.abs() > 1.0e-9 {
@@ -206,6 +198,30 @@ pub fn autospace(doc: &mut Document, page: u32, ids: Option<&[u32]>, gap: (Optio
     };
     carry_out(doc, page, &before, &paths, &[], false)?;
     Ok(Spaced { changed: *doc != before, ..out })
+}
+
+/// The distances between columns and between rows a call asks for, in drawing units: each is the page's when it is `None`.
+pub(super) fn gap_of(layout: &Current, asked: (Option<f64>, Option<f64>)) -> Result<P, Problem> {
+    let gap = (asked.0.unwrap_or(layout.avenue.0), asked.1.unwrap_or(layout.avenue.1));
+    for (name, v) in [("horizontal", gap.0), ("vertical", gap.1)] {
+        if !(v.is_finite() && v >= 0.0) {
+            return Err(Problem::bad(format!("the {name} space must be a number of at least 0")));
+        }
+        checked(name, v)?;
+    }
+    Ok(gap)
+}
+
+/// How far Auto Space moves each of the shapes `nodes`, and the number of columns and of rows they make ([`plan`]), off the page breaks when the page says so.
+pub(super) fn moves(doc: &Document, page: u32, layout: &Current, nodes: &[Piece], gap: P, closing: &Closing) -> (Vec<P>, usize, usize) {
+    let breaks = breaks_to_avoid(doc, page, layout);
+    plan(nodes, gap, closing, breaks.as_ref().map(|(b, margin)| (b, *margin)))
+}
+
+/// The page breaks that no shape is left across, with the room left to them, when the page's `AvoidPageBreaks` is on; `None` for a page that cannot be printed as it is.
+pub(super) fn breaks_to_avoid(doc: &Document, page: u32, layout: &Current) -> Option<(Breaks, f64)> {
+    let breaks = layout.avoid_page_breaks.then(|| page_breaks(doc, page).ok()).flatten()?;
+    Some((breaks, BREAK_MARGIN_INCHES * crate::draw::units_per_inch(doc, page)))
 }
 
 /// The space between shapes the page holds, in drawing units: `AvenueSizeX` and `AvenueSizeY`, or the root style's where it holds none.

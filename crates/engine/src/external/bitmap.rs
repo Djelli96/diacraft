@@ -1,9 +1,10 @@
-//! Pasted pictures (ours). PNG, JPEG, BMP, EMF and WMF are kept as they are, judged by their bytes as Insert, Pictures judges them
+//! Pasted pictures (ours). PNG, JPEG, BMP, GIF, EMF and WMF are kept as they are, judged by their bytes as Insert, Pictures judges them
 //! (a size past the most is refused from the header, before anything is decoded). A metafile is also read whole by the
 //! metafile reader, so that a broken one is refused here and not shown as a placeholder. A device-independent bitmap and a TIFF are decoded to straight RGBA
 //! and kept as a PNG, so that they are drawn as pictures; a TIFF of a form this does not decode is kept as it is (it is drawn as a placeholder). A device-independent bitmap's
 //! alpha is its alpha mask's; one whose alpha is nothing anywhere is opaque (many programs leave that byte clear). A BMP file is no such bitmap:
-//! its fourth byte is alpha, and a paste of one whose every pixel is see-through says that it has no visible pixels.
+//! its fourth byte is alpha, and a paste of one whose every pixel is see-through says that it has no visible pixels. A GIF, and a TIFF that is
+//! kept as it is, say that they show as a placeholder, as an insertion of them does.
 
 use std::io::Cursor;
 use std::sync::Arc;
@@ -25,7 +26,9 @@ pub(super) fn as_is(kind: Kind, bytes: &[u8]) -> Result<Read, String> {
         }
     }
     let no_visible = info.format == Format::Bmp && pictures::has_no_visible_pixels(bytes);
+    let placeholder = (!info.format.drawn()).then(|| pictures::placeholder_words(info.format));
     let Read::Content(mut external) = content(Content::Picture(Picture { bytes: Arc::from(bytes), info })) else { return Ok(Read::Nothing(None)) };
+    external.notes.extend(placeholder);
     // A BMP file whose every pixel is see-through is kept as it is and shows nothing, and the paste says so.
     if no_visible {
         external.notes.push(pictures::NO_VISIBLE_PIXELS_NOTE.to_owned());
@@ -56,21 +59,22 @@ pub(super) fn dib(bytes: &[u8]) -> Result<Read, String> {
 pub(super) fn tiff(bytes: &[u8]) -> Result<Read, String> {
     // The size is asked of the header first, as an inserted file's is.
     pictures::inspect(bytes).map_err(|problem| problem.message)?;
-    match decoded_tiff(bytes) {
+    match decoded_tiff(bytes, None) {
         Some(Decoded { width, height, rgba }) => png_of(width, height, &rgba),
         None => as_is(Kind::Tiff, bytes),
     }
 }
 
-struct Decoded {
-    width: u32,
-    height: u32,
-    rgba: Vec<u8>,
+/// A picture's pixels as straight RGBA, rows from the top.
+pub(crate) struct Decoded {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) rgba: Vec<u8>,
 }
 
 /// The pixels of a TIFF as straight RGBA, of the forms the decoder reads here: 8 or 16 bits a sample, grey or RGB, with or without alpha; `None` for any
-/// other, and for one it cannot read.
-fn decoded_tiff(bytes: &[u8]) -> Option<Decoded> {
+/// other, and for one it cannot read. One that is not of the size `expect`, which a caller counted from its header, is refused before its pixels are decoded.
+pub(crate) fn decoded_tiff(bytes: &[u8], expect: Option<(u32, u32)>) -> Option<Decoded> {
     let mut limits = Limits::default();
     // Four 16-bit samples a pixel at the most pixels.
     limits.decoding_buffer_size = usize::try_from(MAX_PICTURE_PIXELS.checked_mul(8)?).ok()?;
@@ -78,6 +82,9 @@ fn decoded_tiff(bytes: &[u8]) -> Option<Decoded> {
     limits.ifd_value_size = 1024 * 1024;
     let mut decoder = Decoder::new(Cursor::new(bytes)).ok()?.with_limits(limits);
     let (width, height) = decoder.dimensions().ok()?;
+    if expect.is_some_and(|size| size != (width, height)) {
+        return None;
+    }
     let pixels = u64::from(width).checked_mul(u64::from(height)).filter(|p| *p > 0 && *p <= MAX_PICTURE_PIXELS)?;
     let color = decoder.colortype().ok()?;
     // Premultiplied ("associated") alpha is `ExtraSamples` 1.
@@ -120,6 +127,14 @@ fn decoded_tiff(bytes: &[u8]) -> Option<Decoded> {
 
 /// A PNG of `rgba`, within the most bytes of a picture.
 fn png_of(width: u32, height: u32, rgba: &[u8]) -> Result<Read, String> {
+    as_is(Kind::Png, &png_bytes(width, height, rgba)?)
+}
+
+/// The file of a PNG of `rgba` (straight RGBA, rows from the top).
+///
+/// # Errors
+/// In words, for pixels that do not fill the size, and a file past the most bytes of a picture.
+pub(crate) fn png_bytes(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
     let failed = || "the picture could not be made a PNG".to_owned();
     let mut out = Vec::new();
     {
@@ -134,5 +149,5 @@ fn png_of(width: u32, height: u32, rgba: &[u8]) -> Result<Read, String> {
     if out.len() as u64 > MAX_PICTURE_BYTES {
         return Err(format!("the picture is larger than the {} MiB a picture may be", MAX_PICTURE_BYTES / (1024 * 1024)));
     }
-    as_is(Kind::Png, &out)
+    Ok(out)
 }

@@ -10,6 +10,11 @@
 //! which is under the 120 seconds nextest allows a test. A case that passes it ends the sweep (its thread
 //! cannot be stopped and would go on using the machine), and so does a run of an unmutated seed that does not end in the eighty seconds it is given: the report is failed at once. The work a reader does is held to its own counted budgets, as before: the sweeps run each reader with its limits as they ship.
 //!
+//! **Parts.** A sweep that is too long for one test is cut into parts, each a test of its own that nextest runs side by side: [`Config::part`] keeps the cases whose number leaves `part` when it is
+//! divided by `of`, so the parts together make the cases of the whole sweep, each once and with the number it has there (a case's seed is its number modulo the count of seeds, so with `of` the
+//! count of seeds, or a multiple of it, a part holds the cases of one seed). The unmutated seeds are still all run first, so the yardstick and the budget are the whole sweep's. A part holds its share of
+//! the classes, so [`Report::assert_classes`] leaves it to [`assert_every_class_is_made`], which makes the mutants of every case and runs none.
+//!
 //! **Environment.** `DIACRAFT_DOOR_CASES=n` makes n cases for each format (the default is a few hundred); `DIACRAFT_DOOR_SEED=n` changes the stream, to look further than the
 //! committed sweep does; `DIACRAFT_DOOR_BIG=1` adds the heavy sizes (nests of 100,000 levels, chains of 20,000 items, floods of 60,000 attributes, bombs of 16 MiB) to the ones a sweep picks from; `DIACRAFT_DOOR_CASE=i` runs case `i` alone (with `DIACRAFT_DOOR_DUMP` its file is kept whatever happens to it, and a step it was refused is given in full; to replay a failure that a sweep named); `DIACRAFT_DOOR_BUDGET=secs` gives each case that many seconds (to let a case that was called a hang run to its end); `DIACRAFT_DOOR_DUMP=name` writes each distinct failure's file and a
 //! note to `$TMPDIR/diacraft-door/name` (with `1` for the folder itself; never under `/tmp`, which is memory on some machines).
@@ -63,6 +68,8 @@ pub struct Config {
     pub dump: Option<PathBuf>,
     /// A budget for a case in seconds in place of the one the machine's speed gives (`DIACRAFT_DOOR_BUDGET`): to let a case that was called a hang run to its end, with its times.
     pub budget_secs: Option<u64>,
+    /// Only the cases of one part of the sweep, as `(part, of)`: the cases whose number leaves `part` when it is divided by `of` (see the module's note on parts).
+    pub part: Option<(usize, usize)>,
 }
 
 fn env_number(name: &str) -> Option<u64> {
@@ -102,7 +109,20 @@ impl Config {
             big: env_number("DIACRAFT_DOOR_BIG").is_some_and(|n| n != 0),
             dump: dump_folder_from_env(),
             budget_secs: env_number("DIACRAFT_DOOR_BUDGET"),
+            part: None,
         }
+    }
+
+    /// The same sweep cut in `of` parts, this one the `part`th (counted from 0): the cases whose number leaves `part` when it is divided by `of`.
+    #[must_use]
+    pub fn of_part(mut self, part: usize, of: usize) -> Config {
+        self.part = Some((part, of.max(1)));
+        self
+    }
+
+    /// Whether the case is one this run makes: every case of a sweep that is not cut in parts, else the cases of its part.
+    fn holds(&self, case: usize) -> bool {
+        self.part.is_none_or(|(part, of)| case % of.max(1) == part)
     }
 }
 
@@ -236,15 +256,10 @@ impl Report {
     /// Fails unless every class that fits one of `seeds` made a mutant: a class that never ran is a place the sweep did not look.
     #[track_caller]
     pub fn assert_classes(&self, seeds: &[Seed]) {
-        if self.config.only.is_some() || self.config.cases < Class::ALL.len() * seeds.len().max(1) {
+        if self.config.only.is_some() || self.config.part.is_some() || self.config.cases < Class::ALL.len() * seeds.len().max(1) {
             return;
         }
-        let missing: Vec<&str> = Class::ALL
-            .into_iter()
-            .filter(|c| seeds.iter().any(|s| c.applies(s)))
-            .map(Class::name)
-            .filter(|n| self.by_class.get(n).is_none_or(|c| c.cases == 0))
-            .collect();
+        let missing = classes_never_made(seeds, |name| self.by_class.get(name).map_or(0, |c| c.cases));
         assert!(missing.is_empty(), "door sweep `{}`: no mutant of the class(es) {missing:?} was made:\n{}", self.name, self.summary());
     }
 
@@ -397,6 +412,33 @@ fn dump_seeds(config: &Config, door: &Door) {
     }
 }
 
+/// The classes that fit one of `seeds` and of which `made` (by the class's name) says no mutant was made.
+fn classes_never_made(seeds: &[Seed], made: impl Fn(&str) -> usize) -> Vec<&'static str> {
+    Class::ALL.into_iter().filter(|c| seeds.iter().any(|s| c.applies(s))).map(Class::name).filter(|name| made(name) == 0).collect()
+}
+
+/// Fails unless the cases of the whole sweep (every part of it, whatever part `config` names) make a mutant of every class that fits one of the door's seeds: what
+/// [`Report::assert_classes`] holds of a sweep that runs whole, for a sweep cut in parts, none of which holds every class. It makes the mutants and runs none.
+#[track_caller]
+pub fn assert_every_class_is_made(door: &Door, config: &Config) {
+    if config.only.is_some() || config.cases < Class::ALL.len() * door.seeds.len().max(1) {
+        return;
+    }
+    let mut made: BTreeMap<&'static str, usize> = BTreeMap::new();
+    for case in 0..config.cases {
+        if let Some((_, mutant)) = make_case(door, config, case) {
+            *made.entry(mutant.class.name()).or_default() += 1;
+        }
+    }
+    let missing = classes_never_made(&door.seeds, |name| made.get(name).copied().unwrap_or(0));
+    assert!(
+        missing.is_empty(),
+        "door sweep `{}`: no mutant of the class(es) {missing:?} is made by any part of its {} cases",
+        door.name,
+        config.cases
+    );
+}
+
 impl Report {
     fn new(door: &Door, config: &Config) -> Report {
         Report {
@@ -476,8 +518,8 @@ fn sweep_with(door: &Door, config: &Config, control_budget: Duration) -> Report 
     // No mutant is made of a seed that fails its baseline (a mutant of a seed that does not work means nothing), and none when a run did not end (its thread is still using the machine).
     let cases: Vec<usize> = match (report.failures.is_empty(), config.only) {
         (false, _) => Vec::new(),
-        (true, Some(only)) => vec![only],
-        (true, None) => (0..config.cases).collect(),
+        (true, Some(only)) => vec![only].into_iter().filter(|case| config.holds(*case)).collect(),
+        (true, None) => (0..config.cases).filter(|case| config.holds(*case)).collect(),
     };
     for case in cases {
         let Some((seed_index, mutant)) = make_case(door, config, case) else {
@@ -541,7 +583,7 @@ mod tests {
     }
 
     fn config(cases: usize) -> Config {
-        Config { cases, seed: 1, only: None, big: false, dump: None, budget_secs: None }
+        Config { cases, seed: 1, only: None, big: false, dump: None, budget_secs: None, part: None }
     }
 
     #[test]
@@ -682,6 +724,69 @@ mod tests {
         assert_eq!(report.made, 0, "a mutant was made after a control that did not end");
         assert_eq!(cases_seen(&seen), [usize::MAX], "only the first run of the first seed was started");
         assert!(started.elapsed() < Duration::from_secs(5), "the report was not at once: {:?}", started.elapsed());
+    }
+
+    /// The cases a recording door was asked to make (the runs of the unmutated seeds, the two highest numbers, are left out).
+    fn mutants_seen(seen: &Arc<std::sync::Mutex<Vec<usize>>>) -> Vec<usize> {
+        cases_seen(seen).into_iter().filter(|case| *case < usize::MAX - 1).collect()
+    }
+
+    #[test]
+    fn the_parts_of_a_sweep_make_the_cases_of_the_whole_each_once_with_the_number_it_has_there() {
+        let (door, seen) = recording(|_| passes());
+        let whole = sweep(&door, &config(40));
+        let mut whole_cases = mutants_seen(&seen);
+        whole_cases.sort_unstable();
+        assert_eq!(whole.made + whole.skipped, 40);
+        let mut parted = Vec::new();
+        for part in 0..4 {
+            let (door, seen) = recording(|_| passes());
+            let report = sweep(&door, &config(40).of_part(part, 4));
+            assert_eq!(report.made + report.skipped, 10, "part {part} holds a quarter of the cases");
+            let cases = mutants_seen(&seen);
+            assert!(cases.iter().all(|case| case % 4 == part), "part {part}: {cases:?}");
+            assert_eq!(
+                cases_seen(&seen).iter().filter(|case| **case >= usize::MAX - 1).count(),
+                4,
+                "part {part}: both seeds run twice first, as in the whole sweep"
+            );
+            parted.extend(cases);
+        }
+        parted.sort_unstable();
+        assert_eq!(parted, whole_cases, "the parts together are the whole");
+    }
+
+    #[test]
+    fn a_case_named_alone_runs_in_its_part_and_in_no_other() {
+        let mut only = config(40);
+        only.only = Some(7);
+        for (part, runs) in [(3, vec![7]), (0, vec![]), (1, vec![]), (2, vec![])] {
+            let (door, seen) = recording(|_| passes());
+            sweep(&door, &only.clone().of_part(part, 4));
+            assert_eq!(mutants_seen(&seen), runs, "part {part}");
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "xml-nest")]
+    fn the_whole_sweeps_check_names_the_classes_no_case_makes_whatever_part_it_is_given_and_runs_nothing() {
+        // The seed's one XML part has no element to nest or widen.
+        let (door, seen) = recording(|_| passes());
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| assert_every_class_is_made(&door, &config(200).of_part(1, 4))));
+        assert!(cases_seen(&seen).is_empty(), "the mutants are made and none is run");
+        if let Err(e) = result {
+            std::panic::resume_unwind(e);
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "no mutant of the class")]
+    fn a_class_no_case_makes_fails_the_whole_sweeps_check() {
+        // A seed of one entry that is no XML: the classes that change XML have nothing to change in it.
+        let archive = Archive { entries: vec![Entry::new("m", b"x".to_vec(), false)] };
+        let seeds = vec![Seed { name: "plain", extension: "zip", bytes: archive.honest(), archive: Some(archive), profile: Profile::default() }];
+        let door = Door { name: "unit", seeds, pipeline: Arc::new(|_, _, _| passes()) };
+        assert_every_class_is_made(&door, &config(200));
     }
 
     #[test]

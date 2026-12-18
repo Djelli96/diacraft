@@ -1,8 +1,9 @@
 //! The scenes a session keeps: one for each page it has routed on, entered for the time of an edit (as `calc_index` keeps the readers of the page's cells).
 //!
 //! The commands make their routings deep in `draw`, where a document is held and no session, so the session **enters its scenes for the time an edit runs** ([`InUse`], taken by
-//! `Session::edit_if` around the command's closure and the refit that follows), and [`with_scene`] is the one call the routings make: it gives the scene of the page of the session that is
-//! editing, and with none (a call outside an edit, a document no session holds) it makes a scene for the call.
+//! `Session::edit_if` around the command's closure and the refit that follows), and [`with_scene`] gives routing the scene of the page of the session that is
+//! editing, and with none (a call outside an edit, a document no session holds) it makes a scene for the call. **A scene the edit makes is first read from the drawing the edit
+//! began with** ([`InUse::based`]), so that what the edit moved is reported to the end of the edit ([`Scene::take_pending`]).
 //!
 //! **Nothing depends on a kept scene being right.** [`Scene::put_right`] makes it the document's by pointer whatever happened between: an undo, a redo, a command that failed and was put
 //! back, a file opened over the drawing. The session also puts the scenes right where it puts another document back (`Session::step_history`, `restore` and an edit that came to nothing:
@@ -17,7 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use diacraft_doc::Document;
 use diacraft_route::Work;
 
-use super::Scene;
+use super::{Caps, Scene};
 
 /// About the most bytes the scenes of a session hold in all, by [`Scene::held_bytes`]: checked after each use, past it the page used longest ago is let go. A scene at the caps is about
 /// 40 MiB (a page of 10,000 shapes and 10,000 connectors, about 10), so two or three big pages are kept and a drawing of many pages keeps the ones in use.
@@ -112,25 +113,38 @@ impl KeptScenes {
         kept.scenes.retain(|page, _| doc.page(*page).is_some());
         for (page, entry) in &mut kept.scenes {
             // What the put right reports is the edit's own business and this is not an edit; work that runs out leaves a scene that is read whole next time.
-            let _ = entry.scene.put_right(doc, *page, &mut Work::new(SYNC_STEPS));
+            let synced = entry.scene.put_right(doc, *page, &mut Work::new(SYNC_STEPS));
+            entry.scene.take_pending();
+            // A scene put right in part would report, at the next edit, what came before it too: that edit's landings are not told.
+            entry.scene.pending_cut = synced.incomplete;
         }
     }
 }
 
+/// The scenes of a session that is editing, and the drawing its edit began with.
+type Current = (Arc<Mutex<Kept>>, Option<Arc<Document>>);
+
 thread_local! {
-    /// The scenes of the session that is editing on this thread, while it is.
-    static CURRENT: RefCell<Option<Arc<Mutex<Kept>>>> = const { RefCell::new(None) };
+    /// The scenes of the session that is editing on this thread, while it is, and the drawing the edit began with.
+    static CURRENT: RefCell<Option<Current>> = const { RefCell::new(None) };
 }
 
 /// For as long as it lives, the routings made on this thread use the scenes of the session it was made for. One inside another (a command that runs a command) leaves the outer one's in place
 /// when it ends.
 pub(crate) struct InUse {
-    previous: Option<Arc<Mutex<Kept>>>,
+    previous: Option<Current>,
 }
 
 impl InUse {
     pub(crate) fn enter(kept: &KeptScenes) -> InUse {
-        InUse { previous: CURRENT.with(|current| current.replace(Some(Arc::clone(&kept.0)))) }
+        InUse { previous: CURRENT.with(|current| current.replace(Some((Arc::clone(&kept.0), None)))) }
+    }
+
+    /// [`InUse::enter`] for an edit that began with the drawing `base`: the scenes kept are put right with it and report nothing of it, and a scene the edit makes is read from it
+    /// first, so that what the scenes report at the end of the edit is what the edit changed.
+    pub(crate) fn based(kept: &KeptScenes, base: &Arc<Document>) -> InUse {
+        kept.sync(base);
+        InUse { previous: CURRENT.with(|current| current.replace(Some((Arc::clone(&kept.0), Some(Arc::clone(base)))))) }
     }
 }
 
@@ -141,18 +155,24 @@ impl Drop for InUse {
     }
 }
 
-/// The scenes of the session that is editing on this thread, if one is.
-fn current() -> Option<Arc<Mutex<Kept>>> {
+/// The scenes of the session that is editing on this thread, if one is, and the drawing its edit began with.
+fn current() -> Option<Current> {
     CURRENT.with(|current| current.borrow().clone())
 }
 
-/// Runs `f` on the scene of `page`: the session's, kept for the next edit, or, with no session editing, one made for the call.
+/// Runs `f` on the scene of `page`: the session's, kept for the next edit, or, with no session editing, one made for the call. It holds the page's obstacles and the legs of its
+/// connectors: the wires tell which connectors a shape lands on or leaves (item 2).
 ///
 /// `f` holds the session's scenes for as long as it runs: a call to `with_scene` inside it (on the same thread) finds them held and is given a scene of its own, which it makes whole and
 /// nobody keeps, rather than waiting for itself.
 pub(crate) fn with_scene<R>(page: u32, f: impl FnOnce(&mut Scene) -> R) -> R {
-    let Some(kept) = current() else {
-        let mut scene = Scene::new(page);
+    with_caps(page, Caps::default(), f)
+}
+
+/// [`with_scene`] with the caps `caps`.
+fn with_caps<R>(page: u32, caps: Caps, f: impl FnOnce(&mut Scene) -> R) -> R {
+    let Some((kept, base)) = current() else {
+        let mut scene = Scene::with_caps(page, caps);
         return f(&mut scene);
     };
     let mut guard = match kept.try_lock() {
@@ -162,17 +182,33 @@ pub(crate) fn with_scene<R>(page: u32, f: impl FnOnce(&mut Scene) -> R) -> R {
             lock(&kept)
         }
         Err(TryLockError::WouldBlock) => {
-            let mut scene = Scene::new(page);
+            let mut scene = Scene::with_caps(page, caps);
             return f(&mut scene);
         }
     };
     guard.tick = guard.tick.saturating_add(1);
     let tick = guard.tick;
-    let out = {
-        let entry = guard.scenes.entry(page).or_insert_with(|| Entry { scene: Scene::new(page), used: tick });
+    let (out, populated) = {
+        let entry = guard.scenes.entry(page).or_insert_with(|| Entry { scene: Scene::with_caps(page, caps), used: tick });
+        if entry.scene.caps != caps {
+            entry.scene = Scene::with_caps(page, caps);
+        }
+        if let Some(base) = base.filter(|_| entry.scene.inputs.is_none()) {
+            // What the edit moves is told from the drawing it began with.
+            let read = entry.scene.put_right(&base, page, &mut Work::new(SYNC_STEPS));
+            entry.scene.take_pending();
+            entry.scene.pending_cut = read.incomplete;
+        }
         entry.used = tick;
-        f(&mut entry.scene)
+        let out = f(&mut entry.scene);
+        (out, entry.scene.inputs.is_some())
     };
-    guard.trim(page);
+    if populated {
+        guard.trim(page);
+    } else {
+        // A route round can ask for a scene but need no obstacles. In that case
+        // there is nothing to keep or to rebuild on a subsequent undo or rollback.
+        guard.scenes.remove(&page);
+    }
     out
 }

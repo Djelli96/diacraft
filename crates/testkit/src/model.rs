@@ -1048,8 +1048,14 @@ fn parts() -> BoxedStrategy<Vec<Part>> {
 }
 
 fn vsdx_held() -> BoxedStrategy<VsdxHeld> {
-    (rel_specs(), prop::collection::vec((any::<bool>(), any_arc_text()), 0..3), prop::collection::vec((any_arc_text(), kept()), 0..3), opt_element())
-        .prop_map(|(rels, types, props_rest, windows)| VsdxHeld {
+    (
+        rel_specs(),
+        prop::collection::vec((any::<bool>(), any_arc_text()), 0..3),
+        prop::collection::vec((any_arc_text(), kept()), 0..3),
+        opt_element(),
+        any::<bool>(),
+    )
+        .prop_map(|(rels, types, props_rest, windows, shape_data_sets_unread)| VsdxHeld {
             rels: rels_of("/".to_owned(), rels),
             content_types: types
                 .into_iter()
@@ -1064,6 +1070,7 @@ fn vsdx_held() -> BoxedStrategy<VsdxHeld> {
                 .collect(),
             props_rest,
             windows,
+            shape_data_sets_unread,
         })
         .boxed()
 }
@@ -1260,21 +1267,38 @@ pub fn rich_vsdx_pkg(partless_page: bool) -> VsdxBuilder {
 /// Documents that the repository's own code makes, which no generator would make: the blank drawing, every built-in master in drawings of 200 at the most, each template as
 /// the engine builds it (a theme applied, stencil names), the rich VSDX package as the reader gives it, and a drawing a session made with commands. Each
 /// comes with a name for a failure message. Their themes hold the derived data a reader fills; compare them through [`without_derived_theme_data`].
-#[allow(clippy::expect_used)]
 pub fn fixture_documents() -> Vec<(String, Document)> {
-    let mut out: Vec<(String, Document)> = vec![("the blank drawing".to_owned(), Document::new_blank())];
-    // Every built-in master, in documents of at most `MASTERS_A_DOCUMENT` masters each: one document of the whole catalogue (about 2,000 masters at the 0.2.6
-    // integration) passes the reader's cap on XML items held at once (2,000,000), a hostile-input limit that is not raised for it (release lead, 2026-11-30;
-    // docs/gaps.md, the writer that does not warn before a save over that cap).
-    const MASTERS_A_DOCUMENT: usize = 200;
+    let mut out = fixture_documents_without_masters();
+    let after_the_blank_drawing = out.split_off(out.len().min(1));
+    out.extend(fixture_master_documents(0, 1));
+    out.extend(after_the_blank_drawing);
+    out
+}
+
+/// The built-in masters in one drawing of the catalogue's are at most these: one drawing of the whole catalogue passes the reader's cap on XML items held at once
+/// (2,000,000), a hostile-input limit that is not raised for it (docs/gaps.md, the writer that does not warn before a save over that cap).
+const MASTERS_A_DOCUMENT: usize = 200;
+
+/// The drawings of [`fixture_documents`] that hold the built-in masters, every `of`th of them from number `group` on (counted from 0): the calls for the groups `0..of` take
+/// each drawing once, so tests split the work.
+#[expect(clippy::expect_used, reason = "a fixture that cannot be built fails the test that asked for it")]
+pub fn fixture_master_documents(group: usize, of: usize) -> Vec<(String, Document)> {
     let masters: Vec<_> = diacraft_engine::stencil::all_masters().collect();
-    for (part, chunk) in masters.chunks(MASTERS_A_DOCUMENT).enumerate() {
+    let mut out = Vec::new();
+    for (part, chunk) in masters.chunks(MASTERS_A_DOCUMENT).enumerate().skip(group).step_by(of.max(1)) {
         let mut some = Document::new_blank();
         for spec in chunk {
             diacraft_engine::stencil::ensure_master(&mut some, spec).expect("a built-in master is added to a document");
         }
         out.push((format!("every built-in master, part {}", part + 1), some));
     }
+    out
+}
+
+/// The drawings of [`fixture_documents`] that hold no built-in master of their own making: the blank drawing first, each template, the rich VSDX package and a session's.
+#[expect(clippy::expect_used, reason = "a fixture that cannot be built fails the test that asked for it")]
+pub fn fixture_documents_without_masters() -> Vec<(String, Document)> {
+    let mut out: Vec<(String, Document)> = vec![("the blank drawing".to_owned(), Document::new_blank())];
     for spec in diacraft_engine::template::templates() {
         let built = diacraft_engine::template::build("fixture", spec).expect("a template builds");
         out.push((format!("template {}", spec.id), built.document));

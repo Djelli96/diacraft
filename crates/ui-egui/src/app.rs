@@ -169,6 +169,8 @@ pub struct DiacraftApp {
     pub(crate) prefs: Option<crate::prefs_host::Profile<crate::prefs_host::WindowPrefs>>,
     /// The list of recent drawings (`recent.rs`): none unless the program that made the window opened one (the desktop app does; the browser version keeps none).
     pub(crate) recent: diacraft_engine::prefs::RecentStore,
+    /// The files of My Shapes the program gave the window, kept so that a new session the window opens a file in has them too.
+    pub(crate) my_shapes: Option<Arc<dyn diacraft_engine::prefs::MyShapesStore>>,
     /// The frame now being drawn was handed input from the control channel ([`DiacraftApp::next_input_frame`]), so it runs under the automation roots, and so does everything
     /// it does (a save, an export, a card answered, a thread started). Set when the input is handed over, and put down when the pass that draws with it has ended.
     pub(crate) synthetic_frame: bool,
@@ -224,6 +226,7 @@ impl DiacraftApp {
             in_control_request: false,
             prefs: None,
             recent: diacraft_engine::prefs::RecentStore::off(),
+            my_shapes: None,
             synthetic_frame: false,
         };
         // The View settings of the drawing the window starts on are the drawing's.
@@ -252,6 +255,8 @@ impl DiacraftApp {
         self.ui.exec_depth = self.ui.exec_depth.saturating_add(1);
         let result = self.execute_one(id, params);
         self.ui.exec_depth = self.ui.exec_depth.saturating_sub(1);
+        // A command that ends what the mini toolbar is for closes it (`mini_toolbar.rs`).
+        self.mini_after_command(id);
         if self.ui.exec_depth == 0 {
             // A command that needs a stencil's file that has not come waits for it, and runs again when it has (`stencil_host.rs`).
             if let Err(error @ EngineError::NotLoaded { .. }) = &result {
@@ -259,8 +264,8 @@ impl DiacraftApp {
             }
             // A command that selects, or that shows another page or drawing, forgets the click a paste would go to.
             self.forget_stale_click();
-            // What a lock made a command pass over, and what the follow rules of the garden and panel said of it.
-            let kept: Vec<String> = [self.ui.lock_note.take(), self.ui.follow_note.take()].into_iter().flatten().collect();
+            // The outer command has cleared the previous notice. Show the notes gathered by its inner commands.
+            let kept: Vec<String> = [self.ui.lock_note.take(), self.ui.follow_note.take(), self.ui.copy_note.take()].into_iter().flatten().collect();
             if !kept.is_empty() {
                 self.set_notice(&kept.join(" "));
             }
@@ -295,9 +300,17 @@ impl DiacraftApp {
             if matches!(id, "window.insertPicture" | "window.orgChartDo" | "window.dropFiles") {
                 self.say_picture_note();
             }
-            // So does what Change Shape left as it was, what Align's move locks held, and what a group's lock kept in it.
-            if matches!(id, "arrange.changeShape" | "arrange.align" | "arrange.convert_to_group" | "arrange.remove_from_group")
-                && let Some(note) = self.ui.change_note.take()
+            // So does what Change Shape left as it was, what Align's move locks held, what a group's lock kept in it, and why Auto Align left a selection.
+            if matches!(
+                id,
+                "arrange.changeShape"
+                    | "arrange.align"
+                    | "arrange.convert_to_group"
+                    | "arrange.remove_from_group"
+                    | "operations.updateAlignmentBox"
+                    | "window.autoAlign"
+                    | "window.autoAlignAndSpace"
+            ) && let Some(note) = self.ui.change_note.take()
             {
                 self.set_notice(&note);
             }
@@ -344,7 +357,7 @@ impl DiacraftApp {
         }
         // A move that left a member or a callout a GUARD holds where it was says which, in the status bar: a person who dragged a container sees why
         // a shape stayed behind.
-        if let (Ok(value), "shape.move") = (&result, id)
+        if let (Ok(value), "shape.move" | "shape.move_by") = (&result, id)
             && value.get("left").is_some()
             && let Some(note) =
                 value.get("notes").and_then(Value::as_array).and_then(|notes| notes.iter().filter_map(Value::as_str).find(|n| n.contains("GUARD")))
@@ -501,18 +514,21 @@ impl DiacraftApp {
         self
     }
 
-    /// Draws the pictures of a theme preview with `make`'s drawer on the calling thread, at once. For tests, which then read the pixels of the preview.
+    /// Draws the pictures of a theme preview with `make`'s drawer on the calling thread, at once, and makes its copies there too. For tests, which then read the pixels of the preview.
     pub fn with_inline_theme_preview(mut self, make: crate::render_worker::MakeDrawer) -> DiacraftApp {
         self.ui.theme_preview.pictures = crate::canvas::picture::Pictures::inline(make);
+        self.ui.theme_preview.make_inline();
         self
     }
 
     /// Draws pages with `make`'s drawer on the calling thread, at once, in place of the renderer on a thread of its own. For tests,
     /// which then see a picture in the frame that asked for it.
     pub fn with_inline_pictures(mut self, make: crate::render_worker::MakeDrawer) -> DiacraftApp {
-        self.ui.pictures = crate::canvas::picture::Pictures::inline(make);
+        // The view in front draws with `make`; a view opened later draws in the bundled faces, on the calling thread as well.
+        self.set_picture_source(crate::canvas::picture::PictureSource::given(make, true));
         // A theme preview is drawn the same way, in the bundled faces.
         self.ui.theme_preview.pictures = crate::canvas::picture::Pictures::inline(crate::render_worker::bundled_drawer());
+        self.ui.theme_preview.make_inline();
         // The sheets of the Print view are drawn the same way, and a print is laid out in the bundled faces alone.
         self.ui.print.preview = crate::print_preview::Preview::inline_bundled();
         self.ui.print.fonts = crate::print::PrintFonts::Bundled;
@@ -542,7 +558,7 @@ impl DiacraftApp {
     pub fn with_fonts(mut self, fonts: diacraft_engine::measure::SharedFonts) -> DiacraftApp {
         let interface = fonts.clone();
         self.interface_fonts = crate::fonts::Preparation::start(move || crate::fonts::font_definitions_with(&interface.get()));
-        self.ui.pictures = crate::canvas::picture::Pictures::threaded(crate::render_worker::shared_drawer(fonts.clone()));
+        self.set_picture_source(crate::canvas::picture::PictureSource::shared(fonts.clone()));
         self.ui.theme_preview.pictures = crate::canvas::picture::Pictures::threaded(crate::render_worker::shared_drawer(fonts.clone()));
         self.ui.print.preview = crate::print_preview::Preview::threaded_with(crate::render_worker::shared_drawer(fonts.clone()));
         self.ui.print.fonts = crate::print::PrintFonts::Shared(fonts.clone());
@@ -558,9 +574,29 @@ impl DiacraftApp {
         self
     }
 
+    /// Draws the pictures of a theme preview with `make`'s drawer on a thread of its own, and makes its copies on a thread of their own. For tests that want the window to go on while a
+    /// preview is made.
+    pub fn with_threaded_theme_preview(mut self, make: crate::render_worker::MakeDrawer) -> DiacraftApp {
+        self.ui.theme_preview.pictures = crate::canvas::picture::Pictures::threaded(make);
+        self
+    }
+
+    /// Makes the copies of a preview on a thread of their own that waits for `hold` to open before it makes one: a test says when a preview is made.
+    pub fn with_preview_hold(mut self, hold: std::sync::Arc<crate::preview_worker::PreviewHold>) -> DiacraftApp {
+        self.ui.theme_preview.set_hold(hold);
+        self
+    }
+
     /// Draws pages with `make`'s drawer on a thread of its own.
     pub fn with_threaded_pictures(mut self, make: crate::render_worker::MakeDrawer) -> DiacraftApp {
-        self.ui.pictures = crate::canvas::picture::Pictures::threaded(make);
+        self.set_picture_source(crate::canvas::picture::PictureSource::given(make, false));
+        self
+    }
+
+    /// Draws the pages of every view with the drawers `make` gives, one for each worker that starts: a view's picture worker starts when it first has a picture to draw, and starts
+    /// again after the view was hidden. With `inline` the drawers run on the calling thread, at once. For tests that open several views and want to say when each picture comes.
+    pub fn with_view_drawers(mut self, make: impl Fn() -> crate::render_worker::MakeDrawer + Send + Sync + 'static, inline: bool) -> DiacraftApp {
+        self.set_picture_source(crate::canvas::picture::PictureSource::custom(make, inline));
         self
     }
 
@@ -616,8 +652,19 @@ impl DiacraftApp {
     /// **A drawing opened from a file is named by the file** (`plan.vsdx`), not by the title in its properties: the file's name is
     /// what a person knows it by. A project rule.
     pub fn display_name(&self) -> String {
-        let file_name = self.session.source().and_then(|f| f.path().file_name()).map(|n| shown(&n.to_string_lossy(), 64));
-        match self.session.document() {
+        self.name_of(self.session.source(), self.session.document())
+    }
+
+    /// The name of the drawing itself, **whichever document is active** (`display_name` names the active one, and a master window has no file): what the question about unsaved changes
+    /// and a recovery copy call it.
+    pub(crate) fn drawing_name(&self) -> String {
+        self.name_of(self.session.drawing_source(), self.session.drawing_document())
+    }
+
+    /// The name of the document `doc` read from `source`, by the rules of [`DiacraftApp::display_name`].
+    fn name_of(&self, source: Option<&diacraft_engine::file::OpenFile>, doc: Option<&diacraft_engine::doc::Document>) -> String {
+        let file_name = source.and_then(|f| f.path().file_name()).map(|n| shown(&n.to_string_lossy(), 64));
+        match doc {
             None => APP_NAME.to_owned(),
             Some(_) if file_name.is_some() => file_name.unwrap_or_default(),
             // A copy of a file (Open a copy) is named after it until it has a file of its own.
@@ -627,14 +674,14 @@ impl DiacraftApp {
         }
     }
 
-    /// The window's title: the drawing's name followed by the application's.
+    /// The window's title: the name of the view in front followed by the application's: the drawing's name, and with several views a colon and the view's number.
     ///
     /// **A drawing with changes that are not saved has a star before its name** (a project rule: no spec says how the reference app shows it). A label
     /// being typed, not yet sent to the drawing, counts: it is a change that a close would lose.
     pub fn window_title(&self) -> String {
         match self.session.document() {
             None => APP_NAME.to_owned(),
-            Some(_) => format!("{}{} - {APP_NAME}", if self.is_dirty() || self.has_unsent_text() { "*" } else { "" }, self.display_name()),
+            Some(_) => format!("{} - {APP_NAME}", self.active_view_title()),
         }
     }
 
@@ -736,6 +783,7 @@ impl DiacraftApp {
 
     fn draw(&mut self, ui: &mut Ui, tokens: Tokens) {
         self.drawn.clear();
+        self.follow_display_language();
         if self.presenting() {
             // Presentation Mode: the page alone, and none of the window's furniture (`presentation.rs`).
             self.draw_presentation(ui, tokens);
@@ -803,6 +851,8 @@ impl DiacraftApp {
             self.shapes_window(ui, tokens);
             // The panes at the right, before the page tabs and the drawing area: the tabs run under the drawing area only.
             self.right_dock(ui, tokens);
+            // The panes that float over the drawing, in a frame of their own (`inner_window.rs`).
+            self.floating_panes(&ui.ctx().clone(), &tokens);
             // The External Data window below the drawing (`external_data/dock.rs`). The first panel drawn at the bottom is the lowest, so it is drawn before a ShapeSheet
             // area docked below or filling the band, which sits over it. An area beside the drawing is drawn first, so that the window runs across the drawing area only.
             let beside = self.sheet_stands_beside(ui.available_width());
@@ -816,6 +866,8 @@ impl DiacraftApp {
             }
             if !sheet_fills {
                 self.page_tabs(ui, tokens);
+                // The row of tabs of the drawing's views stands over the drawing area, which takes what is left (`drawing_views/tabs.rs`).
+                self.view_tabs(ui, tokens);
                 self.canvas(ui, tokens);
             }
             self.open_overlay(ui, tokens);
@@ -887,6 +939,9 @@ impl eframe::App for DiacraftApp {
             app.advance_stencil_dialog(ctx);
             app.advance_compare(ctx);
             app.advance_insert(ctx);
+            app.advance_dictionary(ctx);
+            app.advance_fetched_dictionaries(ctx);
+            app.advance_catalog(ctx);
             // After every dialog's answer has been taken: the log says which file dialog opened or closed.
             app.log_file_dialog();
             // After what a click asked: a web address waits for the window's activation token (`link_open.rs`).
@@ -921,8 +976,12 @@ impl eframe::App for DiacraftApp {
             opens.take_dropped_files(raw_input);
         }
         raw_input.events.extend(self.next_input_frame());
+        // Fingers on the drawing and the masters are the window's: their touches and the pointer events made of them are taken out before egui reads them (`touch.rs`).
+        self.guarded(ctx, "touch", |app| app.touch_input(ctx, &mut raw_input.events));
         // The ribbon's KeyTips read the keys before egui does: while their boxes show, no key reaches a text box, the focus or a shortcut (`ribbon/keytips.rs`).
         self.guarded(ctx, "keytips", |app| app.keytips_input(ctx, &mut raw_input.events));
+        // The mini toolbar's Tab and arrow keys (`mini_toolbar.rs`), before the vertex editor's, which would take Tab too.
+        self.guarded(ctx, "mini toolbar", |app| app.mini_input(ctx, &mut raw_input.events));
         // The vertex editor's keys (Tab, the arrows and Insert while the Pencil shows marks) are the window's too, before egui moves its focus with them (`edit/points.rs`).
         self.guarded(ctx, "points", |app| app.points_input(ctx, &mut raw_input.events));
         if !self.synthetic.is_empty() {

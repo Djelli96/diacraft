@@ -25,13 +25,15 @@
 //!   A commit whose budget ran out makes no `SETF` write: a run cut short is no result to act on.
 //! * **Where it does not write.** The evaluator holds the document and never changes it; only the commits above make writes. The comparison with a file's saved
 //!   values ([`crate::recalc_all`]), the dry run of a typed formula ([`crate::evaluate_text`]) and the work of the document before an edit write nothing: the first
-//!   and the last take [`SetfMode::Inert`], the dry run drops the queue. An action cell is never worked out, so its `SETF` is not reached here.
+//!   and the last take [`SetfMode::Inert`], the dry run drops the queue. An action cell is never worked out by any of them: only a person or a program that
+//!   chooses its item runs it, and `action.rs` is the way.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, CellEdit, Document, FormulaSlot, Lookup, SheetRef, WriteOrigin};
-use diacraft_formula::{Expr, Formula, Number};
+use diacraft_doc::{Cell, CellAddr, CellClass, CellEdit, Document, FormulaSlot, Lookup, Resolver, SheetKind, SheetRef, WriteOrigin, cell_info};
+use diacraft_formula::{Call, Expr, Formula, Number};
+use diacraft_units::{Unit, parse_unit};
 
 use crate::cells::CellEval;
 use crate::commit::CommitReport;
@@ -47,11 +49,40 @@ pub(crate) struct SetfEffect {
     pub formula: Arc<Formula>,
 }
 
+/// What the working-out of one formula reached of the calls that act, in the order it reached them.
+#[derive(Debug, Default)]
+pub(crate) struct OpenCalls {
+    /// The writes its `SETF` calls ask for.
+    pub effects: Vec<SetfEffect>,
+    /// The commands its `DOCMD` calls ask for, in an action cell whose item was chosen and in no other (`action.rs`).
+    pub commands: Option<Vec<u32>>,
+    /// Its `SETF` calls that came to an error, and so ask for no write.
+    pub failed: u64,
+    /// The calls past [`MAX_SETF_QUEUED`], which were not kept.
+    pub over: u64,
+}
+
 /// What a commit's rerun of the cells a round changed gives back: its report, and the effects it queued.
 pub(crate) type Rerun<'a> = dyn FnMut(&mut Document, &Budget, Vec<(SheetRef, CellAddr)>) -> (CommitReport, Vec<SetfEffect>) + 'a;
 
 /// `SETF(target, value)`: 0, and the write queued under [`SetfMode::Perform`]. See the module documentation.
 pub(crate) fn setf(ev: &mut Evaluator<'_, '_>, site: &Site<'_>) -> Value {
+    let value = call(ev, site);
+    if value.is_failure() {
+        ev.ctx.calls.failed = ev.ctx.calls.failed.saturating_add(1);
+    }
+    value
+}
+
+/// Counts a call of `SETF` that was refused for the number of its arguments, before it was worked out, among the calls that failed.
+pub(crate) fn note_bad_call(calls: &mut OpenCalls, c: &Call) {
+    if c.is("SETF") {
+        calls.failed = calls.failed.saturating_add(1);
+    }
+}
+
+/// The call itself: its value, and the write it asks for queued.
+fn call(ev: &mut Evaluator<'_, '_>, site: &Site<'_>) -> Value {
     let perform = ev.ctx.opts.setf == SetfMode::Perform;
     let mut text: Option<Arc<str>> = None;
     if let Some(value) = site.arg(1) {
@@ -92,10 +123,10 @@ pub(crate) fn setf(ev: &mut Evaluator<'_, '_>, site: &Site<'_>) -> Value {
 /// `vString` makes it (`TRUE`, `RGB(r, g, b)`, a currency's own form).
 fn formula_text(ev: &mut Evaluator<'_, '_>, value: &Value) -> Result<Arc<str>, Value> {
     if let Value::Number(q) = value
-        && q.unit != diacraft_units::Unit::Date
+        && q.unit != Unit::Date
         && !q.is_multidimensional()
     {
-        if (q.unit == diacraft_units::Unit::Unitless && q.dim() == 0) || q.unit == diacraft_units::Unit::DrawingDefault {
+        if (q.unit == Unit::Unitless && q.dim() == 0) || q.unit == Unit::DrawingDefault {
             return Ok(Arc::from(format_number(q.stored)));
         }
         let shown = q.value_in(q.unit).unwrap_or(q.stored);
@@ -134,40 +165,57 @@ fn target_of(ev: &mut Evaluator<'_, '_>, site: &Site<'_>) -> Result<CellAddress,
             _ => return Err(bad()),
         }
     };
-    // A cell nothing supplies is not made by a write: a row that is not there stays not there. A cell directly under a sheet that the catalogue lists
-    // (`Width` where no sheet holds one) is the sheet's own, with its default, and may be written.
+    // A row or a section that is not there is not made by a write. A cell that the sheet can hold there and does not (`LockWidth` at its default, the `Checked` of a row of
+    // `Actions` that gives none) is the sheet's own, with its default, and may be written.
     let exists = ev
         .res
         .resolve(&sheet, &addr)
-        .is_some_and(|found| found.formula.cell.is_some() || found.value.cell.is_some() || (addr.row.is_none() && found.listed));
+        .is_some_and(|found| found.formula.cell.is_some() || found.value.cell.is_some() || (found.listed && sheet_can_hold(&ev.res, &sheet, &addr)));
     if !exists {
         return Err(Value::Error(CellError::Ref));
     }
     Ok(CellAddress::new(sheet, addr))
 }
 
-/// Keeps an effect with the cell being worked out (`EvalCtx::setf_open`), charged to the memory of the working-out; one past [`MAX_SETF_QUEUED`] in that cell is not
+/// Whether a cell the catalogue lists has a place at `addr` on `sheet`: a cell of the page-sheet class on a page or a master's page sheet, a style's own cell on a style and the other
+/// direct cells on any sheet, a cell of a section that is there, and a cell of a row that is there.
+pub fn sheet_can_hold(res: &Resolver<'_>, sheet: &SheetRef, addr: &CellAddr) -> bool {
+    match (&addr.section, &addr.row) {
+        (None, _) => match cell_info(None, addr.cell.as_str()).class {
+            CellClass::PageSheet => SheetKind::of(sheet) == SheetKind::Page,
+            CellClass::StyleFlag(_) | CellClass::StyleLocal => SheetKind::of(sheet) == SheetKind::Style,
+            _ => true,
+        },
+        (Some(section), None) => res.section_layers(sheet, section).is_some_and(|layers| !layers.is_empty()),
+        (Some(section), Some(row)) => {
+            res.row_cell_names(sheet, section, row).is_some_and(|names| !names.is_empty())
+                || res.effective_row_keys(sheet, section).is_some_and(|rows| rows.iter().any(|r| &r.key == row))
+        }
+    }
+}
+
+/// Keeps an effect with the cell being worked out (`EvalCtx::calls`), charged to the memory of the working-out; one past [`MAX_SETF_QUEUED`] in that cell is not
 /// kept and is counted, to be dropped when the cell asks ([`ask`]). The cell's result carries it, and it is queued only if the cell is worked out as itself.
 fn queue(ev: &mut Evaluator<'_, '_>, effect: SetfEffect) {
-    if ev.ctx.setf_open.len() >= MAX_SETF_QUEUED {
-        ev.ctx.setf_open_over = ev.ctx.setf_open_over.saturating_add(1);
+    if ev.ctx.calls.effects.len() >= MAX_SETF_QUEUED {
+        ev.ctx.calls.over = ev.ctx.calls.over.saturating_add(1);
         return;
     }
     let bytes = (effect.formula.source.len() as u64).saturating_add(crate::rules::KEY_BYTES);
     if ev.ctx.hold_bytes(bytes) {
-        ev.ctx.setf_open.push(effect);
+        ev.ctx.calls.effects.push(effect);
     }
 }
 
 /// The calls of the cell about to be worked out begin empty: the list of the cell being worked out now (an outer one, when this cell is read in the middle of its
 /// formula) is set aside, and handed back to [`close_calls`].
-pub(crate) fn open_calls(ctx: &mut EvalCtx) -> (Vec<SetfEffect>, u64) {
-    (std::mem::take(&mut ctx.setf_open), std::mem::take(&mut ctx.setf_open_over))
+pub(crate) fn open_calls(ctx: &mut EvalCtx) -> OpenCalls {
+    std::mem::take(&mut ctx.calls)
 }
 
 /// The cell's working-out is over: its calls (and how many were past the most one cell keeps) are what it reached, and the outer cell's list is put back.
-pub(crate) fn close_calls(ctx: &mut EvalCtx, outer: (Vec<SetfEffect>, u64)) -> (Vec<SetfEffect>, u64) {
-    (std::mem::replace(&mut ctx.setf_open, outer.0), std::mem::replace(&mut ctx.setf_open_over, outer.1))
+pub(crate) fn close_calls(ctx: &mut EvalCtx, outer: OpenCalls) -> OpenCalls {
+    std::mem::replace(&mut ctx.calls, outer)
 }
 
 /// **The cell at `at` was worked out as itself, giving `out`: its calls ask for their writes**, in the order they were reached, past [`MAX_SETF_QUEUED`] queued in one
@@ -193,13 +241,29 @@ pub(crate) fn ask(ev: &mut Evaluator<'_, '_>, at: &CellAddress, out: &CellEval) 
     ev.ctx.setf_dropped = ev.ctx.setf_dropped.saturating_add(dropped);
 }
 
-/// Whether the cell already holds this formula text of its own.
+/// Whether the cell already holds what the effect writes: this formula text of its own, or, with no formula, the number the text is.
 fn holds(doc: &Document, effect: &SetfEffect) -> bool {
     let Some(sheet) = doc.sheet_of(&effect.target.sheet) else { return false };
     match sheet.lookup(&effect.target.addr) {
-        Lookup::Found(cell) => matches!(&cell.formula, FormulaSlot::Local(f) if f.source == effect.formula.source),
+        Lookup::Found(cell) => match &cell.formula {
+            FormulaSlot::Local(f) => f.source == effect.formula.source,
+            FormulaSlot::Absent => is_the_number_of(&effect.formula, cell),
+            FormulaSlot::Inherit | FormulaSlot::NoFormula => false,
+        },
         Lookup::Missing | Lookup::Deleted => false,
     }
+}
+
+/// Whether `formula` is a number alone, and the one `cell` holds as its value, in the same unit or in none written.
+fn is_the_number_of(formula: &Formula, cell: &Cell) -> bool {
+    let (Ok(Expr::Number(literal)), Some(value), None) = (&formula.ast, &cell.value, &cell.error) else { return false };
+    let Some(written) = literal.quantity() else { return false };
+    let unit = cell.unit.as_deref();
+    let same_unit = match written.unit {
+        Unit::Unitless => unit.is_none_or(|held| !held.trim().eq_ignore_ascii_case("STR")),
+        other => unit.and_then(parse_unit) == Some(other),
+    };
+    same_unit && value.number() == Some(written.stored)
 }
 
 /// Makes the writes of `effects` and counts them in `report`. Of the calls that name one cell the last wins, as the writes are made in the order the calls were
@@ -207,7 +271,7 @@ fn holds(doc: &Document, effect: &SetfEffect) -> bool {
 /// already: **a round that leaves the cells as it found them has written nothing**, which is how a pair of calls that write one cell two texts, each time they
 /// are worked out, comes to rest. A write past `left` is dropped, and one the model refuses (a row marked deleted, a limit) is refused. → the cells that were
 /// written, which what reads them is worked out again from.
-fn perform(doc: &mut Document, effects: Vec<SetfEffect>, left: &mut usize, report: &mut CommitReport) -> Vec<(SheetRef, CellAddr)> {
+pub(crate) fn perform(doc: &mut Document, effects: Vec<SetfEffect>, left: &mut usize, report: &mut CommitReport) -> Vec<(SheetRef, CellAddr)> {
     let mut last: HashMap<&CellAddress, usize> = HashMap::with_capacity(effects.len());
     for (at, effect) in effects.iter().enumerate() {
         last.insert(&effect.target, at);

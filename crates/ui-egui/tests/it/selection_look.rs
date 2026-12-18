@@ -4,13 +4,16 @@
 //! ends. What is checked is what the last frame painted (the shapes egui was given), found by the colours of the theme's tokens; the sizes are points and do not
 //! change with the zoom.
 
+use diacraft_testkit::package::{cell, shape};
 use diacraft_ui_egui::theme::{Tokens, select};
 use egui::epaint::ColorMode;
 use egui::{Color32, Modifiers, Pos2, Rect, Shape, pos2};
 use serde_json::json;
 
 use crate::editing::{at, edit_window, frame_of, shape_ids, three_shapes};
-use crate::support::{Rest, Window, button, click, move_to, run_command};
+use crate::fixture::{placed, rectangle};
+use crate::operations::developer_window;
+use crate::support::{Rest, TempDir, Window, button, click, move_to, run_command};
 
 /// Every shape the last frame painted, groups opened, in painting order.
 pub(crate) fn painted(w: &Window) -> Vec<Shape> {
@@ -36,7 +39,7 @@ fn solid(mode: &ColorMode) -> Option<Color32> {
 
 /// The rectangles of the frame colour (or any outline colour) the last frame drew with a stroke of `width` points, whether as a rectangle or as a closed path round a
 /// turned shape, as the places they cover.
-fn outlines(w: &Window, colour: Color32, width: f32) -> Vec<Rect> {
+pub(crate) fn outlines(w: &Window, colour: Color32, width: f32) -> Vec<Rect> {
     painted(w)
         .into_iter()
         .filter_map(|s| match s {
@@ -693,4 +696,93 @@ fn the_combined_box_keeps_its_rotation_handle_while_a_shape_in_it_can_turn() {
     assert!(w.state().selection().is_empty());
     assert_eq!((w.state().session().revision(), undo_steps(&w)), (revision, steps), "no command, no undo step");
     assert_eq!(w.state().ui_panics(), 0);
+}
+
+// ---- the cells that turn marks off -------------------------------------------------------------------------------------
+
+/// The rotation glyphs drawn: the arc of the box grey.
+fn glyphs(w: &Window) -> usize {
+    let t = Tokens::light();
+    painted(w)
+        .into_iter()
+        .filter(|s| match s {
+            Shape::Path(p) => !p.closed && solid(&p.stroke.color) == Some(t.select_box) && (p.stroke.width - select::ROTATE_RING).abs() < 1e-3,
+            _ => false,
+        })
+        .count()
+}
+
+/// A window with a plain square, the first shape, and a second one, with `extra` cells on the first.
+fn two_with(dir: &TempDir, extra: &str) -> Window {
+    let square = |id: u32, x: f64, extra: &str| {
+        shape(
+            id,
+            &[placed(x, 3.0, 2.0, 2.0), cell("FillPattern", "1"), cell("FillForegnd", "#FF0000"), extra.to_owned(), rectangle(2.0, 2.0)].concat(),
+        )
+    };
+    developer_window(dir, &[square(1, 3.0, extra), square(2, 6.0, "")].concat(), [1280.0, 900.0])
+}
+
+fn marks_of_one(dir: &TempDir, extra: &str) -> (usize, usize, usize) {
+    let t = Tokens::light();
+    let mut w = two_with(dir, extra);
+    run_command(&mut w, "edit.select", json!({"ids": [1]}));
+    (outlines(&w, t.select_box, select::BOX_LINE).len(), handles(&w).len(), glyphs(&w))
+}
+
+/// `NoAlignBox` leaves out the thin line and keeps the eight handles and the rotation handle. `NoObjHandles` leaves out the handles.
+#[test]
+fn no_align_box_leaves_out_the_line_and_no_obj_handles_the_handles() {
+    for (extra, want) in [
+        (String::new(), (1, 8, 1)),
+        (cell("NoAlignBox", "1"), (0, 8, 1)),
+        (cell("NoObjHandles", "1"), (1, 0, 0)),
+        ([cell("NoAlignBox", "1"), cell("NoObjHandles", "1")].concat(), (0, 0, 0)),
+    ] {
+        let dir = TempDir::new("select-cells");
+        assert_eq!(marks_of_one(&dir, &extra), want, "(box line, handles, rotation glyph) with `{extra}`");
+    }
+}
+
+/// With `NoObjHandles` a press where a handle would be is a press on the shape: it moves and keeps its size.
+#[test]
+fn a_shape_with_no_obj_handles_is_not_sized_by_a_drag_of_its_corner() {
+    let dir = TempDir::new("select-no-handles");
+    let mut w = two_with(&dir, &cell("NoObjHandles", "1"));
+    run_command(&mut w, "edit.select", json!({"ids": [1]}));
+    crate::editing::drag_with(&mut w, (5.0, 5.0), (5.5, 5.5), Modifiers::NONE);
+    let (_, _, width, height) = frame_of(&w, 1);
+    assert_eq!((width, height), (2.0, 2.0));
+}
+
+/// A shape with `NoAlignBox` selected with a plain one has no frame of its own and counts in the box round both.
+#[test]
+fn a_shape_with_no_align_box_counts_in_the_box_round_several() {
+    let t = Tokens::light();
+    let dir = TempDir::new("select-several-cells");
+    let mut w = two_with(&dir, &cell("NoAlignBox", "1"));
+    run_command(&mut w, "edit.select", json!({"ids": [1, 2]}));
+    let frames: usize = outlines(&w, t.select_frame, select::FRAME).len() + outlines(&w, t.select_frame, select::FRAME_PRIMARY).len();
+    assert_eq!(frames, 1, "only the plain shape has a frame of its own");
+    let combined = outlines(&w, t.select_box, select::BOX_LINE);
+    assert_eq!(combined.len(), 1);
+    let expected = on_screen(&w, 1).union(on_screen(&w, 2)).expand(select::BOX_MARGIN);
+    assert!(near(combined[0], expected), "{:?} against {expected:?}", combined[0]);
+    assert_eq!(handles(&w).len(), 8);
+}
+
+/// Nearly every connector in files has `NoAlignBox` 1: it looks as one without it does, with its two ends.
+#[test]
+fn a_connector_with_no_align_box_looks_as_one_without_it() {
+    let t = Tokens::light();
+    let dir = TempDir::new("select-connector-cells");
+    let mut w = two_with(&dir, "");
+    let wire =
+        w.state_mut().execute("connector.add", &json!({"from": {"x": 3.0, "y": 7.0}, "to": {"x": 7.0, "y": 8.0}})).unwrap()["id"].as_u64().unwrap();
+    run_command(&mut w, "edit.select", json!({"ids": [wire]}));
+    let before = marks_of_selection(&w, &t);
+    w.state_mut().execute("sheet.set_cells", &json!({"id": wire, "writes": [{"cell": "NoAlignBox", "formula": "1"}]})).unwrap();
+    w.rest();
+    assert_eq!(marks_of_selection(&w, &t), before, "a connector has no box either way");
+    assert!(before > 0, "and it has its ends");
 }

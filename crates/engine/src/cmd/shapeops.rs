@@ -1,5 +1,6 @@
 //! The shape operations: Union, Combine, Fragment, Intersect, Subtract, Join, Trim, Offset and Fit Curve. The rules are in
 //! `draw/shapeops/` and `docs/editing-commands.md` ("Shape operations", "Join and Trim" and "Offset and Fit Curve").
+//! Update Alignment Box, the last item of the same menu, is `draw/align_box`.
 //!
 //! Each takes `ids`, the shapes to work on, the first named being the first shape (SHAPEOPS-PRIMARY), and `page`; Offset also a `distance` and Fit Curve a
 //! `tolerance` and `flags`. Each is one undo step, and one that is refused changes nothing and adds no step. A Fit Curve that finds nothing to make smaller
@@ -125,6 +126,19 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             has_document,
             fit_curve
         ),
+        cmd!(
+            "shape.update_alignment_box",
+            "Update Alignment Box",
+            ["Developer", "Shape Design", "Operations"],
+            None,
+            "ids: array of whole numbers, the shapes, one at least, of the page or members of groups: the width and height of each become those of the box round what it \
+             draws (for a group, round its members and its own paths), and nothing drawn moves on the page. A shape with `LockCalcWH`, a 1-D shape, a guide, a picture, \
+             a shape with no path that is no group, one whose formulas would move a point, and one in a group with `LockGroup` are left as they are, and one on a locked \
+             layer is passed over, each listed in the answer's `skipped` with its words. When every shape named is left so, the command is refused in the words of the first; \
+             page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
+            has_document,
+            update_alignment_box
+        ),
     ]
 }
 
@@ -155,6 +169,29 @@ fn operate(s: &mut Session, p: &Value, op: Op, args: &ShapeOpsArgs) -> Result<Va
     Ok(
         json!({ "page": page, "ids": made.produced, "deleted": made.deleted, "kept": made.kept, "changed": made.changed, "not_fitted": made.not_fitted }),
     )
+}
+
+/// `shape.update_alignment_box {ids, page?}` → `{page, ids, unchanged, skipped}`: the `ID`s of the shapes whose frame was written, of those whose box fits already, and
+/// the shapes left as they were, each `{id, why}`. One undo step when anything was fitted.
+fn update_alignment_box(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "shape.update_alignment_box";
+    let ids = required_ids(p, "ids", ID)?;
+    let named = optional_whole(p, "page", ID)?;
+    let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
+    let page = draw::page_holding(doc, named, &ids).ok_or_else(|| bad(ID, "the document has no pages"))?;
+    let done = s.edit_if("Update Alignment Box", |doc| {
+        let done = draw::update_alignment_box(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
+        if done.fitted.is_empty()
+            && done.unchanged.is_empty()
+            && let Some(first) = done.skipped.first()
+        {
+            return Err(if first.by_layer { bad(ID, first.why.clone()) } else { failed(ID, first.why.clone()) });
+        }
+        let changed = !done.fitted.is_empty();
+        Ok((done, changed))
+    })?;
+    let skipped: Vec<Value> = done.skipped.iter().map(|left| json!({ "id": left.id, "why": left.why })).collect();
+    Ok(json!({ "page": page, "ids": done.fitted, "unchanged": done.unchanged, "skipped": skipped }))
 }
 
 fn union(s: &mut Session, p: &Value) -> Result<Value> {

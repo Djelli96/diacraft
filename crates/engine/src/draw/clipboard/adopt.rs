@@ -216,7 +216,7 @@ fn masters(
 }
 
 /// The lists of layers of the shapes, rewritten to the drawing's layers of the same names, made where it has none.
-pub(super) fn carry_layers(
+pub(crate) fn carry_layers(
     doc: &mut Document,
     page: u32,
     from: &Document,

@@ -17,7 +17,9 @@ A linked shape holds the values of one row of a data set as Shape Data fields. L
 6. Leave **Replace existing links** ticked to move linked shapes to the rows they match now, or clear it to leave their links.
 7. Choose **Finish**. The status bar says how many shapes were linked.
 
-The two values must be the same, capitals and spaces included. A shape that matches two rows takes the first, and a shape that matches none stays as it was. All the links are one step of Undo. The next time, the wizard starts with the conditions you used last.
+The two values must be the same, but capitals do not matter and neither do spaces at the end. A value that is empty, or only spaces, matches nothing. A shape that matches two rows takes the first, and a shape that matches none stays as it was. All the links are one step of Undo, called Automatically Link. The next time, the wizard starts with the conditions you used last.
+
+A shape with no data graphic gets the data set's own, which shows a flag for the last column of text and a progress bar for the last column of numbers, unless you applied a design to a shape of the page since.
 
 ## When a shape has a link already {#replace}
 
@@ -25,6 +27,6 @@ A shape holds one row of each data set. When a link would take the place of anot
 
 ## Take a link away {#unlink}
 
-Right-click a linked shape and choose **Data**, then **Unlink from Row**. It takes the links of every shape selected. The shapes keep their fields and values, but nothing refreshes them any more. It is greyed while no shape selected is linked. A script or an agent can use [Unlink from Row](cmd:window.unlinkFromRow) too.
+Right-click a linked shape and choose **Data**, then **Unlink from Row**. It takes the links of every shape selected, as one step of Undo called Unlink Row from Shape. The shapes keep their fields and values, but nothing refreshes them any more. It is greyed while no shape selected is linked. A script or an agent can use [Unlink from Row](cmd:window.unlinkFromRow) too.
 
-To take the links away from rows instead, select the rows in [the External Data window](topic:external-data-window), right-click one and choose **Unlink**. Every link of those rows goes, as one step of Undo, and the rows and the shapes stay. The menu of a row also has **Link to Selected Shapes**, which links the row in focus to the shapes selected.
+To take the links away from rows instead, select the rows in [the External Data window](topic:external-data-window), right-click one and choose **Unlink**. Every link of those rows goes, as one step of Undo called Unlink Row from Shape, and the rows and the shapes stay. The menu of a row also has **Link to Selected Shapes**, which links the row in focus to the shapes selected.

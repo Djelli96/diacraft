@@ -192,7 +192,13 @@ fn a_group_of_the_file_that_a_save_changed_something_under_keeps_its_frame_when_
     let (mut back, bytes, id) = written();
     set_member(&mut back.doc, 1, 1, "PinX", cm(9.5));
     let _ = id;
-    assert_eq!(said(&back, &bytes), [], "a member moved out of a frame that was held: the frame is kept");
+    let saved = real(&back.doc, &bytes, &back.index).unwrap_or_else(|e| panic!("not saved: {e}"));
+    assert_eq!(saved.notes, [], "a member moved out of a frame that was held: the frame is kept");
+    let read = open_bytes(saved.bytes.clone());
+    for name in ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY"] {
+        let (had, got) = (num(&back.doc, &[1], name), num(&read.doc, &[1], name));
+        assert!((had - got).abs() < 1e-6, "a member moved out of a frame that was held: the reopened group's {name} is {got} and the model's {had}");
+    }
     // A member turned: the box is another, and the frame held is not it.
     let (mut back, bytes, id) = written();
     {

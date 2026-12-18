@@ -1067,6 +1067,49 @@ fn v17_a_page_link_is_the_name_of_the_page_with_that_id_and_a_javascript_link_is
 }
 
 #[test]
+fn m_data_r4_a_page_link_before_or_after_the_shape_is_a_reference_that_follows_a_rename() {
+    let links = [("back", "p1"), ("quoted", "p4"), ("forward", "p3"), ("digits", "p5")];
+    let shapes: String = links
+        .iter()
+        .enumerate()
+        .map(|(i, (id, target))| object(id, &format!("label=\"{id}\" link=\"data:page/id,{target}\""), "", "1", 20.0 * i as f64, 0.0, 10.0, 10.0))
+        .collect();
+    let xml = pages("", &[("Earlier", "p1", ""), ("It's", "p4", ""), ("Middle", "p2", &shapes), ("Later", "p3", ""), ("2024", "p5", "")]);
+    let mut read = read_xml(&xml);
+    let page_id = |name: &str| read.doc.pages.iter().find(|p| &*p.name == name).expect("the page").id;
+    let (earlier, middle, later, quoted, digits) = (page_id("Earlier"), page_id("Middle"), page_id("Later"), page_id("It's"), page_id("2024"));
+    let shapes_on = |doc: &diacraft_doc::Document, page: u32| -> Vec<Arc<Shape>> {
+        doc.pages.iter().find(|p| p.id == page).expect("the page").shapes.iter().cloned().collect()
+    };
+    let expected = [
+        ("Earlier", "Pages[Earlier]!ThePage!PAGENAME()"),
+        ("It's", "Pages['It''s']!ThePage!PAGENAME()"),
+        ("Later", "Pages[Later]!ThePage!PAGENAME()"),
+        ("2024", "Pages['2024']!ThePage!PAGENAME()"),
+    ];
+    for (shape, (name, source)) in shapes_on(&read.doc, middle).iter().zip(expected) {
+        let link = &links_of(shape)[0].1;
+        assert_eq!(txt(link, "SubAddress"), name);
+        assert_eq!(formula(link, "SubAddress"), Some(source.to_owned()));
+    }
+    read.doc.rename_page(earlier, "Plan").unwrap();
+    read.doc.rename_page(later, "Site").unwrap();
+    read.doc.rename_page(quoted, "Quote").unwrap();
+    read.doc.rename_page(digits, "Number").unwrap();
+    let report = diacraft_calc::commit(&mut read.doc, &diacraft_calc::Budget::default(), diacraft_calc::EvalOptions::default());
+    assert!(!report.budget_exhausted && !report.memory_exhausted, "{report:?}");
+    let shapes = shapes_on(&read.doc, middle);
+    let target = |shape: &Shape| {
+        let sub = &links_of(shape)[0].1["SubAddress"].text;
+        read.doc.pages.iter().find(|p| &*p.name == sub).map(|p| p.id)
+    };
+    assert_eq!(target(&shapes[0]), Some(earlier), "the link to the page before the shape follows its rename");
+    assert_eq!(target(&shapes[1]), Some(quoted), "a quoted name with a quote in it follows its rename");
+    assert_eq!(target(&shapes[2]), Some(later), "the link to the page after the shape follows its rename");
+    assert_eq!(target(&shapes[3]), Some(digits), "a quoted name of digits follows its rename");
+}
+
+#[test]
 fn m_data_r4_links_of_each_kind_and_the_pages_a_link_names() {
     let cells = [
         object("a", "label=\"\" link=\"https://example.com/a?b=c\" linkTarget=\"_blank\"", "", "1", 0.0, 0.0, 10.0, 10.0),
@@ -1136,6 +1179,23 @@ fn m_data_r5_a_tooltip_is_the_comment_cell_with_its_placeholders_replaced_when_t
     );
     assert_eq!(S(&shapes[1]).t("Comment").as_deref(), Some("By %owner%"), "placeholders off: as written");
     assert!(!S(&shapes[2]).has("Comment"));
+}
+
+#[test]
+fn a_label_and_a_tooltip_hold_nothing_that_turns_text_round() {
+    let wrapped = object("a", "label=\"a\u{202e}b\u{2066}c\" tooltip=\"t\u{202e}u\u{2066}v\"", "", "1", 0.0, 0.0, 10.0, 10.0);
+    let html = labelled("b", "html=1", "d\u{2066}e\u{202e}f", 20.0, 0.0, 10.0, 10.0);
+    let plain = labelled("c", "", "g\u{202e}h\u{2066}i", 40.0, 0.0, 10.0, 10.0);
+    let placeholders =
+        object("d", "label=\"x%owner%y\" tooltip=\"t%owner%u\" placeholders=\"1\" owner=\"p\u{202e}q\u{2066}r\"", "", "1", 60.0, 0.0, 10.0, 10.0);
+    let read = read_cells(&format!("{wrapped}{html}{plain}{placeholders}"));
+    let shapes = top(&read);
+    assert_eq!(text(&shapes[0]), "abc");
+    assert_eq!(S(&shapes[0]).t("Comment").as_deref(), Some("tuv"));
+    assert_eq!(text(&shapes[1]), "def");
+    assert_eq!(text(&shapes[2]), "ghi");
+    assert_eq!(text(&shapes[3]), "xpqry");
+    assert_eq!(S(&shapes[3]).t("Comment").as_deref(), Some("tpqru"));
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------ whole drawings

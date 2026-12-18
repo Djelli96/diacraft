@@ -8,6 +8,8 @@
 //! * The census's other three lists (provisional): the Equipment list's columns are Displayed Text, Description, Manufacturer, Material and Model, the
 //!   Pipeline list's Displayed Text, Description, Line Size, Schedule, Design Pressure, Design Temperature and Quantity, the Instrument list's Displayed Text, Description, Connection Size, Service, Manufacturer and Model; their
 //!   Displayed Text is the shape's text, or its component tag where it has none.
+//! * The Valve list's Displayed Text is the same, and empty while the tag is `V-0`; the four lists' rows are
+//!   in the order of names of their Displayed Text, in the answer, the placed table and the CSV file.
 
 use diacraft_doc::{CellAddr, Owner, Resolver, RowKey, SheetRef, TextPart};
 use diacraft_engine::Session;
@@ -419,7 +421,7 @@ fn the_valve_lists_displayed_text_is_always_there_and_first() {
     run(&mut s, "shape.set_text", json!({"id": first, "page": 1, "text": "Inlet"}));
     let said = report(&mut s, "valve-list");
     assert_eq!(keys(&said), VALVE_KEYS, "the same six columns with text on a valve");
-    assert_eq!(column(&said, "text"), ["Inlet", ""]);
+    assert_eq!(column(&said, "text"), ["", "Inlet"], "the rows go by Displayed Text");
     let path = dir.path("said.csv");
     run(&mut s, "report.export", json!({"report": "valve-list", "path": path}));
     let file = std::fs::read_to_string(&path).unwrap();
@@ -455,7 +457,7 @@ fn the_equipment_lists_displayed_text_is_the_text_or_else_the_tag() {
     run(&mut s, "shape.set_text", json!({"id": first, "page": 1, "text": "Tank"}));
     let said = report(&mut s, "equipment-list");
     assert_eq!(keys(&said), wanted, "the same five columns with text on a shape");
-    assert_eq!(column(&said, "text"), ["Tank", "E-2"], "its own text wins over its tag");
+    assert_eq!(column(&said, "text"), ["E-2", "Tank"], "its own text wins over its tag, and the rows go by Displayed Text");
 }
 
 /// The Pipeline and Instrument lists: Displayed Text first, a pipeline's Quantity is 1 for each row, and a list that matches nothing names every column.
@@ -505,4 +507,117 @@ fn the_csv_of_every_page_has_displayed_text_whether_or_not_a_shape_has_text() {
     run(&mut s, "shape.set_text", json!({"id": valve, "page": page, "text": "Outlet"}));
     assert_eq!(head(&mut s, "e2.csv", "equipment-list"), "Page,Displayed Text,Description,Manufacturer,Material,Model");
     assert_eq!(head(&mut s, "v2.csv", "valve-list"), "Page,Displayed Text,Description,Line Size,Valve Class,Manufacturer,Model");
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------- the valve's tag and the order of the rows
+
+/// The rows of the table `report` places on page 1, a cell for each column, read from its members: the frame, the heading row, then each row.
+fn placed_rows(s: &mut Session, id: &str, columns: usize) -> Vec<Vec<String>> {
+    let table = made_id(&run(s, "report.run", json!({"report": id, "place": true})));
+    let words = member_texts(s, 1, table);
+    words[1 + columns..].chunks(columns).map(<[String]>::to_vec).collect()
+}
+
+/// The records of the CSV file `report.export` writes for `id`, the heading left out. No text here needs a quote.
+fn file_rows(s: &mut Session, id: &str, scope: &str) -> Vec<Vec<String>> {
+    let dir = Dir::new();
+    let path = dir.path("rows.csv");
+    run(s, "report.export", json!({"report": id, "path": path, "scope": scope}));
+    let file = std::fs::read_to_string(&path).unwrap();
+    file.trim_start_matches('\u{feff}').lines().skip(1).map(|line| line.split(',').map(str::to_owned).collect()).collect()
+}
+
+fn describe(s: &mut Session, id: u32, words: &str) {
+    run(s, "shapedata.set", json!({"id": id, "page": 1, "row": "Description", "value": words}));
+}
+
+fn say(s: &mut Session, id: u32, page: u32, words: &str) {
+    run(s, "shape.set_text", json!({"id": id, "page": page, "text": words}));
+}
+
+/// The first field of each row.
+fn firsts(rows: &[Vec<String>]) -> Vec<&str> {
+    rows.iter().map(|r| r[0].as_str()).collect()
+}
+
+/// A valve with a number, read: two Gate valves, the first renumbered `V-3` and the second `V-2`, neither with text, read `V-2` then `V-3`.
+#[test]
+fn a_numbered_valve_with_no_text_is_listed_by_its_tag() {
+    let mut s = us_drawing();
+    let first = drop(&mut s, GATE, 0);
+    let second = drop(&mut s, GATE, 1);
+    give_tag(&mut s, first, "V-3", 3);
+    give_tag(&mut s, second, "V-2", 2);
+    assert_eq!(column(&report(&mut s, "valve-list"), "text"), ["V-2", "V-3"]);
+}
+
+/// Three Gate valves in page order with the tags `V-3`, `V-2` and `V-0` and no text read an empty Displayed Text, `V-2` and `V-3`; with `Main` on the first, empty, `Main` and `V-2`.
+/// A whole row moves, and the placed table and the CSV file take the same order. A text a person typed is shown as it is, `V-0` too.
+#[test]
+fn the_valve_list_goes_by_displayed_text_and_leaves_v_0_empty() {
+    let mut s = us_drawing();
+    let ids = [drop(&mut s, GATE, 0), drop(&mut s, GATE, 1), drop(&mut s, GATE, 2)];
+    give_tag(&mut s, ids[0], "V-3", 3);
+    give_tag(&mut s, ids[1], "V-2", 2);
+    for (id, words) in ids.into_iter().zip(["first", "second", "third"]) {
+        describe(&mut s, id, words);
+    }
+    let answer = report(&mut s, "valve-list");
+    assert_eq!(column(&answer, "text"), ["", "V-2", "V-3"]);
+    assert_eq!(column(&answer, "description"), ["third", "second", "first"], "a row moves whole");
+
+    say(&mut s, ids[0], 1, "Main");
+    let answer = report(&mut s, "valve-list");
+    assert_eq!(column(&answer, "text"), ["", "Main", "V-2"]);
+    assert_eq!(column(&answer, "description"), ["third", "first", "second"]);
+    let file = file_rows(&mut s, "valve-list", "page");
+    assert_eq!(firsts(&file), ["", "Main", "V-2"]);
+    let table = placed_rows(&mut s, "valve-list", VALVE_KEYS.len());
+    assert_eq!(firsts(&table), ["", "Main", "V-2"]);
+    assert_eq!(table.iter().map(|r| r[1].as_str()).collect::<Vec<_>>(), ["third", "first", "second"]);
+
+    say(&mut s, ids[2], 1, "V-0");
+    assert_eq!(column(&report(&mut s, "valve-list"), "text"), ["Main", "V-0", "V-2"]);
+}
+
+/// The Equipment, Pipeline and Instrument lists go by the same order of names: lowercase first (`Alpha`, `beta`, `Zeta`), whatever the order of the page, and rows of one Displayed Text keep
+/// the order of the page.
+#[test]
+fn the_other_process_lists_go_by_displayed_text_not_by_the_page() {
+    let mut s = us_drawing();
+    for (column_of, master) in [VESSEL, PIPELINE, INDICATOR].into_iter().enumerate() {
+        for (row, words) in ["Zeta", "beta", "Alpha"].into_iter().enumerate() {
+            let at = u32::try_from(column_of * 8 + row).unwrap();
+            let id = drop(&mut s, master, at);
+            say(&mut s, id, 1, words);
+        }
+    }
+    for list in ["equipment-list", "pipeline-list", "instrument-list"] {
+        assert_eq!(column(&report(&mut s, list), "text"), ["Alpha", "beta", "Zeta"], "{list}");
+        assert_eq!(firsts(&file_rows(&mut s, list, "page")), ["Alpha", "beta", "Zeta"], "{list}: the file");
+    }
+
+    let mut s = us_drawing();
+    for (at, words) in ["one", "two"].into_iter().enumerate() {
+        let id = drop(&mut s, VESSEL, u32::try_from(at).unwrap());
+        say(&mut s, id, 1, "same");
+        describe(&mut s, id, words);
+    }
+    assert_eq!(column(&report(&mut s, "equipment-list"), "description"), ["one", "two"], "one Displayed Text keeps the page's order");
+}
+
+/// With every page, the pages stay in the order of the drawing and each page's records go by Displayed Text.
+#[test]
+fn the_csv_of_every_page_orders_each_page_by_displayed_text() {
+    let mut s = us_drawing();
+    let page = add_page(&mut s);
+    for (at, (on, words)) in [(1, "d"), (1, "c"), (page, "b"), (page, "a")].into_iter().enumerate() {
+        let id = drop_at(&mut s, VESSEL, on, 1.0 + f64::from(u32::try_from(at).unwrap()), 2.0);
+        say(&mut s, id, on, words);
+    }
+    let rows = file_rows(&mut s, "equipment-list", "all");
+    assert_eq!(rows.iter().map(|r| r[1].as_str()).collect::<Vec<_>>(), ["c", "d", "a", "b"]);
+    assert_eq!(rows[0][0], rows[1][0]);
+    assert_eq!(rows[2][0], rows[3][0]);
+    assert_ne!(rows[0][0], rows[2][0]);
 }

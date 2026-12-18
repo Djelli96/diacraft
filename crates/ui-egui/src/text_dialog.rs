@@ -1049,8 +1049,15 @@ fn font_tab(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, fonts: Option<&[String]
 /// The Language list: the language's English name in the box; the list opens with a box that narrows it by a name or a tag.
 fn language_list(ui: &mut Ui, d: &mut TextDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
     let now = d.draft.language.clone().or_else(|| d.start.language.clone());
-    let this =
-        LanguageBox { name: "textdialog.language", languages: &d.languages, kept: [None, None], chosen: now.as_deref(), enabled: true, width: 190.0 };
+    let this = LanguageBox {
+        name: "textdialog.language",
+        languages: &d.languages,
+        kept: [None, None],
+        chosen: now.as_deref(),
+        enabled: true,
+        width: 190.0,
+        caption: None,
+    };
     if let Some(tag) = language_box(ui, &this, &mut d.language_filter, seen) {
         d.draft.language = Some(tag);
     }

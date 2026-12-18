@@ -25,7 +25,7 @@ use crate::support::{Rest, Window, button, click, fast_window, move_to, press, r
 const CTRL: Modifiers = Modifiers::COMMAND;
 const CTRL_SHIFT: Modifiers = Modifiers { alt: false, ctrl: false, shift: true, mac_cmd: false, command: true };
 
-fn enabled(w: &Window, name: &str) -> bool {
+pub(crate) fn enabled(w: &Window, name: &str) -> bool {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).enabled
 }
 
@@ -66,7 +66,7 @@ fn undo(w: &mut Window) {
 }
 
 /// A right click at `pos`: the pointer comes, the button goes down and up.
-fn right_click(w: &mut Window, pos: Pos2) {
+pub(crate) fn right_click(w: &mut Window, pos: Pos2) {
     for _ in 0..3 {
         move_to(w, pos);
     }
@@ -78,7 +78,7 @@ fn right_click(w: &mut Window, pos: Pos2) {
 }
 
 /// The texts egui was asked to put on the system clipboard in the last frame.
-fn system_copies(w: &Window) -> Vec<String> {
+pub(crate) fn system_copies(w: &Window) -> Vec<String> {
     w.output()
         .platform_output
         .commands
@@ -91,7 +91,7 @@ fn system_copies(w: &Window) -> Vec<String> {
 }
 
 /// The three shapes of [`three_shapes`], a rectangle at (3, 6), a diamond at (7, 6) and an ellipse at (5, 3), with the rectangle selected.
-fn three() -> (Window, Vec<u32>) {
+pub(crate) fn three() -> (Window, Vec<u32>) {
     let mut w = edit_window([1280.0, 900.0]);
     let ids = three_shapes(&mut w);
     click_at(&mut w, 3.0, 6.0);
@@ -379,7 +379,7 @@ fn assert_grouped_alone(w: &Window, ids: &[u32], inside: u32, steps_before: usiz
     let members: Vec<u32> = doc.shape(&place).unwrap().children.iter().map(|s| s.id).collect();
     assert_eq!(members, [inside], "{how}: the group holds the rectangle");
     assert_eq!(undo_len(w), steps_before + 1, "{how}: one undo step");
-    assert_eq!(w.state().session().history().and_then(|h| h.next_undo_label()), Some("Group shapes"), "{how}");
+    assert_eq!(w.state().session().history().and_then(|h| h.next_undo_label()), Some("Group"), "{how}");
 }
 
 /// Group renders live for one rectangle. The Home tab's Group menu groups it.

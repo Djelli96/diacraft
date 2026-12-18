@@ -229,11 +229,17 @@ fn margins_of(doc: &Document, page: u32) -> Result<Margins, Problem> {
 /// paper and how far the shapes go. `None` for a page that shows no shape. A page that would pass the limits is refused in words.
 /// The Page Setup dialog's Preview asks it at the scale its draft holds.
 pub fn plan_fit(doc: &Document, page: u32, k: Option<f64>) -> Result<Option<FitPlan>, Problem> {
+    plan_around(doc, page, k, None, 0.0)
+}
+
+/// [`plan_fit`] with the box `also`, in drawing units, taken in beside what measures, and `room` inches of white space round the whole of it, beside the page's margins.
+pub(crate) fn plan_around(doc: &Document, page: u32, k: Option<f64>, also: Option<kurbo::Rect>, room: f64) -> Result<Option<FitPlan>, Problem> {
     let reader = Reader::new(doc);
     let g = geometry(doc, &reader, page)?;
     let k = k.unwrap_or(g.k);
     let margins = margins_of(doc, page)?;
-    let Some(contents) = contents_box(doc, page, k)? else { return Ok(None) };
+    let also = also.and_then(|more| PaperBox::of_rect(kurbo::Rect::new(more.x0 / k, more.y0 / k, more.x1 / k, more.y1 / k)));
+    let Some(contents) = contents_box(doc, page, k)?.map(|drawn| also.map_or(drawn, |more| drawn.union(more)).grown(room)) else { return Ok(None) };
     let width = (contents.right - contents.left + margins.left + margins.right).max(MIN_PAGE_INCHES);
     let height = (contents.top - contents.bottom + margins.top + margins.bottom).max(MIN_PAGE_INCHES);
     if !(width.is_finite() && height.is_finite()) || width > MAX_PAGE_INCHES || height > MAX_PAGE_INCHES {
@@ -253,7 +259,13 @@ pub fn plan_fit(doc: &Document, page: u32, k: Option<f64>) -> Result<Option<FitP
 /// Fits page `page` to its drawing: writes the page's size, its size type and Auto Size, carries its shapes, and works out what
 /// reads them. → the plan and whether the document changed.
 pub fn fit_to_drawing(doc: &mut Document, page: u32) -> Result<Fitted, Problem> {
-    let Some(plan) = plan_fit(doc, page, None)? else { return Ok(Fitted { plan: None, changed: false }) };
+    fit_around(doc, page, None, 0.0)
+}
+
+/// [`fit_to_drawing`] with the box `also`, in drawing units, taken in: what an importer knows to be drawn outside the box measures, as the text of a connector is. `room` inches of
+/// white space stand round the whole of it, beside the page's margins.
+pub(crate) fn fit_around(doc: &mut Document, page: u32, also: Option<kurbo::Rect>, room: f64) -> Result<Fitted, Problem> {
+    let Some(plan) = plan_around(doc, page, None, also, room)? else { return Ok(Fitted { plan: None, changed: false }) };
     let (k, writes) = {
         let reader = Reader::new(doc);
         let g = geometry(doc, &reader, page)?;

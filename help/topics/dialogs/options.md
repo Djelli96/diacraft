@@ -1,9 +1,9 @@
 ---
 id: options
 title: Set DiaCraft's options
-summary: The Options dialog: ScreenTips, recovery copies, the Developer tab, and the Advanced settings for selecting, connection points, recent drawings and the start.
-keywords: options, settings, preferences, save, autorecover, recovery copies, customize ribbon, developer tab, developer mode, advanced, select shapes partially, minimum distance, connection points, screentips, tooltips, recent documents, new screen on launch, keytips, mac, screentip style, show other screentips, shortcut keys, collapse search box, general
-description: The Options dialog of DiaCraft: choose what ScreenTips show, how often recovery copies are saved, show the Developer tab, and set selecting and the start.
+summary: The Options dialog: ScreenTips, spelling, recovery copies, the display language, the Developer tab, and settings for selecting, points and the start.
+keywords: options, settings, preferences, language, display language, regional format, translation, save, autorecover, recovery copies, customize ribbon, developer tab, developer mode, advanced, select shapes partially, minimum distance, connection points, screentips, tooltips, recent documents, new screen on launch, keytips, mac, screentip style, show other screentips, shortcut keys, collapse search box, general, proofing, spelling options, custom dictionaries
+description: The Options dialog of DiaCraft: choose the display language, what ScreenTips show, how often recovery copies are saved, and set selecting and the start.
 ---
 The Options dialog holds the settings that are yours rather than a drawing's. Most are kept with your settings for the next time you start DiaCraft; the few that are not say so below.
 
@@ -11,7 +11,9 @@ The Options dialog holds the settings that are yours rather than a drawing's. Mo
 
 Choose **File**, then **Options** at the foot of the File view's rail. The File view closes behind the dialog. You can also right-click the ribbon and choose [Customize the Ribbon...](ctl:RibbonCustomize), which opens the dialog on Customize Ribbon.
 
-The list at the left names ten pages: General, Proofing, Save, Language, Accessibility, Advanced, Customize Ribbon, Quick Access Toolbar, Add-ins and Trust Center. General, Save, Customize Ribbon and Advanced work; the others are greyed and are not available yet. The browser version has no Save page, so there the list has one more greyed page.
+The list at the left names ten pages: General, Proofing, Save, Language, Accessibility, Advanced, Customize Ribbon, Quick Access Toolbar, Add-ins and Trust Center. General, Proofing, Save, Language, Customize Ribbon and Advanced work; the others are greyed and are not available yet. The browser version has no Save page, so there the list has one more greyed page.
+
+In a translated window, the dialog's title, the names of the pages, OK and Cancel are in the display language. This topic gives the English names.
 
 ## General {#general}
 
@@ -20,6 +22,23 @@ Under **User Interface options**:
 - **ScreenTip style** chooses what the tips of the ribbon, the Quick Access Toolbar, menus and the File view show: **Show feature descriptions in ScreenTips** (the start: the name, the key, what the control does and **Learn more**), **Don't show feature descriptions in ScreenTips** (the name, the key and why a greyed control cannot be used) or **Don't show ScreenTips**. See [ScreenTips](topic:screentips).
 - **Collapse the Search box by default**: on, the title bar shows a magnifier in place of the search box.
 
+## Proofing {#proofing}
+
+These settings are what the spelling check skips and flags. **OK** sends [Proofing Options](cmd:proofing.options), and they are kept with your settings.
+
+Under **When correcting spelling**:
+
+- **Ignore words in UPPERCASE**, **Ignore words that contain numbers** and **Ignore Internet and file addresses** leave those words alone. They are on at first.
+- **Flag repeated words**: on at first, a word written twice in a row is flagged.
+- **Suggest from main dictionary only**: off at first. When on, your own dictionaries are not used.
+- **Custom Dictionaries...** opens your word lists. See [Your words](topic:check-spelling#words).
+
+Under **When checking as you type**:
+
+- **Check spelling as you type**: on at first, a red wavy line marks a wrong word while you edit a text.
+- **Hide spelling errors**: off at first. It works only while the check as you type is on.
+- **Check grammar (DiaCraft)** and **AutoCorrect Options...** are greyed: they come in DiaCraft 0.3.1.
+
 ## Save {#save}
 
 The desktop app writes **recovery copies** of a drawing that has unsaved changes, so that work is not lost when the program ends without saving. Under **Recovery copies**:
@@ -27,6 +46,19 @@ The desktop app writes **recovery copies** of a drawing that has unsaved changes
 - **Save AutoRecover information every n minutes**: ticked at first, with ten minutes. Type a whole number from 1 to 120 in the box, or clear the check box to write no copies; the box is greyed while the check box is clear. A number outside 1 to 120 is refused in words, and the dialog stays open on this page. OK sends [AutoRecover Interval](cmd:window.recoveryInterval), and the choice is kept with your settings.
 
 A copy is a file of its own in a folder of the program's, never your drawing's file, and a drawing you have not changed gets none. After an unexpected close the next start lists the copies, and File, [Recover Drawings](cmd:window.recover) lists them again: see [Reopen drawings](topic:reopen-drawings#recovery). The browser version writes no copies.
+
+## Language {#language}
+
+Under **Editing languages**, keep the languages you write in: **Add a language**, **Remove** and **Set as Preferred**. The preferred one is the language of new drawings. A marked language that has no dictionary offers **Add a dictionary from a file...**: choose an `.aff` file and its `.dic` file, or a `.zip` or `.oxt` archive. The desktop programs find the other file of a pair beside the first and keep the dictionary with your settings. The browser version asks for one file at a time, uses the dictionary at once, and keeps it only until you close the page. OK sends [Editing Languages](cmd:language.editing), and the choice is kept with your settings. See [Set the language of text](topic:set-the-language#editing).
+
+Under **Display language**, choose the language of the window:
+
+- **Use the system's language (now: ...)** follows your system, or your browser, and shows English when none of its languages is offered. It is the start.
+- **English**, or a language by its own name: Dansk, Deutsch, Español, Français, Italiano, Português (Brasil) or Svenska.
+
+Under the list, a translated language says that an AI translated it, with a link to how to send a correction, and which parts of the window are translated so far. OK sends [Display Language](cmd:window.displayLanguage), and the window changes at once. The browser version fetches a translation the first time that language is shown, and shows English until it has come. The choice is kept with your settings.
+
+Under **Regional format**, choose how the dates of print headers and footers are written: **As the system** (the start) or **As the display language**. OK sends [Regional Format](cmd:window.regionalFormat).
 
 ## Customize Ribbon {#customize-ribbon}
 

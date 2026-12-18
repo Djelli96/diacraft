@@ -9,6 +9,7 @@ use super::{FAMILIES, mine};
 use crate::Session;
 use crate::draw::actions::{Behaviour, Dialog, Literal, Local};
 use crate::stencil::family_general::figure::{Facts, Kind};
+use crate::stencil::flowchart::b01_tests::every_item;
 use crate::stencil::flowchart_tests::{ink_near, render};
 use crate::stencil::hooks::blocks::{FILLED, SHARED_WITH_BLOCKS};
 use crate::stencil::look::Flag;
@@ -240,7 +241,8 @@ fn the_moved_stars_and_cross_and_the_ribbon_are_found_by_their_former_ids_and_na
     ] {
         assert_eq!(find_master(key).map(|m| m.id), Some(id), "{key}");
     }
-    assert_eq!(find_master("decorative.star-5").map(|m| m.guid()).unwrap(), "{D1AC0004-0000-4000-8000-000000000001}", "the identity it had");
+    // Its series stays, with the ordinal it writes as a Basic Shapes master that holds no `ObjType` (item 1, `meta/renewed.rs`).
+    assert_eq!(find_master("decorative.star-5").map(|m| m.guid()).unwrap(), "{D1AC0004-0000-4000-8000-000000000020}", "the identity it writes");
     for kept in ["decorative.star-8", "decorative.burst"] {
         assert!(decorative.listed().any(|m| m.id == kept), "{kept} stays in Decorative Shapes");
     }
@@ -326,8 +328,8 @@ fn each_dropped_master_lists_the_shown_menu_items_of_its_spec_in_order_and_holds
             let (x, y) = ((n % 6) as f64 * 1.3 + 1.0, (n / 6) as f64 * 0.9 + 1.0);
             let id = id_of(&drop_in(&mut s, stencil, f.name, x, y));
             let page = page(&s);
-            let menu = run(&mut s, "shape.actions", json!({"id": id, "page": page}));
-            let got: Vec<&str> = menu["items"].as_array().unwrap().iter().filter_map(|item| item["label"].as_str()).collect();
+            let menu = every_item(&run(&mut s, "shape.actions", json!({"id": id, "page": page})));
+            let got: Vec<&str> = menu.iter().filter_map(|item| item["label"].as_str()).collect();
             let want: Vec<&str> = f.actions.iter().filter(|a| !a.hidden).map(|a| a.label).collect();
             if got != want {
                 bad.push(format!("{}: shows {got:?}, the spec {want:?}", f.id));
@@ -388,8 +390,8 @@ fn held(s: &mut Session, id: u32, name: &str) -> f64 {
 /// The item of the shortcut menu of the shape `id` that names the row `row`, if the menu shows it.
 fn menu_item(s: &mut Session, id: u32, row: &str) -> Option<Value> {
     let page = page(s);
-    let menu = run(s, "shape.actions", json!({"id": id, "page": page}));
-    menu["items"].as_array().unwrap().iter().find(|item| item["row"].as_str().is_some_and(|r| r.eq_ignore_ascii_case(row))).cloned()
+    let menu = every_item(&run(s, "shape.actions", json!({"id": id, "page": page})));
+    menu.into_iter().find(|item| item["row"].as_str().is_some_and(|r| r.eq_ignore_ascii_case(row)))
 }
 
 /// Every declared effect runs from the shortcut menu (`shape.run_action`) on a dropped figure: each shown row can be chosen, a choice and a toggle write their cell and read

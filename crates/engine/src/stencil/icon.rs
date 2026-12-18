@@ -78,6 +78,8 @@ pub enum IconProblem {
     NotBase64,
     /// Not looked at: the stencil's icons together are more text than a listing reads ([`MAX_ICON_SCAN`]).
     Skipped,
+    /// The master the icon is in could not be read from the stencil's file.
+    MasterNotRead,
 }
 
 impl IconProblem {
@@ -87,6 +89,7 @@ impl IconProblem {
             IconProblem::TooLarge => "too large",
             IconProblem::NotBase64 => "not base64",
             IconProblem::Skipped => "not read, since the stencil holds more icon text than is read",
+            IconProblem::MasterNotRead => "not read, since the master could not be read from the stencil's file",
         }
     }
 }

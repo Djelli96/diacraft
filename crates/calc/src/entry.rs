@@ -28,7 +28,7 @@
 use std::sync::Arc;
 
 use diacraft_doc::{CellAddr, Document, SheetRef};
-use diacraft_formula::{MAX_SOURCE_BYTES, ParseError, ParseErrorKind};
+use diacraft_formula::{Formula, MAX_SOURCE_BYTES, ParseError, ParseErrorKind};
 
 use crate::cells::{clipping_path_result, is_action_cell};
 use crate::eval::{Budget, CellAddress, Env, EvalCtx, EvalOptions, Evaluator, OperandMode};
@@ -75,6 +75,25 @@ pub fn evaluate_text_with(doc: &Document, sheet: &SheetRef, at: Option<&CellAddr
     Evaluated { result, steps: ctx.stats.steps, nodes, budget_exhausted: ctx.stats.budget_exhausted }
 }
 
+impl Evaluator<'_, '_> {
+    /// In the `Live` mode, works the cells `formula` names out first, deepest first and without recursion, as a cell's own formula's would be. The results are in the memo, where the
+    /// evaluation of the formula finds them.
+    pub(crate) fn work_named(&mut self, formula: &Arc<Formula>, env: &Env) {
+        if self.ctx.opts.operands != OperandMode::Live {
+            return;
+        }
+        let Some(facts) = self.facts_of(formula) else { return };
+        for r in facts.named() {
+            if self.exhausted() {
+                return;
+            }
+            if let Ok((on, addr)) = self.locate(r, env) {
+                let _ = self.evaluate_cell(&CellAddress::new(on, addr));
+            }
+        }
+    }
+}
+
 fn run(doc: &Document, ctx: &mut EvalCtx, sheet: &SheetRef, at: Option<&CellAddr>, text: &str) -> (EvalResult, usize) {
     // A text past the parser's limit is refused without a copy of it, as the parser refuses it.
     if text.len() > MAX_SOURCE_BYTES {
@@ -93,7 +112,6 @@ fn run(doc: &Document, ctx: &mut EvalCtx, sheet: &SheetRef, at: Option<&CellAddr
     if at.is_some_and(is_action_cell) {
         return (EvalResult::ActionCell, nodes);
     }
-    let live = ctx.opts.operands == OperandMode::Live;
     let mut ev = Evaluator::new(doc, ctx);
     let mut env = Env::new(sheet.clone(), None);
     env.cell = at.cloned();
@@ -101,18 +119,7 @@ fn run(doc: &Document, ctx: &mut EvalCtx, sheet: &SheetRef, at: Option<&CellAddr
         // The cell is being given this formula: a read of it, by the text or by a cell the text reads, is a cycle, as in the commit.
         ev.ctx.in_progress.insert((sheet.clone(), at.clone()));
     }
-    if live && let Some(facts) = ev.facts_of(&formula) {
-        // The cells the text names are worked out first, deepest first and without recursion, as a cell's own formula's would be.
-        for r in facts.named() {
-            if ev.exhausted() {
-                break;
-            }
-            if let Ok((on, addr)) = ev.locate(r, &env) {
-                // The result is in the memo, where the evaluation of the text finds it.
-                let _ = ev.evaluate_cell(&CellAddress::new(on, addr));
-            }
-        }
-    }
+    ev.work_named(&formula, &env);
     let raw = match at.and_then(|a| crate::fn_color::custom_scheme_value(a, expr)) {
         Some(custom) => custom,
         None => ev.eval(expr, &env),

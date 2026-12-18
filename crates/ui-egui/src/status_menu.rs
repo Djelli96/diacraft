@@ -359,19 +359,52 @@ impl DiacraftApp {
         resp
     }
 
-    /// The row of the Switch Windows menu for the one drawing window, named `name` and marked as the active one. A press on it closes the
-    /// menu, as a press on a row of a menu does, and does nothing more.
-    pub(crate) fn switch_windows_row(&mut self, ui: &mut Ui, t: &Tokens, name: &str) {
+    /// The rows of the Switch Windows menu: one for each window of the drawing in the order they were opened, the one in front marked, and Close Window
+    /// after them, which waits while the drawing has one window. A press on a window's row brings it to the front, and the menu closes, as a press on a row of a menu does.
+    pub(crate) fn switch_windows_rows(&mut self, ui: &mut Ui, t: &Tokens) {
+        let rows = self.view_rows();
+        let several = rows.len() > 1;
+        for row in &rows {
+            // With one window the row has the name it always had; with several each has the number of its window.
+            let element = if several { format!("status.switch_windows.window.{}", row.id) } else { "status.switch_windows.window".to_owned() };
+            if self.switch_windows_row(ui, t, &row.title, row.active, &element) {
+                self.show_view_of_row(row.id);
+            }
+        }
+        ui.separator();
+        if self.close_window_row(ui, t) {
+            self.close_view_of_menu();
+        }
+    }
+
+    /// One row of the Switch Windows menu, named `name` and marked when `ticked`, drawn as the element `element`. → whether it was pressed.
+    fn switch_windows_row(&mut self, ui: &mut Ui, t: &Tokens, name: &str, ticked: bool, element: &str) -> bool {
         let font = theme::font(size::LABEL);
         let width = (MARK + widgets::text_width(ui, name, &font) + 24.0).clamp(SWITCH_MIN_W, SWITCH_MAX_W);
         let (rect, resp) = ui.allocate_exact_size(vec2(width, ROW), Sense::click());
-        resp.widget_info(|| WidgetInfo::selected(egui::Role::CheckBox, true, true, name));
+        resp.widget_info(|| WidgetInfo::selected(egui::Role::CheckBox, true, ticked, name));
         paint_button_bg(ui, rect, &resp, true, false, t, 3);
-        paint_tick(ui.painter(), rect, t);
+        if ticked {
+            paint_tick(ui.painter(), rect, t);
+        }
         let shown = crate::status_bar::elided(ui, name, &font, label_colour(t, true), rect.right() - 10.0 - (rect.left() + MARK));
         let at = pos2(rect.left() + MARK, rect.center().y - shown.size().y * 0.5);
         ui.painter().galley(at, shown, label_colour(t, true));
-        self.note("status.switch_windows.window", rect, true);
+        self.note(element.to_owned(), rect, true);
+        resp.clicked()
+    }
+
+    /// The last row of the menu, Close Window (DiaCraft's own): quiet while the drawing has one window. → whether it was pressed.
+    fn close_window_row(&mut self, ui: &mut Ui, t: &Tokens) -> bool {
+        const LABEL: &str = "Close Window";
+        let enabled = self.command_enabled("window.closeView").is_ok();
+        let font = theme::font(size::LABEL);
+        let (rect, resp) = ui.allocate_exact_size(vec2(SWITCH_MIN_W, ROW), if enabled { Sense::click() } else { Sense::hover() });
+        widgets::name_button(&resp, enabled, LABEL);
+        paint_button_bg(ui, rect, &resp, enabled, false, t, 3);
+        ui.painter().text(pos2(rect.left() + MARK, rect.center().y), Align2::LEFT_CENTER, LABEL, font, label_colour(t, enabled));
+        self.note("status.close_window".to_owned(), rect, enabled);
+        resp.clicked() && enabled
     }
 }
 

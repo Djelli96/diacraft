@@ -9,11 +9,13 @@
 mod canvas_size;
 mod clipboard;
 mod deep_files;
+mod files_turns;
 mod fonts;
 mod glyphs;
 mod html;
 mod loading;
 mod manifest;
+mod my_shapes;
 mod native;
 mod page;
 mod prefs;

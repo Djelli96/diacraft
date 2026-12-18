@@ -89,7 +89,7 @@ fn user_text(shape: &Shape, row: &str) -> Option<String> {
 // ------------------------------------------------------------------------------------------------------------------------------- the list
 
 #[test]
-fn report_list_gives_the_ten_definitions_in_order_each_provisional_within_the_column_cap() {
+fn report_list_gives_the_ten_definitions_in_order_within_the_column_cap() {
     let mut s = Session::isolated();
     let listed = run(&mut s, "report.list", json!({}));
     let ids: Vec<&str> = listed["reports"].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap()).collect();
@@ -125,7 +125,8 @@ fn report_list_gives_the_ten_definitions_in_order_each_provisional_within_the_co
         ]
     );
     for r in listed["reports"].as_array().unwrap() {
-        assert_eq!(r["provisional"], true, "{}: no source gives the columns, so every definition is provisional", r["id"]);
+        // Inventory's columns, order and what it counts are read from the reference's own; no source gives the nine others'.
+        assert_eq!(r["provisional"], r["id"] != "inventory", "{}: only Inventory is not provisional", r["id"]);
         let columns = r["columns"].as_array().unwrap();
         assert!(!columns.is_empty() && columns.len() <= report::MAX_REPORT_COLUMNS, "{}", r["id"]);
         if r["id"] != "inventory" {
@@ -472,12 +473,48 @@ fn past_the_row_cap_the_first_rows_are_kept_and_the_answer_says_so() {
     assert_eq!(answer["rows"].as_array().unwrap().len(), report::MAX_REPORT_ROWS);
     assert_eq!(answer["cut"], true);
     assert!(answer["notes"].to_string().contains("500"), "{}", answer["notes"]);
-    assert_eq!(cell(&answer, 0, "text"), "FT 1", "the first in the page's order");
+    assert_eq!(cell(&answer, 0, "text"), "FT 1", "the first by Displayed Text");
     // Placed, the table holds the rows kept: a member for each cell and the frame.
     let placed = report_run(&mut s, "instrument-list", json!({"place": true}));
     let page = s.document().unwrap().pages.iter().next().unwrap().id;
     let group = shape(&s, page, u32::try_from(placed["id"].as_u64().unwrap()).unwrap());
     assert_eq!(group.children.len(), 1 + report::INSTRUMENT_LIST.columns.len() * (report::MAX_REPORT_ROWS + 1));
+}
+
+/// Past the row cap a process list keeps the first 500 rows by Displayed Text, not the first 500 the walk meets: the placed table is the first 500 records of the CSV file.
+#[test]
+fn past_the_row_cap_a_process_list_keeps_the_first_rows_by_displayed_text() {
+    let n = report::MAX_REPORT_ROWS + 1;
+    // The last shape of the page sorts first.
+    let shapes = (1..=n)
+        .map(|k| {
+            let text = if k == n { "AA".to_owned() } else { format!("FT {k:03}") };
+            instrument(u32::try_from(k).unwrap(), 0.01 * k as f64, &text)
+        })
+        .collect();
+    let mut s = session_with(shapes);
+    let answer = report_run(&mut s, "instrument-list", json!({}));
+    assert_eq!(answer["matched"], n);
+    assert_eq!(answer["cut"], true);
+    let kept: Vec<&str> = (0..report::MAX_REPORT_ROWS).map(|row| cell(&answer, row, "text")).collect();
+    assert_eq!(answer["rows"].as_array().unwrap().len(), report::MAX_REPORT_ROWS);
+    assert_eq!((kept[0], kept[1], kept[report::MAX_REPORT_ROWS - 1]), ("AA", "FT 001", "FT 499"));
+
+    let dir = Dir::new();
+    let path = dir.path("list.csv");
+    run(&mut s, "report.export", json!({"report": "instrument-list", "path": path}));
+    let file = std::fs::read_to_string(&path).unwrap();
+    let records: Vec<&str> = file.lines().skip(1).map(|line| line.split(',').next().unwrap_or_default()).collect();
+    assert_eq!(records.len(), n, "the file holds every match");
+    assert_eq!(records[..report::MAX_REPORT_ROWS], kept[..]);
+
+    let placed = report_run(&mut s, "instrument-list", json!({"place": true}));
+    let page = page_of(&s);
+    let group = shape(&s, page, u32::try_from(placed["id"].as_u64().unwrap()).unwrap());
+    let columns = report::INSTRUMENT_LIST.columns.len();
+    let words = texts(&group);
+    let first_of_each: Vec<&str> = words[1 + columns..].chunks(columns).map(|row| row[0].as_str()).collect();
+    assert_eq!(first_of_each, kept);
 }
 
 #[test]
@@ -513,12 +550,13 @@ fn hostile_text_is_plain_and_cut_at_the_cell_cap() {
     let mut s = session_with(vec![instrument(1, 1.0, &long), instrument(2, 2.0, markup), instrument(3, 3.0, controls), instrument(4, 4.0, "")]);
     let answer = report_run(&mut s, "instrument-list", json!({"place": true}));
     assert_eq!(answer["matched"], 4);
-    let first = cell(&answer, 0, "text");
-    assert_eq!(first.chars().count(), report::MAX_CELL_CHARS);
-    assert!(first.ends_with('\u{2026}'));
+    // The rows go by Displayed Text: no text, the markup, the controls, then the long text.
+    assert_eq!(cell(&answer, 0, "text"), "");
     assert_eq!(cell(&answer, 1, "text"), markup.trim(), "markup is kept as the characters it is");
     assert_eq!(cell(&answer, 2, "text"), "a b c [31md e f");
-    assert_eq!(cell(&answer, 3, "text"), "");
+    let last = cell(&answer, 3, "text");
+    assert_eq!(last.chars().count(), report::MAX_CELL_CHARS);
+    assert!(last.ends_with('\u{2026}'));
     let page = s.document().unwrap().pages.iter().next().unwrap().id;
     let group = shape(&s, page, u32::try_from(answer["id"].as_u64().unwrap()).unwrap());
     for words in texts(&group) {

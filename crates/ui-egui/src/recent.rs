@@ -132,7 +132,7 @@ impl DiacraftApp {
     /// Puts the drawing at `path` at the top of the list, if the person did this and the drawing has a file that is not a stencil. A path the list cannot
     /// keep (not text, too long) is left out in silence: the file stays openable from the dialog, and no log line names it.
     pub(crate) fn record_recent(&mut self, path: &Path) {
-        if !self.person_acts() || self.session.path().is_none() || self.session.source().is_some_and(|f| f.is_stencil()) {
+        if !self.person_acts() || self.session.path().is_none() || self.session.is_stencil() {
             return;
         }
         // `Off` (no list in this run) and a path the list cannot keep are no faults: nothing to tell anyone.

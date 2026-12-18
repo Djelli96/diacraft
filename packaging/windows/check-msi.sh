@@ -11,6 +11,7 @@
 #   * the folder %LocalAppData%\Programs\DiaCraft holds both programs and the five licence files, and packaging/smoke.sh passes on them there;
 #   * its `stencils` folder holds exactly the files the stencil index names, each with its size and SHA-256, and smoke.sh has the command line there drop a master of
 #     a stencil that is a file, which it finds by its own place (the folder `stencils` beside the program);
+#   * its `language-packs` folder holds exactly the language packs of packaging/language-packs.txt, each dictionary with its SHA-256;
 #   * the Start menu shortcut is there, and that folder is on the person's PATH;
 #   * .diacraft, .vsdx, .vssx, .vstx and .odg list DiaCraft in "Open with" and none of them has DiaCraft as the program a double-click opens;
 # then removes it (`msiexec /x ... /qn`) and checks that the folder, the shortcut, the PATH entry and every registry entry are gone. It stops at once if DiaCraft is installed
@@ -70,6 +71,7 @@ done
 # The owner's ruling (2026-11-29): only the portable zip ships the empty `portable` marker; the .msi keeps the settings in %APPDATA%\diacraft.
 [ ! -e "$install_dir/portable" ] || die "the installer put a portable marker in $install_dir: the .msi is not portable"
 check_stencils "$install_dir/stencils" "the installed folder"
+check_language_packs "$install_dir/language-packs" "the installed folder"
 
 step "the programs, where the installer put them"
 # shellcheck disable=SC2086 # the tag is one word, or nothing

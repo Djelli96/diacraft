@@ -85,6 +85,9 @@ pub(crate) fn dressed(shape: &Shape, lack: Lack) -> Option<Shape> {
     Some(own)
 }
 
+#[cfg(kani)]
+mod kani_proofs;
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

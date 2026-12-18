@@ -35,6 +35,7 @@ mod html;
 mod kani_proofs;
 mod num;
 pub mod read;
+pub mod shapes;
 mod target;
 mod text;
 
@@ -48,6 +49,7 @@ use crate::target::SvgTarget;
 pub use diacraft_render::export::{ExportError, Exported, TextMode};
 pub use html::{
     CONTENT_POLICY, DataRow, DataValue, HtmlExported, HtmlLinks, HtmlOptions, HtmlPage, MAX_CELL_CHARS, PageLink, allowed_href, export_html,
+    merge_skipped,
 };
 
 /// What [`export_page`] is asked.

@@ -31,13 +31,14 @@ use super::lists::{
 use super::membership::Graph;
 use super::page::{Page, Rect, Unique};
 use super::settings::{BAND_INCHES, Settings, number_cell, put as put_row};
+use super::swimlane_pool::Pool;
 use crate::draw::ties::{IN_CONTAINER, IN_LIST, LIST_MEMBERS, MEMBERS, Ties};
 use crate::draw::{Problem, checked, page_mut, page_stats, require_page, require_shape, units_per_inch};
 use crate::stencil::Units;
 use crate::stencil::container::Side;
 use crate::stencil::swimlane::{
     DIRECTION_ROW, LANE_LABEL, LIST_DIRECTION_ROW, PHASE_LABEL, Part, XF_BAND_MM, XF_MARGIN_MM, frame_shape, keep_phase_band, keep_strip, lane_shape,
-    list_shape, phase_shape, pool_frame_shape, pool_lane_shape, pool_list_shape, run_right_to_left,
+    list_shape, phase_shape, pool_lane_shape, run_right_to_left,
 };
 
 /// The most lanes, and the most phases, one command makes or a structure is given (a list is laid out up to [`MAX_LIST_MEMBERS`]).
@@ -110,7 +111,7 @@ pub fn phase_side(dir: Dir) -> Side {
 }
 
 /// A part to make: its box `b`, its heading's side, the thickness of its strip and the margin round its members, its label, and the drawing units to a paper inch.
-fn part<'a>(id: u32, b: Screen, side: Side, (band, margin, inch): (f64, f64, f64), text: &'a str) -> Part<'a> {
+pub(super) fn part<'a>(id: u32, b: Screen, side: Side, (band, margin, inch): (f64, f64, f64), text: &'a str) -> Part<'a> {
     let r = b.rect();
     Part { id, centre: r.centre(), size: (r.width().max(1.0e-3), r.height().max(1.0e-3)), side, band, margin, text, inch }
 }
@@ -150,7 +151,7 @@ fn frame_heading(k: f64, units: Units) -> f64 {
 }
 
 /// Puts the ties on the shape's `Relationships` cell (nothing when it has none).
-fn set_ties(shape: &mut Shape, ties: &Ties) {
+pub(super) fn set_ties(shape: &mut Shape, ties: &Ties) {
     let source = ties.print();
     if source == "SUM()" {
         return;
@@ -405,34 +406,14 @@ pub fn create_pool(doc: &mut Document, page: u32, req: PoolCreate<'_>) -> Result
     if count.saturating_add(3) > MAX_SHAPES_PER_PAGE {
         return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
     }
-    let base = highest.max(req.above);
-    let mut ids = [0_u32; 3];
-    for (n, slot) in ids.iter_mut().enumerate() {
-        *slot = base.checked_add(u32::try_from(n + 1).unwrap_or(u32::MAX)).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
-    }
-    let [frame_id, list_id, lane_id] = ids;
-    let (l, t) = (left, -top);
-    let lanes_box = Screen { l: l + strip, t, r: l + width, b: t + height };
-    let whole = Screen { l, ..lanes_box };
-    let (band, margin) = (BAND_INCHES * k, LANE_MARGIN_INCHES * k);
-    let mut frame_ties = Ties::default();
-    frame_ties.add(MEMBERS, list_id);
-    let mut frame = pool_frame_shape(&part(frame_id, whole, Side::Left, (band, 0.0, k), req.name));
-    set_ties(&mut frame, &frame_ties);
-    let mut list_ties = Ties::default();
-    list_ties.add(IN_CONTAINER, frame_id);
-    list_ties.add(LIST_MEMBERS, lane_id);
-    let mut list = pool_list_shape(&part(list_id, lanes_box, Side::Top, (band, 0.0, k), ""), Dir::Down.number());
-    set_ties(&mut list, &list_ties);
-    let mut lane_ties = Ties::default();
-    lane_ties.add(IN_LIST, list_id);
-    let mut lane = pool_lane_shape(&part(lane_id, lanes_box, lane_side(Dir::Down), (band, margin, k), req.lane_label), list_id);
-    set_ties(&mut lane, &lane_ties);
+    let pool = Pool { dir: Dir::Down, left, top, width, height, strip, name: req.name, lanes: vec![(req.lane_label, height)], inch: k };
+    let made = highest.max(req.above).checked_add(1).and_then(|first| super::swimlane_pool::shapes(&pool, first));
+    let (shapes, created) = made.ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
     let list_of_shapes = page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?;
-    for (at, shape) in [frame, list, lane].into_iter().enumerate() {
+    for (at, shape) in shapes.into_iter().enumerate() {
         list_of_shapes.insert_shape(at, Arc::new(shape)).map_err(|_| Problem::failed("the page's list of shapes is too long"))?;
     }
-    Ok(Created { frame: frame_id, lane_list: list_id, lanes: vec![lane_id], phase_list: None, phases: Vec::new() })
+    Ok(created)
 }
 
 /// Where a lane or a phase is put next to another.

@@ -239,6 +239,145 @@ fn two_names_that_compare_equal_and_a_folder_that_is_a_part_are_refused() {
 }
 
 #[test]
+fn names_that_sort_between_a_folder_and_its_parts_in_byte_order_do_not_hide_either_from_the_prefix_rule() {
+    // In plain byte order `/a.bin-x.xml` and `/a.bin.xml` sort between `/a.bin` and `/a.bin/b.xml`, as `-` and `.` come before `/`.
+    let mut w = writer();
+    w.add("/a.bin-x.xml", b"x").unwrap();
+    w.add("/a.bin.xml", b"x").unwrap();
+    w.add("/a.bin", b"x").unwrap();
+    assert_eq!(w.add("/a.bin/b.xml", b"x").unwrap_err().class(), "part_name_prefix");
+    // And the other way: the part under a folder is there first, the neighbours in byte order are added after it.
+    let mut w = writer();
+    w.add("/c/d.xml", b"x").unwrap();
+    w.add("/c-d.xml", b"x").unwrap();
+    w.add("/c.xml", b"x").unwrap();
+    assert_eq!(w.add("/c", b"x").unwrap_err().class(), "part_name_prefix");
+    // The refused adds wrote nothing.
+    let zip = w.finish().unwrap();
+    let names: Vec<_> = read(&zip).parts().map(str::to_owned).collect();
+    assert_eq!(names, ["/c/d.xml", "/c-d.xml", "/c.xml"]);
+}
+
+#[test]
+fn the_prefix_rule_reads_names_in_any_case_and_at_any_depth() {
+    let mut w = writer();
+    w.add("/A/B/C/d.bin", b"x").unwrap();
+    // A folder at each depth of that name, in the other case.
+    for folder in ["/a", "/a/b", "/A/b/C"] {
+        assert_eq!(w.add(folder, b"x").unwrap_err().class(), "part_name_prefix", "{folder}");
+    }
+    // A part under the part, at the next depth and past it.
+    for under in ["/a/b/c/d.bin/e.xml", "/a/b/c/d.bin/e/f.xml"] {
+        assert_eq!(w.add(under, b"x").unwrap_err().class(), "part_name_prefix", "{under}");
+    }
+    // A name that only shares letters with a folder is no part of it.
+    w.add("/a/b/c/d.bin.xml", b"x").unwrap();
+    w.add("/a/b/cc/d.xml", b"x").unwrap();
+    w.add("/a/bb.xml", b"x").unwrap();
+}
+
+#[test]
+fn the_prefix_rule_of_the_writer_is_the_pairs_rule_for_every_order_of_names_that_meet_in_folders() {
+    // Twelve names that are folders of each other, the same name in two cases, and names that share letters with a folder and no more. Every
+    // run of up to four of them, in every order, with repeats: a part is refused for the name of one added before it, for being under one
+    // added before it, and for having one under it. That rule is written here with strings and no ordering.
+    const NAMES: [&str; 12] = [
+        "/a.bin",
+        "/a.bin/b.xml",
+        "/a.bin/b.xml/c.bin",
+        "/a.bin-x.xml",
+        "/a.bin.xml",
+        "/a/b.xml",
+        "/a/b.xml/c.xml",
+        "/A/b.xml",
+        "/a/b.bin",
+        "/a-b.xml",
+        "/a/b/c.xml",
+        "/a/b/c.xml/d.xml",
+    ];
+    let expected = |held: &[String], name: &str| -> &'static str {
+        let folded = name.to_ascii_lowercase();
+        if held.contains(&folded) {
+            "duplicate_part"
+        } else if held.iter().any(|h| folded.starts_with(&format!("{h}/")) || h.starts_with(&format!("{folded}/"))) {
+            "part_name_prefix"
+        } else {
+            "ok"
+        }
+    };
+    let mut runs = 0_u32;
+    let mut run: Vec<usize> = Vec::new();
+    // The runs are counted in base 12: a length, then that many digits.
+    for length in 1..=4_u32 {
+        for number in 0..NAMES.len().pow(length) {
+            run.clear();
+            let mut rest = number;
+            for _ in 0..length {
+                run.push(rest % NAMES.len());
+                rest /= NAMES.len();
+            }
+            let mut w = writer();
+            let mut held: Vec<String> = Vec::new();
+            for &at in &run {
+                let name = NAMES[at];
+                let want = expected(&held, name);
+                match (w.add(name, b"x"), want) {
+                    (Ok(()), "ok") => held.push(name.to_ascii_lowercase()),
+                    (Err(e), want) if e.class() == want => {}
+                    (got, want) => panic!("{run:?}: adding {name:?} gave {got:?}, wanted {want}"),
+                }
+            }
+            // What was kept is a package that reads, with the names that were not refused.
+            let zip = w.finish().unwrap();
+            let mut kept: Vec<String> = read(&zip).parts().map(str::to_ascii_lowercase).collect();
+            kept.sort();
+            let mut want = held;
+            want.sort();
+            assert_eq!(kept, want, "{run:?}");
+            runs += 1;
+        }
+    }
+    assert_eq!(runs, 12 + 144 + 1_728 + 20_736);
+}
+
+#[test]
+fn the_names_of_one_add_all_count_for_the_names_after_them_and_the_parts_before_a_refused_one_are_written() {
+    let mut w = writer();
+    w.add("/z.xml", b"x").unwrap();
+    let parts: [(&str, &[u8]); 5] = [("/a/b.xml", b"1"), ("/a-b.xml", b"2"), ("/a", b"3"), ("/a/c.xml", b"4"), ("/y.xml", b"5")];
+    let error = w.add_all(&parts, diacraft_container::zip::Workers::ONE).unwrap_err();
+    assert_eq!(error.class(), "part_name_prefix");
+    assert!(matches!(&error, WriteError::PartNamePrefix { name } if name == "/a"), "{error}");
+    let zip = w.finish().unwrap();
+    let package = read(&zip);
+    let names: Vec<_> = package.parts().map(str::to_owned).collect();
+    assert_eq!(names, ["/z.xml", "/a/b.xml", "/a-b.xml"]);
+    assert_eq!(package.part("/a/b.xml"), Some(&b"1"[..]));
+    // The same names, with the refused one left out, are written whole.
+    let mut w = writer();
+    w.add_all(&[parts[0], parts[1], parts[3], parts[4]], diacraft_container::zip::Workers::ONE).unwrap();
+    let names: Vec<_> = read(&w.finish().unwrap()).parts().map(str::to_owned).collect();
+    assert_eq!(names, ["/a/b.xml", "/a-b.xml", "/a/c.xml", "/y.xml"]);
+}
+
+#[test]
+fn the_writers_prefix_rule_makes_a_few_name_comparisons_for_each_name_however_deep_the_names_are() {
+    // 4,096 names of 1,009 bytes that share their first 1,001 bytes (500 folders) and part in the last eight: a check that walked the names
+    // added already, or the folders of each, would make millions of comparisons of a kilobyte each.
+    let mut w = writer();
+    diacraft_opc::work::reset();
+    for i in 0..4_096_u32 {
+        w.add(&format!("/{}{i:04}.bin", "a/".repeat(500)), b"x").unwrap();
+    }
+    let comparisons = diacraft_opc::work::name_comparisons();
+    let bytes = diacraft_opc::work::name_bytes();
+    // Measured: 461,472 comparisons (113 for each name: three searches of a tree of up to 4,096 names) of 469.8 MB (a kilobyte for each, as
+    // the names share 1,001 bytes). Checking each name against the ones added before it would make 8.4 million comparisons.
+    assert!(comparisons <= 480_000, "{comparisons} comparisons");
+    assert!(bytes <= 490_000_000, "{bytes} bytes in {comparisons} comparisons");
+}
+
+#[test]
 fn a_part_with_no_content_type_is_refused() {
     let mut w = writer();
     let error = w.add("/visio/mystery.zzz", b"x").unwrap_err();

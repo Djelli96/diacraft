@@ -221,10 +221,12 @@ fn routing_ten_thousand_connectors_again_searches_the_page_for_none_and_reads_th
         assert_eq!((plain.attempted, plain.routed), (CROWD as usize, CROWD as usize), "{route:?}: every connector is routed again");
         assert!(plain.finds <= floor.finds, "{route:?}: the routing searched the page: {} shapes visited, {} without it", plain.finds, floor.finds);
         assert!(plain.connects <= connects, "{route:?}: the routing passed over {} `Connect` rows, the page holds {connects}", plain.connects);
-        // The connection points of A and B, four each, read once; and the jump pass, which reads the new routes of at most one more connector than take part.
+        // The connection points of A and B, four each, read once; the jump pass, which reads the new routes of at most one more connector than take part; and the page's routing scene,
+        // which reads each new route once when the edit's landings are looked for.
         let jumps = (super::MAX_JUMP_PARTICIPANTS as u64 + 1) * 8;
+        let rewritten: u64 = ids.iter().map(|id| own_route_rows(s.document().unwrap(), *id) as u64).sum();
         assert!(
-            plain.rows <= floor.rows + 2 * 4 + jumps,
+            plain.rows <= floor.rows + 2 * 4 + jumps + rewritten,
             "{route:?}: the routing merged {} rows ({} without it): the points of a glued shape are read once for the move",
             plain.rows,
             floor.rows
@@ -529,7 +531,17 @@ fn a_fixed_route_of_more_rows_than_the_crossing_test_reads_is_not_followed_and_n
     let (mut s, a, _, ids) = crowded(CROWD, Route::Zigzag(rows), "never");
     let long = moved(&mut s, a, &format!("10,000 connectors of {rows} rows, never"));
     assert_eq!((long.attempted, long.routed), (CROWD as usize, 0), "tried, and none is followed or written");
-    assert!(long.rows <= yardstick.rows, "a route past the rows is not read: {} rows merged, {} for routes of six", long.rows, yardstick.rows);
+    // The page's routing scene reads the routes of the connectors whose ends the edit moved, within its caps, when the edit's landings are looked for: what that
+    // reads past the yardstick's own scene, which read their routes of six, is allowed and no more.
+    let scene = (u64::from(CROWD) * u64::from(rows).min(super::route_scene::MAX_SCENE_ROWS_EACH as u64))
+        .min(super::route_scene::MAX_SCENE_ROUTE_ROWS as u64)
+        .saturating_sub(u64::from(CROWD) * 6);
+    assert!(
+        long.rows <= yardstick.rows + scene,
+        "a route past the rows is not read: {} rows merged, {} for routes of six, {scene} for the scene",
+        long.rows,
+        yardstick.rows
+    );
     for id in [ids[0], ids[ids.len() - 1]] {
         assert_eq!(own_route_rows(s.document().unwrap(), id), rows as usize, "connector {id} keeps its rows");
     }

@@ -31,8 +31,8 @@ Like the Font group, it works on the shapes you select, in one step of Undo, or,
 
 ## Direction {#direction}
 
-- [Left-to-Right](ctl:TextDirectionLeftToRight) and [Right-to-Left](ctl:TextDirectionRightToLeft) set the reading direction of each paragraph. A right-to-left paragraph is mirrored: its indent and its bullet are on the right, and Align Left puts it against the right side. Use Right-to-Left for languages such as Arabic and Hebrew.
-- [Vertical Text](ctl:TextDirectionVertical) runs the text down the shape in columns, or back across. Only the text turns: the shape keeps its size.
+- [Left-to-Right](ctl:TextDirectionLeftToRight) and [Right-to-Left](ctl:TextDirectionRightToLeft) set the reading direction of each paragraph. A right-to-left paragraph is mirrored: its indent and its bullet are on the right, and Align Left puts it against the right side. Use Right-to-Left for languages such as Arabic and Hebrew. The two buttons show when your [editing languages](topic:set-the-language#editing) include a right-to-left language, or the drawing holds right-to-left text.
+- [Vertical Text](ctl:TextDirectionVertical) runs the text down the shape in columns, or back across. Only the text turns: the shape keeps its size. The button shows when your [editing languages](topic:set-the-language#editing) include an East Asian language, or the drawing holds East Asian text.
 
 ## More settings {#dialog}
 

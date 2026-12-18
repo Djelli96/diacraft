@@ -26,9 +26,10 @@ use crate::error::DrawioError;
 use crate::report::{Reading, Unit};
 
 use super::css::{self, Ctx};
-use super::entity;
 use super::lexer::{Lexer, Tag, Tok};
 use super::{Align, LINE_BREAK, Label, Link, Options, PARA_STEPS, Para, RUN_STEPS, Run, RunFmt, Script, warn};
+use diacraft_container::entity;
+use diacraft_container::text::turns_text_round;
 
 /// The elements this reader follows. A kind that is not here is not followed (its tags are skipped and its text is read).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -639,7 +640,7 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
             self.last_cr = c == '\r';
             return;
         }
-        if !keep_char(c) {
+        if !keep_char(c) || turns_text_round(c) {
             return;
         }
         if self.stack.last().is_some_and(|f| f.pre) {
@@ -673,7 +674,8 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
         self.trailing_space = false;
     }
 
-    /// The text of a plain label: as it stands, each line feed (a carriage return, or a pair) a line break, a character XML cannot hold left out.
+    /// The text of a plain label: as it stands, each line feed (a carriage return, or a pair) a line break, a character XML cannot hold or that turns text round
+    /// left out.
     fn plain(&mut self, text: &str) {
         let mut chars = text.chars().peekable();
         while let Some(c) = chars.next() {
@@ -685,7 +687,7 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
                     self.emit(LINE_BREAK);
                 }
                 '\n' => self.emit(LINE_BREAK),
-                c if keep_char(c) => self.emit(c),
+                c if keep_char(c) && !turns_text_round(c) => self.emit(c),
                 _ => {}
             }
         }

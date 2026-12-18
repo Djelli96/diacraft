@@ -300,8 +300,8 @@ pub(crate) struct Dia {
     /// `diacraft:glue="own"`: the rows of the `Connection` section of a custom shape that names the style start at 0 with its
     /// first listed glue point.
     pub glue_own: bool,
-    /// `diacraft:face`: a custom shape that names the style is a group's face, its own figure (`1`) or its words alone (`text`,
-    /// ORG.GROUPS.ODG), which the reader folds into the group and makes no shape of.
+    /// `diacraft:face`: a custom shape that names the style is a group's face, its own figure (`1`) or its words alone (`text`),
+    /// which the reader folds into the group and makes no shape of.
     pub face: Option<crate::write::groups::FaceMark>,
     /// `diacraft:box`, `diacraft:frame` and `diacraft:turn`, as the attributes have them: the frame a flat drawing keeps for a group on the group's own style, read as an
     /// entry's attributes are. Each at most [`MOST_FRAME_TEXT`] bytes; a longer one reads as none.

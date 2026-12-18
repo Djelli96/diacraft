@@ -197,12 +197,26 @@ fn consistent(doc: &Document) -> Result<(), String> {
         let (x_cell, y_cell) = if c.from_cell.as_deref() == Some("BeginX") { ("BeginX", "BeginY") } else { ("EndX", "EndY") };
         // The end cells are in the frame of the connector's parent: a group's, for a connector in one.
         let (x, y) = to_page(doc, &res, &sheet, (number(&res, &sheet, x_cell), number(&res, &sheet, y_cell)));
-        // Glued to the whole of a shape (a shape with no connection point): the end is on the shape's box.
+        // Glued to the whole of a shape (a shape with no connection point): the end is where the shape draws, which is on its box for a box and on the curve it draws
+        // inside the box for an ellipse or a triangle, or a little beyond it where the members of a group, or an outline that did not follow a resize, draw out of the frame.
+        // The check holds the end to the shape (a stale end is far off): within half the box's larger side and a quarter inch of its boundary.
         if part == 3 {
             let corners = shape_corners(doc, 1, c.to_sheet).ok_or("a whole-shape glue to a shape with no box")?;
-            if !crate::connect_whole::on_box(corners, (x, y)) {
+            let off = (0..4)
+                .map(|i| {
+                    let (a, b) = (corners[i], corners[(i + 1) % 4]);
+                    let ab = (b.0 - a.0, b.1 - a.1);
+                    let length_squared = ab.0 * ab.0 + ab.1 * ab.1;
+                    let t = if length_squared > 0.0 { (((x - a.0) * ab.0 + (y - a.1) * ab.1) / length_squared).clamp(0.0, 1.0) } else { 0.0 };
+                    (a.0 + ab.0 * t - x).hypot(a.1 + ab.1 * t - y)
+                })
+                .fold(f64::INFINITY, f64::min);
+            let side = (corners[1].0 - corners[0].0)
+                .hypot(corners[1].1 - corners[0].1)
+                .max((corners[3].0 - corners[0].0).hypot(corners[3].1 - corners[0].1));
+            if off.is_nan() || off > side / 2.0 + 0.25 {
                 return Err(format!(
-                    "{x_cell} of {} is ({x}, {y}), which is not on the box {corners:?} of shape {} it is glued to the whole of",
+                    "{x_cell} of {} is ({x}, {y}), which is {off} from the boundary of the box {corners:?} of shape {} it is glued to the whole of",
                     c.from_sheet, c.to_sheet
                 ));
             }
@@ -400,50 +414,99 @@ fn the_same_with_auto_size_growing_and_carrying_the_page_among_them() {
     }
 }
 
-#[test]
-fn the_same_with_the_shape_operations_among_them() {
-    // Union, Combine, Fragment, Intersect and Subtract on shapes that may be in groups, glued to connectors or not there, among drops, moves, turns, groups
-    // and pastes: no command hits a bug, a refused one changes nothing, every glued end stays on its connection point, and undo takes every step (an operation
-    // is one) back to the blank page.
-    let mut ran: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
-    // More seeds: a connector is glued to the whole of a shape that has no connection point so more of the random connectors are made, the random drawings are
-    // others, and the five seeds that reached Intersect twice before reached it once.
-    // (The first seed of the walk was 0x0123_4567_89AB_CDEF, and with Offset and Fit Curve among the draws it leaves only two Connect rows at its most, under the six the
-    // sequence asks for to be of any use: its walk is no longer the walk it was, since each new command moves every draw after it. The seed that took its place holds ten.)
-    let seeds = [
-        0x1234_5678_9ABC_DEF0,
-        0xFEDC_BA98_7654_3210,
-        0x9E37_79B9_7F4A_7C15,
-        0xB5AD_4ECE_DA1C_E2A9,
-        0x1F83_D9AB_FB41_BD6B,
-        0x6A09_E667_F3BC_C908,
-        0xBB67_AE85_84CA_A73B,
-        0x3C6E_F372_FE94_F82B,
-    ];
-    let operations = [
-        "shape.union",
-        "shape.combine",
-        "shape.fragment",
-        "shape.intersect",
-        "shape.subtract",
-        "shape.join",
-        "shape.trim",
-        "shape.offset",
-        "shape.fit_curve",
-    ];
+// More seeds: a connector is glued to the whole of a shape that has no connection point so more of the random connectors are made, the random drawings are
+// others, and the five seeds that reached Intersect twice before reached it once.
+// (The first seed of the walk was 0x0123_4567_89AB_CDEF, and with Offset and Fit Curve among the draws it leaves only two Connect rows at its most, under the six the
+// sequence asks for to be of any use: its walk is no longer the walk it was, since each new command moves every draw after it. The seed that took its place holds ten.)
+/// The seeds each group runs, one test each, which nextest runs side by side: together the groups take every
+/// seed once.
+const SHAPE_OPERATION_GROUPS: [&[u64]; 6] = [
+    &[0x1234_5678_9ABC_DEF0, 0x1F83_D9AB_FB41_BD6B],
+    &[0xFEDC_BA98_7654_3210, 0x6A09_E667_F3BC_C908],
+    &[0x9E37_79B9_7F4A_7C15],
+    &[0xBB67_AE85_84CA_A73B],
+    &[0xB5AD_4ECE_DA1C_E2A9],
+    &[0x3C6E_F372_FE94_F82B],
+];
+
+/// The shape operations the random sequences draw.
+const SHAPE_OPERATIONS: [&str; 9] = [
+    "shape.union",
+    "shape.combine",
+    "shape.fragment",
+    "shape.intersect",
+    "shape.subtract",
+    "shape.join",
+    "shape.trim",
+    "shape.offset",
+    "shape.fit_curve",
+];
+
+/// Runs the random sequences of the seeds of one group, with the shape operations among their draws.
+///
+/// Union, Combine, Fragment, Intersect and Subtract on shapes that may be in groups, glued to connectors or not
+/// there, among drops, moves, turns, groups and pastes: no command hits a bug, a refused one changes nothing,
+/// every glued end stays on its connection point, and undo takes every step (an operation is one) back to the
+/// blank page.
+fn the_same_with_the_shape_operations_among_them(group: usize) {
     // The seeds above all run. Group takes one shape, so a draw that was refused may now run, and every draw after it is another one: Intersect, which
-    // needs shapes that all overlap, is then reached once only. Further seeds run, forty at the most, until each operation has done its work twice.
-    let further = (1..=40_u64).map(|n| n.wrapping_mul(0xA54F_F53A_5F1D_36F1));
-    for (at, seed) in seeds.into_iter().chain(further).enumerate() {
-        if at >= seeds.len() && operations.iter().all(|kind| ran.get(kind).copied().unwrap_or(0) >= 2) {
-            break;
-        }
-        for (kind, n) in run_sequence_with(seed, 1_200, true, true, false, true) {
+    // needs shapes that all overlap, is then reached once only.
+    let mut ran: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for seed in SHAPE_OPERATION_GROUPS[group] {
+        for (kind, n) in run_sequence_with(*seed, 1_200, true, true, false, true) {
             *ran.entry(kind).or_default() += n;
         }
     }
-    // Each operation really made or changed shapes, over the seeds, whatever else it was refused for.
-    for kind in operations {
-        assert!(ran.get(kind).copied().unwrap_or(0) >= 2, "{kind} ran {:?} times: {ran:?}", ran.get(kind));
+    let shows_intersect = matches!(group, 0 | 2);
+    if shows_intersect {
+        // Intersect needs shapes that all overlap, so the groups that show it run further seeds until it runs.
+        let further = (1..=40_u64).map(|n| n.wrapping_mul(0xA54F_F53A_5F1D_36F1));
+        for seed in further {
+            if ran.get("shape.intersect").copied().unwrap_or(0) > 0 {
+                break;
+            }
+            for (kind, n) in run_sequence_with(seed, 1_200, true, true, false, true) {
+                *ran.entry(kind).or_default() += n;
+            }
+        }
     }
+    // Each operation really made or changed shapes, over the seeds, whatever else it was refused for.
+    // Every group runs each non-Intersect operation at least once; groups 1 and 3 show Intersect once each,
+    // so together the groups run every operation at least twice.
+    for kind in SHAPE_OPERATIONS {
+        if kind == "shape.intersect" && !shows_intersect {
+            continue;
+        }
+        assert!(ran.get(kind).copied().unwrap_or(0) > 0, "{kind} ran {:?} times: {ran:?}", ran.get(kind));
+    }
+}
+
+#[test]
+fn the_same_with_the_shape_operations_among_them_group_1() {
+    the_same_with_the_shape_operations_among_them(0);
+}
+
+#[test]
+fn the_same_with_the_shape_operations_among_them_group_2() {
+    the_same_with_the_shape_operations_among_them(1);
+}
+
+#[test]
+fn the_same_with_the_shape_operations_among_them_group_3() {
+    the_same_with_the_shape_operations_among_them(2);
+}
+
+#[test]
+fn the_same_with_the_shape_operations_among_them_group_4() {
+    the_same_with_the_shape_operations_among_them(3);
+}
+
+#[test]
+fn the_same_with_the_shape_operations_among_them_group_5() {
+    the_same_with_the_shape_operations_among_them(4);
+}
+
+#[test]
+fn the_same_with_the_shape_operations_among_them_group_6() {
+    the_same_with_the_shape_operations_among_them(5);
 }

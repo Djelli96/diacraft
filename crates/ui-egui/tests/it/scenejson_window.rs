@@ -49,8 +49,10 @@ fn open_shows_report_and_save_as() {
     let requests = asked.lock().unwrap();
     assert_eq!(requests.len(), 1);
     let request = &requests[0];
-    assert_eq!(request.kinds.first().unwrap().extension, "diacraft");
-    assert!(!request.kinds.iter().any(|k| matches!(k.extension, "json" | "excalidraw")));
+    // The type the file came as is offered first, under its name; the person chose another.
+    let extensions: Vec<&str> = request.kinds.iter().map(|k| k.extension).collect();
+    assert_eq!((request.name.as_str(), &extensions[..2]), ("scene.excalidraw", &["excalidraw", "diacraft"][..]));
+    assert!(!extensions.contains(&"json"));
     assert_eq!(std::fs::read(path).unwrap(), bytes);
     assert_eq!(host.config_text(), settings, "opening and saving an imported scene leaves settings text unchanged");
 }

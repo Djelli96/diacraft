@@ -4,12 +4,12 @@
 //! options item of the Effects menu change it, a new drawing keeps it, and a new start of the program begins with Shadow open. A heading is view state of the pane, like
 //! the pane's tabs, so a click on it sends no command.
 
-use egui::{CornerRadius, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Rect, Response, Ui};
 
 use crate::app::DiacraftApp;
 use crate::panes::effect_fields::Effect;
-use crate::theme::{self, Tokens, size};
-use crate::widgets;
+use crate::panes::section_folds::heading_row;
+use crate::theme::Tokens;
 
 /// A section of the Effects tab, top to bottom: the order of the Effects menu, with 3-D Format in Bevel's place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,9 +96,6 @@ impl Sections {
     }
 }
 
-/// How tall a heading's row is, in points.
-const HEADING_H: f32 = 22.0;
-
 impl DiacraftApp {
     /// The Effects tab: its sections, each under its heading. `selected` says whether a shape is selected, so that the controls can act on it.
     pub(super) fn effects_tab(&mut self, ui: &mut Ui, t: &Tokens, selected: bool) {
@@ -120,25 +117,11 @@ impl DiacraftApp {
         }
     }
 
-    /// A section's heading: a mark that points right while it is closed and down while it is open, and its name. A press opens or closes it.
+    /// A section's heading (`section_folds::heading_row`). A press opens or closes the section.
     fn effect_heading(&mut self, ui: &mut Ui, t: &Tokens, section: EffectSection) -> Response {
         let open = self.ui.panes.format.effects.is_open(section);
-        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), HEADING_H), Sense::click());
-        widgets::name_toggle(&resp, true, open, section.name());
-        let painter = ui.painter();
-        if resp.hovered() || resp.has_focus() {
-            painter.rect_filled(rect, CornerRadius::same(2), t.hover);
-        }
-        let mark = pos2(rect.left() + 8.0, rect.center().y);
-        if open {
-            crate::icons::chevron(painter, mark, 3.0, t.text);
-        } else {
-            let ink = Stroke::new(1.2, t.text);
-            painter.line_segment([mark + vec2(-1.5, -3.0), mark + vec2(1.5, 0.0)], ink);
-            painter.line_segment([mark + vec2(1.5, 0.0), mark + vec2(-1.5, 3.0)], ink);
-        }
-        painter.text(pos2(rect.left() + 18.0, rect.center().y), egui::Align2::LEFT_CENTER, section.name(), theme::font(size::TAB), t.text);
-        self.note(format!("pane.format.effects.{}", section.place()), rect, true);
+        let resp = heading_row(ui, t, section.name(), open);
+        self.note(format!("pane.format.effects.{}", section.place()), resp.rect, true);
         resp
     }
 

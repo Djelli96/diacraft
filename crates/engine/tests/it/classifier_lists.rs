@@ -787,6 +787,24 @@ fn a_member_moved_out_leaves_the_list_and_the_class_closes_up() {
     }
 }
 
+/// A flipped item keeps the width it has in the list when it is let go outside: its own, as it held it in the list, and not the master's.
+#[test]
+fn a_turned_item_moved_out_keeps_its_own_width_and_a_plain_one_takes_the_masters() {
+    for form in FORMS {
+        let mut f = fx(form);
+        run(&mut f.s, "sheet.set_cell", json!({ "id": 8, "page": 1, "cell": "FlipX", "formula": "TRUE" }));
+        near_mm(&format!("{form:?}: the flipped Member in the list"), num(doc(&f.s), 8, "Width"), ITEM_W_MM);
+        let dx = mm(CLASS_W_MM - MARGIN_MM + 40.0);
+        run(&mut f.s, "shape.move", json!({ "ids": [7, 8], "dx": dx, "dy": 0.0 }));
+        assert_eq!(items(&mut f.s, 1), [6], "{form:?}");
+        // A file's plain item takes its master's width again; DiaCraft's has no master to take one from.
+        let plain_width = if form == Form::File { 48.0 } else { ITEM_W_MM };
+        near_mm(&format!("{form:?}: the plain Separator"), num(doc(&f.s), 7, "Width"), plain_width);
+        near_mm(&format!("{form:?}: the flipped Member"), num(doc(&f.s), 8, "Width"), ITEM_W_MM);
+        check_session(&f.s).unwrap();
+    }
+}
+
 #[test]
 fn an_item_that_leaves_while_another_of_its_list_stays_is_not_named_again() {
     for form in FORMS {
@@ -1233,6 +1251,28 @@ fn a_class_with_lock_container_takes_and_loses_no_item_and_is_not_laid_out() {
         assert!(e.to_string().contains("deleted"), "{form:?}: {e}");
         assert_eq!(items(&mut f.s, 1), [6, 7, 8], "{form:?}: loses none");
         assert_class_height(&format!("{form:?}: not laid out"), &f.s, 26.7785);
+    }
+}
+
+/// A text in the reference's lock cell is no number, so DiaCraft's own lock of 1 decides: the list is not laid out, by `list.info` and by a width written on the Class.
+#[test]
+fn a_text_in_the_reference_lock_cell_leaves_the_lock_to_diacrafts_cell_and_the_list_is_not_laid_out() {
+    for form in FORMS {
+        let (mut shapes, masters) = build(form, &Spec::default());
+        words(&mut shapes[0], "msvSDContainerLocked", "locked");
+        user(&mut shapes[0], "DiaCraftContainerLock", plain("1"));
+        let mut f = session_of(form, shapes, masters);
+        assert_eq!(info(&mut f.s, 1)["laid"], false, "{form:?}");
+        let wide = json!({ "writes": [
+            { "page": 1, "id": 1, "cell": "Width", "formula": "85 mm" },
+            { "page": 1, "id": 1, "cell": "PinX", "formula": format!("{} mm", L * 25.4 + 85.0 / 2.0) },
+        ] });
+        run(&mut f.s, "sheet.set_cells", wide);
+        near_mm(&format!("{form:?}: the Class takes the width written"), at(&f.s, 1).2 - at(&f.s, 1).0, 85.0);
+        for id in [6, 7, 8] {
+            near_mm(&format!("{form:?}: item {id} keeps its width"), at(&f.s, id).2 - at(&f.s, id).0, ITEM_W_MM);
+        }
+        assert_eq!(items(&mut f.s, 1), [6, 7, 8], "{form:?}");
     }
 }
 
@@ -1807,6 +1847,24 @@ fn reorder_on_a_plain_list_changes_its_order_alone_and_on_lanes_lays_them_out() 
     near_mm("the lane moved to the first place is at the top", at(&s, lanes[2]).3 - top, 0.0);
 }
 
+/// A lane that only its list names (it names no list back) is still one of the lanes the lane layout counts, so a reorder of the lanes keeps it in the list.
+#[test]
+fn reorder_on_lanes_keeps_a_lane_that_only_the_list_names() {
+    let mut s = blank_session();
+    run(&mut s, "swimlane.create", json!({ "x": 1.0, "y": 8.0, "length": 6.0, "thickness": 1.0, "lanes": 3 }));
+    let st = run(&mut s, "swimlane.info", json!({}))["structures"][0].clone();
+    let lanes: Vec<u32> = st["lanes"].as_array().unwrap().iter().map(|l| u32::try_from(l["id"].as_u64().unwrap()).unwrap()).collect();
+    let lane_list = u32::try_from(st["lane_list"].as_u64().unwrap()).unwrap();
+    let kept: Vec<(u32, Vec<u32>)> = codes(doc(&s), lanes[1]).into_iter().filter(|(code, _)| *code != 5).collect();
+    let mut calls: Vec<(u32, &[u32])> = kept.iter().map(|(code, ids)| (*code, ids.as_slice())).collect();
+    calls.push((5, &[]));
+    put_cell(&mut s, lanes[1], CellAddr::direct("Relationships"), tie_cell(&calls));
+    assert!(codes(doc(&s), lanes[1]).get(&5).is_none_or(Vec::is_empty), "the lane names no list");
+    assert_eq!(items(&mut s, lane_list), lanes, "the list still names all three");
+    run(&mut s, "list.reorder", json!({ "list": lane_list, "ids": [lanes[2]], "at": 1 }));
+    assert_eq!(items(&mut s, lane_list), [lanes[2], lanes[0], lanes[1]], "the lane only the list names stays in it");
+}
+
 // ----: a classifier in a container -------------------------------------------------------------------------------------------------------
 
 #[test]
@@ -2201,8 +2259,8 @@ fn to_point(s: &Session, id: u32, (x, y): (f64, f64)) -> (f64, f64) {
     (x - (b.0 + b.2) / 2.0, y - (b.1 + b.3) / 2.0)
 }
 
-/// The bar and the move say the same of whether `id` joins the Class 1: `want`. A refused move joins nothing.
-fn assert_agrees(what: &str, f: &mut Fx, id: u32, ids: &[u32], delta: (f64, f64), want: bool) {
+/// The bar and the move say the same of whether `id` joins the Class 1: `want`. A refused move joins nothing. → whether the move was made.
+fn assert_agrees(what: &str, f: &mut Fx, id: u32, ids: &[u32], delta: (f64, f64), want: bool) -> bool {
     assert_eq!(bar_for(&f.s, id, ids, delta, false), want, "{what}: the bar");
     let before = snapshot(&f.s);
     let moved = f.s.execute("shape.move", &json!({ "ids": ids, "dx": delta.0, "dy": delta.1 }));
@@ -2211,6 +2269,7 @@ fn assert_agrees(what: &str, f: &mut Fx, id: u32, ids: &[u32], delta: (f64, f64)
     }
     let joined = items(&mut f.s, 1).contains(&id);
     assert_eq!(joined, want, "{what}: the move: {moved:?}");
+    moved.is_ok()
 }
 
 /// A Member free on the page, away from the Class.
@@ -2351,7 +2410,8 @@ fn a_held_class_named_in_a_move_takes_no_new_item_and_the_bar_says_the_same() {
         run(&mut f.s, "shape.protect", json!({ "ids": [1], "locks": { "move_x": true, "move_y": true } }));
         let free = free_member(&mut f);
         let delta = to_point(&f.s, free, inside());
-        assert_agrees(&format!("{form:?}: a held Class dragged with a Member"), &mut f, free, &[free, 1], delta, false);
+        let moved = assert_agrees(&format!("{form:?}: a held Class dragged with a Member"), &mut f, free, &[free, 1], delta, false);
+        assert!(moved, "{form:?}: the move was made, only the held Class stayed");
     }
 }
 

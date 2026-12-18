@@ -140,7 +140,7 @@ pub fn status_lines(name: &str, text: &str) -> Vec<String> {
             refused = true;
         }
         if l.contains("**Change:**") || l.to_ascii_lowercase().contains("before that") {
-            out.push(format!("{n}: a change list or a history in the status line: git records what changed, and the revision table says it"));
+            out.push(format!("{n}: a change list or a history in the status line: git and the changelog hold the history"));
             refused = true;
         }
         if !scored {

@@ -15,7 +15,9 @@ You can bring a table from a file on your computer into a drawing, where it beco
 
 A second box shows four steps: DiaCraft reads the file, imports its rows, links rows to shapes and shows their data on them. A step that cannot be done says **Skipped** and why. Choose **Done** or **Close**.
 
-DiaCraft links rows to the shapes on the page you are looking at whose text is exactly a value in the data, using the first column from the left that has such a value, and shows each linked shape's data on it. When no shape matches, the last two steps say **Skipped**.
+DiaCraft links rows to the shapes on the page you are looking at whose text is a value in the data, using the first column from the left that has such a value. Capitals and spaces at the end do not matter. Each linked shape shows its data. When no shape matches, the last two steps say **Skipped**.
+
+When a shape was linked, the import, the links and the data graphics are one step of Undo, called Quick Link. When none was, the import is one step called Link Data to Shapes.
 
 If the file cannot be imported, DiaCraft says why, changes nothing and offers **Custom Import**.
 
@@ -35,7 +37,7 @@ Custom Import links nothing to shapes by itself.
 
 - A data set from a workbook's sheet is named after the sheet. A data set from a text file is named after the file, and one from a named range after the file and the range. A name that another data set has gets a number.
 - [The External Data window](topic:external-data-window) opens and lists its rows.
-- The import is one step of Undo.
+- The import is one step of Undo, called Link Data to Shapes.
 
 In the browser version, **Browse...** opens the browser's file chooser, the box shows the file's name, and DiaCraft keeps only the name with the data set. The arrow lists no files there. See [Data sets in a drawing](topic:data-sets) for what you can do with a data set.
 

@@ -522,7 +522,7 @@ fn sections(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// The options of an evaluation the session makes: its clock and its file, and the faces text is measured in.
-fn options_of(s: &Session) -> EvalOptions {
+pub(super) fn options_of(s: &Session) -> EvalOptions {
     let clock = s.now().map_or_else(Default::default, |n| clock_at(n, 0));
     let (name, directory) = s
         .source()

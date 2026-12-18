@@ -10,8 +10,10 @@ use std::sync::OnceLock;
 use diacraft_doc::{CellAddr, Document, Owner, ShapeRef, ShapeType, SheetRef};
 
 use super::adapter::TargetsCache;
+use super::extend::hover::Lines;
 use super::grid::{Axis, GridCells};
 use super::index::{MAX_INDEXED, P, ShapeIndex};
+use super::rooms::PageRooms;
 use crate::draw::{Reader, units_per_inch};
 
 /// The most guides a page gives to a snap.
@@ -95,6 +97,10 @@ pub struct SnapPage {
     /// The most top-level shapes whose frames the index reads: [`MAX_INDEXED`], or what a measurement asks of [`SnapPage::read_with`].
     limit: usize,
     shapes: OnceLock<ShapeIndex>,
+    /// The lines of the page and the shapes nothing snaps to, for the extension lines (`extend/hover.rs`): made when they are first asked for, which is when their option is on.
+    lines: OnceLock<Lines>,
+    /// The containers of the page and the room each leaves for members, for the dynamic grid inside a container: made when first asked for (`rooms.rs`).
+    rooms: OnceLock<PageRooms>,
     /// The targets the library was last given for this page (`adapter.rs`): built for a gesture, asked at every move.
     pub(super) targets: TargetsCache,
 }
@@ -173,6 +179,8 @@ impl SnapPage {
             scanned,
             limit,
             shapes: OnceLock::new(),
+            lines: OnceLock::new(),
+            rooms: OnceLock::new(),
             targets: TargetsCache::default(),
         })
     }
@@ -187,6 +195,23 @@ impl SnapPage {
         })
     }
 
+    /// The lines of the page, which are no targets, and the shapes whose layers hide them or let nothing snap to them: made the first time they are asked for and kept, as the shapes
+    /// are.
+    pub(super) fn lines(&self, doc: &Document) -> &Lines {
+        self.lines.get_or_init(|| {
+            super::reads::count(|c| c.index_builds += 1);
+            Lines::read(doc, self.page, self.k, self.limit)
+        })
+    }
+
+    /// The containers of the page, read the first time they are asked for and kept as the shapes are (a drag asks for them at every move).
+    pub(super) fn rooms(&self, doc: &Document) -> &PageRooms {
+        self.rooms.get_or_init(|| {
+            super::reads::count(|c| c.room_reads += 1);
+            PageRooms::read(doc, self.page)
+        })
+    }
+
     /// What this read holds in memory, in bytes, **estimated**: the guides, the index of the shapes if it has been made and the target set if one has been built. Counted from
     /// the number of entries and generous (the allocator's figure is not asked); it is what the cache of reads charges (`reads.rs`).
     pub fn held_bytes(&self) -> usize {
@@ -194,7 +219,10 @@ impl SnapPage {
             + self.guides.len().saturating_mul(std::mem::size_of::<GuideLine>())
             + self.slanted.len().saturating_mul(std::mem::size_of::<SlantedGuide>())
             + self.points.len().saturating_mul(std::mem::size_of::<GuidePoint>());
-        own.saturating_add(self.shapes.get().map_or(0, ShapeIndex::held_bytes)).saturating_add(self.targets.held_bytes())
+        own.saturating_add(self.shapes.get().map_or(0, ShapeIndex::held_bytes))
+            .saturating_add(self.lines.get().map_or(0, Lines::held_bytes))
+            .saturating_add(self.rooms.get().map_or(0, PageRooms::held_bytes))
+            .saturating_add(self.targets.held_bytes())
     }
 
     /// How many target sets were built for this page (`adapter.rs`): one for a drag, whatever its moves, as long as they are asked of the same shapes that move and the same

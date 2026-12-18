@@ -139,6 +139,14 @@ pub(crate) enum Picked {
     Number(usize),
 }
 
+/// What the number in a Quick Style matrix cell asks for, before any part is read.
+enum Asked {
+    /// The number says it alone.
+    Plain(Picked),
+    /// The number the style at this place (from 0) of the style variant gives: matrix 100 to 103.
+    Style(usize),
+}
+
 /// An entry the matrix picked, or why there is none.
 pub(crate) enum Found<'d, T> {
     /// Matrix 0: the root style's cell.
@@ -164,6 +172,29 @@ fn rgb(c: diacraft_color::Rgba) -> Rgb {
 /// A whole, non-negative cell value as an index; anything else is none.
 fn index_of(x: f64) -> Option<usize> {
     (x.is_finite() && x >= 0.0 && x.fract() == 0.0 && x < 1.0e9).then_some(x as usize)
+}
+
+/// The reading of [`Evaluator::matrix_number`] of the number `m` in a Quick Style matrix cell, its fraction cut. `None` where the list is empty
+/// (`no_list`) and the number is any but 0; a number that is not finite names no entry whether or not there is a list.
+fn matrix_asks(m: f64, no_list: bool) -> Option<Asked> {
+    if !m.is_finite() {
+        return Some(Asked::Plain(Picked::Past));
+    }
+    Some(match m.trunc() as i64 {
+        0 => Asked::Plain(Picked::Root),
+        _ if no_list => return None,
+        n @ 1..=99 => Asked::Plain(Picked::Number(n as usize)),
+        n @ 100..=103 => Asked::Style((n - 100) as usize),
+        _ => Asked::Plain(Picked::Past),
+    })
+}
+
+/// The entry a style of a style variant names: its number counts from 1, and 0 or none names no entry.
+fn picked_by_style(number: Option<u32>) -> Picked {
+    match number {
+        Some(k) if k >= 1 => Picked::Number(k as usize),
+        _ => Picked::Past,
+    }
 }
 
 fn color_id(t: &Theme) -> Option<&SchemeId> {
@@ -193,24 +224,49 @@ fn font_id(t: &Theme) -> Option<&SchemeId> {
 /// colour set's copy of it carry the same lists. One walk of the parts, as [`part_for`] makes.
 fn lists_part(doc: &Document, theme: f64, colours: f64, number: f64, id: fn(&Theme) -> Option<&SchemeId>) -> Option<(&Theme, bool)> {
     let scheme = |n: f64| index_of(n).and_then(|n| u32::try_from(n).ok());
-    let (theme, colours, wanted) = (scheme(theme), scheme(colours), scheme(number));
-    let holds = |t: &Theme, id: fn(&Theme) -> Option<&SchemeId>, n: Option<u32>| n.is_some_and(|n| id(t).is_some_and(|i| i.scheme_enum == n));
+    let held = |id: Option<&SchemeId>| id.map(|i| i.scheme_enum);
+    let parts = doc.themes.iter().map(|t| {
+        let t: &Theme = t;
+        (t, PartNumbers { theme: held(theme_id(t)), colours: held(color_id(t)), lists: held(id(t)) })
+    });
+    part_of_lists(parts, PartNumbers { theme: scheme(theme), colours: scheme(colours), lists: scheme(number) })
+}
+
+/// The scheme numbers [`part_of_lists`] chooses by: those a part holds, or those a page asks for. `None` is a number the part lacks, or a cell that
+/// holds no scheme's number, and equals nothing.
+#[derive(Clone, Copy)]
+struct PartNumbers {
+    theme: Option<u32>,
+    colours: Option<u32>,
+    /// The effect scheme's or the connector scheme's, whichever the lists are asked of.
+    lists: Option<u32>,
+}
+
+/// The choice of [`lists_part`] among `parts`, by their numbers and the numbers the page asks for (`wanted`). The flag says that no part holds the
+/// lists' number, and the first part stands in. `None` for no part.
+fn part_of_lists<T: Copy>(parts: impl Iterator<Item = (T, PartNumbers)>, wanted: PartNumbers) -> Option<(T, bool)> {
+    let holds = |held: Option<u32>, n: Option<u32>| n.is_some() && held == n;
     // A custom set's part is a copy of a theme's with colours of its own: its lists answer only where no other part holds them, so that an
     // entry that names a colour of the scheme does not take a set's colour on a page that does not select the set.
-    let custom = |t: &Theme| color_id(t).is_some_and(|i| f64::from(i.scheme_enum) == CUSTOM_SCHEME);
+    let custom = |part: PartNumbers| part.colours.is_some_and(|n| f64::from(n) == CUSTOM_SCHEME);
     let (mut themed, mut first, mut first_custom, mut themed_custom) = (None, None, None, None);
-    for part in doc.themes.iter().filter(|t| holds(t, id, wanted)) {
-        match (holds(part, theme_id, theme), custom(part)) {
-            (true, false) if holds(part, color_id, colours) => return Some((&**part, false)),
-            (true, false) => themed.get_or_insert(&**part),
-            (true, true) => themed_custom.get_or_insert(&**part),
-            (false, false) => first.get_or_insert(&**part),
-            (false, true) => first_custom.get_or_insert(&**part),
+    let mut stand_in = None;
+    for (part, numbers) in parts {
+        stand_in.get_or_insert(part);
+        if !holds(numbers.lists, wanted.lists) {
+            continue;
+        }
+        match (holds(numbers.theme, wanted.theme), custom(numbers)) {
+            (true, false) if holds(numbers.colours, wanted.colours) => return Some((part, false)),
+            (true, false) => themed.get_or_insert(part),
+            (true, true) => themed_custom.get_or_insert(part),
+            (false, false) => first.get_or_insert(part),
+            (false, true) => first_custom.get_or_insert(part),
         };
     }
     match themed.or(themed_custom).or(first).or(first_custom) {
-        Some(t) => Some((t, false)),
-        None => doc.themes.get(0).map(|t| (&**t, true)),
+        Some(part) => Some((part, false)),
+        None => stand_in.map(|part| (part, true)),
     }
 }
 
@@ -310,21 +366,11 @@ impl<'d> Evaluator<'d, '_> {
         Ok((part, master.is_none(), master))
     }
 
-    /// The colour of a slot of the scheme that a custom set gives: the dark and light colours and the six accents.
+    /// The colour of a slot of the scheme that a custom set gives: the dark and light colours, under their aliases `tx1` and `bg1` too, and
+    /// the six accents.
     fn custom_slot(&mut self, sel: &Sel<'d>, slot: SchemeSlot) -> Option<Rgb> {
         let master = sel.custom?;
-        let at = match slot {
-            SchemeSlot::Dk1 => 0,
-            SchemeSlot::Lt1 => 1,
-            SchemeSlot::Accent1 => 2,
-            SchemeSlot::Accent2 => 3,
-            SchemeSlot::Accent3 => 4,
-            SchemeSlot::Accent4 => 5,
-            SchemeSlot::Accent5 => 6,
-            SchemeSlot::Accent6 => 7,
-            _ => return None,
-        };
-        self.master_colour(master, CUSTOM_COLOUR_ROWS.get(at)?)
+        self.master_colour(master, CUSTOM_COLOUR_ROWS.get(custom_row_of(slot)?)?)
     }
 
     /// The background of the colour scheme: the custom set's, else the part's.
@@ -340,18 +386,13 @@ impl<'d> Evaluator<'d, '_> {
     /// A colour of the part's scheme by `Quick Style` colour number: 0 `dk1`, 1 `lt1`, 2 to 7 `accent1` to `accent6`, 8 the background, 100 to
     /// 106 the variant's colours (all the first on a monotone variant) and 200 to 206 the same with no monotone step.
     fn quick_colour(&mut self, sel: &Sel<'d>, number: f64) -> Out<Rgb> {
-        if !number.is_finite() {
-            return Err(unsupported());
-        }
-        match number.trunc() as i64 {
-            n @ 0..=7 => match sel.custom {
-                Some(master) => CUSTOM_COLOUR_ROWS.get(n as usize).and_then(|row| self.master_colour(master, row)).ok_or_else(unsupported),
-                None => sel.colour.slot_colour(slot_of(n as usize)).map(rgb).ok_or_else(unsupported),
+        match quick_asks(number).ok_or_else(unsupported)? {
+            QuickNumber::Slot(n) => match sel.custom {
+                Some(master) => CUSTOM_COLOUR_ROWS.get(n).and_then(|row| self.master_colour(master, row)).ok_or_else(unsupported),
+                None => sel.colour.slot_colour(slot_of(n)).map(rgb).ok_or_else(unsupported),
             },
-            8 => self.background(sel),
-            n @ 100..=106 => self.variant_colour(sel, (n - 100) as usize, true),
-            n @ 200..=206 => self.variant_colour(sel, (n - 200) as usize, false),
-            _ => Err(unsupported()),
+            QuickNumber::Background => self.background(sel),
+            QuickNumber::Variant { k, monotone_step } => self.variant_colour(sel, k, monotone_step),
         }
     }
 
@@ -405,23 +446,13 @@ impl<'d> Evaluator<'d, '_> {
     /// `no_list` says that the list the number is for is empty, which answers no number but 0.
     pub(crate) fn matrix_number(&mut self, sel: &Sel<'d>, matrix: &str, pick: fn(&VarStyle) -> Option<u32>, no_list: bool) -> Out<Picked> {
         let m = self.theme_number(&sel.sheet, matrix);
-        if !m.is_finite() {
-            return Ok(Picked::Past);
-        }
-        Ok(match m.trunc() as i64 {
-            0 => Picked::Root,
-            _ if no_list => return Err(unsupported()),
-            n @ 1..=99 => Picked::Number(n as usize),
-            n @ 100..=103 => {
+        Ok(match matrix_asks(m, no_list).ok_or_else(unsupported)? {
+            Asked::Plain(picked) => picked,
+            Asked::Style(place) => {
                 let at = index_of(self.scheme_cell(&sel.sheet, "VariationStyleIndex")).ok_or_else(unsupported)?;
                 let variant = sel.theme.entries.style_variants.get(at).and_then(Option::as_ref).ok_or_else(unsupported)?;
-                let style = variant.styles.get((n - 100) as usize).ok_or_else(unsupported)?;
-                match pick(style) {
-                    Some(k) if k >= 1 => Picked::Number(k as usize),
-                    _ => Picked::Past,
-                }
+                picked_by_style(pick(variant.styles.get(place).ok_or_else(unsupported)?))
             }
-            _ => Picked::Past,
         })
     }
 
@@ -882,6 +913,49 @@ pub(crate) fn nearest_origin(origins: &[(u8, i128, i128)], rect: FillToRect) -> 
     best.map(|(dir, _, _)| dir)
 }
 
+/// What a `Quick Style` colour number names ([`Evaluator::quick_colour`]).
+enum QuickNumber {
+    /// A slot of the scheme, 0 to 7 ([`slot_of`]): also its place in [`CUSTOM_COLOUR_ROWS`].
+    Slot(usize),
+    Background,
+    /// The variant's colour `k`, 0 to 6; `monotone_step` says that a monotone variant gives its first in its place.
+    Variant {
+        k: usize,
+        monotone_step: bool,
+    },
+}
+
+/// The reading of a `Quick Style` colour number, its fraction cut; `None` for a number that names no colour.
+fn quick_asks(number: f64) -> Option<QuickNumber> {
+    if !number.is_finite() {
+        return None;
+    }
+    Some(match number.trunc() as i64 {
+        n @ 0..=7 => QuickNumber::Slot(n as usize),
+        8 => QuickNumber::Background,
+        n @ 100..=106 => QuickNumber::Variant { k: (n - 100) as usize, monotone_step: true },
+        n @ 200..=206 => QuickNumber::Variant { k: (n - 200) as usize, monotone_step: false },
+        _ => return None,
+    })
+}
+
+/// The place in [`CUSTOM_COLOUR_ROWS`] of the row that gives a slot of the scheme: the dark and light colours and the six accents. `tx1` and
+/// `bg1` name the slots of `dk1` and `lt1` in every scheme, so they take the same rows; a set has no row for
+/// `dk2`, `lt2` or their aliases.
+fn custom_row_of(slot: SchemeSlot) -> Option<usize> {
+    Some(match slot {
+        SchemeSlot::Dk1 | SchemeSlot::Tx1 => 0,
+        SchemeSlot::Lt1 | SchemeSlot::Bg1 => 1,
+        SchemeSlot::Accent1 => 2,
+        SchemeSlot::Accent2 => 3,
+        SchemeSlot::Accent3 => 4,
+        SchemeSlot::Accent4 => 5,
+        SchemeSlot::Accent5 => 6,
+        SchemeSlot::Accent6 => 7,
+        _ => return None,
+    })
+}
+
 /// The slot of a colour scheme that `Quick Style` colour 0 to 7 names: `dk1`, `lt1`, `accent1` to `accent6`.
 fn slot_of(n: usize) -> SchemeSlot {
     match n {
@@ -895,3 +969,6 @@ fn slot_of(n: usize) -> SchemeSlot {
         _ => SchemeSlot::Accent6,
     }
 }
+
+#[cfg(kani)]
+mod kani_proofs;

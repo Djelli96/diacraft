@@ -522,10 +522,12 @@ fn what_the_engine_drops_and_draws_is_saved_with_the_links_to_its_masters_and_no
     // What the connector's glue names keeps its `ID`, and nothing else is carried: no cell but the connector's two routable ones and its `ShapeSplittable`, no section but the connector's outline, and no
     // removal but its connection points.
     const ROUTABLE: &str = r#"diacraft:cells="&lt;Sheet>&lt;Cell N=&quot;GlueType&quot; V=&quot;2&quot;/>&lt;Cell N=&quot;ShapeSplittable&quot; V=&quot;1&quot;/>&lt;Cell N=&quot;ObjType&quot; V=&quot;2&quot;/>&lt;/Sheet>""#;
+    // A Basic Shapes master holds no `ObjType` (item 1), so a shape a connector is glued to holds the 1 the glue writes, its own.
+    const PLACEABLE: &str = r#"&lt;Cell N=&quot;ObjType&quot; V=&quot;1&quot;/>"#;
     assert_eq!(
-        (content.matches("diacraft:cells=").count(), content.matches(ROUTABLE).count()),
-        (1, 1),
-        "the connector's routable cells and no other: {content}"
+        (content.matches("diacraft:cells=").count(), content.matches(ROUTABLE).count(), content.matches(PLACEABLE).count()),
+        (3, 1, 2),
+        "the connector's routable cells, and the `ObjType` 1 the glue gives each of the two shapes, and no other: {content}"
     );
     for carried in ["diacraft:name=", "diacraft:text="] {
         assert!(!content.contains(carried), "{carried}: {content}");

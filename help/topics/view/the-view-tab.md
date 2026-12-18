@@ -1,9 +1,9 @@
 ---
 id: the-view-tab
 title: The View tab
-summary: What the View tab holds: export a picture, present, show rulers, grid and guides, open panes, zoom, snapping, AutoConnect, and full screen in the browser.
-keywords: view tab, view, export picture, presentation mode, full screen, rulers, grid, guides, page breaks, task panes, zoom, snap, autoconnect, connection points, windows, macros, add-ons
-description: The View tab exports the page as a picture, presents the drawing, shows rulers, grid and guides, opens panes, zooms and sets snapping and AutoConnect.
+summary: What the View tab holds: export a picture, present, rulers, grid and guides, panes, zoom, snapping, AutoConnect, windows, and full screen in the browser.
+keywords: view tab, view, export picture, presentation mode, full screen, rulers, grid, guides, page breaks, task panes, zoom, snap, autoconnect, connection points, windows, new window, switch windows, macros, add-ons
+description: The View tab exports the page as a picture, presents the drawing, shows rulers and guides, opens panes, zooms, sets snapping and AutoConnect, and opens windows.
 ---
 The View tab changes how you see the drawing, not the drawing itself: what the drawing area shows, how near you are, and which helps work as you drag. Its groups, from the left:
 
@@ -29,6 +29,10 @@ The View tab changes how you see the drawing, not the drawing itself: what the d
 
 [Dynamic Grid](ctl:DynamicGrid), [AutoConnect](ctl:AutoConnect), [Connection Points](ctl:ConnectionPoints), [Snap](ctl:SnapToggle) and [Snap to Grid](ctl:SnapToGrid) choose how shapes line up and join as you drag them. See [Snap, glue and other visual aids](topic:visual-aids).
 
-## Window and Macros {#not-yet}
+## Window {#window}
 
-**New Window**, **Arrange All**, **Cascade** and **Switch Windows** are not available yet: each DiaCraft window shows one drawing. The status bar has its own Switch Windows button, which lists that one drawing. **Macros** and **Add-Ons** are not available yet: DiaCraft does not run the macros or add-ons a drawing holds.
+[New Window](ctl:WindowNew) opens another window of the drawing, and [Switch Windows](ctl:WindowSwitchWindowsMenuWord) lists the windows and shows the one you choose. See [Open a drawing in several windows](topic:windows-of-a-drawing). **Arrange All** and **Cascade** are not available yet: the windows show one at a time, as tabs.
+
+## Macros {#not-yet}
+
+**Macros** is not available yet: DiaCraft does not run the macros or add-ons a drawing holds. [Add-Ons](ctl:AddOnsMenu) opens [Extras](ctl:AddOnsExtras), with [Array Shapes...](ctl:ArrayShapes) and [Move Shapes...](ctl:MoveShapes): see [Array shapes and move them by distance](topic:array-and-move-shapes).

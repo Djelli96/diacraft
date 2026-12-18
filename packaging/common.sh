@@ -17,6 +17,10 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=packaging/stencils.sh
 source "$(dirname "${BASH_SOURCE[0]}")/stencils.sh"
 
+# The language packs of a package, and the checks of them: `check_language_packs` and `add_language_packs`. They call `die`, which is defined above.
+# shellcheck source=packaging/packs.sh
+source "$(dirname "${BASH_SOURCE[0]}")/packs.sh"
+
 # What goes in a file name: the release's version (0.2.0), or a label for a test build. A tag (v0.2.0) is taken too, and named as its version.
 check_name() { # check_name NAME
     case $1 in

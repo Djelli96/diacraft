@@ -4,7 +4,7 @@ use std::sync::Arc;
 use diacraft_opc::xml::{self, El, Node};
 use diacraft_opc::{Limits, Package, Rel, XmlLimits};
 
-use crate::dates::{builtin_is_date, code_is_date, serial_date};
+use crate::dates::{DateStyle, builtin_is_date, code_is_date, serial_date};
 use crate::range::{Address, Area, named_area};
 use crate::{
     Cell, Choice, Error, MAX_CELL_BYTES, MAX_CELL_STYLES, MAX_CELLS, MAX_DEFINED_NAMES, MAX_ROWS, MAX_SHEETS, MAX_TABLE_TEXT_BYTES, SourceKind,
@@ -44,10 +44,18 @@ pub(crate) struct Workbook {
 #[derive(Default)]
 struct Values {
     shared: Vec<Arc<str>>,
-    /// For each cell style (`cellXfs` entry of the styles part), whether its number format shows a date.
-    date_styles: Vec<bool>,
+    /// For each cell style (`cellXfs` entry of the styles part), what its number format says a serial number is.
+    date_styles: Vec<DateStyle>,
     /// Serial dates count from 1904-01-01 (`workbookPr date1904`).
     date1904: bool,
+    /// The workbook is of the transitional form, whose 1900 system counts 1900 as a leap year.
+    transitional: bool,
+}
+
+/// Whether the main part's namespace is the strict one. The namespace is declared on the root itself, as `xmlns` or `xmlns:<prefix>` of its name.
+fn strict_form(book: &El) -> bool {
+    let declaration = if book.prefix().is_empty() { "xmlns".to_owned() } else { format!("xmlns:{}", book.prefix()) };
+    book.attr(&declaration) == Some("http://purl.oclc.org/ooxml/spreadsheetml/main")
 }
 
 impl Workbook {
@@ -102,7 +110,8 @@ impl Workbook {
             return Err(Error::Invalid("no worksheets"));
         }
         let date1904 = book.child("workbookPr").and_then(|p| p.attr("date1904")).is_some_and(|v| matches!(v.trim(), "1" | "true"));
-        let mut workbook = Self { package, sheets, selections, values: Values { date1904, ..Values::default() } };
+        let transitional = !strict_form(&book);
+        let mut workbook = Self { package, sheets, selections, values: Values { date1904, transitional, ..Values::default() } };
         workbook.add_names(&book, list, &mut choices)?;
         if let Some(rel) = rels.items.iter().find(|r| relationship(r, "styles")) {
             let tree = part(&workbook.package, rel.target.as_deref().ok_or(Error::Invalid("external style part"))?, "styleSheet")?;
@@ -166,8 +175,8 @@ impl Workbook {
     }
 }
 
-/// Which cell styles show a date: the number format each `cellXfs` entry names, built in or written in `numFmts`.
-fn date_styles(tree: &El) -> Result<Vec<bool>, Error> {
+/// What each cell style's number format says a serial number is: the number format each `cellXfs` entry names, built in or written in `numFmts`.
+fn date_styles(tree: &El) -> Result<Vec<DateStyle>, Error> {
     let mut written = HashMap::new();
     if let Some(formats) = tree.child("numFmts") {
         for (index, el) in formats.children_named("numFmt").enumerate() {
@@ -176,7 +185,7 @@ fn date_styles(tree: &El) -> Result<Vec<bool>, Error> {
             }
             let id = el.attr("numFmtId").and_then(|v| v.trim().parse::<u32>().ok());
             if let (Some(id), Some(code)) = (id, el.attr("formatCode")) {
-                written.insert(id, code_is_date(code));
+                written.insert(id, if code_is_date(code) { DateStyle::Always } else { DateStyle::Never });
             }
         }
     }
@@ -260,8 +269,13 @@ fn cell_value(el: &El, values: &Values) -> Result<(Cell, bool), Error> {
             let number = raw.trim().parse::<f64>().ok().filter(|n| n.is_finite()).ok_or(Error::Invalid("invalid numeric cell"))?;
             // A workbook holds a date as a number, and says that it is one by the cell's style.
             let style = el.attr("s").map_or(Some(0), |s| s.trim().parse::<usize>().ok());
-            let dated = style.and_then(|i| values.date_styles.get(i)).copied().unwrap_or(false);
-            match dated.then(|| serial_date(number, values.date1904)).flatten() {
+            let dated = style.and_then(|i| values.date_styles.get(i)).copied().unwrap_or(DateStyle::Never);
+            let date = match dated {
+                DateStyle::Never => None,
+                DateStyle::FromOne if number < 1.0 => None,
+                DateStyle::FromOne | DateStyle::Always => serial_date(number, values.date1904, values.transitional),
+            };
+            match date {
                 Some(date) => Cell::Date(date.into()),
                 None => Cell::Number(number),
             }
@@ -348,3 +362,6 @@ fn read_rows(data: &El, selected: Option<Area>, book: &Values) -> Result<(Vec<Ve
     }
     Ok((rows, blank_formulas))
 }
+
+#[cfg(test)]
+mod tests;

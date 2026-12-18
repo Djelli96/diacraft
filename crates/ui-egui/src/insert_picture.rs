@@ -15,6 +15,7 @@ use egui::Context;
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
+use crate::data_file::chooser_closed;
 use crate::file_open::FilePicker;
 
 /// How often the window looks again at the chooser's thread if the thread has not woken it.
@@ -102,10 +103,11 @@ impl DiacraftApp {
         let (tx, rx) = channel();
         let wake = ctx.clone();
         let spawned = std::thread::Builder::new().name("diacraft-picture-dialog".into()).spawn(move || {
-            // A dialog that panics is no file chosen.
-            let chosen = guard::catch_panic(|| picker()).ok().flatten();
-            // A chooser whose window was closed has nobody to answer: the send fails and nothing is lost.
-            let _ = tx.send(chosen);
+            // A chooser that failed answers nothing, so that the window says it closed: an answer of no file would look like Cancel.
+            if let Ok(chosen) = guard::catch_panic(|| picker()) {
+                // A chooser whose window was closed has nobody to answer: the send fails and nothing is lost.
+                let _ = tx.send(chosen);
+            }
             wake.request_repaint();
         });
         match spawned {
@@ -145,7 +147,10 @@ impl DiacraftApp {
                 ctx.request_repaint();
             }
             Err(TryRecvError::Empty) => ctx.request_repaint_after(POLL),
-            Err(TryRecvError::Disconnected) => self.ui.insert.pick = None,
+            Err(TryRecvError::Disconnected) => {
+                self.ui.insert.pick = None;
+                self.set_notice(chooser_closed());
+            }
         }
     }
 

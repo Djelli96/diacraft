@@ -5,11 +5,14 @@ use egui::{Context, CursorIcon, Id, Key, Modifiers, PointerButton, Pos2, Rect, R
 use serde_json::json;
 
 use crate::app::DiacraftApp;
+use crate::drawing_views::ViewId;
 use crate::edit::{Cx, Tool, held_keys};
 use crate::theme::{self, Tokens, size};
 
 use super::page_drawing::PageSettings;
 use super::view::View;
+
+mod label;
 
 const EDGE_REACH: f32 = 6.0;
 
@@ -72,6 +75,8 @@ struct Dimensions {
 #[derive(Clone, Copy)]
 struct Gesture {
     drawing: u64,
+    /// The window of the drawing it began in: another window in front cancels it.
+    window: ViewId,
     revision: u64,
     page: u32,
     edges: Edges,
@@ -167,6 +172,7 @@ impl DiacraftApp {
         gesture.cancelled |= frame.escape
             || self.is_modal_open()
             || gesture.drawing != self.ui.generation
+            || gesture.window != self.ui.drawing_views.active()
             || gesture.revision != self.session().revision()
             || gesture.page != page;
         let mut answer = Input { captured: true, ..Default::default() };
@@ -235,6 +241,7 @@ impl DiacraftApp {
         if frame.pressed {
             let gesture = Gesture {
                 drawing: self.ui.generation,
+                window: self.ui.drawing_views.active(),
                 revision: self.session().revision(),
                 page,
                 edges,
@@ -255,7 +262,9 @@ impl DiacraftApp {
         painter.rect_filled(draft.rect, 0.0, t.accent_wash());
         painter.rect_stroke(draft.rect, 0.0, Stroke::new(1.5, t.accent), StrokeKind::Inside);
         let (width, height) = draft.size;
-        let label = painter.layout_no_wrap(format!("{width:.2} × {height:.2} in"), theme::font(size::LABEL), t.accent_text);
+        let words = self.page_resize_label(width, height);
+        let label = painter.layout_no_wrap(words.clone(), theme::font(size::LABEL), t.accent_text);
+        self.ui.page_resize_label = Some(words);
         let bounds = label.size() + vec2(12.0, 6.0);
         let x = draft.rect.right().min(area.right() - bounds.x).max(area.left());
         let y = (draft.rect.top() - bounds.y - 5.0).clamp(area.top(), (area.bottom() - bounds.y).max(area.top()));

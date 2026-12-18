@@ -246,13 +246,21 @@ fn a_group_that_holds_a_turn_already_is_moved_and_an_empty_text_on_a_group_of_th
     ] {
         let mut o = open_bytes(bytes.clone());
         let page = Arc::make_mut(o.doc.pages.get_mut(0).unwrap());
-        Arc::make_mut(page.shapes.get_mut(0).unwrap()).text = Some(Arc::new(diacraft_doc::Text { parts, ..Default::default() }));
-        let said = real(&o.doc, &bytes, &o.index).map(|_| ()).map_err(|e| e.to_string());
-        assert_eq!(said.is_err(), refused, "{said:?}");
+        Arc::make_mut(page.shapes.get_mut(0).unwrap()).text = Some(Arc::new(diacraft_doc::Text { parts: parts.clone(), ..Default::default() }));
+        let saved = real(&o.doc, &bytes, &o.index).map_err(|e| e.to_string());
+        assert_eq!(saved.is_err(), refused, "{saved:?}");
+        if let Ok(saved) = saved {
+            let mut want = parts;
+            want.retain(|p| !matches!(p, diacraft_doc::TextPart::Chars(c) if c.is_empty()));
+            let back = open_bytes(saved.bytes);
+            let mut read = back.doc.pages.get(0).unwrap().shapes.get(0).unwrap().text.as_ref().map(|t| t.parts.clone()).unwrap_or_default();
+            read.retain(|p| !matches!(p, diacraft_doc::TextPart::Chars(c) if c.is_empty()));
+            assert_eq!(read, want, "the text of the group reads back");
+        }
     }
 }
 
-/// The review, on a group of the file, and the mutation run's O2. ORG.GROUPS.ODG: **a text on a group of the file is written in a face** (one more member),
+/// The review, on a group of the file, and the mutation run's O2. **A text on a group of the file is written in a face** (one more member),
 /// a text that holds only a marker (a character format on no characters) as well, alone and beside another edit (the group moved): the save is made, and the file reads back with the group's
 /// text as the model has it. A text with nothing in it is no text: nothing to save, and the move alone is saved.
 #[test]

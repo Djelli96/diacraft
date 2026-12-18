@@ -214,6 +214,13 @@ fn is_boolean_word(name: &str) -> bool {
     name.eq_ignore_ascii_case("TRUE") || name.eq_ignore_ascii_case("FALSE")
 }
 
+/// The index of a qualifier as [`write_index`] writes it, with its brackets.
+pub(crate) fn index_text(index: &Index) -> String {
+    let mut out = String::new();
+    write_index(&mut out, index);
+    out
+}
+
 /// `[2]`, `[Site-2]`, `['2']`. A name is bare only if it reads back as itself: not a whole number, not empty, no brackets or
 /// quotes in it, no blanks at its ends, and no longer than the parser reads an unquoted index (`MAX_INDEX_BYTES`; a quoted one may
 /// be as long as a name).

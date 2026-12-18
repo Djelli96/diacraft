@@ -1,0 +1,928 @@
+# DiaCraft's own rows for Danish: a row for every row of i18n/app/source.tsv, in its order (the ribbon, the mini toolbar, the menus of a right
+# click on the drawing, the Language and Proofing pages of Options, and the dialogs that are translated).
+# Original AI-assisted translation written for DiaCraft from the plain meaning of its English texts, by the Danish style note of docs/translating.md and the
+# glossary beside this file. No other program's translation was read. The ribbon's main labels were contributed in public pull requests; see ATTRIBUTION.md.
+# A row is: context, the English text, the translation, separated by tabs. A label with no row shows in English.
+	A text longer than a million characters was checked up to its first million.	En tekst på over en million tegn blev kontrolleret til og med den første million.
+	Accessibility	Tilgængelighed
+	Add	Tilføj
+	Add to Dictionary	Føj til ordbog
+	Add words to	Føj ord til
+	Add-ins	Tilføjelsesprogrammer
+	Add...	Tilføj...
+	Adding a file needs a file dialog, which this build does not have.	For at tilføje en fil skal der bruges en fildialog, som denne udgave ikke har.
+	Advanced	Avanceret
+	All languages	Alle sprog
+	Angle	Vinkel
+	Apply	Anvend
+	Array Shapes	Gentag figurer i matrix
+	AutoCorrect Options...	Indstillinger for automatisk rettelse...
+	AutoCorrect comes in DiaCraft 0.3.1.	Automatisk rettelse kommer i DiaCraft 0.3.1.
+	Between shape centers	Mellem figurernes centre
+	Between shape edges	Mellem figurernes kanter
+	Bottom	Nederst
+	Bottom edges	Nederste kanter
+	Cancel	Annuller
+	Center	Midte
+	Centers across	Centre vandret
+	Change	Ret
+	Change All	Ret alle
+	Change Default	Skift standard
+	Change to	Ret til
+	Check grammar (DiaCraft)	Kontrollér grammatik (DiaCraft)
+	Check spelling as you type	Kontrollér stavning, mens du skriver
+	Checking page {page} of {pages}...	Kontrollerer side {page} af {pages}...
+	Checking...	Kontrollerer...
+	Close	Luk
+	Columns	Kolonner
+	Columns, Number	Kolonner, antal
+	Columns, Spacing	Kolonner, afstand
+	Create	Opret
+	Create guides and glue shapes to them	Opret hjælpelinjer, og lim figurerne til dem
+	Custom Dictionaries	Brugerordbøger
+	Custom Dictionaries...	Brugerordbøger...
+	Custom dictionaries are not used while Suggest from main dictionary only is on.	Brugerordbøger bruges ikke, mens Foreslå kun fra hovedordbogen er slået til.
+	Customize Ribbon	Tilpas båndet
+	Customize the ribbon	Tilpas båndet
+	Delete	Slet
+	Delete All	Slet alle
+	Delete All: press again	Slet alle: tryk igen
+	Delete Repeated Word	Slet gentaget ord
+	Dictionary language	Ordbogens sprog
+	Direction	Retning
+	Distance	Afstand
+	Distance/Angle	Afstand/vinkel
+	Distribute Shapes	Fordel figurer
+	Done	Færdig
+	Duplicate	Duplikér
+	Edit Word List	Redigér ordliste
+	Edit Word List: {name}	Redigér ordliste: {name}
+	Equal gaps across	Lige store mellemrum vandret
+	Equal gaps down	Lige store mellemrum lodret
+	Flag repeated words	Markér gentagne ord
+	General	Generelt
+	Grammar checking comes in DiaCraft 0.3.1.	Grammatikkontrol kommer i DiaCraft 0.3.1.
+	Hide spelling errors	Skjul stavefejl
+	Horizontal	Vandret
+	Horizontal distribution	Vandret fordeling
+	Horizontal/Vertical	Vandret/lodret
+	Ignore	Ignorér
+	Ignore All	Ignorér alle
+	Ignore Internet and file addresses	Ignorér internet- og filadresser
+	Ignore words in UPPERCASE	Ignorér ord med STORE BOGSTAVER
+	Ignore words that contain numbers	Ignorér ord, der indeholder tal
+	Language	Sprog
+	Left	Venstre
+	Left edges	Venstre kanter
+	Loading the dictionaries for {names}...	Indlæser ordbøgerne til {names}...
+	Loading the dictionary for {name}...	Indlæser ordbogen til {name}...
+	Match primary shape's rotation	Følg den primære figurs rotation
+	Middles down	Centre lodret
+	Move Shapes	Flyt figurer
+	Move the shapes selected from where they are.	Flyt de markerede figurer fra det sted, hvor de står.
+	Name	Navn
+	New	Ny
+	No custom dictionaries. Add to Dictionary makes Custom.	Ingen brugerordbøger. Føj til ordbog opretter Custom.
+	No suggestions	Ingen forslag
+	Not checked:	Ikke kontrolleret:
+	Not in dictionary	Findes ikke i ordbogen
+	Number	Antal
+	OK	OK
+	Open menu	Åbn menu
+	Options	Indstillinger
+	Proofing	Korrektur
+	Quick Access Toolbar	Hurtig adgang
+	Remove	Fjern
+	Repeat the shapes selected in rows and columns.	Gentag de markerede figurer i rækker og kolonner.
+	Repeated word	Gentaget ord
+	Right	Højre
+	Right edges	Højre kanter
+	Rows	Rækker
+	Rows, Number	Rækker, antal
+	Rows, Spacing	Rækker, afstand
+	Save	Lagring
+	Space	Mellemrum
+	Space three shapes or more evenly between the outermost two. Choose one way, down the page or across it.	Fordel tre eller flere figurer jævnt mellem de to yderste. Vælg én måde, ned over siden eller på tværs af den.
+	Spacing	Afstand
+	Spelling	Stavekontrol
+	Spelling...	Stavekontrol...
+	Suggest from main dictionary only	Foreslå kun fra hovedordbogen
+	Suggestions	Forslag
+	The file chooser closed.	Filvælgeren blev lukket.
+	The spelling check is complete.	Stavekontrollen er færdig.
+	Top	Øverst
+	Top edges	Øverste kanter
+	Trust Center	Tillidscenter
+	Turn on Check spelling as you type first.	Slå først Kontrollér stavning, mens du skriver til.
+	Vertical	Lodret
+	Vertical distribution	Lodret fordeling
+	When checking as you type	Ved kontrol, mens du skriver
+	When correcting spelling	Ved rettelse af stavning
+	Word	Ord
+	default	standard
+	give a whole number.	angiv et helt tal.
+	{name} (not available yet)	{name} (ikke tilgængelig endnu)
+	{n} words	{n} ord
+ribbon	0 in	0 in
+ribbon	0 mm	0 mm
+ribbon	0% (opaque)	0 % (uigennemsigtig)
+ribbon	0.0625 in	0.0625 in
+ribbon	0.125 in	0.125 in
+ribbon	0.1875 in	0.1875 in
+ribbon	0.25 in	0.25 in
+ribbon	0.375 in	0.375 in
+ribbon	0.5 in	0.5 in
+ribbon	0.75 in	0.75 in
+ribbon	1 1/2 pt	1 1/2 pt
+ribbon	1 in	1 in
+ribbon	1 pt	1 pt
+ribbon	1/2 pt	1/2 pt
+ribbon	1/4 pt	1/4 pt
+ribbon	10 mm	10 mm
+ribbon	100% (clear)	100 % (gennemsigtig)
+ribbon	15 mm	15 mm
+ribbon	2 1/4 pt	2 1/4 pt
+ribbon	2.5 mm	2.5 mm
+ribbon	20 mm	20 mm
+ribbon	25%	25 %
+ribbon	3 pt	3 pt
+ribbon	3-D Options...	3D-indstillinger...
+ribbon	3-D Rotation	3D-rotation
+ribbon	3-D Rotation Options...	Indstillinger for 3D-rotation...
+ribbon	3/4 pt	3/4 pt
+ribbon	30 mm	30 mm
+ribbon	4 1/2 pt	4 1/2 pt
+ribbon	40 mm	40 mm
+ribbon	5 mm	5 mm
+ribbon	50%	50 %
+ribbon	6 pt	6 pt
+ribbon	7.5 mm	7.5 mm
+ribbon	75%	75 %
+ribbon	A size is a number of points from more than 0 to 1000.	En størrelse er et antal punkter over 0 og højst 1000.
+ribbon	About DiaCraft	Om DiaCraft
+ribbon	Above Shape	Over figuren
+ribbon	Above shape, left	Over figuren, til venstre
+ribbon	Accessibility	Tilgængelighed
+ribbon	Add Comment	Tilføj kommentar
+ribbon	Add Current Pen to Favorite Pens	Føj den aktuelle pen til foretrukne penne
+ribbon	Add Paper	Tilføj papir
+ribbon	Add a dictionary from a file...	Tilføj en ordbog fra en fil...
+ribbon	Add a language	Tilføj et sprog
+ribbon	Add to Group	Føj til gruppe
+ribbon	Add to Quick Access Toolbar	Føj til værktøjslinjen Hurtig adgang
+ribbon	Add to Underlying Container	Føj til underliggende beholder
+ribbon	Add-Ons	Tilføjelser
+ribbon	Add-ins	Tilføjelsesprogrammer
+ribbon	Advanced Data Graphics	Avanceret datagrafik
+ribbon	Advanced Data Linking	Avanceret datasammenkædning
+ribbon	Align	Justér
+ribbon	Align Bottom	Justér nederst
+ribbon	Align Center	Centrér vandret
+ribbon	Align Left	Justér til venstre
+ribbon	Align Middle	Centrér lodret
+ribbon	Align Right	Justér til højre
+ribbon	Align Text	Justér tekst
+ribbon	Align Top	Justér øverst
+ribbon	All Caps	Store bogstaver
+ribbon	Allow Themes	Tillad temaer
+ribbon	Always Fit to Contents	Tilpas altid til indhold
+ribbon	Apply Automatic Layouts to Shape Styles	Anvend automatiske layout på figurstile
+ribbon	Apply Theme to New Shapes	Anvend tema på nye figurer
+ribbon	Apply after Linking Data to Shapes	Anvend efter sammenkædning af data med figurer
+ribbon	Apply to All Pages	Anvend på alle sider
+ribbon	Apply to Current Page	Anvend på den aktuelle side
+ribbon	Arc	Bue
+ribbon	Area Select	Områdemarkering
+ribbon	Arrange	Arrangér
+ribbon	Arrange All	Arrangér alle
+ribbon	Arrange Subordinates	Arrangér underordnede
+ribbon	Array Shapes...	Gentag figurer i matrix...
+ribbon	Arrow	Pil
+ribbon	Arrows	Pile
+ribbon	As the display language	Som visningssproget
+ribbon	As the system	Som systemet
+ribbon	Assign to Layer	Tildel lag
+ribbon	Auto Align	Automatisk justering
+ribbon	Auto Align & Space	Automatisk justering og afstand
+ribbon	Auto Size	Automatisk størrelse
+ribbon	Auto Space	Automatisk afstand
+ribbon	Auto-Create Shapes	Opret figurer automatisk
+ribbon	AutoConnect	Automatisk forbindelse
+ribbon	Autolink After Refresh	Sammenkæd automatisk efter opdatering
+ribbon	Automatic	Automatisk
+ribbon	Automatic Resize	Automatisk størrelsesændring
+ribbon	Available Data Graphics	Tilgængelig datagrafik
+ribbon	Avoid Page Breaks	Undgå sideskift
+ribbon	Back	Tilbage
+ribbon	Background Color	Baggrundsfarve
+ribbon	Background Page...	Baggrundsside...
+ribbon	Backgrounds	Baggrunde
+ribbon	Begin Arrow	Startpil
+ribbon	Behavior	Adfærd
+ribbon	Below Shape	Under figuren
+ribbon	Below shape, left	Under figuren, til venstre
+ribbon	Bevel	Affasning
+ribbon	Blank Page	Tom side
+ribbon	Bold	Fed
+ribbon	Borders & Titles	Kanter og titler
+ribbon	Borders and Titles	Kanter og titler
+ribbon	Bottom	Nederst
+ribbon	Bottom Edge	Nederste kant
+ribbon	Bottom to Top	Nedefra og op
+ribbon	Bottom, far right	Nederst, yderst til højre
+ribbon	Bring Forward	Flyt fremad
+ribbon	Bring to Front	Placér forrest
+ribbon	Browse to Other Document	Gå til andet dokument
+ribbon	Built-In	Indbygget
+ribbon	Bullets	Punkttegn
+ribbon	CAD Drawing	CAD-tegning
+ribbon	COM Add-ins	COM-tilføjelsesprogrammer
+ribbon	Callout	Forklaring
+ribbon	Capitalize Each Word	Stort begyndelsesbogstav i hvert ord
+ribbon	Card Styles	Kortstile
+ribbon	Cascade	Overlappende
+ribbon	Center	Centrér
+ribbon	Centered	Centreret
+ribbon	Change Case	Store/små bogstaver
+ribbon	Change Picture	Skift billede
+ribbon	Change Shape	Skift figur
+ribbon	Change Style	Skift stil
+ribbon	Chart	Graf
+ribbon	Check Accessibility	Kontrollér tilgængelighed
+ribbon	Check Diagram	Kontrollér diagram
+ribbon	Check Mark	Flueben
+ribbon	Choose a field in Data Graphic Fields to give it a style: a callout, an icon set, a data bar or colors.	Vælg et felt i Datagrafikfelter for at give det en stil: en forklaring, et ikonsæt, en databjælke eller farver.
+ribbon	Circle	Cirkel
+ribbon	Circular	Cirkulært
+ribbon	Clipboard	Udklipsholder
+ribbon	Close Shape	Luk figur
+ribbon	Close Window	Luk vindue
+ribbon	Close dash	Tæt streg
+ribbon	Close dash, dash, dot	Tæt streg, streg, prik
+ribbon	Close dash, dot	Tæt streg, prik
+ribbon	Close dash, dot, dot	Tæt streg, prik, prik
+ribbon	Close dot	Tæt prik
+ribbon	Close long dash, dash	Tæt lang streg, streg
+ribbon	Close long dash, dash, dash	Tæt lang streg, streg, streg
+ribbon	Code	Kode
+ribbon	Collapse the Ribbon	Fold båndet sammen
+ribbon	Color	Farve
+ribbon	Color by Value	Farve efter værdi
+ribbon	Colors	Farver
+ribbon	Combine	Kombinér
+ribbon	Comments	Kommentarer
+ribbon	Comments Pane	Kommentarrude
+ribbon	Compact Tree	Kompakt træ
+ribbon	Compact tree, down and right	Kompakt træ, ned og til højre
+ribbon	Compact tree, left and down	Kompakt træ, til venstre og ned
+ribbon	Compact tree, right and down	Kompakt træ, til højre og ned
+ribbon	Compact tree, up and right	Kompakt træ, op og til højre
+ribbon	Compare	Sammenlign
+ribbon	Compare Drawings	Sammenlign tegninger
+ribbon	Configure	Konfigurér
+ribbon	Connection Point	Forbindelsespunkt
+ribbon	Connection Points	Forbindelsespunkter
+ribbon	Connector	Forbindelse
+ribbon	Connectors	Forbindelser
+ribbon	Contact Support	Kontakt support
+ribbon	Container	Beholder
+ribbon	Container Format	Beholderformat
+ribbon	Container Styles	Beholderstile
+ribbon	Controls	Kontrolelementer
+ribbon	Convert	Konvertér
+ribbon	Convert to Group	Konvertér til gruppe
+ribbon	Copy	Kopiér
+ribbon	Copy Page as Excalidraw	Kopiér side som Excalidraw
+ribbon	Copy as Excalidraw	Kopiér som Excalidraw
+ribbon	Copy as draw.io Diagram	Kopiér som draw.io-diagram
+ribbon	Create	Opret
+ribbon	Create New	Opret ny
+ribbon	Create New Data Graphic...	Opret ny datagrafik...
+ribbon	Create New Theme Colors...	Opret nye temafarver...
+ribbon	Create Workflow	Opret arbejdsproces
+ribbon	Create from Data	Opret ud fra data
+ribbon	Create from Selection	Opret ud fra markering
+ribbon	Cross-Functional Flowchart	Tværfunktionelt rutediagram
+ribbon	Crossbar and disc	Tværstreg og skive
+ribbon	Curved Connector	Buet forbindelse
+ribbon	Curved Lines	Buede linjer
+ribbon	Custom	Brugerdefineret
+ribbon	Custom Import	Brugerdefineret import
+ribbon	Customize the Ribbon...	Tilpas båndet...
+ribbon	Cut	Klip
+ribbon	Dash	Streg
+ribbon	Dash, dash, dot	Streg, streg, prik
+ribbon	Dash, dot	Streg, prik
+ribbon	Dash, dot, dot	Streg, prik, prik
+ribbon	Dashes	Stiplinger
+ribbon	Data	Data
+ribbon	Data Bar	Databjælke
+ribbon	Data Graphic Fields	Datagrafikfelter
+ribbon	Data Graphics	Datagrafik
+ribbon	Decorative	Dekorative
+ribbon	Decorative Begin	Dekorativ start
+ribbon	Decorative Dashes	Dekorative stiplinger
+ribbon	Decorative End	Dekorativ slutning
+ribbon	Decrease Font Size	Formindsk skriftstørrelse
+ribbon	Decrease Indent	Formindsk indrykning
+ribbon	Default	Standard
+ribbon	Define Shape Data...	Definér figurdata...
+ribbon	Delete	Slet
+ribbon	Delete Picture	Slet billede
+ribbon	Dense lattice	Tæt krydsskravering
+ribbon	Dense speckle	Tæt spættet
+ribbon	Design	Design
+ribbon	Design Mode	Designtilstand
+ribbon	Designs	Design
+ribbon	Developer	Udvikler
+ribbon	DiaCraft Rule Set	DiaCraft-regelsæt
+ribbon	DiaCraft designs	DiaCraft-design
+ribbon	Diagonal lattice	Diagonal krydsskravering
+ribbon	Diagonal lines, falling	Diagonale linjer, faldende
+ribbon	Diagonal lines, rising	Diagonale linjer, stigende
+ribbon	Diagram Parts	Diagramdele
+ribbon	Diagram Validation	Diagramvalidering
+ribbon	Diamond	Rombe
+ribbon	Direction	Retning
+ribbon	Disband Container	Opløs beholder
+ribbon	Disc	Skive
+ribbon	Disc and crossbar	Skive og tværstreg
+ribbon	Disc and crossbar, hollow	Skive og tværstreg, hul
+ribbon	Disc and long diamond	Skive og lang rombe
+ribbon	Disc and long diamond, hollow	Skive og lang rombe, hul
+ribbon	Disc and three crossbars	Skive og tre tværstreger
+ribbon	Disc and three crossbars, hollow	Skive og tre tværstreger, hul
+ribbon	Disc and two crossbars	Skive og to tværstreger
+ribbon	Disc and two crossbars, hollow	Skive og to tværstreger, hul
+ribbon	Disc at the end, hollow	Skive i enden, hul
+ribbon	Disc begin, Disc end	Skive i starten, skive i slutningen
+ribbon	Disc begin, Triangle end	Skive i starten, trekant i slutningen
+ribbon	Disc, hollow	Skive, hul
+ribbon	Disc, second form	Skive, anden form
+ribbon	Display Data	Vis data
+ribbon	Display language	Visningssprog
+ribbon	Distribute Horizontally	Fordel vandret
+ribbon	Distribute Vertically	Fordel lodret
+ribbon	Document	Dokument
+ribbon	Document Stencil	Dokumentstencil
+ribbon	Dot	Prik
+ribbon	Double Connection Points	Fordobl forbindelsespunkter
+ribbon	Draw	Tegn
+ribbon	Draw Horizontal Text Box	Tegn vandret tekstboks
+ribbon	Draw with Touch	Tegn med berøring
+ribbon	Drawing Explorer	Tegningsoversigt
+ribbon	Drawing Tools	Tegneværktøjer
+ribbon	Duplicate	Duplikér
+ribbon	Duplicate This Page	Duplikér denne side
+ribbon	Dynamic Grid	Dynamisk gitter
+ribbon	Each color represents a range of values	Hver farve står for et værdiinterval
+ribbon	Each color represents a unique value	Hver farve står for én entydig værdi
+ribbon	Edit Alt Text...	Redigér alternativ tekst...
+ribbon	Edit Data Graphic...	Redigér datagrafik...
+ribbon	Edit Formula	Redigér formel
+ribbon	Edit Hyperlinks...	Redigér hyperlinks...
+ribbon	Edit Link	Redigér link
+ribbon	Edit Text	Redigér tekst
+ribbon	Edit...	Redigér...
+ribbon	Editing	Redigering
+ribbon	Editing languages	Redigeringssprog
+ribbon	Effects	Effekter
+ribbon	Ellipse	Ellipse
+ribbon	Embellishment	Udsmykning
+ribbon	End Arrow	Slutpil
+ribbon	Event Monitor	Hændelsesovervågning
+ribbon	Expand as Needed	Udvid efter behov
+ribbon	Expand the Ribbon	Udvid båndet
+ribbon	Export	Eksportér
+ribbon	External Data	Eksterne data
+ribbon	External Data Window	Vinduet Eksterne data
+ribbon	Extras	Ekstra
+ribbon	Families	Familier
+ribbon	Far Left	Yderst til venstre
+ribbon	Far Right	Yderst til højre
+ribbon	Feedback	Feedback
+ribbon	Field	Felt
+ribbon	Field: {name}	Felt: {name}
+ribbon	File	Fil
+ribbon	Fill	Udfyldning
+ribbon	Fill Options...	Indstillinger for udfyldning...
+ribbon	Find	Søg
+ribbon	Find a font	Søg efter en skrifttype
+ribbon	Find a language	Søg efter et sprog
+ribbon	Find...	Søg...
+ribbon	Fine grid	Fint gitter
+ribbon	Fine lattice	Fin krydsskravering
+ribbon	Fit Curve	Tilpas kurve
+ribbon	Fit to Contents	Tilpas til indhold
+ribbon	Fit to Drawing	Tilpas til tegning
+ribbon	Fit to Page	Tilpas til side
+ribbon	Fit to Window	Tilpas til vindue
+ribbon	Flip Horizontal	Spejlvend vandret
+ribbon	Flip Vertical	Spejlvend lodret
+ribbon	Flowchart	Rutediagram
+ribbon	Flowchart Rule Set	Regelsæt for rutediagram
+ribbon	Flowchart, bottom to top	Rutediagram, nedefra og op
+ribbon	Flowchart, left to right	Rutediagram, fra venstre mod højre
+ribbon	Flowchart, right to left	Rutediagram, fra højre mod venstre
+ribbon	Flowchart, top to bottom	Rutediagram, oppefra og ned
+ribbon	Font	Skrifttype
+ribbon	Font Color	Skriftfarve
+ribbon	Font Size	Skriftstørrelse
+ribbon	Font...	Skrifttype...
+ribbon	Fork	Gaffel
+ribbon	Fork and crossbar	Gaffel og tværstreg
+ribbon	Fork and disc	Gaffel og skive
+ribbon	Format Object	Formatér objekt
+ribbon	Format Painter	Formatpensel
+ribbon	Format Shape	Formatér figur
+ribbon	Formula Tracing	Formelsporing
+ribbon	Formulas	Formler
+ribbon	Forward	Frem
+ribbon	Fragment	Fragmentér
+ribbon	Freeform	Frihåndsform
+ribbon	Full Screen	Fuld skærm
+ribbon	Glow	Glød
+ribbon	Glow Options...	Indstillinger for glød...
+ribbon	Glow Variations	Glødvarianter
+ribbon	Gradient	Farveovergang
+ribbon	Grid	Gitter
+ribbon	Grid Settings...	Gitterindstillinger...
+ribbon	Group	Gruppér
+ribbon	Guides	Hjælpelinjer
+ribbon	Halve Connection Points	Halvér forbindelsespunkter
+ribbon	Hanging, to the Left	Hængende, til venstre
+ribbon	Hanging, to the Right	Hængende, til højre
+ribbon	Heading Style	Overskriftsstil
+ribbon	Heavy diagonals, falling	Kraftige diagonaler, faldende
+ribbon	Heavy diagonals, rising	Kraftige diagonaler, stigende
+ribbon	Heavy horizontal bars	Kraftige vandrette bjælker
+ribbon	Heavy vertical bars	Kraftige lodrette bjælker
+ribbon	Height	Højde
+ribbon	Help	Hjælp
+ribbon	Help & Support	Hjælp og support
+ribbon	Hide Picture	Skjul billede
+ribbon	Hide Quick Access Toolbar	Skjul værktøjslinjen Hurtig adgang
+ribbon	Hierarchy	Hierarki
+ribbon	Hierarchy, bottom to top	Hierarki, nedefra og op
+ribbon	Hierarchy, left to right	Hierarki, fra venstre mod højre
+ribbon	Hierarchy, right to left	Hierarki, fra højre mod venstre
+ribbon	Hierarchy, top to bottom	Hierarki, oppefra og ned
+ribbon	High	Høj
+ribbon	Hold Esc to leave.	Hold Esc nede for at afslutte.
+ribbon	Hollow Square	Hult kvadrat
+ribbon	Home	Startside
+ribbon	Horizontal	Vandret
+ribbon	Horizontal lines	Vandrette linjer
+ribbon	Hyperlink...	Hyperlink...
+ribbon	Icon Set	Ikonsæt
+ribbon	Icons	Ikoner
+ribbon	Ignore Rule	Ignorér regel
+ribbon	Ignore This Issue	Ignorér dette problem
+ribbon	Illustrations	Illustrationer
+ribbon	Import	Importér
+ribbon	Import Rules From	Importér regler fra
+ribbon	Increase Font Size	Forøg skriftstørrelse
+ribbon	Increase Indent	Forøg indrykning
+ribbon	Ink to Shape	Håndtegning til figur
+ribbon	Ink to Text	Håndskrift til tekst
+ribbon	Inner	Indre
+ribbon	Insert	Indsæt
+ribbon	Insert 'Swimlane' After	Indsæt 'Svømmebane' efter
+ribbon	Insert 'Swimlane' Before	Indsæt 'Svømmebane' før
+ribbon	Insert Field...	Indsæt felt...
+ribbon	Insert Legend	Indsæt signaturforklaring
+ribbon	Insert Picture	Indsæt billede
+ribbon	Insert Separator	Indsæt skillelinje
+ribbon	Insert Swimlane After	Indsæt svømmebane efter
+ribbon	Insert Swimlane Before	Indsæt svømmebane før
+ribbon	Intersect	Find fællesmængde
+ribbon	Issues Window	Vinduet Problemer
+ribbon	Italic	Kursiv
+ribbon	Join	Sammenføj
+ribbon	Justify	Lige margener
+ribbon	Landscape	Liggende
+ribbon	Language	Sprog
+ribbon	Language Preferences...	Sprogindstillinger...
+ribbon	Lasso Select	Lassomarkering
+ribbon	Layer Properties	Lagegenskaber
+ribbon	Layers	Lag
+ribbon	Layout	Layout
+ribbon	Layout & Routing	Layout og ruteføring
+ribbon	Left	Venstre
+ribbon	Left Edge	Venstre kant
+ribbon	Left to Right	Fra venstre mod højre
+ribbon	Left-to-Right	Venstre mod højre
+ribbon	Light speckle	Let spættet
+ribbon	Line	Linje
+ribbon	Line Options...	Indstillinger for linje...
+ribbon	Linear, Bottom to Top	Lineær, nedefra og op
+ribbon	Linear, Left to Right	Lineær, fra venstre mod højre
+ribbon	Linear, Right to Left	Lineær, fra højre mod venstre
+ribbon	Linear, Top to Bottom	Lineær, oppefra og ned
+ribbon	Link	Link
+ribbon	Link Data	Sammenkæd data
+ribbon	Link to Existing	Link til eksisterende
+ribbon	Links	Links
+ribbon	Loading fonts	Indlæser skrifttyper
+ribbon	Lock Container	Lås beholder
+ribbon	Long dash, dash	Lang streg, streg
+ribbon	Long dash, dash, dash	Lang streg, streg, streg
+ribbon	Long diamond, hollow	Lang rombe, hul
+ribbon	Long diamond, hollow begin, Triangle end	Lang rombe, hul i starten, trekant i slutningen
+ribbon	Long triangle	Lang trekant
+ribbon	Long triangle begin, Long triangle end	Lang trekant i starten, lang trekant i slutningen
+ribbon	Long triangle begin, no end	Lang trekant i starten, ingen i slutningen
+ribbon	Long triangle, hollow	Lang trekant, hul
+ribbon	Low	Lav
+ribbon	Macro Security	Makrosikkerhed
+ribbon	Macros	Makroer
+ribbon	Margins	Margener
+ribbon	Master Explorer	Masteroversigt
+ribbon	Medium	Mellem
+ribbon	Medium speckle	Mellemspættet
+ribbon	Membership	Medlemskab
+ribbon	Middle	Midten
+ribbon	Mini toolbar	Miniværktøjslinje
+ribbon	More Arrows...	Flere pile...
+ribbon	More Colors...	Flere farver...
+ribbon	More Data Graphics	Mere datagrafik
+ribbon	More Distribute Options...	Flere fordelingsindstillinger...
+ribbon	More Gradients...	Flere farveovergange...
+ribbon	More Layout Options...	Flere layoutindstillinger...
+ribbon	More Lines...	Flere linjer...
+ribbon	More Page Sizes...	Flere sidestørrelser...
+ribbon	More Symbols	Flere symboler
+ribbon	More Transparency Options...	Flere indstillinger for gennemsigtighed...
+ribbon	More styles	Flere stile
+ribbon	More tabs	Flere faner
+ribbon	Move	Flyt
+ribbon	Move Closer	Flyt tættere på
+ribbon	Move Earlier	Flyt tidligere
+ribbon	Move Further	Flyt længere væk
+ribbon	Move Later	Flyt senere
+ribbon	Move Left	Flyt til venstre
+ribbon	Move Right	Flyt til højre
+ribbon	Move Shapes...	Flyt figurer...
+ribbon	Move off Page Breaks	Flyt væk fra sideskift
+ribbon	Multiple Pictures...	Flere billeder...
+ribbon	Navigation	Navigation
+ribbon	Never Reroute	Omlæg aldrig
+ribbon	New Comment	Ny kommentar
+ribbon	New Page	Ny side
+ribbon	New Stencil (Metric)	Ny stencil (metrisk)
+ribbon	New Stencil (US Units)	Ny stencil (amerikanske enheder)
+ribbon	New Window	Nyt vindue
+ribbon	No Automatic Resize	Ingen automatisk størrelsesændring
+ribbon	No Background	Ingen baggrund
+ribbon	No Bevel	Ingen affasning
+ribbon	No Border and Title	Ingen kant og titel
+ribbon	No Data Graphic	Ingen datagrafik
+ribbon	No Fill	Ingen udfyldning
+ribbon	No Glow	Ingen glød
+ribbon	No Line	Ingen linje
+ribbon	No Reflection	Ingen refleksion
+ribbon	No Rotation	Ingen rotation
+ribbon	No Shadow	Ingen skygge
+ribbon	No ShapeSheet is open	Intet ShapeSheet er åbent
+ribbon	No Soft Edges	Ingen bløde kanter
+ribbon	No Theme	Intet tema
+ribbon	No begin, Long triangle end	Ingen i starten, lang trekant i slutningen
+ribbon	No begin, Open head end	Ingen i starten, åben pilespids i slutningen
+ribbon	No begin, Triangle end	Ingen i starten, trekant i slutningen
+ribbon	No begin, no end	Ingen i starten, ingen i slutningen
+ribbon	No connector master is open	Ingen forbindelsesmaster er åben
+ribbon	No font has that in its name	Ingen skrifttype har det i navnet
+ribbon	No master is open to change to	Ingen åben master at skifte til
+ribbon	None	Ingen
+ribbon	Normal	Normal
+ribbon	Not available yet	Ikke tilgængelig endnu
+ribbon	Object	Objekt
+ribbon	Oblique	Skrå
+ribbon	Offset	Forskyd
+ribbon	Offset Bottom	Forskudt nedad
+ribbon	Offset Bottom Left	Forskudt nedad mod venstre
+ribbon	Offset Bottom Right	Forskudt nedad mod højre
+ribbon	Offset Left	Forskudt mod venstre
+ribbon	Offset Right	Forskudt mod højre
+ribbon	Offset Top	Forskudt opad
+ribbon	Offset Top Left	Forskudt opad mod venstre
+ribbon	Offset Top Right	Forskudt opad mod højre
+ribbon	One crossbar	Én tværstreg
+ribbon	Online Pictures	Onlinebilleder
+ribbon	Open head	Åben pilespids
+ribbon	Open head and crossbar	Åben pilespids og tværstreg
+ribbon	Open head begin, Open head end	Åben pilespids i starten, åben pilespids i slutningen
+ribbon	Open head begin, no end	Åben pilespids i starten, ingen i slutningen
+ribbon	Open head, curved	Åben pilespids, buet
+ribbon	Open head, long	Åben pilespids, lang
+ribbon	Open head, short	Åben pilespids, kort
+ribbon	Operations	Operationer
+ribbon	Org Chart	Organisationsdiagram
+ribbon	Organization Data	Organisationsdata
+ribbon	Orientation	Orientering
+ribbon	Outer	Ydre
+ribbon	Page	Side
+ribbon	Page Breaks	Sideskift
+ribbon	Page Setup	Sideopsætning
+ribbon	Page Width	Sidebredde
+ribbon	Pages	Sider
+ribbon	Pan & Zoom	Panorér og zoom
+ribbon	Paragraph	Afsnit
+ribbon	Paragraph...	Afsnit...
+ribbon	Parallel	Parallel
+ribbon	Paste	Sæt ind
+ribbon	Paste Special...	Sæt ind som...
+ribbon	Paste as Hyperlink	Sæt ind som hyperlink
+ribbon	Pattern	Mønster
+ribbon	Pause Recording	Sæt indspilning på pause
+ribbon	Pen Pressure	Pennetryk
+ribbon	Pencil	Blyant
+ribbon	Pens	Penne
+ribbon	Persistent Events	Vedvarende hændelser
+ribbon	Perspective	Perspektiv
+ribbon	Picture	Billede
+ribbon	Picture...	Billede...
+ribbon	Pictures	Billeder
+ribbon	Pointer Tool	Markørværktøj
+ribbon	Portrait	Stående
+ribbon	Position	Placering
+ribbon	Position Type	Stillingstype
+ribbon	PowerPoint	PowerPoint
+ribbon	Presentation Mode	Præsentationstilstand
+ribbon	Print ShapeSheet	Udskriv ShapeSheet
+ribbon	Process	Proces
+ribbon	Proofing	Korrektur
+ribbon	Proofing dictionary cannot be read	Korrekturordbogen kan ikke læses
+ribbon	Proofing is loading	Korrektur indlæses
+ribbon	Proofing not installed	Korrektur er ikke installeret
+ribbon	Proofing ready	Korrektur klar
+ribbon	Proofing ready: added by you	Korrektur klar: tilføjet af dig
+ribbon	Proofing ready: built in	Korrektur klar: indbygget
+ribbon	Proofing ready: from the system	Korrektur klar: fra systemet
+ribbon	Properties	Egenskaber
+ribbon	Protection	Beskyttelse
+ribbon	Quick Import	Hurtig import
+ribbon	Quick Styles	Hurtige stile
+ribbon	Radial	Radialt
+ribbon	Radial, from the Center	Radial, fra midten
+ribbon	Re-Layout	Nyt layout
+ribbon	Re-Layout Page	Nyt layout af siden
+ribbon	Recent	Senest anvendt
+ribbon	Recent Colors	Senest anvendte farver
+ribbon	Reconvert	Konvertér igen
+ribbon	Record Macro	Indspil makro
+ribbon	Rectangle	Rektangel
+ribbon	Rectangular, from the Center	Rektangulær, fra midten
+ribbon	Reflection	Refleksion
+ribbon	Reflection Options...	Indstillinger for refleksion...
+ribbon	Reflection Variations	Refleksionsvarianter
+ribbon	Refresh All	Opdatér alle
+ribbon	Refresh Data...	Opdatér data...
+ribbon	Regional format	Regionalt format
+ribbon	Remove	Fjern
+ribbon	Remove Paper	Fjern papir
+ribbon	Remove Theme	Fjern tema
+ribbon	Remove from Group	Fjern fra gruppe
+ribbon	Rename...	Omdøb...
+ribbon	Replace...	Erstat...
+ribbon	Reports	Rapporter
+ribbon	Reroute	Omlæg rute
+ribbon	Reroute As Needed	Omlæg efter behov
+ribbon	Reroute Freely	Omlæg frit
+ribbon	Reroute on Crossover	Omlæg ved krydsning
+ribbon	Research	Opslag
+ribbon	Reset Connector	Nulstil forbindelse
+ribbon	Resume Recording	Fortsæt indspilning
+ribbon	Reveal Tags	Vis kommentarmærker
+ribbon	Reverse Ends	Byt om på enderne
+ribbon	Review	Gennemse
+ribbon	Right	Højre
+ribbon	Right Angle	Retvinklet
+ribbon	Right Edge	Højre kant
+ribbon	Right to Left	Fra højre mod venstre
+ribbon	Right-Angle Connector	Retvinklet forbindelse
+ribbon	Right-to-Left	Højre mod venstre
+ribbon	Rotate Diagram	Rotér diagram
+ribbon	Rotate Heading	Rotér overskrift
+ribbon	Rotate Lane Label	Rotér baneetiket
+ribbon	Rotate Left	Rotér mod venstre
+ribbon	Rotate Left 90°	Rotér 90° mod venstre
+ribbon	Rotate Right	Rotér mod højre
+ribbon	Rotate Right 90°	Rotér 90° mod højre
+ribbon	Rotate Shapes	Rotér figurer
+ribbon	Rotate Text	Rotér tekst
+ribbon	Round Bullet	Rundt punkttegn
+ribbon	Rows	Rækker
+ribbon	Ruler	Lineal
+ribbon	Ruler & Grid	Lineal og gitter
+ribbon	Rules to Check	Regler, der kontrolleres
+ribbon	Same as the Chart	Som diagrammet
+ribbon	ScreenTip	Skærmtip
+ribbon	Sections	Sektioner
+ribbon	Select	Markér
+ribbon	Select All	Markér alt
+ribbon	Select Contents	Markér indhold
+ribbon	Select Shapes that use this Graphic	Markér figurer, der bruger denne grafik
+ribbon	Select a shape to give it a style.	Markér en figur for at give den en stil.
+ribbon	Select by Type	Markér efter type
+ribbon	Send Backward	Flyt bagud
+ribbon	Send to Back	Placér bagest
+ribbon	Separator	Skillelinje
+ribbon	Set Proofing Language...	Angiv korrektursprog...
+ribbon	Set as Preferred	Angiv som foretrukket
+ribbon	Shadow	Skygge
+ribbon	Shadow Options...	Indstillinger for skygge...
+ribbon	Shape	Figur
+ribbon	Shape Action	Figurhandling
+ribbon	Shape Data	Figurdata
+ribbon	Shape Data Window	Vinduet Figurdata
+ribbon	Shape Data...	Figurdata...
+ribbon	Shape Design	Figurdesign
+ribbon	Shape Name	Figurnavn
+ribbon	Shape Operations	Figuroperationer
+ribbon	Shape Reports	Figurrapporter
+ribbon	Shape Styles	Figurstile
+ribbon	ShapeSheet Design	ShapeSheet-design
+ribbon	Shapes	Figurer
+ribbon	Share	Del
+ribbon	SharePoint Workflow	SharePoint-arbejdsproces
+ribbon	Show	Vis
+ribbon	Show Grid	Vis gitter
+ribbon	Show Ignored Issues	Vis ignorerede problemer
+ribbon	Show Line Jumps	Vis linjespring
+ribbon	Show Linked Row	Vis sammenkædet række
+ribbon	Show ShapeSheet	Vis ShapeSheet
+ribbon	Show Training	Vis oplæring
+ribbon	Show Window	Vis vindue
+ribbon	Show/Hide	Vis/skjul
+ribbon	Show/Hide Subordinates	Vis/skjul underordnede
+ribbon	Size	Størrelse
+ribbon	Size & Position	Størrelse og placering
+ribbon	Slanted stroke across	Skråstreg på tværs
+ribbon	Slanted stroke through the end	Skråstreg gennem enden
+ribbon	Slender head, hollowed back	Slank pilespids, udhulet bagkant
+ribbon	Slender head, hollowed back, hollow	Slank pilespids, udhulet bagkant, hul
+ribbon	Small Caps	Kapitæler
+ribbon	Small checks	Små tern
+ribbon	Snap	Fastgør
+ribbon	Snap & Glue	Fastgør og lim
+ribbon	Snap to Grid	Fastgør til gitter
+ribbon	Soft Edge Variations	Varianter af bløde kanter
+ribbon	Soft Edges	Bløde kanter
+ribbon	Soft Edges Options...	Indstillinger for bløde kanter...
+ribbon	Solid	Ubrudt
+ribbon	Spacing Options...	Indstillinger for afstand...
+ribbon	Sparse dots	Spredte prikker
+ribbon	Speckle	Spættet
+ribbon	Spelling	Stavekontrol
+ribbon	Square	Kvadrat
+ribbon	Square, hollow	Kvadrat, hult
+ribbon	Stage Outline	Faseoversigt
+ribbon	Standard Colors	Standardfarver
+ribbon	Stencil	Stencil
+ribbon	Stock Images	Arkivbilleder
+ribbon	Stop Ignoring Rule	Ignorér ikke længere regel
+ribbon	Stop Ignoring This Issue	Ignorér ikke længere dette problem
+ribbon	Stop Recording	Stop indspilning
+ribbon	Straight Connector	Lige forbindelse
+ribbon	Straight Lines	Lige linjer
+ribbon	Strikethrough	Gennemstreget
+ribbon	Stroke Eraser	Strøgviskelæder
+ribbon	Style	Stil
+ribbon	Style Explorer	Stiloversigt
+ribbon	Styles	Stile
+ribbon	Subprocess	Delproces
+ribbon	Subtract	Træk fra
+ribbon	Swimlane	Svømmebane
+ribbon	Switch Windows	Skift vindue
+ribbon	Symbol	Symbol
+ribbon	Synchronize	Synkronisér
+ribbon	Task Panes	Opgaveruder
+ribbon	Text	Tekst
+ribbon	Text Block	Tekstblok
+ribbon	Text Box	Tekstboks
+ribbon	Text Ruler	Tekstlineal
+ribbon	The dates of print headers and footers follow this choice.	Datoer i udskrifters sidehoved og sidefod følger dette valg.
+ribbon	The drawing holds no rule set.	Tegningen har intet regelsæt.
+ribbon	The preferred language is the language of new drawings. A drawing keeps its own languages.	Det foretrukne sprog er sproget i nye tegninger. En tegning beholder sine egne sprog.
+ribbon	The ribbon, the mini toolbar, the drawing's right-click menu, this page and some dialogs are translated so far. The rest is in English.	Indtil videre er båndet, miniværktøjslinjen, tegningens højreklikmenu, denne side og nogle dialogbokse oversat. Resten er på engelsk.
+ribbon	Theme Colors	Temafarver
+ribbon	Theme Style, row {row} column {column}	Temastil, række {row} kolonne {column}
+ribbon	Theme Styles	Temastile
+ribbon	Themes	Temaer
+ribbon	Thesaurus	Synonymordbog
+ribbon	Thickness	Tykkelse
+ribbon	Thin diagonals, falling	Tynde diagonaler, faldende
+ribbon	Thin diagonals, rising	Tynde diagonaler, stigende
+ribbon	Thin horizontal lines	Tynde vandrette linjer
+ribbon	Thin vertical lines	Tynde lodrette linjer
+ribbon	This Document	Dette dokument
+ribbon	Three crossbars	Tre tværstreger
+ribbon	Tools	Værktøjer
+ribbon	Top	Øverst
+ribbon	Top Edge	Øverste kant
+ribbon	Top to Bottom	Oppefra og ned
+ribbon	Top, far right	Øverst, yderst til højre
+ribbon	Top, left	Øverst, til venstre
+ribbon	Top, right	Øverst, til højre
+ribbon	Trace Dependents	Spor afhængige
+ribbon	Trace Precedents	Spor forgængere
+ribbon	Translate	Oversæt
+ribbon	Translated with AI; corrections welcome	Oversat med AI; rettelser er velkomne
+ribbon	Transparency	Gennemsigtighed
+ribbon	Triangle	Trekant
+ribbon	Triangle begin, Triangle end	Trekant i starten, trekant i slutningen
+ribbon	Triangle begin, no end	Trekant i starten, ingen i slutningen
+ribbon	Triangle, bulging back	Trekant, udadbuet bagkant
+ribbon	Triangle, bulging back, hollow	Trekant, udadbuet bagkant, hul
+ribbon	Triangle, hollow	Trekant, hul
+ribbon	Triangle, hollowed back	Trekant, udhulet bagkant
+ribbon	Triangle, hollowed back, hollow	Trekant, udhulet bagkant, hul
+ribbon	Triangle, short	Trekant, kort
+ribbon	Triangle, short, hollow	Trekant, kort, hul
+ribbon	Trim	Beskær
+ribbon	Two crossbars	To tværstreger
+ribbon	Two open heads	To åbne pilespidser
+ribbon	Two open heads and crossbar	To åbne pilespidser og tværstreg
+ribbon	Two triangles	To trekanter
+ribbon	Two triangles, hollow	To trekanter, hule
+ribbon	Type a size	Skriv en størrelse
+ribbon	Underline	Understreget
+ribbon	Ungroup	Opdel gruppe
+ribbon	Union	Foren
+ribbon	Unlink from Row	Fjern sammenkædning med række
+ribbon	Update Alignment Box	Opdatér justeringsramme
+ribbon	Use Default	Brug standard
+ribbon	Use the system's language (now: {name})	Brug systemets sprog (nu: {name})
+ribbon	Values	Værdier
+ribbon	Variant	Variant
+ribbon	Variant Colors	Variantfarver
+ribbon	Variant Style {number}	Variantstil {number}
+ribbon	Variant Styles	Variantstile
+ribbon	Variants	Varianter
+ribbon	Vertical	Lodret
+ribbon	Vertical Text	Lodret tekst
+ribbon	Vertical Text Box	Lodret tekstboks
+ribbon	Vertical lines	Lodrette linjer
+ribbon	Vertical, to the Left	Lodret, til venstre
+ribbon	Vertical, to the Right	Lodret, til højre
+ribbon	Very close dash	Meget tæt streg
+ribbon	View	Vis
+ribbon	View Code	Vis kode
+ribbon	Views	Visninger
+ribbon	Visual Aids	Visuelle hjælpemidler
+ribbon	Visual Basic	Visual Basic
+ribbon	Weight	Tykkelse
+ribbon	What's New	Nyheder
+ribbon	Wide dash	Spredt streg
+ribbon	Wide dash, dash, dot	Spredt streg, streg, prik
+ribbon	Wide dash, dot	Spredt streg, prik
+ribbon	Wide dash, dot, dot	Spredt streg, prik, prik
+ribbon	Wide dot	Spredt prik
+ribbon	Wide long dash, dash	Spredt lang streg, streg
+ribbon	Wide long dash, dash, dash	Spredt lang streg, streg, streg
+ribbon	Width	Bredde
+ribbon	Window	Vindue
+ribbon	Word	Word
+ribbon	Zoom	Zoom
+ribbon	apply a theme first	anvend først et tema
+ribbon	choose a number or currency field	vælg et tal- eller valutafelt
+ribbon	no document open	intet dokument er åbent
+ribbon	not available now	ikke tilgængelig nu
+ribbon	select a shape	markér en figur
+ribbon	select a shape that has a data graphic	markér en figur med datagrafik
+ribbon	the page has no theme: apply one first	siden har intet tema: anvend først et
+ribbon	{name} (apply a theme first)	{name} (anvend først et tema)
+ribbon	{name} (no document open)	{name} (intet dokument er åbent)
+ribbon	{name} (not for the shape selected)	{name} (ikke til den markerede figur)
+ribbon	{name} (nothing to lay out)	{name} (intet at opstille)
+ribbon	{name} (preferred)	{name} (foretrukket)
+ribbon	{name} (some rules are not run)	{name} (nogle regler køres ikke)
+ribbon	{name} (the drawing has no org chart)	{name} (tegningen har intet organisationsdiagram)
+ribbon	{name} (the page has no swimlanes)	{name} (siden har ingen svømmebaner)
+ribbon	{name} dialog launcher	Åbn dialogboksen {name}
+ribbon	{name} options	Indstillinger for {name}
+ribbon	£ Pound	£ Pund
+ribbon	¥ Yen	¥ Yen
+ribbon	§ Section	§ Paragraf
+ribbon	© Copyright	© Copyright
+ribbon	® Registered	® Registreret varemærke
+ribbon	° Degree	° Grad
+ribbon	± Plus-Minus	± Plus-minus
+ribbon	× Multiplication	× Multiplikation
+ribbon	÷ Division	÷ Division
+ribbon	Ω Omega	Ω Omega
+ribbon	• Bullet	• Punkttegn
+ribbon	… Ellipsis	… Udeladelsesprikker
+ribbon	€ Euro	€ Euro
+ribbon	™ Trademark	™ Varemærke
+ribbon	≈ Almost Equal	≈ Cirka lig med
+ribbon.bullet	None	Ingen
+ribbon.data-graphic	Callout	Forklaring
+ribbon.data-graphic	Center	Midt
+ribbon.fill	Grid	Gitter
+ribbon.fill	Solid	Massiv
+ribbon.font	Size	Størrelse
+ribbon.group	Design	Design
+ribbon.tab	Insert	Indsæt
+ribbon.tool	Line	Linje

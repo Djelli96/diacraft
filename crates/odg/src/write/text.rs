@@ -176,7 +176,7 @@ pub(crate) fn text_edit(
     text_edit_with(old, new, palette, (steps, room), ride)
 }
 
-/// [`text_edit`], **the text's rows riding whole in DiaCraft's data when `rows_ride`** (ORG.GROUPS.ODG; `own::shape_change` carries them): a row that no character uses is kept there, and is
+/// [`text_edit`], **the text's rows riding whole in DiaCraft's data when `rows_ride`** (`own::shape_change` carries them): a row that no character uses is kept there, and is
 /// no loss, so it is not refused.
 pub(crate) fn text_edit_with(
     old: &Shape,
@@ -208,7 +208,7 @@ pub(crate) fn text_edit_with(
         runs::views(old.text.as_ref(), &mut characters, &mut paragraphs, steps)?
     };
     let mut b = {
-        // A run's cell that holds a formula is written as its value, and the formula rides in DiaCraft's data (ORG.GROUPS.ODG; `own::sheet_change`).
+        // A run's cell that holds a formula is written as its value, and the formula rides in DiaCraft's data (`own::sheet_change`).
         let (mut characters, mut paragraphs) =
             (Rows::of_values(&new.sheet, false, palette, steps), Rows::of_values(&new.sheet, true, palette, steps));
         runs::views(new.text.as_ref(), &mut characters, &mut paragraphs, steps)?
@@ -224,7 +224,7 @@ pub(crate) fn text_edit_with(
     let was = runs::row_keys(&old.sheet, steps);
     let mut now = runs::row_keys(&new.sheet, steps);
     now.retain(|k| !was.contains(k));
-    // Rows that ride whole in DiaCraft's data (ORG.GROUPS.ODG; `rows_ride`): a row no character uses is kept there, and is no loss.
+    // Rows that ride whole in DiaCraft's data (`rows_ride`): a row no character uses is kept there, and is no loss.
     if !now.is_empty() && !rows_ride {
         if all_kept {
             return Err(WORDS_UNUSED_ROW);
@@ -3867,7 +3867,7 @@ mod tests {
         assert!(words(shape(vec![TextPart::Cp(0), chars("x")], &[(0, &[("Locale", 3.0)])], &[])).contains("no attribute of a text style"));
         assert!(words(shape(vec![TextPart::Pp(0), chars("x")], &[], &[(0, &[("Tabs", 3.0)])])).contains("no attribute of a paragraph style"));
         assert!(words(shape(vec![TextPart::Cp(0), chars("x")], &[(0, &[("Style", 300.0)])], &[])).contains("value its attribute cannot hold"));
-        // A cell that holds a formula is written as the value it was worked out to (ORG.GROUPS.ODG): its formula rides in DiaCraft's data (`own::sheet_change`).
+        // A cell that holds a formula is written as the value it was worked out to: its formula rides in DiaCraft's data (`own::sheet_change`).
         let mut formula = shape(vec![TextPart::Cp(0), chars("x")], &[(0, &[("Size", 0.2)])], &[]);
         {
             let sheet = Arc::make_mut(&mut formula.sheet);

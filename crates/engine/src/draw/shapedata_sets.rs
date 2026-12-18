@@ -6,12 +6,14 @@
 //! as written; a field made or changed here is written with its cells' values as text.
 //!
 //! **Apply** writes ordinary `Property` rows through the shape data writer ([`super::shapedata`]) and records the sets on the shape in `User.CPMSetList`, and the rows it put their fields in
-//! in `User.DiaCraftSetRows`. **Delete** takes away, from each shape whose marker names the set, the rows the set's fields are in and the two records, and leaves the shape's other rows.
+//! in `User.DiaCraftSetRows`. **Delete** takes away, from each shape whose marker names the set, the rows the set's fields are in and the set's name from the two records, and leaves the shape's
+//! other rows. **Define** brings the shapes the set was applied to in line with it (`reach.rs`).
 //!
 //! **Project rules** (ours; census part 29, ask 4, reads what the reference does, and each line says what would change):
 //!
-//! * The marker's `Value` is the names of the sets applied, apart at semicolons in the order applied, and its `Prompt` is empty (flip: the form the census reads for two
-//!   sets). A marker that is a set's name whole is read as that one set, so a file's name that holds a semicolon still counts. A name DiaCraft makes holds none.
+//! * The marker's `Value` is the names of the sets applied, apart at semicolons in the order applied, and its `Prompt` is `[CPM11]` and the labels of those sets' fields in that
+//!   order, apart at commas (flip: the form the census reads for two sets). A marker that is a set's name whole is read as that one set, so a file's name that holds a semicolon still
+//!   counts. A name DiaCraft makes holds none. Delete leaves the row, with an empty `Value` and an empty `Prompt`, and a marker with no name is no set.
 //! * The owner's rule for two labels, 2026-12-13. A set's field goes to the shape's row that is the set's own: the row the set put it in before, or the row of its name that has its
 //!   label, in any case. The set's cells are written over that row and the shape's value is kept when it had one. **A row of that name that holds a field of another label is not the set's: it stays as
 //!   it is, and the set's field gets a new row**, its own name with the first of `_2`, `_3` and so on that no row of the shape and no field applied with it has, a new field of a
@@ -23,17 +25,20 @@
 //!   saved) is read by row name and label, and the record is written before a set's labels change. A record past [`rows::MAX_RECORD_BYTES`] is not written.
 //! * Remove existing data sets takes away the rows the fields of the sets the shape's marker names are in, but those that are fields of the sets now applied too, which are written over
 //!   as above; the shape's own rows stay (flip: census ask 4). A row name that comes free so is free for the new sets.
-//! * Define changes the set only, not the shapes it was applied to (flip: census ask 4).
+//! * Define changes the set and, in the same step, the shapes and masters that hold its marker: each cell the change made to a field goes to the field the set gave
+//!   them, but the value, which stays unless the field has none; a field the set gained is added as Apply adds it; a field the set lost stays as the shape's own. The marker's `Prompt` and the record
+//!   of rows follow. A shape or master with `LockCustProp` on refuses the whole change.
 //! * A row that is also a field of another set still applied to the shape stays.
 //! * Census part 34 read it; the mixed case is ours. A shape whose `LockCustProp` is on, or a master whose first shape has it on, refuses the action as a whole: **delete** is refused when any
-//!   shape or master the set was applied to has it on, and **apply** when any shape or master named has it on. A refused call changes nothing and makes no undo step, and delete and apply say the same
-//!   words ([`protected_words`]). The census deleted a set applied to two shapes, one of them protected, and applied a set to one protected shape that had no Shape Data: each time the window showed a message with
+//!   shape or master the set was applied to has it on, **define** likewise, and **apply** when any shape or master named has it on. A refused call changes nothing and makes no undo step, and the
+//!   three say the same words ([`protected_words`]). The census deleted a set applied to two shapes, one of them protected, and applied a set to one protected shape that had no Shape Data: each time the window showed a message with
 //!   only an OK and no question, left the set listed, left every field and record as it was and added no undo step. Apply to a selection of free and protected shapes was not read: its message says "one or more
 //!   shapes", so the whole call is refused (flip: that reading).
 //!
 //! **Hostile input.** A drawing holds at most [`diacraft_doc::MAX_SHAPE_DATA_SETS`] sets of [`diacraft_doc::MAX_SET_FIELDS`] fields; the texts of a set that a shape's field may not hold (control
 //! characters, invisible marks) are left out of what is written to the shape, and a value the field's type does not take is not written.
 
+mod reach;
 mod rows;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -54,6 +59,9 @@ use super::shapedata::{
 use super::worked::Worked;
 use rows::{Given, Held, MAX_RECORD_BYTES, Record, given_by, name_new, places};
 
+/// What the marker's `Prompt` begins with, before the labels of the fields of the sets it names.
+const MARKER_PROMPT_TAG: &str = "[CPM11]";
+
 /// The row of the `User` section that says which sets were applied to a shape.
 pub const MARKER_ROW: &str = "CPMSetList";
 /// The row of the `User` section that says which rows of the shape the fields of those sets are in.
@@ -62,6 +70,8 @@ pub const ROWS_ROW: &str = "DiaCraftSetRows";
 const MAX_MARKER_BYTES: usize = 64 * 1024;
 /// The most shapes of a drawing one command looks through for markers.
 const MAX_SHAPES_WALKED: usize = 2_000_000;
+/// The most notes a call answers with.
+const MAX_NOTES: usize = 20;
 
 /// What a new set is made from.
 #[derive(Clone, Debug)]
@@ -310,8 +320,13 @@ pub fn rename(doc: &mut Document, from: &str, to: &str) -> Result<bool, Problem>
     if doc.shape_data_sets.is_taken(&to, Some(at)) {
         return Err(taken(&to));
     }
-    // Written where a shape holds the marker or the record itself: one that takes it from a master follows the master's.
+    // Found before the set has its new name, which the markers are written with: a shape that takes its marker from a master would not name the set by then.
     let holders: Vec<(ShapeRef, Vec<String>)> = marked(doc, from, false)?;
+    let sets = Arc::make_mut(&mut doc.shape_data_sets);
+    let set = sets.sets.get_mut(at).ok_or_else(|| Problem::failed("the set went away"))?;
+    Arc::make_mut(set).name = Arc::from(to.as_str());
+    // Written where a shape holds the marker or the record itself: one that takes it from a master follows the master's.
+    let mut known = Known::default();
     for (shape, names) in holders {
         if holds_user(doc, &shape, ROWS_ROW) {
             let mut record = on_shape(doc, &shape).1;
@@ -320,22 +335,20 @@ pub fn rename(doc: &mut Document, from: &str, to: &str) -> Result<bool, Problem>
         }
         if holds_user(doc, &shape, MARKER_ROW) {
             let renamed: Vec<String> = names.into_iter().map(|n| if n == from { to.clone() } else { n }).collect();
-            write_marker(doc, &shape, &renamed)?;
+            write_marker(doc, &shape, &renamed, &mut known)?;
         }
     }
-    let sets = Arc::make_mut(&mut doc.shape_data_sets);
-    let set = sets.sets.get_mut(at).ok_or_else(|| Problem::failed("the set went away"))?;
-    Arc::make_mut(set).name = Arc::from(to.as_str());
     Ok(true)
 }
 
-/// Defines the whole list of fields of the set `name`, as `shapedata.define` defines a shape's. The shapes the set was applied to do not change. → whether anything
-/// changed, and the notes of a change of type.
+/// Defines the whole list of fields of the set `name`, as `shapedata.define` defines a shape's, and brings the shapes the set was applied to in line with it, in the same step
+/// A shape or master it was applied to that has `LockCustProp` on refuses the whole change, before anything is changed. → whether anything changed, and the
+/// notes of a change of type, the shapes' too.
 pub fn define(doc: &mut Document, name: &str, specs: &[FieldSpec]) -> Result<(bool, Vec<String>), Problem> {
     let at = found(doc, name)?;
     let set = Arc::clone(doc.shape_data_sets.sets.get(at).ok_or_else(|| Problem::failed("the set went away"))?);
     let current = Listed { fields: set.fields.iter().map(field_of).collect() };
-    let (planned, notes) = shapedata::planned(&current, specs)?;
+    let (planned, mut notes) = shapedata::planned(&current, specs)?;
     if planned.len() > MAX_SET_FIELDS {
         return Err(Problem::bad(format!("a shape data set holds at most {MAX_SET_FIELDS} fields")));
     }
@@ -379,15 +392,26 @@ pub fn define(doc: &mut Document, name: &str, specs: &[FieldSpec]) -> Result<(bo
     if fields == set.fields {
         return Ok((false, notes));
     }
-    // A shape with no record of its rows knows the set's fields by their labels, so the rows are written down before a label changes.
-    if fields.iter().any(|now| by_row.get(&*now.row).is_some_and(|(old, _)| old.cell("Label") != now.cell("Label"))) {
-        record_rows(doc, &set)?;
-    }
+    let holders = marked(doc, name, false)?;
+    refuse_when_protected(doc, &holders)?;
     let sets = Arc::make_mut(&mut doc.shape_data_sets);
     let held = sets.sets.get_mut(at).ok_or_else(|| Problem::failed("the set went away"))?;
     Arc::make_mut(held).fields = fields;
     sets.check().map_err(|e| Problem::bad(e.to_string()))?;
+    // Only a shape that holds the marker itself is written to: one that takes it from a master follows the master.
+    let own: Vec<ShapeRef> = holders.into_iter().map(|(shape, _)| shape).filter(|shape| holds_user(doc, shape, MARKER_ROW)).collect();
+    let now = doc.shape_data_sets.sets.get(at).map(Arc::clone).ok_or_else(|| Problem::failed("the set went away"))?;
+    reach::through(doc, &set, &now, &own, &mut notes)?;
     Ok((true, notes))
+}
+
+/// Refuses, in words, a call whose `holders` (the shapes and masters a set was applied to) include one with `LockCustProp` on.
+fn refuse_when_protected(doc: &Document, holders: &[(ShapeRef, Vec<String>)]) -> Result<(), Problem> {
+    let reader = Reader::new(doc);
+    if holders.iter().any(|(shape, _)| is_protected(&reader, shape)) {
+        return Err(protected());
+    }
+    Ok(())
 }
 
 // ----------------------------------------------------------------------------------------------------------------------------------------------- the marker
@@ -404,25 +428,25 @@ fn names_in(doc: &Document, text: &str) -> Vec<String> {
     text.split(';').map(str::trim).filter(|n| !n.is_empty()).take(MAX_SHAPE_DATA_SETS).map(str::to_owned).collect()
 }
 
-/// The text of the shape's `User` row `name`, its own or its master's, when it has one of at most `most` bytes.
-fn user_text<'d>(res: &Resolver<'d>, worked: &Worked<'d>, at: &ShapeRef, name: &str, most: usize) -> Option<String> {
+/// The text of the cell `cell` of the shape's `User` row `name`, its own or its master's, when it has one of at most `most` bytes.
+fn user_text<'d>(res: &Resolver<'d>, worked: &Worked<'d>, at: &ShapeRef, name: &str, cell: &str, most: usize) -> Option<String> {
     let sheet = SheetRef::Shape(at.clone());
     let section = user();
     let rows = res.effective_rows_within(&sheet, &section, shapedata::MAX_ROWS)?.ok()?;
     let row = rows.iter().find(|r| matches!(&r.key, RowKey::Name(n) if n.eq_ignore_ascii_case(name)))?;
-    worked.row(&sheet, &section, row).text("Value").filter(|text| text.len() <= most)
+    worked.row(&sheet, &section, row).text(cell).filter(|text| text.len() <= most)
 }
 
 /// The names the shape's marker lists, its own or its master's; none for a shape with no marker or an empty one.
 fn marker_of<'d>(doc: &'d Document, res: &Resolver<'d>, worked: &Worked<'d>, at: &ShapeRef) -> Vec<String> {
-    user_text(res, worked, at, MARKER_ROW, MAX_MARKER_BYTES).map(|text| names_in(doc, &text)).unwrap_or_default()
+    user_text(res, worked, at, MARKER_ROW, "Value", MAX_MARKER_BYTES).map(|text| names_in(doc, &text)).unwrap_or_default()
 }
 
 /// What the shape says of its sets: the names its marker lists and its record of their rows.
 fn on_shape(doc: &Document, at: &ShapeRef) -> (Vec<String>, Record) {
     let res = Resolver::new(doc);
     let worked = Worked::new(doc);
-    let record = user_text(&res, &worked, at, ROWS_ROW, MAX_RECORD_BYTES).map(|text| Record::read(&text)).unwrap_or_default();
+    let record = user_text(&res, &worked, at, ROWS_ROW, "Value", MAX_RECORD_BYTES).map(|text| Record::read(&text)).unwrap_or_default();
     (marker_of(doc, &res, &worked, at), record)
 }
 
@@ -498,13 +522,36 @@ fn marked(doc: &Document, set: &str, own: bool) -> Result<Vec<(ShapeRef, Vec<Str
     Ok(out)
 }
 
-/// Writes the shape's marker: the names apart at semicolons, or no marker at all when there is none.
-fn write_marker(doc: &mut Document, at: &ShapeRef, names: &[String]) -> Result<(), Problem> {
-    write_user(doc, at, MARKER_ROW, (!names.is_empty()).then(|| names.join(";")).as_deref())
+/// Writes the shape's marker: the names apart at semicolons, and the `Prompt` of the labels of those sets' fields. With no name the row stays, with an empty `Value` and `Prompt`. A
+/// marker the shape reads so already is left as it is.
+fn write_marker(doc: &mut Document, at: &ShapeRef, names: &[String], known: &mut Known) -> Result<(), Problem> {
+    let value = names.join(";");
+    let prompt = known.prompt(doc, names);
+    let now = {
+        let (res, worked) = (Resolver::new(doc), Worked::new(doc));
+        user_text(&res, &worked, at, MARKER_ROW, "Value", MAX_MARKER_BYTES)
+            .map(|text| (text, user_text(&res, &worked, at, MARKER_ROW, "Prompt", MAX_MARKER_BYTES).unwrap_or_default()))
+    };
+    if now.is_some_and(|(text, shown)| text == value && shown == prompt) {
+        return Ok(());
+    }
+    write_user_row(doc, at, MARKER_ROW, Some(&value), &prompt)
 }
 
-/// Writes the shape's `User` row `name`, one of the two that say what sets it has: the text `value`, or no row at all for none.
+/// Writes the shape's record of rows: the text `value`, or no row at all for none.
 fn write_user(doc: &mut Document, at: &ShapeRef, name: &str, value: Option<&str>) -> Result<(), Problem> {
+    write_user_row(doc, at, name, value, "")
+}
+
+/// The text of the cell `cell` of the shape's own `User` row `name`.
+fn own_user_text(doc: &Document, at: &ShapeRef, name: &str, cell: &str) -> Option<String> {
+    let section = doc.shape(at)?.sheet.section(&user())?;
+    let row = section.rows.iter().find(|r| r.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(name)))?;
+    row.cells.get(cell)?.value.as_ref().map(|v| v.text().to_owned())
+}
+
+/// Writes the shape's `User` row `name`, one of the two that say what sets it has: the text `value` and the `Prompt` `prompt`, or no row at all for no value.
+fn write_user_row(doc: &mut Document, at: &ShapeRef, name: &str, value: Option<&str>, prompt: &str) -> Result<(), Problem> {
     let before = doc.clone();
     let sheet = SheetRef::Shape(at.clone());
     let addr = |cell: &str| CellAddr::in_row("User", None, RowKey::name(name), cell);
@@ -531,12 +578,12 @@ fn write_user(doc: &mut Document, at: &ShapeRef, name: &str, value: Option<&str>
         return shapedata::settle_written(doc, &before, at, vec![(sheet, addr("Value"))]);
     };
     revive(doc, at, "User", |n| n.eq_ignore_ascii_case(name))?;
-    let value = Cell::constant(Value::from_text(value)).with_unit("STR");
-    let mut writes = vec![(sheet.clone(), CellWrite { addr: addr("Value"), edit: CellEdit::Cell(value), origin: WriteOrigin::AutomationForce })];
-    // A new row has its prompt, empty (the files' texts vary and none is documented).
-    if !holds_user(doc, at, name) {
-        let prompt = Cell::constant(Value::from_text("")).with_unit("STR");
-        writes.push((sheet.clone(), CellWrite { addr: addr("Prompt"), edit: CellEdit::Cell(prompt), origin: WriteOrigin::Drawing }));
+    let text = Cell::constant(Value::from_text(value)).with_unit("STR");
+    let mut writes = vec![(sheet.clone(), CellWrite { addr: addr("Value"), edit: CellEdit::Cell(text), origin: WriteOrigin::AutomationForce })];
+    // A new row has its prompt, and a row whose prompt is another gets this one.
+    if own_user_text(doc, at, name, "Prompt").as_deref() != Some(prompt) {
+        let shown = Cell::constant(Value::from_text(prompt)).with_unit("STR");
+        writes.push((sheet.clone(), CellWrite { addr: addr("Prompt"), edit: CellEdit::Cell(shown), origin: WriteOrigin::Drawing }));
     }
     let outcomes = doc.write_batch(writes).map_err(Problem::from)?;
     if outcomes.contains(&WriteOutcome::KeptGuarded) {
@@ -646,6 +693,31 @@ impl Known {
     fn fields<'a>(&'a self, names: impl Iterator<Item = &'a String>) -> impl Iterator<Item = &'a Given> {
         names.filter_map(|name| self.0.get(name)).flatten()
     }
+
+    /// The `Prompt` of a marker that names the sets `names`: `[CPM11]` and the labels of their fields, in the order of the names, apart at commas; empty for no name. A text past
+    /// [`MAX_MARKER_BYTES`] is cut there, at a character.
+    fn prompt(&mut self, doc: &Document, names: &[String]) -> String {
+        if names.is_empty() {
+            return String::new();
+        }
+        self.learn(doc, names);
+        let mut text = String::from(MARKER_PROMPT_TAG);
+        for (at, given) in self.fields(names.iter()).enumerate() {
+            if at > 0 {
+                text.push(',');
+            }
+            text.push_str(&given.label);
+            if text.len() > MAX_MARKER_BYTES {
+                break;
+            }
+        }
+        let mut end = text.len().min(MAX_MARKER_BYTES);
+        while !text.is_char_boundary(end) {
+            end = end.saturating_sub(1);
+        }
+        text.truncate(end);
+        text
+    }
 }
 
 /// The rows of the shape (`held`) that the fields `given` are in.
@@ -731,9 +803,10 @@ impl Applying {
         changed |= apply_at(doc, target, &specs, true)?.changed;
         let mut names = if self.remove_existing { Vec::new() } else { marker.clone() };
         names.extend(self.ticked.iter().filter(|n| self.remove_existing || !marker.contains(n)).cloned());
-        if names != marker {
-            write_marker(doc, target, &names)?;
-            changed = true;
+        changed |= names != marker;
+        // The marker follows when the shape changed at all: its prompt says the labels of the fields the sets gave.
+        if changed {
+            write_marker(doc, target, &names, known)?;
         }
         // A shape nothing else changed on says by its rows' names and labels what a record would.
         if changed {
@@ -779,26 +852,6 @@ impl Applying {
     }
 }
 
-/// Writes down, on each shape whose marker names `set` and that has no record of its rows (a file another program saved), the rows the set's fields are in, which their labels say until the set's
-/// change. A shape whose fields cannot be read is left as it is.
-fn record_rows(doc: &mut Document, set: &ShapeDataSet) -> Result<(), Problem> {
-    let given = given_by(set);
-    for (shape, _) in marked(doc, &set.name, true)? {
-        let (_, mut record) = on_shape(doc, &shape);
-        if record.has(&set.name) {
-            continue;
-        }
-        let Ok(current) = read_at(doc, &shape) else { continue };
-        let held = Held::of(&current.fields);
-        let places: BTreeMap<String, String> = given.iter().filter_map(|g| held.home(&record, g).map(|f| (g.row.clone(), f.row.clone()))).collect();
-        if !places.is_empty() {
-            record.put(&set.name, places);
-            write_user(doc, &shape, ROWS_ROW, record.text().as_deref())?;
-        }
-    }
-    Ok(())
-}
-
 // ----------------------------------------------------------------------------------------------------------------------------------------------- delete
 
 /// Deletes the set `name` and takes the rows it put on shapes away from them: from each shape whose marker names it, the rows its fields are in and what the marker and the record say
@@ -808,12 +861,7 @@ pub fn delete(doc: &mut Document, name: &str) -> Result<Outcome, Problem> {
     let at = found(doc, name)?;
     // Found before any is changed: a shape that takes the marker from its master would not show it once the master's is gone.
     let holders = marked(doc, name, false)?;
-    {
-        let reader = Reader::new(doc);
-        if holders.iter().any(|(shape, _)| is_protected(&reader, shape)) {
-            return Err(protected());
-        }
-    }
+    refuse_when_protected(doc, &holders)?;
     // What each is to lose is worked out before any is changed too: a shape whose master has lost the set's field would show only the field that stays.
     let mut known = Known::default();
     let mut losses = Vec::with_capacity(holders.len());
@@ -833,10 +881,8 @@ pub fn delete(doc: &mut Document, name: &str) -> Result<Outcome, Problem> {
         take_rows(doc, &shape, &gone)?;
         record.remove(name);
         // A shape that takes the two from a master that was rewritten before it says so already, and keeps following the master.
-        let (marker_now, record_now) = on_shape(doc, &shape);
-        if marker_now != remaining {
-            write_marker(doc, &shape, &remaining)?;
-        }
+        let record_now = on_shape(doc, &shape).1;
+        write_marker(doc, &shape, &remaining, &mut known)?;
         if record_now != record {
             write_user(doc, &shape, ROWS_ROW, record.text().as_deref())?;
         }

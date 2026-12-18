@@ -508,7 +508,7 @@ pub(crate) fn rotated_text_area(sheet: &Sheet) -> Option<String> {
     text_area(sheet)
 }
 
-/// **The text block of a group's face as its `draw:text-areas`** (ORG.GROUPS.ODG): [`text_area`]'s rectangle, for a block of a size and a place of its own, and none for one
+/// **The text block of a group's face as its `draw:text-areas`**: [`text_area`]'s rectangle, for a block of a size and a place of its own, and none for one
 /// that is the whole frame (the block of a sheet that holds none of the four cells, or whose cells give the frame), which a custom shape has with no attribute. A face holds no DiaCraft data of
 /// its block: the group's entry and its master carry the cells, and the attribute is how another program sets the words where DiaCraft does.
 pub(crate) fn face_text_area(sheet: &Sheet) -> Option<String> {
@@ -521,7 +521,7 @@ pub(crate) fn face_text_area(sheet: &Sheet) -> Option<String> {
     text_area(sheet)
 }
 
-/// **The path a save writes for a custom shape of the file whose outline changed, and whether the reader gives the model's sections back from it** (ORG.GROUPS.ODG): the plain path of DiaCraft's
+/// **The path a save writes for a custom shape of the file whose outline changed, and whether the reader gives the model's sections back from it**: the plain path of DiaCraft's
 /// basic shapes ([`enhanced_path`]) while the rows are its forms; else the path with the sets of R30 and the arcs of R33 ([`new_outline`]: a section not filled, not stroked or not shown, as an org
 /// chart family hides a member's outline); else the path drawn by the rows' values ([`drawn_outline`]: a coordinate or a flag a formula gives). A path the reader does not give the rows back from
 /// leaves them to DiaCraft's data on the shape's style (`compare.rs`, the shape's tier 2). The words of the plain path's refusal when none can be made.
@@ -1479,7 +1479,7 @@ fn outline_at(sheet: &Sheet, size: Size) -> Result<NewOutline, &'static str> {
     Ok(NewOutline { path, subpaths, reader_form, rows, aligned })
 }
 
-/// A glue point's coordinate as a share of the frame: the share its formula says (`0`, `Width`, `Width*k`), or, for any other cell, **its value** over the shape's size along the axis (CPDOUBLE.ODG:
+/// A glue point's coordinate as a share of the frame: the share its formula says (`0`, `Width`, `Width*k`), or, for any other cell, **its value** over the shape's size along the axis (
 /// a point a doubling put on a curve is `PNTX(POINTALONGPATH(...))`, a point on a straight edge of a shape whose corners are lengths is a length, and another program keeps such a point where
 /// it stands, not by the formula; the formula rides in DiaCraft's data and the value is where the glue point is). `None` when the value is no number or the size no length.
 fn glue_share(cell: Option<&Cell>, axis: &str, size: Option<f64>) -> Option<f64> {
@@ -2250,7 +2250,7 @@ mod tests {
         sheet
     }
 
-    /// **A row that is not a share of the frame is written from its value** (CPDOUBLE.ODG): a point a doubling put on a curve (`PNTX(POINTALONGPATH(...))`) or a constant length is the
+    /// **A row that is not a share of the frame is written from its value**: a point a doubling put on a curve (`PNTX(POINTALONGPATH(...))`) or a constant length is the
     /// share of the frame it stands at, and a row in the forms DiaCraft's basic shapes use is the share its formula says.
     #[test]
     fn a_connection_row_that_is_no_share_is_listed_from_its_value() {

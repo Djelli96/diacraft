@@ -482,7 +482,7 @@ impl<'a> Out<'a> {
             Shape::Edge { source_point, target_point, points, .. } => {
                 let place = held.label_place.unwrap_or_default();
                 // A label at the middle of the path with no distance from it, and one with no offset, write nothing, as the numbers are written.
-                let at = (number(place.x), number(place.y));
+                let at = (share(place.x), number(place.y));
                 if at.0 != "0" || at.1 != "0" {
                     self.attr("x", &at.0)?;
                     self.attr("y", &at.1)?;
@@ -507,7 +507,7 @@ impl<'a> Out<'a> {
                 self.raw("</mxGeometry>")
             }
             Shape::Label { x, y, offset, size } => {
-                let at = (number(*x), number(*y));
+                let at = (share(*x), number(*y));
                 if at.0 != "0" || at.1 != "0" {
                     self.attr("x", &at.0)?;
                     self.attr("y", &at.1)?;

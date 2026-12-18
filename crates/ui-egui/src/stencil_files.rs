@@ -28,6 +28,7 @@ use egui::Context;
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
+use crate::data_file::chooser_closed;
 use crate::file_open::FilePicker;
 
 /// How often the window looks again at the dialog's thread if the thread has not woken it.
@@ -134,9 +135,10 @@ impl DiacraftApp {
         let (tx, rx) = channel();
         let wake = ctx.clone();
         let spawned = std::thread::Builder::new().name("diacraft-stencil-dialog".into()).spawn(move || {
-            // A dialog that panics is no file chosen.
-            let chosen = guard::catch_panic(|| picker()).ok().flatten();
-            let _ = tx.send(chosen);
+            // A chooser that failed answers nothing, so that the window says it closed: an answer of no file would look like Cancel.
+            if let Ok(chosen) = guard::catch_panic(|| picker()) {
+                let _ = tx.send(chosen);
+            }
             wake.request_repaint();
         });
         match spawned {
@@ -164,7 +166,10 @@ impl DiacraftApp {
                 ctx.request_repaint();
             }
             Err(TryRecvError::Empty) => ctx.request_repaint_after(POLL),
-            Err(TryRecvError::Disconnected) => self.ui.stencils.pick = None,
+            Err(TryRecvError::Disconnected) => {
+                self.ui.stencils.pick = None;
+                self.set_notice(chooser_closed());
+            }
         }
     }
 
@@ -304,5 +309,25 @@ mod tests {
         let other = EngineError::Failed { cmd: "stencil.open".to_owned(), msg: "this is a drawing, not a stencil".to_owned() };
         let words = not_opened_again("Plan.vsdx", &other);
         assert!(words.starts_with("The stencil Plan.vsdx was not opened again in the new drawing: ") && words.contains("not a stencil"), "{words}");
+    }
+
+    #[test]
+    fn a_stencil_chooser_that_fails_is_said_and_does_not_look_like_cancel() {
+        use std::sync::Arc;
+
+        let failing: FilePicker = Arc::new(|| panic!("the dialog could not be started"));
+        let ctx = Context::default();
+        let mut app = DiacraftApp::new(diacraft_engine::Session::new(), None).with_stencil_picker(failing);
+        app.pick_stencil(&ctx);
+        assert!(app.stencil_dialog_open(), "the chooser is running");
+        for _ in 0..200 {
+            app.advance_stencil_dialog(&ctx);
+            if !app.stencil_dialog_open() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(!app.stencil_dialog_open(), "no dialog is left waiting");
+        assert_eq!(app.notice(), Some("The file chooser closed."));
     }
 }

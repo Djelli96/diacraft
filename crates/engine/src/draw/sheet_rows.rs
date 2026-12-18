@@ -41,7 +41,7 @@ use diacraft_doc::{
 use super::sheet::{default_text, pages_using_master, too_large};
 use super::sheet_copy::{CopyPlan, MAX_COPIED_CELLS, apply_copy, mask_leaks, plan_copy};
 pub use super::sheet_follow::Work;
-use super::sheet_follow::{Fate, Followed, Remap, follow};
+use super::sheet_follow::{Fate, Followed, NamedMoves, Remap, follow, named_after_delete, named_after_insert};
 use super::{Problem, settle};
 use crate::sheetview::{CellView, Counts, Ctx, Place, Target, label_of, name_of, view};
 
@@ -619,6 +619,8 @@ struct RowPlan {
     cell_names: Vec<String>,
     /// The rows that take another number: old `IX` to new.
     shifts: Vec<(u32, u32)>,
+    /// The named rows whose number is their place that take another place: old name to the place it takes.
+    named: NamedMoves,
     /// A named row's place among the sheet's own rows.
     at_local: Option<usize>,
     /// The copy of the rows an instance takes before an insert in the middle of what it inherits.
@@ -699,6 +701,34 @@ fn local_place(
         Some(at) => Ok(if after { at + 1 } else { at }),
         None => Err(Problem::bad(format!("a row of {spelled} that {} gives comes before the sheet's own rows: add the row at the end", layers.from))),
     }
+}
+
+/// Whether a section's rows are also known by their place in it, a row with a name too.
+fn counted_by_place(element: &str) -> bool {
+    matches!(element, "Control" | "Connection" | "Actions")
+}
+
+/// The place in the effective rows of a new named row put at `at_local` among the sheet's own rows.
+fn named_insert_place(layers: &Layers<'_>, element: &str, at_local: usize, effective: &[RowShape]) -> usize {
+    let local: &[Arc<Row>] = layers.local.map_or(&[], |s| &s.rows[..]);
+    let mut seen = HashSet::new();
+    let mut own = HashSet::new();
+    let mut before = 0_usize;
+    for (place, row) in local.iter().enumerate() {
+        let Some(key) = row.key(element) else { continue };
+        if !seen.insert(key.clone()) {
+            continue;
+        }
+        if row.del {
+            continue;
+        }
+        own.insert(key);
+        if place < at_local {
+            before = before.saturating_add(1);
+        }
+    }
+    let inherited = effective.iter().filter(|row| !own.contains(&row.key)).count();
+    inherited.saturating_add(before).min(effective.len())
 }
 
 /// The number a new row of a numbered section takes, and the rows that move for it.
@@ -830,9 +860,15 @@ fn plan_row(res: &Resolver<'_>, opened: &Opened, request: &AddRow) -> Result<Row
     } else {
         (section_cells(entry), stops_note(entry, &ctx.effective))
     };
+    let named = if !numbered && counted_by_place(&element) {
+        let at = named_insert_place(&ctx.layers, &element, at_local.unwrap_or(ctx.effective.len()), &ctx.effective);
+        named_after_insert(&ctx.effective, at)
+    } else {
+        NamedMoves::default()
+    };
     let cell_names = cells.iter().map(|(name, _)| name.clone()).collect();
     let row = make_row(&row_key, row_type.as_deref(), cells);
-    Ok(RowPlan { entry, key, row_key, row, cell_names, shifts, at_local, copy, geometry, note })
+    Ok(RowPlan { entry, key, row_key, row, cell_names, shifts, named, at_local, copy, geometry, note })
 }
 
 /// Whether a Geometry row of this type is the only row of its section: an Ellipse and an Infinite Line (MS-VSDX forbids any other row in the section).
@@ -898,15 +934,22 @@ fn put_row(doc: &mut Document, sheet: &SheetRef, plan: &RowPlan) -> Result<(), P
     Ok(())
 }
 
-/// A remap of the rows of a section: `moves` take their new `IX`, and `gone` is taken out.
-fn rows_remap(sheet: &SheetRef, key: &SectionKey, moves: &[(u32, u32)], gone: Option<u32>) -> Remap {
+/// A remap of the rows of a section: `moves` take their new `IX`, `gone` is taken out, and `named` are the named rows that take another place.
+fn rows_remap(sheet: &SheetRef, key: &SectionKey, moves: &[(u32, u32)], gone: Option<u32>, named: &NamedMoves) -> Remap {
     let mut remap = Remap::new(sheet.clone(), key.name.as_str());
     remap.rows_of = Some(key.ix);
     remap.rows = moves.iter().map(|(from, to)| (*from, Fate::To(*to))).collect();
     if let Some(ix) = gone {
         remap.rows.insert(ix, Fate::Goes);
     }
+    remap.named_rows = named.by_name.clone();
+    remap.named_places = named.by_place.clone();
     remap
+}
+
+/// The rows that took another number: the `IX`es that moved or went, and the named rows that took another place.
+fn rows_that_moved(shifts: usize, named: &NamedMoves) -> usize {
+    shifts.saturating_add(named.by_name.values().filter(|fate| matches!(fate, Fate::To(_))).count())
 }
 
 /// Works out again the pages that read what changed, once each: the sheet's page and the pages a formula was written on, the pages that use a master, or every page for the
@@ -968,7 +1011,11 @@ pub fn add_row(doc: &mut Document, target: &Target, request: &AddRow) -> Result<
     if let Some(copy) = &plan.copy {
         apply_copy(doc, &opened.sheet, &plan.key, copy)?;
     }
-    let followed = if plan.shifts.is_empty() { Followed::default() } else { follow(doc, &rows_remap(&opened.sheet, &plan.key, &plan.shifts, None))? };
+    let followed = if plan.shifts.is_empty() && plan.named.is_empty() {
+        Followed::default()
+    } else {
+        follow(doc, &rows_remap(&opened.sheet, &plan.key, &plan.shifts, None, &plan.named))?
+    };
     put_row(doc, &opened.sheet, &plan)?;
     if let Some(copy) = &plan.copy {
         mask_leaks(doc, &opened.sheet, &plan.key, copy)?;
@@ -982,7 +1029,7 @@ pub fn add_row(doc: &mut Document, target: &Target, request: &AddRow) -> Result<
         row_type: plan.row.row_type.as_deref().map(str::to_owned).filter(|_| plan.geometry),
         cells,
         how: None,
-        renumbered: Renumbered::of(&followed, plan.shifts.len(), 0).copying(plan.copy.as_ref()),
+        renumbered: Renumbered::of(&followed, rows_that_moved(plan.shifts.len(), &plan.named), 0).copying(plan.copy.as_ref()),
         note: plan.note,
     })
 }
@@ -997,6 +1044,8 @@ struct DeletePlan {
     how: How,
     /// The rows that take another number, and the row that goes, when the numbers close up.
     shifts: Vec<(u32, u32)>,
+    /// The named rows whose number is their place: old name to the place it takes, or that it goes.
+    named: NamedMoves,
     follows: bool,
 }
 
@@ -1029,7 +1078,13 @@ fn plan_delete(res: &Resolver<'_>, opened: &Opened, section: &str, row: &RowRef)
         RowKey::Ix(gone) if removes => (if closes { run_down(&indexes(&taken), *gone) } else { Vec::new() }, true),
         _ => (Vec::new(), false),
     };
-    Ok(DeletePlan { entry, key, row_key, how, shifts, follows })
+    let named = if counted_by_place(&element) && matches!(row_key, RowKey::Name(_)) {
+        effective.iter().position(|row| row.key == row_key).map(|gone| named_after_delete(&effective, gone)).unwrap_or_default()
+    } else {
+        NamedMoves::default()
+    };
+    let follows = follows || !named.is_empty();
+    Ok(DeletePlan { entry, key, row_key, how, shifts, named, follows })
 }
 
 /// Takes the row out of the sheet's own section, or puts a deleted row (`Del`, its key and no cell) in its place; and closes the numbers up.
@@ -1085,7 +1140,7 @@ pub fn delete_row(doc: &mut Document, target: &Target, section: &str, row: &RowR
     let plan = plan_delete(&Resolver::new(&before), &opened, section, row)?;
     let followed = if plan.follows {
         let gone = if let RowKey::Ix(ix) = plan.row_key { Some(ix) } else { None };
-        follow(doc, &rows_remap(&opened.sheet, &plan.key, &plan.shifts, gone))?
+        follow(doc, &rows_remap(&opened.sheet, &plan.key, &plan.shifts, gone, &plan.named))?
     } else {
         Followed::default()
     };
@@ -1098,7 +1153,7 @@ pub fn delete_row(doc: &mut Document, target: &Target, section: &str, row: &RowR
         row_type: None,
         cells: Vec::new(),
         how: Some(plan.how),
-        renumbered: Renumbered::of(&followed, plan.shifts.len(), 0),
+        renumbered: Renumbered::of(&followed, rows_that_moved(plan.shifts.len(), &plan.named), 0),
         note: None,
     })
 }

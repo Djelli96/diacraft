@@ -50,9 +50,3 @@ A theme part has twelve colour slots and a strip has ten colours. The ten go to 
 | `lt2` | text on dark |
 | the theme's background (`vt:bkgnd`, `THEMEVAL("BackgroundColor")`) | light background |
 | `hlink`, `folHlink` | |
-
-## Revision history
-
-| Date | Change | Summary |
-|---|---|---|
-| 2026-11-28 | major | Created with the 24 implementations |

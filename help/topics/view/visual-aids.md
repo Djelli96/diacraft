@@ -9,7 +9,7 @@ As you drag a shape, DiaCraft can pull it to the grid, to guides and to other sh
 
 ## The boxes {#boxes}
 
-- [Dynamic Grid](ctl:DynamicGrid): a shape you drag lines up with the edges and middles of the shapes near it, with the page's margins, and with the gap the shapes next to it already keep.
+- [Dynamic Grid](ctl:DynamicGrid): a shape you drag lines up with the edges and middles of the shapes near it, with the page's margins, and with the gap the shapes next to it already keep. Inside a container it also lines up with the container's margins and middles: a shape you bring in stops a margin from each side and from the heading, or on a middle line, and a dashed line shows across the container's whole height or width.
 - [AutoConnect](ctl:AutoConnect): blue arrows appear round a shape when the pointer rests on it. Click an arrow to join the shape to its nearest neighbour that way, or to a copy of it. See [AutoConnect](#autoconnect) below.
 - [Connection Points](ctl:ConnectionPoints): marks the connection points of the shapes in view with every tool. With the box off, they show only while you draw or drag a connector.
 - [Snap](ctl:SnapToggle): the switch for all snapping. With it off, a drag goes where the pointer goes.
@@ -27,6 +27,7 @@ With AutoConnect on, rest the pointer on a shape for a moment to see four arrows
 
 - Click an arrow to join the shape to the nearest shape that way. When there is none, DiaCraft adds a copy of the shape there and joins the two.
 - Drag from an arrow onto another shape to join the two.
+- Drag from an arrow onto a line you drew and let go. The connector ends at the place on the line nearest where you let go, and stays there when the line moves.
 - Rest on an arrow to see the first four shapes of the stencil that is open. Choose one to add it there, joined.
 - Drag a shape from the Shapes window onto an arrow to place it there, joined.
 - With one shape selected, Alt with an arrow key, such as [Alt+Right](key:Alt+Right), clicks that arrow, and Alt+Shift with an arrow key, such as [Alt+Shift+Right](key:Alt+Shift+Right), opens its four shapes.

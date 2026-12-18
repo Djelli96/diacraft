@@ -383,6 +383,7 @@ impl Routing {
             style: self.route_style(),
             curved: self.appearance == "curved",
             clearance: pair(group("connector_to_shape")),
+            between: pair(group("between_shapes")),
             spacing: pair(group("connector_to_connector")),
             jump_to: find(&JUMP_TO, self.jump_to).map_or(0, |r| r.code),
             look: Look::of_code(find(&JUMP_STYLES, self.jump_style).map_or(0, |r| r.code)),

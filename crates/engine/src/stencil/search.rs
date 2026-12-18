@@ -20,10 +20,10 @@
 //! bundled one among them), in the order they were opened. That is the order they are **read** in, which decides which masters are read when the budget runs out; it is not the order
 //! of the answer.
 //!
-//! **The answer's order** (to -4). One group for each stencil that holds a match. The groups stand in the order of the stencils' names, and the masters of a
-//! group in the order of theirs: in lower case, character by character, by code point ([`name_key`]), so that a space and punctuation come before digits, digits before letters and a
-//! name that begins another before it. Of two stencils of one name a stencil DiaCraft ships comes first, open or closed, then the stencil files in the order they were opened; two
-//! masters of one name keep the stencil's order.
+//! **The answer's order** (to -4). One group for each stencil that holds a match. The groups of the open stencils come first, then those of the closed
+//! ones, each in the order of the stencils' names, and the masters of a group in the order of theirs: in lower case, character by character, by code point ([`name_key`]), so that
+//! a space and punctuation come before digits, digits before letters and a name that begins another before it. Of two stencils of one name in one group a stencil DiaCraft ships
+//! comes first, then the stencil files in the order they were opened; two masters of one name keep the stencil's order.
 //!
 //! **Costs** (a hostile stencil: 100,000 masters, names and search words of megabytes). The query is at most [`MAX_QUERY_CHARS`] characters and [`MAX_QUERY_WORDS`] different
 //! words of at most [`MAX_WORD_CHARS`]; a query past them is refused in words (a word dropped from an AND would find more, not fewer). The search looks at **at most
@@ -440,14 +440,14 @@ enum Source<'a> {
 }
 
 impl Source<'_> {
-    /// Where the stencil's group stands: by the stencil's name, a stencil DiaCraft ships before a stencil file of the same name, and two built-in stencils
-    /// of one name by the folder that tells them apart. A bundled stencil stands in the same place open or closed. Two stencil files of one name stay in the order they were opened
-    /// in, as the sort is stable.
-    fn order_key(&self) -> (String, bool, String) {
+    /// Where the stencil's group stands: the open stencils first and the closed ones after, each by the stencil's name; in one group a stencil
+    /// DiaCraft ships before a stencil file of the same name, and two built-in stencils of one name by the folder that tells them apart. Two stencil files of one name stay in the
+    /// order they were opened in, as the sort is stable.
+    fn order_key(&self) -> (bool, String, bool, String) {
         match self {
-            Source::Builtin(spec, _) => (name_key(spec.name), false, name_key(&super::title_in_list(spec))),
-            Source::Closed(row) => (name_key(row.title), false, String::new()),
-            Source::File(stencil) => (name_key(stencil.name()), stencil.bundled().is_none(), String::new()),
+            Source::Builtin(spec, open) => (!*open, name_key(spec.name), false, name_key(&super::title_in_list(spec))),
+            Source::Closed(row) => (true, name_key(row.title), false, String::new()),
+            Source::File(stencil) => (false, name_key(stencil.name()), stencil.bundled().is_none(), String::new()),
         }
     }
 

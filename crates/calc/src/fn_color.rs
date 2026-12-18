@@ -111,6 +111,14 @@ fn from_hls(h: i64, l: i64, s: i64) -> Rgb {
         let v = ((l * 255 + 120) / 240).clamp(0, 255) as u8;
         return Rgb { r: v, g: v, b: v };
     }
+    let [r, g, b] = hls_parts(h, l, s);
+    let byte = |v: i64| ((v * 255 + 120) / 240).clamp(0, 255) as u8;
+    Rgb { r: byte(r), g: byte(g), b: byte(b) }
+}
+
+/// The red, green and blue parts makes, on the 0 to 240 scale, of a hue and of a lightness and saturation already held to 0 to 240;
+/// [`from_hls`] puts each on 0 to 255. Its own function so that the parts can be checked before that last clamp.
+fn hls_parts(h: i64, l: i64, s: i64) -> [i64; 3] {
     let hi = if l <= 120 { (l * (240 + s) + 120) / 240 } else { l + s - (l * s + 120) / 240 };
     let lo = 2 * l - hi;
     let part = |mut h: i64| {
@@ -130,8 +138,7 @@ fn from_hls(h: i64, l: i64, s: i64) -> Rgb {
             lo
         }
     };
-    let byte = |v: i64| ((v * 255 + 120) / 240).clamp(0, 255) as u8;
-    Rgb { r: byte(part(h + 80)), g: byte(part(h)), b: byte(part(h - 80)) }
+    [part(h + 80), part(h), part(h - 80)]
 }
 
 /// A component `v` on 0 to 240 moved by a whole amount `d`, the smaller of the amount and a percent of the room left.
@@ -900,8 +907,22 @@ fn themeval_root_cell(ev: &mut Evaluator<'_, '_>, name: &str) -> Value {
     ev.read_cell(&SheetRef::Style(0), &addr).view.clone()
 }
 
+/// The two font names `THEME` knows and has no table of: `AsianFont` and `ComplexFont`, in any letter case, with the spelling of
+/// the master's row (`msvThemeAsianFont`, `msvThemeComplexFont`).
+fn theme_font(property: &str) -> Option<&'static str> {
+    if property.eq_ignore_ascii_case("AsianFont") {
+        Some("AsianFont")
+    } else if property.eq_ignore_ascii_case("ComplexFont") {
+        Some("ComplexFont")
+    } else {
+        None
+    }
+}
+
 /// `THEME(property)`: a colour of the table at the row `User.msvThemeColors` holds, or an effect of the at the row
 /// `User.msvThemeEffects` holds; 254 reads a custom scheme from the master `USE` names; a row that is not there is scheme 0.
+/// `AsianFont` and `ComplexFont` are known names whose table of faces this program does not hold: their answer is unsupported, so the saved
+/// value stands.
 fn theme(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Value {
     // A colour as the argument is the reference's own use, in its Color by Value rows, which no page documents: the call is unsupported and the saved value stands.
     if matches!(slots.first(), Some(Some(Value::Color(_)))) {
@@ -914,7 +935,8 @@ fn theme(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Value
     let colour = COLOUR_PROPERTIES.iter().position(|p| p.eq_ignore_ascii_case(&property));
     let effect = EFFECT_PROPERTIES.iter().position(|p| p.eq_ignore_ascii_case(&property));
     let latin = property.eq_ignore_ascii_case("LatinFont");
-    if colour.is_none() && effect.is_none() && !latin {
+    let font = theme_font(&property);
+    if colour.is_none() && effect.is_none() && !latin && font.is_none() {
         return Value::Error(CellError::Value);
     }
     let sheet = site.target.sheet.clone();
@@ -925,6 +947,10 @@ fn theme(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Value
     if scheme == 254.0 {
         return custom_theme(ev, &sheet, &addr, &property);
     }
+    // The table that turns a document's language into a script's faces is not in the file: unsupported, and the saved value stands.
+    if font.is_some() {
+        return Value::unsupported("THEME");
+    }
     let scheme = if scheme.is_finite() && scheme >= 0.0 { scheme as usize } else { 0 };
     // A scheme number past the table reads scheme 0.
     if let Some(i) = colour {
@@ -932,9 +958,9 @@ fn theme(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Value
         return table.and_then(|row| row.get(i)).map_or_else(bad, |c| rgb_of(*c));
     }
     let table = EFFECT_SCHEMES.get(scheme).or_else(|| EFFECT_SCHEMES.first());
-    let Some((font, numbers)) = table else { return bad() };
+    let Some((face, numbers)) = table else { return bad() };
     if latin {
-        return Value::text(font);
+        return Value::text(face);
     }
     let Some(i) = effect else { return bad() };
     let x = numbers.get(i).copied().unwrap_or(0.0);
@@ -950,7 +976,7 @@ fn theme(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Value
 }
 
 /// A custom scheme: the master the `USE` in the row's cell names, its `User` row `msvTheme` plus the property. With no master
-/// that matches, scheme 0 (project rule).
+/// that matches, scheme 0 (project rule); a font name whose row is not there is unsupported.
 fn custom_theme(ev: &mut Evaluator<'_, '_>, sheet: &SheetRef, addr: &CellAddr, property: &str) -> Value {
     let name = ev.res.resolve(sheet, addr).and_then(|r| match r.formula.cell.map(|c| &c.formula) {
         Some(FormulaSlot::Local(f)) => match &f.ast {
@@ -969,7 +995,9 @@ fn custom_theme(ev: &mut Evaluator<'_, '_>, sheet: &SheetRef, addr: &CellAddr, p
         if !ev.work(property.len()) {
             return Value::Error(LOOP_ERROR);
         }
-        let cell = CellAddr::in_row("User", None, RowKey::name(&format!("msvTheme{property}")), "Value");
+        // A font's row is spelled with the name's own case (`msvThemeAsianFont`), and a call of any case reads it.
+        let suffix = theme_font(property).unwrap_or(property);
+        let cell = CellAddr::in_row("User", None, RowKey::name(&format!("msvTheme{suffix}")), "Value");
         let read = ev.read_cell(&shape, &cell);
         if read.found {
             return read.view.clone();
@@ -979,6 +1007,8 @@ fn custom_theme(ev: &mut Evaluator<'_, '_>, sheet: &SheetRef, addr: &CellAddr, p
     let i = COLOUR_PROPERTIES.iter().position(|p| p.eq_ignore_ascii_case(property));
     match i {
         Some(i) => COLOUR_SCHEMES.first().and_then(|row| row.get(i)).map_or_else(bad, |c| rgb_of(*c)),
+        // The two font names have no table here: with no master's row either, the saved value stands.
+        None if theme_font(property).is_some() => Value::unsupported("THEME"),
         None => bad(),
     }
 }
@@ -1026,3 +1056,9 @@ pub(crate) static DEFS: &[FnDef] = &[
     eager("TONE", 2, 2, tone),
     eager("USE", 1, 1, use_call),
 ];
+
+#[cfg(kani)]
+mod kani_proofs;
+
+#[cfg(kani)]
+mod kani_custom_set;

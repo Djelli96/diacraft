@@ -10,6 +10,7 @@ use crate::{End, Overlap, Request, Separate, Settings};
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Clean {
     pub clearance: (f64, f64),
+    pub stub: (f64, f64),
     pub spacing: (f64, f64),
     pub bend: f64,
     pub cross: f64,
@@ -27,6 +28,7 @@ impl Clean {
     pub(crate) fn of(s: &Settings) -> Clean {
         Clean {
             clearance: (clean(s.clearance.0, MAX_COORD), clean(s.clearance.1, MAX_COORD)),
+            stub: (clean(s.stub.0, MAX_COORD), clean(s.stub.1, MAX_COORD)),
             spacing: (clean(s.spacing.0, MAX_COORD), clean(s.spacing.1, MAX_COORD)),
             bend: clean(s.bend, COST_CAP),
             cross: clean(s.cross, COST_CAP),
@@ -101,6 +103,9 @@ pub(crate) struct Sc<'a> {
     /// The clearance of this search: across level legs `cy`, across upright legs `cx`.
     pub cx: f64,
     pub cy: f64,
+    /// The stub of this search: of an end that leaves level `sx`, of one that leaves upright `sy`.
+    pub sx: f64,
+    pub sy: f64,
     pub exempt: Vec<u32>,
     pub trims: Vec<Trim>,
     /// A query was cut: a box or a leg may have been missed, so an edge asked about counted as blocked.
@@ -121,6 +126,8 @@ impl<'a> Sc<'a> {
             s,
             cx: s.clearance.0 * factor,
             cy: s.clearance.1 * factor,
+            sx: s.stub.0 * factor,
+            sy: s.stub.1 * factor,
             exempt,
             trims: Vec::new(),
             cut: false,
@@ -156,14 +163,14 @@ impl<'a> Sc<'a> {
         let on = self.stands_on(e);
         let mut out = Vec::new();
         for w in DIRS.into_iter().filter(|w| e.ways.contains(*w)) {
-            let c = if w.is_level() { self.cx } else { self.cy };
+            let c = if w.is_level() { self.sx } else { self.sy };
             let mut stub = if single || on.is_some() { c } else { 0.0 };
             let far = e.at.moved(w, c);
             if let Some(s) = &on {
                 if enters_open(e.at, far, &s.rect) {
                     continue;
                 }
-                let zone = s.rect.grown(self.cx, self.cy);
+                let zone = s.rect.grown(self.sx, self.sy);
                 if !single && far.x > zone.x0 && far.x < zone.x1 && far.y > zone.y0 && far.y < zone.y1 {
                     continue;
                 }

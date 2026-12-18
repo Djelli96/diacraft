@@ -104,20 +104,8 @@ pub fn packed_dib(dib: &[u8]) -> Result<PackedBitmap, &'static str> {
     const HUGE: &str = "is larger than the 40 megapixels a bitmap may have";
     let b = Bytes(dib);
     let size = b.count(0).ok_or(BROKEN)?;
-    let compression = b.u32(16).ok_or(BROKEN)?;
-    let info_len = packed_info_len(dib).filter(|n| *n <= dib.len()).ok_or(BROKEN)?;
-    let mut start = rows_start(dib, info_len);
+    let start = packed_rows_start(dib).ok_or(BROKEN)?;
     let alpha = if size >= 56 { b.u32(52).ok_or(BROKEN)? } else { 0 };
-    // Some programs repeat the three masks of a later header after it, before the rows: taken when the bytes there are those masks and the rows still fit
-    // before whatever follows them.
-    if compression == BI_BITFIELDS && size > 40 {
-        let repeated = b.slice(40, 12).zip(b.slice(start, 12)).is_some_and(|(masks, after)| masks == after);
-        let rows = row_bytes(dib).ok_or(BROKEN)?;
-        let most = rows_end(dib, start.saturating_add(rows));
-        if repeated && start.checked_add(12).and_then(|s| s.checked_add(rows)).is_some_and(|end| end <= most) {
-            start += 12;
-        }
-    }
     let info = dib.get(..start).ok_or(BROKEN)?;
     let bits = dib.get(start..).ok_or(BROKEN)?;
     let mut budget = Budget::new();
@@ -126,6 +114,27 @@ pub fn packed_dib(dib: &[u8]) -> Result<PackedBitmap, &'static str> {
         Refusal::Undecodable => BROKEN,
     })?;
     Ok(PackedBitmap { width: decoded.width, height: decoded.height, rgba: decoded.rgba })
+}
+
+/// Where the rows of a packed bitmap start: after its header, masks and colour table, after a colour profile that stands there, and after the masks a later
+/// header holds and some programs write again. `None` for a header that is not all there, or is under 40 bytes.
+pub(crate) fn packed_rows_start(dib: &[u8]) -> Option<usize> {
+    let b = Bytes(dib);
+    let size = b.count(0)?;
+    let compression = b.u32(16)?;
+    let info_len = packed_info_len(dib).filter(|n| *n <= dib.len())?;
+    let start = rows_start(dib, info_len);
+    // Some programs repeat the three masks of a later header after it, before the rows: taken when the bytes there are those masks and the rows still fit
+    // before whatever follows them.
+    if compression == BI_BITFIELDS && size > 40 {
+        let repeated = b.slice(40, 12).zip(b.slice(start, 12)).is_some_and(|(masks, after)| masks == after);
+        let rows = row_bytes(dib)?;
+        let most = rows_end(dib, start.saturating_add(rows));
+        if repeated && start.checked_add(12).and_then(|s| s.checked_add(rows)).is_some_and(|end| end <= most) {
+            return start.checked_add(12);
+        }
+    }
+    Some(start)
 }
 
 /// Where the rows of a packed bitmap must end at the latest: where a version 5 header's colour profile starts, when it says it has one after the

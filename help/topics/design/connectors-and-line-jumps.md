@@ -14,6 +14,18 @@ Choose [Right-Angle](ctl:ConnectorRightAngle), [Straight Lines](ctl:ConnectorStr
 - With connectors selected, the style changes those connectors.
 - With no connector selected, it becomes the page's style for new connectors. The menu marks the page's style.
 
+## Route around shapes {#obstacles}
+
+When DiaCraft routes one of its right-angle or curved connectors directly on the page, outside a group, it goes around other shapes marked as obstacles, and keeps the connector's text clear of them. It routes a connector when you add it, restyle it, lay out the page or move a shape it is glued to. The ends stay where they are glued.
+
+A shape close to a glued end is gone around too. Where room is short, the connector runs nearer to the shape. A shape that covers an end of the connector is not gone around.
+
+A connector keeps half of the page's **Space between shapes** away from a shape it goes around, whatever **Connector to shape** is. **Connector to shape** sets the short straight piece where a connector leaves a shape. A new value changes no connector until something moves it.
+
+When you drop or move a shape that is marked as an obstacle onto a connector, the connector goes around it, unless the drop splits the connector. When the shape moves away or is deleted, the connector straightens again. A basic shape is not an obstacle until you mark it as one, or glue a connector to it. To have DiaCraft route a connector again, select it and choose [Reset Connector](ctl:ConnectorResetConnector). This replaces manually drawn bends too.
+
+When you lay out the page as a flowchart, a right-angle or curved connector that passes a row of shapes runs beside the shape in its way. A straight connector stays one straight line.
+
 ## Show line jumps {#jumps}
 
 Where two connectors cross, one of them can jump over the other with a small arc, so that you can see they are not joined.

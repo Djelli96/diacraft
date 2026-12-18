@@ -16,7 +16,9 @@
 //!   inside transparent.
 //! * **The shaft** stops short of a solid or hollow mark, so that nothing shows through or past its back: 0.1 `S` inside the back of an opaque
 //!   solid mark, exactly at the back otherwise. The back is the rearmost solid or hollow part's. An open mark leaves the
-//!   stroke running on to the vertex.
+//!   stroke running on to the vertex. A cut never goes past a corner, a joint of two pieces where the direction turns by more than 15 degrees:
+//!   when the pieces after the last corner are shorter than the cut, an opaque solid mark leaves the shaft whole to the vertex, and a hollow
+//!   mark, a see-through line or a custom end stops it at the corner.
 //! * **A custom end** (254) is a master the page names by `USE` (`custom_end.rs`). Here it is a [`CustomEnd`], its drawing already
 //!   sized and with its pin on the origin and its x axis along the way it points: [`plan`] puts the pin on the end vertex, turns the drawing to point out of the line there (or leaves it
 //!   upright), and for a turning end cuts the shaft where the drawing's back is. Any numbered end on the same path is as it was.
@@ -35,6 +37,9 @@ const COLOSSAL_BASE: f64 = 0.25;
 
 /// How far inside the back of an opaque solid mark the shaft stops, in units of `S`.
 const SEAM_OVERLAP: f64 = 0.1;
+
+/// The cosine of the turn at a joint past which the joint is a corner: 15 degrees.
+const CORNER_COS: f64 = 0.965_925_826_289_068_3;
 
 /// How a closed form is painted: filled in the line's colour, or an outline of one line weight with nothing inside.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -222,6 +227,15 @@ fn unit(size: i64, weight: f64) -> f64 {
     base + weight.max(0.0)
 }
 
+/// How far in from its vertex the mark of line end `number` reaches along the line, in paper inches, at size class `size` on a line of weight `weight`: 0 for a number that draws none.
+pub fn line_end_reach(number: i64, size: i64, weight: f64) -> f64 {
+    let back = |piece: &Piece| match piece {
+        Piece::Closed(form, _) => form.back(),
+        Piece::Open(points) => points.iter().map(|p| p.0).fold(0.0, f64::max),
+    };
+    art(number).map_or(0.0, |art| art.pieces.iter().map(back).fold(0.0, f64::max) * unit(size, weight))
+}
+
 /// The share of the line's weight that a custom end's alignment box is tall at size class `size` (the project rule for the classes other than Medium): the unit `S` at that
 /// class over the unit at Medium (class 2), both at `weight`, so it is 1 at Medium. A class outside 0 to 6 is read as 2.
 pub(crate) fn box_share(size: i64, weight: f64) -> f64 {
@@ -342,24 +356,24 @@ pub(crate) fn plan(path: &BezPath, request: &Request) -> Plan {
         if let Some(custom) = end_custom {
             any = true;
             place_custom(custom, open.end, open.end_back, &mut out);
-            segs = trim_end(segs, custom.trim);
+            segs = trim_end(segs, custom.trim, CornerCut::Corner);
         } else if let Some(art) = &end_art {
             let s = unit(request.end_size, request.weight);
             let stop = stop_distance(art, s, request);
             any = true;
             place(art, s, open.end, open.end_back, &mut out);
-            segs = trim_end(segs, stop);
+            segs = trim_end(segs, stop, corner_cut(art, request));
         }
         if let Some(custom) = begin_custom {
             any = true;
             place_custom(custom, open.begin, open.begin_back, &mut out);
-            segs = trim_start(segs, custom.trim);
+            segs = trim_start(segs, custom.trim, CornerCut::Corner);
         } else if let Some(art) = &begin_art {
             let s = unit(request.begin_size, request.weight);
             let stop = stop_distance(art, s, request);
             any = true;
             place(art, s, open.begin, open.begin_back, &mut out);
-            segs = trim_start(segs, stop);
+            segs = trim_start(segs, stop, corner_cut(art, request));
         }
         push_segments(&mut out.shaft, &segs);
     }
@@ -375,6 +389,22 @@ fn stop_distance(art: &Art, s: f64, request: &Request) -> f64 {
     // `S`.
     let overlap = if art.solid_back() && !request.see_through { SEAM_OVERLAP } else { 0.0 };
     ((art.stop - overlap) * s).max(0.0)
+}
+
+/// What a cut from an end does when it reaches the last corner before it: a solid mark on an opaque line covers the corner with the shaft
+/// whole, and a hollow mark, a see-through line or a custom end shows it with the shaft stopping there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum CornerCut {
+    /// The shaft is not cut at this end and runs on to the vertex.
+    Whole,
+    /// The shaft ends at the corner.
+    Corner,
+}
+
+/// What the cut at a mark does at a corner: a solid mark on an opaque line leaves the shaft whole there, and any other mark or a see-through
+/// line stops it at the corner.
+fn corner_cut(art: &Art, request: &Request) -> CornerCut {
+    if art.solid_back() && !request.see_through { CornerCut::Whole } else { CornerCut::Corner }
 }
 
 /// The two ends of an open path: the vertex and the direction pointing back along the path from it.
@@ -494,8 +524,46 @@ fn push_segments(path: &mut BezPath, segs: &[PathSeg]) {
     }
 }
 
-/// `segs` with `distance` cut off its end (nothing is left when the cut passes the other end).
-fn trim_end(mut segs: Vec<PathSeg>, mut distance: f64) -> Vec<PathSeg> {
+/// One piece of a path: the unit directions at its start and its end, and its length, or `None` for a segment that is a point.
+fn path_piece(seg: &PathSeg) -> Option<(Vec2, Vec2, f64)> {
+    Some((tangent(seg, true)?, tangent(seg, false)?, seg.arclen(1.0e-6)))
+}
+
+/// The distance from an end of `segs` to the first joint where the direction turns by more than 15 degrees, when that distance is less than
+/// `limit`; `from_start` walks from the start and otherwise from the end. A segment that is a point joins nothing.
+fn corner_at(segs: &[PathSeg], from_start: bool, limit: f64) -> Option<f64> {
+    let mut distance = 0.0;
+    let mut inward: Option<Vec2> = None;
+    for step in 0..segs.len() {
+        let at = if from_start { step } else { segs.len() - 1 - step };
+        let Some(seg) = segs.get(at) else { continue };
+        let Some((start, end, length)) = path_piece(seg) else { continue };
+        let (near, far) = if from_start { (start, end) } else { (end, start) };
+        if let Some(dir) = inward {
+            if distance >= limit {
+                return None;
+            }
+            if dir.dot(near) < CORNER_COS {
+                return Some(distance);
+            }
+        }
+        distance += length;
+        inward = Some(far);
+    }
+    None
+}
+
+/// `segs` with `distance` cut off its end (nothing is left when the cut passes the other end). A cut never goes past the last
+/// corner before it: the shaft stays whole when `corner` says so, and otherwise ends at the corner, however short the pieces beyond it are.
+fn trim_end(mut segs: Vec<PathSeg>, mut distance: f64, corner: CornerCut) -> Vec<PathSeg> {
+    if distance > 0.0
+        && let Some(at) = corner_at(&segs, false, distance)
+    {
+        match corner {
+            CornerCut::Whole => return segs,
+            CornerCut::Corner => distance = at,
+        }
+    }
     while distance > 0.0 {
         let Some(last) = segs.pop() else {
             break;
@@ -512,8 +580,16 @@ fn trim_end(mut segs: Vec<PathSeg>, mut distance: f64) -> Vec<PathSeg> {
     segs
 }
 
-/// `segs` with `distance` cut off its start.
-fn trim_start(segs: Vec<PathSeg>, mut distance: f64) -> Vec<PathSeg> {
+/// `segs` with `distance` cut off its start, under the same corner rule as [`trim_end`].
+fn trim_start(segs: Vec<PathSeg>, mut distance: f64, corner: CornerCut) -> Vec<PathSeg> {
+    if distance > 0.0
+        && let Some(at) = corner_at(&segs, true, distance)
+    {
+        match corner {
+            CornerCut::Whole => return segs,
+            CornerCut::Corner => distance = at,
+        }
+    }
     let mut iter = segs.into_iter();
     let mut out = Vec::new();
     for seg in iter.by_ref() {
@@ -993,6 +1069,29 @@ mod tests {
         assert_eq!(listed, vec![8, 18, 19, 31, 32, 34, 35, 36, 37, 38, 40, 44, 45]);
     }
 
+    /// The reach is the length of the box each mark is drawn in, in units of `S`; a number that draws none reaches nowhere.
+    #[test]
+    fn a_line_end_reaches_as_far_in_as_its_box_is_long() {
+        let s = unit(4, 1.0 / 72.0);
+        for (number, long) in [
+            (4, 2.0),
+            (5, 2.0),
+            (16, 2.0),
+            (10, 0.75),
+            (21, 0.75),
+            (22, 4.5),
+            (24, 1.5),
+            (27, 1.5),
+            (39, 4.0),
+            (40, 4.0),
+            (45, 4.75),
+            (0, 0.0),
+            (99, 0.0),
+        ] {
+            assert!((line_end_reach(number, 4, 1.0 / 72.0) - long * s).abs() < 1.0e-12, "{number}");
+        }
+    }
+
     #[test]
     fn a_size_class_is_its_base_plus_the_weight_class_6_is_18_points_and_other_numbers_read_as_class_2() {
         // The bases: class 6 is 18 points, twice class 5's, and a number outside 0 to 6 takes class 2's.
@@ -1018,5 +1117,101 @@ mod tests {
         for other in [0, 46, 47, 99, 253, 254, 255, 1000, -1, i64::MAX, i64::MIN] {
             assert!(!is_drawn(other), "{other}");
         }
+    }
+
+    // ---- A cut never goes past a corner. ----
+
+    /// The line that runs 3 inches along x and then turns a corner up by `rise`, its two vertices at (0, 0) and (3, `rise`); `at_begin` runs
+    /// it the other way round, so that the mark is at the other end.
+    fn bent(rise: f64, at_begin: bool) -> BezPath {
+        path(|p| {
+            if at_begin {
+                p.move_to((3.0, rise));
+                p.line_to((3.0, 0.0));
+                p.line_to((0.0, 0.0));
+            } else {
+                p.move_to((0.0, 0.0));
+                p.line_to((3.0, 0.0));
+                p.line_to((3.0, rise));
+            }
+        })
+    }
+
+    /// The marks of `number` on `p` at the begin or the end, with no custom end.
+    fn marked_on(p: &BezPath, number: i64, at_begin: bool, size: i64, weight: f64, see_through: bool) -> Ends {
+        let (begin, end) = if at_begin { (number, 0) } else { (0, number) };
+        let request = Request { begin, end, begin_size: size, end_size: size, weight, see_through, begin_custom: None, end_custom: None };
+        plan(p, &request).ends.expect("a mark is drawn")
+    }
+
+    /// The length of a path's pieces, in paper inches.
+    fn length(p: &BezPath) -> f64 {
+        subpaths(p).iter().flatten().map(|seg| seg.arclen(1.0e-9)).sum()
+    }
+
+    /// A path of `steps` pieces, each `step` inches long, the direction turning by `turn` degrees at every joint.
+    fn stepped(steps: usize, step: f64, turn: f64) -> BezPath {
+        path(|p| {
+            p.move_to((0.0, 0.0));
+            let (mut at, mut heading) = (Point::ZERO, 0.0);
+            for _ in 0..steps {
+                heading += turn.to_radians();
+                at += Vec2::from_angle(heading) * step;
+                p.line_to(at);
+            }
+        })
+    }
+
+    #[test]
+    fn a_solid_head_on_an_opaque_line_keeps_the_shaft_whole_when_the_cut_passes_a_corner() {
+        // (0, 0) to (3, 0) to (3, 0.1), end 4 at class 5 and weight 0.025: the head is 0.3 inch long and the cut 0.285, longer than the last
+        // piece. The solid head covers the corner, so the shaft is not cut at this end: it keeps the whole level piece and runs on to the
+        // vertex. The same with a last piece 0.02 long, and both again with the head at the beginning.
+        for rise in [0.1, 0.02] {
+            for at_begin in [false, true] {
+                let ends = marked_on(&bent(rise, at_begin), 4, at_begin, 5, 0.025, false);
+                let got = length(&ends.shaft);
+                assert!((got - (3.0 + rise)).abs() < 1.0e-9, "rise {rise} at_begin {at_begin}: shaft {got}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_hollow_head_a_see_through_line_and_a_custom_end_stop_the_shaft_at_the_corner() {
+        // The same line: a hollow head (19), a see-through line under 4 and a custom end all show the corner, so the shaft ends there: the
+        // level piece whole and the last piece gone.
+        for rise in [0.1, 0.02] {
+            for at_begin in [false, true] {
+                let p = bent(rise, at_begin);
+                let hollow = marked_on(&p, 19, at_begin, 5, 0.025, false);
+                assert!((length(&hollow.shaft) - 3.0).abs() < 1.0e-9, "hollow, rise {rise} at_begin {at_begin}");
+                let clear = marked_on(&p, 4, at_begin, 5, 0.025, true);
+                assert!((length(&clear.shaft) - 3.0).abs() < 1.0e-9, "see-through, rise {rise} at_begin {at_begin}");
+                let custom = CustomEnd { fill: BezPath::new(), strokes: BezPath::new(), parts: Vec::new(), upright: false, trim: 0.285 };
+                let request = Request {
+                    begin: 0,
+                    end: 0,
+                    begin_size: 5,
+                    end_size: 5,
+                    weight: 0.025,
+                    see_through: false,
+                    begin_custom: at_begin.then(|| custom.clone()),
+                    end_custom: (!at_begin).then_some(custom),
+                };
+                let custom = plan(&p, &request).ends.expect("a custom end is placed");
+                assert!((length(&custom.shaft) - 3.0).abs() < 1.0e-9, "custom, rise {rise} at_begin {at_begin}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_curve_made_of_five_degree_steps_is_cut_as_before() {
+        // 36 pieces of 0.1 inch, each turned by 5 degrees: no joint turns by more than 15, so the cut is measured along the path as before,
+        // 0.285 inch from the vertex, and a path shorter than the cut is left with nothing.
+        let ends = marked_on(&stepped(36, 0.1, 5.0), 4, false, 5, 0.025, false);
+        let got = length(&ends.shaft);
+        assert!((got - (3.6 - 0.285)).abs() < 1.0e-6, "shaft {got}");
+        let short = marked_on(&stepped(2, 0.1, 5.0), 4, false, 5, 0.025, false);
+        assert!(short.shaft.elements().is_empty(), "a cut past the other end leaves nothing");
     }
 }

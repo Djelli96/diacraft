@@ -54,10 +54,14 @@
 
 pub mod accessibility;
 pub mod actions;
+mod align_box;
 pub mod alt_text;
 mod arrange;
+mod array;
 mod autoconnect;
 mod behavior;
+mod behavior_tab;
+mod beside;
 pub mod callout_fields;
 pub mod callout_preview;
 pub mod callouts;
@@ -81,6 +85,7 @@ pub(crate) mod data_linking;
 pub(crate) mod data_refresh;
 pub mod decor;
 mod diagram_copy;
+mod distribute;
 pub mod double_click;
 pub(crate) mod drop_scale;
 mod entry_names;
@@ -89,18 +94,22 @@ pub mod fields;
 pub mod find;
 mod fit_drawing;
 pub(crate) mod floorplan;
+mod forget;
 pub mod garden;
 mod glue;
 mod group;
+pub mod group_drop;
 mod hand;
 mod jump_settings;
 mod jumps;
 mod label;
 mod label_line;
+mod landing;
 pub mod layers;
 mod lift;
 mod line_ends;
 mod line_glue;
+mod link_page_ref;
 pub mod links;
 mod local;
 #[cfg(test)]
@@ -110,7 +119,9 @@ pub mod move_lock;
 pub(crate) mod names;
 mod nested;
 mod obstacle;
+mod obstacle_detour;
 mod odg_glue;
+pub(crate) mod one_point;
 pub mod overlap;
 mod page_fit;
 pub(crate) mod page_index;
@@ -131,6 +142,7 @@ pub(crate) use read::{FINDS, POINT_READS};
 mod refit;
 pub mod relayout;
 mod remap;
+mod rename;
 mod reroute;
 mod reverse;
 pub(crate) mod routable;
@@ -172,10 +184,15 @@ use diacraft_doc::{CellAddr, CellEdit, CellWrite, DocError, Document, Owner, Sha
 
 use crate::error::EngineError;
 
+pub use align_box::{Skipped as UnfittedShape, Updated as BoxesUpdated, update as update_alignment_box};
+pub(crate) use arrange::SAME_PLACE;
 pub(crate) use arrange::angle_text;
 pub use arrange::{Align, FlipAxis, Flipped, Stack, Turn, Turned, align_shapes, flip_shapes, order_shapes, rotate_shapes, turn_shapes};
+pub use array::{ArrayGrid, Between, array_shapes};
 pub use autoconnect::{AutoConnected, DEFAULT_GAP, autoconnect, autoconnect_centre, autoconnect_join, neighbour};
 pub use behavior::{Behavior, BehaviorChange, Placement as PlacementBehavior, Plow, set_behavior, shape_behavior};
+pub use behavior_tab::{Change as TabChange, Content, Field as TabField, Resize, Select, Values as TabValues};
+pub(crate) use beside::{Beside, set_beside};
 pub use change::{
     Changed, Glued, MAX_CHANGED_SHAPES, MAX_DATA_ROWS, MAX_NEW_MEMBERS, MAX_RECONNECTED_ENDS, Reglued, Replacement, Skipped, change_shapes,
     swapping_locked,
@@ -184,36 +201,44 @@ pub use clipboard::{
     Clipboard, ClipboardPicture, MAX_COPY_SHAPES, MAX_PICTURE_PIXELS, MAX_PICTURE_SIDE, PICTURE_PPI, PICTURE_TIME, PasteRoute, Pasted, PictureBudget,
     PictureError, Placement, Raster, copy_page, copy_shapes, cut_takes, duplicate_shapes, page_shapes, paste_shapes,
 };
-pub(crate) use clipboard::{check_cut, cut_copy, cut_remove, paste_step, transfer_shapes};
+pub(crate) use clipboard::{carry_layers, check_cut, cut_copy, cut_remove, paste_step, transfer_shapes};
 pub(crate) use connectors::frame_cells as line_frame_cells;
 pub(crate) use connectors::glue_place;
 pub use connectors::{
     ConnectorInfo, End, EndGlue, Which, add_connector, add_connector_above, attach_connector, attach_connector_above, connector_info,
     reconnect_connector,
 };
-pub(crate) use diagram_copy::line_thickness;
+pub(crate) use connectors::{ImportedEnd, imported_connector, imported_line};
 pub use diagram_copy::{
-    DiagramCopy, DrawingBudgets, DrawioOptions, DrawioSave, copy_diagram, save_drawio, save_drawio_in_picture, save_drawio_within,
-    save_drawio_within_budgets, save_drawio_within_rows,
+    DiagramCopy, DrawingBudgets, DrawioOptions, DrawioSave, SceneMade, SceneRequest, copy_diagram, make_scene, save_drawio, save_drawio_in_picture,
+    save_drawio_within, save_drawio_within_budgets, save_drawio_within_rows,
 };
+pub(crate) use diagram_copy::{line_thickness, scene_refused};
+pub use distribute::{Along, Guided, LEAST as DISTRIBUTE_LEAST, Way, distribute_count, distribute_shapes, distribute_with_guides};
 pub use drop_scale::{
     Class as DropClass, EDGE_TOLERANCE as DROP_EDGE_TOLERANCE, Follow, RANGE as DROP_RANGE, class_of as drop_class_of, scale_of, usable_length,
 };
 pub(crate) use external::insert_link;
+pub use external::paper_step as paste_step_on_paper;
 pub(crate) use external::{external_centre, insert as insert_external};
 pub(crate) use fit_drawing::drawn_extent;
 pub use fit_drawing::{FitPlan, Fitted, Margins as FitMargins, PaperBox, contents_box, fit_to_drawing, plan_fit};
+pub(crate) use fit_drawing::{fit_around, plan_around};
+pub(crate) use forget::{Leaving, forget_members, take_out_found};
+pub(crate) use glue::{AT_POINT, place_moved_ends};
 pub(crate) use group::is_memberless_group;
 pub use group::{Grouped, MAX_GROUP_DEPTH, MAX_UNGROUP_MEMBERS, Ungrouped, group_shapes, ungroup_shapes};
 pub(crate) use group::{ungroup_names_a_graphic, ungroup_takes_nothing_apart};
 pub use hand::{ConnectorPath, HAND_EDITED, LegSubject, MAX_HAND_POINTS, connector_path, edit_leg, leg_subject, moved_route, reset_connectors};
 pub use jump_settings::{JumpChange, LineJumpSettings, line_jump_settings, set_line_jumps};
+pub(crate) use jumps::refresh as refresh_jumps;
 pub use jumps::{MAX_JUMP_ROWS, MAX_PARTICIPANTS as MAX_JUMP_PARTICIPANTS};
-pub(crate) use label::Anchored as LabelAnchor;
+pub(crate) use label::{Anchored as LabelAnchor, LABEL_BACKGROUND, UPRIGHT};
 pub(crate) use label_line::{TurnedLabel, lay_along};
+pub(crate) use landing::route_landed;
 pub use line_ends::{set_end, set_length};
 pub use local::MAX_LOCALISED_WORK;
-pub(crate) use local::{below, charge_all, localise_geometry};
+pub(crate) use local::{below, charge_all, localise_geometry, unlink_master};
 pub use members::{Removed, add_to_group, remove_from_group};
 pub(crate) use nested::tie_to_group;
 pub use page_fit::{MAX_SHIFT_SHAPES, enlarge_page, fit_page};
@@ -230,9 +255,12 @@ pub use placement::{Glue, LineEnd, LineFacts, PinAt, Place, ShapePlacement, Size
 pub(crate) use read::Reader;
 pub use read::{ConnectionPoint, Frame, Pose, connection_points, connection_points_within, shape_corners, shape_frame, units_per_inch};
 pub use refit::{Left, MAX_LEFT_LISTED, MAX_OWN_POINT_ROWS, MAX_REFIT_MEMBERS, MAX_REROUTED, Refit, refit_groups};
-pub(crate) use remap::{freeze_refs_of, rewrite_refs, sheet_refs};
+pub(crate) use remap::{freeze_refs_of, may_name_by_id, rewrite_refs, sheet_refs};
+pub use rename::is_built_in_style;
+pub(crate) use rename::{Renaming, level_of, reads_style};
 pub use reroute::{MAX_CROSSING_POINT_ROWS, MAX_CROSSING_ROWS, Reroute, connector_reroute, set_reroute};
 pub use reverse::{MAX_REVERSE_ROWS, NotReversed, Reversal, reverse_ends};
+pub use rows::cubic::curved_line;
 pub use scale::{MAX_SCALED_MEMBERS, Scaled, left_alone, resize_shapes, set_factors};
 /// For the Kani harnesses of the crate (`crate::kani_proofs`).
 #[cfg(kani)]
@@ -248,8 +276,8 @@ pub use select::{
 #[cfg(test)]
 pub(crate) use settle::SETTLES;
 pub(crate) use settle::{EditRoutes, follow_imported, route_imported};
-pub use settle::{MAX_ROUTED_PER_EDIT, settle, settle_forced, settle_pages};
-pub(crate) use settle::{route_recalculated, route_recalculated_on_within, route_recalculated_pages, settle_part_names};
+pub use settle::{MAX_ROUTED_PER_EDIT, MAX_WORK_PER_EDIT, settle, settle_forced, settle_pages};
+pub(crate) use settle::{route_recalculated, route_recalculated_on_within, route_recalculated_pages, settle_cells_on_pages, settle_part_names};
 pub use shapeops::{Args as ShapeOpsArgs, MAX_OFFSET as MAX_SHAPE_OPS_OFFSET, MIN_OFFSET as MIN_SHAPE_OPS_OFFSET};
 pub use shapeops::{MAX_OPERANDS as MAX_SHAPE_OPS_OPERANDS, MAX_PRODUCED as MAX_SHAPE_OPS_PRODUCED};
 pub use shapeops::{Made, Op, check as check_shape_ops, run as shape_ops, run_with as shape_ops_with};
@@ -265,9 +293,10 @@ pub use style::{
 pub(crate) use style::{path_style, style_of};
 pub(crate) use text_block::reading_direction;
 pub use text_block::{BlockPlace, move_text_block, resize_text_block, rotate_text_block, text_block_in_frame, text_block_place};
+pub(crate) use text_block::{TextExtent, texts_box};
 pub use text_box::{TextBoxInfo, add_text_box_above};
 pub use text_edit::{TextField, TextView, set_text, set_text_range, shown_parts_with, shown_text_view, text_edit_refusal, text_view};
-pub(crate) use text_edit::{replaced, shown_parts};
+pub(crate) use text_edit::{kept_over, master_text, replaced, shown_parts, shows_something};
 /// For the Kani harnesses of the crate (`crate::kani_proofs`).
 #[cfg(kani)]
 pub(crate) use {

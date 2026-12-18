@@ -36,19 +36,23 @@ The first Save of a diagram you opened offers a `.drawio` file of the same name,
 
 ## Open an Excalidraw drawing {#scene-json}
 
-Choose File → Open and select an Excalidraw `.excalidraw` file, or a `.json` file that holds an Excalidraw scene or shapes copied in Excalidraw. It opens as a new drawing of shapes you can edit, with its text, groups, arrows, freehand strokes and pictures, and a card lists what was approximated. Save As gives it a file of its own, first offered as `.diacraft`; DiaCraft does not write Excalidraw files. See [Open a scene JSON drawing](topic:open-scene-json).
+Choose File → Open and select an Excalidraw `.excalidraw` file, or a `.json` file that holds an Excalidraw scene or shapes copied in Excalidraw. It opens as a new drawing of shapes you can edit, with its text, groups, arrows, freehand strokes and pictures, and a card lists what was approximated. Save As gives it a file of its own, first offered as an Excalidraw scene; choose `.diacraft` to keep everything you add. See [Open an Excalidraw drawing](topic:open-scene-json) and [Save a page as an Excalidraw scene](topic:save-excalidraw-scenes).
 
 ## Choose another format {#another-format}
 
-Choose **File → Save As** and pick a type. Select `.diacraft` to keep editing in DiaCraft’s native format, or save a VSDX drawing as an OpenDocument drawing and an OpenDocument drawing as a VSDX type. Where the new type cannot hold part of a drawing, the save tells you what, in words. To share a finished page, use **File → Export** for PNG, SVG or PDF, or for a `.drawio` copy of the whole drawing.
+Choose **File → Save As** and pick a type. Select `.diacraft` to keep editing in DiaCraft’s native format, or save a VSDX drawing as an OpenDocument drawing and an OpenDocument drawing as a VSDX type. Where the new type cannot hold part of a drawing, the save tells you what, in words. To share a finished page, use **File → Export** for PNG, SVG, PDF or an Excalidraw scene, or for a `.drawio` copy of the whole drawing.
 
 | The drawing came from | Save writes | Save As can write |
 |---|---|---|
-| A VSDX drawing, `.vsdx` or `.vsdm` | The same file | Any of the six VSDX types, a `.diacraft` file, `.drawio`, `.odg` or `.otg` |
-| A draw.io diagram you opened, `.drawio` or `.dio` | A new file, first offered as `.drawio` | A `.drawio`, `.diacraft`, VSDX or OpenDocument drawing |
-| A drawing you saved as `.drawio` | The same file | A `.drawio`, `.diacraft`, VSDX or OpenDocument drawing |
-| An OpenDocument drawing, `.odg` | The same file | `.odg`, `.otg`, a `.diacraft` file, `.drawio` or a VSDX type |
-| A flat OpenDocument drawing, `.fodg` | The same flat file | A `.diacraft` file, `.drawio`, `.odg`, `.otg` or a VSDX type |
-| A DiaCraft drawing, `.diacraft` | The same file | The three `.diacraft` kinds, the six VSDX types, `.drawio`, `.odg` or `.otg` |
+| A VSDX drawing, `.vsdx` or `.vsdm` | The same file | Any of the six VSDX types, a `.diacraft` file, `.drawio`, `.excalidraw`, `.odg` or `.otg` |
+| A draw.io diagram you opened, `.drawio` or `.dio` | A new file, first offered as `.drawio` | A `.drawio`, `.diacraft`, `.excalidraw`, VSDX or OpenDocument drawing |
+| A drawing you saved as `.drawio` | The same file | A `.drawio`, `.diacraft`, `.excalidraw`, VSDX or OpenDocument drawing |
+| An Excalidraw scene you opened, `.excalidraw` or `.json` | A new file, first offered as `.excalidraw` | An `.excalidraw`, `.diacraft`, `.drawio`, VSDX or OpenDocument drawing |
+| A drawing you saved as `.excalidraw` | The same file, with one page | An `.excalidraw`, `.diacraft`, `.drawio`, VSDX or OpenDocument drawing |
+| An OpenDocument drawing, `.odg` | The same file | `.odg`, `.otg`, a `.diacraft` file, `.drawio`, `.excalidraw` or a VSDX type |
+| A flat OpenDocument drawing, `.fodg` | The same flat file | A `.diacraft` file, `.drawio`, `.excalidraw`, `.odg`, `.otg` or a VSDX type |
+| A DiaCraft drawing, `.diacraft` | The same file | The three `.diacraft` kinds, the six VSDX types, `.drawio`, `.excalidraw`, `.odg` or `.otg` |
+
+An `.excalidraw` file holds one page. Save As writes the page on view, and Save writes that page again.
 
 A stencil is never saved as an OpenDocument file. [Convert a drawing from the command line](topic:command-line)

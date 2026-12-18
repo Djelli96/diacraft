@@ -177,6 +177,8 @@ impl DiacraftApp {
         let moves = self.external_data_dock() != to;
         if moves {
             self.set_external_data_shown(false);
+            // A window moved to another dock is docked, and does not float again by itself when it is opened.
+            self.ui.panes.floats.dock(crate::inner_window::Window::Pane(Pane::ExternalData));
         }
         self.ui.external_data.dock = Some(to);
         if let Some(profile) = self.prefs_mut() {

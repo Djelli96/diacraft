@@ -1,4 +1,4 @@
-//! The command line: `diacraft [--control <port> [--automation-open-links]] [--reset-graphics] [--version] [--help] [FILE]`.
+//! The command line: `diacraft [--control <port> [--automation-open-links]] [--lang <code>] [--reset-graphics] [--version] [--help] [FILE]`.
 //!
 //! `FILE` is a drawing to open when the window appears. One file, and `--` before it if its name begins with a dash (`--help` and `--version` included: after `--` they are names of files). The window
 //! opens it on a thread and says plainly if it cannot; the arguments only keep it.
@@ -16,6 +16,10 @@
 //!
 //! `--automation-open-links` (owner ruling Q73 (a)) lets `window.followLink`, on the control channel, open a web, FTP or mail address. It is off unless the start gives it, is read
 //! once, and takes no value; without `--control` it is an error, like the folder flags. No variable, settings file, command or window control gives the leave.
+//!
+//! `--lang <code>` (or `--lang=<code>`, or the `DIACRAFT_LANG` variable when the flag is not given) starts the window in that language for this run: `auto`, which follows the
+//! system's preferred languages, or a code that Options, Language lists. It is not saved, and a choice made in the window replaces it. A code the program is not offered in
+//! is an error, as a bad port is.
 //!
 //! `--reset-graphics` starts DiaCraft after forgetting the graphics adapters that earlier starts left out because a start ended while testing them
 //! (`marker`): every adapter is tested again. It is an option of the start, not a command: the window opens as usual.
@@ -58,14 +62,18 @@ pub struct Options {
     pub reset_graphics: bool,
     /// `--automation-open-links`: `window.followLink` may open an address.
     pub open_links: bool,
+    /// The language to start the window in (`--lang`, else `DIACRAFT_LANG`): `auto` or an offered code; `None` leaves the person's setting.
+    pub language: Option<String>,
 }
 
-/// The environment variables the command line reads (`DIACRAFT_CONTROL_PORT`, `DIACRAFT_AUTOMATION_READ_ROOT`, `DIACRAFT_AUTOMATION_WRITE_ROOT`); `None`: not set.
+/// The environment variables the command line reads (`DIACRAFT_CONTROL_PORT`, `DIACRAFT_AUTOMATION_READ_ROOT`, `DIACRAFT_AUTOMATION_WRITE_ROOT`, `DIACRAFT_LANG`);
+/// `None`: not set.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Environment {
     pub control_port: Option<OsString>,
     pub read_roots: Option<OsString>,
     pub write_roots: Option<OsString>,
+    pub language: Option<OsString>,
 }
 
 impl Environment {
@@ -75,6 +83,7 @@ impl Environment {
             control_port: std::env::var_os("DIACRAFT_CONTROL_PORT"),
             read_roots: std::env::var_os(READ_ENV),
             write_roots: std::env::var_os(WRITE_ENV),
+            language: std::env::var_os("DIACRAFT_LANG"),
         }
     }
 }
@@ -104,6 +113,9 @@ Options:
                      link of the drawing (and FTP). Needs --control. Without it the command answers
                      the address and opens nothing. A click that a program sends never opens an
                      address, with or without it. No command and no settings file turns it on.
+  --lang <code>      Show the window in this language for this start: auto (the system's preferred
+                     languages) or a code that Options > Language lists, such as en or de (or
+                     DIACRAFT_LANG). It is not saved
   --reset-graphics   Start after forgetting the graphics adapters that earlier starts left out. When a
                      start ends (a driver crashes or blocks) while DiaCraft tests an adapter, the next
                      start leaves that adapter out, and says so in the log; this tests it again
@@ -113,6 +125,10 @@ Options:
 
 Environment:
   DIACRAFT_CONTROL_PORT   The port of --control, when the flag is not given
+  DIACRAFT_LANG           The language of --lang, when the flag is not given
+  DIACRAFT_I18N_DIR       A folder of translation catalogs (<code>/diacraft.tsv) read at start, whose rows
+                          replace the built-in ones: to see a correction before it is built in. What
+                          is wrong with a catalog goes to the log
   DIACRAFT_AUTOMATION_READ_ROOT, DIACRAFT_AUTOMATION_WRITE_ROOT
                           The folders of the two flags above, a list written as PATH is (: between
                           folders, ; on Windows), for the kind that has no flag. Used only with --control
@@ -170,6 +186,7 @@ pub fn parse_with(args: impl IntoIterator<Item = String>, env: Environment) -> R
     let mut roots = RootRequest::default();
     let mut reset_graphics = false;
     let mut open_links = false;
+    let mut language = None;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         // A name that does not begin with a dash is the file; so is anything after `--`.
@@ -192,6 +209,13 @@ pub fn parse_with(args: impl IntoIterator<Item = String>, env: Environment) -> R
             continue;
         }
         if roots.flag(arg, &mut rest)? {
+            continue;
+        }
+        if let Some(value) = language_flag(arg, &mut rest) {
+            if language.is_some() {
+                return Err("--lang was given twice".to_owned());
+            }
+            language = Some(language_code("--lang", value)?);
             continue;
         }
         let value = match arg.strip_prefix("--control") {
@@ -227,7 +251,36 @@ pub fn parse_with(args: impl IntoIterator<Item = String>, env: Environment) -> R
         ));
     }
     let roots = roots.with_environment(env.read_roots.as_deref(), env.write_roots.as_deref());
-    Ok(Action::Run(Options { control_port, path, roots, reset_graphics, open_links }))
+    if language.is_none() {
+        language = match env.language.filter(|v| !v.is_empty()) {
+            Some(value) => Some(language_code("DIACRAFT_LANG", Some(&value.to_string_lossy()))?),
+            None => None,
+        };
+    }
+    Ok(Action::Run(Options { control_port, path, roots, reset_graphics, open_links, language }))
+}
+
+/// The value of `--lang <code>` or `--lang=<code>` at `arg`: `None` when `arg` is not that flag, `Some(None)` when nothing follows it.
+fn language_flag<'a>(arg: &'a str, rest: &mut std::slice::Iter<'a, String>) -> Option<Option<&'a str>> {
+    match arg.strip_prefix("--lang") {
+        Some("") => Some(rest.next().map(String::as_str)),
+        Some(tail) => tail.strip_prefix('=').map(Some),
+        None => None,
+    }
+}
+
+/// `auto` or the code of a language the program is offered in, in lower case.
+fn language_code(what: &str, value: Option<&str>) -> Result<String, String> {
+    let offered = diacraft_i18n::catalogs().offered().iter().map(|info| info.code).collect::<Vec<_>>().join(", ");
+    let Some(text) = value else {
+        return Err(format!("{what} needs a language: auto or one of {offered}"));
+    };
+    let code = text.trim().to_ascii_lowercase();
+    if code == diacraft_i18n::AUTO || diacraft_i18n::catalogs().lang(&code).is_some() {
+        Ok(code)
+    } else {
+        Err(format!("{what}: `{}` is not a language DiaCraft is offered in: use auto or one of {offered}", shown(text, MOST_SHOWN)))
+    }
 }
 
 /// Whether the window shows its splash popup when it starts: not when `DIACRAFT_NO_SPLASH` is set, whatever it holds (as `DIACRAFT_NO_PREFS` is). The

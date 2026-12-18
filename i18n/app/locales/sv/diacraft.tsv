@@ -1,0 +1,929 @@
+# DiaCraft's own rows for Swedish: a row for every row of i18n/app/source.tsv, in its order (the ribbon, the mini toolbar, the menus of a right
+# click on the drawing, the Language and Proofing pages of Options, and the dialogs that are translated).
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by its glossary (glossary.tsv in this folder) and its
+# style note (docs/translating.md). No other program's translation, no translation memory and no translation service was used.
+# The 19 main labels (the tabs and the controls at the ends of the tab row) were contributed in public pull requests; see ATTRIBUTION.md.
+# A row is: context, the English text, the translation, separated by tabs. A label with no row shows in English.
+	A text longer than a million characters was checked up to its first million.	En text som är längre än en miljon tecken kontrollerades fram till den första miljonen.
+	Accessibility	Tillgänglighet
+	Add	Lägg till
+	Add to Dictionary	Lägg till i ordlistan
+	Add words to	Lägg till ord i
+	Add-ins	Tillägg
+	Add...	Lägg till...
+	Adding a file needs a file dialog, which this build does not have.	För att lägga till en fil behövs en fildialogruta, som den här versionen saknar.
+	Advanced	Avancerat
+	All languages	Alla språk
+	Angle	Vinkel
+	Apply	Använd
+	Array Shapes	Upprepa former i matris
+	AutoCorrect Options...	Alternativ för automatisk rättning...
+	AutoCorrect comes in DiaCraft 0.3.1.	Automatisk rättning kommer i DiaCraft 0.3.1.
+	Between shape centers	Mellan formernas mittpunkter
+	Between shape edges	Mellan formernas kanter
+	Bottom	Nedtill
+	Bottom edges	Nederkanter
+	Cancel	Avbryt
+	Center	Mitten
+	Centers across	Mittpunkter vågrätt
+	Change	Ändra
+	Change All	Ändra alla
+	Change Default	Ändra standard
+	Change to	Ändra till
+	Check grammar (DiaCraft)	Kontrollera grammatik (DiaCraft)
+	Check spelling as you type	Kontrollera stavning medan du skriver
+	Checking page {page} of {pages}...	Kontrollerar sida {page} av {pages}...
+	Checking...	Kontrollerar...
+	Close	Stäng
+	Columns	Kolumner
+	Columns, Number	Kolumner, antal
+	Columns, Spacing	Kolumner, avstånd
+	Create	Skapa
+	Create guides and glue shapes to them	Skapa stödlinjer och limma formerna vid dem
+	Custom Dictionaries	Egna ordlistor
+	Custom Dictionaries...	Egna ordlistor...
+	Custom dictionaries are not used while Suggest from main dictionary only is on.	Egna ordlistor används inte medan Föreslå bara från huvudordlistan är på.
+	Customize Ribbon	Anpassa menybandet
+	Customize the ribbon	Anpassa menybandet
+	Delete	Ta bort
+	Delete All	Ta bort alla
+	Delete All: press again	Ta bort alla: tryck igen
+	Delete Repeated Word	Ta bort upprepat ord
+	Dictionary language	Ordlistans språk
+	Direction	Riktning
+	Distance	Avstånd
+	Distance/Angle	Avstånd/vinkel
+	Distribute Shapes	Fördela former
+	Done	Klar
+	Duplicate	Duplicera
+	Edit Word List	Redigera ord
+	Edit Word List: {name}	Redigera ord: {name}
+	Equal gaps across	Lika mellanrum vågrätt
+	Equal gaps down	Lika mellanrum lodrätt
+	Flag repeated words	Markera upprepade ord
+	General	Allmänt
+	Grammar checking comes in DiaCraft 0.3.1.	Grammatikkontroll kommer i DiaCraft 0.3.1.
+	Hide spelling errors	Dölj stavfel
+	Horizontal	Vågrätt
+	Horizontal distribution	Vågrät fördelning
+	Horizontal/Vertical	Vågrätt/lodrätt
+	Ignore	Ignorera
+	Ignore All	Ignorera alla
+	Ignore Internet and file addresses	Ignorera internet- och filadresser
+	Ignore words in UPPERCASE	Ignorera ord med VERSALER
+	Ignore words that contain numbers	Ignorera ord som innehåller siffror
+	Language	Språk
+	Left	Vänster
+	Left edges	Vänsterkanter
+	Loading the dictionaries for {names}...	Läser in ordlistorna för {names}...
+	Loading the dictionary for {name}...	Läser in ordlistan för {name}...
+	Match primary shape's rotation	Följ den primära formens rotation
+	Middles down	Mittpunkter lodrätt
+	Move Shapes	Flytta former
+	Move the shapes selected from where they are.	Flytta de markerade formerna från där de står.
+	Name	Namn
+	New	Ny
+	No custom dictionaries. Add to Dictionary makes Custom.	Inga egna ordlistor. Lägg till i ordlistan skapar Custom.
+	No suggestions	Inga förslag
+	Not checked:	Inte kontrollerat:
+	Not in dictionary	Finns inte i ordlistan
+	Number	Antal
+	OK	OK
+	Open menu	Öppna meny
+	Options	Alternativ
+	Proofing	Språkkontroll
+	Quick Access Toolbar	Snabbåtkomst
+	Remove	Ta bort
+	Repeat the shapes selected in rows and columns.	Upprepa de markerade formerna i rader och kolumner.
+	Repeated word	Upprepat ord
+	Right	Höger
+	Right edges	Högerkanter
+	Rows	Rader
+	Rows, Number	Rader, antal
+	Rows, Spacing	Rader, avstånd
+	Save	Spara
+	Space	Mellanrum
+	Space three shapes or more evenly between the outermost two. Choose one way, down the page or across it.	Fördela tre eller fler former jämnt mellan de två yttersta. Välj ett sätt, nedåt på sidan eller tvärs över den.
+	Spacing	Avstånd
+	Spelling	Stavning
+	Spelling...	Stavning...
+	Suggest from main dictionary only	Föreslå bara från huvudordlistan
+	Suggestions	Förslag
+	The file chooser closed.	Filväljaren stängdes.
+	The spelling check is complete.	Stavningskontrollen är klar.
+	Top	Upptill
+	Top edges	Överkanter
+	Trust Center	Förtroendecenter
+	Turn on Check spelling as you type first.	Slå först på Kontrollera stavning medan du skriver.
+	Vertical	Lodrätt
+	Vertical distribution	Lodrät fördelning
+	When checking as you type	Vid kontroll medan du skriver
+	When correcting spelling	Vid rättning av stavning
+	Word	Ord
+	default	standard
+	give a whole number.	ange ett heltal.
+	{name} (not available yet)	{name} (inte tillgängligt än)
+	{n} words	{n} ord
+ribbon	0 in	0 in
+ribbon	0 mm	0 mm
+ribbon	0% (opaque)	0 % (täckande)
+ribbon	0.0625 in	0.0625 in
+ribbon	0.125 in	0.125 in
+ribbon	0.1875 in	0.1875 in
+ribbon	0.25 in	0.25 in
+ribbon	0.375 in	0.375 in
+ribbon	0.5 in	0.5 in
+ribbon	0.75 in	0.75 in
+ribbon	1 1/2 pt	1 1/2 pt
+ribbon	1 in	1 in
+ribbon	1 pt	1 pt
+ribbon	1/2 pt	1/2 pt
+ribbon	1/4 pt	1/4 pt
+ribbon	10 mm	10 mm
+ribbon	100% (clear)	100 % (genomskinlig)
+ribbon	15 mm	15 mm
+ribbon	2 1/4 pt	2 1/4 pt
+ribbon	2.5 mm	2.5 mm
+ribbon	20 mm	20 mm
+ribbon	25%	25 %
+ribbon	3 pt	3 pt
+ribbon	3-D Options...	3D-alternativ...
+ribbon	3-D Rotation	3D-rotation
+ribbon	3-D Rotation Options...	Alternativ för 3D-rotation...
+ribbon	3/4 pt	3/4 pt
+ribbon	30 mm	30 mm
+ribbon	4 1/2 pt	4 1/2 pt
+ribbon	40 mm	40 mm
+ribbon	5 mm	5 mm
+ribbon	50%	50 %
+ribbon	6 pt	6 pt
+ribbon	7.5 mm	7.5 mm
+ribbon	75%	75 %
+ribbon	A size is a number of points from more than 0 to 1000.	En storlek är ett antal punkter, större än 0 och högst 1000.
+ribbon	About DiaCraft	Om DiaCraft
+ribbon	Above Shape	Ovanför formen
+ribbon	Above shape, left	Ovanför formen, vänster
+ribbon	Accessibility	Tillgänglighet
+ribbon	Add Comment	Lägg till kommentar
+ribbon	Add Current Pen to Favorite Pens	Lägg till aktuell penna i favoritpennor
+ribbon	Add Paper	Lägg till papper
+ribbon	Add a dictionary from a file...	Lägg till en ordlista från en fil...
+ribbon	Add a language	Lägg till ett språk
+ribbon	Add to Group	Lägg till i grupp
+ribbon	Add to Quick Access Toolbar	Lägg till i verktygsfältet Snabbåtkomst
+ribbon	Add to Underlying Container	Lägg till i underliggande behållare
+ribbon	Add-Ons	Tilläggsprogram
+ribbon	Add-ins	Tillägg
+ribbon	Advanced Data Graphics	Avancerad datagrafik
+ribbon	Advanced Data Linking	Avancerad datalänkning
+ribbon	Align	Justera
+ribbon	Align Bottom	Justera nedtill
+ribbon	Align Center	Centrera
+ribbon	Align Left	Vänsterjustera
+ribbon	Align Middle	Justera i mitten
+ribbon	Align Right	Högerjustera
+ribbon	Align Text	Justera text
+ribbon	Align Top	Justera upptill
+ribbon	All Caps	Versaler
+ribbon	Allow Themes	Tillåt teman
+ribbon	Always Fit to Contents	Anpassa alltid till innehåll
+ribbon	Apply Automatic Layouts to Shape Styles	Använd automatisk layout för formstilar
+ribbon	Apply Theme to New Shapes	Använd tema på nya former
+ribbon	Apply after Linking Data to Shapes	Använd efter länkning av data till former
+ribbon	Apply to All Pages	Använd på alla sidor
+ribbon	Apply to Current Page	Använd på aktuell sida
+ribbon	Arc	Båge
+ribbon	Area Select	Områdesmarkering
+ribbon	Arrange	Ordna
+ribbon	Arrange All	Ordna alla
+ribbon	Arrange Subordinates	Ordna underordnade
+ribbon	Array Shapes...	Upprepa former i matris...
+ribbon	Arrow	Pil
+ribbon	Arrows	Pilar
+ribbon	As the display language	Som visningsspråket
+ribbon	As the system	Som systemet
+ribbon	Assign to Layer	Lägg på lager
+ribbon	Auto Align	Justera automatiskt
+ribbon	Auto Align & Space	Justera och fördela automatiskt
+ribbon	Auto Size	Automatisk storlek
+ribbon	Auto Space	Fördela automatiskt
+ribbon	Auto-Create Shapes	Skapa former automatiskt
+ribbon	AutoConnect	Autokoppling
+ribbon	Autolink After Refresh	Länka automatiskt efter uppdatering
+ribbon	Automatic	Automatisk
+ribbon	Automatic Resize	Automatisk storleksändring
+ribbon	Available Data Graphics	Tillgänglig datagrafik
+ribbon	Avoid Page Breaks	Undvik sidbrytningar
+ribbon	Back	Bakåt
+ribbon	Background Color	Bakgrundsfärg
+ribbon	Background Page...	Bakgrundssida...
+ribbon	Backgrounds	Bakgrunder
+ribbon	Begin Arrow	Startpil
+ribbon	Behavior	Beteende
+ribbon	Below Shape	Nedanför formen
+ribbon	Below shape, left	Nedanför formen, vänster
+ribbon	Bevel	Fasning
+ribbon	Blank Page	Tom sida
+ribbon	Bold	Fet
+ribbon	Borders & Titles	Ramar och rubriker
+ribbon	Borders and Titles	Ramar och rubriker
+ribbon	Bottom	Nedtill
+ribbon	Bottom Edge	Nederkant
+ribbon	Bottom to Top	Nedifrån och upp
+ribbon	Bottom, far right	Nedtill, längst till höger
+ribbon	Bring Forward	Flytta framåt
+ribbon	Bring to Front	Lägg längst fram
+ribbon	Browse to Other Document	Bläddra till annat dokument
+ribbon	Built-In	Inbyggda
+ribbon	Bullets	Punktlista
+ribbon	CAD Drawing	CAD-ritning
+ribbon	COM Add-ins	COM-tillägg
+ribbon	Callout	Notering
+ribbon	Capitalize Each Word	Inled varje ord med versal
+ribbon	Card Styles	Kortstilar
+ribbon	Cascade	Överlappa
+ribbon	Center	Centrera
+ribbon	Centered	Centrerad
+ribbon	Change Case	Ändra skiftläge
+ribbon	Change Picture	Byt bild
+ribbon	Change Shape	Byt form
+ribbon	Change Style	Byt stil
+ribbon	Chart	Diagram
+ribbon	Check Accessibility	Kontrollera tillgänglighet
+ribbon	Check Diagram	Kontrollera diagram
+ribbon	Check Mark	Bock
+ribbon	Choose a field in Data Graphic Fields to give it a style: a callout, an icon set, a data bar or colors.	Välj ett fält i Datagrafikfält för att ge det en stil: en notering, en ikonuppsättning, en datastapel eller färger.
+ribbon	Circle	Cirkel
+ribbon	Circular	Cirkulär
+ribbon	Clipboard	Urklipp
+ribbon	Close Shape	Stäng form
+ribbon	Close Window	Stäng fönster
+ribbon	Close dash	Tätt streck
+ribbon	Close dash, dash, dot	Tätt streck, streck, punkt
+ribbon	Close dash, dot	Tätt streck, punkt
+ribbon	Close dash, dot, dot	Tätt streck, punkt, punkt
+ribbon	Close dot	Tät punkt
+ribbon	Close long dash, dash	Tätt långt streck, streck
+ribbon	Close long dash, dash, dash	Tätt långt streck, streck, streck
+ribbon	Code	Kod
+ribbon	Collapse the Ribbon	Minimera menybandet
+ribbon	Color	Färg
+ribbon	Color by Value	Färg efter värde
+ribbon	Colors	Färger
+ribbon	Combine	Kombinera
+ribbon	Comments	Kommentarer
+ribbon	Comments Pane	Kommentarspanel
+ribbon	Compact Tree	Kompakt träd
+ribbon	Compact tree, down and right	Kompakt träd, nedåt och åt höger
+ribbon	Compact tree, left and down	Kompakt träd, åt vänster och nedåt
+ribbon	Compact tree, right and down	Kompakt träd, åt höger och nedåt
+ribbon	Compact tree, up and right	Kompakt träd, uppåt och åt höger
+ribbon	Compare	Jämför
+ribbon	Compare Drawings	Jämför ritningar
+ribbon	Configure	Konfigurera
+ribbon	Connection Point	Kopplingspunkt
+ribbon	Connection Points	Kopplingspunkter
+ribbon	Connector	Koppling
+ribbon	Connectors	Kopplingar
+ribbon	Contact Support	Kontakta supporten
+ribbon	Container	Behållare
+ribbon	Container Format	Behållarformat
+ribbon	Container Styles	Behållarstilar
+ribbon	Controls	Kontroller
+ribbon	Convert	Konvertera
+ribbon	Convert to Group	Konvertera till grupp
+ribbon	Copy	Kopiera
+ribbon	Copy Page as Excalidraw	Kopiera sidan som Excalidraw
+ribbon	Copy as Excalidraw	Kopiera som Excalidraw
+ribbon	Copy as draw.io Diagram	Kopiera som draw.io-diagram
+ribbon	Create	Skapa
+ribbon	Create New	Skapa ny
+ribbon	Create New Data Graphic...	Skapa ny datagrafik...
+ribbon	Create New Theme Colors...	Skapa nya temafärger...
+ribbon	Create Workflow	Skapa arbetsflöde
+ribbon	Create from Data	Skapa från data
+ribbon	Create from Selection	Skapa från markering
+ribbon	Cross-Functional Flowchart	Tvärfunktionellt flödesschema
+ribbon	Crossbar and disc	Tvärstreck och skiva
+ribbon	Curved Connector	Böjd koppling
+ribbon	Curved Lines	Böjda linjer
+ribbon	Custom	Anpassade
+ribbon	Custom Import	Anpassad import
+ribbon	Customize the Ribbon...	Anpassa menybandet...
+ribbon	Cut	Klipp ut
+ribbon	Dash	Streck
+ribbon	Dash, dash, dot	Streck, streck, punkt
+ribbon	Dash, dot	Streck, punkt
+ribbon	Dash, dot, dot	Streck, punkt, punkt
+ribbon	Dashes	Streck
+ribbon	Data	Data
+ribbon	Data Bar	Datastapel
+ribbon	Data Graphic Fields	Datagrafikfält
+ribbon	Data Graphics	Datagrafik
+ribbon	Decorative	Dekorativa
+ribbon	Decorative Begin	Dekorativ start
+ribbon	Decorative Dashes	Dekorativa streck
+ribbon	Decorative End	Dekorativt slut
+ribbon	Decrease Font Size	Minska teckenstorlek
+ribbon	Decrease Indent	Minska indrag
+ribbon	Default	Standard
+ribbon	Define Shape Data...	Definiera formdata...
+ribbon	Delete	Ta bort
+ribbon	Delete Picture	Ta bort bild
+ribbon	Dense lattice	Tätt gitter
+ribbon	Dense speckle	Täta prickar
+ribbon	Design	Design
+ribbon	Design Mode	Designläge
+ribbon	Designs	Utformningar
+ribbon	Developer	Utvecklare
+ribbon	DiaCraft Rule Set	DiaCrafts regeluppsättning
+ribbon	DiaCraft designs	DiaCrafts utformningar
+ribbon	Diagonal lattice	Diagonalt gitter
+ribbon	Diagonal lines, falling	Diagonala linjer, fallande
+ribbon	Diagonal lines, rising	Diagonala linjer, stigande
+ribbon	Diagram Parts	Diagramdelar
+ribbon	Diagram Validation	Diagramkontroll
+ribbon	Diamond	Romb
+ribbon	Direction	Riktning
+ribbon	Disband Container	Lös upp behållare
+ribbon	Disc	Skiva
+ribbon	Disc and crossbar	Skiva och tvärstreck
+ribbon	Disc and crossbar, hollow	Skiva och tvärstreck, ihålig
+ribbon	Disc and long diamond	Skiva och lång romb
+ribbon	Disc and long diamond, hollow	Skiva och lång romb, ihåliga
+ribbon	Disc and three crossbars	Skiva och tre tvärstreck
+ribbon	Disc and three crossbars, hollow	Skiva och tre tvärstreck, ihålig
+ribbon	Disc and two crossbars	Skiva och två tvärstreck
+ribbon	Disc and two crossbars, hollow	Skiva och två tvärstreck, ihålig
+ribbon	Disc at the end, hollow	Skiva i änden, ihålig
+ribbon	Disc begin, Disc end	Skiva i början, skiva i slutet
+ribbon	Disc begin, Triangle end	Skiva i början, triangel i slutet
+ribbon	Disc, hollow	Skiva, ihålig
+ribbon	Disc, second form	Skiva, andra varianten
+ribbon	Display Data	Visa data
+ribbon	Display language	Visningsspråk
+ribbon	Distribute Horizontally	Fördela vågrätt
+ribbon	Distribute Vertically	Fördela lodrätt
+ribbon	Document	Dokument
+ribbon	Document Stencil	Dokumentstencil
+ribbon	Dot	Punkt
+ribbon	Double Connection Points	Fördubbla kopplingspunkter
+ribbon	Draw	Rita
+ribbon	Draw Horizontal Text Box	Rita vågrät textruta
+ribbon	Draw with Touch	Rita med pekskärm
+ribbon	Drawing Explorer	Ritningsutforskare
+ribbon	Drawing Tools	Ritverktyg
+ribbon	Duplicate	Duplicera
+ribbon	Duplicate This Page	Duplicera den här sidan
+ribbon	Dynamic Grid	Dynamiskt rutnät
+ribbon	Each color represents a range of values	Varje färg står för ett värdeintervall
+ribbon	Each color represents a unique value	Varje färg står för ett unikt värde
+ribbon	Edit Alt Text...	Redigera alternativtext...
+ribbon	Edit Data Graphic...	Redigera datagrafik...
+ribbon	Edit Formula	Redigera formel
+ribbon	Edit Hyperlinks...	Redigera hyperlänkar...
+ribbon	Edit Link	Redigera länk
+ribbon	Edit Text	Redigera text
+ribbon	Edit...	Redigera...
+ribbon	Editing	Redigering
+ribbon	Editing languages	Redigeringsspråk
+ribbon	Effects	Effekter
+ribbon	Ellipse	Ellips
+ribbon	Embellishment	Utsmyckning
+ribbon	End Arrow	Slutpil
+ribbon	Event Monitor	Händelseövervakare
+ribbon	Expand as Needed	Expandera vid behov
+ribbon	Expand the Ribbon	Expandera menybandet
+ribbon	Export	Exportera
+ribbon	External Data	Externa data
+ribbon	External Data Window	Fönstret Externa data
+ribbon	Extras	Extra
+ribbon	Families	Familjer
+ribbon	Far Left	Längst till vänster
+ribbon	Far Right	Längst till höger
+ribbon	Feedback	Feedback
+ribbon	Field	Fält
+ribbon	Field: {name}	Fält: {name}
+ribbon	File	Arkiv
+ribbon	Fill	Fyllning
+ribbon	Fill Options...	Fyllningsalternativ...
+ribbon	Find	Sök
+ribbon	Find a font	Sök teckensnitt
+ribbon	Find a language	Sök språk
+ribbon	Find...	Sök...
+ribbon	Fine grid	Fint rutnät
+ribbon	Fine lattice	Fint gitter
+ribbon	Fit Curve	Anpassa kurva
+ribbon	Fit to Contents	Anpassa till innehåll
+ribbon	Fit to Drawing	Anpassa till ritning
+ribbon	Fit to Page	Anpassa till sida
+ribbon	Fit to Window	Anpassa till fönster
+ribbon	Flip Horizontal	Vänd vågrätt
+ribbon	Flip Vertical	Vänd lodrätt
+ribbon	Flowchart	Flödesschema
+ribbon	Flowchart Rule Set	Regeluppsättning för flödesscheman
+ribbon	Flowchart, bottom to top	Flödesschema, nedifrån och upp
+ribbon	Flowchart, left to right	Flödesschema, vänster till höger
+ribbon	Flowchart, right to left	Flödesschema, höger till vänster
+ribbon	Flowchart, top to bottom	Flödesschema, uppifrån och ned
+ribbon	Font	Teckensnitt
+ribbon	Font Color	Teckenfärg
+ribbon	Font Size	Teckenstorlek
+ribbon	Font...	Teckensnitt...
+ribbon	Fork	Gaffel
+ribbon	Fork and crossbar	Gaffel och tvärstreck
+ribbon	Fork and disc	Gaffel och skiva
+ribbon	Format Object	Formatera objekt
+ribbon	Format Painter	Formatpensel
+ribbon	Format Shape	Formatera form
+ribbon	Formula Tracing	Formelspårning
+ribbon	Formulas	Formler
+ribbon	Forward	Framåt
+ribbon	Fragment	Fragmentera
+ribbon	Freeform	Frihand
+ribbon	Full Screen	Helskärm
+ribbon	Glow	Glöd
+ribbon	Glow Options...	Glödalternativ...
+ribbon	Glow Variations	Glödvarianter
+ribbon	Gradient	Toning
+ribbon	Grid	Rutnät
+ribbon	Grid Settings...	Rutnätsinställningar...
+ribbon	Group	Gruppera
+ribbon	Guides	Stödlinjer
+ribbon	Halve Connection Points	Halvera kopplingspunkter
+ribbon	Hanging, to the Left	Hängande, åt vänster
+ribbon	Hanging, to the Right	Hängande, åt höger
+ribbon	Heading Style	Rubrikstil
+ribbon	Heavy diagonals, falling	Kraftiga diagonaler, fallande
+ribbon	Heavy diagonals, rising	Kraftiga diagonaler, stigande
+ribbon	Heavy horizontal bars	Kraftiga vågräta ränder
+ribbon	Heavy vertical bars	Kraftiga lodräta ränder
+ribbon	Height	Höjd
+ribbon	Help	Hjälp
+ribbon	Help & Support	Hjälp och support
+ribbon	Hide Picture	Dölj bild
+ribbon	Hide Quick Access Toolbar	Dölj verktygsfältet Snabbåtkomst
+ribbon	Hierarchy	Hierarki
+ribbon	Hierarchy, bottom to top	Hierarki, nedifrån och upp
+ribbon	Hierarchy, left to right	Hierarki, vänster till höger
+ribbon	Hierarchy, right to left	Hierarki, höger till vänster
+ribbon	Hierarchy, top to bottom	Hierarki, uppifrån och ned
+ribbon	High	Hög
+ribbon	Hold Esc to leave.	Håll ned Esc för att avsluta.
+ribbon	Hollow Square	Ihålig fyrkant
+ribbon	Home	Start
+ribbon	Horizontal	Vågrätt
+ribbon	Horizontal lines	Vågräta linjer
+ribbon	Hyperlink...	Hyperlänk...
+ribbon	Icon Set	Ikonuppsättning
+ribbon	Icons	Ikoner
+ribbon	Ignore Rule	Ignorera regel
+ribbon	Ignore This Issue	Ignorera det här problemet
+ribbon	Illustrations	Illustrationer
+ribbon	Import	Importera
+ribbon	Import Rules From	Importera regler från
+ribbon	Increase Font Size	Öka teckenstorlek
+ribbon	Increase Indent	Öka indrag
+ribbon	Ink to Shape	Penndrag till form
+ribbon	Ink to Text	Penndrag till text
+ribbon	Inner	Inre
+ribbon	Insert	Infoga
+ribbon	Insert 'Swimlane' After	Infoga ”Simbana” efter
+ribbon	Insert 'Swimlane' Before	Infoga ”Simbana” före
+ribbon	Insert Field...	Infoga fält...
+ribbon	Insert Legend	Infoga förklaring
+ribbon	Insert Picture	Infoga bild
+ribbon	Insert Separator	Infoga avgränsare
+ribbon	Insert Swimlane After	Infoga simbana efter
+ribbon	Insert Swimlane Before	Infoga simbana före
+ribbon	Intersect	Bilda snitt
+ribbon	Issues Window	Fönstret Problem
+ribbon	Italic	Kursiv
+ribbon	Join	Sammanfoga
+ribbon	Justify	Marginaljustera
+ribbon	Landscape	Liggande
+ribbon	Language	Språk
+ribbon	Language Preferences...	Språkinställningar...
+ribbon	Lasso Select	Lassomarkering
+ribbon	Layer Properties	Lageregenskaper
+ribbon	Layers	Lager
+ribbon	Layout	Layout
+ribbon	Layout & Routing	Layout och linjedragning
+ribbon	Left	Vänster
+ribbon	Left Edge	Vänsterkant
+ribbon	Left to Right	Vänster till höger
+ribbon	Left-to-Right	Vänster till höger
+ribbon	Light speckle	Glesa prickar
+ribbon	Line	Linje
+ribbon	Line Options...	Linjealternativ...
+ribbon	Linear, Bottom to Top	Linjär, nedifrån och upp
+ribbon	Linear, Left to Right	Linjär, vänster till höger
+ribbon	Linear, Right to Left	Linjär, höger till vänster
+ribbon	Linear, Top to Bottom	Linjär, uppifrån och ned
+ribbon	Link	Länk
+ribbon	Link Data	Länka data
+ribbon	Link to Existing	Länka till befintlig
+ribbon	Links	Länkar
+ribbon	Loading fonts	Läser in teckensnitt
+ribbon	Lock Container	Lås behållare
+ribbon	Long dash, dash	Långt streck, streck
+ribbon	Long dash, dash, dash	Långt streck, streck, streck
+ribbon	Long diamond, hollow	Lång romb, ihålig
+ribbon	Long diamond, hollow begin, Triangle end	Lång romb, ihålig i början, triangel i slutet
+ribbon	Long triangle	Lång triangel
+ribbon	Long triangle begin, Long triangle end	Lång triangel i början, lång triangel i slutet
+ribbon	Long triangle begin, no end	Lång triangel i början, inget i slutet
+ribbon	Long triangle, hollow	Lång triangel, ihålig
+ribbon	Low	Låg
+ribbon	Macro Security	Makrosäkerhet
+ribbon	Macros	Makron
+ribbon	Margins	Marginaler
+ribbon	Master Explorer	Originalutforskare
+ribbon	Medium	Medel
+ribbon	Medium speckle	Medeltäta prickar
+ribbon	Membership	Medlemskap
+ribbon	Middle	Mitten
+ribbon	Mini toolbar	Miniverktygsfält
+ribbon	More Arrows...	Fler pilar...
+ribbon	More Colors...	Fler färger...
+ribbon	More Data Graphics	Mer datagrafik
+ribbon	More Distribute Options...	Fler fördelningsalternativ...
+ribbon	More Gradients...	Fler toningar...
+ribbon	More Layout Options...	Fler layoutalternativ...
+ribbon	More Lines...	Fler linjer...
+ribbon	More Page Sizes...	Fler sidstorlekar...
+ribbon	More Symbols	Fler symboler
+ribbon	More Transparency Options...	Fler alternativ för genomskinlighet...
+ribbon	More styles	Fler stilar
+ribbon	More tabs	Fler flikar
+ribbon	Move	Flytta
+ribbon	Move Closer	Flytta närmare
+ribbon	Move Earlier	Flytta tidigare
+ribbon	Move Further	Flytta längre bort
+ribbon	Move Later	Flytta senare
+ribbon	Move Left	Flytta åt vänster
+ribbon	Move Right	Flytta åt höger
+ribbon	Move Shapes...	Flytta former...
+ribbon	Move off Page Breaks	Flytta från sidbrytningar
+ribbon	Multiple Pictures...	Flera bilder...
+ribbon	Navigation	Navigering
+ribbon	Never Reroute	Dra aldrig om
+ribbon	New Comment	Ny kommentar
+ribbon	New Page	Ny sida
+ribbon	New Stencil (Metric)	Ny stencil (metrisk)
+ribbon	New Stencil (US Units)	Ny stencil (amerikanska enheter)
+ribbon	New Window	Nytt fönster
+ribbon	No Automatic Resize	Ingen automatisk storleksändring
+ribbon	No Background	Ingen bakgrund
+ribbon	No Bevel	Ingen fasning
+ribbon	No Border and Title	Ingen ram eller rubrik
+ribbon	No Data Graphic	Ingen datagrafik
+ribbon	No Fill	Ingen fyllning
+ribbon	No Glow	Ingen glöd
+ribbon	No Line	Ingen linje
+ribbon	No Reflection	Ingen spegling
+ribbon	No Rotation	Ingen rotation
+ribbon	No Shadow	Ingen skugga
+ribbon	No ShapeSheet is open	Inget ShapeSheet är öppet
+ribbon	No Soft Edges	Inga mjuka kanter
+ribbon	No Theme	Inget tema
+ribbon	No begin, Long triangle end	Inget i början, lång triangel i slutet
+ribbon	No begin, Open head end	Inget i början, öppen pilspets i slutet
+ribbon	No begin, Triangle end	Inget i början, triangel i slutet
+ribbon	No begin, no end	Inget i början, inget i slutet
+ribbon	No connector master is open	Inget original för kopplingar är öppet
+ribbon	No font has that in its name	Inget teckensnitt har det i namnet
+ribbon	No master is open to change to	Inget original är öppet att byta till
+ribbon	None	Ingen
+ribbon	Normal	Normal
+ribbon	Not available yet	Inte tillgängligt än
+ribbon	Object	Objekt
+ribbon	Oblique	Sned
+ribbon	Offset	Förskjut
+ribbon	Offset Bottom	Förskjuten nedåt
+ribbon	Offset Bottom Left	Förskjuten nedåt till vänster
+ribbon	Offset Bottom Right	Förskjuten nedåt till höger
+ribbon	Offset Left	Förskjuten åt vänster
+ribbon	Offset Right	Förskjuten åt höger
+ribbon	Offset Top	Förskjuten uppåt
+ribbon	Offset Top Left	Förskjuten uppåt till vänster
+ribbon	Offset Top Right	Förskjuten uppåt till höger
+ribbon	One crossbar	Ett tvärstreck
+ribbon	Online Pictures	Onlinebilder
+ribbon	Open head	Öppen pilspets
+ribbon	Open head and crossbar	Öppen pilspets och tvärstreck
+ribbon	Open head begin, Open head end	Öppen pilspets i början, öppen pilspets i slutet
+ribbon	Open head begin, no end	Öppen pilspets i början, inget i slutet
+ribbon	Open head, curved	Öppen pilspets, böjd
+ribbon	Open head, long	Öppen pilspets, lång
+ribbon	Open head, short	Öppen pilspets, kort
+ribbon	Operations	Operationer
+ribbon	Org Chart	Organisationsschema
+ribbon	Organization Data	Organisationsdata
+ribbon	Orientation	Orientering
+ribbon	Outer	Yttre
+ribbon	Page	Sida
+ribbon	Page Breaks	Sidbrytningar
+ribbon	Page Setup	Sidinställningar
+ribbon	Page Width	Sidbredd
+ribbon	Pages	Sidor
+ribbon	Pan & Zoom	Panorera och zooma
+ribbon	Paragraph	Stycke
+ribbon	Paragraph...	Stycke...
+ribbon	Parallel	Parallell
+ribbon	Paste	Klistra in
+ribbon	Paste Special...	Klistra in special...
+ribbon	Paste as Hyperlink	Klistra in som hyperlänk
+ribbon	Pattern	Mönster
+ribbon	Pause Recording	Pausa inspelning
+ribbon	Pen Pressure	Penntryck
+ribbon	Pencil	Blyertspenna
+ribbon	Pens	Pennor
+ribbon	Persistent Events	Beständiga händelser
+ribbon	Perspective	Perspektiv
+ribbon	Picture	Bild
+ribbon	Picture...	Bild...
+ribbon	Pictures	Bilder
+ribbon	Pointer Tool	Pekarverktyg
+ribbon	Portrait	Stående
+ribbon	Position	Position
+ribbon	Position Type	Befattningstyp
+ribbon	PowerPoint	PowerPoint
+ribbon	Presentation Mode	Presentationsläge
+ribbon	Print ShapeSheet	Skriv ut ShapeSheet
+ribbon	Process	Process
+ribbon	Proofing	Språkkontroll
+ribbon	Proofing dictionary cannot be read	Ordlistan kan inte läsas
+ribbon	Proofing is loading	Språkkontrollen läses in
+ribbon	Proofing not installed	Språkkontroll inte installerad
+ribbon	Proofing ready	Språkkontroll klar
+ribbon	Proofing ready: added by you	Språkkontroll klar: din egen
+ribbon	Proofing ready: built in	Språkkontroll klar: inbyggd
+ribbon	Proofing ready: from the system	Språkkontroll klar: systemets
+ribbon	Properties	Egenskaper
+ribbon	Protection	Skydd
+ribbon	Quick Import	Snabbimport
+ribbon	Quick Styles	Snabbstilar
+ribbon	Radial	Radiell
+ribbon	Radial, from the Center	Radiell, från mitten
+ribbon	Re-Layout	Gör om layout
+ribbon	Re-Layout Page	Gör om sidans layout
+ribbon	Recent	Senaste
+ribbon	Recent Colors	Senaste färger
+ribbon	Reconvert	Konvertera igen
+ribbon	Record Macro	Spela in makro
+ribbon	Rectangle	Rektangel
+ribbon	Rectangular, from the Center	Rektangulär, från mitten
+ribbon	Reflection	Spegling
+ribbon	Reflection Options...	Speglingsalternativ...
+ribbon	Reflection Variations	Speglingsvarianter
+ribbon	Refresh All	Uppdatera alla
+ribbon	Refresh Data...	Uppdatera data...
+ribbon	Regional format	Regionalt format
+ribbon	Remove	Ta bort
+ribbon	Remove Paper	Ta bort papper
+ribbon	Remove Theme	Ta bort tema
+ribbon	Remove from Group	Ta bort från grupp
+ribbon	Rename...	Byt namn...
+ribbon	Replace...	Ersätt...
+ribbon	Reports	Rapporter
+ribbon	Reroute	Dra om
+ribbon	Reroute As Needed	Dra om vid behov
+ribbon	Reroute Freely	Dra om fritt
+ribbon	Reroute on Crossover	Dra om vid korsning
+ribbon	Research	Slå upp
+ribbon	Reset Connector	Återställ koppling
+ribbon	Resume Recording	Återuppta inspelning
+ribbon	Reveal Tags	Visa taggar
+ribbon	Reverse Ends	Byt ändar
+ribbon	Review	Granska
+ribbon	Right	Höger
+ribbon	Right Angle	Rät vinkel
+ribbon	Right Edge	Högerkant
+ribbon	Right to Left	Höger till vänster
+ribbon	Right-Angle Connector	Rätvinklig koppling
+ribbon	Right-to-Left	Höger till vänster
+ribbon	Rotate Diagram	Rotera diagram
+ribbon	Rotate Heading	Rotera rubrik
+ribbon	Rotate Lane Label	Rotera banans etikett
+ribbon	Rotate Left	Rotera åt vänster
+ribbon	Rotate Left 90°	Rotera 90° åt vänster
+ribbon	Rotate Right	Rotera åt höger
+ribbon	Rotate Right 90°	Rotera 90° åt höger
+ribbon	Rotate Shapes	Rotera former
+ribbon	Rotate Text	Rotera text
+ribbon	Round Bullet	Rund punkt
+ribbon	Rows	Rader
+ribbon	Ruler	Linjal
+ribbon	Ruler & Grid	Linjal och rutnät
+ribbon	Rules to Check	Regler att kontrollera
+ribbon	Same as the Chart	Samma som schemat
+ribbon	ScreenTip	Skärmtips
+ribbon	Sections	Avsnitt
+ribbon	Select	Markera
+ribbon	Select All	Markera allt
+ribbon	Select Contents	Markera innehåll
+ribbon	Select Shapes that use this Graphic	Markera former som använder grafiken
+ribbon	Select a shape to give it a style.	Markera en form för att ge den en stil.
+ribbon	Select by Type	Markera efter typ
+ribbon	Send Backward	Flytta bakåt
+ribbon	Send to Back	Lägg längst bak
+ribbon	Separator	Avgränsare
+ribbon	Set Proofing Language...	Ange språk för språkkontroll...
+ribbon	Set as Preferred	Ange som föredraget
+ribbon	Shadow	Skugga
+ribbon	Shadow Options...	Skuggalternativ...
+ribbon	Shape	Form
+ribbon	Shape Action	Formåtgärd
+ribbon	Shape Data	Formdata
+ribbon	Shape Data Window	Fönstret Formdata
+ribbon	Shape Data...	Formdata...
+ribbon	Shape Design	Formdesign
+ribbon	Shape Name	Formnamn
+ribbon	Shape Operations	Formoperationer
+ribbon	Shape Reports	Formrapporter
+ribbon	Shape Styles	Formstilar
+ribbon	ShapeSheet Design	ShapeSheet-design
+ribbon	Shapes	Former
+ribbon	Share	Dela
+ribbon	SharePoint Workflow	SharePoint-arbetsflöde
+ribbon	Show	Visa
+ribbon	Show Grid	Visa rutnät
+ribbon	Show Ignored Issues	Visa ignorerade problem
+ribbon	Show Line Jumps	Visa linjehopp
+ribbon	Show Linked Row	Visa länkad rad
+ribbon	Show ShapeSheet	Visa ShapeSheet
+ribbon	Show Training	Visa utbildning
+ribbon	Show Window	Visa fönster
+ribbon	Show/Hide	Visa/dölj
+ribbon	Show/Hide Subordinates	Visa/dölj underordnade
+ribbon	Size	Storlek
+ribbon	Size & Position	Storlek och position
+ribbon	Slanted stroke across	Snedstreck tvärs över
+ribbon	Slanted stroke through the end	Snedstreck genom änden
+ribbon	Slender head, hollowed back	Smal pilspets, inåtbuktande bakkant
+ribbon	Slender head, hollowed back, hollow	Smal pilspets, inåtbuktande bakkant, ihålig
+ribbon	Small Caps	Kapitäler
+ribbon	Small checks	Små rutor
+ribbon	Snap	Fäst
+ribbon	Snap & Glue	Fäst och limma
+ribbon	Snap to Grid	Fäst mot rutnät
+ribbon	Soft Edge Variations	Varianter av mjuka kanter
+ribbon	Soft Edges	Mjuka kanter
+ribbon	Soft Edges Options...	Alternativ för mjuka kanter...
+ribbon	Solid	Heldragen
+ribbon	Spacing Options...	Avståndsalternativ...
+ribbon	Sparse dots	Glesa punkter
+ribbon	Speckle	Prickar
+ribbon	Spelling	Stavning
+ribbon	Square	Fyrkant
+ribbon	Square, hollow	Fyrkant, ihålig
+ribbon	Stage Outline	Fasöversikt
+ribbon	Standard Colors	Standardfärger
+ribbon	Stencil	Stencil
+ribbon	Stock Images	Bildbanksbilder
+ribbon	Stop Ignoring Rule	Sluta ignorera regel
+ribbon	Stop Ignoring This Issue	Sluta ignorera det här problemet
+ribbon	Stop Recording	Stoppa inspelning
+ribbon	Straight Connector	Rak koppling
+ribbon	Straight Lines	Raka linjer
+ribbon	Strikethrough	Genomstruken
+ribbon	Stroke Eraser	Suddgummi för penndrag
+ribbon	Style	Stil
+ribbon	Style Explorer	Stilutforskare
+ribbon	Styles	Stilar
+ribbon	Subprocess	Delprocess
+ribbon	Subtract	Subtrahera
+ribbon	Swimlane	Simbana
+ribbon	Switch Windows	Växla fönster
+ribbon	Symbol	Symbol
+ribbon	Synchronize	Synkronisera
+ribbon	Task Panes	Paneler
+ribbon	Text	Text
+ribbon	Text Block	Textblock
+ribbon	Text Box	Textruta
+ribbon	Text Ruler	Textlinjal
+ribbon	The dates of print headers and footers follow this choice.	Datum i sidhuvud och sidfot på utskrifter följer det här valet.
+ribbon	The drawing holds no rule set.	Ritningen har ingen regeluppsättning.
+ribbon	The preferred language is the language of new drawings. A drawing keeps its own languages.	Det föredragna språket är språket i nya ritningar. En ritning behåller sina egna språk.
+ribbon	The ribbon, the mini toolbar, the drawing's right-click menu, this page and some dialogs are translated so far. The rest is in English.	Hittills är menybandet, miniverktygsfältet, ritningens högerklicksmeny, den här sidan och några dialogrutor översatta. Resten är på engelska.
+ribbon	Theme Colors	Temafärger
+ribbon	Theme Style, row {row} column {column}	Temastil, rad {row} kolumn {column}
+ribbon	Theme Styles	Temastilar
+ribbon	Themes	Teman
+ribbon	Thesaurus	Synonymer
+ribbon	Thickness	Tjocklek
+ribbon	Thin diagonals, falling	Tunna diagonaler, fallande
+ribbon	Thin diagonals, rising	Tunna diagonaler, stigande
+ribbon	Thin horizontal lines	Tunna vågräta linjer
+ribbon	Thin vertical lines	Tunna lodräta linjer
+ribbon	This Document	Det här dokumentet
+ribbon	Three crossbars	Tre tvärstreck
+ribbon	Tools	Verktyg
+ribbon	Top	Upptill
+ribbon	Top Edge	Överkant
+ribbon	Top to Bottom	Uppifrån och ned
+ribbon	Top, far right	Upptill, längst till höger
+ribbon	Top, left	Upptill, vänster
+ribbon	Top, right	Upptill, höger
+ribbon	Trace Dependents	Spåra beroende celler
+ribbon	Trace Precedents	Spåra föregångare
+ribbon	Translate	Översätt
+ribbon	Translated with AI; corrections welcome	Översatt med AI; rättelser är välkomna
+ribbon	Transparency	Genomskinlighet
+ribbon	Triangle	Triangel
+ribbon	Triangle begin, Triangle end	Triangel i början, triangel i slutet
+ribbon	Triangle begin, no end	Triangel i början, inget i slutet
+ribbon	Triangle, bulging back	Triangel, utåtbuktande bakkant
+ribbon	Triangle, bulging back, hollow	Triangel, utåtbuktande bakkant, ihålig
+ribbon	Triangle, hollow	Triangel, ihålig
+ribbon	Triangle, hollowed back	Triangel, inåtbuktande bakkant
+ribbon	Triangle, hollowed back, hollow	Triangel, inåtbuktande bakkant, ihålig
+ribbon	Triangle, short	Triangel, kort
+ribbon	Triangle, short, hollow	Triangel, kort, ihålig
+ribbon	Trim	Trimma
+ribbon	Two crossbars	Två tvärstreck
+ribbon	Two open heads	Två öppna pilspetsar
+ribbon	Two open heads and crossbar	Två öppna pilspetsar och tvärstreck
+ribbon	Two triangles	Två trianglar
+ribbon	Two triangles, hollow	Två trianglar, ihåliga
+ribbon	Type a size	Skriv en storlek
+ribbon	Underline	Understruken
+ribbon	Ungroup	Dela upp grupp
+ribbon	Union	Förena
+ribbon	Unlink from Row	Ta bort länk till rad
+ribbon	Update Alignment Box	Uppdatera justeringsruta
+ribbon	Use Default	Använd standard
+ribbon	Use the system's language (now: {name})	Använd systemets språk (nu: {name})
+ribbon	Values	Värden
+ribbon	Variant	Variant
+ribbon	Variant Colors	Variantfärger
+ribbon	Variant Style {number}	Variantstil {number}
+ribbon	Variant Styles	Variantstilar
+ribbon	Variants	Varianter
+ribbon	Vertical	Lodrätt
+ribbon	Vertical Text	Lodrät text
+ribbon	Vertical Text Box	Lodrät textruta
+ribbon	Vertical lines	Lodräta linjer
+ribbon	Vertical, to the Left	Lodrätt, åt vänster
+ribbon	Vertical, to the Right	Lodrätt, åt höger
+ribbon	Very close dash	Mycket tätt streck
+ribbon	View	Visa
+ribbon	View Code	Visa kod
+ribbon	Views	Vyer
+ribbon	Visual Aids	Visuella hjälpmedel
+ribbon	Visual Basic	Visual Basic
+ribbon	Weight	Tjocklek
+ribbon	What's New	Nyheter
+ribbon	Wide dash	Glest streck
+ribbon	Wide dash, dash, dot	Glest streck, streck, punkt
+ribbon	Wide dash, dot	Glest streck, punkt
+ribbon	Wide dash, dot, dot	Glest streck, punkt, punkt
+ribbon	Wide dot	Gles punkt
+ribbon	Wide long dash, dash	Glest långt streck, streck
+ribbon	Wide long dash, dash, dash	Glest långt streck, streck, streck
+ribbon	Width	Bredd
+ribbon	Window	Fönster
+ribbon	Word	Word
+ribbon	Zoom	Zoom
+ribbon	apply a theme first	använd ett tema först
+ribbon	choose a number or currency field	välj ett tal- eller valutafält
+ribbon	no document open	inget dokument är öppet
+ribbon	not available now	inte tillgängligt just nu
+ribbon	select a shape	markera en form
+ribbon	select a shape that has a data graphic	markera en form som har datagrafik
+ribbon	the page has no theme: apply one first	sidan har inget tema: använd ett först
+ribbon	{name} (apply a theme first)	{name} (använd ett tema först)
+ribbon	{name} (no document open)	{name} (inget dokument är öppet)
+ribbon	{name} (not for the shape selected)	{name} (inte för den markerade formen)
+ribbon	{name} (nothing to lay out)	{name} (inget att placera ut)
+ribbon	{name} (preferred)	{name} (föredraget)
+ribbon	{name} (some rules are not run)	{name} (vissa regler körs inte)
+ribbon	{name} (the drawing has no org chart)	{name} (ritningen har inget organisationsschema)
+ribbon	{name} (the page has no swimlanes)	{name} (sidan har inga simbanor)
+ribbon	{name} dialog launcher	Öppna dialogrutan {name}
+ribbon	{name} options	Alternativ för {name}
+ribbon	£ Pound	£ Pund
+ribbon	¥ Yen	¥ Yen
+ribbon	§ Section	§ Paragraf
+ribbon	© Copyright	© Upphovsrätt
+ribbon	® Registered	® Registrerat varumärke
+ribbon	° Degree	° Grad
+ribbon	± Plus-Minus	± Plus-minus
+ribbon	× Multiplication	× Multiplikation
+ribbon	÷ Division	÷ Division
+ribbon	Ω Omega	Ω Omega
+ribbon	• Bullet	• Listpunkt
+ribbon	… Ellipsis	… Ellips
+ribbon	€ Euro	€ Euro
+ribbon	™ Trademark	™ Varumärke
+ribbon	≈ Almost Equal	≈ Ungefär lika med
+ribbon.bullet	None	Ingen
+ribbon.data-graphic	Callout	Notering
+ribbon.data-graphic	Center	Mitten
+ribbon.fill	Grid	Rutnät
+ribbon.fill	Solid	Heltäckande
+ribbon.font	Size	Storlek
+ribbon.group	Design	Utformning
+ribbon.tab	Insert	Infoga
+ribbon.tool	Line	Linje

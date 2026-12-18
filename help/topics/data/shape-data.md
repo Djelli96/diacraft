@@ -45,7 +45,7 @@ Choose **Define Shape Data...** on the window's button or right-click menu, or o
 
 A shape protected against changes to its data keeps its fields, though you can still type their values. See [Protect shapes from changes](topic:protect-shapes).
 
-To give the same fields to many shapes at once, keep them as a shape data set. See [Shape data sets](topic:shape-data-sets).
+To give the same fields to many shapes at once, keep them as a shape data set. When you change the set, the shapes that have it change too. See [Shape data sets](topic:shape-data-sets).
 
 ## Show the data {#show}
 

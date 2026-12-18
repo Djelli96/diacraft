@@ -1,11 +1,15 @@
-//! What a write of a draw.io file tells the person (M-OUT-WARN): the summary the write gives beside the bytes, the result's `written` field, and its
-//! sentences. The window, the command line and MCP say them by [`words`] only.
+//! What a write of a draw.io file or of an Excalidraw scene tells the person (M-OUT-WARN): the summary the write gives
+//! beside the bytes, the result's `written` field, and its sentences. The window, the command line and MCP say them by [`words`] only.
 
 use diacraft_sort::SharedSort as _;
 use serde_json::{Value, json};
 
 use super::words::{CASES_KEPT, MAX_NOTES, Note};
 use crate::shown;
+
+mod scene;
+
+pub use scene::SCENE_CLASSES;
 
 /// The longest the file's name is, in characters, in a sentence and read back from a result.
 const NAME_CHARS: usize = 64;
@@ -14,11 +18,13 @@ const CASE_CHARS: usize = 120;
 /// The longest a class's word is, in characters, read back from a result.
 const CLASS_CHARS: usize = 64;
 
-/// What a write of a draw.io file could not keep: the file's name as the person typed it, the pages written, and each counted class.
+/// What a write of a draw.io file, or of a scene, could not keep: the file's name as the person typed it, the pages written, and each counted class.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Written {
     pub name: String,
     pub pages: u64,
+    /// Whether it is a scene, the elements of one page, and not a file of cells.
+    pub scene: bool,
     pub notes: Vec<Note>,
 }
 
@@ -124,14 +130,28 @@ pub const CLASSES: &[(&str, &str, &str)] = &[
     ("drawio_write_macros_left_out", "The drawing's macros were not saved.", "The drawing's macros were not saved."),
 ];
 
+/// The classes of both kinds of write.
+fn classes() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
+    CLASSES.iter().chain(SCENE_CLASSES)
+}
+
 /// Where a class stands in the table's order; a class the table lacks stands after every class it has.
 fn rank(class: &str) -> usize {
-    CLASSES.iter().position(|(c, _, _)| *c == class).unwrap_or(CLASSES.len())
+    classes().position(|(c, _, _)| *c == class).unwrap_or(usize::MAX)
 }
 
 impl Written {
-    /// Counts one case of `class` (a `drawio_write_*` word of M-OUT-WARN's table); keeps the first `CASES_KEPT` cases.
+    /// Counts one case of `class` (a word of one of the tables); keeps the first `CASES_KEPT` cases.
     pub fn note(&mut self, class: &'static str, case: impl FnOnce() -> String) {
+        self.add(class, case, false);
+    }
+
+    /// [`Written::note`] of a case that is a name which others have too, such as a font's: each name is kept once.
+    pub fn note_name(&mut self, class: &'static str, name: &str) {
+        self.add(class, || name.to_owned(), true);
+    }
+
+    fn add(&mut self, class: &'static str, case: impl FnOnce() -> String, once: bool) {
         let note = match self.notes.iter().position(|n| n.class == class) {
             Some(at) => self.notes.get_mut(at),
             None => {
@@ -142,7 +162,10 @@ impl Written {
         let Some(note) = note else { return };
         note.count = note.count.saturating_add(1);
         if note.cases.len() < CASES_KEPT {
-            note.cases.push(shown(&case(), CASE_CHARS));
+            let case = shown(&case(), CASE_CHARS);
+            if !(once && note.cases.contains(&case)) {
+                note.cases.push(case);
+            }
         }
     }
 
@@ -153,10 +176,16 @@ impl Written {
         notes
     }
 
-    /// `{name, pages, notes: [{class, count, cases}]}`, notes in the table's order.
+    /// `{name, pages, notes: [{class, count, cases}]}`, notes in the table's order, and `scene` true for a scene.
     pub fn to_json(&self) -> Value {
         let notes: Vec<Value> = self.ordered().iter().map(|n| json!({ "class": n.class, "count": n.count, "cases": n.cases })).collect();
-        json!({ "name": self.name, "pages": self.pages, "notes": notes })
+        let mut value = json!({ "name": self.name, "pages": self.pages, "notes": notes });
+        if self.scene
+            && let Some(fields) = value.as_object_mut()
+        {
+            fields.insert("scene".to_owned(), Value::Bool(true));
+        }
+        value
     }
 
     /// Reads the field back within the caps the import's field has, or `None` for a value that is not one.
@@ -168,33 +197,50 @@ impl Written {
             let cases = entry.get("cases")?.as_array()?.iter().take(CASES_KEPT).filter_map(Value::as_str).map(|c| shown(c, CASE_CHARS)).collect();
             notes.push(Note { class, count: entry.get("count")?.as_u64()?, cases, libraries: Vec::new() });
         }
-        Some(Written { name, pages: value.get("pages")?.as_u64()?, notes })
+        let scene = value.get("scene").and_then(Value::as_bool).unwrap_or(false);
+        Some(Written { name, pages: value.get("pages")?.as_u64()?, scene, notes })
     }
 }
 
 /// The sentences of M-OUT-WARN: the first always, then one for each note in the table's order, a class with no sentence still said in the generic sentence.
 pub fn words(written: &Written) -> Vec<String> {
     let name = if written.name.is_empty() { "The file".to_owned() } else { format!("\u{201c}{}\u{201d}", shown(&written.name, NAME_CHARS)) };
+    sentences(written, &name, "saved")
+}
+
+/// [`words`] of a copy, which no file was made of.
+pub fn copied_words(written: &Written) -> Vec<String> {
+    sentences(written, "The copy", "copied")
+}
+
+fn sentences(written: &Written, name: &str, saved: &str) -> Vec<String> {
     let looks = match written.pages {
+        1 if written.scene && saved == "copied" => "the shapes look".to_owned(),
         1 => "its page looks".to_owned(),
         n => format!("its {n} pages look"),
     };
-    let mut out = vec![format!("{name} keeps how {looks}. Formulas, master shapes and other ShapeSheet data are not in it.")];
+    let left_out = if written.scene { "master shapes, shape data and layers" } else { "master shapes and other ShapeSheet data" };
+    let mut out = vec![format!("{name} keeps how {looks}. Formulas, {left_out} are not in it.")];
     for note in written.ordered() {
-        let sentence = match CLASSES.iter().find(|(class, _, _)| *class == note.class) {
+        let sentence = match classes().find(|(class, _, _)| *class == note.class) {
             Some((_, one, many)) => {
-                if note.count == 1 {
-                    (*one).to_owned()
-                } else {
-                    many.replace("{n}", &note.count.to_string())
-                }
+                let sentence = if note.count == 1 { (*one).to_owned() } else { many.replace("{n}", &note.count.to_string()) };
+                // The names are put in last: one of them may hold the marks.
+                sentence.replace("saved", saved).replace("{names}", &named(note))
             }
             None => {
                 let (things, they) = if note.count == 1 { ("thing", "it is") } else { ("things", "they are") };
-                format!("{} {things} of the kind \u{201c}{}\u{201d} could not be saved as {they}.", note.count, shown(&note.class, CLASS_CHARS))
+                format!("{} {things} of the kind \u{201c}{}\u{201d} could not be {saved} as {they}.", note.count, shown(&note.class, CLASS_CHARS))
             }
         };
         out.push(sentence);
     }
     out
+}
+
+/// The names a note keeps, and a mark for more of them.
+fn named(note: &Note) -> String {
+    let more = note.cases.len() >= CASES_KEPT && note.count > CASES_KEPT as u64;
+    let names = note.cases.join(", ");
+    if more { format!("{names}, \u{2026}") } else { names }
 }

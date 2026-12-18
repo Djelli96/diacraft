@@ -6,15 +6,22 @@
 //!    connector turned, and two shapes joined both ways are one connector).
 //! 2. **Layers** are the longest path to each shape from a shape nothing points at; a shape nothing points at then moves down to the layer before its nearest.
 //! 3. A connector over `k` layers is a chain of `k - 1` stand-in points, so that its way is ordered with the rest. Their number is charged before any is made
-//!    ([`MAX_DUMMIES`]).
+//!    ([`MAX_DUMMIES`]). The one in the middle of the chain is as wide as the room the connector asks for its label.
 //! 4. **Order in the layers** starts from where the shapes are now and is made again by sweeps down and up the layers (each shape to the mean place of its neighbours
 //!    in the layer before or after), and the order with the fewest crossings is kept.
-//! 5. **Place across** (`place::place_row`): each layer, in turn down and up, goes as near the mean place of its neighbours' as the order and the spaces allow.
+//! 5. **Place across** (`place::place_row`): each layer, in turn down and up, goes as near the mean place of its neighbours' as the order and the spaces allow. Only the
+//!    shapes are set this way, by the connectors to a shape of the next layer: a connector that skips a layer takes no room in it. Its stand-ins are then set in the room
+//!    round the shapes (`beside.rs`), where its lane runs.
 //! 6. **Place along**: a layer is as thick as its thickest shape, with the space between layers.
+//!
+//! The places of the stand-ins are given back as the **lane** of their connector (`lanes.rs`): a way past the shapes of the layers between its ends.
+
+mod beside;
 
 use crate::forest::{Csr, csr, reading_order};
 use crate::frame::Item;
-use crate::model::{Error, MAX_DUMMIES, Work};
+use crate::lanes::{Laid, lane};
+use crate::model::{Error, MAX_DUMMIES, Work, size};
 use crate::place::place_row;
 
 /// How many sweeps and passes a diagram of this many shapes and connectors gets: many for a small one, few for the largest.
@@ -26,39 +33,73 @@ fn rounds(size: usize) -> usize {
 struct Skeleton {
     /// The layer of each point: the shapes first, then the stand-ins.
     layer: Vec<u32>,
-    /// The size across the flow and the place across now: 0 and an in-between place for a stand-in.
+    /// The size across the flow and the place across now: the room of a label or 0, and an in-between place, for a stand-in.
     cs: Vec<f64>,
     c0: Vec<f64>,
     real: usize,
     /// `(upper, lower, weight)`: a link from a point to one in the next layer. A straight run is worth more the more of it is stand-in.
     links: Vec<(u32, u32, f64)>,
     layers: usize,
+    /// The stand-ins of each connector: the first one's number and how many there are, one after another down the layers.
+    runs: Vec<(u32, u32)>,
     /// The links of each point to the layer above it (the numbers of `links`) and to the one below.
     up: Csr,
     down: Csr,
 }
 
-/// Where each shape goes in the frame: `(across, along)` of its middle.
-pub(crate) fn flowchart(items: &[Item], edges: &[(u32, u32)], gaps: (f64, f64), work: &mut Work) -> Result<Vec<(f64, f64)>, Error> {
+/// Where each shape goes in the frame, `(across, along)` of its middle, and the lane of each connector. `rooms` is the room across the flow that the label of each connector asks for.
+pub(crate) fn flowchart(items: &[Item], edges: &[(u32, u32)], rooms: &[f64], gaps: (f64, f64), work: &mut Work) -> Result<Laid, Error> {
     let (gap_c, gap_m) = gaps;
     let rounds = rounds(items.len() + edges.len());
     work.charge((items.len() + edges.len()) as u64 * 4)?;
-    let dag = acyclic(items, edges);
+    let Acyclic { dag, of } = acyclic(items, edges);
     let layer = layers_of(items.len(), &dag);
-    let sk = skeleton(items, &dag, &layer, work)?;
+    let mut wide = vec![0.0_f64; dag.len()];
+    for (&(at, _), &room) in of.iter().zip(rooms) {
+        wide[at as usize] = wide[at as usize].max(room);
+    }
+    let sk = skeleton(items, &dag, &wide, &layer, work)?;
     work.charge((sk.layer.len() + sk.links.len()) as u64 * (rounds as u64 * 4 + 8))?;
     let mut order = Order::new(&sk);
     order.sweep(&sk, rounds);
     let x = across(&sk, &order, gap_c, rounds);
-    let along = along(items, &sk, gap_m);
-    Ok((0..items.len()).map(|v| (x[v], along[v])).collect())
+    let bands = along(items, &sk, gap_m);
+    let at = (0..items.len()).map(|v| (x[v], bands[sk.layer[v] as usize].middle)).collect();
+    let lanes = of
+        .iter()
+        .map(|&(at, turned)| {
+            let (first, count) = sk.runs[at as usize];
+            let run = first as usize..(first + count) as usize;
+            let room = room_of(count).filter(|_| wide[at as usize] > 0.0);
+            let mut lane = lane(run.map(|v| (x[v], sk.layer[v] as usize)), room, &bands);
+            if turned {
+                lane.corners.reverse();
+            }
+            lane
+        })
+        .collect();
+    Ok(Laid { at, lanes })
+}
+
+/// The stand-in of a run of `count` that took the room of its connector's label, counted from the first of the run: the one at the middle step of the connector ([`skeleton`]'s
+/// `span / 2`, where the run of a connector over `span` layers holds `span - 1`). `None` for an empty run.
+pub(crate) fn room_of(count: u32) -> Option<usize> {
+    (count as usize).div_ceil(2).checked_sub(1)
 }
 
 // ---- cycles and layers -------------------------------------------------------------------------------------------------
 
+/// The connectors with none pointing back.
+struct Acyclic {
+    /// Each turned if it pointed back along the walk, with none twice.
+    dag: Vec<(u32, u32)>,
+    /// For each connector given, its place in `dag` and whether it was turned.
+    of: Vec<(u32, bool)>,
+}
+
 /// The connectors, each turned if it pointed back along the walk, with none twice. A walk starts at the shapes nothing points at, in reading order, and then at
 /// those not reached.
-fn acyclic(items: &[Item], edges: &[(u32, u32)]) -> Vec<(u32, u32)> {
+fn acyclic(items: &[Item], edges: &[(u32, u32)]) -> Acyclic {
     let n = items.len();
     let ids: Vec<(u32, u32)> = edges.iter().enumerate().map(|(i, &(a, _))| (a, i as u32)).collect();
     let out = csr(n, &ids);
@@ -76,10 +117,14 @@ fn acyclic(items: &[Item], edges: &[(u32, u32)]) -> Vec<(u32, u32)> {
             }
         }
     }
-    let mut dag: Vec<(u32, u32)> = edges.iter().zip(&back).map(|(&(a, b), &turned)| if turned { (b, a) } else { (a, b) }).collect();
+    let forward: Vec<(u32, u32)> = edges.iter().zip(&back).map(|(&(a, b), &turned)| if turned { (b, a) } else { (a, b) }).collect();
+    let mut dag = forward.clone();
     dag.sort_unstable();
     dag.dedup();
-    dag
+    // Every connector is in the list it was made of.
+    let place = |edge: &(u32, u32)| dag.binary_search(edge).unwrap_or(0) as u32;
+    let of = forward.iter().map(place).zip(back).collect();
+    Acyclic { dag, of }
 }
 
 /// One walk down from `s`: a connector to a shape that is still being walked (grey) is marked as pointing back.
@@ -142,7 +187,8 @@ fn layers_of(n: usize, dag: &[(u32, u32)]) -> Vec<u32> {
 
 // ---- stand-in points -----------------------------------------------------------------------------------------------------
 
-fn skeleton(items: &[Item], dag: &[(u32, u32)], layer_of: &[u32], work: &mut Work) -> Result<Skeleton, Error> {
+/// The points of the layers and the links between them. `wide` is the room across the flow that each connector's label asks for, which its middle stand-in takes.
+fn skeleton(items: &[Item], dag: &[(u32, u32)], wide: &[f64], layer_of: &[u32], work: &mut Work) -> Result<Skeleton, Error> {
     let real = items.len();
     let mut dummies: u64 = 0;
     for &(a, b) in dag {
@@ -158,14 +204,16 @@ fn skeleton(items: &[Item], dag: &[(u32, u32)], layer_of: &[u32], work: &mut Wor
     let mut cs: Vec<f64> = items.iter().map(|i| i.cs).collect();
     let mut c0: Vec<f64> = items.iter().map(|i| i.c0).collect();
     let mut links: Vec<(u32, u32, f64)> = Vec::with_capacity(dag.len() + dummies as usize);
-    for &(a, b) in dag {
+    let mut runs: Vec<(u32, u32)> = Vec::with_capacity(dag.len());
+    for (&(a, b), &room) in dag.iter().zip(wide) {
         let (la, lb) = (layer_of[a as usize], layer_of[b as usize]);
         let span = lb.saturating_sub(la);
+        runs.push((layer.len() as u32, span.saturating_sub(1)));
         let mut prev = a;
         for step in 1..span {
             let id = layer.len() as u32;
             layer.push(la + step);
-            cs.push(0.0);
+            cs.push(if step == span / 2 { size(room) } else { 0.0 });
             c0.push(items[a as usize].c0 + (items[b as usize].c0 - items[a as usize].c0) * f64::from(step) / f64::from(span));
             links.push((prev, id, link_weight(prev, id, real)));
             prev = id;
@@ -176,10 +224,10 @@ fn skeleton(items: &[Item], dag: &[(u32, u32)], layer_of: &[u32], work: &mut Wor
     let down_ids: Vec<(u32, u32)> = links.iter().enumerate().map(|(i, l)| (l.0, i as u32)).collect();
     let up_ids: Vec<(u32, u32)> = links.iter().enumerate().map(|(i, l)| (l.1, i as u32)).collect();
     let (up, down) = (csr(layer.len(), &up_ids), csr(layer.len(), &down_ids));
-    Ok(Skeleton { layer, cs, c0, real, links, layers, up, down })
+    Ok(Skeleton { layer, cs, c0, real, links, layers, runs, up, down })
 }
 
-/// How hard a link pulls: 1 between two shapes, 2 when one end is a stand-in, 8 between two, so that a long connector runs straight.
+/// How hard a link pulls: 1 between two shapes, 2 when one end is a stand-in, 8 between two, so that a long connector runs straight. A link with a stand-in pulls the stand-in only.
 fn link_weight(a: u32, b: u32, real: usize) -> f64 {
     match (a as usize >= real, b as usize >= real) {
         (false, false) => 1.0,
@@ -294,6 +342,16 @@ impl Order {
         }
     }
 
+    /// The shapes of every layer in their order, the stand-ins left out.
+    fn shapes(&self, real: usize) -> Layers {
+        let mut shapes = Layers { lay: Vec::with_capacity(real), start: vec![0] };
+        for w in self.start.windows(2) {
+            shapes.lay.extend(self.lay[w[0]..w[1]].iter().copied().filter(|&v| (v as usize) < real));
+            shapes.start.push(shapes.lay.len());
+        }
+        shapes
+    }
+
     /// How many pairs of links between neighbouring layers cross: each pair counted with a tree of the places in the lower layer (a link crosses the ones before it
     /// that end further along).
     fn crossings(&self, sk: &Skeleton, tree: &mut Vec<u32>) -> u64 {
@@ -347,15 +405,23 @@ fn separation(sk: &Skeleton, a: u32, b: u32, gap: f64) -> f64 {
     (sk.cs[a as usize] + sk.cs[b as usize]) / 2.0 + if stand_in { gap / 2.0 } else { gap }
 }
 
-/// The middle of each point across the flow: layers packed to the left to start with, then, in turn down and up the layers, each layer as near as it can be to the
-/// mean place of its neighbours in the layer before it (after it, going up), weighted by the pull of the links.
+/// The middle of each point across the flow. The shapes are set by their connectors to a shape of the next layer, as if there were no stand-ins; these then go into the room
+/// round the shapes (`beside.rs`).
 fn across(sk: &Skeleton, order: &Order, gap: f64, rounds: usize) -> Vec<f64> {
-    let nv = sk.layer.len();
-    let mut x = vec![0.0_f64; nv];
-    for w in order.start.windows(2) {
+    let rounds = (rounds / 2).clamp(1, 8);
+    let mut x = vec![0.0_f64; sk.layer.len()];
+    set_shapes(sk, &order.shapes(sk.real), gap, rounds, &mut x);
+    beside::stand_ins(sk, order, gap, rounds, &mut x);
+    x
+}
+
+/// The middle of each shape across the flow: layers packed to the left to start with, then, in turn down and up the layers, each layer as near as it can be to the
+/// mean place of its neighbours in the layer before it (after it, going up), weighted by the pull of the links.
+fn set_shapes(sk: &Skeleton, shapes: &Layers, gap: f64, rounds: usize, x: &mut [f64]) {
+    for l in 0..sk.layers {
         let mut at = 0.0;
         let mut prev: Option<u32> = None;
-        for &v in &order.lay[w[0]..w[1]] {
+        for &v in shapes.layer(l) {
             if let Some(p) = prev {
                 at += separation(sk, p, v, gap);
             }
@@ -364,18 +430,31 @@ fn across(sk: &Skeleton, order: &Order, gap: f64, rounds: usize) -> Vec<f64> {
         }
     }
     let mut row = Row::default();
-    for _ in 0..(rounds / 2).clamp(1, 8) {
+    for _ in 0..rounds {
         for l in 1..sk.layers {
-            row.relax(sk, order, l, true, gap, &mut x);
+            row.relax(sk, shapes.layer(l), true, gap, x);
         }
         for l in (0..sk.layers.saturating_sub(1)).rev() {
-            row.relax(sk, order, l, false, gap, &mut x);
+            row.relax(sk, shapes.layer(l), false, gap, x);
         }
     }
     for l in 1..sk.layers {
-        row.relax(sk, order, l, true, gap, &mut x);
+        row.relax(sk, shapes.layer(l), true, gap, x);
     }
-    x
+}
+
+/// The points of each layer in their order.
+struct Layers {
+    lay: Vec<u32>,
+    /// Where each layer starts in `lay`.
+    start: Vec<usize>,
+}
+
+impl Layers {
+    fn layer(&self, l: usize) -> &[u32] {
+        let (Some(&a), Some(&b)) = (self.start.get(l), self.start.get(l + 1)) else { return &[] };
+        self.lay.get(a..b).unwrap_or_default()
+    }
 }
 
 /// The vectors one layer's placing uses, kept between layers.
@@ -388,10 +467,8 @@ struct Row {
 }
 
 impl Row {
-    /// Layer `l` moved as near as the order and the spaces allow to the mean place of its neighbours in the layer above (`above`) or below.
-    fn relax(&mut self, sk: &Skeleton, order: &Order, l: usize, above: bool, gap: f64, x: &mut [f64]) {
-        let (a, b) = (order.start[l], order.start[l + 1]);
-        let members = &order.lay[a..b];
+    /// The shapes `members` of one layer moved as near as the order and the spaces allow to the mean place of their neighbours in the layer above (`above`) or below.
+    fn relax(&mut self, sk: &Skeleton, members: &[u32], above: bool, gap: f64, x: &mut [f64]) {
         self.want.clear();
         self.weight.clear();
         self.sep.clear();
@@ -400,8 +477,11 @@ impl Row {
             let (mut pull, mut sum) = (0.0, 0.0);
             for &id in rows.row(v as usize) {
                 let link = sk.links[id as usize];
-                pull += link.2;
-                sum += link.2 * x[(if above { link.0 } else { link.1 }) as usize];
+                let other = if above { link.0 } else { link.1 } as usize;
+                if other < sk.real {
+                    pull += link.2;
+                    sum += link.2 * x[other];
+                }
             }
             if pull > 0.0 {
                 self.want.push(sum / pull);
@@ -423,18 +503,27 @@ impl Row {
     }
 }
 
-/// The middle of each shape along the flow: a layer is as thick as its thickest shape, with the space between layers, and its shapes are centred on its line.
-fn along(items: &[Item], sk: &Skeleton, gap: f64) -> Vec<f64> {
+/// Where a layer is along the flow.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Band {
+    /// The line its shapes are centred on.
+    pub middle: f64,
+    /// The middle of the space between it and the next layer.
+    pub after: f64,
+}
+
+/// Where each layer is along the flow: it is as thick as its thickest shape, with the space between layers.
+fn along(items: &[Item], sk: &Skeleton, gap: f64) -> Vec<Band> {
     let mut thick = vec![0.0_f64; sk.layers];
     for (v, item) in items.iter().enumerate() {
         let l = sk.layer[v] as usize;
         thick[l] = thick[l].max(item.ms);
     }
-    let mut middle = vec![0.0_f64; sk.layers];
     let mut top = 0.0;
-    for l in 0..sk.layers {
-        middle[l] = top + thick[l] / 2.0;
-        top += thick[l] + gap;
-    }
-    (0..items.len()).map(|v| middle[sk.layer[v] as usize]).collect()
+    let place = |thick: &f64| {
+        let band = Band { middle: top + thick / 2.0, after: top + thick + gap / 2.0 };
+        top += thick + gap;
+        band
+    };
+    thick.iter().map(place).collect()
 }

@@ -23,14 +23,15 @@ const LINE: &str = r##"<Cell N="LinePattern" V="1"/><Cell N="LineColor" V="#0000
 /// The page's size: 12 by 12 inches, which an `.odg` save asks of the first page.
 const PAGE: &str = r#"<Cell N="PageWidth" V="12"/><Cell N="PageHeight" V="12"/>"#;
 
-/// The `Geometry` of a box of `w` by `h` from its lower left corner.
+/// The `Geometry` of a box of `w` by `h` from its lower left corner, as a stencil draws one: its far sides are the shape's `Width` and `Height`, so a resize carries the outline with the box
+/// (an outline of constants stays as it was, and an end glued to the whole of the shape is on that outline).
 fn outline(w: f64, h: f64) -> String {
     format!(
         r#"<Section N="Geometry" IX="0"><Cell N="NoFill" V="0"/>
 <Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row>
-<Row T="LineTo" IX="2"><Cell N="X" V="{w}"/><Cell N="Y" V="0"/></Row>
-<Row T="LineTo" IX="3"><Cell N="X" V="{w}"/><Cell N="Y" V="{h}"/></Row>
-<Row T="LineTo" IX="4"><Cell N="X" V="0"/><Cell N="Y" V="{h}"/></Row>
+<Row T="LineTo" IX="2"><Cell N="X" V="{w}" F="Width"/><Cell N="Y" V="0"/></Row>
+<Row T="LineTo" IX="3"><Cell N="X" V="{w}" F="Width"/><Cell N="Y" V="{h}" F="Height"/></Row>
+<Row T="LineTo" IX="4"><Cell N="X" V="0"/><Cell N="Y" V="{h}" F="Height"/></Row>
 <Row T="LineTo" IX="5"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row></Section>"#
     )
 }
@@ -330,6 +331,24 @@ fn the_end_follows_its_shape_when_the_shape_moves_and_stays_on_its_box() {
 }
 
 #[test]
+fn a_connector_from_a_shape_to_itself_goes_round_its_corner_and_stays_when_the_shape_moves() {
+    let dir = Dir::new();
+    let mut s = opened(&dir);
+    let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 1}})));
+    for moved in ["made", "moved"] {
+        let d = doc(&s);
+        let (lo, hi) = box_of(d, 1);
+        let middle = ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0);
+        let (begin, end) = (end_at(d, c, true), end_at(d, c, false));
+        assert!(distance(begin, (hi.0, middle.1)) < 1.0e-6 && distance(end, (middle.0, hi.1)) < 1.0e-6, "{moved}: from {begin:?} to {end:?}");
+        let route = crate::edit::route(d, c);
+        assert!(route.iter().any(|p| p.0 > hi.0 + 0.1) && route.iter().any(|p| p.1 > hi.1 + 0.1), "{moved}: {route:?}");
+        assert_eq!(check_session(&s), Ok(()));
+        run(&mut s, "shape.move", json!({"page": 1, "ids": [1], "dx": 1.0, "dy": 0.5}));
+    }
+}
+
+#[test]
 fn undo_takes_the_connector_back_and_redo_makes_it_again() {
     let dir = Dir::new();
     let mut s = opened(&dir);
@@ -551,5 +570,191 @@ fn a_shape_with_no_points_on_a_layer_that_allows_no_glue_is_refused_in_words_lik
     let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 2}, "to": {"id": 3}})));
     let e = s.execute("connector.reconnect", &json!({"id": c, "end": "begin", "target": {"id": 1}})).unwrap_err().to_string();
     assert!(e.contains("shape 1 ") && e.contains("Glue box is off"), "{e}");
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// A new US drawing with A, a Rectangle 2 by 1 in at (2.25, 6.5) (x 1.25 to 3.25), and B, a Rectangle 1.5 by 1 in at (`x`, 6.5) with no connection point; `bare_a`, A has none either →
+/// (session, A, B).
+fn rectangles(x: f64, bare_a: bool) -> (Session, u32, u32) {
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({"units": "us"}));
+    let [a, b] = [2.25, x].map(|x| id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": x, "y": 6.5}))));
+    run(&mut s, "sheet.set_cell", json!({"id": a, "page": 1, "cell": "Width", "formula": "2 in"}));
+    for id in [a, b].into_iter().filter(|id| bare_a || *id == b) {
+        for row in 1..=5 {
+            run(&mut s, "sheet.delete_row", json!({"id": id, "page": 1, "section": "Connection", "row": row}));
+        }
+    }
+    (s, a, b)
+}
+
+/// Asserts that connector `c` begins at `begin` and ends at `end`.
+#[track_caller]
+fn assert_ends(what: &str, s: &Session, c: u32, begin: P, end: P) {
+    let got = [end_at(doc(s), c, true), end_at(doc(s), c, false)];
+    assert!(distance(got[0], begin) < 1.0e-6 && distance(got[1], end) < 1.0e-6, "{what}: the ends are at {got:?}, not {begin:?} and {end:?}");
+}
+
+/// A connector DiaCraft makes from a connection point to the whole of a shape a quarter inch off: the whole end is where says, on the side that faces the point, and
+/// not where LibreOffice's rule would take it across so narrow a gap. From either end, and after B moves.
+#[test]
+fn a_connector_from_a_point_to_the_whole_of_a_shape_close_by_ends_on_the_side_that_faces_the_point() {
+    for back in [false, true] {
+        let (mut s, a, b) = rectangles(4.25, false);
+        let (point, whole) = (json!({"id": a, "point": 1}), json!({"id": b}));
+        let (from, to) = if back { (&whole, &point) } else { (&point, &whole) };
+        let c = id_of(&run(&mut s, "connector.add", json!({"from": from, "to": to})));
+        let want = |y: f64| if back { ((3.5, y), (3.25, 6.5)) } else { ((3.25, 6.5), (3.5, y)) };
+        assert_ends(&format!("made, back {back}"), &s, c, want(6.5).0, want(6.5).1);
+        // B's box is then y 6.1 to 7.1: the point of it nearest A's point is still at y 6.5.
+        run(&mut s, "shape.move", json!({"ids": [b], "dx": 0.0, "dy": 0.1}));
+        assert_ends(&format!("moved, back {back}"), &s, c, want(6.5).0, want(6.5).1);
+        assert_eq!(check_session(&s), Ok(()));
+    }
+}
+
+/// A connector from a free place above a shape to the whole of it ends at the point of the shape's box nearest the place, not at the middle of the side.
+#[test]
+fn a_connector_from_a_free_place_to_the_whole_of_a_shape_ends_nearest_the_place() {
+    let (mut s, _, b) = rectangles(4.25, false);
+    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 3.75, "y": 7.5}, "to": {"id": b}})));
+    assert_ends("made", &s, c, (3.75, 7.5), (3.75, 7.0));
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// Two boxes that overlap, both ends glued to the whole: each end is the point of its box nearest the middle of the other, for a right-angle, a straight and a curved
+/// connector DiaCraft makes.
+#[test]
+fn a_connector_between_the_wholes_of_two_boxes_that_overlap_takes_the_nearest_places() {
+    let mut wrong = Vec::new();
+    for style in ["right_angle", "straight", "curved"] {
+        let (mut s, a, b) = rectangles(3.25, true);
+        let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})));
+        run(&mut s, "connector.style", json!({"ids": [c], "style": style}));
+        // B then has its middle at (3.25, 6.25), x 2.5 to 4.
+        run(&mut s, "shape.move", json!({"ids": [b], "dx": 0.0, "dy": -0.25}));
+        let got = [end_at(doc(&s), c, true), end_at(doc(&s), c, false)];
+        if distance(got[0], (3.25, 6.25)) >= 1.0e-6 || distance(got[1], (2.5, 6.5)) >= 1.0e-6 {
+            wrong.push(format!("{style}: {got:?}"));
+        }
+        assert_eq!(check_session(&s), Ok(()), "{style}");
+    }
+    assert!(wrong.is_empty(), "the ends go to (3.25, 6.25) and (2.5, 6.5):\n{}", wrong.join("\n"));
+}
+
+/// What a master draws inside its box (a lower left and an upper right corner): the outline an end glued to the whole of a shape that has no connection point is on.
+#[derive(Clone, Copy, Debug)]
+enum Drawn {
+    Ellipse,
+    Triangle,
+    Diamond,
+}
+
+impl Drawn {
+    fn of(master: &str) -> Drawn {
+        match master {
+            "ellipse" => Drawn::Ellipse,
+            "triangle" => Drawn::Triangle,
+            "diamond" => Drawn::Diamond,
+            other => panic!("no outline known for {other}"),
+        }
+    }
+
+    /// How far `p` is from the outline of the shape of this kind whose box is `(lo, hi)`: for an ellipse, from the nearest of thirty-six thousand places of it.
+    fn off(self, (lo, hi): (P, P), p: P) -> f64 {
+        let (middle, half) = (((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0), ((hi.0 - lo.0) / 2.0, (hi.1 - lo.1) / 2.0));
+        let corners = match self {
+            Drawn::Ellipse => {
+                return (0..36_000_u32)
+                    .map(|i| {
+                        let turn = f64::from(i) * std::f64::consts::TAU / 36_000.0;
+                        distance(p, (middle.0 + half.0 * turn.cos(), middle.1 + half.1 * turn.sin()))
+                    })
+                    .fold(f64::INFINITY, f64::min);
+            }
+            Drawn::Triangle => vec![(lo.0, lo.1), (hi.0, lo.1), (middle.0, hi.1)],
+            Drawn::Diamond => vec![(lo.0, middle.1), (middle.0, lo.1), (hi.0, middle.1), (middle.0, hi.1)],
+        };
+        (0..corners.len())
+            .map(|i| {
+                let (a, b) = (corners[i], corners[(i + 1) % corners.len()]);
+                let (ab, ap) = ((b.0 - a.0, b.1 - a.1), (p.0 - a.0, p.1 - a.1));
+                let t = ((ap.0 * ab.0 + ap.1 * ab.1) / (ab.0 * ab.0 + ab.1 * ab.1)).clamp(0.0, 1.0);
+                distance(p, (a.0 + ab.0 * t, a.1 + ab.1 * t))
+            })
+            .fold(f64::INFINITY, f64::min)
+    }
+}
+
+/// How far an end may be from the outline a shape draws and still be on it: the drawn ellipse is a few cubic curves, which are within three ten-thousandths of the ellipse.
+const ON_THE_OUTLINE: f64 = 2.0e-3;
+
+/// A new US drawing with A, a Rectangle 1.5 by 1 in with its right middle (its point 1) at (2.75, 8.5), and a `master` dropped at (6, 5) that has no connection point → (session, A, shape).
+fn drawn_shape(master: &str) -> (Session, u32, u32) {
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({"units": "us"}));
+    let a = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 8.5})));
+    let shape = id_of(&run(&mut s, "shape.drop", json!({"master": master, "page": 1, "x": 6.0, "y": 5.0})));
+    run(&mut s, "sheet.delete_section", json!({"id": shape, "section": "Connections"}));
+    (s, a, shape)
+}
+
+/// A connector DiaCraft makes from a point, or from a free place, to the whole of an ellipse, a triangle or a diamond that has no connection point ends on the outline the shape draws, at
+/// the place of it nearest the begin, and not at a corner of its box where nothing is drawn; it stays on the outline when the shape moves.
+#[test]
+fn a_connector_to_the_whole_of_an_ellipse_a_triangle_or_a_diamond_ends_on_the_outline_it_draws() {
+    let mut wrong = Vec::new();
+    for master in ["ellipse", "triangle", "diamond"] {
+        let drawn = Drawn::of(master);
+        for from_a_point in [false, true] {
+            let (mut s, a, shape) = drawn_shape(master);
+            let from = if from_a_point { json!({"id": a, "point": 1}) } else { json!({"x": 2.75, "y": 8.5}) };
+            let c = id_of(&run(&mut s, "connector.add", json!({"from": from, "to": {"id": shape}})));
+            assert!(
+                glue_rows(doc(&s), c).iter().any(|row| row.2 == shape && row.3 == 3),
+                "{master}: glued to the whole of the shape: {:?}",
+                glue_rows(doc(&s), c)
+            );
+            for moved in [false, true] {
+                if moved {
+                    run(&mut s, "shape.move", json!({"ids": [shape], "dx": 0.5, "dy": -0.25}));
+                }
+                let (begin, end, outline) = (end_at(doc(&s), c, true), end_at(doc(&s), c, false), box_of(doc(&s), shape));
+                let (off, least) = (drawn.off(outline, end), drawn.off(outline, begin));
+                if off > ON_THE_OUTLINE || distance(begin, end) > least + ON_THE_OUTLINE {
+                    wrong.push(format!(
+                        "{master}, from a point {from_a_point}, moved {moved}: the end {end:?} is {off:.4} off the outline and {:.4} from the begin {begin:?}, which the outline is {least:.4} from",
+                        distance(begin, end)
+                    ));
+                }
+            }
+            assert_eq!(check_session(&s), Ok(()), "{master}");
+        }
+    }
+    assert!(wrong.is_empty(), "each end is on the outline, nearest the begin:\n{}", wrong.join("\n"));
+}
+
+/// A straight connector between the wholes of two ellipses that have no connection point has each end on its ellipse, at the place nearest the middle of the other (the pair).
+#[test]
+fn a_straight_connector_between_the_wholes_of_two_ellipses_has_each_end_on_its_own_nearest_the_other() {
+    let (mut s, _, first) = drawn_shape("ellipse");
+    let second = id_of(&run(&mut s, "shape.drop", json!({"master": "ellipse", "page": 1, "x": 2.5, "y": 8.0})));
+    run(&mut s, "sheet.delete_section", json!({"id": second, "section": "Connections"}));
+    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": second}, "to": {"id": first}})));
+    run(&mut s, "connector.style", json!({"ids": [c], "style": "straight"}));
+    run(&mut s, "shape.move", json!({"ids": [second], "dx": 0.0, "dy": 0.25}));
+    let (begin, end) = (end_at(doc(&s), c, true), end_at(doc(&s), c, false));
+    let (boxes, middle) = ([box_of(doc(&s), second), box_of(doc(&s), first)], |(lo, hi): (P, P)| ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0));
+    let mut wrong = Vec::new();
+    for (name, at, own, other) in [("begin", begin, boxes[0], boxes[1]), ("end", end, boxes[1], boxes[0])] {
+        let (off, nearest) = (Drawn::Ellipse.off(own, at), Drawn::Ellipse.off(own, middle(other)));
+        if off > ON_THE_OUTLINE || distance(at, middle(other)) > nearest + ON_THE_OUTLINE {
+            wrong.push(format!(
+                "the {name} {at:?} is {off:.4} off its ellipse and {:.4} from the middle of the other, which its ellipse is {nearest:.4} from",
+                distance(at, middle(other))
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert_eq!(check_session(&s), Ok(()));
 }

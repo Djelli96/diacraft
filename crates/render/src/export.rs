@@ -21,7 +21,7 @@ use vello_cpu::Pixmap;
 
 use crate::limits::MAX_VIEW_PIXELS;
 use crate::skips::{SkipKind, Skipped};
-use crate::{Limits, PageId, Renderer, Target, View, page_paper_size};
+use crate::{Limits, PageId, Rendered, Renderer, Target, View, page_paper_size};
 
 /// The largest page an export writes, in output units (pixels, points) along a side. A page of 1,000,000 points is 13,888 inches: far past
 /// any drawing, and short of the sizes where a coordinate loses its fractions in a 32-bit float.
@@ -215,8 +215,39 @@ pub fn pixmap_png(image: &Pixmap) -> Result<Vec<u8>, ExportError> {
 }
 
 /// A PNG of `page` at `px_per_inch` pixels to the inch, on white paper ([`Renderer::set_paper`] changes the paper; none gives a transparent
-/// page). The size is the page's, rounded up. Thin strokes keep their paper coordinates and the raster's minimum width.
+/// page). A page whose size is not a whole number of pixels covers its last row or column in part; on opaque white paper those pixels are laid
+/// on it, so every pixel is opaque. The size is the page's, rounded up. Thin strokes keep their paper coordinates and the raster's minimum width.
 pub fn export_png(renderer: &mut Renderer, doc: &Document, page: PageId, px_per_inch: f64) -> Result<Exported, ExportError> {
+    let mut drawn = page_pixels(renderer, doc, page, px_per_inch)?;
+    if renderer.paper() == Some(Rgba::WHITE) {
+        lay_on_white(&mut drawn.rgba_premul);
+    }
+    let bytes = encode_png(drawn.width, drawn.height, &unpremultiply(&drawn.rgba_premul), Some(px_per_inch))?;
+    Ok(Exported { bytes, width: drawn.width, height: drawn.height, skipped: drawn.skipped })
+}
+
+/// [`export_png`] laid on white, so that every pixel is opaque. A page whose size is not a whole number of pixels covers its last row or column in part, and what the picture lies
+/// on would show through there.
+pub fn export_png_on_white(renderer: &mut Renderer, doc: &Document, page: PageId, px_per_inch: f64) -> Result<Exported, ExportError> {
+    let mut drawn = page_pixels(renderer, doc, page, px_per_inch)?;
+    lay_on_white(&mut drawn.rgba_premul);
+    let bytes = encode_png(drawn.width, drawn.height, &drawn.rgba_premul, Some(px_per_inch))?;
+    Ok(Exported { bytes, width: drawn.width, height: drawn.height, skipped: drawn.skipped })
+}
+
+/// Lays premultiplied pixels on white: each channel gains the alpha's complement, which leaves drawn pixels as they are and makes every pixel
+/// opaque.
+fn lay_on_white(premul: &mut [u8]) {
+    for pixel in premul.as_chunks_mut::<4>().0 {
+        let white = 255 - pixel[3];
+        for channel in pixel {
+            *channel = channel.saturating_add(white);
+        }
+    }
+}
+
+/// The pixels of a page for a PNG, with the limits of an export.
+fn page_pixels(renderer: &mut Renderer, doc: &Document, page: PageId, px_per_inch: f64) -> Result<Rendered, ExportError> {
     if doc.page(page).is_none() {
         return Err(ExportError::NoSuchPage(page));
     }
@@ -245,6 +276,5 @@ pub fn export_png(renderer: &mut Renderer, doc: &Document, page: PageId, px_per_
     if rendered.count(SkipKind::ViewRefused) > 0 {
         return Err(ExportError::TooLarge(format!("{} by {} pixels", view.width, view.height)));
     }
-    let bytes = encode_png(rendered.width, rendered.height, &unpremultiply(&rendered.rgba_premul), Some(px_per_inch))?;
-    Ok(Exported { bytes, width: rendered.width, height: rendered.height, skipped: rendered.skipped })
+    Ok(rendered)
 }

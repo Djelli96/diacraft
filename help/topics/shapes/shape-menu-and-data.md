@@ -37,17 +37,31 @@ Right-click a Decision, or select it and press [Shift+F10](key:Shift+F10) or the
 
 An Off-Page Reference also lists, above the usual rows, **Outgoing**, **Incoming**, **Circle** and **Arrow**: each changes its form, and the one in use is ticked.
 
-The shapes of BPMN Shapes list their kinds: a Task its **Loop** and **Task Type** choices, an event its **Event Type** and **Trigger/Result**, a Gateway its **Gateway Type**, and a flow its **Condition Type** or **Direction**. Each choice changes the figure's marker, and the one in use is ticked. The rows of a submenu are listed one after another, under the row that names them.
+The shapes of BPMN Shapes list their kinds: a Task its **Loop** and **Task Type** choices, an event its **Event Type** and **Trigger/Result**, a Gateway its **Gateway Type**, a message its **Initiating**, and a flow its kind. A choice changes the figure, and the one in use is ticked.
 
-A Task, a Sub-Process and a Call Activity also list **Activity Type**, with **Task** and **Collapsed Sub-Process**. The choice turns the shape into that kind. A collapsed sub-process shows a boxed plus at the bottom and no task type marker, and its menu has **Ad-Hoc** and **Boundary** (where **Call** now sits) in place of **Task Type**. A task has **Task Type** and **Call**, and no plus. The shape keeps its task type, so the marker comes back when you choose **Task** again.
+- **Event Type** changes the rings. A start event has one thin ring, an intermediate event two, and an end event one thick ring. A non-interrupting event has dashed rings. A thrown event and an end event have a filled marker.
+- **Trigger/Result** offers the triggers that the event's type allows.
+- A flow can become a **Sequence Flow** (solid), a **Message Flow** (dashed) or an **Association** (dotted). A sequence flow then offers **Condition Type**, and an association **Direction**.
+- A message is light while **Initiating** is ticked and dark when it is not.
+- An expanded sub-process centres the markers along its bottom.
 
-The usual rows are Cut, Copy, Paste, Duplicate, a **Group** submenu (Group, Ungroup, Add to Group, Remove from Group and Convert to Group), Container, **Hyperlink...**, **Add Comment**, **Edit Text**, Data and Format Shape. **Convert to Group** is live when an SVG picture is selected: see [Add pictures and SVG drawings](topic:pictures#convert). **Hyperlink...** opens the Hyperlinks dialog for the shape, where you type an address or choose a page and press OK. A shape that has links shows them by name instead, and then **Edit Hyperlinks...**, which opens the dialog: choosing a link follows it. **Add Comment** opens the Comments pane with a box for a comment on the shape. **Edit Text** opens the text of the shape you right-clicked so that you can type, as [F2](key:F2) and a double-click do; press [Escape](key:Escape) to finish. It is greyed when the shape's text is locked. A locked text does not open by F2, a double-click or typing either, and the status bar says why.
+A Task, a Sub-Process and a Call Activity also list **Activity Type**, with **Task** and **Collapsed Sub-Process**. The choice turns the shape into that kind. A collapsed sub-process shows a boxed plus at the bottom and no task type marker. Its menu has **Ad-Hoc** and **Boundary** (where **Call** sits) in place of **Task Type**. A task has **Task Type** and **Call**, and no plus and no ad hoc tilde. The Shape Data window lists the fields of the kind the shape is: a sub-process shows **SubProcessType** and **AdHoc**, and a task shows **TaskType**. The shape keeps its task type and its ad hoc choice, so the marker comes back when you choose the other kind again.
+
+The usual rows are Cut, Copy, Paste, Duplicate, a **Group** submenu (Group, Ungroup, Add to Group, Remove from Group and Convert to Group), Container, **Hyperlink...**, **Add Comment**, **Edit Text**, Data and Format Shape. **Convert to Group** is live for pictures and shapes, but not for a group selected alone: see [Add pictures and SVG drawings](topic:pictures#convert). **Hyperlink...** opens the Hyperlinks dialog for the shape, where you type an address or choose a page and press OK. A shape that has links shows them by name instead, and then **Edit Hyperlinks...**, which opens the dialog: choosing a link follows it. **Add Comment** opens the Comments pane with a box for a comment on the shape. **Edit Text** opens the text of the shape you right-clicked so that you can type, as [F2](key:F2) and a double-click do; press [Escape](key:Escape) to finish. It is greyed when the shape's text is locked. A locked text does not open by F2, a double-click or typing either, and the status bar says why.
 
 When the shapes you select include a connector and another shape, the menu ends with **Right-Angle Connector**, **Straight Connector**, **Curved Connector** and **Reset Connector**. The three styles change the connectors you selected, and Reset Connector takes them back to the route their style gives.
 
 Right-click a connector alone and the connector's own menu opens: Cut, Copy, Paste, Delete, **Edit Text**, Bring to Front, Send to Back and the rows that set how the connector is routed. **Edit Text** opens a box on the line, where the connector's text is drawn, even when the connector has no text yet. Type, then press [Escape](key:Escape). It is greyed when the connector's text is locked. With a connector and another shape selected, the shape menu's Edit Text opens the text of the one you right-clicked.
 
-A shape of a file may show other items. DiaCraft runs the items that change the order of shapes, flip a shape or open the Shape Data window. It runs no macro and no add-on of a file: those items are greyed, and the tip says why.
+### Commands of a shape from a file {#file-commands}
+
+A shape of a drawing you open can bring commands of its own, such as a door that lists its widths. Choose one, and the shape changes in one step of Undo, called Shape Action. A command runs only when you choose it, never because you opened the drawing.
+
+- An arrow at the right of a command means that it opens a submenu.
+- While the menu is open, the underlined letter of a command chooses it.
+- If a command cannot change everything it names, the status bar says what it left as it was.
+- A greyed command cannot be used. Point at it to read why. DiaCraft runs no macro and no add-on of a file, and it does not open web addresses or other pages from this menu.
+- A shape on a locked layer keeps its menu, but its commands change nothing until you unlock the layer.
 
 ## Fill in the data {#data}
 
@@ -71,6 +85,6 @@ A new shape has empty fields. The data is kept when you save the drawing as a Di
 
 ## From the command line
 
-A program can list a shape's menu with [Shape Actions](cmd:shape.actions) and choose an item with [Run Shape Action](cmd:shape.run_action). A program's choice of Properties opens no window.
+A program can list a shape's menu and its submenus with [Shape Actions](cmd:shape.actions) and choose an item with [Run Shape Action](cmd:shape.run_action). A program's choice of Properties opens no window.
 
 [Set to Default Size](cmd:shape.restore_default_size) puts a shape back to the default size its stencil defines for it, as the shapes of Basic Flowchart do.

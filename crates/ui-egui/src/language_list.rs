@@ -2,9 +2,11 @@
 //! program, every tag of `lang::known` by its English name, none left out). The box shows the language's name; its list opens with a box that narrows it by a name or a tag.
 
 use diacraft_engine::doc::lang;
+use diacraft_i18n::{nc_, tc};
 use diacraft_sort::SharedSort as _;
 use egui::{RichText, Ui, vec2};
 
+use crate::i18n::ribbon_label;
 use crate::theme::{self, size};
 
 /// Every language a person can pick, `(tag, English name)`, by name: each tag of `lang::known`. The table is the program's own, so the list is no longer than it.
@@ -28,6 +30,8 @@ pub(crate) struct LanguageBox<'a> {
     /// A box that does not apply is shown greyed.
     pub enabled: bool,
     pub width: f32,
+    /// What the box says and is called while it shows no language: a button that adds one. `None` for a box that names the language chosen.
+    pub caption: Option<&'static str>,
 }
 
 /// Draws the box and, while it is open, its list. → the tag picked in this frame. `filter` is what is typed in the list's find box.
@@ -35,14 +39,15 @@ pub(crate) fn language_box(ui: &mut Ui, this: &LanguageBox<'_>, filter: &mut Str
     let shown = match this.chosen {
         Some("") => "(no language)".to_owned(),
         Some(tag) => this.languages.iter().find(|(t, _)| t == tag).map_or_else(|| tag.to_owned(), |(_, name)| name.clone()),
-        None => String::new(),
+        None => this.caption.map(ribbon_label).unwrap_or_default().to_owned(),
     };
     let button = ui.add_enabled(
         this.enabled,
         egui::Button::new(RichText::new(format!("{shown} \u{25be}")).font(theme::font(size::LABEL))).min_size(vec2(this.width, 20.0)).truncate(),
     );
     button.widget_info(|| {
-        let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, this.enabled, "Language");
+        let mut info =
+            egui::WidgetInfo::labeled(egui::Role::ComboBox, this.enabled, ribbon_label(this.caption.unwrap_or(nc_!("ribbon", "Language"))));
         info.current_text_value = Some(shown.clone());
         info
     });
@@ -51,8 +56,9 @@ pub(crate) fn language_box(ui: &mut Ui, this: &LanguageBox<'_>, filter: &mut Str
     let mut picked = None;
     egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         ui.set_min_width(240.0);
-        let r = ui.add(egui::TextEdit::singleline(filter).desired_width(230.0).hint_text("Find a language").font(theme::font(size::LABEL)));
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Find a language"));
+        let r = ui
+            .add(egui::TextEdit::singleline(filter).desired_width(230.0).hint_text(tc!("ribbon", "Find a language")).font(theme::font(size::LABEL)));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tc!("ribbon", "Find a language")));
         seen.push((format!("{}.filter", this.name), r.rect, true));
         if opened {
             r.request_focus();

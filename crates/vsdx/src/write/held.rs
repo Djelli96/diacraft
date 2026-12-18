@@ -39,7 +39,8 @@ use diacraft_opc::name::{fold, is_rels_part, lenient_decode, resolve};
 use diacraft_opc::{MAX_CONTENT_TYPE_ENTRIES, MAX_PACKAGE_XML_BYTES, MAX_PARTS, MAX_RELATIONSHIPS};
 
 use super::parts::{OD, PK, RelRow, VIS, folder_of, rel_type, relative_target};
-use super::{CT_MASTER, CT_MASTERS, CT_PAGE, CT_PAGES, MACRO_NAMES_SHOWN, R, VBA_CONTENT_TYPE, VBA_PROJECT, WriteError, WriteOptions, Written};
+use super::{CT_MASTER, CT_MASTERS, CT_PAGE, CT_PAGES, MACRO_NAMES_SHOWN, R, VBA_PROJECT, WriteError, WriteOptions, Written};
+use crate::holds::is_macro_type;
 use crate::report::{Kind, Variant};
 use crate::unheld::part_label;
 
@@ -281,6 +282,8 @@ pub(super) struct Book<'a> {
     /// The held parts left out: the names, as the model has them.
     pub removed: Vec<String>,
     pub macros_dropped: Vec<String>,
+    /// The parts of a data list that was not read, left out of the file (`data_sets/unread.rs`).
+    pub unread_left: Vec<String>,
     /// What the file carries of the other format's data.
     pub carried_report: super::Carried,
     /// The parts of the other format this save wrote as embeddings (`Written::natively`).
@@ -380,6 +383,7 @@ impl<'a> Book<'a> {
             held_parts: Vec::new(),
             removed: Vec::new(),
             macros_dropped: Vec::new(),
+            unread_left: Vec::new(),
             carried_report: super::Carried::default(),
             natively_parts: Vec::new(),
             document_part: String::new(),
@@ -823,10 +827,19 @@ impl<'a> Book<'a> {
         let gone: HashSet<String> = names.iter().map(|n| fold(n)).collect();
         self.held_parts.retain(|p| !gone.contains(&fold(&p.name)));
         let document = fold(&self.document_part);
-        for key in ["/".to_owned(), document] {
-            if let Some(rows) = self.rows.get_mut(&key) {
-                rows.drop_where(|r| r.ty == VBA_PROJECT);
-            }
+        for (source, rows) in self.held.iter_mut() {
+            let root_or_document = source.as_str() == "/" || source.as_str() == document.as_str();
+            rows.retain(|row| {
+                let to_gone = !row.external && resolve(&row.source, &row.target).is_some_and(|target| gone.contains(&fold(&target)));
+                !(to_gone || (root_or_document && &*row.kind == VBA_PROJECT))
+            });
+        }
+        for (source, rows) in self.rows.iter_mut() {
+            let root_or_document = source.as_str() == "/" || source.as_str() == document.as_str();
+            rows.drop_where(|r| {
+                let to_gone = !r.external && resolve(source, &r.target).is_some_and(|target| gone.contains(&fold(&target)));
+                to_gone || (root_or_document && r.ty == VBA_PROJECT)
+            });
         }
         let shown: Vec<&str> = names.iter().map(String::as_str).filter(|p| part_label("", p).as_ref() == *p).take(MACRO_NAMES_SHOWN).collect();
         let more = n.saturating_sub(shown.len());
@@ -870,7 +883,7 @@ impl<'a> Book<'a> {
         }
         for part in &self.held_parts {
             let by_role = matches!(part.role, PartRole::MacroProject | PartRole::MacroSignature | PartRole::MacroData);
-            if by_role || part.media_type.starts_with(VBA_CONTENT_TYPE) {
+            if by_role || is_macro_type(&part.media_type) {
                 add(part, &mut found);
             }
         }

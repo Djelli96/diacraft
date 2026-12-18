@@ -29,6 +29,13 @@ fn exporting_window(path: Option<PathBuf>, asked: &Arc<Mutex<Vec<String>>>) -> W
     w
 }
 
+/// A window on a new drawing with a rectangle on it, whose Export dialog is `picker`.
+fn exporting_window_with(picker: ExportPicker) -> Window {
+    let mut w = edit_window_with([1280.0, 900.0], |app| app.with_export_picker(picker));
+    drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
+    w
+}
+
 fn open_file_view(w: &mut Window) {
     run_command(w, "window.backstage", json!({"page": "Home"}));
 }
@@ -60,6 +67,43 @@ fn export_in_the_file_view_writes_each_kind_and_leaves_the_drawing_alone() {
         assert!(w.state().open_error().is_none());
         assert_eq!(w.state().ui_panics(), 0);
     }
+}
+
+/// A presentation is written with no card before it and holds every page, and the notice names the page whose slide is hidden.
+#[test]
+fn a_presentation_holds_every_page_and_the_notice_names_the_hidden_one() {
+    let dir = TempDir::new("export-pptx");
+    let target = dir.file("deck.pptx");
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let mut w = exporting_window(Some(target.clone()), &asked);
+    run_command(&mut w, "page.add", json!({"name": "Draft"}));
+    run_command(&mut w, "sheet.set_cell", json!({"page": 2, "cell": "UIVisibility", "formula": "1"}));
+    run_command(&mut w, "page.add", json!({"name": "Last"}));
+    open_file_view(&mut w);
+    press(&mut w, "backstage.Export");
+    w.rest();
+    assert_eq!(w.state().notice(), Some("Exported deck.pptx. One page is marked hidden, so its slide is hidden: Draft."));
+    let package = diacraft_opc::Package::read(&std::fs::read(&target).unwrap(), &diacraft_opc::Limits::default()).unwrap();
+    for (number, hidden) in [(1, false), (2, true), (3, false)] {
+        let slide = String::from_utf8(package.part(&format!("/ppt/slides/slide{number}.xml")).unwrap().to_vec()).unwrap();
+        assert_eq!(slide.contains(" show=\"0\""), hidden, "slide {number}");
+    }
+    assert!(w.state().open_error().is_none());
+}
+
+#[test]
+fn a_stencil_cannot_be_exported_as_an_excalidraw_scene_through_the_window() {
+    let dir = TempDir::new("export-stencil");
+    let output = dir.file("stencil.excalidraw");
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let mut w = exporting_window(Some(output.clone()), &asked);
+    run_command(&mut w, "file.save_as", json!({"path": dir.file("source.diacraft-stencil")}));
+    assert!(w.state().session().source().is_some_and(diacraft_engine::file::OpenFile::is_stencil));
+    open_file_view(&mut w);
+    press(&mut w, "backstage.Export");
+    w.rest();
+    assert!(!output.exists());
+    assert!(w.state().open_error().is_some_and(|error| error.contains("a stencil is not saved as an Excalidraw scene")));
 }
 
 /// The View tab's Export group has the same button.
@@ -98,11 +142,11 @@ fn a_name_with_no_extension_gets_png_and_a_name_the_engine_would_refuse_is_told_
     let words = w.state().open_error().expect("a refusal is shown over the drawing").to_owned();
     assert!(
         words.starts_with(
-            "photo.jpg was not exported: Export writes a PNG, SVG or PDF picture of a page, a .html web page of the drawing, or a .drawio copy"
+            "photo.jpg was not exported: Export writes a PNG, SVG or PDF picture of a page, a .html web page or a .pptx presentation of the drawing"
         ),
         "{words}"
     );
-    assert!(words.contains(".png, .svg, .pdf, .html or .drawio"), "{words}");
+    assert!(words.contains(".png, .svg, .pdf, .html, .pptx, .drawio or .excalidraw"), "{words}");
     assert!(!dir.file("photo.jpg").exists());
     assert!(!words.contains("file.export") && !words.contains("::") && !words.contains(dir.path().to_str().unwrap()), "{words}");
 
@@ -120,6 +164,19 @@ fn a_name_with_no_extension_gets_png_and_a_name_the_engine_would_refuse_is_told_
     w.rest();
     assert!(w.state().open_error().is_none() && w.state().notice().is_none(), "a cancelled dialog does nothing");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "only plain.png was written");
+}
+
+/// An Export chooser that fails (panics) is said, not taken for Cancel.
+#[test]
+fn an_export_chooser_that_fails_is_said_and_does_not_look_like_cancel() {
+    let failing: ExportPicker = Arc::new(|_| panic!("the dialog could not be started"));
+    let mut w = exporting_window_with(failing);
+    open_file_view(&mut w);
+    press(&mut w, "backstage.Export");
+    w.rest();
+    assert_eq!(w.state().notice(), Some("The file chooser closed."));
+    assert!(w.state().open_error().is_none(), "no file was named or written");
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// The page on view is the page written, and Export is dim where there is no dialog or no drawing.

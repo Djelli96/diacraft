@@ -42,6 +42,9 @@ use crate::format::SELECTION_ELSEWHERE;
 /// The nine operations in the order of the menu.
 pub const OPERATIONS: [Op; 9] = [Op::Union, Op::Combine, Op::Fragment, Op::Intersect, Op::Subtract, Op::Join, Op::Trim, Op::Offset, Op::FitCurve];
 
+/// The window command of Update Alignment Box, the last row of the Operations menu (`ShapesObjectUpdateAlignmentBox`).
+pub const UPDATE_ALIGNMENT_BOX: &str = "operations.updateAlignmentBox";
+
 /// The window command that runs `op` on the shapes selected.
 pub const fn command_of(op: Op) -> &'static str {
     match op {
@@ -161,6 +164,32 @@ impl DiacraftApp {
             crate::work::count(|w| w.shape_op_checks += 1);
             check_shape_ops(doc, page, op, ids)
         })
+    }
+
+    /// Whether Update Alignment Box can run: shapes are selected, on the page shown (live with one shape or more). The engine says why it leaves one.
+    pub(crate) fn alignment_box_verdict(&self) -> Verdict {
+        if self.session.document().is_none() {
+            return Err("no document open".to_owned());
+        }
+        let Some(page) = self.ui.edit.selection_page().filter(|_| !self.ui.edit.selection().is_empty()) else {
+            return Err("nothing is selected".to_owned());
+        };
+        if self.ui.page.is_some_and(|shown| shown != page) {
+            return Err(SELECTION_ELSEWHERE.to_owned());
+        }
+        Ok(())
+    }
+
+    /// `operations.updateAlignmentBox`: `shape.update_alignment_box` on the shapes selected, which stay selected. What the engine left as it was is said in the status bar.
+    pub(crate) fn update_alignment_box(&mut self) -> Result<()> {
+        let (page, ids) = self.selection_target(UPDATE_ALIGNMENT_BOX)?;
+        let answer = self.execute("shape.update_alignment_box", &json!({"ids": ids, "page": page}))?;
+        let left = answer["skipped"].as_array().map(Vec::as_slice).unwrap_or_default();
+        if let Some(why) = left.first().and_then(|first| first["why"].as_str()) {
+            let more = if left.len() > 1 { format!(" ({} more shapes were left as they are)", left.len() - 1) } else { String::new() };
+            self.ui.change_note = Some(format!("{why}{more}"));
+        }
+        Ok(())
     }
 
     /// `operations.union` and the other six that take nothing: the engine's command on the shapes selected, in the order they are kept in, on the page they are selected on

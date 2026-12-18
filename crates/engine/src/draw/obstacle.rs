@@ -421,6 +421,9 @@ pub(crate) fn make_all_placeable(doc: &mut Document, targets: &[ShapeRef]) -> Re
     Ok(outcomes.iter().filter(|outcome| **outcome == WriteOutcome::Written).count())
 }
 
+#[cfg(kani)]
+mod kani_proofs;
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

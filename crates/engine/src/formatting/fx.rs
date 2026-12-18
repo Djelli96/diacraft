@@ -533,6 +533,9 @@ pub fn format_rotation_3d(doc: &mut Document, page: u32, ids: &[u32], f: &Rotati
     })
 }
 
+#[cfg(kani)]
+mod kani_proofs;
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

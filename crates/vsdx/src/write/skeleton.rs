@@ -28,6 +28,7 @@ use std::sync::Arc;
 
 use diacraft_doc::{Document, FaceName, RawAttrs, Reading, Sheet};
 use diacraft_opc::PackageWriter;
+use diacraft_opc::dates::is_w3cdtf;
 use diacraft_opc::xml::{El, Node};
 
 use super::build::{element, fonts_el};
@@ -247,8 +248,8 @@ pub(super) fn build(doc: &Document, options: &WriteOptions) -> Result<Vec<u8>, W
     add("/_rels/.rels", &package_rels.tree)?;
     add("/docProps/app.xml", &new_app(&doc.props, page_names, master_names))?;
     // **The drawing's creation date is its own**: it says when it was made, as the file it came from did or as the drawing holds it from the time it was
-    // made new, and only a drawing that holds none is said to be made at this save.
-    let created = doc.props.created.as_deref().or(now.as_deref());
+    // made new, and only a drawing that holds none is said to be made at this save. A creation date that is no date is no date the schema takes: the save's time stands for it too.
+    let created = doc.props.created.as_deref().filter(|date| is_w3cdtf(date)).or(now.as_deref());
     // A stencil with no title has no `dc:title`; a drawing keeps its empty one.
     let stencil = options.variant.is_some_and(|v| v.kind == Kind::Stencil);
     let title = (!stencil || !doc.title.is_empty()).then_some(&*doc.title);

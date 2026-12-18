@@ -1,4 +1,4 @@
-//! The glue points of a shape of the file, written when the model changed its connection points (CPDOUBLE.ODG).
+//! The glue points of a shape of the file, written when the model changed its connection points.
 //!
 //! A shape DiaCraft writes new writes every connection point it has as its own glue point ([`super::geometry::glue_points_text`]). A shape **of the file** keeps the element it has, and
 //! the splice used to write none of the points an edit added: the rows rode in DiaCraft's data alone, so a program that does not read it (LibreOffice) had no point to attach a connector

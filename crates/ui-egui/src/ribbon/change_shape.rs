@@ -6,6 +6,7 @@
 //! (the engine's), so the gallery never offers what the engine would refuse. A press on a tile sends `arrange.changeShape` (the window's command,
 //! `shape.change` of the selection) and closes the menu.
 
+use diacraft_i18n::tc;
 use egui::{Align2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::json;
 
@@ -64,7 +65,8 @@ pub(crate) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
         }
         if shown == 0 {
             let (rect, _) = ui.allocate_exact_size(vec2(GALLERY_WIDTH, 40.0), Sense::hover());
-            let why = if connectors && !others { "No connector master is open" } else { "No master is open to change to" };
+            let why =
+                if connectors && !others { tc!("ribbon", "No connector master is open") } else { tc!("ribbon", "No master is open to change to") };
             ui.painter().text(rect.center(), Align2::CENTER_CENTER, why, font, label_colour(&cx.t, false));
         }
     });

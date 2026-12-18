@@ -83,14 +83,28 @@
             <li><strong>Snap</strong> turns snapping on or off for the whole drawing. Under it, <strong>Snap to</strong> lists what a shape snaps to: Ruler subdivisions, Grid, Guides, Selection handles, Vertices, Connection points, Shape outlines, Alignment box, Shape extensions and Intersections.</li>
             <li><strong>Glue</strong> turns gluing on or off. Under it, <strong>Glue to</strong> lists what a connector's end glues to: Guides, Shape handles, Shape vertices, Connection points and Shape geometry.</li>
           </ul>
-          <p>Tick the boxes you want and clear the others. Some boxes are saved but not acted on yet, and a line under the columns says which: an end pulled to a shape handle, a vertex or a shape's geometry is left there without glue, and Shape extensions does nothing yet.</p>
+          <p>Tick the boxes you want and clear the others. Some boxes are saved but not acted on yet, and a line under the columns says which: an end pulled to a shape handle, a vertex or a shape's geometry is left there without glue. <strong>Shape extensions</strong> turns on the lines of the Advanced tab.</p>
           <p>The <strong>Snap</strong> box of the Visual Aids group and the <strong>Snap on</strong> or <strong>Snap off</strong> mark of the status bar turn the same switch. See Use the drawing grid for the grid itself.</p>
         </section>
         <section id="advanced">
           <h2>Advanced</h2>
-          <p><strong>Shape extension lines</strong> lists the lines a shape could cast for others to snap to, such as Center axes, Segment midpoints and Isometric angle lines. They are saved with the drawing, but DiaCraft draws no extension lines yet, and the angles of the isometric lines have no setting.</p>
-          <p><strong>Snap strength</strong> has six rows: Rulers, Grid, Guides, Points, Geometry and Extensions. Each has a slider from <strong>Weak</strong> to <strong>Strong</strong> and a box of <strong>Pixels</strong>: how far, in pixels of the screen, that kind of target pulls a shape. A low number lets a shape stick to whatever is near; a high number keeps it to that kind even when others are near. The slider and the box move together. The box takes a whole number from 0 to 999; past the slider's end, the slider stays at Strong.</p>
+          <p><strong>Shape extension lines</strong> lists the dotted lines a drawing tool can follow out of a shape that is on the page, such as Center axes, Linear extension and Tangents inside curves. The next section shows how to draw along one.</p>
+          <p><strong>Isometric angles (deg)</strong> takes the angles of the isometric lines once <strong>Isometric angle lines</strong> is ticked: up to 10 numbers from -360 to 360, separated by commas, such as <code>30, 90, 150</code>. An angle turns counterclockwise from level. <strong>OK</strong> names an entry that is no such number.</p>
+          <p><strong>Snap strength</strong> has six rows: Rulers, Grid, Guides, Points, Geometry and Extensions. Each has a slider from <strong>Weak</strong> to <strong>Strong</strong> and a box of <strong>Pixels</strong>: how far, in pixels of the screen, that kind of target pulls a shape. A low number makes that kind pull only when the shape is close; a high number makes it pull from farther away. The slider and the box move together. The box takes a whole number from 0 to 999; past the slider's end, the slider stays at Strong.</p>
           <p>Extensions also sets how far the alignment lines of the dynamic grid pull. A box that does not hold a whole number from 0 to 999 is marked, and <strong>OK</strong> says which row to correct.</p>
+          <p><strong>Which kind wins.</strong> When several kinds pull at once, the order is fixed. Connection points, vertices, handles, crossings and outlines come first, then guides, alignment lines, the grid and the rulers. A kind that reaches the shape wins over every kind after it, even a nearer one. A slider changes only how far its kind reaches.</p>
+        </section>
+        <section id="extension-lines">
+          <h2>Draw along an extension line</h2>
+          <ol>
+            <li>On the General tab, tick <strong>Shape extensions</strong>. On the Advanced tab, tick the lines you want. Center axes and Linear extension are ticked at first.</li>
+            <li>Choose a drawing tool, such as Line or Arc.</li>
+            <li>Move the pointer near a side or a curve of a shape. Short dotted lines show where it can go on.</li>
+            <li>Move along one of them. The line runs to the pointer, and the point you draw lands on it.</li>
+          </ol>
+          <p>The lines of the last three sides you went near stay, so you can draw to the place where two of them cross. With <strong>Intersections</strong> ticked, a line also stops where it crosses another shape.</p>
+          <p>A line you draw turns red while its end is on the tangent of a curve. Hold Alt to draw without any snapping. The end of a line that you drag with the Pointer Tool follows the same lines.</p>
+          <p>The lines run from the end of a side that is nearer to the pointer. Segment end points, Segment midpoints and Ellipse center points are places and not lines: the point you draw jumps to them.</p>
         </section>
         <section id="program">
           <h2>From a program</h2>
@@ -104,6 +118,7 @@
             <li><a href="#open"><span>Open the dialog</span></a></li>
             <li><a href="#general"><span>General</span></a></li>
             <li><a href="#advanced"><span>Advanced</span></a></li>
+            <li><a href="#extension-lines"><span>Draw along an extension line</span></a></li>
             <li><a href="#program"><span>From a program</span></a></li>
           </ol>
         </nav>

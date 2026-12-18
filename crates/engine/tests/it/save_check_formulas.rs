@@ -23,9 +23,10 @@ use crate::swimlane_files::state;
 
 /// How many formulas a save's `checked` field says are lost, and the other classes it names.
 fn lost_formulas(said: &Value) -> u64 {
-    said["checked"]["classes"]
-        .as_array()
-        .map_or(0, |list| list.iter().filter(|c| c["class"] == "formulas").map(|c| c["count"].as_u64().unwrap_or(0)).sum())
+    let Some(list) = said["checked"]["classes"].as_array() else {
+        panic!("the save was not checked: {}", said["checked"]);
+    };
+    list.iter().filter(|c| c["class"] == "formulas").map(|c| c["count"].as_u64().unwrap_or(0)).sum()
 }
 
 /// The classes a save's `checked` field names, in words, for a failure message.
@@ -611,9 +612,7 @@ fn the_result_of_every_command_saved_as_odg_names_no_formula_lost() {
     let mut failures = Vec::new();
     for (k, (id, params)) in samples.into_iter().enumerate() {
         let mut s = crate::session_with_history();
-        for (setup_id, setup_params) in crate::command_sweep::setup_for(id) {
-            run(&mut s, setup_id, setup_params);
-        }
+        crate::command_sweep::set_up(&mut s, id);
         run(&mut s, id, params.clone());
         let name = format!("c{k}.odg");
         // A save the model writer refuses is no drawing of this test.

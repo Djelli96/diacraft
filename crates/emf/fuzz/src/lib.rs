@@ -1,4 +1,4 @@
-//! The law of the fuzz target `emf_write` (CLIP.EMF): bytes become a recipe of the calls the walk of a page makes on the EMF writer, and the
+//! The law of the fuzz target `emf_write`: bytes become a recipe of the calls the walk of a page makes on the EMF writer, and the
 //! writer is held to its contract on them.
 //!
 //! **The input.** The first byte picks the area (from a hundredth of an inch to past 200 inches a side) and the byte cap (the largest, or one

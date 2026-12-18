@@ -397,7 +397,7 @@ pub(crate) const TABLE: &[Row] = &[
     },
     Row {
         family: Family::Outline,
-        // The glue points of a custom shape's geometry are written again when the model's connection points changed (CPDOUBLE.ODG, `glue.rs`).
+        // The glue points of a custom shape's geometry are written again when the model's connection points changed (`glue.rs`).
         attributes: &["draw:points", "draw:enhanced-path", "draw:modifiers", "draw:glue-points", "draw:glue-point-leaving-directions"],
         cells: &["Geometry"],
         action: Action::Regenerate,
@@ -508,6 +508,12 @@ pub(crate) fn pose_2d(sheet: &Sheet, parent: &Affine) -> Option<Pose> {
     let map = compose(parent, &local_to_parent(sheet)?);
     let (w, h) = (cell_number(sheet, "Width")?, cell_number(sheet, "Height")?);
     Some(Pose { centre: map.apply(w / 2.0, h / 2.0), lin: [map.a, map.b, map.c, map.d], size: (w, h) })
+}
+
+/// A place on the page (inches, y up) in millionths of an inch, as DiaCraft's data carries the place an end was written at; `None` for a place that is no number or is past what a length may be.
+pub(crate) fn place_micro((x, y): (f64, f64)) -> Option<(i64, i64)> {
+    let micro = |v: f64| Some(v).filter(|v| v.is_finite() && v.abs() < 1.0e9).map(|v| (v * 1.0e6).round() as i64);
+    Some((micro(x)?, micro(y)?))
 }
 
 /// The two ends of the 1-D shape whose own sheet is `sheet`, in a parent whose map to the page is `parent`: inches, y up.
@@ -900,6 +906,10 @@ pub(crate) struct Tier2Edit {
     /// Which ends (the begin, the end) lost their glue in this edit: the glue a segment the file holds as a polyline carries in DiaCraft's data goes with it. A connector's
     /// glue is the element's, and an end taken out of it by the plan's own write.
     pub unglued: [bool; 2],
+    /// The ends the model glued to a connector it made, which the markup cannot say: carried in this connector's data when the connector they go to is written as one (`Glue::to_sheet`). Empty for any other shape.
+    pub onto: Vec<crate::ext::payload::Glue>,
+    /// What the model glues the ends of a 1-D shape with data in the file to, with the places they are drawn at now: the glue the data carries is held to it. `None` for any other shape.
+    pub glue_now: Option<Vec<crate::ext::payload::Glue>>,
     /// The cells of a connector's ends that the glue the save writes rebuilds when the file is read: nothing of them is carried, and what the style carried of them
     /// before is let go.
     pub rebuilt: Vec<&'static str>,
@@ -1132,7 +1142,7 @@ pub(crate) fn sheet_change(old: &Sheet, new_sheet: &std::sync::Arc<Sheet>, route
         // Carried whole, the title and the description among its rows (the reader reconciles them with their elements).
         section_delta_into(&ua, &ub, &mut delta, steps);
     }
-    // **The text's rows that hold a formula ride in DiaCraft's data** (ORG.GROUPS.ODG): the retext writes each run's and paragraph's style with the value a formula was worked out to
+    // **The text's rows that hold a formula ride in DiaCraft's data**: the retext writes each run's and paragraph's style with the value a formula was worked out to
     // (`runs::Rows::of_values`), and the markup cannot say the formula, so the rows are carried whole while one of them holds one.
     let (ta, tb) = (of(&ka, &["Character", "Paragraph"], true), of(&kb, &["Character", "Paragraph"], true));
     if text_rows_ride(new, steps) && !same_all(&ta, &tb, steps) {
@@ -1296,7 +1306,7 @@ pub(crate) fn carry(delta: &mut Tier2Delta, name: &diacraft_doc::CellName, now: 
 /// The work is linear in the sections of the two (the security review): those of `a` are indexed by their keys once, those of `b` are looked up in the
 /// index, and the keys of `b` are kept in a set that the removals are looked up in, so that no section is searched for among the others; and every turn of
 /// every loop is charged to `steps`, the save's own count.
-/// **Whether the text's rows of `sheet` ride whole in DiaCraft's data** (ORG.GROUPS.ODG): one of its `Character` or `Paragraph` sections holds a formula, which no run's or paragraph's style can
+/// **Whether the text's rows of `sheet` ride whole in DiaCraft's data**: one of its `Character` or `Paragraph` sections holds a formula, which no run's or paragraph's style can
 /// say. The retext then writes the values ([`super::runs::Rows::of_values`]), and a row that no character uses is no loss.
 pub(crate) fn text_rows_ride(sheet: &Sheet, steps: &mut u64) -> bool {
     sheet.sections.iter().filter(|s| matches!(s.name.as_str(), "Character" | "Paragraph")).any(|s| holds_a_formula(s, steps))
@@ -1309,7 +1319,7 @@ fn holds_a_formula(section: &diacraft_doc::Section, steps: &mut u64) -> bool {
     section.cells.values().any(formula) || section.rows.iter().any(|r| r.cells.values().any(formula))
 }
 
-/// **The `Geometry` sections of a shape of the file whose outline the file's path does not give back** (ORG.GROUPS.ODG; `geometry::file_outline`): carried by DiaCraft's data on the shape's style, as
+/// **The `Geometry` sections of a shape of the file whose outline the file's path does not give back** (`geometry::file_outline`): carried by DiaCraft's data on the shape's style, as
 /// a section of another name is ([`section_delta_into`]), so that a flag or a coordinate a formula gives comes back with its formula.
 pub(crate) fn geometry_into_delta(old: &Sheet, new: &Sheet, delta: &mut Tier2Delta, steps: &mut u64) {
     let of =
@@ -1443,7 +1453,7 @@ pub(crate) fn shape_change(
     let text = if crate::ext::text_same(old.text.as_ref(), new.text.as_ref()) && !rows_differ {
         None
     } else if !old.children.is_empty() || !new.children.is_empty() {
-        // **A group's own text is its face's** (ORG.GROUPS.ODG): a `draw:g` holds no paragraph, and the save writes the face again with the words
+        // **A group's own text is its face's**: a `draw:g` holds no paragraph, and the save writes the face again with the words
         // (`compare::face_edit`), so no element of the group is retexted. Its rows are the group's (its entry carries them, the face writes what they say).
         None
     } else if old.kind == ShapeType::Foreign || new.kind == ShapeType::Foreign {
@@ -1740,7 +1750,7 @@ mod tests {
         assert_eq!(owns("draw:z-index"), Some(Family::Order));
         assert_eq!(owns("svg:d"), Some(Family::Route));
         assert_eq!(owns("draw:enhanced-path"), Some(Family::Outline), "an outline is written");
-        assert_eq!(owns("draw:glue-points"), Some(Family::Outline), "glue points of a custom shape's geometry are written (CPDOUBLE.ODG)");
+        assert_eq!(owns("draw:glue-points"), Some(Family::Outline), "glue points of a custom shape's geometry are written");
         assert_eq!(owns("draw:glue-point-leaving-directions"), Some(Family::Outline));
         assert_eq!(owns("draw:glue-point"), None, "an element is no attribute");
         assert_eq!(owns("draw:fill"), Some(Family::Restyle), "a restyle is written");

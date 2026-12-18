@@ -1,5 +1,9 @@
-//! An explicit edit can replace a master shape's expression with a number. The instance must then read the number, even if it still holds
-//! the result of the old expression as `Inh`. This pass runs after the edit has applied all its writes and before readers are evaluated.
+//! An explicit edit can give a master shape's cell a literal in place of an expression or of another literal. The instance must then read the literal, even if it still holds
+//! the result of what the cell held as `Inh`. This pass runs after the edit has applied all its writes and before readers are evaluated.
+//!
+//! **One rule serves every edit of a master's cells.** [`holds_new_literal`] says which cell of a master shape gives its instances a new literal, and [`refresh_inherited_literals`] gives
+//! the cells of the instances that stand for it the literal the master holds. A direct write to a stored master ([`update_master_literal_caches`]) and the Update of a master by its
+//! window (the engine's `master_window`) both go through them.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
@@ -14,7 +18,15 @@ use crate::rules::KEY_BYTES;
 
 type Sources<'a> = HashMap<&'a ShapeRef, HashSet<&'a CellAddr>>;
 
-/// Among the explicit writes, find the source cells whose original local expression is now a numeric literal. Repeated writes count by their final state.
+/// Whether `now`, a cell of a master shape, holds a literal where `was` held a formula or another literal (another value or another unit). A cell that was not there (`was` is `None`) is
+/// one that holds a new literal. This is the one rule for which cell of a master gives the instances that stand for it a literal to read.
+pub fn holds_new_literal(was: Option<&Cell>, now: &Cell) -> bool {
+    matches!(now.formula, FormulaSlot::Absent)
+        && now.value.is_some()
+        && was.is_none_or(|was| !matches!(was.formula, FormulaSlot::Absent) || was.value != now.value || was.unit != now.unit)
+}
+
+/// Among the explicit writes, find the source cells that hold a new literal ([`holds_new_literal`]). Repeated writes count by their final state.
 fn literal_sources<'a>(before: &Document, now: &Resolver<'_>, written: &'a [(SheetRef, CellAddr)], ctx: &mut EvalCtx) -> Sources<'a> {
     let mut sources = Sources::new();
     let was = Resolver::new(before);
@@ -27,18 +39,15 @@ fn literal_sources<'a>(before: &Document, now: &Resolver<'_>, written: &'a [(She
             continue;
         }
         let Some(Lookup::Found(old)) = was.sheet(sheet).map(|s| was.lookup(s, addr)) else { continue };
-        if !matches!(old.formula, FormulaSlot::Local(_)) {
-            continue;
-        }
         let Some(Lookup::Found(cell)) = now.sheet(sheet).map(|s| now.lookup(s, addr)) else { continue };
-        if !matches!(cell.formula, FormulaSlot::Absent) {
+        if !holds_new_literal(Some(old), cell) {
             continue;
         }
         let Some(value) = &cell.value else { continue };
         if !ctx.take_steps(1 + (value.text().len() / crate::rules::UNITS_PER_STEP) as u64) {
             break;
         }
-        if value.number().is_none() || sources.get(master).is_some_and(|known| known.contains(addr)) {
+        if sources.get(master).is_some_and(|known| known.contains(addr)) {
             continue;
         }
         if !ctx.hold_bytes(KEY_BYTES) {
@@ -81,9 +90,36 @@ pub fn update_master_literal_caches(
     options: EvalOptions,
 ) -> (Result<bool, DocError>, u64) {
     let mut ctx = EvalCtx::new(options, *budget);
+    let sources = {
+        let res = Resolver::new(doc);
+        literal_sources(before, &res, written, &mut ctx)
+    };
+    refresh_caches(doc, &sources, ctx)
+}
+
+/// Gives the cells of the instances that hold the result of a master cell as `Inh` the literal the master holds in `sources` now: the cells `(master shape, cell)` of masters of `doc` that
+/// hold a new literal ([`holds_new_literal`]). For a caller that compared the master's cells itself (the Update of a master). Same answer and rules as [`update_master_literal_caches`].
+pub fn refresh_inherited_literals(
+    doc: &mut Document,
+    sources: &[(ShapeRef, CellAddr)],
+    budget: &Budget,
+    options: EvalOptions,
+) -> (Result<bool, DocError>, u64) {
+    let mut ctx = EvalCtx::new(options, *budget);
+    let mut known = Sources::new();
+    for (master, addr) in sources {
+        if !ctx.take_step() || !ctx.hold_bytes(KEY_BYTES) {
+            break;
+        }
+        known.entry(master).or_default().insert(addr);
+    }
+    refresh_caches(doc, &known, ctx)
+}
+
+/// Writes the literal of each source cell into the inherited cells of the instances, in one batch built before any write. Whether the budget covered the pass, and the steps spent.
+fn refresh_caches(doc: &mut Document, sources: &Sources<'_>, mut ctx: EvalCtx) -> (Result<bool, DocError>, u64) {
     let mut writes = Vec::new();
     let res = Resolver::new(doc);
-    let sources = literal_sources(before, &res, written, &mut ctx);
     if !sources.is_empty() && !ctx.stats.budget_exhausted {
         let mut seen = HashSet::new();
         for page in doc.pages.iter() {

@@ -236,6 +236,7 @@ impl Reader<'_> {
 
     /// Says that the shape data sets part is not read, and why. The part stays the bytes it is.
     fn shape_data_sets_unread(&mut self, why: &str) {
+        self.held.sets_unread = true;
         self.notes
             .warn("shape_data_sets_unreadable", || format!("the shape data sets of the file were not read, and their part is kept as it is: {why}"));
     }

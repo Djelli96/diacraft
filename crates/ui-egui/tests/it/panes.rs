@@ -625,6 +625,22 @@ fn format_shape_shows_the_selection_and_each_change_is_one_command_and_one_undo_
     assert_eq!(w.state().ui_panics(), 0);
 }
 
+/// The Rounding box of Format Shape is a length of the page that rounds the corners of the shape selected, one undo step, and 0 makes them square again.
+#[test]
+fn a_rounding_typed_in_format_shape_rounds_the_corners_of_the_shape_in_one_undo_step() {
+    let (mut w, id) = window_with_a_shape();
+    open(&mut w, "format_shape");
+    w.rest();
+    assert_eq!(look(&mut w, id)["rounding"].as_f64(), Some(0.0), "a rectangle has square corners");
+    type_in(&mut w, "pane.format.line.rounding", "0.25 in");
+    assert!(near(look(&mut w, id)["rounding"].as_f64().unwrap(), 0.25), "{}", look(&mut w, id));
+    undo(&mut w);
+    assert_eq!(look(&mut w, id)["rounding"].as_f64(), Some(0.0), "one undo step");
+    run_command(&mut w, "edit.redo", json!({}));
+    type_in(&mut w, "pane.format.line.rounding", "0");
+    assert_eq!(look(&mut w, id)["rounding"].as_f64(), Some(0.0), "0 takes it away");
+}
+
 /// With shapes that differ the controls show nothing, and a change goes to all of them.
 #[test]
 fn format_shape_with_several_shapes_is_blank_where_they_differ_and_a_change_goes_to_all() {

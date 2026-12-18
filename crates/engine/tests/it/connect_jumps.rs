@@ -212,7 +212,7 @@ fn a_curved_connector_neither_jumps_nor_is_jumped_and_a_connector_with_a_code_of
     let mut s = crossing();
     run(&mut s, "connector.style", json!({"style": "curved", "ids": [2]}));
     assert_eq!(kinds(doc(&s), 1).len(), 2, "A curved connector takes no part");
-    assert_eq!(kinds(doc(&s), 2), ["MoveTo", "LineTo"], "a straight run of a curve is a line, with no jump row");
+    assert_eq!(kinds(doc(&s), 2), ["MoveTo", "NURBSTo"], "a curve of one straight leg is one cubic, with no jump row");
     run(&mut s, "connector.style", json!({"style": "right_angle", "ids": [2]}));
     assert_eq!(kinds(doc(&s), 1).len(), 4);
     // Connector 2 asks for its jumps always (2), on a page whose code is 0: it jumps, and 1 does not.

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use diacraft_browser::assets::{self, ASSET_DIR};
 use diacraft_browser::page::{new_app, new_app_in_browser};
-use diacraft_ui_egui::{Asset, AssetHost, Delivered, DroppedFile, FileHost, Want};
+use diacraft_ui_egui::{Asset, AssetHost, Delivered, DroppedFile, EnglishDictionaries, FileHost, Want};
 
 use crate::read;
 
@@ -45,8 +45,16 @@ fn the_loader_and_the_build_tool_agree_on_the_limits() {
 fn the_build_tools_assets_are_the_windows() {
     let tool = xtask_parts();
     let table: Vec<&str> = tool.lines().filter(|line| line.trim_start().starts_with("(\"")).collect();
-    assert_eq!(table.len(), Asset::ALL.len(), "{table:?}");
+    // A catalog is no line of the table: the tool makes its row from the list of the languages offered, with the window's limit.
+    let listed: Vec<Asset> = Asset::ALL.into_iter().filter(|asset| asset.catalog_code().is_none()).collect();
+    assert_eq!(table.len(), listed.len(), "{table:?}");
+    assert!(tool.contains("diacraft_i18n::CATALOG_ASSETS"), "the catalogs' rows come from the list of languages");
+    assert!(tool.contains("pub(super) const CATALOG_LIMIT: u64 = 512 << 10;"));
     for asset in Asset::ALL {
+        if asset.catalog_code().is_some() {
+            assert_eq!(asset.limit(), 512 << 10);
+            continue;
+        }
         let line = table
             .iter()
             .find(|line| line.trim_start().starts_with(&format!("(\"{}\",", asset.key())))
@@ -368,4 +376,30 @@ fn the_loading_words_are_the_programs_and_the_loader_s() {
     let html = read("index.html");
     assert!(html.contains("<p id=\"diacraft_status\">Loading DiaCraft&hellip;</p>"));
     assert!(read("loader.js").contains("say('Loading DiaCraft\u{2026}');"));
+}
+
+/// The dictionaries of the four Englishes are all there or none: a build made without the language data lists none, and the window then fetches none and says so.
+#[test]
+fn the_englishes_are_fetched_only_when_the_manifest_lists_every_file_of_them() {
+    let entry = r#"{"file":"assets/x-0.aff","bytes":5,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}"#;
+    let keys: Vec<&str> = Asset::ALL.into_iter().filter(|a| matches!(a, Asset::Dictionary(..))).map(Asset::key).collect();
+    assert_eq!(keys.len(), 8, "a pair for each English: {keys:?}");
+    let manifest = |keys: &[&str]| {
+        let listed: Vec<String> = keys.iter().map(|key| format!("\"{key}\":{entry}")).collect();
+        assets::parse(&format!("{{\"assets\":{{{}}}}}", listed.join(",")))
+    };
+    let from = |table: assets::Table| assets::english_dictionaries(|asset| table.iter().any(|(listed, entry)| *listed == asset && entry.is_ok()));
+    assert_eq!(from(manifest(&keys)), EnglishDictionaries::Fetched);
+    assert_eq!(from(manifest(&[])), EnglishDictionaries::Unavailable);
+    assert_eq!(from(manifest(&keys[1..])), EnglishDictionaries::Unavailable, "one file short");
+}
+
+/// Every language the window is offered in has a catalog the page can fetch.
+#[test]
+fn every_offered_language_has_a_catalog_asset() {
+    for (code, key) in diacraft_i18n::CATALOG_ASSETS {
+        let asset = Asset::catalog(code).expect("an asset for each language");
+        assert_eq!((asset.key(), asset.catalog_code()), (*key, Some(*code)));
+    }
+    assert_eq!(Asset::catalog("en"), None, "English is built in");
 }

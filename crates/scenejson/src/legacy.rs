@@ -1,9 +1,9 @@
 //! What an older file writes another way, read as the source editor reads it when it loads one.
 use crate::{
     ImportError,
-    model::family_number,
     scene::{Corner, Element},
     setting::Setting,
+    tables,
     work::Budget,
 };
 
@@ -49,6 +49,6 @@ fn size_and_family(font: &str) -> Option<(f64, Setting)> {
     let (pixels, name) = font.split_once("px ")?;
     let pixels = pixels.trim().parse::<f64>().ok()?;
     let name = name.trim();
-    let family = family_number(name).map_or_else(|| Setting::Text(name.to_owned()), Setting::Number);
+    let family = tables::family_called(name).map_or_else(|| Setting::Text(name.to_owned()), |family| Setting::Number(f64::from(family.number)));
     Some((pixels, family))
 }

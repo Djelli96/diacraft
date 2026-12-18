@@ -1,14 +1,13 @@
 //! Colours and colour keywords (S-R17).
 //!
 //! A colour value is `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`; `rgb()`, `rgba()`, `hsl()` or `hsla()` with commas or spaces; a CSS colour name (any case of ASCII letters; the 148 of
-//! [`css_names`], and `transparent`); `light-dark(a, b)`, whose first colour is the light-mode one (the importer has no dark mode); or one of six keywords that name a colour by the
+//! [`diacraft_color::css_named`], and `transparent`); `light-dark(a, b)`, whose first colour is the light-mode one (the importer has no dark mode); or one of six keywords that name a colour by the
 //! rules of the cell and its parent: `default`, `inherit`, `fillColor`, `strokeColor`, `parentFillColor` and `parentStrokeColor`. [`parse`] reads one into a [`Spec`]; the keywords are
 //! resolved against the cell and its parent by `Style::paints`, one level and never a loop.
 //!
 //! **A colour is short.** A value longer than [`MAX_COLOUR_BYTES`] is no colour, before any of it is looked at, so that a megabyte of `light-dark(` or of spaces costs nothing. Nothing
 //! here recurses: `light-dark` takes the first colour of its arguments and that one may not be a `light-dark`, and the arguments of a function are at most four.
 
-use super::css_names;
 use crate::decode::{hex_digit, trim_js};
 use crate::style::keys::{Key, parse_decimal};
 
@@ -111,7 +110,7 @@ fn parse_plain(text: &str) -> Option<Spec> {
     if let Some(args) = function_args(text, "hsla").or_else(|| function_args(text, "hsl")) {
         return parse_hsl(args).map(Spec::Colour);
     }
-    css_names::lookup(text).map(|[r, g, b]| Spec::Colour(Colour::rgb(r, g, b)))
+    diacraft_color::css_named(text).map(|[r, g, b]| Spec::Colour(Colour::rgb(r, g, b)))
 }
 
 /// The text between the brackets of `name(...)`, when `text` is that call: the name in any case of ASCII letters, the bracket right after it and the closing one last.

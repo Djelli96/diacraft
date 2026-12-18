@@ -10,7 +10,7 @@
 
 use egui::{Id, ScrollArea, Ui, style::ScrollStyle};
 
-use crate::ribbon::controls::submenu_height;
+use crate::ribbon::controls::{SUBMENU_MIN_HEIGHT, submenu_height};
 use crate::theme::Tokens;
 
 /// Draws `rows` in a menu `width` points wide (the width of its rows, with no room for a scroll bar), as tall as the window lets a menu be and scrolling past that. Call it from the
@@ -19,6 +19,11 @@ use crate::theme::Tokens;
 /// The room for the bar is added to the width of a menu that scrolls, so its rows are as wide as they were (a row whose label fills the menu would elide it otherwise). Whether the menu
 /// scrolls is what its last frame found: a frame is asked for when that changes, once.
 pub(crate) fn tall_menu(ui: &mut Ui, t: &Tokens, width: f32, rows: impl FnOnce(&mut Ui)) {
+    tall_menu_capped(ui, t, width, None, rows);
+}
+
+/// [`tall_menu`] for a menu that may be no taller than `cap` points, never less than four rows: the right-click menu the mini toolbar moved down to make room above it.
+pub(crate) fn tall_menu_capped(ui: &mut Ui, t: &Tokens, width: f32, cap: Option<f32>, rows: impl FnOnce(&mut Ui)) {
     let key = ui.scope_id().with("tall-menu");
     let scrolling = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
     let bar = ScrollStyle::solid().allocated_width();
@@ -28,6 +33,7 @@ pub(crate) fn tall_menu(ui: &mut Ui, t: &Tokens, width: f32, rows: impl FnOnce(&
     ui.style_mut().spacing.scroll = ScrollStyle::solid();
     ui.visuals_mut().widgets.inactive.bg_fill = t.input_border;
     let height = submenu_height(ui.ctx().content_rect().height());
+    let height = cap.filter(|cap| cap.is_finite()).map_or(height, |cap| height.min(cap).max(SUBMENU_MIN_HEIGHT));
     let shown = ScrollArea::vertical().max_height(height).min_scrolled_height(height).auto_shrink([true, true]).show(ui, |ui| {
         ui.style_mut().spacing.scroll = scroll;
         ui.visuals_mut().widgets.inactive.bg_fill = handle;

@@ -36,7 +36,7 @@ use super::scan;
 use super::settle::settle_kept;
 
 /// A shape that holds members.
-fn is_group(shape: &Shape) -> bool {
+pub(super) fn is_group(shape: &Shape) -> bool {
     shape.kind == ShapeType::Group || !shape.children.is_empty()
 }
 
@@ -72,8 +72,18 @@ fn refuse_design(doc: &Document, at: &ShapeRef) -> Result<(), Problem> {
 
 // ---- add ---------------------------------------------------------------------------------------------------------------------------
 
-/// Puts the shapes `ids` into the group `group` of page `page`. → their `ID`s in drawing order, which is the order they have among the group's members.
-pub fn add_to_group(doc: &mut Document, page: u32, group: u32, ids: &[u32]) -> Result<Vec<u32>, Problem> {
+/// What Add to Group has found and checked before it writes anything: the group's place, the outermost of the shapes named with theirs, the list the group is in and the map that
+/// carries a shape into the group's frame.
+struct Checked {
+    group_at: ShapeRef,
+    shapes: Vec<(u32, ShapeRef)>,
+    parent: Vec<u32>,
+    into: Affine,
+}
+
+/// Finds the group and the shapes and refuses what Add to Group refuses, **before anything is written**: the shapes named must be in the group's own list, the group no container of a
+/// design, none of it on a locked layer, the nesting within the limit, and no connector carried into a flipped group.
+fn check(doc: &Document, page: u32, group: u32, ids: &[u32]) -> Result<Checked, Problem> {
     let (_, found) = scan::named(doc, page, &[group])?;
     let group_at = found.into_iter().next().map(|(_, at)| at).ok_or_else(|| Problem::bad(format!("page {page} has no shape {group}")))?;
     if ids.contains(&group) {
@@ -109,6 +119,17 @@ pub fn add_to_group(doc: &mut Document, page: u32, group: u32, ids: &[u32]) -> R
             return Err(Problem::failed(format!("shape {id} is a connector or a line, which cannot be carried into a flipped group yet")));
         }
     }
+    Ok(Checked { group_at, shapes, parent, into })
+}
+
+/// Whether Add to Group would put the shapes `ids` into the group `group` of page `page`: the refusal in its words, or `Ok`. Nothing is written.
+pub(crate) fn check_add(doc: &Document, page: u32, group: u32, ids: &[u32]) -> Result<(), Problem> {
+    check(doc, page, group, ids).map(|_| ())
+}
+
+/// Puts the shapes `ids` into the group `group` of page `page`. → their `ID`s in drawing order, which is the order they have among the group's members.
+pub fn add_to_group(doc: &mut Document, page: u32, group: u32, ids: &[u32]) -> Result<Vec<u32>, Problem> {
+    let Checked { group_at, shapes, parent, into } = check(doc, page, group, ids)?;
     // A guide put in a group is in the group's frame: what is held to it is released first, as `shape.group` does.
     let guides: HashSet<u32> = shapes.iter().filter(|(_, at)| doc.shape(at).is_some_and(|s| s.kind == ShapeType::Guide)).map(|(id, _)| *id).collect();
     crate::snap::hold::release_holders(doc, page, &guides, &HashSet::new())?;

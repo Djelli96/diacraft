@@ -1,9 +1,8 @@
 //! The ten report definitions DiaCraft ships, as data: a name, the shapes a report reads, how it makes its rows and its columns.
 //!
 //! * **Inventory** comes first. It has no class test: it counts the shapes of
-//!   the page by the name of their master, one row for each name ([`Rows::ByMaster`]), and its rules are in `inventory.rs`. Its two columns, Master Name and
-//!   Quantity, are the reference's; it is provisional until the reference's own report is observed (what it counts, where a shape with no master goes, how
-//!   names that hold numbers sort).
+//!   the page that come from a master, and DiaCraft's own connectors, by the name of the master, one row for each name ([`Rows::ByMaster`]), and its rules
+//!   are in `inventory.rs`. What it counts, its two columns, Master Name and Quantity, and their order are the reference's, so it is not provisional.
 //!
 //! **Every one of the nine others is DiaCraft's own and provisional.** No source gives the columns of the reference's report definitions or their order
 //! What its Move report reports, or the format its definitions are held in. The
@@ -21,28 +20,30 @@
 //!   `Valve` and `Instrument`. Their columns are the ones the reference's lists
 //!   have, in its order and with its labels (and the reading of the other three), and each list starts with **Displayed
 //!   Text**, which is always there. No process list has a Tag column. An empty field stays empty.
-//! * **The Valve list**: Displayed Text, Description, Line Size, Valve Class, Manufacturer and Model; its Displayed Text is the
-//!   valve's text only ([`displayed_text`]).
+//! * **The Valve list**: Displayed Text, Description, Line Size, Valve Class, Manufacturer and Model. Its Displayed Text is as the
+//!   other three lists' ([`Source::TextOrTag`]), but the tag `V-0`, the tag of a valve that has no number, counts as none.
 //! * Provisional: the Equipment, Pipeline and Instrument lists show as Displayed Text the shape's text or, where it has none, its
 //!   component tag (`User.PEComponentTag`, [`Source::TextOrTag`]): the reading has no Tag column and begins a pump's row with its tag. Equipment: Displayed
 //!   Text, Description, Manufacturer, Material, Model. Pipeline: Displayed Text, Description, Line Size, Schedule, Design Pressure, Design Temperature and
 //!   Quantity, which is 1 for each row ([`Source::One`]: a row for each pipeline shape, and what the reference counts is not read). Instrument: Displayed
 //!   Text, Description, Connection Size, Service, Manufacturer, Model; an instrument has no Shape Data, so its cells after the first hold
 //!   nothing until a person adds rows of those names.
+//! * **The order of the four lists' rows** is the order of names of their Displayed Text (
+//!   [`Rows::EachShapeByText`]); the other reports keep the order of the page.
 
 /// Where a column reads its value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     /// The text the shape shows: its own, or its master's while it holds none, its fields' results in place.
     Text,
-    /// [`Source::Text`], or where the shape shows none the shape's component tag (`User.PEComponentTag`): the Displayed Text of the Equipment, Pipeline
-    /// and Instrument lists.
-    TextOrTag,
+    /// [`Source::Text`], or where the shape shows none the shape's component tag (`User.PEComponentTag`): the Displayed Text of the four process lists
+    /// A tag equal to `unnumbered` shows as none: the Valve list's `V-0`.
+    TextOrTag { unnumbered: Option<&'static str> },
     /// The shown value of the Shape Data row of this name (`Prop.<row>`), matched in any letter case.
     Prop(&'static str),
     /// 1: what a row of one shape counts (the Pipeline list's Quantity).
     One,
-    /// The name of the master a row counts (a report of [`Rows::ByMaster`]); empty for the shapes with no master's name.
+    /// The name of the master a row counts (a report of [`Rows::ByMaster`]).
     MasterName,
     /// How many shapes a row counts (a report of [`Rows::ByMaster`]), in decimal digits.
     Quantity,
@@ -51,10 +52,13 @@ pub enum Source {
 /// How a report makes its rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rows {
-    /// One row for each shape that passes the report's tests, in the order the scan meets them: the nine.
+    /// One row for each shape that passes the report's tests, in the order the scan meets them: the floor plan's five.
     EachShape,
-    /// One row for each kind of shape the page holds, the kind being the name of the shape's master, with how many shapes are of it: Inventory
-    /// The report's tests are not read.
+    /// As [`Rows::EachShape`], the rows in the order of names of their first column, the Displayed Text; rows of one Displayed Text keep the order the
+    /// scan meets them: the four process lists.
+    EachShapeByText,
+    /// One row for each kind of shape the page holds that comes from a master, the kind being the name of the shape's master (and DiaCraft's own connectors
+    /// being of the kind "Dynamic connector"), with how many shapes are of it: Inventory. The report's tests are not read.
     ByMaster,
 }
 
@@ -96,13 +100,13 @@ pub struct Report {
     pub name: &'static str,
     /// What it lists, in words.
     pub description: &'static str,
-    /// The shapes it reads: a shape that passes any one test (a report of [`Rows::EachShape`]).
+    /// The shapes it reads: a shape that passes any one test (every report but one of [`Rows::ByMaster`]).
     pub filter: &'static [Match],
     pub columns: &'static [Column],
     /// How it makes its rows.
     pub rows: Rows,
-    /// Whether the definition is DiaCraft's provisional target, which no source confirms: every one of the ten is (Inventory's columns are the
-    /// reference's, its counting rules DiaCraft's own until the reference's report is observed).
+    /// Whether the definition is DiaCraft's provisional target, which no source confirms: the nine others are; Inventory's columns, order and counting
+    /// rules are the reference's own.
     pub provisional: bool,
 }
 
@@ -110,14 +114,9 @@ const fn text() -> Column {
     Column { key: "text", label: "Text", source: Source::Text, even_hidden: false }
 }
 
-/// The Displayed Text of the Equipment, Pipeline and Instrument lists: the shape's text, else its tag.
-const fn displayed_text_or_tag() -> Column {
-    Column { key: "text", label: "Displayed Text", source: Source::TextOrTag, even_hidden: false }
-}
-
-/// The Valve list's text column: the valve's text under the heading Displayed Text, always there.
-const fn displayed_text() -> Column {
-    Column { key: "text", label: "Displayed Text", source: Source::Text, even_hidden: false }
+/// The Displayed Text of the four process lists, always there: the shape's text, else its tag, and nothing while the tag is `unnumbered`.
+const fn displayed_text(unnumbered: Option<&'static str>) -> Column {
+    Column { key: "text", label: "Displayed Text", source: Source::TextOrTag { unnumbered }, even_hidden: false }
 }
 
 const fn prop(key: &'static str, row: &'static str, label: &'static str) -> Column {
@@ -249,7 +248,7 @@ pub static MOVE_REPORT: Report = Report {
 
 static EQUIPMENT_FILTER: [Match; 1] = [user_class(&["Equipment"])];
 static EQUIPMENT_COLUMNS: [Column; 5] = [
-    displayed_text_or_tag(),
+    displayed_text(None),
     prop("description", "Description", "Description"),
     prop("manufacturer", "Manufacturer", "Manufacturer"),
     prop("material", "Material", "Material"),
@@ -263,13 +262,13 @@ pub static EQUIPMENT_LIST: Report = Report {
     description: "The process equipment of the page (vessels, pumps, heat exchangers and the like), one row each: displayed text, description, maker, material and model.",
     filter: &EQUIPMENT_FILTER,
     columns: &EQUIPMENT_COLUMNS,
-    rows: Rows::EachShape,
+    rows: Rows::EachShapeByText,
     provisional: true,
 };
 
 static PIPELINE_FILTER: [Match; 1] = [user_class(&["Pipelines"])];
 static PIPELINE_COLUMNS: [Column; 7] = [
-    displayed_text_or_tag(),
+    displayed_text(None),
     prop("description", "Description", "Description"),
     prop("line_size", "LineSize", "Line Size"),
     prop("schedule", "Schedule", "Schedule"),
@@ -285,13 +284,13 @@ pub static PIPELINE_LIST: Report = Report {
     description: "The pipelines of the page, one row each: displayed text, description, line size, schedule, design pressure and temperature, and quantity.",
     filter: &PIPELINE_FILTER,
     columns: &PIPELINE_COLUMNS,
-    rows: Rows::EachShape,
+    rows: Rows::EachShapeByText,
     provisional: true,
 };
 
 static VALVE_FILTER: [Match; 1] = [user_class(&["Valve"])];
 static VALVE_COLUMNS: [Column; 6] = [
-    displayed_text(),
+    displayed_text(Some("V-0")),
     prop("description", "Description", "Description"),
     prop("line_size", "LineSize", "Line Size"),
     prop("valve_class", "ValveClass", "Valve Class"),
@@ -306,13 +305,13 @@ pub static VALVE_LIST: Report = Report {
     description: "The valves of the page, one row each: displayed text, description, line size, valve class, maker and model.",
     filter: &VALVE_FILTER,
     columns: &VALVE_COLUMNS,
-    rows: Rows::EachShape,
+    rows: Rows::EachShapeByText,
     provisional: true,
 };
 
 static INSTRUMENT_FILTER: [Match; 1] = [user_class(&["Instrument"])];
 static INSTRUMENT_COLUMNS: [Column; 6] = [
-    displayed_text_or_tag(),
+    displayed_text(None),
     prop("description", "Description", "Description"),
     prop("connection_size", "ConnectionSize", "Connection Size"),
     prop("service", "Service", "Service"),
@@ -327,7 +326,7 @@ pub static INSTRUMENT_LIST: Report = Report {
     description: "The instruments of the page, one row each: displayed text, description, connection size, service, maker and model.",
     filter: &INSTRUMENT_FILTER,
     columns: &INSTRUMENT_COLUMNS,
-    rows: Rows::EachShape,
+    rows: Rows::EachShapeByText,
     provisional: true,
 };
 
@@ -336,15 +335,15 @@ static INVENTORY_COLUMNS: [Column; 2] = [
     Column { key: "quantity", label: "Quantity", source: Source::Quantity, even_hidden: false },
 ];
 
-/// The shapes of the page counted by the name of their master.
+/// The shapes of the page that come from a master, and DiaCraft's own connectors, counted by the name of the master.
 pub static INVENTORY: Report = Report {
     id: "inventory",
     name: "Inventory",
-    description: "Counts the shapes of the page by the master each one comes from: one row for each master's name, with how many there are.",
+    description: "Counts the shapes of the page that come from a master: one row for each master's name, with how many there are. Connectors count too.",
     filter: &[],
     columns: &INVENTORY_COLUMNS,
     rows: Rows::ByMaster,
-    provisional: true,
+    provisional: false,
 };
 
 /// The ten definitions, in the order the Reports dialog lists them: Inventory, the one that fits every drawing, then the floor plan's five,

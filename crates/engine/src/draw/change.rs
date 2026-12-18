@@ -327,6 +327,8 @@ struct Old {
     frozen: Vec<(&'static str, Cell)>,
     data: Vec<OwnedRow>,
     auto_name: bool,
+    /// The stem of the old master of a shape with no name of its own, which a formula reads it by with its `ID` (`change_ids.rs`).
+    stem: Option<Arc<str>>,
     /// The `ID`s of everything below the shape: gone once the shape has the new master's members.
     removed: Vec<u32>,
     nested: bool,
@@ -413,8 +415,9 @@ fn gather(doc: &Document, at: &ShapeRef, id: u32) -> Result<Old, Problem> {
     let old_master = shape.master.and_then(|m| doc.master(m));
     let auto_name = shape.name.as_deref().is_some_and(|n| super::names::is_automatic(n, id, old_master.map(|m| &**m)))
         && shape.raw.get("IsCustomName") != Some("1");
+    let stem = super::change_ids::stem_of(doc, &shape);
     let removed: Vec<u32> = below(doc, at).iter().filter_map(|r| doc.shape(r).map(|s| s.id)).collect();
-    Ok(Old { shape, one_d, centre, frozen, data, auto_name, removed, nested: at.path.len() > 1, by_master: None })
+    Ok(Old { shape, one_d, centre, frozen, data, auto_name, stem, removed, nested: at.path.len() > 1, by_master: None })
 }
 
 /// How near the old shape's `Width` or `Height` must be to its old master's to count as the master's size (R31 (c): within 1E-6 inch, as the value reads).
@@ -1019,6 +1022,7 @@ fn give_new_ids(doc: &mut Document, page: u32, give: Ids, report: &mut Changed, 
             was: *was,
             now: *now,
             name: d.old.shape.name_u.clone().or_else(|| d.old.shape.name.clone()),
+            stem: d.old.stem.clone(),
         })
         .collect();
     let follow = super::change_ids::renumber(doc, page, &moves)?;
@@ -1208,6 +1212,7 @@ mod tests {
             removed: Vec::new(),
             nested: false,
             by_master: None,
+            stem: None,
         }
     }
 

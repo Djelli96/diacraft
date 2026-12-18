@@ -79,6 +79,21 @@ fn the_rule_sets_rules_and_issues_are_read_and_the_part_is_the_models_not_a_held
     assert_eq!(report.warning_count("validation_unreadable"), 0);
 }
 
+/// A part whose three issues are about the document, the page 5 and the shape 12 on page 5, with 4294967295 standing for no page and no shape.
+fn issue_targets_xml() -> String {
+    format!(
+        r#"<Validation xmlns="{NS_2012}"><RuleSets><RuleSet ID="1" Name="S" NameU="S" Description="" Enabled="1"><Rule ID="1" NameU="R" Category="" Description="" RuleTarget="0" Ignored="0"><RuleFilter>TRUE</RuleFilter><RuleTest>FALSE</RuleTest></Rule></RuleSet></RuleSets><Issues><Issue ID="1" Ignored="0"><IssueTarget PageID="4294967295" ShapeID="4294967295"/><RuleInfo RuleSetID="1" RuleID="1"/></Issue><Issue ID="2" Ignored="0"><IssueTarget PageID="5" ShapeID="4294967295"/><RuleInfo RuleSetID="1" RuleID="1"/></Issue><Issue ID="3" Ignored="0"><IssueTarget PageID="5" ShapeID="12"/><RuleInfo RuleSetID="1" RuleID="1"/></Issue></Issues></Validation>"#
+    )
+}
+
+#[test]
+fn a_target_of_4294967295_is_read_as_no_page_and_no_shape() {
+    let (doc, report) = read_ok(&package(Some(&issue_targets_xml())));
+    let targets: Vec<(Option<u32>, Option<u32>)> = doc.validation.issues.iter().map(|i| (i.page, i.shape)).collect();
+    assert_eq!(targets, [(None, None), (Some(5), None), (Some(5), Some(12))]);
+    assert_eq!(report.warning_count("validation_unreadable"), 0);
+}
+
 #[test]
 fn a_validation_part_in_another_namespace_stays_a_part_held_as_bytes() {
     let (doc, report) = read_ok(&package(Some(r#"<Validation xmlns="urn:someone-else"><x/></Validation>"#)));
@@ -175,6 +190,30 @@ fn a_file_with_no_validation_part_gets_one_when_a_rule_set_is_imported() {
     assert_eq!(pkg.content_type(VALIDATION), Some(CT));
 }
 
+/// A new drawing whose validation holds three issues: of the document, of the page 5 and of the shape 12 on page 5.
+fn issue_targets_doc() -> Document {
+    let mut doc = Document::new_blank();
+    let v = Arc::make_mut(&mut doc.validation);
+    let set = v.import_rule_set(a_set("Mine")).unwrap();
+    for (id, page, shape) in [(1, None, None), (2, Some(5), None), (3, Some(5), Some(12))] {
+        v.issues.push(Arc::new(Issue { id, rule_set: set, rule: 1, page, shape, ..Issue::default() }));
+    }
+    doc
+}
+
+#[test]
+fn every_issue_target_is_written_with_both_ids_where_4294967295_stands_for_none() {
+    let doc = issue_targets_doc();
+    let written = write_with(&doc, None, &WriteOptions::default()).unwrap_or_else(|e| panic!("{e}"));
+    let text = String::from_utf8(part(&written.bytes, VALIDATION).unwrap()).unwrap();
+    assert!(text.contains(r#"<IssueTarget PageID="4294967295" ShapeID="4294967295"/>"#), "{text}");
+    assert!(text.contains(r#"<IssueTarget PageID="5" ShapeID="4294967295"/>"#), "{text}");
+    assert!(text.contains(r#"<IssueTarget PageID="5" ShapeID="12"/>"#), "{text}");
+    let (back, _) = read_ok(&written.bytes);
+    let targets: Vec<(Option<u32>, Option<u32>)> = back.validation.issues.iter().map(|i| (i.page, i.shape)).collect();
+    assert_eq!(targets, [(None, None), (Some(5), None), (Some(5), Some(12))]);
+}
+
 #[test]
 fn the_model_writer_writes_the_part_and_a_part_read_is_written_again_with_every_rule_and_issue() {
     let original = package(Some(&validation_xml("1")));
@@ -198,6 +237,33 @@ fn a_drawing_with_no_validation_writes_no_part() {
     let fresh = Document::new_blank();
     let written = write_with(&fresh, None, &WriteOptions::default()).unwrap_or_else(|e| panic!("{e}"));
     assert!(part(&written.bytes, VALIDATION).is_none());
+}
+
+/// A part whose root has no `xml:space`, and `xml:space="preserve"` on each of the six elements that carry an expression or sit under one.
+fn validation_xml_with_space_on_each_element() -> String {
+    format!(
+        r#"<Validation xmlns="{NS_2012}"><ValidationProperties xml:space="preserve"/><RuleSets xml:space="preserve"><RuleSet ID="1" Name="Flowchart" NameU="Flowchart" Description="" Enabled="1"><RuleSetFlags xml:space="preserve" Hidden="0"/><Rule ID="1" NameU="Spaces" Category="" Description="" RuleTarget="0" Ignored="0"><RuleFilter xml:space="preserve">TRUE</RuleFilter><RuleTest xml:space="preserve">  x </RuleTest></Rule></RuleSet></RuleSets><Issues xml:space="preserve"/></Validation>"#
+    )
+}
+
+#[test]
+fn xml_space_on_the_six_elements_survives_a_rewritten_part() {
+    let original = package(Some(&validation_xml_with_space_on_each_element()));
+    let (base, _) = read_ok(&original);
+    let mut doc = base.clone();
+    Arc::make_mut(&mut doc.validation).properties_mut().last_validated = Some(Arc::from("2031-03-07T20:05:09Z"));
+    let saved = save(&doc, &original, &base);
+    let text = String::from_utf8(part(&saved, VALIDATION).unwrap()).unwrap();
+    for tag in ["<ValidationProperties", "<RuleSets", "<Issues", "<RuleSetFlags", "<RuleFilter", "<RuleTest"] {
+        let at = text.find(tag).unwrap_or_else(|| panic!("{tag} is in the part: {text}"));
+        let end = text[at..].find('>').unwrap_or(0);
+        let open = &text[at..at + end];
+        assert!(open.contains("xml:space=\"preserve\""), "{tag} keeps it: {open}");
+    }
+    // The rule's text is as it was, blanks and all.
+    assert!(text.contains(">  x </RuleTest>"), "{text}");
+    let (back, _) = read_ok(&saved);
+    assert_eq!(&*back.validation.rule_sets[0].rules[0].test, "  x ");
 }
 
 #[test]

@@ -386,9 +386,12 @@ fn target_page(doc: &mut Document, page: u32, host: Option<u32>) -> Result<u32, 
         Some(host) if host == page => Ok(host),
         Some(host) if others_name(doc, host, page) => {
             let copy = duplicate_page(doc, host)?.id;
-            // A copy of a design page is named as a new one is, not after the page it was copied from.
+            // A copy of a design page is named as a new one is, in its universal name too, and not as a person's copy of a background page.
             if let Some(name) = background_name(doc) {
                 doc.rename_page(copy, &name).map_err(|e| Problem::failed(e.to_string()))?;
+                if let Some(made) = page_mut(doc, copy) {
+                    made.name_u = Some(Arc::from(name));
+                }
             }
             set_background(doc, page, Some(copy))?;
             Ok(copy)

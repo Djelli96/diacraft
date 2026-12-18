@@ -198,6 +198,9 @@ impl<T: Clone> SharedVec<T> {
         let chunks = self.chunks_mut();
         chunks.truncate(first);
         chunks.extend(rebuilt);
+        if chunks.is_empty() {
+            self.top = None;
+        }
     }
 }
 
@@ -252,3 +255,6 @@ impl<T> DoubleEndedIterator for Iter<'_, T> {
 }
 
 impl<T> ExactSizeIterator for Iter<'_, T> {}
+
+#[cfg(kani)]
+mod kani_proofs;

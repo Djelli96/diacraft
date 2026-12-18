@@ -39,6 +39,11 @@ pub(crate) struct Vr {
     pub row: CRow,
     /// The cells of the row that hold a `GUARD` or a formula of another cell: (cell, what).
     pub held: Vec<(&'static str, Binding)>,
+    /// The cells of the row that hold a formula of its own, neither a number nor a share of `Width` or `Height`: a fit of the frame leaves them.
+    pub own: Vec<&'static str>,
+    /// The cells (`X`, `Y`) that hold the reference of a closing row to the same cell of the section's first row (`Geometry1.X1`): the vertex goes where the first one goes,
+    /// by itself, so an edit keeps the reference and is not refused for it.
+    pub tied: Vec<&'static str>,
 }
 
 impl Vr {
@@ -234,23 +239,100 @@ fn binding_of(expr: &Expr) -> Option<Binding> {
     found
 }
 
+/// The formula a resolved cell holds, if it holds one of its own (an inherited or missing formula is none).
+fn formula_in<'a>(found: &'a Resolved<'_>) -> Option<&'a diacraft_formula::Formula> {
+    match &found.formula.cell?.formula {
+        FormulaSlot::Local(formula) => Some(formula),
+        _ => None,
+    }
+}
+
+/// Whether the expression is a literal number: its sign, its unit and a percent are part of it.
+fn is_number(expr: &Expr) -> bool {
+    match expr {
+        Expr::Number(_) => true,
+        Expr::Unary(_, inner) | Expr::Percent(inner) => is_number(inner),
+        _ => false,
+    }
+}
+
+/// Whether the expression is a share of the shape's own `Width` or `Height`: the reference, times or over numbers.
+fn is_share(expr: &Expr) -> bool {
+    match expr {
+        Expr::Ref(cell) => {
+            cell.qualifiers.is_empty()
+                && matches!(cell.path.as_slice(), [only] if only.index.is_none() && (only.name.eq_ignore_ascii_case("Width") || only.name.eq_ignore_ascii_case("Height")))
+        }
+        Expr::Binary(diacraft_formula::BinaryOp::Mul, a, b) => (is_share(a) && is_number(b)) || (is_number(a) && is_share(b)),
+        Expr::Binary(diacraft_formula::BinaryOp::Div, a, b) => is_share(a) && is_number(b),
+        Expr::Unary(_, inner) => is_share(inner),
+        _ => false,
+    }
+}
+
+/// Whether the expression is a number, a share of the box, or a path constructor made of numbers alone (`POLYLINE`, `NURBS`): what a fit of the frame writes again.
+fn is_plain(expr: &Expr) -> bool {
+    match expr {
+        Expr::Call(call) => (call.is("POLYLINE") || call.is("NURBS")) && call.args.iter().flatten().all(is_number),
+        other => is_number(other) || is_share(other),
+    }
+}
+
+/// Whether a resolved cell holds a number: no formula of its own, or a formula that is a literal number (what moves with the frame's corner).
+pub(crate) fn holds_number(found: &Resolved<'_>) -> bool {
+    formula_in(found).is_none_or(|formula| formula.ast.as_ref().is_ok_and(is_number))
+}
+
+/// Whether a resolved cell holds a `GUARD`.
+pub(crate) fn holds_guard(found: &Resolved<'_>) -> bool {
+    matches!(binding_in(found), Some(Binding::Guarded))
+}
+
 /// What the formula a resolved cell holds is to an edit: `None` for a constant, or a formula of `Width` and `Height` only.
 fn binding_in(found: &Resolved<'_>) -> Option<Binding> {
-    let cell = found.formula.cell?;
-    let FormulaSlot::Local(formula) = &cell.formula else { return None };
-    match &formula.ast {
+    match &formula_in(found)?.ast {
         Ok(expr) => binding_of(expr),
         // A formula that does not parse cannot be told from one that reads another cell.
         Err(_) => Some(Binding::Bound),
     }
 }
 
-fn held_cells(row: &EffectiveRow<'_>) -> Vec<(&'static str, Binding)> {
+fn held_cells(row: &EffectiveRow<'_>, tied: &[&str]) -> Vec<(&'static str, Binding)> {
     WRITTEN
         .iter()
+        .filter(|name| !tied.contains(name))
         .filter_map(|name| {
             let (_, found) = row.cells.iter().find(|(n, _)| n.as_str() == *name)?;
             binding_in(found).map(|how| (*name, how))
+        })
+        .collect()
+}
+
+/// The cells of the row that hold a formula of its own ([`Vr::own`]): the cells an edit writes, and the constructor of a `NURBSTo` row.
+fn own_cells(row: &EffectiveRow<'_>) -> Vec<&'static str> {
+    WRITTEN
+        .iter()
+        .chain(&["E"])
+        .filter(|name| {
+            row.cells
+                .iter()
+                .find(|(n, _)| n.as_str() == **name)
+                .is_some_and(|(_, found)| formula_in(found).is_some_and(|formula| !formula.ast.as_ref().is_ok_and(is_plain)))
+        })
+        .copied()
+        .collect()
+}
+
+/// The cells of a row, `X` and `Y`, that hold the reference to the cell of the same name in row `first` of the section `section` (`Geometry<section + 1>.X<first>`): what a closing
+/// row holds ([`Vr::tied`]).
+fn tied_cells(row: &EffectiveRow<'_>, section: u32, first: u32) -> Vec<&'static str> {
+    ["X", "Y"]
+        .into_iter()
+        .filter(|name| {
+            let wanted = format!("Geometry{}.{name}{first}", section.saturating_add(1));
+            row.cells.iter().find(|(n, _)| n.as_str() == *name).is_some_and(|(_, found)| {
+                formula_in(found).is_some_and(|f| f.source.trim().trim_start_matches('=').trim().eq_ignore_ascii_case(&wanted))
+            })
         })
         .collect()
 }
@@ -264,15 +346,26 @@ enum Read {
     Unreadable,
 }
 
-/// A row as the shape's own frame has it.
-fn read_row(reader: &Reader<'_>, sheet: &SheetRef, key: &diacraft_doc::SectionKey, row: &EffectiveRow<'_>, size: (f64, f64)) -> Read {
+/// A row as the shape's own frame has it. `first` is the `IX` of the first row of its section, when the row is not that one.
+fn read_row(
+    reader: &Reader<'_>,
+    sheet: &SheetRef,
+    key: &diacraft_doc::SectionKey,
+    row: &EffectiveRow<'_>,
+    size: (f64, f64),
+    first: Option<u32>,
+) -> Read {
     let RowKey::Ix(ix) = row.key else { return Read::Unreadable };
     let (geom, left_out) = reader.worked().geom_rows(sheet, key, std::slice::from_ref(row));
     let ([one], 0) = (geom.as_slice(), left_out) else { return Read::Unreadable };
     let rel = matches!(one, GeomRow::RelMoveTo { .. } | GeomRow::RelLineTo { .. } | GeomRow::RelEllipticalArcTo { .. });
     let Some(crow) = carry(std::slice::from_ref(one), size, Affine::IDENTITY).into_iter().next() else { return Read::Infinite };
     let kind = row.row_type.as_deref().unwrap_or("").to_owned();
-    Read::Row(Box::new(Vr { ix, kind, rel, row: crow, held: held_cells(row) }))
+    let tied = match first {
+        Some(first) if !rel && first != ix => tied_cells(row, key.ix.unwrap_or(0), first),
+        _ => Vec::new(),
+    };
+    Read::Row(Box::new(Vr { ix, kind, rel, row: crow, held: held_cells(row, &tied), own: own_cells(row), tied }))
 }
 
 fn flag(reader: &Reader<'_>, sheet: &SheetRef, ix: Option<u32>, name: &str) -> bool {
@@ -299,7 +392,7 @@ fn read_sections(reader: &Reader<'_>, sheet: &SheetRef, keys: &[diacraft_doc::Se
             continue;
         };
         for row in &effective {
-            match read_row(reader, sheet, key, row, model.size) {
+            match read_row(reader, sheet, key, row, model.size, sec.rows.first().map(|first| first.ix)) {
                 Read::Row(vr) => sec.rows.push(*vr),
                 Read::Infinite => {
                     sec.unkept =
@@ -318,13 +411,10 @@ fn read_sections(reader: &Reader<'_>, sheet: &SheetRef, keys: &[diacraft_doc::Se
     }
 }
 
-/// Reads shape `id` of page `page` for an edit of its points. A shape that is not there is a bad call; a shape that cannot be edited is read with its reason, so a query can
-/// say it.
-pub(crate) fn read(doc: &Document, page: u32, id: u32) -> Result<Model, Problem> {
-    let at = require_shape(doc, page, id)?;
-    let reader = Reader::new(doc);
+/// The model of the shape at `at` with its frame read and no path yet.
+fn framed(doc: &Document, reader: &Reader<'_>, page: u32, id: u32, at: &ShapeRef) -> Model {
     let sheet = SheetRef::Shape(at.clone());
-    let mut model = Model {
+    Model {
         id,
         page,
         pose: reader.pose(&sheet),
@@ -338,7 +428,44 @@ pub(crate) fn read(doc: &Document, page: u32, id: u32) -> Result<Model, Problem>
         sections: Vec::new(),
         cut: false,
         reason: None,
+    }
+}
+
+/// Reads the `Geometry` sections of `sheet` into the model. `false` for a shape that has none; a shape past the cap is cut.
+fn paths_into(reader: &Reader<'_>, sheet: &SheetRef, model: &mut Model) -> bool {
+    let keys = match reader.resolver().effective_sections_within(sheet, "Geometry", MAX_SECTIONS_PER_SHAPE) {
+        Some(Ok(keys)) => keys,
+        Some(Err(n)) => {
+            model.cut = true;
+            let id = model.id;
+            model.reason.get_or_insert_with(|| format!("shape {id} has {n} paths, and a shape of more than {MAX_SECTIONS_PER_SHAPE} is not edited"));
+            return true;
+        }
+        None => return false,
     };
+    if keys.is_empty() {
+        return false;
+    }
+    read_sections(reader, sheet, &keys, model);
+    true
+}
+
+/// [`read`] without the refusals an edit of points makes: the frame and the paths of the shape at `at`, whatever it is and wherever it is. Update Alignment Box says its
+/// own reasons, and fits the member of a group too.
+pub(crate) fn read_paths(doc: &Document, page: u32, id: u32, at: &ShapeRef) -> Model {
+    let reader = Reader::new(doc);
+    let mut model = framed(doc, &reader, page, id, at);
+    paths_into(&reader, &SheetRef::Shape(at.clone()), &mut model);
+    model
+}
+
+/// Reads shape `id` of page `page` for an edit of its points. A shape that is not there is a bad call; a shape that cannot be edited is read with its reason, so a query can
+/// say it.
+pub(crate) fn read(doc: &Document, page: u32, id: u32) -> Result<Model, Problem> {
+    let at = require_shape(doc, page, id)?;
+    let reader = Reader::new(doc);
+    let sheet = SheetRef::Shape(at.clone());
+    let mut model = framed(doc, &reader, page, id, &at);
     if at.path.len() != 1 {
         model.reason = Some(format!("shape {id} is a member of a group: its points are edited on a shape of the page itself"));
         return Ok(model);
@@ -352,22 +479,8 @@ pub(crate) fn read(doc: &Document, page: u32, id: u32) -> Result<Model, Problem>
         model.reason =
             Some(format!("{} is locked against editing its vertices (`LockVtxEdit`), so it was not changed{CLEAR_LOCK}", name_of(doc, &at, id)));
     }
-    let keys = match reader.resolver().effective_sections_within(&sheet, "Geometry", MAX_SECTIONS_PER_SHAPE) {
-        Some(Ok(keys)) => keys,
-        Some(Err(n)) => {
-            model.cut = true;
-            model.reason.get_or_insert_with(|| format!("shape {id} has {n} paths, and a shape of more than {MAX_SECTIONS_PER_SHAPE} is not edited"));
-            return Ok(model);
-        }
-        None => {
-            model.reason.get_or_insert_with(|| format!("shape {id} has no geometry: it has no points to edit"));
-            return Ok(model);
-        }
-    };
-    if keys.is_empty() {
+    if !paths_into(&reader, &sheet, &mut model) {
         model.reason.get_or_insert_with(|| format!("shape {id} has no geometry: it has no points to edit"));
-        return Ok(model);
     }
-    read_sections(&reader, &sheet, &keys, &mut model);
     Ok(model)
 }

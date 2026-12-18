@@ -150,7 +150,7 @@ fn the_copy_of_a_page_that_names_a_background_names_it_too_and_a_background_is_c
     assert_eq!(doc(&s).page(copy).unwrap().back_page, Some(back));
     // The copy of the background page is a background page: it sits with the backgrounds, and no page names it.
     let back_copy = run(&mut s, "page.duplicate", json!({"id": back}));
-    assert_eq!(back_copy["name"], "VBackground-2", "named as a new background page is (ours)");
+    assert_eq!(back_copy["name"], "Background-2", "one background page before the copy, so the next is the second");
     let p = doc(&s).page(id_of(&back_copy)).unwrap();
     assert!(p.background);
     assert!(doc(&s).pages.iter().filter(|p| p.back_page == Some(id_of(&back_copy))).count() == 0);
@@ -416,14 +416,48 @@ fn a_copy_of_page_1_is_page_5_with_its_background_right_after_it_in_a_step_calle
     check_session(&s).unwrap();
 }
 
-/// A copy of a background page is a background page, as built, and takes the name a new background page takes.
+/// A copy of the background page Page-3 is the background page `Background-3` (the two background pages, plus one), with no background of its
+/// own, after the last background page, in a step called "Duplicate Page".
 #[test]
-fn a_copy_of_a_background_page_is_a_background_page_named_as_a_new_one_is() {
+fn a_copy_of_a_background_page_is_background_3_after_the_last_page_in_a_step_called_duplicate_page() {
     let mut s = with_two_backgrounds();
+    let steps = undo_steps(&s);
     let made = run(&mut s, "page.duplicate", json!({"id": 3}));
-    assert_eq!((id_of(&made), &made["name"]), (5, &json!("VBackground-1")));
-    assert!(doc(&s).page(5).unwrap().background);
-    assert_eq!(tabs(&s), ["Page-1", "Page-2", "Page-3", "VBackground-1", "Page-4"], "right after its source among the backgrounds");
+    assert_eq!((id_of(&made), &made["name"], &made["from"]), (5, &json!("Background-3"), &json!(3)));
+    let copy = doc(&s).page(5).unwrap();
+    assert!(copy.background && copy.back_page.is_none());
+    assert_eq!(tabs(&s), ["Page-1", "Page-2", "Page-3", "Page-4", "Background-3"]);
+    assert_eq!((undo_steps(&s), label(&s).as_deref()), (steps + 1, Some("Duplicate Page")));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(tabs(&s), ["Page-1", "Page-2", "Page-3", "Page-4"], "one Undo gives back the four tabs");
+    check_session(&s).unwrap();
+}
+
+/// The number is the next one no page is called by, in any case, and each copy goes after the last background page.
+#[test]
+fn a_copy_of_a_background_page_takes_the_next_number_no_page_is_called_by() {
+    let mut s = with_two_backgrounds();
+    run(&mut s, "page.add", json!({"name": "background-3"}));
+    let first = run(&mut s, "page.duplicate", json!({"id": 4}));
+    assert_eq!(first["name"], "Background-4", "Background-3 is a page's name already");
+    let second = run(&mut s, "page.duplicate", json!({"id": 4}));
+    assert_eq!(second["name"], "Background-5");
+    assert_eq!(tabs(&s), ["Page-1", "Page-2", "background-3", "Page-3", "Page-4", "Background-4", "Background-5"]);
+    check_session(&s).unwrap();
+}
+
+/// A background page copied along with its page, because its size follows that page's, keeps the name a new background page is given.
+#[test]
+fn a_background_copied_along_with_its_page_keeps_the_name_a_new_background_page_takes() {
+    let mut s = with_two_backgrounds();
+    for cell in ["PageWidth", "PageHeight"] {
+        run(&mut s, "sheet.set_cell", json!({"page": 3, "cell": cell, "formula": format!("Pages[Page-1]!{cell}")}));
+    }
+    let made = run(&mut s, "page.duplicate", json!({"id": 1}));
+    let back = doc(&s).page(id_of(&made)).unwrap().back_page.unwrap();
+    assert_ne!(back, 3, "the copy has a background page of its own");
+    assert_eq!(&*doc(&s).page(back).unwrap().name, "VBackground-1");
+    check_session(&s).unwrap();
 }
 
 #[test]

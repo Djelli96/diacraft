@@ -6,7 +6,7 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, Connect, Connects, Document, Shape, ShapeList, Value};
 use diacraft_layout::{Direction, Style};
 
-use super::{Request, relayout};
+use super::{Request, Routing, relayout};
 use crate::draw::page_mut;
 use crate::draw::read::FINDS;
 use crate::draw::scan::NODES_WALKED;
@@ -20,24 +20,24 @@ fn cells(shape: &mut Shape, list: &[(&str, &str)]) {
 }
 
 /// A box 1 by 1 with its pin at its middle, at (`x`, `y`).
-fn plain(id: u32, x: f64, y: f64) -> Shape {
+pub(super) fn plain(id: u32, x: f64, y: f64) -> Shape {
     let mut shape = Shape::new(id);
     cells(&mut shape, &[("PinX", &x.to_string()), ("PinY", &y.to_string()), ("Width", "1"), ("Height", "1"), ("LocPinX", "0.5"), ("LocPinY", "0.5")]);
     shape
 }
 
 /// A line from (0, 0) to (2, 0): one-dimensional, so a connector when a `Connect` row glues an end of it.
-fn line(id: u32) -> Shape {
+pub(super) fn line(id: u32) -> Shape {
     let mut line = Shape::new(id);
     cells(&mut line, &[("BeginX", "0"), ("BeginY", "0"), ("EndX", "2"), ("EndY", "0"), ("PinX", "1"), ("PinY", "0")]);
     line
 }
 
-fn glue(from: u32, cell: &str, to: u32) -> Connect {
+pub(super) fn glue(from: u32, cell: &str, to: u32) -> Connect {
     Connect { from_sheet: from, from_cell: Some(Arc::from(cell)), to_sheet: to, ..Connect::default() }
 }
 
-fn doc_of(shapes: Vec<Shape>, rows: Vec<Connect>) -> Document {
+pub(super) fn doc_of(shapes: Vec<Shape>, rows: Vec<Connect>) -> Document {
     let mut doc = Document::new_blank();
     let page = page_mut(&mut doc, 1).unwrap();
     page.shapes = ShapeList::from_vec(shapes.into_iter().map(Arc::new).collect());
@@ -50,10 +50,11 @@ fn request() -> Request {
         style: Style::Flowchart(Direction::TopToBottom),
         avenue: (0.5, 0.5),
         cells: Vec::new(),
-        route: None,
-        apply_routing: false,
+        routing: Routing::Keep,
         resize_page: None,
         org: false,
+        keep_glue: false,
+        straight_bends: false,
     }
 }
 

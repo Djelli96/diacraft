@@ -1,4 +1,5 @@
 //! Kani proof harnesses for `InfiniteLine::clip` and the helpers it is made of (`infinite.rs`). Run with `cargo xtask kani` (`docs/development.md`, Proofs).
+//! The harnesses of a spline's degree, work and knots are beside their code, in `nurbs/kani_proofs.rs`.
 //!
 //! Every `f64` from `kani::any()` ranges over all 2^64 bit patterns, NaN and both infinities included, unless a harness assumes otherwise. This crate sets no Kani
 //! flags, so Kani's NaN check is on: a harness fails at any operation that makes a NaN on a path it reaches, and so each one here also proves that no NaN is made

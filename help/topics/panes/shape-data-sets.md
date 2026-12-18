@@ -35,6 +35,8 @@ If you leave the name empty, a message says that a name is required.
 
 The choices under the list stay greyed until a set is ticked, and **Apply** also until a shape is selected. **Shapes selected in stencil** is not available yet.
 
+When you tick a set and no other set is ticked, **Remove existing data sets** is ticked too. Clear it if the shapes should keep the sets they have. It stays clear when you tick a second set.
+
 - A field the shape already has from the set takes the set's label, type, format and other settings again, and keeps its value. So does a field of the shape's own with the same row name and label as one of the set's.
 - If the shape uses the row name for a field with another label, both fields stay, each with its label and value. The set's field gets a new row name with a number after it, such as Row_1_2. Formulas and the ShapeSheet use the row name.
 - When two ticked sets have a field with the same row name and label, the set listed first gives it. If the labels differ, the shape gets both fields.
@@ -45,7 +47,7 @@ The choices under the list stay greyed until a set is ticked, and **Apply** also
 
 Click a set's name to choose it. Then:
 
-- **Define...** opens [Define a shape's data fields](topic:define-shape-data) on the set's own fields. Changing a set does not change the shapes that have it: apply it again for that.
+- **Define...** opens [Define a shape's data fields](topic:define-shape-data) on the set's own fields. **OK** changes the set and the shapes that have it, in one step. Each shape gets the label, type, format and other settings you changed, and keeps its own values. A field you add goes to the shapes. A field you take out stays on them as their own, and a later **Delete** leaves it.
 - **Rename** turns the name into a box. Type the new name and press [Enter](key:Enter), or press [Escape](key:Escape) to keep the old one.
 
 ## Delete a set {#delete}
@@ -56,10 +58,11 @@ If a shape that has the set is protected, **Delete** shows a message instead of 
 
 ## Shapes the sets cannot change {#protected}
 
-A shape can be protected against changes to its Shape Data definitions. In the ShapeSheet, the Protection section of the shape holds the lock, `LockCustProp`. A set cannot give fields to such a shape, and cannot take them away.
+A shape can be protected against changes to its Shape Data definitions. In the ShapeSheet, the Protection section of the shape holds the lock, `LockCustProp`. A set cannot give fields to such a shape, change them, or take them away.
 
 - **Apply** with one such shape selected, among others or alone, shows the message **Shape Data definitions are protected**. No shape gets a field.
 - **Delete** on a set that such a shape has shows the same message, and does not ask Yes or No. The set stays in the list, and every shape keeps its fields.
+- **OK** in **Define...** for a set that such a shape has shows the same message and closes the dialog. The set and every shape stay as they were.
 
 Choose **OK** to close the message. Nothing changed, so there is nothing to undo. To go on, set `LockCustProp` to 0 in the ShapeSheet of each protected shape, or leave those shapes out. See [Shapes locked against changes](topic:locked-shapes#data).
 

@@ -11,7 +11,7 @@ The drawing can be zoomed from 1% up to a top that depends on the page and the s
 
 Hold Ctrl (Command on a Mac) and turn the wheel over the drawing: forward zooms in and back zooms out. Each notch goes to the next zoom of a fixed list, from 1% through 10%, 25%, 50%, 75%, 100%, 133%, 167%, 200%, 400% and 1,000% up to 3,000%, and the point under the pointer stays where it is. From a zoom between two of them, a notch goes to the next one that way. A step that would pass the page's top stops on it.
 
-On a trackpad, a pinch zooms smoothly about the pointer. The wheel without Ctrl scrolls the page, and a drag with the middle button moves it.
+On a trackpad, a pinch zooms smoothly about the pointer. The wheel without Ctrl scrolls the page, and a drag with the middle button moves it. On a touch screen, fingers move and zoom the page: see [Use a touch screen](topic:touch-screens).
 
 ## Zoom with the keys {#keys}
 

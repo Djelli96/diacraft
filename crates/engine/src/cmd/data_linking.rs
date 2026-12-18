@@ -14,24 +14,24 @@ use serde_json::{Value, json};
 use super::data_link::{data_set, has_data_set, no_set, set_answer, the_document};
 use super::params::{optional_bool, optional_number, optional_whole, page_for, required_ids, units_per_inch};
 use super::{CommandSpec, optional_text, required_text, required_u32};
-use crate::draw::data_linking::{self, Decorated, Linked};
+use crate::draw::data_linking::{self, Auto, Decorated, Linked, Quick};
 use crate::draw::{self, layers};
 use crate::error::{Result, bad, failed};
 use crate::stencil::{self, PartKind};
 use crate::{Session, find_command};
 
-// The names of the undo steps: Link Row to Shape and the two of rows dropped on the page as the reference was seen to call them (2026-12-13), the others in the
-// build's own words until a census reads them.
+// The names of the undo steps, as the reference was seen to call them: Link Row to Shape, the two of rows dropped on the page, Automatically Link for Link Data and Unlink Row
+// from Shape.
 const LINK_STEP: &str = "Link Row to Shape";
-const AUTOLINK_STEP: &str = "Link Rows to Shapes";
-const UNLINK_STEP: &str = "Unlink";
+const AUTOLINK_STEP: &str = "Automatically Link";
+const UNLINK_STEP: &str = "Unlink Row from Shape";
 const CREATE_ONE_STEP: &str = "Drop On Page";
 const CREATE_MANY_STEP: &str = "Drop Many Linked Shapes";
 
-/// How far right and down of the shape before it each shape made from rows is, in inches: 6 mm in a metric drawing, where the census read 28 and 29 pixels for the second shape
-/// and 56 and 57 for the third at 120 DPI (2026-12-13), and a quarter of an inch in a drawing in US units, which is ours.
-const STEP_US: f64 = 0.25;
-const STEP_METRIC: f64 = 6.0 / 25.4;
+/// How far right and down of the shape before it each shape made from rows is: 3 % of the longer side of the page on paper.
+const STEP_SHARE: f64 = 0.03;
+/// The step of a page whose size says nothing usable, in inches on paper.
+const STEP_NO_SIZE: f64 = 0.25;
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
@@ -61,7 +61,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              rows: array of 1 to 4096 whole numbers, optional, the rows to unlink from every shape they are linked to, with set; \
              set: whole number, optional with shapes (default: every data set), needed with rows, the id of a data set as data.sets lists it; \
              page: whole number, optional with shapes, the id of the page (default: the first page holding all the shapes). \
-             The shapes keep their fields and values, with DataLinked 0, so a refresh no longer changes them. Unlinking nothing is no undo step, else one called Unlink. \
+             The shapes keep their fields and values, with DataLinked 0, so a refresh no longer changes them. Unlinking nothing is no undo step, else one called Unlink Row from Shape. \
              Answers {changed, unlinked, sets}, where unlinked lists {set, page, shape, row}",
             has_data_set,
             unlink
@@ -73,13 +73,13 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             None,
             "set: whole number, the id of a data set as data.sets lists it; \
              rules: array of 1 to 8 objects {column, to, label}, all of which a shape must match. column is the identity of a column of the set, to is text (the shape's text), \
-             name (the shape's name) or field (a Shape Data field of the shape), and label names that field by its label. The value of the column, as it is shown, equals what the \
-             shape holds exactly, and a shape that matches two rows takes the one with the lowest id; \
+             name (the shape's name) or field (a Shape Data field of the shape), and label names that field by its label. A shape matches a row when the value of the column, as it is shown, \
+             equals what the shape holds, taking no account of letter case or of blanks at the end, and a shape that matches two rows takes the one with the lowest id; \
              shapes: array of 1 to 4096 whole numbers, optional, the shapes to look at (default: every top-level shape of the page, without guides, data graphics and shapes on locked layers); \
              replace: true or false, optional, whether a shape linked to another row of the set takes the one it matches (default: false when the set's link replace rule is never, else true); \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes, else the first page that is not a background). \
              The rules are kept with the data set, the linked shapes take their fields as data.link gives them, and a linked shape with no data graphic gets one while the drawing's \
-             Apply after Linking Data is on. One undo step called Link Rows to Shapes. Answers {changed, page, linked, kept, unmatched, graphics, sets}, where linked lists {shape, row} \
+             Apply after Linking Data is on. One undo step called Automatically Link. Answers {changed, page, linked, kept, unmatched, graphics, sets}, where linked lists {shape, row} \
              and kept the shapes that match a row but keep their link, with locked and notes when there are some",
             has_data_set,
             autolink
@@ -96,9 +96,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              at: object {x, y}, optional, the centre of the first shape in inches from the page's left and bottom edges (default: the middle of the page); \
              page: whole number, optional, the id of the page (default: the first page that is not a background). \
              Each shape is linked to its row and takes its fields, with no text. While the drawing's Apply after Linking Data is on it gets the data graphic of a shape of the page \
-             linked to the same row, else one named after the data set, with a flag for the value of the first shown text column and a progress bar of the last shown number or currency \
-             column. The first is centred at at, and each of the next is a quarter of an inch (6 mm in a \
-             metric drawing) to the right of the one before and as far below it. One undo step, called Drop On Page for one row and Drop Many Linked Shapes for more. \
+             linked to the same row, else one named after the data set, with a flag for the value of the last shown text column and a progress bar of the last shown number or currency \
+             column. The first is centred at at, and each of the next is 3 % of the longer side of the page on paper to the right of the one before and as far below it. One undo step, called Drop On Page for one row and Drop Many Linked Shapes for more. \
              Answers {changed, page, ids, linked, graphics, sets}, where graphics lists the shapes given a data graphic, and notes when there are some",
             has_data_set,
             create_shapes
@@ -336,25 +335,17 @@ fn autolink(s: &mut Session, p: &Value) -> Result<Value> {
     let data = data_set(&doc.data_sets, set, ID)?;
     must_take_links(data, ID)?;
     let replace = replace.unwrap_or(data.settings().replace_links != LinkReplace::Never);
-    // Pairs not used before are kept with the data set, which changes the drawing even when no shape matches them.
-    let new_rules = data.link_rules() != rules;
     let above = s.id_floor(page);
-    let (matched, linked, decorated) = s.edit_if(AUTOLINK_STEP, |doc| {
-        let matched = data_linking::matching(doc, page, set, &rules, shapes.as_deref(), replace, None).map_err(|e| e.into_engine(ID))?;
-        if new_rules {
-            let data = Arc::make_mut(&mut doc.data_sets).get_mut(set).ok_or_else(|| no_set(ID, set))?;
-            data.set_link_rules(rules.clone()).map_err(|e| bad(ID, e.to_string()))?;
-        }
-        let linked = data_linking::link(doc, page, set, &matched.pairs).map_err(|e| e.into_engine(ID))?;
-        let decorated = data_linking::graphics_after_link(doc, page, set, &linked, above, Linked::ByHand).map_err(|e| e.into_engine(ID))?;
-        let changed = new_rules || !linked.is_empty();
-        Ok(((matched, linked, decorated), changed))
+    let Auto { matched, linked, decorated, new_rules } = s.edit_if(AUTOLINK_STEP, |doc| {
+        let auto = data_linking::autolink(doc, page, set, &rules, shapes.as_deref(), replace, above).map_err(|e| e.into_engine(ID))?;
+        let changed = auto.changed();
+        Ok((auto, changed))
     })?;
     let Decorated { highest, given: graphics, notes } = decorated;
     s.note_id(page, highest);
     let doc = the_document(s, ID)?;
     let data = data_set(&doc.data_sets, set, ID)?;
-    let rows: Vec<Value> = linked.iter().filter_map(|&shape| data.row_of_shape(page, shape).map(|row| json!({"shape": shape, "row": row}))).collect();
+    let rows = rows_linked(data, page, &linked);
     let sets = sets_answer(doc, &[set], ID)?;
     let mut answer = json!({
         "changed": new_rules || !rows.is_empty(), "page": page, "linked": rows, "kept": matched.kept, "unmatched": matched.unmatched, "graphics": graphics, "sets": sets
@@ -363,6 +354,23 @@ fn autolink(s: &mut Session, p: &Value) -> Result<Value> {
         answer["locked"] = json!(matched.locked);
     }
     Ok(with_notes(answer, &notes))
+}
+
+/// `{shape, row}` for each of the `shapes` of page `page` that data set `data` links to a row.
+fn rows_linked(data: &DataSet, page: u32, shapes: &[u32]) -> Vec<Value> {
+    shapes.iter().filter_map(|&shape| data.row_of_shape(page, shape).map(|row| json!({"shape": shape, "row": row}))).collect()
+}
+
+/// What `data.import` answers of its quick link, under `quick`: `{page, column, linked, graphics}`, with `refused` for a link that was refused, and `notes` when there are some.
+pub(super) fn quick_answer(doc: &Document, set: u32, page: u32, quick: &Quick) -> Value {
+    match quick {
+        Quick::NoColumn => json!({"page": page, "column": null, "linked": [], "graphics": []}),
+        Quick::Refused { column, words } => json!({"page": page, "column": column, "linked": [], "graphics": [], "refused": words}),
+        Quick::Linked { column, auto } => {
+            let rows = doc.data_sets.get(set).map_or_else(Vec::new, |data| rows_linked(data, page, &auto.linked));
+            with_notes(json!({"page": page, "column": column, "linked": rows, "graphics": auto.decorated.given}), &auto.decorated.notes)
+        }
+    }
 }
 
 // ------------------------------------------------------------------------------------------------------------ data.create_shapes
@@ -413,6 +421,16 @@ fn middle_of(doc: &Document, page: u32) -> (f64, f64) {
     (half("PageWidth"), half("PageHeight"))
 }
 
+/// How far right and down of the shape before it each shape made from rows goes, in paper inches: 3 % of the longer side of the page on paper, whatever the page's units and
+/// the drawing scale are, and a quarter of an inch for a page whose size says nothing usable.
+fn step_of(doc: &Document, page: u32) -> f64 {
+    let reader = draw::Reader::new(doc);
+    let k = units_per_inch(doc, page);
+    let side = |name: &str| reader.number(&SheetRef::Page(page), name) / k;
+    let longer = side("PageWidth").max(side("PageHeight"));
+    if longer.is_finite() && longer > 0.0 { longer * STEP_SHARE } else { STEP_NO_SIZE }
+}
+
 /// What the command was asked, checked before anything is made.
 struct Wanted {
     set: u32,
@@ -454,7 +472,7 @@ fn wanted(s: &Session, p: &Value, cmd: &str) -> Result<Wanted> {
     for &row in &rows {
         must_have_row(data, row, cmd)?;
     }
-    let step = if stencil::Units::of_page(doc, page) == stencil::Units::Metric { STEP_METRIC } else { STEP_US };
+    let step = step_of(doc, page);
     let at = at.unwrap_or_else(|| middle_of(doc, page));
     Ok(Wanted { set, rows, master, from, page, at, step })
 }

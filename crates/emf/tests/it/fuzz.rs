@@ -90,6 +90,15 @@ fn a_line_wider_than_the_file_s_coordinates_is_left_out_at_once() {
     assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
 }
 
+/// Found by the fuzzer (`emf_write`): a recipe whose fill is a triangle whose cubic runs past its end and back. The union of that fill under
+/// the non-zero rule cuts the stretch out and back into a contour of its own, which the path library's sweep takes without a panic (`plus.rs`
+/// holds the union). The law holds.
+#[test]
+fn a_recipe_whose_fill_runs_past_its_end_and_back_holds_the_law() {
+    const RECIPE: &[u8] = &[1, 0x5b, 0x10, 0x35, 0x33, 1, 0, 0x33, 0x33, 0x5d, 0x5d, 0x5d];
+    law::check(RECIPE);
+}
+
 /// Found by the fuzzer (the run of `emf_write`, 2026-11-30): a recipe of the GDI records alone whose see-through fills were cut over a
 /// gradient, where the path library's sweep reached a debug assertion of its own (`linesweeper`'s check of a curve order, which put a long
 /// edge 1.2e-6 off itself from an imprecise root). The library caught the panic and refused the boolean, so the fill was its stopgap; only

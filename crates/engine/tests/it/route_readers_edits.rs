@@ -41,9 +41,11 @@ fn pair() -> Pair {
     Pair { s, a, b, c, other, far }
 }
 
-/// A small shape whose pin is the point `at` of the way along the route of connector `c` (`POINTALONGPATH`, as a label tied to a route has it).
+/// A small shape whose pin is the point `at` of the way along the route of connector `c` (`POINTALONGPATH`, as a label tied to a route has it). It is no obstacle, as a label is
+/// not: one would send the route it is tied to round itself.
 fn tie(s: &mut Session, c: u32, at: f64) -> u32 {
     let tag = drop_shape(s, "legacy.rectangle", 1.0, 1.0);
+    run(s, "shape.set_behavior", json!({"ids": [tag], "placement": "none"}));
     for (cell, axis) in [("PinX", "PNTX"), ("PinY", "PNTY")] {
         let formula = format!("{axis}(PAR(POINTALONGPATH(Sheet.{c}!Geometry1.Path,{at},0.1)))");
         run(s, "sheet.set_cell", json!({"id": tag, "page": 1, "cell": cell, "formula": formula}));

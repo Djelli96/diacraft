@@ -42,7 +42,12 @@ pub(super) fn sheet(reader: &Reader<'_>, page: u32) -> Sheet {
 /// The colour of `page` when it is exactly what the import makes of a page colour: a background page called "Background colour" that holds one rectangle with no text, the size of the
 /// page and centred on it, filled and not see-through, with no line, and not to be selected. Such a page is not written; each page that names it gets its colour.
 pub(super) fn colour_page(reader: &Reader<'_>, page: &Page, rows: &outline::RowBudget) -> Option<String> {
-    if !page.background || &*page.name != COLOUR_PAGE || page.shapes.len() != 1 {
+    if &*page.name == COLOUR_PAGE { page_colour(reader, page, rows) } else { None }
+}
+
+/// [`colour_page`] of a background page of any name: the colour of one that shows nothing but its colour.
+pub(super) fn page_colour(reader: &Reader<'_>, page: &Page, rows: &outline::RowBudget) -> Option<String> {
+    if !page.background || page.shapes.len() != 1 {
         return None;
     }
     let shape = page.shapes.iter().next()?;

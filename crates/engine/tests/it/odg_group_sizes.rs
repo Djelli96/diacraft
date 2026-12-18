@@ -8,7 +8,7 @@ use diacraft_doc::{CellAddr, Document, Member, Owner, Resolver, ShapeRef, SheetR
 use diacraft_engine::Session;
 use serde_json::{Value, json};
 
-use crate::odg_build::{Dir, content_of, part_of};
+use crate::odg_build::{Dir, Drawing, content_of, id_of as named_id, open_drawing, part_of, rect};
 use crate::run;
 
 /// The cells of a shape's frame and pose.
@@ -564,4 +564,50 @@ fn a_glued_group_with_a_margin_keeps_its_frame_and_its_members_formula() {
     let read_line = doc(&t).pages.get(0).unwrap().shapes.iter().find(|x| x.sheet.cell("BeginX").is_some()).unwrap().id;
     let (a, b) = (ends(&s, line), ends(&t, read_line));
     assert!(near(a[0], b[0]) && near(a[1], b[1]), "page {page}: the connector ends at {b:?}, the twin's at {a:?}");
+}
+
+/// Two shapes of an opened `.odg` are put into a new group and the second one's place is a formula a person typed. The save stamps the places the file's markup gives its members (the
+/// reader judges a formula of a place by them), so that a member another program moves afterwards loses the formula and says so, as a member of a group the file held does.
+#[test]
+fn a_formula_of_the_place_of_a_shape_of_the_file_put_into_a_new_group_is_judged_when_another_program_moves_it() {
+    let dir = Dir::new();
+    let drawing = Drawing::new().page(&format!("{}{}", rect("A", (2.0, 2.0, 2.0, 1.0), ""), rect("B", (8.0, 2.0, 2.0, 1.0), "")));
+    let mut s = open_drawing(&dir, &drawing);
+    let page = first_page(doc(&s));
+    let (a, b) = (named_id(doc(&s), 0, "A"), named_id(doc(&s), 0, "B"));
+    let g = id_of(&run(&mut s, "shape.group", json!({ "ids": [a, b], "page": page })));
+    set_formula(&mut s, b, "PinX", "ThePage!PageWidth*0.5");
+    let path = dir.path("grouped.odg");
+    let said = run(&mut s, "file.save_as", json!({ "path": path }));
+    assert_eq!(lost(&said), 0, "{said}");
+    let mut t = Session::isolated();
+    run(&mut t, "file.open", json!({ "path": path }));
+    let read = first_shape(&t, 0);
+    let before = frames(doc(&t), first_page(doc(&t)), read);
+    let member = before.keys().filter(|k| k.ends_with(".PinX") && k.starts_with("G.") && before[*k].formula.is_some()).count();
+    assert_eq!(member, 1, "the control: the formula comes back as it was typed: {before:#?}");
+    let _ = g;
+    // Another program moves the member by an inch: its place stands without its formula, and the read says so.
+    let bytes = dir.read("grouped.odg");
+    let content = content_of(&bytes);
+    let end = content.find("</draw:g>").unwrap();
+    let x = content[..end].rfind("svg:x=\"").unwrap() + 7;
+    let len = content[x..].find('"').unwrap();
+    let text = &content[x..x + len];
+    let split = text.find(|c: char| c.is_ascii_alphabetic()).unwrap();
+    let (n, unit) = text.split_at(split);
+    let inch = match unit {
+        "cm" => 2.54,
+        "mm" => 25.4,
+        "in" => 1.0,
+        other => panic!("unit {other}"),
+    };
+    let moved = format!("{}{}{unit}{}", &content[..x], n.parse::<f64>().unwrap() + inch, &content[x + len..]);
+    let moved_path = dir.write("moved.odg", &crate::conn_points_files::with_content(&bytes, &moved));
+    let mut u = Session::isolated();
+    let opened = run(&mut u, "file.open", json!({ "path": moved_path }));
+    let read = first_shape(&u, 0);
+    let after = frames(doc(&u), first_page(doc(&u)), read);
+    assert_eq!(after.iter().filter(|(k, f)| k.ends_with(".PinX") && k.starts_with("G.") && f.formula.is_some()).count(), 0, "{after:#?}");
+    assert!(opened["file"]["warnings"].to_string().contains("position changed"), "{opened}");
 }

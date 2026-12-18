@@ -145,7 +145,7 @@ fn a_drawing_with_the_identities_of_before_gets_no_second_master() {
     run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": page, "x": 2.0, "y": 6.0 }));
     let after = identities(&s);
     assert_eq!(after[..with_renewed.len()], with_renewed[..], "the masters of before are unchanged");
-    let units = "{D1AC0001-0001-4000-8000-000000000001}";
+    let units = "{D1AC0001-0001-4000-8000-000000000039}";
     assert_eq!(bases(&after[with_renewed.len()..]), [units], "the US page's own master");
 }
 

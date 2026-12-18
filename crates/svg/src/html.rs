@@ -159,7 +159,7 @@ pub struct HtmlExported {
     pub bytes: Vec<u8>,
     /// What was left out or drawn by a stand-in in any page, by kind (the counts added, the first as the first page that had it said it).
     pub skipped: Vec<Skipped>,
-    /// How many links the writer left out because the address is none a web page may hold (the caller checks them too, so this is 0 in practice).
+    /// How many shapes' links the writer left out, each counted once: an address none a web page may hold (the caller checks them too), or a link inside a link.
     pub dropped_links: usize,
 }
 
@@ -254,15 +254,14 @@ pub fn export_html(
     }
     out.push_str("<main>\n");
     let mut skipped: Vec<Skipped> = Vec::new();
-    let mut dropped = 0usize;
+    let mut dropped: HashSet<(u32, u32)> = HashSet::new();
     for page in pages {
         if out.len() > cap {
             return Err(too_large());
         }
         let layout = PageLayout::of(doc, page.id, options.px_per_inch)?;
         let room = cap.saturating_sub(out.len());
-        let mut target =
-            SvgTarget::inline(layout.to_px, (layout.width, layout.height), options.text, room, format!("p{}-", page.id), Arc::clone(links));
+        let mut target = SvgTarget::inline(layout.to_px, (layout.width, layout.height), options.text, room, page.id, Arc::clone(links));
         let walked = draw_page_within(renderer, doc, page.id, options.paper, &mut target, limits)?;
         // The page's own alt text is the picture's title and description; a page with no title is named by its name.
         let alt = diacraft_doc::alt_text::read_in(doc, &SheetRef::Page(page.id));
@@ -272,8 +271,8 @@ pub fn export_html(
             ExportError::TooLarge(_) => too_large(),
             other => other,
         })?;
-        dropped = dropped.saturating_add(lost);
-        merge(&mut skipped, walked);
+        dropped.extend(lost);
+        merge_skipped(&mut skipped, walked);
         let _ = writeln!(out, "<section id=\"page-{}\">\n<h2>{}</h2>", page.id, escape(&page.name));
         out.push_str(&svg);
         if options.details && !page.data.is_empty() && !write_table(&mut out, &page.data, cap) {
@@ -285,11 +284,11 @@ pub fn export_html(
     if out.len() > cap {
         return Err(too_large());
     }
-    Ok(HtmlExported { bytes: out.into_bytes(), skipped, dropped_links: dropped })
+    Ok(HtmlExported { bytes: out.into_bytes(), skipped, dropped_links: dropped.len() })
 }
 
 /// Adds `more` to `into`: the counts of one kind are added, and the first of a kind is the earliest.
-fn merge(into: &mut Vec<Skipped>, more: Vec<Skipped>) {
+pub fn merge_skipped(into: &mut Vec<Skipped>, more: Vec<Skipped>) {
     for item in more {
         match into.iter_mut().find(|have| have.kind == item.kind) {
             Some(have) => have.count = have.count.saturating_add(item.count),
@@ -381,7 +380,7 @@ mod tests {
         use diacraft_render::SkipKind;
         let one = |count, first: &str| Skipped { kind: SkipKind::TextAsOutlines, count, first: first.to_owned() };
         let mut all = vec![one(2, "first")];
-        merge(&mut all, vec![one(3, "second"), Skipped { kind: SkipKind::Guide, count: 1, first: "g".to_owned() }]);
+        merge_skipped(&mut all, vec![one(3, "second"), Skipped { kind: SkipKind::Guide, count: 1, first: "g".to_owned() }]);
         assert_eq!(all.len(), 2);
         assert_eq!((all[0].count, all[0].first.as_str()), (5, "first"));
     }

@@ -160,10 +160,48 @@ fn a_word_list_that_is_not_text_or_too_big_is_refused_in_words() {
         fits.push_str(&format!("w{i}\n"));
     }
     assert_eq!(words::read(fits.as_bytes()).unwrap().words().count(), MAX_WORDS);
-    // One line of a megabyte is one line that is not a word.
-    let line = vec![b'z'; MAX_DICT_FILE_BYTES];
+    // One line just under a megabyte is one line that is not a word; with its newline it is exactly the cap.
+    let line = vec![b'z'; MAX_DICT_FILE_BYTES - 1];
     let one = words::read(&line).unwrap();
     assert_eq!((one.words().count(), one.skipped()), (0, 1));
+    assert_eq!(one.render().len(), MAX_DICT_FILE_BYTES);
+}
+
+#[test]
+fn a_word_list_reads_only_what_it_can_write_again() {
+    // A UTF-16 list another program made, just under the cap as read: its words outside ASCII take three bytes as DiaCraft writes them, so the list is longer written.
+    let utf16 = |count: usize| -> (Vec<u8>, Vec<String>) {
+        let mut bytes = vec![0xFF, 0xFE];
+        let mut words = Vec::new();
+        for n in 0..count {
+            let word = format!("{}{n:0>4}", "あ".repeat(59));
+            bytes.extend(word.encode_utf16().flat_map(u16::to_le_bytes));
+            bytes.extend("\n".encode_utf16().flat_map(u16::to_le_bytes));
+            words.push(word);
+        }
+        (bytes, words)
+    };
+    let (over, _) = utf16(7_800);
+    assert!(over.len() < MAX_DICT_FILE_BYTES, "{}", over.len());
+    let Err(err) = words::read(&over) else { panic!("a list longer as written than the cap was read") };
+    assert!(matches!(err, WordError::TooBig(_)) && err.to_string().contains("more than 1,000,000 bytes"), "{err}");
+    // One that fits as written reads, loses a word and reads again.
+    let (under, words) = utf16(4_000);
+    let mut list = words::read(&under).unwrap();
+    assert!(list.remove(&words[0]));
+    let written = list.render();
+    assert!(written.len() <= MAX_DICT_FILE_BYTES);
+    assert_eq!(words::read(&written).unwrap().words().count(), words.len() - 1);
+    // A list of exactly the cap as written reads, loses a word and reads again.
+    let mut at_cap = String::new();
+    for n in 0..15_625 {
+        at_cap.push_str(&format!("{n:0>63}"));
+        at_cap.push('\n');
+    }
+    assert_eq!(at_cap.len(), MAX_DICT_FILE_BYTES);
+    let mut list = words::read(at_cap.as_bytes()).unwrap();
+    assert!(list.remove(&"0".repeat(63)));
+    assert_eq!(words::read(&list.render()).unwrap().words().count(), 15_624);
 }
 
 #[test]

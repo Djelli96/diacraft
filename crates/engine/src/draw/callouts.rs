@@ -674,8 +674,62 @@ fn outermost_paths(paths: impl Iterator<Item = Vec<u32>>) -> Vec<Vec<u32>> {
     kept
 }
 
+/// The `ID`s of `shape` and of everything inside it, and the callouts that the `Relationships` of each of them names, but nothing of the shapes in `stays`, which are not shapes that go.
+fn going_under(shape: &Shape, stays: &BTreeSet<u32>, visits: &mut usize, ids: &mut HashSet<u32>, callouts: &mut Vec<u32>) -> Result<(), Problem> {
+    each_in(shape, visits, |s| {
+        if stays.contains(&s.id) {
+            return Ok(());
+        }
+        ids.insert(s.id);
+        if let Some(t) = Ties::of_shape(s) {
+            callouts.extend(callouts_named(s.id, &t)?);
+        }
+        Ok(())
+    })
+}
+
+/// The shapes that the callouts at `paths` point at and that do not go (`now` holds the `ID`s that go, `stays` those that stay under `paths`), each with the `ID`s of the callouts that point at it.
+fn pointed_at<'a>(
+    doc: &Document,
+    page: u32,
+    paths: impl Iterator<Item = &'a Vec<u32>>,
+    (now, stays): (&HashSet<u32>, &BTreeSet<u32>),
+    visits: &mut usize,
+) -> Result<HashMap<u32, Vec<u32>>, Problem> {
+    let mut pointed: HashMap<u32, Vec<u32>> = HashMap::new();
+    for path in outermost_paths(paths.cloned()) {
+        let Some(shape) = doc.shape(&ShapeRef { owner: Owner::Page(page), path }) else { continue };
+        each_in(shape, visits, |s| {
+            if stays.contains(&s.id) {
+                return Ok(());
+            }
+            if let Some(ties) = Ties::of_shape(s) {
+                for target in ties.targets(TARGET) {
+                    if !now.contains(&target) {
+                        pointed.entry(target).or_default().push(s.id);
+                    }
+                }
+            }
+            Ok(())
+        })?;
+    }
+    Ok(pointed)
+}
+
 /// The callouts that a delete of the shapes at `paths` (whose `ID`s, and those of everything inside them, are `gone`) takes along, and what the shapes that stay need to forget.
 pub(crate) fn delete_extra(doc: &Document, page: u32, paths: &[Vec<u32>], gone: &BTreeSet<u32>) -> Result<DeleteExtra, Problem> {
+    delete_extra_but(doc, page, paths, gone, &BTreeSet::new())
+}
+
+/// [`delete_extra`] where some of what is inside the shapes at `paths` stays: a shape in `stays` is not one that goes, wherever it stands under `paths`. The callouts tied to it do not go, it is not
+/// taken as a callout that goes, and the shape it points at, if it is a callout, keeps its tie to it.
+pub(crate) fn delete_extra_but(
+    doc: &Document,
+    page: u32,
+    paths: &[Vec<u32>],
+    gone: &BTreeSet<u32>,
+    stays: &BTreeSet<u32>,
+) -> Result<DeleteExtra, Problem> {
     let mut extra = DeleteExtra::default();
     let mut visits = MAX_SHAPES_PER_PAGE;
     let mut now: HashSet<u32> = gone.iter().copied().collect();
@@ -685,12 +739,12 @@ pub(crate) fn delete_extra(doc: &Document, page: u32, paths: &[Vec<u32>], gone: 
     let mut frontier: Vec<u32> = Vec::new();
     for path in &roots {
         if let Some(shape) = shape_at(path) {
-            subtree_callouts(shape, &mut visits, &mut HashSet::new(), &mut frontier)?;
+            going_under(shape, stays, &mut visits, &mut HashSet::new(), &mut frontier)?;
         }
     }
     let mut queued: HashSet<u32> = HashSet::new();
     for _ in 0..MAX_ROUNDS {
-        frontier.retain(|c| !now.contains(c) && queued.insert(*c));
+        frontier.retain(|c| !now.contains(c) && !stays.contains(c) && queued.insert(*c));
         if frontier.is_empty() {
             break;
         }
@@ -705,27 +759,14 @@ pub(crate) fn delete_extra(doc: &Document, page: u32, paths: &[Vec<u32>], gone: 
             let Some(shape) = doc.shape(at) else { continue };
             extra.paths.push(at.path.clone());
             let mut inner = HashSet::new();
-            subtree_callouts(shape, &mut visits, &mut inner, &mut next)?;
+            going_under(shape, stays, &mut visits, &mut inner, &mut next)?;
             now.extend(inner);
         }
         frontier = next;
     }
     extra.gone = now.iter().copied().filter(|id| !gone.contains(id)).collect();
     // Each callout that goes points at a shape that may stay: that shape forgets it.
-    let mut pointed: HashMap<u32, Vec<u32>> = HashMap::new();
-    for path in outermost_paths(paths.iter().cloned().chain(extra.paths.iter().cloned())) {
-        let Some(shape) = shape_at(&path) else { continue };
-        each_in(shape, &mut visits, |s| {
-            if let Some(ties) = Ties::of_shape(s) {
-                for target in ties.targets(TARGET) {
-                    if !now.contains(&target) {
-                        pointed.entry(target).or_default().push(s.id);
-                    }
-                }
-            }
-            Ok(())
-        })?;
-    }
+    let pointed = pointed_at(doc, page, paths.iter().chain(extra.paths.iter()), (&now, stays), &mut visits)?;
     if !pointed.is_empty() {
         let wanted: HashSet<u32> = pointed.keys().copied().collect();
         let found = scan(doc, page, &wanted)?;

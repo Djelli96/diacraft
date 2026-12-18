@@ -403,8 +403,13 @@ fn a_rows_own_formula_keeps_a_declaration_from_running() {
     set(&mut s, id, "Actions.Marked.Action", "SETF(GETREF(User.Kind),2)");
     assert_eq!(choose(&mut s, id, "Marked")["changed"], true);
     assert_eq!(value(&s, id, "User.Kind.Value"), 2.0);
-    // Any other formula is the file's: refused in words, nothing changes.
-    for foreign in ["SETF(GETREF(User.Kind),7)", "SETF(GETREF(Width),9)", "RUNADDON(\"x\")", "DOCMD(64999)"] {
+    // Any other formula is the file's: one that sets cells runs as it is written, and the declaration does not.
+    set(&mut s, id, "Actions.KindA.Action", "SETF(GETREF(User.Kind),7)");
+    assert_eq!(choose(&mut s, id, "KindA")["effect"], "set_cells");
+    assert_eq!(value(&s, id, "User.Kind.Value"), 7.0);
+    set(&mut s, id, "User.Kind.Value", "2");
+    // One DiaCraft does not run is refused in words, and nothing changes.
+    for foreign in ["RUNADDON(\"x\")", "SETF(GETREF(User.Kind),7)+CALLTHIS(\"x\")", "DOCMD(64999)"] {
         set(&mut s, id, "Actions.KindA.Action", foreign);
         let shown = item(&mut s, id, "KindA");
         assert_eq!(shown["enabled"], false, "{shown}");

@@ -245,6 +245,18 @@ fn child() {
             let result = Package::read(&bytes, &Limits::default());
             report(&result.map(|p| format!("read {} rows", p.content_types().defaults.len())).unwrap_or_else(|e| e.class().to_owned()));
         }
+        // The writer's check that no part is the folder of another part, at names as deep as a name may be (1,024 bytes): 2,000 parts whose 506
+        // folders are each part's own, since its number is the first of them. What the check holds is a few bytes for each byte of the names, as
+        // the reader's sort of the same names holds (`deepest_names`).
+        "write_deepest_names" => {
+            let ct = content_types_xml(&[("bin", "application/octet-stream")], &[]);
+            let mut writer = diacraft_opc::PackageWriter::new(ct.as_bytes()).expect("the content types read");
+            let base = begin_read();
+            for i in 0..2_000 {
+                writer.add(&format!("/{i:08}/{}f.bin", "a/".repeat(505)), b"x").expect("a part of a legal name");
+            }
+            report_read("wrote 2000 parts", base);
+        }
         other => panic!("no scenario {other:?}"),
     }
 }
@@ -500,3 +512,14 @@ fn fifty_thousand_rows_that_each_have_a_name_as_written_and_a_field_are_read_wit
 
 /// The most that the rows of `names_with_fields` may add to what is held, in KiB.
 const BOUND_WITH_FIELDS_KIB: u64 = 200_000;
+
+#[test]
+fn the_writers_check_of_folders_holds_a_few_bytes_for_each_byte_of_the_names_however_deep_they_are() {
+    // 2,000 parts of names of 1,024 bytes are 2 MB of names and about 4 MB of archive. A copy of every folder of every name as a string of its own
+    // is about 260 KB for each part (506 folders of 512 bytes on the average), 50,000 parts are 13 GB, and a save past the memory aborts.
+    let (ok, stdout) = run_child("write_deepest_names", 2_000_000);
+    assert!(ok, "{stdout}");
+    print_measure("write_deepest_names", 2_000_000, &stdout);
+    assert!(result_of(&stdout).starts_with("wrote 2000 parts"), "{stdout}");
+    assert_read_extra_under("write_deepest_names", &stdout, 64 * 1024);
+}

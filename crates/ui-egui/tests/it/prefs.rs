@@ -204,3 +204,18 @@ fn a_file_opened_in_the_window_keeps_apply_theme_to_new_shapes() {
     w.state_mut().on_exit();
     assert!(host.config_text().unwrap().contains("apply_to_new_shapes = false"), "and the settings were not written over");
 }
+
+/// The drawing the window opens on, made before the settings were read, is made over in the person's preferred editing language; a run with its settings in memory keeps
+/// en-US, whatever language the system says.
+#[test]
+fn the_start_drawing_takes_the_preferred_editing_language() {
+    let language = |app: &DiacraftApp| app.session().document().and_then(|doc| doc.props.language.clone());
+    let host = Arc::new(MemoryHost::default());
+    let app = DiacraftApp::new(diacraft_ui_egui::start_session(), None).with_prefs(profile(&host));
+    assert_eq!(language(&app).as_deref(), Some("fr-FR"), "the preferred editing language");
+    assert!(!app.session().is_dirty(), "a new drawing with nothing to save");
+
+    let memory = Profile::<WindowPrefs>::in_memory(LocaleSource::Fixed(Some("fr_FR.UTF-8".to_owned())));
+    let app = DiacraftApp::new(diacraft_ui_egui::start_session(), None).with_prefs(memory);
+    assert_eq!(language(&app).as_deref(), Some("en-US"), "a run with no profile");
+}

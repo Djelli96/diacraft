@@ -15,6 +15,7 @@ use std::collections::HashMap;
 
 use diacraft_engine::draw::decor::{self, Family, GroundOf};
 use diacraft_engine::{EngineError, Result};
+use diacraft_i18n::{nc_, tc};
 use diacraft_render::{Renderer, View};
 use egui::{ColorImage, Context, CornerRadius, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use serde_json::{Map, Value, json};
@@ -126,7 +127,7 @@ impl DiacraftApp {
 
     /// What the row that runs `format.paper` reads now: Remove Paper on a page that shows the paper, else Add Paper.
     pub fn paper_caption(&self) -> &'static str {
-        if self.page_has_paper() { "Remove Paper" } else { "Add Paper" }
+        if self.page_has_paper() { nc_!("ribbon", "Remove Paper") } else { nc_!("ribbon", "Add Paper") }
     }
 
     /// `format.paper`: the Sketch Paper behind the page on view, or taken off it, with `page.design_background`. `wanted` says which; without it the page turns the other way
@@ -154,8 +155,18 @@ struct Words {
 
 fn words(family: Family) -> Words {
     match family {
-        Family::Background => Words { command: "page.design_background", element: "background", blank: "No Background", heading: "Backgrounds" },
-        Family::Border => Words { command: "page.design_border", element: "border", blank: "No Border and Title", heading: "Borders and Titles" },
+        Family::Background => Words {
+            command: "page.design_background",
+            element: "background",
+            blank: tc!("ribbon", "No Background"),
+            heading: tc!("ribbon", "Backgrounds"),
+        },
+        Family::Border => Words {
+            command: "page.design_border",
+            element: "border",
+            blank: tc!("ribbon", "No Border and Title"),
+            heading: tc!("ribbon", "Borders and Titles"),
+        },
     }
 }
 
@@ -196,7 +207,7 @@ fn tile(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, words: &Words, enabled: bool
     if focused && spec.current {
         painter.rect_stroke(rect.shrink(3.0), CornerRadius::same(1), Stroke::new(1.5, t.accent), StrokeKind::Inside);
     }
-    resp.clone().menu_tip(if enabled { spec.name.to_owned() } else { format!("{} (no document open)", spec.name) });
+    resp.clone().menu_tip(if enabled { spec.name.to_owned() } else { tc!("ribbon", "{name} (no document open)").replace("{name}", spec.name) });
     app.note(format!("menu.design.{}.{}", words.element, spec.design), rect, enabled);
     if resp.clicked() && enabled {
         if let Some(page) = app.page_on_view() {

@@ -1,0 +1,20 @@
+[package]
+name = "diacraft-vdx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Bounded import of legacy XML drawings into DiaCraft's model"
+publish = false
+
+[lints]
+workspace = true
+
+# Layer 3, a file format. The model (layer 1) and the ShapeSheet reader both file formats share (layer 2) give it its cells, budgets and prices.
+[dependencies]
+diacraft-color = { workspace = true }
+diacraft-container = { workspace = true }
+diacraft-doc = { workspace = true }
+# A bitmap stored with no file header gets the one a BMP file has.
+diacraft-metafile = { workspace = true }
+diacraft-sheetxml = { workspace = true }

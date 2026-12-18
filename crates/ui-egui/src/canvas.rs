@@ -2,7 +2,7 @@
 //!
 //! Panning and zooming work on the page as it is: the wheel scrolls, Ctrl with the wheel steps the zoom through the presets about the
 //! pointer and a pinch glides about it (`view.rs`), a drag with the middle button moves the page, and with Ctrl and Shift
-//! held the pointer is a magnifier (`magnifier.rs`). The primary button draws (`edit`). What the page itself draws
+//! held the pointer is a magnifier (`magnifier.rs`). The primary button draws (`edit`). Fingers move and zoom the page too (`touch.rs`). What the page itself draws
 //! is asked of one function, [`page_drawing::paint_page_drawing`]; the grid, the rulers and the guides are overlays drawn here, from the
 //! View tab's check boxes (the guides are `edit/guides.rs`). The grid's lines are those the engine's
 //! snap pulls a drag to (`edit/snapping.rs`), in the drawing's units and at its scale. A drag out of a ruler makes a guide.
@@ -10,6 +10,7 @@
 use egui::{Align2, CursorIcon, Frame, PointerButton, Rect, Sense, Ui, vec2};
 
 use crate::app::DiacraftApp;
+use crate::mini_toolbar::MenuNow;
 use crate::state::CanvasReport;
 use crate::theme::{self, Tokens, size};
 
@@ -42,6 +43,7 @@ impl DiacraftApp {
             let bounds = ui.max_rect();
             let Some(page) = self.current_page() else {
                 let (rect, resp) = ui.allocate_exact_size(vec2(bounds.width(), bounds.height()), Sense::hover());
+                self.ui.page_resize_label = None;
                 let message = "No drawing open. Choose File, then New.";
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, message));
                 ui.painter().text(rect.center(), Align2::CENTER_CENTER, message, theme::font(size::TAB), t.text_dim);
@@ -63,6 +65,8 @@ impl DiacraftApp {
             self.note("canvas", area, true);
             if !resizing {
                 self.canvas_input(ui, &response, area, &mut view);
+                self.ui.touch.canvas_drawn(area, ui.ctx().cumulative_pass_nr());
+                self.touch_view(page, area, &mut view);
             }
             // Ctrl+Shift belongs to the magnifier; Ctrl on a paper edge belongs to the page only with the Pointer Tool.
             let magnifying = !resizing && self.magnifier_input(ui, &t, &response, page, area, &mut view);
@@ -79,10 +83,20 @@ impl DiacraftApp {
                 self.ui.edit.forget_ruler_drag();
             }
             if !magnifying && !resize.captured {
+                self.touch_act(ui.ctx(), &cx);
                 self.edit_canvas(ui, &response, &cx);
                 // The menu a right click opens: Cut, Copy, Paste (at the click), Duplicate, a Group submenu, Container, Hyperlink..., Add Comment and the rest (`ribbon/spec.rs`, `CANVAS_MENU`); a click on no shape opens the short `EMPTY_CANVAS_MENU`.
                 // Shift+F10 and the Menu key open the same menu, at the shape selected (`edit/keyboard_menu.rs`).
-                self.drawing_menu_popup(&response).show(|ui| self.canvas_menu_rows(ui));
+                // The mini toolbar of shapes opens with the menu a right click opens and stands beside it (`mini_toolbar.rs`).
+                let popup = self.drawing_menu_popup(&response);
+                let popup = self.mini_menu_popup(popup);
+                let menu_id = popup.get_id();
+                let menu = popup.show(|ui| self.canvas_menu_rows(ui));
+                // A right click on the open text is the box's: its menu and its strip open as the drawing's do.
+                let asked = std::mem::take(&mut self.ui.edit.text_asked);
+                let opened = asked || response.secondary_clicked();
+                let now = MenuNow { opened, id: menu_id, rect: menu.map(|menu| menu.response.rect), cx };
+                self.mini_toolbar(ui.ctx(), &now);
             }
             magnifier::cursor(ui, &response);
             if let Some(cursor) = resize.cursor {
@@ -90,8 +104,9 @@ impl DiacraftApp {
             }
             let (shown, view, settings) = self.page_shown(area, page, view, settings);
             self.paint_canvas(ui, &t, Where { bounds, area, page: shown }, &view, &settings);
-            if let Some(preview) = resize.preview {
-                self.paint_page_resize(ui, area, &t, preview);
+            match resize.preview {
+                Some(preview) => self.paint_page_resize(ui, area, &t, preview),
+                None => self.ui.page_resize_label = None,
             }
         });
     }
@@ -183,7 +198,8 @@ impl DiacraftApp {
         // The guides over the picture (they are never in it: the renderer leaves them out), and the editing layer over them.
         self.paint_guides(&in_area, t, &cx);
         if self.current_page() == Some(page) {
-            self.paint_edit(&in_area, t, &cx);
+            let marks = !(report.preview && self.ui.theme_preview.shows_command());
+            self.paint_edit(&in_area, t, &cx, marks);
         }
         // A page that lost everything says so on the page, in words: a small mark in the status bar is not enough.
         let lost = self.ui.pictures.lost(page).map(str::to_owned);
@@ -254,6 +270,8 @@ impl DiacraftApp {
             "requested": p.requested,
             "received": p.received,
             "busy": p.busy(),
+            // Whether a render worker is held: a view that is not shown holds none.
+            "worker": p.has_worker(),
             "tookMs": u64::try_from(p.last_took.as_millis()).unwrap_or(u64::MAX),
             "shown": self.ui.report.picture.map(|r| serde_json::json!({"width": r.size[0], "height": r.size[1], "litPixels": r.lit, "rough": r.rough})),
             // The words the page shows when its drawing failed, or null; and what the window has caught since it began (these also count in

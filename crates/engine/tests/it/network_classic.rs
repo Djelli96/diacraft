@@ -111,12 +111,51 @@ fn every_master_of_the_rack_draws_its_panel_and_its_label_inside_their_boxes() {
     }
 }
 
+/// Every master of the stencil `id` is written as a VSDX file, an `.odg` file and a `.diacraft` file and read back as it was. The round trip of the sixteen stencils together passes what
+/// nextest allows one test, so each stencil is a test of its own ([`round_trip_per_stencil`]).
+fn round_trips(id: &str) {
+    let approximated = support::round_trips(id);
+    eprintln!("{id}: written as a rectangle for other programs in an .odg: {approximated:?}");
+}
+
+macro_rules! round_trip_per_stencil {
+    ($($part:ident => $stencil:literal),* $(,)?) => {
+        $(
+            mod $part {
+                #[test]
+                fn every_master_round_trips_through_vsdx_odg_and_diacraft() {
+                    super::round_trips($stencil);
+                }
+            }
+        )*
+
+        /// The stencils there is a round trip test for.
+        const ROUND_TRIPPED: &[&str] = &[$($stencil),*];
+    };
+}
+
+round_trip_per_stencil! {
+    network_3d => "network-3d",
+    computers_3d => "computers-3d",
+    network_symbols => "network-symbols",
+    network_symbols_3d => "network-symbols-3d",
+    network_locations => "network-locations",
+    network_locations_3d => "network-locations-3d",
+    servers => "servers",
+    servers_3d => "servers-3d",
+    detailed_network => "detailed-network",
+    detailed_network_3d => "detailed-network-3d",
+    rack_servers => "rack-servers",
+    rack_servers_3d => "rack-servers-3d",
+    rack_equipment => "rack-equipment",
+    free_standing_equipment => "free-standing-equipment",
+    network_room => "network-room",
+    ldap => "ldap",
+}
+
 #[test]
-fn every_master_of_the_classic_network_stencils_round_trips_through_vsdx_odg_and_diacraft() {
-    for id in STENCILS {
-        let approximated = support::round_trips(id);
-        eprintln!("{id}: written as a rectangle for other programs in an .odg: {approximated:?}");
-    }
+fn the_round_trip_tests_are_the_sixteen_stencils_of_the_batch() {
+    assert_eq!(ROUND_TRIPPED, STENCILS, "a round trip test for each stencil of the batch, in its order");
 }
 
 #[test]

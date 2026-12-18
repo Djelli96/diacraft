@@ -30,7 +30,7 @@ use diacraft_layout::{Align, Direction, OrgSettings, Side, Spread, Style, Work, 
 
 use super::super::route::Dir;
 use super::scope::{self, MAX_GLUE_ROWS, MAX_NODES, MAX_PAGE_SHAPES, Scope};
-use super::{Current, Done, Request, current, place_code, relayout};
+use super::{Current, Done, Request, Routing, current, place_code, relayout};
 use crate::draw::read::Reader;
 use crate::draw::{End, Problem, add_connector_above, delete_shapes, move_shapes, write_cells};
 use crate::stencil::orgchart::MARKER_ROW;
@@ -610,7 +610,8 @@ pub fn lay_out(doc: &mut Document, page: u32, req: &ChartRequest) -> Result<Laid
     let now = current(doc, page)?;
     let style = req.layout.map_or_else(|| page_style(&now), ChartLayout::style);
     let avenue = req.spacing.unwrap_or(now.avenue);
-    let request = Request { style, avenue, cells: Vec::new(), route: None, apply_routing: false, resize_page: None, org: true };
+    let request =
+        Request { style, avenue, cells: Vec::new(), routing: Routing::Keep, resize_page: None, org: true, keep_glue: false, straight_bends: false };
     let done = relayout(doc, page, Some(&ids), &request)?;
     Ok(Laid { positions: ids.len(), changed: *doc != before, done })
 }

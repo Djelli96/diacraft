@@ -6,8 +6,8 @@
 //!   end half way along the path through them.
 //! * **The row** is appended to the other connector's `Connection` section, which a connector has no other of. A fixed end's `X` is `Width*<a>` and its `Y` is `Height*0.5` plus `d`, `a` the
 //!   share of the place along the line from the connector's begin to its end and `d` its distance to the left of that line, so a stretch or a turn keeps it. A floating end's row is the
-//!   **middle of its own path** ([`MIDDLE_X`], [`MIDDLE_Y`]), so that it stays there when the connector is routed again. An end within half a px of a row already added takes that row.
-//!   A connector holds at most [`MOST_ROWS`] of them; an end past them is free.
+//!   **middle of its own path** ([`MIDDLE_X`], [`MIDDLE_Y`]), so that it stays there when the connector is routed again. An end within half a px of a row of its own kind already
+//!   added takes that row. A connector holds at most [`MOST_ROWS`] of them; an end past them is free.
 //! * **The order** ([`Rounds`]): the connectors that end on no connector are made first. Then each round places every end whose terminal connector has both its ends placed; the rounds
 //!   stop when one places none. A chain of connectors on one another is so placed from its far end. An end still waiting is on a loop of connectors, and is free. There are never more
 //!   rounds than such ends.
@@ -163,6 +163,8 @@ pub(super) struct Target {
     axes: Axes,
     grid: Grid,
     rows: Vec<Added>,
+    /// The row of a floating end, once one is added: the middle of the path, which no fixed end takes.
+    middle_row: Option<u32>,
 }
 
 /// Where a connector's own frame lies: its line in the frame its cells are measured in ([`Line`](super::edges::Line) and [`Space`](super::edges::Space)).
@@ -191,11 +193,11 @@ impl Target {
         let bounds = Rect { x: low.x, y: low.y, width: high.x - low.x, height: high.y - low.y };
         let middle = Way::new(points).place(0.0, 0.0, Pt::default(), false);
         let xf = Xf { centre: bounds.centre(), w: 0.0, h: 0.0, rotation: 0.0, flip: (false, false) };
-        Ok(Target { id, bounds, middle, axes, grid: Grid::new(&Base::None, &xf), rows: Vec::new() })
+        Ok(Target { id, bounds, middle, axes, grid: Grid::new(&Base::None, &xf), rows: Vec::new(), middle_row: None })
     }
 
     /// The end `which` of a connector of `style` on this one: fixed at its `exitX` and `exitY` (or `entryX` and `entryY`) shares of the box of the points, else floating at the middle.
-    /// Glued by point glue to a row of this connector, an old one within half a px of the place or a new one. `None` for a connector that has all the rows it takes.
+    /// Glued by point glue to a row of this connector, an old one of its own kind within half a px of the place or a new one. `None` for a connector that has all the rows it takes.
     pub(super) fn place(&mut self, reading: &mut Reading<'_>, style: &Style, which: Which) -> Result<Option<End>, DrawioError> {
         reading.charge(Unit::ModelItems, 8)?;
         let (keys, offsets) = match which {
@@ -214,13 +216,30 @@ impl Target {
             _ => (self.middle, Place::Middle),
         };
         let end = |at, ix| Some(End { at, glue: Glue::Point(self.id, ix), axis: None, placed: true });
-        if let Some((ix, row_at)) = self.grid.find(at, reading)? {
-            return Ok(end(row_at, ix));
+        match place {
+            Place::Middle => {
+                if let Some(ix) = self.middle_row {
+                    return Ok(end(self.middle, ix));
+                }
+            }
+            Place::Along { .. } => {
+                if let Some((ix, row_at)) = self.grid.find(at, reading)? {
+                    return Ok(end(row_at, ix));
+                }
+            }
         }
         if self.rows.len() >= MOST_ROWS {
             return Ok(None);
         }
-        let ix = self.grid.add(Pt::default(), at);
+        let ix = u32::try_from(self.rows.len()).unwrap_or(u32::MAX);
+        match place {
+            Place::Middle => self.middle_row = Some(ix),
+            Place::Along { .. } => {
+                // The grid numbers its rows from its own count, so count the rows kept out of it first.
+                self.grid.base = self.rows.len().saturating_sub(self.grid.added.len());
+                self.grid.add(Pt::default(), at);
+            }
+        }
         let local = self.axes.local(at);
         self.rows.push(Added { place, local });
         Ok(end(at, ix))

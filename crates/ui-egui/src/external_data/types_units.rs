@@ -408,6 +408,7 @@ impl TypesUnits {
             chosen: Some(if enabled { self.draft.language.as_str() } else { NONE }),
             enabled,
             width,
+            caption: None,
         };
         if let Some(tag) = language_box(ui, &this, &mut self.filter, seen) {
             self.draft.language = tag;

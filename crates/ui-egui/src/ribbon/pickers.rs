@@ -7,6 +7,7 @@
 
 use diacraft_engine::formatting::Rgb;
 use diacraft_engine::line_styles::{DASH_STYLES, END_DESIGNS};
+use diacraft_i18n::tc;
 use egui::{Align2, CornerRadius, Painter, Rect, Sense, Stroke, StrokeKind, TextEdit, Ui, pos2, vec2};
 use serde_json::json;
 
@@ -167,8 +168,10 @@ pub fn font_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl) {
     }
     ui.set_min_width(LIST_WIDTH);
     let mut filter = std::mem::take(&mut app.ui.format.filter);
-    let edit = ui.add(TextEdit::singleline(&mut filter).hint_text("Find a font").desired_width(LIST_WIDTH - 8.0).font(theme::font(size::LABEL)));
-    edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Find a font"));
+    let edit = ui.add(
+        TextEdit::singleline(&mut filter).hint_text(tc!("ribbon", "Find a font")).desired_width(LIST_WIDTH - 8.0).font(theme::font(size::LABEL)),
+    );
+    edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tc!("ribbon", "Find a font")));
     app.note("font.filter", edit.rect, true);
     if opened {
         edit.request_focus();
@@ -184,7 +187,7 @@ pub fn font_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl) {
     match &families {
         None => {
             ui.add_space(4.0);
-            ui.label(egui::RichText::new("Loading fonts").font(theme::font(size::LABEL)).color(cx.t.text_dim));
+            ui.label(egui::RichText::new(tc!("ribbon", "Loading fonts")).font(theme::font(size::LABEL)).color(cx.t.text_dim));
             app.note("font.loading", ui.min_rect(), false);
         }
         Some(all) => {
@@ -199,7 +202,7 @@ pub fn font_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl) {
             }
             ui.add_space(2.0);
             if shown.is_empty() {
-                ui.label(egui::RichText::new("No font has that in its name").font(theme::font(size::LABEL)).color(cx.t.text_dim));
+                ui.label(egui::RichText::new(tc!("ribbon", "No font has that in its name")).font(theme::font(size::LABEL)).color(cx.t.text_dim));
             }
             // The list is as tall as its rows, up to LIST_HEIGHT: a menu's first pass is a measuring one, and a scroll area left to shrink to
             // what it saw then stays two rows tall.
@@ -243,8 +246,10 @@ pub fn size_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl) {
     }
     ui.set_min_width(SIZE_LIST_WIDTH);
     let mut typed = std::mem::take(&mut app.ui.format.filter);
-    let edit = ui.add(TextEdit::singleline(&mut typed).hint_text("Size").desired_width(SIZE_LIST_WIDTH - 8.0).font(theme::font(size::LABEL)));
-    edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Type a size"));
+    // i18n: The hint in the empty box over the list of font sizes.
+    let hint = tc!("ribbon.font", "Size");
+    let edit = ui.add(TextEdit::singleline(&mut typed).hint_text(hint).desired_width(SIZE_LIST_WIDTH - 8.0).font(theme::font(size::LABEL)));
+    edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tc!("ribbon", "Type a size")));
     app.note("size.input", edit.rect, true);
     if opened {
         edit.request_focus();
@@ -265,7 +270,7 @@ pub fn size_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl) {
     if enter {
         match typed.trim().parse::<f64>() {
             Ok(points) if points.is_finite() && points > 0.0 && points <= diacraft_engine::formatting::MAX_SIZE_POINTS => picked = Some(points),
-            _ => app.set_notice("A size is a number of points from more than 0 to 1000."),
+            _ => app.set_notice(tc!("ribbon", "A size is a number of points from more than 0 to 1000.")),
         }
     }
     app.ui.format.filter = typed;
@@ -315,6 +320,8 @@ pub fn is_current(app: &DiacraftApp, item: &Ctl) -> bool {
         }
         Sample::Arrow { number, begin: true } => app.begin_arrow_mix() == Mix::One(u32::from(number)),
         Sample::Arrow { number, begin: false } => app.end_arrow_mix() == Mix::One(u32::from(number)),
+        // A pair of ends is the selection's when every shape has both numbers.
+        Sample::Ends { begin, end } => app.begin_arrow_mix() == Mix::One(u32::from(begin)) && app.end_arrow_mix() == Mix::One(u32::from(end)),
     }
 }
 
@@ -380,6 +387,7 @@ pub fn paint_sample(painter: &Painter, rect: Rect, sample: Sample, t: &Tokens, e
         }
         Sample::Marker { index, begin } => super::line_styles::paint_marker(&painter, rect, index, begin, ink),
         Sample::Style(index) => super::line_styles::paint_dash(&painter, rect, index, ink),
+        Sample::Ends { begin, end } => paint_ends(&painter, rect, (begin, end), t, ink),
         Sample::Arrow { number, begin } => {
             // The mark is drawn as the page's renderer draws it (`line_ends.rs`), its tip on the end of the shaft; the shaft stops where the mark's back is, so that a
             // hollow mark shows nothing through it. A few points are left past the tip for a disc, which is centred on it.
@@ -393,6 +401,23 @@ pub fn paint_sample(painter: &Painter, rect: Rect, sample: Sample, t: &Tokens, e
                 super::line_ends::paint(&painter, tip, back, unit, &art, ink, t.stencil_fill);
             }
         }
+    }
+}
+
+/// A line with both its ends in `rect`: each mark is drawn as the page's renderer draws it, its tip on the end of the line, and the shaft stops where the marks' backs are.
+fn paint_ends(painter: &Painter, rect: Rect, (begin, end): (u8, u8), t: &Tokens, ink: egui::Color32) {
+    let unit = 4.0;
+    let y = rect.center().y;
+    let (art_begin, art_end) = (super::line_ends::art(begin), super::line_ends::art(end));
+    let (tip_begin, tip_end) = (pos2(rect.left() + 5.0, y), pos2(rect.right() - 5.0, y));
+    let from = tip_begin.x + art_begin.as_ref().map_or(0.0, |a| a.stop()) * unit;
+    let to = tip_end.x - art_end.as_ref().map_or(0.0, |a| a.stop()) * unit;
+    painter.line_segment([pos2(from, y), pos2(to, y)], Stroke::new(1.5, ink));
+    if let Some(art) = art_begin {
+        super::line_ends::paint(painter, tip_begin, 1.0, unit, &art, ink, t.stencil_fill);
+    }
+    if let Some(art) = art_end {
+        super::line_ends::paint(painter, tip_end, -1.0, unit, &art, ink, t.stencil_fill);
     }
 }
 

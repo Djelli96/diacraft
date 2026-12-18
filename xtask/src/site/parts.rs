@@ -26,12 +26,10 @@ pub(super) const PART_LIMIT: u64 = 8 * 1024 * 1024;
 pub(super) const MAX_PARTS: usize = 16;
 pub(super) const MAX_MODULE: u64 = 64 * 1024 * 1024;
 
-/// The most the module may be in all: room over what it is when this was written (docs/website.md, "The web app"), so that growth is seen when it happens. The limit of a file
-/// (25 MiB) is not what it is held to any more, since it is in parts: the cost is the time a visitor waits. **26 MiB** (27,262,976 bytes) is step 1 of the stencils-on-demand plan
-/// The next whole MiB above the module measured with only the basic stencils built in, 26,227,879 bytes on `fcdcf39d8` (1,035,097 bytes of room). Each
-/// later step of that plan lowers it the same way. It was 34 MiB, the owner's ruling of 2026-12-03 (Q57 (a)), while 0.2.6 built every stencil in. **28 MiB** for 0.2.7, the owner's
-/// ruling (a) (2026-12-12): the next whole MiB above the release candidate's module (29,256,241 bytes, 2026-12-13); trimming it is 0.2.8's.
-pub(super) const MODULE_BUDGET: u64 = 28 * 1024 * 1024;
+/// The most the module may be in all: room over what it is (docs/website.md, "The web app"), so that growth is seen when it happens. The limit of a file (25 MiB) is not what it
+/// is held to, since the module is in parts: the cost is the time a visitor waits. **31 MiB** (32,505,856 bytes), the next whole MiB above the module of the 0.2.8 release
+/// candidate (32,090,284 bytes, 30.60 MiB, measured 2026-12-17). At each release candidate it is set to the next whole MiB above the candidate's module.
+pub(super) const MODULE_BUDGET: u64 = 31 * 1024 * 1024;
 
 /// The most bytes of manifest anything reads.
 pub(super) const MAX_MANIFEST: u64 = 64 * 1024;
@@ -43,8 +41,9 @@ pub(super) const MANIFEST: &str = "manifest.json";
 pub(super) const LOADER_SOURCE: &str = "apps/diacraft-web/loader.js";
 
 /// The assets, as (key in the manifest, the file in the repository, the stem and the extension of its name in the site, the most bytes the program takes of it). The keys and limits
-/// are `diacraft_ui_egui::Asset`'s (`key` and `limit`); a test of the web crate holds them to this table.
-pub(super) const ASSETS: [(&str, &str, &str, &str, u64); 9] = [
+/// are `diacraft_ui_egui::Asset`'s (`key` and `limit`); a test of the web crate holds them to this table. The files of the `dict-` rows are not in the repository but in a
+/// checkout of the language data ([`DICTIONARY_PREFIX`]); the catalogs of the interface languages are rows made of their list ([`rows`]).
+pub(super) const ASSETS: [(&str, &str, &str, &str, u64); 17] = [
     ("splash", "assets/branding/diacraft-splash.png", "diacraft-splash", "png", 1 << 20),
     ("cover", "assets/branding/diacraft-cover.png", "diacraft-cover", "png", 8 << 20),
     ("licenses", "THIRD-PARTY-LICENSES-WEB.txt", "third-party-licenses-web", "txt", 2 << 20),
@@ -55,7 +54,51 @@ pub(super) const ASSETS: [(&str, &str, &str, &str, u64); 9] = [
     ("imported-file", "assets/illustrations/imported-file.png", "imported-file", "png", 64 << 10),
     // The help topics in English, packed into one file from the help tree (`help_pack`): the Help pane fetches it on first use.
     ("help-en", "help/topics", "help-en", "md", 4 << 20),
+    // The four Englishes of the SCOWL dictionaries: the web module carries none. Their paths are in the language data's checkout.
+    ("dict-en-us-aff", "language-data/en-us/spelling.aff", "dict-en-us", "aff", 64 << 10),
+    ("dict-en-us-dic", "language-data/en-us/spelling.dic", "dict-en-us", "dic", 4 << 20),
+    ("dict-en-gb-aff", "language-data/en-gb/spelling.aff", "dict-en-gb", "aff", 64 << 10),
+    ("dict-en-gb-dic", "language-data/en-gb/spelling.dic", "dict-en-gb", "dic", 4 << 20),
+    ("dict-en-ca-aff", "language-data/en-ca/spelling.aff", "dict-en-ca", "aff", 64 << 10),
+    ("dict-en-ca-dic", "language-data/en-ca/spelling.dic", "dict-en-ca", "dic", 4 << 20),
+    ("dict-en-au-aff", "language-data/en-au/spelling.aff", "dict-en-au", "aff", 64 << 10),
+    ("dict-en-au-dic", "language-data/en-au/spelling.dic", "dict-en-au", "dic", 4 << 20),
 ];
+
+/// What the key of a dictionary's row starts with: all of them are served, or, from a build made without the language data, none.
+pub(super) const DICTIONARY_PREFIX: &str = "dict-";
+
+/// The most bytes the program takes of a catalog (`diacraft_ui_egui::Asset::limit`).
+pub(super) const CATALOG_LIMIT: u64 = 512 << 10;
+
+/// An asset the site serves: the key, the path of its source (from the repository, or from the language data for a dictionary), the stem and extension of its name and
+/// the most bytes of it.
+pub(super) struct Row {
+    pub(super) key: &'static str,
+    pub(super) source: String,
+    pub(super) stem: &'static str,
+    pub(super) extension: &'static str,
+    pub(super) limit: u64,
+}
+
+impl Row {
+    pub(super) fn is_dictionary(&self) -> bool {
+        self.key.starts_with(DICTIONARY_PREFIX)
+    }
+}
+
+/// Every asset of the site: the table's and a catalog for each language the programs are offered in (the web module carries no catalog).
+pub(super) fn rows() -> Vec<Row> {
+    let listed = ASSETS.iter().map(|&(key, source, stem, extension, limit)| Row { key, source: source.to_owned(), stem, extension, limit });
+    let catalogs = diacraft_i18n::CATALOG_ASSETS.iter().map(|&(code, key)| Row {
+        key,
+        source: format!("i18n/app/locales/{code}/diacraft.tsv"),
+        stem: key,
+        extension: "tsv",
+        limit: CATALOG_LIMIT,
+    });
+    listed.chain(catalogs).collect()
+}
 
 /// The key of the row of [`ASSETS`] that is made from the help tree and not copied.
 const HELP_KEY: &str = "help-en";
@@ -147,8 +190,9 @@ fn only_file(app: &Path, extension: &str, skip: &str) -> Result<String, String> 
 }
 
 /// Makes the app of `app` (a copy of Trunk's build, its start script already moved into `start.js`) loadable in parts: cuts the module, copies the assets, writes the manifest and the
-/// loader, and returns the page with its preloads for the manifest and the parts in place of Trunk's one preload of the module. `root` is the repository, where the assets and the loader are.
-pub(super) fn finish(root: &Path, app: &Path, html: &str) -> Result<String, String> {
+/// loader, and returns the page with its preloads for the manifest and the parts in place of Trunk's one preload of the module. `root` is the repository, where the assets and the loader are,
+/// and `language_data` the checkout the dictionaries come from, when there is one.
+pub(super) fn finish(root: &Path, app: &Path, html: &str, language_data: Option<&Path>) -> Result<String, String> {
     let module_file = only_file(app, "wasm", "")?;
     let glue = only_file(app, "js", "start.js")?;
     let module_path = app.join(&module_file);
@@ -172,12 +216,12 @@ pub(super) fn finish(root: &Path, app: &Path, html: &str) -> Result<String, Stri
     let mut assets = serde_json::Map::new();
     let assets_dir = app.join(ASSETS_DIR);
     fs::create_dir_all(&assets_dir).map_err(|e| format!("{}: {e}", assets_dir.display()))?;
-    for (key, source, stem, extension, limit) in ASSETS {
-        let bytes = if key == HELP_KEY { help_pack(root, limit)? } else { read_bounded(&root.join(source), limit)? };
+    for row in rows() {
+        let Some(bytes) = asset_bytes(root, language_data, &row)? else { continue };
         let digest = sha256(&bytes);
-        let name = format!("{ASSETS_DIR}/{stem}-{}.{extension}", short(&digest));
+        let name = format!("{ASSETS_DIR}/{}-{}.{}", row.stem, short(&digest), row.extension);
         fs::write(app.join(&name), &bytes).map_err(|e| format!("{name}: {e}"))?;
-        assets.insert(key.to_owned(), json!({"file": name, "bytes": bytes.len(), "sha256": digest}));
+        assets.insert(row.key.to_owned(), json!({"file": name, "bytes": bytes.len(), "sha256": digest}));
     }
     let manifest = json!({
         "version": 1,
@@ -192,6 +236,15 @@ pub(super) fn finish(root: &Path, app: &Path, html: &str) -> Result<String, Stri
     fs::write(app.join("start.js"), loader).map_err(|e| format!("start.js: {e}"))?;
     let files: Vec<String> = parts.iter().filter_map(|part| part.get("file").and_then(Value::as_str).map(str::to_owned)).collect();
     preloads(html, &files)
+}
+
+/// The bytes of `row`: the packed help, a file of the language data for a dictionary (`None` without the data), or a file of the repository.
+fn asset_bytes(root: &Path, language_data: Option<&Path>, row: &Row) -> Result<Option<Vec<u8>>, String> {
+    if row.key == HELP_KEY {
+        return help_pack(root, row.limit).map(Some);
+    }
+    let folder = if row.is_dictionary() { language_data } else { Some(root) };
+    folder.map(|folder| read_bounded(&folder.join(&row.source), row.limit)).transpose()
 }
 
 /// The tags that make a browser start to fetch the manifest and the parts as soon as it has read the page: `<link rel="preload" as="fetch">`, which the loader's own fetches then
@@ -335,10 +388,32 @@ pub(super) fn check(app: &Path, files: &[(String, u64)], page: &str) -> Result<M
     // Nothing is in the two folders that the manifest does not name.
     let mut named: Vec<String> = names.clone();
     let assets = manifest.get("assets").and_then(Value::as_object).ok_or_else(|| format!("{MANIFEST}: no \"assets\""))?;
-    if assets.len() != ASSETS.len() {
-        return Err(format!("{MANIFEST}: {} assets, and the program fetches {}", assets.len(), ASSETS.len()));
+    check_assets(app, assets, &size_of, &mut named)?;
+    for (name, _) in files {
+        let in_folder = name.starts_with(&format!("{PARTS_DIR}/")) || name.starts_with(&format!("{ASSETS_DIR}/"));
+        if in_folder && !named.contains(name) {
+            return Err(format!("{name}: in the app's folder, and the manifest does not name it"));
+        }
     }
-    for (key, _, stem, extension, limit) in ASSETS {
+    check_preloads(page, &names)?;
+    Ok(Module { bytes: module_bytes, parts: sizes })
+}
+
+/// Holds each asset of the manifest to its name, size and hash and to the program's limit, and adds its file to `named`. The dictionaries are all there or none is.
+fn check_assets(
+    app: &Path,
+    assets: &serde_json::Map<String, Value>,
+    size_of: &dyn Fn(&str) -> Option<u64>,
+    named: &mut Vec<String>,
+) -> Result<(), String> {
+    let mut rows = rows();
+    if !assets.keys().any(|key| key.starts_with(DICTIONARY_PREFIX)) {
+        rows.retain(|row| !row.is_dictionary());
+    }
+    if assets.len() != rows.len() {
+        return Err(format!("{MANIFEST}: {} assets, and the program fetches {}", assets.len(), rows.len()));
+    }
+    for Row { key, stem, extension, limit, .. } in rows {
         let entry = assets.get(key).ok_or_else(|| format!("{MANIFEST}: no asset \"{key}\""))?;
         let file = str_of(entry, "file", key)?;
         let bytes = u64_of(entry, "bytes", key)?;
@@ -365,14 +440,7 @@ pub(super) fn check(app: &Path, files: &[(String, u64)], page: &str) -> Result<M
         }
         named.push(file.to_owned());
     }
-    for (name, _) in files {
-        let in_folder = name.starts_with(&format!("{PARTS_DIR}/")) || name.starts_with(&format!("{ASSETS_DIR}/"));
-        if in_folder && !named.contains(name) {
-            return Err(format!("{name}: in the app's folder, and the manifest does not name it"));
-        }
-    }
-    check_preloads(page, &names)?;
-    Ok(Module { bytes: module_bytes, parts: sizes })
+    Ok(())
 }
 
 /// The licence list is public text and is held to the names the rest of the site is, **except the lines the repository's own check keeps as the licences have them**

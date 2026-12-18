@@ -493,10 +493,3 @@ The SHA-256 of each board here, and the size and SHA-256 of the unmodified gener
 | [connector-styles/dashes-01](connector-styles/dashes-01.png) | `448bff1915bb0423981119cf0c97435ba1f1212beb16e57812472d8cade1f476` | 1586 × 992 | `20f1267bcf2eacf3ba25514beee564fd5103767f063614449a62e6a7bb90f512` |
 | [connector-styles/dashes-02](connector-styles/dashes-02.png) | `5a14724bc9bd82d3c94c740f3a0edb787024b21a2cec4c30b8f9a85ce7a7ab0b` | 1586 × 992 | `ecb16376d1e3127e34c1a57e5f4f499ab5f88e4c41b0b8c9f8ae0ee88d49e39d` |
 | [template-frames/quayside-folio](template-frames/quayside-folio.png) | `e4a33ae6624e81fe982adb922b26ef1485f86d046a3cf0f9713788d8e0992aa9` | 1774 × 887 | `8f5f5aa047201f60823216de8937efb5961f1ae763ffcf84e626ed6f2a10b845` |
-
-## Revision history
-
-| Date | Change | Summary |
-|---|---|---|
-| 2026-11-28 | minor | Adds two original embellishment boards and 23 recipes. |
-| 2026-11-28 | major | The 21 selected reference boards, their provenance, prompts and recipes |

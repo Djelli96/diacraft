@@ -10,6 +10,7 @@
 use clap::ArgMatches;
 use clap::error::{ContextKind, ErrorKind};
 use clap_complete::Shell;
+use diacraft_engine::file::ExcalidrawExport;
 use diacraft_engine::file_access::{READ_FLAG, RootRequest, WRITE_FLAG};
 use diacraft_engine::{guard, shown};
 use serde_json::Value;
@@ -195,19 +196,27 @@ pub enum Format {
     Png,
     Svg,
     Pdf,
+    /// A presentation: a slide for each page of the drawing, or for the one `--page` names.
+    Pptx,
     /// A web page: every page of the drawing (or the one `--page` names) as inline SVG in one file. `convert` does not write it.
     Html,
+    /// One page as an Excalidraw scene, alone or inside its picture.
+    Excalidraw(ExcalidrawExport),
 }
 
 impl Format {
     /// The format an output path's extension names, in any case; `None` for any other.
     pub fn of(path: &str) -> Option<Format> {
+        if let Some(scene) = ExcalidrawExport::of_path(std::path::Path::new(path)) {
+            return Some(Format::Excalidraw(scene));
+        }
         let extension = std::path::Path::new(path).extension()?.to_str()?;
         match extension.to_ascii_lowercase().as_str() {
             "png" => Some(Format::Png),
             "svg" => Some(Format::Svg),
             "pdf" => Some(Format::Pdf),
             "html" | "htm" => Some(Format::Html),
+            "pptx" => Some(Format::Pptx),
             _ => None,
         }
     }
@@ -218,6 +227,8 @@ impl Format {
             Format::Svg => "svg",
             Format::Pdf => "pdf",
             Format::Html => "html",
+            Format::Pptx => "pptx",
+            Format::Excalidraw(scene) => scene.extension(),
         }
     }
 }
@@ -505,7 +516,9 @@ fn export(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ExportArgs, String
     let file = single_file(sub, "`export` takes one drawing: a second file was given")?;
     let file = file.ok_or_else(|| "nothing to export: give the drawing's file".to_owned())?;
     let out = one(sub, "out")?.ok_or_else(|| "nowhere to write: give --out PATH".to_owned())?;
-    let format = Format::of(&out).ok_or_else(|| "--out must end in .png, .svg, .pdf or .html: that says what to write".to_owned())?;
+    let format = Format::of(&out).ok_or_else(|| {
+        "--out must end in .png, .svg, .pdf, .html, .pptx, .excalidraw, .excalidraw.png or .excalidraw.svg: that says what to write".to_owned()
+    })?;
     if format == Format::Html {
         // A web page is made of SVG pictures on white paper: the choices of a raster or a see-through picture are not its.
         if dpi.is_some() {
@@ -515,13 +528,26 @@ fn export(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ExportArgs, String
             return Err("--transparent is for a picture: a web page is drawn on white paper".to_owned());
         }
     }
-    if dpi.is_some() && format != Format::Png {
+    check_presentation_options(format, dpi, text.as_deref(), transparent)?;
+    check_export_options(format, dpi, text.is_some(), transparent)?;
+    Ok(ExportArgs { file, page, out, format, dpi, outlines: text.as_deref() == Some("outlines"), transparent })
+}
+
+/// The options of a picture that the type `format` has no use for.
+fn check_export_options(format: Format, dpi: Option<f64>, text: bool, transparent: bool) -> Result<(), String> {
+    if format == Format::Excalidraw(ExcalidrawExport::Scene) && (dpi.is_some() || text || transparent) {
+        return Err(
+            "--dpi, --text and --transparent are for a picture: an .excalidraw file holds the shapes of the page and not a picture of it".to_owned()
+        );
+    }
+    let png = matches!(format, Format::Png | Format::Excalidraw(ExcalidrawExport::Png));
+    if dpi.is_some() && !png {
         return Err("--dpi is for a PNG: an SVG is in CSS pixels and a PDF in points".to_owned());
     }
-    if text.is_some() && format == Format::Png {
+    if text && png {
         return Err("--text is for an SVG or a PDF: a PNG has only pixels".to_owned());
     }
-    Ok(ExportArgs { file, page, out, format, dpi, outlines: text.as_deref() == Some("outlines"), transparent })
+    Ok(())
 }
 
 /// The value of `--separator`: `comma`, `semicolon` or `tab`, in any letter case, as the word in lower case.
@@ -568,6 +594,17 @@ fn report(sub: &ArgMatches) -> Result<ReportArgs, String> {
     Ok(ReportArgs { file: Some(file), list, report, out, all_pages, page, separator })
 }
 
+/// The pictures of a presentation are drawn one way: it takes none of the choices of a picture but the page.
+fn check_presentation_options(format: Format, dpi: Option<f64>, text: Option<&str>, transparent: bool) -> Result<(), String> {
+    let given = [("--dpi", dpi.is_some()), ("--text", text.is_some()), ("--transparent", transparent)].into_iter().find(|(_, given)| *given);
+    match given {
+        Some((option, _)) if format == Format::Pptx => {
+            Err(format!("{option} is for a picture: each slide of a presentation is a page as a picture on white paper, at one resolution"))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// The one file a command was given, if it was given one, and the refusal `second` if it was given more.
 fn single_file(sub: &ArgMatches, second: &str) -> Result<Option<String>, String> {
     let mut files = many(sub, "file")?.into_iter();
@@ -591,12 +628,8 @@ fn convert(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ConvertArgs, Stri
     // A name ending in `.drawio.svg` or `.drawio.png` is a diagram inside that picture: a drawing type, and not the picture.
     // A web page is `export`'s: a page of a drawing is not a drawing type, and `convert` writes drawing types and pictures of one page.
     if let Some(format) = Format::of(&out).filter(|format| *format != Format::Html && crate::convert::drawing_type(&out).is_none()) {
-        if dpi.is_some() && format != Format::Png {
-            return Err("--dpi is for a PNG: an SVG is in CSS pixels and a PDF in points".to_owned());
-        }
-        if text.is_some() && format == Format::Png {
-            return Err("--text is for an SVG or a PDF: a PNG has only pixels".to_owned());
-        }
+        check_presentation_options(format, dpi, text.as_deref(), transparent)?;
+        check_export_options(format, dpi, text.is_some(), transparent)?;
         let to = ConvertTo::Picture(ExportArgs {
             file: file.clone(),
             page,

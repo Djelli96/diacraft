@@ -2,7 +2,7 @@
 id: paste-special
 title: Choose what a paste takes with Paste Special
 summary: Paste one form of what the clipboard holds, such as a picture instead of shapes, or text instead of HTML.
-keywords: paste special, paste as, format, clipboard, picture, PNG, SVG, bitmap, text, unformatted, HTML, rich text, files, choose
+keywords: paste special, paste as, format, clipboard, picture, PNG, SVG, bitmap, GIF, text, unformatted, HTML, rich text, files, excalidraw, scene, choose
 site: no
 ---
 A program that copies something often puts it on the clipboard in several forms at once: a drawing as SVG and as a PNG picture, a web page as HTML and as plain text. [Paste](ctl:PasteMenu) takes the first form DiaCraft reads. Paste Special lists every form DiaCraft reads and lets you choose one.
@@ -14,7 +14,9 @@ A program that copies something often puts it on the clipboard in several forms 
 3. In the **As** list, choose the form to paste. The **Result** line under it says what you get: shapes you can edit, a picture, or a text box.
 4. Choose **OK**.
 
-The list shows the forms in the order Paste tries them, and the first one is selected: it is the one Paste would take. A form is listed once however many names the clipboard gives it. The names you may see are DiaCraft Shapes, SVG, Enhanced Metafile, Windows Metafile, PNG, Bitmap, BMP, TIFF, JPEG, HTML, Rich Text, Unformatted Unicode Text and Files.
+The list shows the forms in the order Paste tries them, and the first one is selected: it is the one Paste would take. A form is listed once however many names the clipboard gives it. The names you may see are DiaCraft Shapes, SVG, Enhanced Metafile, Windows Metafile, PNG, Bitmap, BMP, TIFF, JPEG, GIF, HTML, Rich Text, Excalidraw Scene, Unformatted Unicode Text and Files.
+
+A scene copied in Excalidraw is text on the clipboard. It is listed as **Excalidraw Scene**, which pastes its shapes, before **Unformatted Unicode Text**, which pastes its words.
 
 What you paste goes where Paste would put it: from the right-click menu, where you clicked, and after a click on an empty part of the page with nothing selected, at that click. It is one step of Undo, and it is selected afterwards.
 

@@ -241,6 +241,57 @@ fn an_address_the_page_may_not_hold_is_drawn_plain_and_counted() {
     assert_eq!(html.matches("<a href=").count() - 2, 1, "the nav's two links aside, one link is written");
 }
 
+/// A background page that is a page of the file too: its shapes are drawn behind each page that uses it, and the id of a shape a link points at is written once, in the picture of the
+/// background page itself. Catches an id that is in the file twice.
+#[test]
+fn a_background_page_that_is_exported_too_gives_an_anchor_its_id_once() {
+    let mut links = HtmlLinks::new();
+    links.set_link(1, 7, web("#shape-9-1"));
+    links.add_anchor(9, 1);
+    let pages = vec![HtmlPage { id: 9, name: "BG".to_owned(), data: Vec::new() }, HtmlPage { id: 1, name: "Ground".to_owned(), data: Vec::new() }];
+    let html = written(&fixture(), &pages, links, &options());
+    let ids = values_of(&html, "id");
+    assert_eq!(ids.iter().filter(|id| id.as_str() == "shape-9-1").count(), 1, "{ids:?}");
+    let pictures = svgs(&html);
+    assert!(named(&pictures[0], "g").iter().any(|g| g.attr("id") == Some("shape-9-1")), "the background page's own picture holds it");
+    assert!(named(&pictures[1], "g").iter().all(|g| g.attr("id") != Some("shape-9-1")), "the page that uses it does not");
+}
+
+/// A link that is left out is counted once, however many pictures draw its shape: a shape of a background page is drawn again behind each page that uses the page.
+/// Catches a count of refused links that grows with the pictures.
+#[test]
+fn a_link_left_out_of_a_background_page_is_counted_once() {
+    let group = rect(10, 0.5, 0.5, 2.0, 1.0).group().child(rect(11, 0.6, 0.6, 0.5, 0.5));
+    let bg = page(4.0, 4.0).name("BG").background().shape(group);
+    let doc = base().page(9, bg).page(1, page(4.0, 4.0).name("Ground").back_page(9)).page(2, page(4.0, 4.0).name("First").back_page(9)).build();
+    let mut links = HtmlLinks::new();
+    links.set_link(9, 10, web("https://example.org/group"));
+    links.set_link(9, 11, web("https://example.org/member"));
+    let pages = [(9, "BG"), (1, "Ground"), (2, "First")].map(|(id, name)| HtmlPage { id, name: name.to_owned(), data: Vec::new() }).to_vec();
+    let made = export_html(&mut Renderer::new(), &doc, &pages, &Arc::new(links), &options(), export_limits()).expect("exports");
+    assert_eq!(made.dropped_links, 1, "the member's link, once");
+}
+
+/// A shape inside a linked group is not written with a link of its own: a link inside a link is not followed, so it is left out and counted with the others that are not written.
+/// Catches a member's `<a>` inside the group's `<a>`.
+#[test]
+fn a_link_inside_a_linked_group_is_left_out_and_counted() {
+    let group = rect(10, 0.5, 0.5, 2.0, 1.0).group().child(rect(11, 0.6, 0.6, 0.5, 0.5)).child(rect(12, 1.5, 0.6, 0.5, 0.5));
+    let doc = base().page(1, page(4.0, 4.0).name("Ground").shape(group).shape(rect(13, 3.0, 3.0, 0.5, 0.5))).build();
+    let mut links = HtmlLinks::new();
+    links.set_link(1, 10, web("https://example.org/group"));
+    links.set_link(1, 11, web("https://example.org/member"));
+    links.set_link(1, 13, web("https://example.org/alone"));
+    let pages = vec![HtmlPage { id: 1, name: "Ground".to_owned(), data: Vec::new() }];
+    let made = export_html(&mut Renderer::new(), &doc, &pages, &Arc::new(links), &options(), export_limits()).expect("exports");
+    assert_eq!(made.dropped_links, 1, "the member's link is the one that is left out");
+    let html = String::from_utf8(made.bytes).expect("UTF-8");
+    assert!(html.contains("example.org/group") && html.contains("example.org/alone") && !html.contains("example.org/member"), "{html}");
+    for anchor in named(&svgs(&html)[0], "a") {
+        assert_eq!(named(anchor, "a").len(), 1, "no link holds another");
+    }
+}
+
 /// A shape a link points at has its own group with an id of numbers only, so `#shape-<page>-<id>` leads to it.
 #[test]
 fn a_shape_a_link_points_at_has_a_group_with_a_numbered_id() {

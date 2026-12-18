@@ -32,10 +32,6 @@ impl Record {
         serde_json::to_string(&self.0).ok().filter(|text| text.len() <= MAX_RECORD_BYTES)
     }
 
-    pub(super) fn has(&self, set: &str) -> bool {
-        self.0.contains_key(set)
-    }
-
     fn row_of(&self, given: &Given) -> Option<&str> {
         self.0.get(&given.set)?.get(&given.row).map(String::as_str)
     }

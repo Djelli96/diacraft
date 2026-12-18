@@ -57,11 +57,11 @@ enum Phase {
     Reading(Box<dyn PendingAnswer<OneRead>>),
 }
 
-/// The list of the clipboard's formats the open Paste menu asked for, which says whether the item is quiet.
+/// The list of the clipboard's formats the open menu asked for, which says whether its Paste is quiet.
 pub(crate) struct LinkProbe {
     pending: Option<Box<dyn PendingAnswer<Result<Listed, String>>>>,
-    /// Whether it holds a format that may give a link, once listed; why it could not be listed.
-    linkable: Option<Result<bool, String>>,
+    /// The formats it listed, once listed; why it could not be listed.
+    listed: Option<Result<Listed, String>>,
     document: u64,
     /// The pass of the window that last drew the item: one that is not drawn drops it.
     kept: u64,
@@ -126,16 +126,43 @@ impl DiacraftApp {
         if !self.system_clipboard.as_ref().is_some_and(|host| host.lists_formats()) {
             return Err("there is no system clipboard here whose formats can be listed".to_owned());
         }
-        match self.board.link_probe.as_ref().filter(|probe| probe.document == self.session.document_serial()).map(|probe| &probe.linkable) {
+        match self.board.link_probe.as_ref().filter(|probe| probe.document == self.session.document_serial()).map(|probe| &probe.listed) {
             Some(None) => Err("reading what the clipboard holds".to_owned()),
-            Some(Some(Ok(false))) => Err("the clipboard holds no address and no DiaCraft shapes to link to".to_owned()),
+            Some(Some(Ok(listed))) if !linkable(listed) => Err("the clipboard holds no address and no DiaCraft shapes to link to".to_owned()),
             // Not listed (the menu is closed), listed with something to read, or a list that failed: the command reads and says what it found.
-            None | Some(Some(Ok(true) | Err(_))) => Ok(()),
+            None | Some(Some(Ok(_) | Err(_))) => Ok(()),
         }
+    }
+
+    /// The verdict of the open text's Paste while the menu lists the clipboard's formats: `None` where the window cannot list them before the
+    /// paste key (no host, a browser, or a program's frame), where the row's own rule stands.
+    pub(crate) fn text_paste_verdict(&self) -> Option<Result<(), String>> {
+        if self.automated() || !self.system_clipboard.as_ref().is_some_and(|host| host.lists_formats()) {
+            return None;
+        }
+        let probe = self.board.link_probe.as_ref().filter(|probe| probe.document == self.session.document_serial());
+        Some(match probe.and_then(|probe| probe.listed.as_ref()) {
+            None => Err("reading what the clipboard holds".to_owned()),
+            Some(Ok(listed)) if listed.formats.contains(&PasteFormat::Text) => Ok(()),
+            Some(Ok(_)) => Err("the clipboard holds no text".to_owned()),
+            // A list that failed leaves the paste to the key, which reads the clipboard when it is pressed.
+            Some(Err(_)) => Ok(()),
+        })
     }
 
     /// The open Paste menu draws the item in this pass: its list of the clipboard's formats is kept, and started when there is none.
     pub(crate) fn keep_link_probe(&mut self, ctx: &egui::Context) {
+        self.keep_clipboard_probe(ctx, self.paste_hyperlink_lists());
+    }
+
+    /// The menu of the open text draws its Paste row in this pass: its list of the clipboard's formats is kept, and started when there is none.
+    pub(crate) fn keep_text_paste_probe(&mut self, ctx: &egui::Context) {
+        let lists = !self.automated() && self.system_clipboard.as_ref().is_some_and(|host| host.lists_formats());
+        self.keep_clipboard_probe(ctx, lists);
+    }
+
+    /// Keeps the list of the clipboard's formats while a menu asks for it, and starts one when `start` says the host can list them.
+    fn keep_clipboard_probe(&mut self, ctx: &egui::Context, start: bool) {
         let pass = ctx.cumulative_pass_nr();
         let document = self.session.document_serial();
         if let Some(probe) = self.board.link_probe.as_mut().filter(|probe| probe.document == document) {
@@ -143,9 +170,9 @@ impl DiacraftApp {
             return;
         }
         let wake = self.clipboard_wake();
-        let pending = if self.paste_hyperlink_lists() { self.system_clipboard.as_mut().and_then(|host| host.list_formats(wake)) } else { None };
+        let pending = if start { self.system_clipboard.as_mut().and_then(|host| host.list_formats(wake)) } else { None };
         // A host that cannot list leaves the item quiet by its own rule: nothing is kept.
-        self.board.link_probe = pending.map(|pending| LinkProbe { pending: Some(pending), linkable: None, document, kept: pass });
+        self.board.link_probe = pending.map(|pending| LinkProbe { pending: Some(pending), listed: None, document, kept: pass });
     }
 
     /// Whether the item would be listed for: everything [`Self::paste_hyperlink_enabled`] asks but what the clipboard holds.
@@ -186,7 +213,7 @@ impl DiacraftApp {
             && let Some(answer) = probe.pending.as_mut().and_then(|pending| pending.poll())
         {
             probe.pending = None;
-            probe.linkable = Some(answer.map(|listed| linkable(&listed)));
+            probe.listed = Some(answer);
         }
         let Some(reading) = self.board.link.take() else { return };
         if reading.document != document {

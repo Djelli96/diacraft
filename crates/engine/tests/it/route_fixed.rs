@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, CellEdit, CellWrite, Document, Owner, Section, Shape, SheetRef, Value, WriteOrigin};
+use diacraft_doc::{Cell, CellAddr, CellEdit, CellName, CellWrite, Document, Owner, Row, Section, Shape, SheetRef, Value, WriteOrigin};
 use diacraft_engine::Session;
 use diacraft_engine::draw::{Reroute, connector_reroute};
 use serde_json::json;
@@ -329,4 +329,72 @@ fn a_freely_connector_is_routed_again_and_not_followed() {
     // A new route by the style: out a quarter inch, up, in: not the hand path's corners.
     let r = route(doc(&s), c);
     assert!(r.len() <= 4, "routed again by the style: {r:?}");
+}
+
+/// Gives connector `c` a path of 45 points: out of A, up, 40 slanted legs across between y = 6 and y = 6.5, down, and into B.
+fn long_path(s: &mut Session, c: u32) -> Vec<P> {
+    let across = (0..=40).map(|step| (4.0 + f64::from(step) * 0.1, if step % 2 == 0 { 6.0 } else { 6.5 }));
+    let path: Vec<P> = [(3.75, 4.0), (4.0, 4.0)].into_iter().chain(across).chain([(8.0, 4.0), (8.25, 4.0)]).collect();
+    // The connector is level, so a place in its frame is one on the page moved by its begin.
+    let (begin, first) = (end_cells(doc(s), c).0, geometry(doc(s), c)[0].clone());
+    let mut section = Section::new("Geometry", Some(0));
+    for (ix, at) in (1_u32..).zip(&path) {
+        let mut row = Row { ix: Some(ix), row_type: Some(Arc::from(if ix == 1 { "MoveTo" } else { "LineTo" })), ..Row::default() };
+        for (name, number) in [("X", at.0 - begin.0 + first.1), ("Y", at.1 - begin.1 + first.2)] {
+            row.cells.insert(CellName::new(name), Cell::constant(Value::from_number(number).unwrap()));
+        }
+        section.append_row(Arc::new(row));
+    }
+    s.edit("a long path", |d| {
+        let page = d.pages.get_mut(0).map(Arc::make_mut).unwrap();
+        let at = page.shapes.iter().position(|x| x.id == c).unwrap();
+        let mut shape = Shape::clone(page.shapes.get(at).unwrap());
+        let sheet = Arc::make_mut(&mut shape.sheet);
+        sheet.sections.retain(|x| x.name.as_str() != "Geometry");
+        sheet.push_section(Arc::new(section));
+        page.shapes.set(at, Arc::new(shape)).unwrap();
+        Ok(())
+    })
+    .unwrap();
+    assert_route("the long path", &route(doc(s), c), &path);
+    path
+}
+
+/// A path longer than a hand edit makes follows its ends too, whatever its setting, in a drawing read from a file of either kind.
+#[test]
+fn a_long_path_of_an_opened_drawing_follows_its_ends_square() {
+    let dir = crate::native_common::Dir::new();
+    for (extension, word) in
+        ["vsdx", "diacraft"].into_iter().flat_map(|extension| ["never", "as_needed", "on_crossover"].map(|word| (extension, word)))
+    {
+        let what = format!("{extension}, {word}");
+        let (mut s, _, b, c) = hand_pair();
+        let mut path = long_path(&mut s, c);
+        set(&mut s, c, word);
+        let file = dir.path(&format!("{word}.{extension}"));
+        run(&mut s, "file.save_as", json!({"path": file}));
+        let mut s = Session::isolated();
+        run(&mut s, "file.open", json!({"path": file}));
+        assert_route_within(&what, &route(doc(&s), c), &path, 1.0e-6);
+        mv(&mut s, b, 0.5, 1.0);
+        let count = path.len();
+        path[count - 2] = (8.0, 5.0);
+        path[count - 1] = (8.75, 5.0);
+        assert_route_within(&what, &route(doc(&s), c), &path, 1.0e-6);
+        assert_eq!(check_session(&s), Ok(()), "{what}");
+    }
+}
+
+/// The end that comes back past its corner folds a long path as it does a short one: 1 and 3 take a new route, and 2 keeps the fold.
+#[test]
+fn a_long_path_folded_by_its_end_leg_is_made_again_unless_it_never_is() {
+    for (word, is_made_again) in [("never", false), ("as_needed", true), ("on_crossover", true)] {
+        let (mut s, _, b, c) = hand_pair();
+        let path = long_path(&mut s, c);
+        set(&mut s, c, word);
+        mv(&mut s, b, -1.0, -2.0);
+        let now = route(doc(&s), c);
+        assert_eq!(now.len() < path.len(), is_made_again, "{word}: {now:?}");
+        assert_eq!(check_session(&s), Ok(()), "{word}");
+    }
 }

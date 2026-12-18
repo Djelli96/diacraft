@@ -23,13 +23,11 @@ pub(super) fn of(stencil: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::panic)]
-
     use std::collections::BTreeSet;
 
     use super::*;
 
-    /// The words no row holds: they name no subject, or only mark one of DiaCraft's titles.
+    /// The words no row holds but Basic Shapes' `shapes`: they name no subject, or only mark one of DiaCraft's titles.
     const NEVER: [&str; 6] = ["shapes", "shape", "stencil", "diagram", "classic", "3d"];
 
     /// The stencils with no subject words (census): every one of their shapes is found by its own name and search words alone.
@@ -74,13 +72,51 @@ mod tests {
             if words.to_lowercase() != words || each.iter().any(|w| w.is_empty() || w.contains(',') || w.contains(' ')) {
                 wrong.push(format!("{id}: not lower case words with a comma and a space between them: {words:?}"));
             }
-            let generic: Vec<&&str> = each.iter().filter(|w| NEVER.contains(w)).collect();
+            // Basic Shapes alone may hold `shapes`: the reference's search finds its shapes by the word.
+            let generic: Vec<&&str> = each.iter().filter(|w| NEVER.contains(w) && !(id == "basic" && **w == "shapes")).collect();
             if !generic.is_empty() {
                 wrong.push(format!("{id}: holds {generic:?}"));
             }
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
         assert!(count > 0, "the table has lines");
+    }
+
+    /// Basic Shapes holds `shapes`, which no other row may hold; the Electrical Engineering rows whose shapes the census read found without `electrical` do not hold it, and the rows it
+    /// found with it keep it.
+    #[test]
+    fn basic_holds_shapes_and_the_electrical_rows_hold_what_was_read() {
+        const WITHOUT_ELECTRICAL: [(&str, &str); 13] = [
+            ("ee-fundamental-items", "circuit, wiring, schematic"),
+            ("ee-fundamental-items-classic", "circuit, wiring, schematic"),
+            ("ee-semiconductors", "semiconductors, semiconductor, electron, tubes, tube, circuit, wiring, schematic"),
+            ("ee-semiconductors-classic", "semiconductors, semiconductor, electron, tubes, tube, circuit, wiring, schematic"),
+            ("ee-switches-relays", "switches, switch, relays, relay, circuit, wiring, schematic"),
+            ("ee-switches-relays-classic", "switches, switch, relays, relay, circuit, wiring, schematic"),
+            ("ee-ic-components", "integrated, circuit, ic, component, components, wiring, schematic"),
+            ("ee-analog-digital-logic", "analog, analogue, digital, logic, gate, circuit, wiring"),
+            ("ee-maintenance-symbols", "maintenance, symbol, symbols, wiring"),
+            ("ee-maps-charts", "radio, station, map, chart"),
+            ("ee-rotating-mechanical", "rotating, equipment, mechanical, circuit, wiring, schematic"),
+            ("ee-terminals-connectors", "terminals, terminal, connectors, connector, circuit, wiring, schematic"),
+            ("ee-vhf-uhf-shf", "vhf, uhf, shf, radio, microwave, circuit"),
+        ];
+        assert_eq!(of("basic"), "basic, geometry, shapes");
+        for (id, words) in WITHOUT_ELECTRICAL {
+            assert_eq!(of(id), words, "{id}");
+        }
+        const WITH_ELECTRICAL: [&str; 7] = [
+            "ee-transmission-paths",
+            "ee-transmission-paths-classic",
+            "ee-qualifying-symbols",
+            "ee-qualifying-symbols-classic",
+            "ee-composite-assemblies",
+            "ee-telecom",
+            "ee-transformers-windings",
+        ];
+        for id in WITH_ELECTRICAL {
+            assert!(of(id).split(", ").any(|word| word == "electrical"), "{id}: {}", of(id));
+        }
     }
 
     #[test]

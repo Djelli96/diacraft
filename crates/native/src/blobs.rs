@@ -7,6 +7,11 @@
 //! joins two different strings (FNV over 64 bits is easy to collide on purpose). The media type takes no part in this: a byte string used under two media types is one
 //! blob, and its record carries the media type of its first use. [`BlobTable::with_hash`] is the seam a test uses to make every stamp equal.
 //!
+//! **A bucket is capped.** A new byte string is compared with at most [`BUCKET_MAX`](diacraft_sheetxml::model::BUCKET_MAX) byte strings of its size and stamp
+//! ([`StampBucket`]), so that a model made of collisions costs a few comparisons for a byte string and not as many as there are blobs. A byte string past a full bucket
+//! that is equal to none in it is a blob of its own, and a later copy of it is another blob. An honest model never has more than a few byte strings with one stamp, so
+//! nothing it holds is stored twice.
+//!
 //! **Storing.** A blob whose first bytes are a PNG, JPEG or GIF signature or `PK\x03\x04` is stored (method 0), since these are compressed already; any other blob is
 //! deflated at the package's one level ([`stored`]). **A blob is never parsed, opened as a package or run** (1.3, 2.6): a macro project or an embedded object that a
 //! drawing holds is copied as bytes and nothing else.
@@ -15,7 +20,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use diacraft_container::limits::MAX_PARTS;
-use diacraft_sheetxml::model::{BlobId, BlobSink, BlobSource, CodecError, Stamp, stamp_of_bytes};
+use diacraft_sheetxml::model::{BlobId, BlobSink, BlobSource, CodecError, Stamp, StampBucket, stamp_of_bytes};
 
 /// Whether a blob is stored and not deflated: its first bytes are a PNG signature, a JPEG signature, a GIF signature, or `PK\x03\x04`.
 pub fn stored(bytes: &[u8]) -> bool {
@@ -30,7 +35,7 @@ pub fn stored(bytes: &[u8]) -> bool {
 /// puts byte strings into and the source its check of the save reads them from.
 pub struct BlobTable {
     entries: Vec<(Arc<[u8]>, String)>,
-    by_stamp: HashMap<(usize, Stamp), Vec<u32>>,
+    by_stamp: HashMap<(usize, Stamp), StampBucket>,
     by_pointer: HashMap<(usize, usize), u32>,
     hash: fn(&[u8]) -> Stamp,
 }
@@ -79,21 +84,19 @@ fn pointer_key(bytes: &Arc<[u8]>) -> (usize, usize) {
     (Arc::as_ptr(bytes).cast::<u8>().addr(), bytes.len())
 }
 
-impl BlobSink for BlobTable {
-    fn put(&mut self, bytes: &Arc<[u8]>, media_type: &str) -> Result<BlobId, CodecError> {
+impl BlobTable {
+    /// [`BlobSink::put`], where `same` says whether two byte strings are equal: the one place the table reads two blobs together.
+    fn put_by(&mut self, bytes: &Arc<[u8]>, media_type: &str, same: &mut impl FnMut(&[u8], &[u8]) -> bool) -> Result<BlobId, CodecError> {
         // The address of an `Arc` this table holds is its own for as long as it holds it: no other allocation can have it.
         if let Some(id) = self.by_pointer.get(&pointer_key(bytes)) {
             return Ok(BlobId(*id));
         }
         let key = (bytes.len(), (self.hash)(bytes));
-        if let Some(ids) = self.by_stamp.get(&key) {
-            for id in ids {
-                if let Some((held, _)) = usize::try_from(*id).ok().and_then(|at| self.entries.get(at))
-                    && **held == **bytes
-                {
-                    // Not entered by address: this table does not hold `bytes`, and an allocation the model lets go of may be given to other bytes.
-                    return Ok(BlobId(*id));
-                }
+        if let Some(bucket) = self.by_stamp.get(&key) {
+            let found = bucket.find(|id| usize::try_from(id).ok().and_then(|at| self.entries.get(at)).is_some_and(|(held, _)| same(held, bytes)));
+            if let Some(id) = found {
+                // Not entered by address: this table does not hold `bytes`, and an allocation the model lets go of may be given to other bytes.
+                return Ok(BlobId(id));
             }
         }
         if self.entries.len() >= MAX_PARTS {
@@ -101,9 +104,16 @@ impl BlobSink for BlobTable {
         }
         let id = u32::try_from(self.entries.len()).map_err(|_| CodecError::Limit { what: "blobs", max: u64::from(u32::MAX) })?;
         self.entries.push((Arc::clone(bytes), media_type.to_owned()));
-        self.by_stamp.entry(key).or_default().push(id);
+        // A full bucket takes no more: this blob is found by its address and never by its stamp.
+        self.by_stamp.entry(key).or_default().add(id);
         self.by_pointer.insert(pointer_key(bytes), id);
         Ok(BlobId(id))
+    }
+}
+
+impl BlobSink for BlobTable {
+    fn put(&mut self, bytes: &Arc<[u8]>, media_type: &str) -> Result<BlobId, CodecError> {
+        self.put_by(bytes, media_type, &mut |held, new| held == new)
     }
 }
 
@@ -112,3 +122,6 @@ impl BlobSource for BlobTable {
         self.arc(id.0).cloned()
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -10,9 +10,10 @@
 //! **The keys the pane takes are taken out of the frame** before the shortcuts and the drawing's keys read it, so that Right, Delete or Ctrl+A in
 //! the gallery never move, delete or select the shapes of the page. The other shortcuts (Undo, Save) stay.
 
-use egui::{Context, Event, EventFilter, Id, Key, Modifiers, Pos2, Rect, Response, Ui};
+use egui::{Context, Event, EventFilter, Id, Key, Modifiers, Rect, Response, Ui};
 
 use crate::app::DiacraftApp;
+use crate::edit::keyboard_menu::{MenuAgain, opened_again};
 use crate::stencils::selection::Move;
 
 /// A part of the pane that takes the keyboard.
@@ -73,13 +74,9 @@ impl Part {
     }
 }
 
-/// A menu the keyboard asked for (Shift+F10): the widget it belongs to, where it opens, and whether it is still to open.
+/// A menu the keyboard or a second right click asked for.
 #[derive(Clone, Copy, Debug)]
-pub struct KeyboardMenu {
-    pub widget: Id,
-    pub at: Pos2,
-    pub fresh: bool,
-}
+pub struct KeyboardMenu(MenuAgain);
 
 /// A part as the last frame drew it.
 #[derive(Clone, Debug)]
@@ -121,16 +118,10 @@ impl DiacraftApp {
     /// The right-click menu of `response`, a part of the pane, which Shift+F10 opens under it.
     pub(super) fn shapes_context_menu<'a>(&mut self, response: &Response) -> egui::Popup<'a> {
         let popup = egui::Popup::context_menu(response).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-        let Some(menu) = self.ui.stencils.pane.keyboard_menu.filter(|m| m.widget == response.id) else { return popup };
-        if menu.fresh {
-            self.ui.stencils.pane.keyboard_menu = Some(KeyboardMenu { fresh: false, ..menu });
-            popup.at_position(menu.at).open_memory(Some(egui::SetOpenCommand::Bool(true)))
-        } else if egui::Popup::is_id_open(&response.ctx, response.id.with("popup")) {
-            popup.at_position(menu.at)
-        } else {
-            self.ui.stencils.pane.keyboard_menu = None;
-            popup
-        }
+        let mut menu = self.ui.stencils.pane.keyboard_menu.map(|m| m.0);
+        let popup = opened_again(popup, response, &mut menu);
+        self.ui.stencils.pane.keyboard_menu = menu.map(KeyboardMenu);
+        popup
     }
 
     /// Notes that `response` is the part `part` of the pane, and gives egui the keys it keeps while it has the focus.
@@ -156,6 +147,15 @@ impl DiacraftApp {
         let here = focused.and_then(|id| self.ui.stencils.pane.parts.iter().find(|d| d.id == id)).cloned();
         if take_alone(ctx, Key::F6) {
             self.toggle_pane_focus(ctx, here.as_ref());
+            return;
+        }
+        // A pane's menu button, which F6 reached: Alt+Space or Shift+F10 opens its menu, whose first row is Float Window or Dock Window.
+        if let Some(button) = focused.filter(|id| self.ui.panes.buttons.iter().any(|(_, b)| b == id))
+            && (take(ctx, Modifiers::ALT, Key::Space) || take(ctx, Modifiers::SHIFT, Key::F10))
+        {
+            egui::Popup::open_id(ctx, button.with("popup"));
+            self.ui.panes.focus_menu = true;
+            ctx.request_repaint();
             return;
         }
         let Some(here) = here else { return };
@@ -191,15 +191,22 @@ impl DiacraftApp {
         [of(0).next(), of(1).next(), of(2).next(), title, tile].into_iter().flatten().chain(of(5)).cloned().collect()
     }
 
-    /// F6: into the pane at its top, or back to the drawing from it.
+    /// F6: into the Shapes pane at its top, on to the menu button of each pane in turn (the floating ones too), and back to the drawing after the last.
     fn toggle_pane_focus(&mut self, ctx: &Context, here: Option<&Drawn>) {
-        match here {
-            Some(drawn) => ctx.memory_mut(|m| m.surrender_focus(drawn.id)),
-            None => {
-                if let Some(first) = self.stops().first() {
-                    ctx.memory_mut(|m| m.request_focus(first.id));
-                }
-            }
+        let buttons: Vec<Id> = self.ui.panes.buttons.iter().map(|(_, id)| *id).collect();
+        let at = ctx.memory(|m| m.focused()).and_then(|id| buttons.iter().position(|b| *b == id));
+        let next = match (here, at) {
+            // On a pane's button: the next pane's, or the drawing after the last.
+            (_, Some(i)) => buttons.get(i + 1).copied().ok_or(buttons.get(i).copied()),
+            // In the Shapes pane: the first pane's button, or the drawing when none is open.
+            (Some(drawn), None) => buttons.first().copied().ok_or(Some(drawn.id)),
+            // Elsewhere: the Shapes pane at its top, else the first pane's button.
+            (None, None) => self.stops().first().map(|d| d.id).or_else(|| buttons.first().copied()).ok_or(None),
+        };
+        match next {
+            Ok(id) => ctx.memory_mut(|m| m.request_focus(id)),
+            Err(Some(id)) => ctx.memory_mut(|m| m.surrender_focus(id)),
+            Err(None) => {}
         }
     }
 
@@ -231,7 +238,8 @@ impl DiacraftApp {
 
     /// Asks for the menu of `here`, which opens under it in this frame.
     fn ask_menu(&mut self, ctx: &Context, here: &Drawn) {
-        self.ui.stencils.pane.keyboard_menu = Some(KeyboardMenu { widget: here.id, at: here.rect.left_bottom(), fresh: true });
+        self.ui.stencils.pane.keyboard_menu =
+            Some(KeyboardMenu(MenuAgain { widget: here.id, at: here.rect.left_bottom(), fresh: true, after: false }));
         ctx.request_repaint();
     }
 

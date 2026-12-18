@@ -449,3 +449,6 @@ mod tests {
         assert_eq!(pitch_and_family("Quillsans"), SWISS_VARIABLE);
     }
 }
+
+#[cfg(kani)]
+mod kani_proofs;

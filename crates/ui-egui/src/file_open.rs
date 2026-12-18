@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::control::ControlReply;
+use crate::data_file::chooser_closed;
 use crate::findings::{self, Finding};
 use crate::help::ScreenTips as _;
 use crate::theme::{self, Tokens, size};
@@ -230,7 +231,7 @@ pub fn refusal_text(name: &str, problem: OpenProblem) -> String {
         OpenProblem::Unreadable => format!("{name} could not be read from the disk."),
         OpenProblem::NotAPackage => {
             format!(
-                "{name} is not a drawing file DiaCraft can open. It opens .diacraft, .diacraft-stencil and .diacraft-template files, .vsdx, .vsdm, .vssx, .vssm, .vstx and .vstm files, OpenDocument drawings and templates (.odg, .otg and .fodg), .drawio and .dio files, and scene JSON drawings (.excalidraw and .json)."
+                "{name} is not a drawing file DiaCraft can open. It opens .diacraft, .diacraft-stencil and .diacraft-template files, .vsdx, .vsdm, .vssx, .vssm, .vstx and .vstm files, OpenDocument drawings and templates (.odg, .otg and .fodg), legacy XML drawings, stencils and templates (.vdx, .vsx and .vtx), .drawio and .dio files, scene JSON drawings (.excalidraw and .json), DOT graphs (.dot and .gv), GraphML graphs (.graphml), BPMN process models (.bpmn), and Mermaid flowcharts (.mmd and .mermaid)."
             )
         }
         OpenProblem::TooBig => format!("{name} is too big to open safely: it holds more than DiaCraft will read."),
@@ -244,7 +245,7 @@ pub fn refusal_text(name: &str, problem: OpenProblem) -> String {
 /// What a person is told when `name` could not be opened for this `problem`, as [`refusal_text`] says it, **except for a `.diacraft` file the engine refuses for a reason that is
 /// not that the file is no drawing**: one made by a newer version of the format, or one that needs a part this DiaCraft does not know. The engine reports both as
 /// [`OpenProblem::NotAPackage`] and says which in its own words (they begin `made by a newer DiaCraft (format 2.0)` and `the file needs a part`, the words of the format's
-/// section 2.4), and a person is told so: the file is not damaged and is no wrong kind, and a newer DiaCraft opens it.
+/// section 2.4), and a person is told so: the file is not damaged and is no wrong kind, and a newer DiaCraft opens it. **A damaged legacy XML drawing** says what is wrong, with the line and the column.
 pub fn refusal_words(name: &str, problem: OpenProblem, engine_words: &str) -> String {
     if problem == OpenProblem::NotAPackage {
         if let Some(rest) = engine_words.strip_prefix("made by a newer DiaCraft") {
@@ -264,6 +265,24 @@ pub fn refusal_words(name: &str, problem: OpenProblem, engine_words: &str) -> St
                 "{name} needs a part that this DiaCraft does not know, so it cannot be opened. It is not damaged: a newer DiaCraft may open it."
             );
         }
+    }
+    // A file named as a legacy XML type that holds no XML says so, in the engine's words: the same words the command line gives.
+    if problem == OpenProblem::NotAPackage && engine_words == diacraft_engine::legacyxmlfile::NO_XML {
+        return format!("{name} cannot be read: {engine_words}.");
+    }
+    // A Mermaid flowchart, a DOT graph, a GraphML graph or a BPMN model says why it is refused in its own words: a person can mend a text file.
+    if diacraft_engine::mermaidfile::is_refusal(name, engine_words)
+        || diacraft_engine::dotfile::is_refusal(name, engine_words)
+        || diacraft_engine::graphmlfile::is_refusal(name, engine_words)
+        || diacraft_engine::bpmnfile::is_refusal(name, engine_words)
+    {
+        return engine_words.to_owned();
+    }
+    // A legacy XML drawing says what is wrong with it and where, in the engine's words: a person can mend a text file.
+    if problem == OpenProblem::Damaged
+        && let Some(what) = engine_words.strip_prefix(diacraft_engine::legacyxmlfile::DAMAGED)
+    {
+        return format!("{name} cannot be read: {what}.");
     }
     refusal_text(name, problem)
 }
@@ -350,9 +369,10 @@ impl DiacraftApp {
         let (tx, rx) = channel();
         let wake = ctx.clone();
         let spawned = std::thread::Builder::new().name("diacraft-open-dialog".into()).spawn(move || {
-            // A dialog that panics is no file chosen.
-            let chosen = guard::catch_panic(|| picker()).ok().flatten();
-            let _ = tx.send(chosen);
+            // A chooser that failed answers nothing, so that the window says it closed: an answer of no file would look like Cancel.
+            if let Ok(chosen) = guard::catch_panic(|| picker()) {
+                let _ = tx.send(chosen);
+            }
             wake.request_repaint();
         });
         match spawned {
@@ -492,7 +512,10 @@ impl DiacraftApp {
                     }
                 }
                 Err(TryRecvError::Empty) => ctx.request_repaint_after(POLL),
-                Err(TryRecvError::Disconnected) => self.opening.pick = None,
+                Err(TryRecvError::Disconnected) => {
+                    self.opening.pick = None;
+                    self.set_notice(chooser_closed());
+                }
             }
         }
         let finished = match self.opening.job.as_ref().map(|j| j.done.try_recv()) {
@@ -530,10 +553,18 @@ impl DiacraftApp {
         };
         match outcome {
             Ok(opened) => {
-                // Apply Theme to New Shapes is the person's and not the drawing's: the session that replaces this one has it too.
+                // Apply Theme to New Shapes, the editing languages and the proofing settings are the person's and not the drawing's: the session that replaces this one has them too.
+                self.keep_session_settings();
                 let apply_theme = self.session.apply_theme_to_new_shapes();
+                let editing: Vec<String> = self.session.editing_languages().iter().map(|tag| tag.as_str().to_owned()).collect();
                 self.session = opened.session;
+                if let Some(store) = &self.my_shapes {
+                    self.session.set_my_shapes_store(Arc::clone(store));
+                }
                 self.session.set_apply_theme_to_new_shapes(apply_theme);
+                self.session.set_editing_languages(&editing);
+                self.give_proofing_settings();
+                self.offer_fetched_dictionaries();
                 self.stencils_after_open();
                 self.began_opened_drawing(&opened.result, Some(&job.path));
                 // After the drawing's own notices are cleared: the stencils that did not open again are said beside the drawing that was read.
@@ -865,6 +896,27 @@ mod tests {
         );
         assert_eq!(refusal_words("a", OpenProblem::Damaged, newer), refusal_text("a", OpenProblem::Damaged));
         assert_eq!(refusal_words("a", OpenProblem::NotAPackage, ""), refusal_text("a", OpenProblem::NotAPackage));
+    }
+
+    /// A file named as a legacy XML type that holds no XML is told in the words the command line gives, and only under the kind the engine gives them.
+    #[test]
+    fn a_legacy_xml_name_with_no_xml_is_told_in_the_engine_s_words() {
+        let words = diacraft_engine::legacyxmlfile::NO_XML;
+        assert_eq!(refusal_words("a.vdx", OpenProblem::NotAPackage, words), format!("a.vdx cannot be read: {words}."));
+        assert_eq!(refusal_words("a.vdx", OpenProblem::Damaged, words), refusal_text("a.vdx", OpenProblem::Damaged));
+        assert_eq!(
+            refusal_words("a.vdx", OpenProblem::NotAPackage, "this is not a legacy XML drawing"),
+            refusal_text("a.vdx", OpenProblem::NotAPackage)
+        );
+    }
+
+    #[test]
+    fn a_mermaid_file_is_refused_in_the_engine_s_words_with_the_line() {
+        let words = "flow.mmd is a Mermaid flowchart DiaCraft cannot read: line 3: a quote is not closed.";
+        for problem in [OpenProblem::Damaged, OpenProblem::NotAPackage, OpenProblem::TooBig] {
+            assert_eq!(refusal_words("flow.mmd", problem, words), words);
+            assert_eq!(refusal_words("flow.vsdx", problem, words), refusal_text("flow.vsdx", problem), "the words of another file are not repeated");
+        }
     }
 
     #[test]

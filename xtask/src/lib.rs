@@ -13,6 +13,7 @@ pub mod deny;
 pub mod docs_check;
 pub mod fuzzcheck;
 pub mod help;
+pub mod i18n;
 pub mod icons;
 pub mod kani;
 pub mod langdata;

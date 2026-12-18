@@ -417,34 +417,56 @@ fn bpmn_pool_is_dropped_at_every_scale_at_the_size_the_range_of_eight_gives() {
     }
 }
 
-/// **The same bug in another master.** Every master of every built-in stencil is dropped at the scales round the edge of the range of eight, 1:6, 1:7, 1:8, a hair over 1:8 (the edge counts a
-/// little over) and 8:1: none is refused, and the drawing is a valid one. (Only the Pool was, at the first three: the others take the drawing size of the master with no
-/// least held to it.)
-#[test]
-fn every_master_is_dropped_at_the_scales_round_the_edge_of_the_range() {
+/// **The same bug in another master.** Every master of every built-in stencil is dropped on a page at 1:`k`: none is refused, and the drawing is a valid one. The tests below take the
+/// scales round the edge of the range of eight, 1:6, 1:7, 1:8, a hair over 1:8 (the edge counts a little over) and 8:1, one scale each so that nextest runs them side
+/// by side. (Only the Pool was refused, at the first three: the others take the drawing size of the master with no least held to it.)
+fn every_master_is_dropped_at(k: f64) {
     let mut failed: Vec<String> = Vec::new();
-    for k in [6.0, 7.0, 8.0, 8.000_000_004, 0.125] {
-        // A Separator on a bare page is refused.
-        // A report master places no shape of its own but a report's table.
-        for spec in all_masters().filter(|spec| {
-            !spec.id.starts_with("xfunc.separator")
-                && spec.report().is_none()
-                && spec.built().is_none()
-                && !spec.is_pattern_only()
-                && !diacraft_engine::schedule::follows_another(spec.id)
-        }) {
-            let mut s = page_at(k);
-            match s.execute("shape.drop", &json!({"master": spec.id, "page": 1, "x": 5.3, "y": 4.1})) {
-                Err(e) => failed.push(format!("{} at 1:{k}: {e}", spec.id)),
-                Ok(_) => {
-                    if let Err(e) = check_session(&s) {
-                        failed.push(format!("{} at 1:{k}: {e}", spec.id));
-                    }
+    // A Separator on a bare page is refused.
+    // A report master places no shape of its own but a report's table.
+    for spec in all_masters().filter(|spec| {
+        !spec.id.starts_with("xfunc.separator")
+            && spec.report().is_none()
+            && spec.built().is_none()
+            && !spec.is_pattern_only()
+            && !diacraft_engine::schedule::follows_another(spec.id)
+    }) {
+        let mut s = page_at(k);
+        match s.execute("shape.drop", &json!({"master": spec.id, "page": 1, "x": 5.3, "y": 4.1})) {
+            Err(e) => failed.push(format!("{} at 1:{k}: {e}", spec.id)),
+            Ok(_) => {
+                if let Err(e) = check_session(&s) {
+                    failed.push(format!("{} at 1:{k}: {e}", spec.id));
                 }
             }
         }
     }
     assert!(failed.is_empty(), "{} drops failed:\n{}", failed.len(), failed.join("\n"));
+}
+
+#[test]
+fn every_master_is_dropped_at_1_to_6() {
+    every_master_is_dropped_at(6.0);
+}
+
+#[test]
+fn every_master_is_dropped_at_1_to_7() {
+    every_master_is_dropped_at(7.0);
+}
+
+#[test]
+fn every_master_is_dropped_at_1_to_8() {
+    every_master_is_dropped_at(8.0);
+}
+
+#[test]
+fn every_master_is_dropped_at_a_hair_over_1_to_8() {
+    every_master_is_dropped_at(8.000_000_004);
+}
+
+#[test]
+fn every_master_is_dropped_at_8_to_1() {
+    every_master_is_dropped_at(0.125);
 }
 
 /// A pool dropped at 1:8 is a pool: a lane can be added to it and it survives a trip through each file type, as it does at 1:1.

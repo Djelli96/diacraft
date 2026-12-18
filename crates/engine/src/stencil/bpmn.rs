@@ -13,16 +13,22 @@
 //!   on the selected group goes to (`IsTextEditTarget` 0). An event's name sits under it, a task's inside it. A marker that is **dark** (a throwing event's, an end event's, a send task's envelope)
 //!   fills with its own line colour; a catching one is outlined and hollow.
 //! * **The borders** (DD7). A sub-process or a call activity has a thin, a thick (call), a dotted (**event**: pattern 3, not dashed) or a double (transaction) border by
-//!   `BpmnBoundaryType`, each a member of its own, since a member has one line weight and pattern. A non-interrupting event's ring is **dashed** (pattern 2).
+//!   `BpmnBoundaryType`, each a member of its own, since a member has one line weight and pattern.
+//! * **The three events are one figure**. Their rings and markers follow `BpmnEventType`, whatever master the event was dropped from: a start is one thin ring, an intermediate
+//!   two, an end one thick ring, and a non-interrupting one is **dashed** (pattern 2). The marker is the one of `BpmnTriggerOrResult` that the type allows, filled when it is thrown or a
+//!   result. The menu items and the trigger row of Shape Data follow the type too (`kinds.rs`).
 //! * **The three activities are one figure**. The Task, the Sub-Process and the Call Activity have the same members, and `BpmnActivityType` says which of two things each one is:
 //!   exactly Task draws the task-type marker of `BpmnTaskType` and no collapsed marker; exactly Sub-Process the collapsed marker (the boxed plus) and no task-type marker, whatever the task
-//!   type holds; any other word neither. The Activity Type items write the row, so a Task becomes a sub-process and back, and each activity's menu follows it too (`bpmn/tables.rs`).
-//! * **The markers along the bottom of an activity** are centred together: a loop or multi-instance marker, the ad hoc tilde, the compensation marker and the collapsed marker,
-//!   each 0.2 inch from the next, the row as wide as the markers that are shown. Their places are formulas of the Shape Data.
+//!   type holds; any other word neither. The Activity Type items write the row, so a Task becomes a sub-process and back, and each activity's menu and Shape Data rows follow it too
+//!   (`bpmn/tables.rs`).
+//! * **The markers along the bottom of an activity** are centred together: a loop or multi-instance marker, the compensation marker, the collapsed marker and the ad hoc
+//!   tilde, in that order, each 0.2 inch from the next, the row as wide as the markers that are shown. The tilde is drawn on a sub-process only. Their places are formulas of the Shape Data.
 //! * **Containers.** The Expanded Sub-Process and the Group are container masters (a shape dropped inside joins them). The Expanded Sub-Process is one shape: a thick border is two outlines
-//!   drawn inside the first, a transaction's second border one, and its markers stand in a slot each along the bottom (loop, ad hoc, compensation).
-//! * **The flows** are connector masters whose `LinePattern` is `GUARD`ed: sequence flow solid, message flow dashed, association and data association dotted, so that a format
-//!   command that would change them is refused in words. The sequence flow's begin end is 0, 22 or 23 by `BpmnConditionType`, the association's ends follow `BpmnDirection`.
+//!   drawn inside the first, a transaction's second border one, and its markers (loop, compensation, ad hoc) are centred together along the bottom.
+//! * **The flows** are connector masters whose line follows `BpmnConnectingObjectType`: a sequence flow is solid with a solid head, a message flow dashed with an open
+//!   circle and an open head, an association and a data association dotted. The `LinePattern` is `GUARD`ed, so that a format command that would change it is refused in words. A sequence
+//!   flow's begin end is 0, 22 or 23 by `BpmnConditionType`, an association's ends follow `BpmnDirection`. A line end set by hand wins.
+//! * **A message** is an envelope, light while `BpmnInitiating` is ticked and dark while it is not.
 //! * **The Pool and the Lane are parts of the swimlane structure**: dropped, a pool makes a frame with its name in a strip on the left and one lane, and a lane dropped on a pool is
 //!   put into it (`cmd/swimlane.rs`). Their masters here are the pictures the window shows, and what a lane dropped anywhere else is (a shape).
 //! * **Search words**, in [`keywords`], include the names of the inventory's samples (Task, Gateway, Start Event, Sequence Flow, End Event, Pool / Lane, Collapsed Sub-Process, Data Store).
@@ -35,6 +41,7 @@ use super::{
     Seg, TextBox, TextSpec, fh, fk, fr, fw,
 };
 
+mod kinds;
 mod markers;
 pub(super) mod tables;
 #[cfg(test)]
@@ -76,27 +83,31 @@ macro_rules! shown_for {
     };
 }
 
-macro_rules! start_any {
+/// A marker a catching event shows for any kind of start and intermediate event.
+macro_rules! catching {
     ($t:literal) => {
-        shown_for!($t; "Start", "Start (Non-Interrupting)")
+        shown_for!($t; "Start", "Start (Non-Interrupting)", "Intermediate", "Intermediate (Non-Interrupting)")
     };
 }
-macro_rules! start_plain {
+/// A marker an interrupting start or intermediate event shows.
+macro_rules! interrupting {
     ($t:literal) => {
-        shown_for!($t; "Start")
+        shown_for!($t; "Start", "Intermediate")
     };
 }
-macro_rules! mid_any {
-    ($t:literal) => {
-        shown_for!($t; "Intermediate", "Intermediate (Non-Interrupting)")
-    };
-}
-macro_rules! mid_plain {
+/// A marker only an interrupting intermediate event catches.
+macro_rules! caught_midway {
     ($t:literal) => {
         shown_for!($t; "Intermediate")
     };
 }
-macro_rules! mid_throwing {
+/// A dark marker of a thrown event and of an end event.
+macro_rules! thrown_or_ending {
+    ($t:literal) => {
+        shown_for!($t; "Intermediate (Throwing)", "End")
+    };
+}
+macro_rules! thrown {
     ($t:literal) => {
         shown_for!($t; "Intermediate (Throwing)")
     };
@@ -122,10 +133,17 @@ macro_rules! sub_on {
     };
 }
 
-/// How many markers stand along the bottom of an activity: the loop, the ad hoc tilde, the compensation and the collapsed marker, which is there while the activity is a collapsed sub-process.
+/// The ad hoc tilde is drawn while `BpmnAdHoc` is set and the activity is a collapsed sub-process: a Task keeps the word of the row and draws no tilde.
+macro_rules! ad_hoc_on {
+    () => {
+        concat!("AND(Sheet.5!Prop.BpmnAdHoc,", sub_on!(), ")")
+    };
+}
+
+/// How many markers stand along the bottom of an activity: the loop, the compensation, the collapsed marker (there while the activity is a collapsed sub-process) and the ad hoc tilde.
 macro_rules! row_count {
     () => {
-        concat!("(IF(", loop_on!(), ",1,0)+IF(Sheet.5!Prop.BpmnAdHoc,1,0)+IF(Sheet.5!Prop.BpmnIsForCompensation,1,0)+IF(", sub_on!(), ",1,0))")
+        concat!("(IF(", loop_on!(), ",1,0)+IF(Sheet.5!Prop.BpmnIsForCompensation,1,0)+IF(", sub_on!(), ",1,0)+IF(", ad_hoc_on!(), ",1,0))")
     };
 }
 
@@ -136,17 +154,17 @@ macro_rules! loop_x {
         concat!("Sheet.5!Width*0.5+(0-(", row_count!(), "-1)/2)*", scaled!("0.2"))
     };
 }
-macro_rules! adhoc_x {
+macro_rules! comp_x {
     () => {
         concat!("Sheet.5!Width*0.5+(IF(", loop_on!(), ",1,0)-(", row_count!(), "-1)/2)*", scaled!("0.2"))
     };
 }
-macro_rules! comp_x {
+macro_rules! plus_x {
     () => {
-        concat!("Sheet.5!Width*0.5+(IF(", loop_on!(), ",1,0)+IF(Sheet.5!Prop.BpmnAdHoc,1,0)-(", row_count!(), "-1)/2)*", scaled!("0.2"))
+        concat!("Sheet.5!Width*0.5+(IF(", loop_on!(), ",1,0)+IF(Sheet.5!Prop.BpmnIsForCompensation,1,0)-(", row_count!(), "-1)/2)*", scaled!("0.2"))
     };
 }
-macro_rules! plus_x {
+macro_rules! adhoc_x {
     () => {
         concat!("Sheet.5!Width*0.5+(", row_count!(), "-1-(", row_count!(), "-1)/2)*", scaled!("0.2"))
     };
@@ -238,11 +256,8 @@ static THICK_BORDER: Dress = Dress { line_weight_pt: Some(2.25), ..Dress::NONE }
 static DOTTED_BORDER: Dress = Dress { line_pattern: Some(Flag::Formula("3")), ..Dress::NONE };
 /// A second border inside the first: no fill.
 static INNER_BORDER: Dress = Dress { fill_pattern: Some(0), ..Dress::NONE };
-/// A ring that is dashed for a non-interrupting event.
-static START_RING: Dress =
-    Dress { line_pattern: Some(Flag::Formula("IF(STRSAME(Sheet.5!Prop.BpmnEventType,\"Start (Non-Interrupting)\"),2,1)")), ..Dress::NONE };
-static INTERMEDIATE_RING: Dress =
-    Dress { line_pattern: Some(Flag::Formula("IF(STRSAME(Sheet.5!Prop.BpmnEventType,\"Intermediate (Non-Interrupting)\"),2,1)")), ..Dress::NONE };
+/// A thin ring: dashed for a non-interrupting event.
+static THIN_RING: Dress = Dress { line_pattern: Some(Flag::Formula(kinds::EVENT_PATTERN)), ..Dress::NONE };
 /// The end event's ring is the thick one.
 static END_RING: Dress = Dress { line_weight_pt: Some(3.0), ..Dress::NONE };
 
@@ -359,7 +374,7 @@ static LOOP_MARKS: [(&Glyph, Flag); 3] = [
     (&BARS_LYING, hide(unless!("BpmnLoopType", "Sequential MultiInstance"))),
 ];
 static COMPENSATION_MARKS: [(&Glyph, Flag); 1] = [(&REWIND, hide("NOT(Sheet.5!Prop.BpmnIsForCompensation)"))];
-static AD_HOC_MARKS: [(&Glyph, Flag); 1] = [(&WAVE, hide("NOT(Sheet.5!Prop.BpmnAdHoc)"))];
+static AD_HOC_MARKS: [(&Glyph, Flag); 1] = [(&WAVE, hide(concat!("NOT(", ad_hoc_on!(), ")")))];
 /// The plus box of a collapsed sub-process: shown while `BpmnActivityType` is Sub-Process, on a Task too.
 static COLLAPSED_MARKS: [(&Glyph, Flag); 1] = [(&PLUS_BOX, hide(unless!("BpmnActivityType", "Sub-Process")))];
 
@@ -382,65 +397,53 @@ fn collapsed_marks() -> Vec<OwnedPath> {
     markers::member(&COLLAPSED_MARKS, false, Place::Share)
 }
 
-/// The triggers of a start event: all hollow. A non-interrupting one may not be an error or a compensation (Table 10.93).
-static START_MARKS: [(&Glyph, Flag); 9] = [
-    (&ENVELOPE, hide(start_any!("Message"))),
-    (&CLOCK, hide(start_any!("Timer"))),
-    (&LINED_PAGE, hide(start_any!("Conditional"))),
-    (&SIGNAL, hide(start_any!("Signal"))),
-    (&MULTIPLE, hide(start_any!("Multiple"))),
-    (&OUTLINED_PLUS, hide(start_any!("Parallel Multiple"))),
-    (&ESCALATION, hide(start_any!("Escalation"))),
-    (&ERROR, hide(start_plain!("Error"))),
-    (&REWIND, hide(start_plain!("Compensation"))),
+/// The triggers of a catching event (outlined). A boundary event holds an interrupting trigger an event on the sequence does not: the master keeps no attachment, so it allows the union
+/// A non-interrupting one may not be an error or a compensation (Table 10.93).
+static HOLLOW_MARKS: [(&Glyph, Flag); 11] = [
+    (&ENVELOPE, hide(catching!("Message"))),
+    (&CLOCK, hide(catching!("Timer"))),
+    (&LINED_PAGE, hide(catching!("Conditional"))),
+    (&SIGNAL, hide(catching!("Signal"))),
+    (&MULTIPLE, hide(catching!("Multiple"))),
+    (&OUTLINED_PLUS, hide(catching!("Parallel Multiple"))),
+    (&ESCALATION, hide(catching!("Escalation"))),
+    (&ERROR, hide(interrupting!("Error"))),
+    (&REWIND, hide(interrupting!("Compensation"))),
+    (&BLOCK_ARROW, hide(caught_midway!("Link"))),
+    (&CANCEL, hide(caught_midway!("Cancel"))),
 ];
-/// The triggers of an intermediate event that catches (outlined). A boundary event holds an interrupting trigger an event on the sequence does not: the master keeps no attachment, so it
-/// allows the union.
-static INTERMEDIATE_MARKS: [(&Glyph, Flag); 11] = [
-    (&ENVELOPE, hide(mid_any!("Message"))),
-    (&CLOCK, hide(mid_any!("Timer"))),
-    (&LINED_PAGE, hide(mid_any!("Conditional"))),
-    (&SIGNAL, hide(mid_any!("Signal"))),
-    (&MULTIPLE, hide(mid_any!("Multiple"))),
-    (&OUTLINED_PLUS, hide(mid_any!("Parallel Multiple"))),
-    (&ESCALATION, hide(mid_any!("Escalation"))),
-    (&BLOCK_ARROW, hide(mid_plain!("Link"))),
-    (&ERROR, hide(mid_plain!("Error"))),
-    (&CANCEL, hide(mid_plain!("Cancel"))),
-    (&REWIND, hide(mid_plain!("Compensation"))),
-];
-/// The triggers of an intermediate event that throws (dark).
-static THROWING_MARKS: [(&Glyph, Flag); 6] = [
-    (&ENVELOPE, hide(mid_throwing!("Message"))),
-    (&ESCALATION, hide(mid_throwing!("Escalation"))),
-    (&REWIND, hide(mid_throwing!("Compensation"))),
-    (&BLOCK_ARROW, hide(mid_throwing!("Link"))),
-    (&SIGNAL, hide(mid_throwing!("Signal"))),
-    (&MULTIPLE, hide(mid_throwing!("Multiple"))),
-];
-/// The results of an end event: all dark.
-static END_MARKS: [(&Glyph, Flag); 8] = [
-    (&ENVELOPE, hide(ending!("Message"))),
-    (&ESCALATION, hide(ending!("Escalation"))),
+/// The triggers of a thrown event and the results of an end event: all dark.
+static DARK_MARKS: [(&Glyph, Flag); 9] = [
+    (&ENVELOPE, hide(thrown_or_ending!("Message"))),
+    (&ESCALATION, hide(thrown_or_ending!("Escalation"))),
+    (&REWIND, hide(thrown_or_ending!("Compensation"))),
+    (&BLOCK_ARROW, hide(thrown!("Link"))),
+    (&SIGNAL, hide(thrown_or_ending!("Signal"))),
+    (&MULTIPLE, hide(thrown_or_ending!("Multiple"))),
     (&ERROR, hide(ending!("Error"))),
     (&CANCEL, hide(ending!("Cancel"))),
-    (&REWIND, hide(ending!("Compensation"))),
-    (&SIGNAL, hide(ending!("Signal"))),
     (&DISC, hide(ending!("Terminate"))),
-    (&MULTIPLE, hide(ending!("Multiple"))),
 ];
 
-fn start_marks() -> Vec<OwnedPath> {
-    markers::member(&START_MARKS, false, Place::Share)
+fn hollow_marks() -> Vec<OwnedPath> {
+    markers::member(&HOLLOW_MARKS, false, Place::Share)
 }
-fn intermediate_marks() -> Vec<OwnedPath> {
-    markers::member(&INTERMEDIATE_MARKS, false, Place::Share)
+fn dark_marks() -> Vec<OwnedPath> {
+    markers::member(&DARK_MARKS, true, Place::Share)
 }
-fn throwing_marks() -> Vec<OwnedPath> {
-    markers::member(&THROWING_MARKS, true, Place::Share)
+
+/// A ring that fills its box, hidden by `flag`.
+fn ring(flag: &'static str) -> Vec<OwnedPath> {
+    vec![OwnedPath { fill: true, segs: vec![Seg::Ellipse], no_show: hide(flag), no_line: Flag::Off }]
 }
-fn end_marks() -> Vec<OwnedPath> {
-    markers::member(&END_MARKS, true, Place::Share)
+fn thin_ring() -> Vec<OwnedPath> {
+    ring(kinds::THIN_RING_HIDDEN)
+}
+fn thick_ring() -> Vec<OwnedPath> {
+    ring(kinds::THICK_RING_HIDDEN)
+}
+fn inner_ring() -> Vec<OwnedPath> {
+    ring(kinds::INNER_RING_HIDDEN)
 }
 
 /// A gateway's bold markers (the X of an exclusive gateway that shows it, the plus, the asterisk and the circle) and its thin ones (the event-based forms: a pentagon or a plus in rings).
@@ -489,15 +492,35 @@ fn data_page() -> Vec<OwnedPath> {
 
 /// An envelope as a shape of its own: a box and the flap's two lines.
 fn message_outline() -> Vec<OwnedPath> {
+    let mut paths = light_envelope();
+    paths.extend(dark_envelope());
+    paths
+}
+
+/// A path of straight lines, shown unless `hidden` holds.
+fn lines(fill: bool, hidden: &'static str, points: &[(Co, Co)]) -> OwnedPath {
+    let segs = points.iter().enumerate().map(|(i, &(x, y))| if i == 0 { Seg::Move(x, y) } else { Seg::Line(x, y) }).collect();
+    OwnedPath { fill, segs, no_show: hide(hidden), no_line: Flag::Off }
+}
+
+/// The message while it is initiating: its box and the two lines of the flap.
+fn light_envelope() -> Vec<OwnedPath> {
     let (z, w, h) = (fw(0.0), fw(1.0), fh(1.0));
+    let hidden = kinds::LIGHT_ENVELOPE_HIDDEN;
     vec![
-        OwnedPath {
-            fill: true,
-            segs: vec![Seg::Move(z, fh(0.0)), Seg::Line(w, fh(0.0)), Seg::Line(w, h), Seg::Line(z, h), Seg::Line(z, fh(0.0))],
-            no_show: Flag::Off,
-            no_line: Flag::Off,
-        },
-        OwnedPath { fill: false, segs: vec![Seg::Move(z, h), Seg::Line(fw(0.5), fh(0.5)), Seg::Line(w, h)], no_show: Flag::Off, no_line: Flag::Off },
+        lines(true, hidden, &[(z, fh(0.0)), (w, fh(0.0)), (w, h), (z, h), (z, fh(0.0))]),
+        lines(false, hidden, &[(z, h), (fw(0.5), fh(0.5)), (w, h)]),
+    ]
+}
+
+/// The message while it is not: dark below and above a band of paper where the flap is (a shape has one line colour, so the flap cannot be drawn light over the dark), in the same box.
+fn dark_envelope() -> Vec<OwnedPath> {
+    let (z, w, h) = (fw(0.0), fw(1.0), fh(1.0));
+    let (hidden, mid) = (kinds::DARK_ENVELOPE_HIDDEN, fw(0.5));
+    vec![
+        lines(false, hidden, &[(z, fh(0.0)), (w, fh(0.0)), (w, h), (z, h), (z, fh(0.0))]),
+        lines(true, hidden, &[(z, fh(0.0)), (w, fh(0.0)), (w, fh(0.88)), (mid, fh(0.38)), (z, fh(0.88)), (z, fh(0.0))]),
+        lines(true, hidden, &[(z, h), (w, h), (mid, fh(0.5)), (z, h)]),
     ]
 }
 
@@ -534,22 +557,23 @@ fn rounded_stroke(inset: f64, rad: f64, hidden: Flag) -> OwnedPath {
     OwnedPath { fill: false, segs, no_show: hidden, no_line: Flag::Off }
 }
 
-/// The expanded sub-process: its rounded box, a second and a third outline inside it for a call (a thick border), one for a transaction, and its markers, a slot each along the bottom.
+/// The expanded sub-process: its rounded box, a second and a third outline inside it for a call (a thick border), one for a transaction, and its markers at the middle of the bottom,
+/// which the finisher moves apart so that the ones shown are centred together ([`kinds::EXPANDED_MARKERS`]).
 fn expanded_outline() -> Vec<OwnedPath> {
     let call = hide(unless_own!("BpmnBoundaryType", "Call"));
     let mut paths = kit::rounded_box(0.1);
     paths.push(rounded_stroke(0.012, 0.1, call));
     paths.push(rounded_stroke(0.024, 0.1, call));
     paths.push(rounded_stroke(0.04, 0.1, hide("NOT(OR(STRSAME(Prop.BpmnBoundaryType,\"Transaction\"),Prop.BpmnIsATransaction))")));
-    let slot = |dx: f64| Place::Fixed { x: fw(0.5).plus(fk(dx - 0.08)), y: fk(0.06), size: 0.16 };
+    let middle = Place::Fixed { x: fw(0.5).plus(fk(-0.08)), y: fk(0.06), size: 0.16 };
     let loops: [(&Glyph, Flag); 3] = [
         (&LOOP, hide(unless_own!("BpmnLoopType", "Standard"))),
         (&BARS_UPRIGHT, hide(unless_own!("BpmnLoopType", "Parallel MultiInstance"))),
         (&BARS_LYING, hide(unless_own!("BpmnLoopType", "Sequential MultiInstance"))),
     ];
-    paths.extend(markers::member(&loops, false, slot(-0.2)));
-    paths.extend(markers::member(&[(&WAVE, hide("NOT(Prop.BpmnAdHoc)"))], false, slot(0.0)));
-    paths.extend(markers::member(&[(&REWIND, hide("NOT(Prop.BpmnIsForCompensation)"))], false, slot(0.2)));
+    paths.extend(markers::member(&loops, false, middle));
+    paths.extend(markers::member(&[(&REWIND, hide("NOT(Prop.BpmnIsForCompensation)"))], false, middle));
+    paths.extend(markers::member(&[(&WAVE, hide("NOT(Prop.BpmnAdHoc)"))], false, middle));
     paths
 }
 
@@ -584,21 +608,13 @@ static ACTIVITY_MEMBERS: [MemberSpec; 11] = [
     member("Label", TASK_LABEL, Outline::Polygon(RECT), &LABEL_DRESS),
 ];
 
-static START_MEMBERS: [MemberSpec; 3] = [
-    member("Ring", FULL, Outline::Ellipse, &START_RING),
-    member("Marker", EVENT_MARK, marks(start_marks), &OUTLINE_MARK),
-    member("Label", FULL, name_under(EVENT_TEXT), &SMALL_LABEL_DRESS),
-];
-static INTERMEDIATE_MEMBERS: [MemberSpec; 5] = [
-    member("Ring", FULL, Outline::Ellipse, &INTERMEDIATE_RING),
-    member("Inner ring", INNER_RING, Outline::Ellipse, &INTERMEDIATE_RING),
-    member("Marker", EVENT_MARK, marks(intermediate_marks), &OUTLINE_MARK),
-    member("Marker (dark)", EVENT_MARK, marks(throwing_marks), &DARK_MARK),
-    member("Label", FULL, name_under(EVENT_TEXT), &SMALL_LABEL_DRESS),
-];
-static END_MEMBERS: [MemberSpec; 3] = [
-    member("Ring", FULL, Outline::Ellipse, &END_RING),
-    member("Marker (dark)", EVENT_MARK, marks(end_marks), &DARK_MARK),
+/// The members of the three events: the rings, the two markers and the name. One list, since the Event Type items make any of them any kind.
+static EVENT_MEMBERS: [MemberSpec; 6] = [
+    member("Ring", FULL, marks(thin_ring), &THIN_RING),
+    member("Ring (thick)", FULL, marks(thick_ring), &END_RING),
+    member("Inner ring", INNER_RING, marks(inner_ring), &THIN_RING),
+    member("Marker", EVENT_MARK, marks(hollow_marks), &OUTLINE_MARK),
+    member("Marker (dark)", EVENT_MARK, marks(dark_marks), &DARK_MARK),
     member("Label", FULL, name_under(EVENT_TEXT), &SMALL_LABEL_DRESS),
 ];
 static GATEWAY_MEMBERS: [MemberSpec; 4] = [
@@ -692,25 +708,24 @@ static ANNOTATION_DRESS: Dress = Dress {
 };
 /// A data store and a message: the program decides how a route meets them (`ObjType` 0, M12), their name under them.
 static DATA_STORE_DRESS: Dress = Dress { data: &tables::DATA_DATA_STORE, chars: EIGHT, line_weight_pt: Some(0.75), ..Dress::NONE };
-static MESSAGE_DRESS: Dress = Dress { data: &tables::DATA_MESSAGE, chars: EIGHT, line_weight_pt: Some(0.24), ..Dress::NONE };
+static MESSAGE_DRESS: Dress =
+    Dress { data: &tables::DATA_MESSAGE, fill: Some(kinds::MESSAGE_FILL), chars: EIGHT, line_weight_pt: Some(0.24), ..Dress::NONE };
 /// The pool and the lane are parts of a structure of swimlanes, which no route goes round (the reference's swimlanes hold 4).
 static POOL_DRESS: Dress = Dress { data: &tables::DATA_POOL, chars: TWELVE, obj_type: Some(4), role: Role::Part(PartKind::Pool), ..Dress::NONE };
 static LANE_DRESS: Dress = Dress { data: &tables::DATA_LANE, chars: TWELVE, obj_type: Some(4), role: Role::Part(PartKind::Lane), ..Dress::NONE };
 
 // ---- the flows -----------------------------------------------------------------------------------------------------------------------------
 
-/// A flow's look: its ends, the pattern guarded, the page's route.
-const fn flow(begin: LineEnd, end: LineEnd, pattern: u8) -> ConnectorLook {
+/// A flow's look: its ends follow the kind, from the numbers a drop of the master has; the pattern is guarded, the page's route.
+const fn flow(begin: u8, end: u8, pattern: u8) -> ConnectorLook {
+    let begin = LineEnd::Formula { formula: kinds::FLOW_BEGIN, value: begin };
+    let end = LineEnd::Formula { formula: kinds::FLOW_END, value: end };
     ConnectorLook { pattern, guard_pattern: true, ..ConnectorLook::plain(begin, end) }
 }
 
-const CONDITION_BEGIN: &str = "IF(STRSAME(Prop.BpmnConditionType,\"Expression\"),22,IF(STRSAME(Prop.BpmnConditionType,\"Default\"),23,0))";
-const DIRECTION_BEGIN: &str = "IF(STRSAME(Prop.BpmnDirection,\"Both\"),3,0)";
-const DIRECTION_END: &str = "IF(OR(STRSAME(Prop.BpmnDirection,\"One\"),STRSAME(Prop.BpmnDirection,\"Both\")),3,0)";
-
-/// A flow: the spec's eight rows (M10), 8 pt text and its locks (M9).
+/// A flow: the spec's eight rows (M10), 8 pt text and its locks (M9), and its line by the kind `BpmnConnectingObjectType` says.
 const fn flow_dress(data: &'static [FieldDef]) -> Dress {
-    Dress { data, chars: EIGHT, locks: FLOW_LOCKS, ..Dress::NONE }
+    Dress { data, chars: EIGHT, line_pattern: Some(Flag::Formula(kinds::FLOW_PATTERN)), locks: FLOW_LOCKS, ..Dress::NONE }
 }
 
 static SEQUENCE_DRESS: Dress = flow_dress(&tables::DATA_SEQUENCE_FLOW);
@@ -785,7 +800,7 @@ pub(super) static MASTERS: [MasterSpec; 19] = [
         "bpmn.start-event",
         super::names::master("bpmn.start-event"),
         tables::SIZE_START_EVENT,
-        group(&START_MEMBERS, EVENT_TEXT),
+        group(&EVENT_MEMBERS, EVENT_TEXT),
         &tables::POINTS_START_EVENT,
         &START_MORE,
     ),
@@ -794,7 +809,7 @@ pub(super) static MASTERS: [MasterSpec; 19] = [
         "bpmn.end-event",
         super::names::master("bpmn.end-event"),
         tables::SIZE_END_EVENT,
-        group(&END_MEMBERS, EVENT_TEXT),
+        group(&EVENT_MEMBERS, EVENT_TEXT),
         &tables::POINTS_END_EVENT,
         &END_MORE,
     ),
@@ -803,7 +818,7 @@ pub(super) static MASTERS: [MasterSpec; 19] = [
         "bpmn.intermediate-event",
         super::names::master("bpmn.intermediate-event"),
         tables::SIZE_INTERMEDIATE_EVENT,
-        group(&INTERMEDIATE_MEMBERS, EVENT_TEXT),
+        group(&EVENT_MEMBERS, EVENT_TEXT),
         &tables::POINTS_INTERMEDIATE_EVENT,
         &INTERMEDIATE_MORE,
     ),
@@ -895,7 +910,7 @@ pub(super) static MASTERS: [MasterSpec; 19] = [
         "bpmn.sequence-flow",
         super::names::master("bpmn.sequence-flow"),
         tables::SIZE_SEQUENCE_FLOW,
-        Outline::Connector(flow(LineEnd::Formula { formula: CONDITION_BEGIN, value: 0 }, LineEnd::Number(4), 1)),
+        Outline::Connector(flow(0, 4, 1)),
         &tables::POINTS_SEQUENCE_FLOW,
         &SEQUENCE_MORE,
     ),
@@ -904,7 +919,7 @@ pub(super) static MASTERS: [MasterSpec; 19] = [
         "bpmn.message-flow",
         super::names::master("bpmn.message-flow"),
         tables::SIZE_MESSAGE_FLOW,
-        Outline::Connector(flow(LineEnd::Number(20), LineEnd::Number(16), 2)),
+        Outline::Connector(flow(20, 16, 2)),
         &tables::POINTS_MESSAGE_FLOW,
         &MESSAGE_FLOW_MORE,
     ),
@@ -913,7 +928,7 @@ pub(super) static MASTERS: [MasterSpec; 19] = [
         "bpmn.association",
         super::names::master("bpmn.association"),
         tables::SIZE_ASSOCIATION,
-        Outline::Connector(flow(LineEnd::Formula { formula: DIRECTION_BEGIN, value: 0 }, LineEnd::Formula { formula: DIRECTION_END, value: 0 }, 3)),
+        Outline::Connector(flow(0, 0, 3)),
         &tables::POINTS_ASSOCIATION,
         &ASSOCIATION_MORE,
     ),
@@ -922,7 +937,7 @@ pub(super) static MASTERS: [MasterSpec; 19] = [
         "bpmn.data-association",
         super::names::master("bpmn.data-association"),
         tables::SIZE_DATA_ASSOCIATION,
-        Outline::Connector(flow(LineEnd::Formula { formula: DIRECTION_BEGIN, value: 0 }, LineEnd::Formula { formula: DIRECTION_END, value: 3 }, 3)),
+        Outline::Connector(flow(0, 3, 3)),
         &tables::POINTS_DATA_ASSOCIATION,
         &DATA_ASSOCIATION_MORE,
     ),

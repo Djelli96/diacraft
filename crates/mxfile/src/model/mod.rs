@@ -53,6 +53,7 @@ use std::sync::Arc;
 use diacraft_doc::{CellName, Cells, DocError, Document, ForeignData, FormulaSlot, Sheet, Text};
 use diacraft_sort::SharedSort as _;
 
+pub use arrows::nearest_end_size;
 pub use onto::{MIDDLE_X, MIDDLE_Y};
 pub(crate) use pages::{Names, page_name};
 /// What the reader of inline stencils builds at most, which the writer of them holds to.

@@ -5,10 +5,11 @@
 //! the fill, the line, the gradient and the shadow the theme gives it, so that a tile shows what a press makes of the shape (and a program reads the same numbers). The tiles
 //! are made once for each revision, page and shape (`DiacraftApp::refresh_quick_view`). The tile the first shape has is marked.
 //!
-//! **No live preview.** Pointing at a tile names it in a tooltip and nothing more: a preview on the page would be an edit and an undo step (as the Themes gallery's,
-//! `design.rs`). **A page with no theme has no styles**: the control is quiet and its tooltip says to apply a theme (`Design`, `Themes`), and the menu says so too.
+//! **The page shows the style while the pointer rests on a tile** (`gallery_preview.rs`), on a copy of the drawing. **A page with
+//! no theme has no styles**: the control is quiet and its tooltip says to apply a theme (`Design`, `Themes`), and the menu says so too.
 
 use diacraft_engine::formatting::{GradientLook, QuickTile, Rgb};
+use diacraft_i18n::tc;
 use egui::{CornerRadius, Mesh, Painter, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::json;
 
@@ -33,52 +34,70 @@ pub(super) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     app.refresh_quick_view();
     let enabled = app.command_enabled("format.quickStyle").is_ok();
     let Some(look) = app.ui.quick.look.clone() else {
-        let words = app.ui.quick.why.clone().or_else(|| app.quick_refusal()).unwrap_or_else(|| "Select a shape to give it a style.".to_owned());
+        let words = app
+            .ui
+            .quick
+            .why
+            .clone()
+            .or_else(|| app.quick_refusal())
+            .unwrap_or_else(|| tc!("ribbon", "Select a shape to give it a style.").to_owned());
         ui.add(egui::Label::new(egui::RichText::new(words).font(theme::font(size::LABEL)).color(cx.t.text_dim)).wrap());
         return;
     };
     let current = look.current;
-    heading(ui, &cx.t, "Variant Styles");
+    heading(ui, &cx.t, tc!("ribbon", "Variant Styles"));
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = GAP;
         for (n, tile) in look.variants.iter().enumerate() {
             let element = format!("menu.quickstyle.variant.{n}");
-            let label = format!("Variant Style {}", n + 1);
-            if draw_tile(app, ui, &cx.t, tile, &element, &label, current == tile.style, enabled) {
-                press(app, ui, json!({"variant": n}));
-            }
+            let label = tc!("ribbon", "Variant Style {number}").replace("{number}", &(n + 1).to_string());
+            let resp = draw_tile(app, ui, &cx.t, tile, &element, &label, current == tile.style, enabled);
+            choose(app, ui, &resp, enabled, json!({"variant": n}));
         }
     });
     ui.add_space(6.0);
-    heading(ui, &cx.t, "Theme Styles");
+    heading(ui, &cx.t, tc!("ribbon", "Theme Styles"));
     for (row, tiles) in look.styles.chunks(COLUMNS).enumerate() {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = GAP;
             for (column, tile) in tiles.iter().enumerate() {
                 let element = format!("menu.quickstyle.{}.{}", row + 1, column + 1);
-                let label = format!("Theme Style, row {} column {}", row + 1, column + 1);
-                if draw_tile(app, ui, &cx.t, tile, &element, &label, current == tile.style, enabled) {
-                    press(app, ui, json!({"row": row + 1, "column": column + 1}));
-                }
+                let label = tc!("ribbon", "Theme Style, row {row} column {column}")
+                    .replace("{row}", &(row + 1).to_string())
+                    .replace("{column}", &(column + 1).to_string());
+                let resp = draw_tile(app, ui, &cx.t, tile, &element, &label, current == tile.style, enabled);
+                choose(app, ui, &resp, enabled, json!({"row": row + 1, "column": column + 1}));
             }
         });
         ui.add_space(GAP / 2.0);
     }
 }
 
-/// Sends the Quick Style and closes the menu.
-fn press(app: &mut DiacraftApp, ui: &mut Ui, params: serde_json::Value) {
-    app.run_ribbon_params(ui.ctx(), "format.quickStyle", &params);
-    chosen(app, ui);
+/// Offers the tile's preview, and on a press sends the Quick Style and closes the menu.
+fn choose(app: &mut DiacraftApp, ui: &mut Ui, resp: &egui::Response, enabled: bool, params: serde_json::Value) {
+    app.offer_preview(ui.ctx(), resp, enabled, "format.quickStyle", || params.clone());
+    if resp.clicked() && enabled {
+        app.run_ribbon_params(ui.ctx(), "format.quickStyle", &params);
+        chosen(app, ui);
+    }
 }
 
 fn heading(ui: &mut Ui, t: &Tokens, words: &str) {
     ui.label(egui::RichText::new(words).font(theme::font(size::LABEL)).color(t.text_dim));
 }
 
-/// Draws a tile and senses a press on it. → whether it was pressed.
+/// Draws a tile and senses the pointer on it. → its response.
 #[allow(clippy::too_many_arguments)]
-fn draw_tile(app: &mut DiacraftApp, ui: &mut Ui, t: &Tokens, tile: &QuickTile, element: &str, label: &str, marked: bool, enabled: bool) -> bool {
+fn draw_tile(
+    app: &mut DiacraftApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    tile: &QuickTile,
+    element: &str,
+    label: &str,
+    marked: bool,
+    enabled: bool,
+) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(TILE, if enabled { Sense::click() } else { Sense::hover() });
     widgets::name_toggle(&resp, enabled, marked, label);
     paint_tile(ui.painter(), rect, tile, t, enabled);
@@ -92,7 +111,7 @@ fn draw_tile(app: &mut DiacraftApp, ui: &mut Ui, t: &Tokens, tile: &QuickTile, e
     }
     app.note(element.to_owned(), rect, enabled);
     resp.clone().menu_tip(label.to_owned());
-    resp.clicked() && enabled
+    resp
 }
 
 /// A tile: "Abc" on a small rounded shape in the fill, line and shadow of the style, on the menu's own ground. The colours are the drawing's (the theme's), and the

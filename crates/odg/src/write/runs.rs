@@ -309,7 +309,7 @@ impl<'a> Rows<'a> {
         Rows { rows, done: HashMap::new(), paragraph, palette, formulas_as_values: false }
     }
 
-    /// [`Rows::of`], **a cell that holds a formula taken as the value it was worked out to** (ORG.GROUPS.ODG: a retext of a shape of the file whose run a family coloured by `RGB(38,38,38)`): the
+    /// [`Rows::of`], **a cell that holds a formula taken as the value it was worked out to** (a retext of a shape of the file whose run a family coloured by `RGB(38,38,38)`): the
     /// run's style says the value, as a new shape's does, and the formula rides in DiaCraft's data on the shape's style (`own::sheet_change` carries the rows that hold one).
     pub(crate) fn of_values(sheet: &'a Sheet, paragraph: bool, palette: &'a dyn Fn(i64) -> Option<String>, steps: &mut u64) -> Rows<'a> {
         Rows { formulas_as_values: true, ..Rows::of(sheet, paragraph, palette, steps) }

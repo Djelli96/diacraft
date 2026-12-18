@@ -99,7 +99,9 @@ pub use odf::{
     fill_style_stamp, held_fill_attr,
 };
 pub use order::{CellPlace, Cells, first_ten_rank, new_cell_order};
-pub use package::{ContentTypeRow, CustomProp, DIACRAFT_APPLICATION, Ext, ExtData, Format, Kept, MAX_PARTS, Part, PartRole, Rel, VsdxHeld, VsdxRest};
+pub use package::{
+    ContentTypeRow, CustomProp, DIACRAFT_APPLICATION, Ext, ExtData, Format, KEPT_BLOB, Kept, MAX_PARTS, Part, PartRole, Rel, VsdxHeld, VsdxRest,
+};
 pub use page_names::{is_page_and_digits, page_name_key};
 pub use part::{Connect, Connects, Master, Page, SchemeId, Style, Theme};
 pub use places::{Counted, cell_names, cells_changed, owner_places_after, owner_places_after_where, places_as_new};
@@ -120,7 +122,7 @@ pub use sheet::{
     Rows, Section, SectionKey, Sheet, cells_of,
 };
 pub use sheet_ref::{Owner, ShapeRef, SheetRef};
-pub use snap_words::{SnapWords, is_other_namespace, namespace_attribute};
+pub use snap_words::{MAX_SNAP_ANGLES_READ, SnapWords, is_other_namespace, namespace_attribute};
 pub use splitmix::splitmix64;
 pub use stamp::{
     Digest, Stamp, stamp_all, stamp_cells, stamp_row, stamp_rows_named, stamp_section, stamp_sections, stamp_text_group, stamp_text_row,

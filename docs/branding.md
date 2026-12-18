@@ -106,17 +106,3 @@ Both selected images were visually reviewed for composition, matching creature i
 The bundled-image test checks decoding, truncated input and incorrect dimensions. Home tests preserve the cover's aspect ratio and usable drawing action at narrow widths. The in-app top bar paints no application image; the cover has its own cached texture. The web entry-point tests account for Trunk's additional local favicon asset.
 
 `cargo xtask ci` passed all 11 gates again after a change on 2026-11-11: formatting, native Clippy, 6,248 passing tests (43 skipped), doctests, asset attribution, brand names, documentation, dependency licences, parity summary, layers and WASM Clippy for 19 crates. `desktop-file-validate` passed for the portable and installed desktop entries. The native screenshots were visually inspected; browser rendering and other desktop operating systems were not exercised.
-
-## Revision history
-
-| Date | Change | Summary |
-|---|---|---|
-| 2026-11-28 | minor | Added the document icons, installer artwork and window illustrations. |
-| 2026-11-24 | minor | The splash popup and About are 836 × 470 points on every screen, drawn from the cover above one pixel to the point where the window has it, and from the splash copy at one pixel to the point and in the web build until the cover has come |
-| 2026-11-24 | minor | APPID: the application id is `app.diacraft` (the desktop entry, the window's app id and the bundle id), and the page says that the registration of the earlier id is a different entry that is left alone |
-| 2026-11-23 | trivial | Sentences reworded so that each reads whole on its own; nothing they say changes |
-| 2026-11-23 | minor | The reference product is named only in the format lists ("the reference app" or VSDX elsewhere), and the page keeps to the words of the public tree |
-| 2026-11-22 | minor | `diacraft-splash.png`, the cover at half its size in 256 colours, the background of the splash popup and About DiaCraft, and the command that makes it |
-| 2026-11-11 | minor | OS application icon with Linux desktop registration; no duplicate in-app mark |
-| 2026-11-11 | minor | Approved artwork integrated into desktop and web identity, File Home and README |
-| 2026-11-11 | minor | Original engraved octopus icon and matching cover artwork |

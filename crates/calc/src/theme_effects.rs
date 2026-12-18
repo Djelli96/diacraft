@@ -159,3 +159,6 @@ impl<'d> Evaluator<'d, '_> {
         value.map_or_else(|| self.fallback(p, true), Ok)
     }
 }
+
+#[cfg(kani)]
+mod kani_proofs;

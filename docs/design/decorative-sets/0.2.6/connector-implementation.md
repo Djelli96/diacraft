@@ -79,9 +79,3 @@ The boards are DiaCraft's own artwork, made with AI image generation from text p
 | Furled Sail | Straight edge toward the shaft, lower edge 5 below it (read from the board). |
 | Cutwater Tip | Arm width 3 and disk radius 3 (read from the board). |
 | Paper centres | Left open, so the page behind shows through on any page colour. |
-
-## Revision history
-
-| Date | Change | Summary |
-|---|---|---|
-| 2026-11-28 | major | Provenance of the 30 line ends and 20 dash styles |

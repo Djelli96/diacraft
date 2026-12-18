@@ -284,3 +284,22 @@ fn the_page_says_an_update_only_where_settings_are_stored_already() {
     let app = with_prefs_in_browser(new_app(), Arc::new(StorageHost::new(map.clone())));
     assert_eq!(app.notice(), Some(words.as_str()));
 }
+
+/// The person's words and proofing options are kept in the browser's storage, and the next page has them (design 6.1): a word added in one page is right in the next.
+#[test]
+fn the_page_keeps_the_proofing_options_and_the_words_a_person_added() {
+    let map = Map::default();
+    let host = Arc::new(StorageHost::new(map.clone()));
+    let mut window = egui_kittest::Harness::builder().with_size([800.0, 500.0]).build_eframe(move |_| with_prefs_in_browser(new_app(), host));
+    window.state_mut().execute("proofing.options", &serde_json::json!({"ignore_uppercase": false})).unwrap();
+    window.state_mut().execute("dictionary.add_word", &serde_json::json!({"word": "qwertzuiop"})).unwrap();
+    // The window hands the session's settings to the profile in its next frame.
+    window.step();
+    window.state_mut().prefs_mut().unwrap().flush().unwrap();
+    assert!(map.value(CONFIG_KEY).is_some_and(|text| text.contains("ignore_uppercase = false")));
+    assert_eq!(map.value("diacraft.proofing.dictionaries/Custom.dic").as_deref(), Some("qwertzuiop\n"));
+    let mut again = with_prefs_in_browser(new_app(), Arc::new(StorageHost::new(map.clone())));
+    assert_eq!(again.execute("proofing.options", &serde_json::json!({})).unwrap()["ignore_uppercase"], false);
+    let words = again.execute("dictionary.words", &serde_json::json!({"dictionary": "Custom"})).unwrap();
+    assert_eq!(words["words"], serde_json::json!(["qwertzuiop"]));
+}

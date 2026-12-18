@@ -52,6 +52,17 @@ pub(super) fn optional_bool(p: &Value, key: &str, cmd: &str) -> Result<Option<bo
     }
 }
 
+/// The name of the undo step `p` gives as `label`, or `default` when it gives none: text that passes the rule for names.
+pub(super) fn optional_label(p: &Value, cmd: &str, default: &str) -> Result<String> {
+    match super::optional_text(p, "label", cmd)? {
+        Some(given) => {
+            diacraft_doc::check_text(given).map_err(|problem| bad(cmd, format!("`label` {problem}")))?;
+            Ok(given.to_owned())
+        }
+        None => Ok(default.to_owned()),
+    }
+}
+
 /// The range of characters `p` gives as `start` and `end`: both or neither, whole numbers.
 pub(super) fn optional_range(p: &Value, cmd: &str) -> Result<Option<(usize, usize)>> {
     let to_usize = |n: u32| usize::try_from(n).map_err(|_| bad(cmd, "`start` and `end` are too large"));

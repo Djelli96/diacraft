@@ -1,0 +1,178 @@
+# The Italian glossary: the terms of the catalog beside this file, with the reason for each choice.
+# A row is: the English term, the Italian term, the reason, separated by tabs. Every term was chosen from the meaning of DiaCraft's English text; no other program's translation was used.
+# The style note is in docs/translating.md.
+shape	forma	The everyday word for a figure in a drawing; "figura" also means a picture in a book.
+drawing	disegno	What a person makes with the program; "documento" stays for the file as a whole.
+diagram	diagramma	The common word for a drawing of boxes and lines.
+flowchart	diagramma di flusso	The name people use for this kind of diagram.
+cross-functional flowchart	diagramma di flusso interfunzionale	A flowchart across the functions of an organization; from the contributed labels.
+swimlane	corsia	A lane, as of a pool or a road; short and plain.
+org chart	organigramma	The everyday word.
+subordinates	subordinati	The usual word in an org chart for the people under a position.
+card (of an org chart)	casella	A box of an org chart; "scheda" is taken by the tabs of the ribbon.
+page	pagina	The everyday word.
+background	sfondo	The everyday word for what lies behind.
+background page	pagina di sfondo	From "pagina" and "sfondo".
+layer	livello	The everyday word in drawing programs for a sheet that holds shapes.
+group (noun)	gruppo	The everyday word.
+group (command)	raggruppa	The verb of "gruppo", second person singular, as every command.
+ungroup	separa	Short and plain: the members become separate shapes again.
+container	contenitore	The plain word for a thing that holds other things.
+disband (a container)	sciogli	"Sciogliere" is what is said of a group that ends while its members stay.
+membership	appartenenza	The plain word for being a member.
+callout	richiamo	A note that refers to a shape, with a line ("linea di richiamo") or without one; no word for a speech bubble, so it fits the Insert gallery and the data graphic that is a plain label beside the shape.
+connector	connettore	The plain word for a line that joins two shapes.
+connection point	punto di connessione	From "connettore": the point a connector holds on to.
+glue	adesione	The end of a connector stays stuck to its shape; "incolla" is taken by Paste.
+snap	aggancio	A shape hooks on to the grid or a guide when it comes near.
+snap to grid	aggancia alla griglia	The verb of "aggancio".
+AutoConnect	connessione automatica	A feature name, said in plain words.
+reroute	ricalcola percorso	A connector's route is its "percorso"; the command works it out again.
+routing	percorsi	The paths the connectors take; plainer than "instradamento".
+line jump	salto di linea	The small hop a connector makes over another.
+stencil	stencil	Kept in English: Italian dictionaries hold the word, and it names the file type.
+master	master	Kept in English, as Italian says of the original that copies are made from; "modello" is taken by template.
+template	modello	The everyday word for a ready-made start.
+theme	tema	The everyday word.
+variant	variante	The everyday word.
+embellishment	abbellimento	The plain noun of "abbellire"; its levels are masculine (Basso, Medio, Alto).
+style	stile	The everyday word.
+quick styles	stili rapidi	From "stile".
+design (tab, mode)	progettazione	The work of planning how a page looks; from the contributed labels.
+designs (ready-made looks)	design	Kept in English, as Italian says of the look of a thing; no plural ending.
+layout	layout	Kept in English: the common word for how things are laid out.
+re-layout	ridisponi	To lay out again; the verb of Arrange ("disponi") with "ri".
+arrange	disponi	The plain verb for putting things in order.
+align	allinea	The everyday word.
+center (place)	al centro	The middle of three across: a sinistra, al centro, a destra.
+middle (place)	in mezzo	The middle of three down: in alto, in mezzo, in basso; it keeps Center and Middle apart.
+top, bottom	in alto, in basso	Places are said as "in alto" and "in basso", not as nouns.
+left, right	a sinistra, a destra	Places are said with "a".
+far left, far right	all'estrema sinistra, all'estrema destra	Past the edge of the shape.
+edge	bordo	The everyday word for the side of a shape.
+bring to front	porta in primo piano	What is in front is "in primo piano".
+send to back	porta in fondo	Behind everything; the same verb as Bring to Front.
+bring forward, send backward	porta avanti, porta indietro	One step, with the same verb.
+rotate	ruota	The everyday word.
+flip	capovolgi	To turn over.
+position	posizione	The everyday word.
+size	dimensione; dimensioni	How large a thing is. A page or a container has "dimensioni" (a width and a height); a font has a "dimensione".
+width, height	larghezza, altezza	The everyday words.
+fill	riempimento	What fills a shape.
+line (of a shape)	linea	The everyday word; also the outline of a shape.
+weight, thickness	spessore	How thick a line is; one word for both.
+dash	tratto	A short stroke; "linea tratto-punto" is how technical drawing names a dash and dot line.
+dashes	tratteggi	The patterns of dashed lines.
+close, wide (dashes)	fitto, rado	The everyday pair for tightly and loosely spaced.
+solid (a fill)	tinta unita	A fill of one colour with no pattern, as a painter says it.
+pattern	motivo	The everyday word for a repeated design.
+gradient	sfumatura	The everyday word for one colour passing into another.
+transparency	trasparenza	The everyday word.
+shadow	ombra	The everyday word; its presets agree with it (Scostata, Centrata, Interna, Esterna).
+offset	scostamento	The plain noun for a shift to one side; the shadow presets use "scostata".
+reflection	riflesso	The everyday word.
+glow	bagliore	A soft light around a shape.
+soft edges	bordi sfumati	Edges that fade out.
+bevel	smusso	The word of the workshop for a cut edge.
+arrow	freccia	The everyday word.
+line end names	punta, disco, forcella, barra trasversale, rombo	Plain names of what each end looks like.
+hollow	vuoto	Not filled.
+bullet	punto elenco	The mark at the start of a row of a list.
+font	font	Kept in English: the word Italian speakers use every day; "carattere" also means one letter.
+bold, italic, underline	grassetto, corsivo, sottolineato	The everyday words.
+strikethrough	barrato	The everyday word.
+small caps	maiuscoletto	The printer's word.
+paragraph	paragrafo	The everyday word.
+indent	rientro	The everyday word.
+text box	casella di testo	A box that holds text.
+text block	blocco di testo	The text of a shape as one block.
+clipboard	appunti	Where what is cut or copied is kept.
+cut, copy, paste	taglia, copia, incolla	The everyday words.
+duplicate	duplica	The everyday word.
+format painter	copia formato	It copies the look of one shape to another.
+find, replace	trova, sostituisci	The everyday words.
+select	seleziona	The everyday word.
+delete	elimina	The everyday word for removing a thing for good.
+remove	rimuovi	To take away from a place; the thing may stay elsewhere.
+edit	modifica	The everyday word.
+insert	inserisci	The everyday word.
+picture	immagine	The everyday word.
+chart	grafico	The everyday word for a picture of numbers.
+symbol	simbolo	The everyday word.
+link, hyperlink	link	Kept in English: the everyday word for an address to click; "collega" stays for data.
+link data	collega dati	A shape is tied to a row of data; said with the Italian verb.
+data graphic	grafica dati	A picture of a shape's data; DiaCraft's own choice.
+data bar	barra dati	A bar as long as a value.
+icon set	set di icone	"Set" is common Italian for things that belong together.
+shape data	dati forma	The data a shape holds.
+field	campo	The everyday word for one piece of data.
+legend	legenda	The everyday word.
+refresh	aggiorna	To bring up to date.
+import, export	importa, esporta	The everyday words.
+report	report	Kept in English: the common office word.
+rule set	set di regole	From "set" and "regola".
+issue	problema	The everyday word for a thing found wrong.
+check (a diagram)	controlla	The everyday verb.
+validation	convalida	The plain noun for checking against rules.
+subprocess	sottoprocesso	A process inside another.
+workflow	flusso di lavoro	The plain words.
+comment	commento	The everyday word.
+proofing	correzione	The checking of text for mistakes.
+spelling	ortografia	The everyday word.
+thesaurus	sinonimi	What a person looks up in one.
+language	lingua	The everyday word.
+display language	lingua dell'interfaccia	The language the window is shown in.
+editing languages	lingue di scrittura	The languages a person writes in.
+dictionary	dizionario	The everyday word.
+ribbon	barra dei comandi	Said in plain words: the bar that holds the commands; clear also in Options.
+tab	scheda	The everyday word; from the contributed labels.
+quick access toolbar	barra di accesso rapido	The plain words.
+mini toolbar	mini barra degli strumenti	The plain words.
+pane	riquadro	A framed part of the window.
+window	finestra	The everyday word.
+dialog	finestra di dialogo	The everyday words.
+options	opzioni	The everyday word.
+settings	impostazioni	The everyday word.
+properties	proprietà	The everyday word.
+grid	griglia	The everyday word.
+ruler	righello	The everyday word.
+guide	guida	A line to line things up with; the Help tab shares the word.
+page break	interruzione di pagina	Where one printed sheet ends.
+zoom	zoom	Kept in English: the everyday word.
+full screen	schermo intero	The everyday words.
+help	guida	The everyday word for a program's help.
+support	assistenza	The everyday word for help from people.
+feedback	feedback	Kept in English: the common word.
+developer	sviluppo	The work of a developer; from the contributed labels.
+macro	macro	The common word; no plural ending.
+add-in	componente aggiuntivo	The plain words.
+tools	strumenti	The everyday word.
+pen, pencil	penna, matita	The everyday words.
+ink	inchiostro	What a pen leaves.
+operations (on shapes)	operazioni	Unisci, combina, frammenta, interseca, sottrai, congiungi, rifila: each a plain verb.
+trim	rifila	To cut off what sticks out; "taglia" is taken by Cut.
+join	congiungi	To join end to end; "unisci" is taken by Union.
+protection	protezione	The everyday word.
+file	file	Kept in English: the everyday word.
+ShapeSheet	ShapeSheet	A name of the file format's own world; it stays as written.
+AI	IA	The Italian initials of "intelligenza artificiale".
+solid (a line)	continua	A line with no dashes: "linea continua".
+center (the command)	centra	The command that centres the paragraphs of a text: an imperative, as every command.
+none (no bullet)	nessuno	Masculine: "punto elenco".
+none (no line end)	nessuna	Feminine: "punta" and "freccia".
+design (the look of the lanes)	aspetto	The plain word for how a thing looks, for the group that sets the look of the swimlanes.
+custom dictionary	dizionario personalizzato	A dictionary the person keeps.
+word list	elenco parole	The words of one custom dictionary.
+suggestion	suggerimento	A word the spelling check offers.
+repeated word	parola ripetuta	A word written twice in a row.
+AutoCorrect	correzione automatica	A plain description of what it does; the name another program gave the feature is not taken.
+distribute	distribuisci	The plain verb for spreading shapes evenly; the noun is "distribuzione".
+gap	spazio	The room between two shapes.
+array (of shapes)	matrice	Copies of a shape in rows and columns.
+right-click menu	menu contestuale	The everyday word for the menu a right click opens.
+file chooser	selettore dei file	The system's window in which a file is chosen.
+general (a page of Options)	generali	Agrees with "opzioni", the dialog's name: the options that fit no other page.
+save (a page of Options)	salvataggio	A page is named by a noun: the saving of a drawing. "Salva" is the command.
+advanced (a page of Options)	avanzate	Agrees with "opzioni", the dialog's name: the options few people change.
+Customize Ribbon (a page of Options)	barra dei comandi	The page is named by the thing it sets: the whole phrase is wider than the list of pages, and it heads the page.
+Trust Center	centro di fiducia	Word for word: the place where a person says what is trusted.

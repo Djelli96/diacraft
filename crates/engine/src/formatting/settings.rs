@@ -405,7 +405,7 @@ pub fn text_settings(doc: &Document, page: u32, ids: &[u32], at: Option<usize>) 
     let mut ctx = eval_ctx();
     let reader = Reader::new(doc, &mut ctx);
     let named = crate::draw::Named::of(doc, page, ids.iter().copied())?;
-    let language = lang::document_language(doc, None);
+    let language = lang::reading_language(doc);
     let mut out = Vec::with_capacity(ids.len());
     for id in ids {
         let top = named.require(*id)?;

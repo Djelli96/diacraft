@@ -254,7 +254,7 @@ fn unicode_path(row: &Entry, folder: bool, stream: bool, name_cap: usize) -> Res
 /// segments (comparing `split('/')` of two names of 508 one-letter segments costs an iterator step for each, and was most of the 2
 /// seconds that 50,000 such names took: review round 2, I3), and skips the bytes the two names share a block at a time, which a
 /// byte-by-byte rank comparison does not (names that share a kilobyte are the worst case of a sort).
-fn slash_first(a: &str, b: &str) -> Ordering {
+pub(crate) fn slash_first(a: &str, b: &str) -> Ordering {
     const BLOCK: usize = 64;
     let (a, b) = (a.as_bytes(), b.as_bytes());
     let (a_blocks, _) = a.as_chunks::<BLOCK>();
@@ -291,7 +291,7 @@ fn claim(seen: &mut HashMap<String, usize>, name: &str, owner: usize, entries: &
 }
 
 /// Whether `name` is under `prefix`: it starts with it and continues with a slash.
-fn is_under(name: &str, prefix: &str) -> bool {
+pub(crate) fn is_under(name: &str, prefix: &str) -> bool {
     crate::work::name_bytes_looked_at(prefix.len());
     name.len() > prefix.len() && name.starts_with(prefix) && name.as_bytes().get(prefix.len()) == Some(&b'/')
 }

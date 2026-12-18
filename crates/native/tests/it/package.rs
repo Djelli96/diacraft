@@ -4,7 +4,7 @@ use std::sync::Arc;
 use diacraft_container::xml::{Node, parse};
 use diacraft_doc::{Document, Page, Shape, ShapeList};
 use diacraft_native::{FORMAT, Kind, Previous, State, WriteOptions, read, write};
-use diacraft_testkit::model::{ModelSize, any_document, fixture_documents, without_derived_theme_data};
+use diacraft_testkit::model::{ModelSize, any_document, fixture_documents_without_masters, fixture_master_documents, without_derived_theme_data};
 use proptest::prelude::*;
 
 use crate::util::*;
@@ -392,9 +392,10 @@ fn a_second_save_is_no_edit() {
     }
 }
 
-#[test]
-fn the_models_the_repository_makes_come_back_from_their_package() {
-    for (name, doc) in fixture_documents() {
+/// Each of `docs` comes back from its package as it went, and a second write is the first's.
+fn come_back_from_their_packages(docs: Vec<(String, Document)>) {
+    assert!(!docs.is_empty(), "there are documents to take");
+    for (name, doc) in docs {
         let bytes = write_doc(&doc);
         let (back, opened) = open_ok(&bytes);
         let (want, got) = (without_derived_theme_data(&doc), without_derived_theme_data(&back));
@@ -404,6 +405,44 @@ fn the_models_the_repository_makes_come_back_from_their_package() {
         let (twice, _) = open_ok(&again);
         assert_eq!(write_doc(&twice), again, "{name}: a second write is the first's");
     }
+}
+
+#[test]
+fn the_models_the_repository_makes_come_back_from_their_package() {
+    come_back_from_their_packages(fixture_documents_without_masters());
+}
+
+/// The built-in masters' drawings are taken in this many groups, one test each, which nextest runs side by side: together they take every drawing once.
+const MASTER_GROUPS: usize = 6;
+
+#[test]
+fn the_built_in_masters_come_back_from_their_package_group_1() {
+    come_back_from_their_packages(fixture_master_documents(0, MASTER_GROUPS));
+}
+
+#[test]
+fn the_built_in_masters_come_back_from_their_package_group_2() {
+    come_back_from_their_packages(fixture_master_documents(1, MASTER_GROUPS));
+}
+
+#[test]
+fn the_built_in_masters_come_back_from_their_package_group_3() {
+    come_back_from_their_packages(fixture_master_documents(2, MASTER_GROUPS));
+}
+
+#[test]
+fn the_built_in_masters_come_back_from_their_package_group_4() {
+    come_back_from_their_packages(fixture_master_documents(3, MASTER_GROUPS));
+}
+
+#[test]
+fn the_built_in_masters_come_back_from_their_package_group_5() {
+    come_back_from_their_packages(fixture_master_documents(4, MASTER_GROUPS));
+}
+
+#[test]
+fn the_built_in_masters_come_back_from_their_package_group_6() {
+    come_back_from_their_packages(fixture_master_documents(5, MASTER_GROUPS));
 }
 
 proptest! {
@@ -466,4 +505,309 @@ fn a_media_type_a_manifest_row_cannot_hold_is_written_as_the_record_says_it_and_
         let held = media.len() <= 1_024 && !media.chars().any(|c| (c as u32) < 0x20 || c == '\u{fffe}');
         assert_eq!(blob.3.as_deref(), Some(if held { media.as_str() } else { "application/octet-stream" }));
     }
+}
+
+/// The page part `text` with the `blob` of its one picture made `id`, in the form `form` of 3.1: `attr` as the attribute `blob`, `b64` as the attribute `blob-b64`
+/// (its base64), `long` as an `s` child whose text is the number. Every other byte of the part is as the writer made it.
+fn picture_blob_as(text: &[u8], id: u32, form: &str) -> Vec<u8> {
+    let mut root = parse(text).unwrap();
+    let mut changed = 0;
+    let mut stack: Vec<&mut diacraft_container::xml::El> = vec![&mut root];
+    while let Some(e) = stack.pop() {
+        if let Some(at) = e.attrs.iter().position(|(k, _)| k == "blob") {
+            e.attrs.remove(at);
+            match form {
+                "attr" => e.attrs.push(("blob".to_owned(), id.to_string())),
+                "b64" => e.attrs.push(("blob-b64".to_owned(), ["MA==", "MQ=="][id as usize].to_owned())),
+                _ => {
+                    let name = e.name.split_once(':').map_or("s".to_owned(), |(prefix, _)| format!("{prefix}:s"));
+                    let long = diacraft_container::xml::El {
+                        name,
+                        attrs: vec![("n".to_owned(), "blob".to_owned())],
+                        children: vec![Node::Text(id.to_string())],
+                    };
+                    e.children.push(Node::El(long));
+                }
+            }
+            changed += 1;
+        }
+        for child in &mut e.children {
+            if let Node::El(c) = child {
+                stack.push(c);
+            }
+        }
+    }
+    assert_eq!(changed, 1, "the page shows one picture");
+    diacraft_container::xml::to_bytes(&root, &[], &[], true).unwrap()
+}
+
+/// The package `bytes` with each page part changed by `change`, **zipped as this crate's writer zips** (every other entry copied as it is, a page deflated at the
+/// package's level): a later save copies a page of it that did not change, as it copies one of its own.
+fn ours_with_pages(bytes: &[u8], change: impl Fn(&str, Vec<u8>) -> Vec<u8>) -> Vec<u8> {
+    let archive = diacraft_container::zip::Archive::read(bytes, &diacraft_container::Limits::default()).unwrap();
+    let mut w = diacraft_container::zip::ArchiveWriter::new().tight();
+    for (i, e) in archive.entries().iter().enumerate() {
+        if e.name.starts_with("pages/") {
+            w.add_at_level(&e.name, &change(&e.name, entry(bytes, &e.name)), diacraft_native::DEFLATE_LEVEL).unwrap();
+        } else {
+            w.copy(&archive, i).unwrap();
+        }
+    }
+    w.finish().unwrap()
+}
+
+#[test]
+fn a_page_copied_as_it_is_names_its_own_picture_whatever_form_its_blob_is_written_in() {
+    // 3.1: a field is the attribute `x`, the attribute `x-b64` or an `s` child, and the reader takes a picture's `blob` in each form. A save numbers the blobs by first
+    // use and copies a page as it is only when every blob the page names keeps its number; the numbers come from a scan of the page's bytes. Page 1 shows B (blob 1)
+    // and page 2 shows A (blob 0, in the form under test): a save numbers B 0 and A 1, so page 2 may not be copied with the 0 it says.
+    let (a, b) = (png(1, 40), png(2, 80));
+    let first = write_doc(&drawing_of(vec![page_showing(1, &[&a]), page_showing(2, &[&b])]));
+    let mut wrong: Vec<String> = Vec::new();
+    for form in ["attr", "b64", "long"] {
+        let crafted =
+            ours_with_pages(
+                &first,
+                |name, text| {
+                    if name == "pages/page1.xml" { picture_blob_as(&text, 1, "attr") } else { picture_blob_as(&text, 0, form) }
+                },
+            );
+        let (doc, opened) = open_ok(&crafted);
+        assert_eq!(picture_of(&doc, 0, 0).as_deref(), Some(&b[..]), "{form}: page 1 shows B");
+        assert_eq!(picture_of(&doc, 1, 0).as_deref(), Some(&a[..]), "{form}: page 2 shows A");
+        let saved = with_previous(&doc, &opened.state, &crafted, &opened.decoded);
+        let (back, _) = open_ok(&saved.bytes);
+        assert_eq!(picture_of(&back, 0, 0).as_deref(), Some(&b[..]), "{form}: page 1 still shows B");
+        if picture_of(&back, 1, 0).as_deref() != Some(&a[..]) {
+            wrong.push(format!("{form}: page 2 does not show A after a save that changed nothing ({} entries copied)", saved.copied));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The page part `text` with its one picture element renamed `future`, an element of the format's namespace that this version does not know (5.3): it is kept where
+/// it stands, with the `blob` it names.
+fn picture_made_future(text: &[u8]) -> Vec<u8> {
+    let mut root = parse(text).unwrap();
+    let mut changed = 0;
+    let mut stack: Vec<&mut diacraft_container::xml::El> = vec![&mut root];
+    while let Some(e) = stack.pop() {
+        if e.attrs.iter().any(|(k, _)| k == "blob") {
+            e.name = e.name.split_once(':').map_or("future".to_owned(), |(prefix, _)| format!("{prefix}:future"));
+            changed += 1;
+        }
+        for child in &mut e.children {
+            if let Node::El(c) = child {
+                stack.push(c);
+            }
+        }
+    }
+    assert_eq!(changed, 1, "the page shows one picture");
+    diacraft_container::xml::to_bytes(&root, &[], &[], true).unwrap()
+}
+
+/// The bytes of the blob whose number is `id`, by the records of the document part of the package `bytes`; `None` when no record has that number.
+fn blob_numbered(bytes: &[u8], id: u32) -> Option<Vec<u8>> {
+    let document = parse(&entry(bytes, "document.xml")).unwrap();
+    let path = document.elements().filter(|e| e.local() == "blob").find_map(|e| {
+        let number = e.attr("id").map_or(Some(0), |v| v.parse::<u32>().ok())?;
+        (number == id).then(|| e.attr("path").unwrap_or_default().to_owned())
+    })?;
+    Some(entry(bytes, &path))
+}
+
+#[test]
+fn a_blob_that_only_a_kept_element_of_a_newer_version_names_is_kept_under_the_number_it_names() {
+    // 5.3: what a newer minor version wrote stays where it stood, and 5.4: an older program never loses it and never makes it lie. Page 2's picture element is one
+    // this version does not know (it is kept as it stands), and it names blob 1 (B), which nothing this version reads asks for. A save writes the element back as it
+    // was: the number it names must still be B's.
+    let (a, b) = (png(1, 40), png(2, 80));
+    let first = write_doc(&drawing_of(vec![page_showing(1, &[&a]), page_showing(2, &[&b])]));
+    assert_eq!(blob_numbered(&first, 1).as_deref(), Some(&b[..]), "B is blob 1 as written");
+    let crafted = ours_with_pages(&first, |name, text| if name == "pages/page2.xml" { picture_made_future(&text) } else { text });
+    let (doc, _) = open_ok(&crafted);
+    assert_eq!(picture_of(&doc, 0, 0).as_deref(), Some(&a[..]), "page 1 shows A");
+    let saved = write_doc(&doc);
+    let page = String::from_utf8(entry(&saved, "pages/page2.xml")).unwrap();
+    assert!(page.contains("future") && page.contains("blob=\"1\""), "the kept element is written back as it was: {page}");
+    assert_eq!(blob_numbered(&saved, 1).as_deref(), Some(&b[..]), "the number the kept element names is still B's after a save");
+}
+
+/// The page part `text` with its one picture element renamed `future` (as [`picture_made_future`] does), and the number it names written as `blob-b64` (the base64 of its digits).
+fn future_naming_in_base64(text: &[u8]) -> Vec<u8> {
+    let mut root = parse(&picture_made_future(text)).unwrap();
+    let mut changed = 0;
+    let mut stack: Vec<&mut diacraft_container::xml::El> = vec![&mut root];
+    while let Some(e) = stack.pop() {
+        if let Some(at) = e.attrs.iter().position(|(k, _)| k == "blob") {
+            let (_, number) = e.attrs.remove(at);
+            let b64 = match number.as_str() {
+                "0" => "MA==",
+                "1" => "MQ==",
+                other => panic!("a number the test has no base64 for: {other}"),
+            };
+            e.attrs.push(("blob-b64".to_owned(), b64.to_owned()));
+            changed += 1;
+        }
+        for child in &mut e.children {
+            if let Node::El(c) = child {
+                stack.push(c);
+            }
+        }
+    }
+    assert_eq!(changed, 1, "the kept element names one blob");
+    diacraft_container::xml::to_bytes(&root, &[], &[], true).unwrap()
+}
+
+/// The parts of the drawing that keep a blob for the content that names it (5.3): the manifest of each says the number under `kept-blob`.
+fn kept_blobs(doc: &Document) -> Vec<String> {
+    doc.parts.iter().filter_map(|p| p.manifest.get("kept-blob").map(str::to_owned)).collect()
+}
+
+/// Whether the drawing holds a part that keeps blob `number` for the content that names it.
+fn holds_kept_blob(doc: &Document, number: u32) -> bool {
+    kept_blobs(doc).contains(&number.to_string())
+}
+
+#[test]
+fn a_kept_element_that_names_its_blob_in_the_other_attribute_form_keeps_the_blob_too() {
+    // 3.1: a field is the attribute `x` or the attribute `x-b64`, and 5.3: what a newer version wrote is kept where it stood. The element names blob 1 as `blob-b64`.
+    let (a, b) = (png(1, 40), png(2, 80));
+    let first = write_doc(&drawing_of(vec![page_showing(1, &[&a]), page_showing(2, &[&b])]));
+    let crafted = ours_with_pages(&first, |name, text| if name == "pages/page2.xml" { future_naming_in_base64(&text) } else { text });
+    let (doc, _) = open_ok(&crafted);
+    assert!(holds_kept_blob(&doc, 1), "B is held for the element that names it");
+    let saved = write_doc(&doc);
+    let page = String::from_utf8(entry(&saved, "pages/page2.xml")).unwrap();
+    assert!(page.contains("blob-b64=\"MQ==\""), "the kept element is written back as it was: {page}");
+    assert_eq!(blob_numbered(&saved, 1).as_deref(), Some(&b[..]));
+}
+
+#[test]
+fn a_blob_that_kept_content_names_survives_every_save_and_read_and_is_held_once() {
+    let (a, b) = (png(1, 40), png(2, 80));
+    let first = write_doc(&drawing_of(vec![page_showing(1, &[&a]), page_showing(2, &[&b])]));
+    let mut bytes = ours_with_pages(&first, |name, text| if name == "pages/page2.xml" { picture_made_future(&text) } else { text });
+    for round in 0..3 {
+        let (doc, opened) = open_ok(&bytes);
+        assert_eq!(kept_blobs(&doc), ["1"], "round {round}: one part holds B");
+        assert_eq!(picture_of(&doc, 0, 0).as_deref(), Some(&a[..]), "round {round}");
+        assert!(opened.notes.is_empty(), "round {round}: {:?}", opened.notes);
+        bytes = with_previous(&doc, &opened.state, &bytes, &opened.decoded).bytes;
+        assert_eq!(blob_numbered(&bytes, 1).as_deref(), Some(&b[..]), "round {round}: the number the kept element names is still B's");
+        let page = String::from_utf8(entry(&bytes, "pages/page2.xml")).unwrap();
+        assert!(page.contains("future") && page.contains("blob=\"1\""), "round {round}: {page}");
+    }
+}
+
+#[test]
+fn a_blob_that_content_and_a_picture_both_name_keeps_the_number_the_content_names_when_the_other_pictures_change() {
+    // Page 1 shows A and C (blobs 0 and 1), page 2 holds an element that names B (blob 2) and page 3 shows B. Delete A: without the number held, C would be 0 and B 1,
+    // and the kept element would name C.
+    let (a, b, c) = (png(1, 40), png(2, 80), png(3, 120));
+    let first = write_doc(&drawing_of(vec![page_showing(1, &[&a, &c]), page_showing(2, &[&b]), page_showing(3, &[&b])]));
+    assert_eq!(blob_numbered(&first, 2).as_deref(), Some(&b[..]), "B is blob 2 as written");
+    let crafted = ours_with_pages(&first, |name, text| if name == "pages/page2.xml" { picture_made_future(&text) } else { text });
+    let (mut doc, _) = open_ok(&crafted);
+    assert_eq!(picture_of(&doc, 2, 0).as_deref(), Some(&b[..]), "page 3 shows B");
+    let mut page_1 = (**doc.pages.get(0).unwrap()).clone();
+    page_1.shapes = ShapeList::from_vec(vec![Arc::clone(page_1.shapes.get(1).unwrap())]);
+    let pages: Vec<Arc<Page>> = vec![Arc::new(page_1), Arc::clone(doc.pages.get(1).unwrap()), Arc::clone(doc.pages.get(2).unwrap())];
+    doc.pages = diacraft_doc::SharedVec::from_vec(pages);
+    let saved = write_doc(&doc);
+    let (back, _) = open_ok(&saved);
+    assert_eq!(picture_of(&back, 0, 0).as_deref(), Some(&c[..]), "page 1 shows C");
+    assert_eq!(picture_of(&back, 2, 0).as_deref(), Some(&b[..]), "page 3 shows B");
+    let page_2 = String::from_utf8(entry(&saved, "pages/page2.xml")).unwrap();
+    assert!(page_2.contains("blob=\"2\""), "the kept element still names 2: {page_2}");
+    assert_eq!(blob_numbered(&saved, 2).as_deref(), Some(&b[..]), "and 2 is B");
+    let page_3 = String::from_utf8(entry(&saved, "pages/page3.xml")).unwrap();
+    assert!(page_3.contains("blob=\"2\""), "the picture that shows B names the same number: {page_3}");
+    assert_eq!(blob_numbered(&saved, 0).as_deref(), Some(&c[..]), "C takes the least number that is free");
+}
+
+#[test]
+fn a_kept_element_that_names_no_blob_the_file_lists_holds_nothing_and_a_save_still_writes_it_back() {
+    let (a, b) = (png(1, 40), png(2, 80));
+    let first = write_doc(&drawing_of(vec![page_showing(1, &[&a]), page_showing(2, &[&b])]));
+    let crafted = ours_with_pages(&first, |name, text| {
+        if name == "pages/page2.xml" {
+            let text = String::from_utf8(picture_made_future(&text)).unwrap();
+            text.replace("blob=\"1\"", "blob=\"77\"").into_bytes()
+        } else {
+            text
+        }
+    });
+    let (doc, opened) = open_ok(&crafted);
+    assert!(kept_blobs(&doc).is_empty());
+    assert!(opened.notes.is_empty(), "{:?}", opened.notes);
+    let saved = write_doc(&doc);
+    let page = String::from_utf8(entry(&saved, "pages/page2.xml")).unwrap();
+    assert!(page.contains("blob=\"77\""), "{page}");
+}
+
+#[test]
+fn a_blob_that_only_kept_content_names_and_whose_entry_is_missing_is_a_lost_picture_and_no_refusal() {
+    let (a, b) = (png(1, 40), png(2, 80));
+    let first = write_doc(&drawing_of(vec![page_showing(1, &[&a]), page_showing(2, &[&b])]));
+    let crafted = ours_with_pages(&first, |name, text| if name == "pages/page2.xml" { picture_made_future(&text) } else { text });
+    // The entry of blob 1 is gone, and the manifest and the record still list it: a lost blob (2.10).
+    let archive = diacraft_container::zip::Archive::read(&crafted, &diacraft_container::Limits::default()).unwrap();
+    let mut w = diacraft_container::zip::ArchiveWriter::new().tight();
+    for (i, e) in archive.entries().iter().enumerate() {
+        if e.name != "blobs/1.png" {
+            w.copy(&archive, i).unwrap();
+        }
+    }
+    let (doc, opened) = open_ok(&w.finish().unwrap());
+    assert!(!holds_kept_blob(&doc, 1), "nothing to hold");
+    assert_eq!(opened.notes, [diacraft_native::ReadNote::PictureLost { count: 1 }]);
+    assert_eq!(picture_of(&doc, 0, 0).as_deref(), Some(&a[..]));
+    write_doc(&doc);
+}
+
+#[test]
+fn a_page_that_names_a_kept_blob_is_copied_as_it_is_when_nothing_changed() {
+    let (a, b) = (png(1, 40), png(2, 80));
+    let first = write_doc(&drawing_of(vec![page_showing(1, &[&a]), page_showing(2, &[&b])]));
+    let crafted = ours_with_pages(&first, |name, text| if name == "pages/page2.xml" { picture_made_future(&text) } else { text });
+    let (doc, opened) = open_ok(&crafted);
+    let saved = with_previous(&doc, &opened.state, &crafted, &opened.decoded);
+    for page in ["pages/page1.xml", "pages/page2.xml"] {
+        assert_eq!(entry(&saved.bytes, page), entry(&crafted, page), "{page}");
+    }
+    assert!(saved.copied >= 2, "{} entries copied", saved.copied);
+    let again = open_ok(&saved.bytes).0;
+    assert_eq!(picture_of(&again, 0, 0).as_deref(), Some(&a[..]));
+    assert_eq!(blob_numbered(&saved.bytes, 1).as_deref(), Some(&b[..]));
+}
+
+#[test]
+fn a_blob_entry_of_a_newer_minor_held_as_a_part_does_not_make_the_writers_own_blob_refuse_a_save() {
+    // 2.6: a blob entry that no record names is held as a part and written back at its own path, in a file of a newer minor. A picture added after the open takes a number: it is
+    // not one whose entry is that part's, which would be two entries of one name.
+    let mut items = vector_1();
+    replace(
+        &mut items,
+        "manifest.xml",
+        manifest(
+            "1.9",
+            "drawing",
+            &[
+                ("document.xml", "document", ""),
+                ("pages/page1.xml", "page", ""),
+                ("blobs/0.png", "blob", " media-type=\"image/png\""),
+                ("state.xml", "state", ""),
+            ],
+        ),
+    );
+    items.push(Item::deflated("blobs/0.png", b"nobody names me"));
+    let (mut doc, opened) = open_ok(&package(&items));
+    assert_eq!(opened.kept_parts, 1);
+    let picture = png(5, 60);
+    doc.pages = diacraft_doc::SharedVec::from_vec(vec![Arc::new(page_showing(1, &[&picture]))]);
+    let saved = write_doc(&doc);
+    assert_eq!(entry(&saved, "blobs/0.png"), b"nobody names me", "the held entry is written back at its own path");
+    assert_eq!(blob_numbered(&saved, 1).as_deref(), Some(&picture[..]), "the picture takes the next number");
+    assert_eq!(picture_of(&open_ok(&saved).0, 0, 0).as_deref(), Some(&picture[..]));
 }

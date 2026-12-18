@@ -111,6 +111,8 @@ pub struct UiState {
     pub select_by_type: Option<crate::select_by_type::SelectByTypeDialog>,
     /// The Protection dialog, while it is open (`protection_dialog.rs`).
     pub protection: Option<crate::protection_dialog::ProtectionDialog>,
+    /// The Behavior dialog, while it is open (`behavior_dialog.rs`).
+    pub behavior: Option<crate::behavior_dialog::BehaviorDialog>,
     /// What the Insert tab keeps: the picture chooser and the dialogs of Link, Field and Symbol (`insert_picture.rs`).
     pub insert: crate::insert_picture::InsertState,
     /// What the window keeps of comments (`comments_ui.rs`): the comment being typed, the one that is open, and the filter. Not saved.
@@ -119,11 +121,13 @@ pub struct UiState {
     /// put in the status bar once the command that made it has ended.
     pub change_note: Option<String>,
     /// What the engine said of the shapes a lock made a command pass over (`locked` with `says`), kept until the outermost command run
-    /// has ended and then put in the status bar: a window command that wraps an engine one (`arrange.flip`, Delete, Cut) takes away, at its end, the notice its inner command set.
+    /// has ended and then put in the status bar: a window command that wraps an engine one (`arrange.flip`, Delete, Cut) takes away, at its end, the notice its inner command set. `arrange.distribute` puts here the lock's words and what is on no guide, together.
     pub lock_note: Option<String>,
     /// What the follow rules of the garden and panel said in the answer of a command that ran (`follow_notes`, `follow_notice.rs`), kept until the outermost command has ended and then put in
     /// the status bar, as the lock's words are.
     pub follow_note: Option<String>,
+    /// What a diagram copy omitted or approximated, shown after the outer command clears earlier notices.
+    pub copy_note: Option<String>,
     /// The Repeat Plants card, while it is open (`garden_dialogs.rs`).
     pub repeat_plants: Option<crate::garden_dialogs::RepeatPlantsCard>,
     /// The question before Convert to Group breaks a shape from its master, while it is asked (`clipboard.rs`).
@@ -144,6 +148,8 @@ pub struct UiState {
     /// keeps it in `InterfacePrefs::developer_mode`. **Dialogs read it through `DiacraftApp::developer_mode`**, and it is set through `set_developer_mode`. Not the Developer tab's
     /// box (`developer_tab`): the two are separate settings.
     pub developer_mode: bool,
+    /// The window's language: the system's preferred ones, a run's override and the language in effect (`i18n.rs`).
+    pub(crate) language: crate::i18n::LanguageState,
     /// The page the drawing area shows, by id.
     pub page: Option<u32>,
     /// The view of each page that has had one.
@@ -172,12 +178,17 @@ pub struct UiState {
     pub tab_scrolled_to: Option<u32>,
     /// What the drawing area drew in the last frame.
     pub report: CanvasReport,
+    /// The words the page-edge drag's label shows while a drag is on (`canvas/page_resize.rs`); `None` otherwise.
+    pub(crate) page_resize_label: Option<String>,
     /// The pages' settings and scales read so far, for a generation and a revision (`canvas/page_drawing.rs`).
     pub(crate) page_reads: std::cell::RefCell<crate::canvas::page_drawing::PageReads>,
     /// The pictures of the pages: the render worker and the picture on the screen.
     pub pictures: Pictures,
     /// The tool, the selection and the drag in progress (`edit`).
     pub edit: EditState,
+    /// The views of the drawing: the one in front keeps its state in the fields above (`page`, `views`, `canvas_rect`, `tab_scrolled_to`, `report`, `pictures` and `edit`), and each of
+    /// the others keeps its own in the set (`drawing_views.rs`). `views` above is the zoom and middle of each page, never this.
+    pub(crate) drawing_views: crate::drawing_views::DrawingViews,
     /// The stencils the Shapes window lists and which one shows its masters.
     pub stencils: StencilState,
     /// What the formatting controls show of the selection, and the machine's fonts for the Font box (`format.rs`).
@@ -186,9 +197,17 @@ pub struct UiState {
     pub(crate) system_copy: Option<crate::system_clipboard::SystemCopy>,
     /// Where the ribbon's body was drawn in the last frame: a press on it does not end the text box that is open (`edit/text.rs`).
     pub ribbon_body: Option<Rect>,
+    /// Where the status bar drew the language in the last frame: a press on it, which opens the Language window, does not end the text box that is open.
+    pub(crate) status_language_rect: Option<Rect>,
+    /// Languages and proofing: the Language window, the kinds of language in play and the chooser of a dictionary (`proof.rs`).
+    pub(crate) proof: crate::proof::ProofUi,
     /// The card of the folded ribbon group that is open: its id, and the number of the last pass that drew it (`ribbon/controls.rs`, `draw_fold`). It
     /// is open only while a pass draws it each time, so a card whose button is not drawn any more (another tab, a window with room for the group) is closed.
     pub fold_card: Option<(egui::Id, u64)>,
+    /// The mini toolbar of shapes over the drawing's right-click menu, while it is open (`mini_toolbar.rs`).
+    pub(crate) mini: crate::mini_toolbar::MiniToolbar,
+    /// The fingers on the drawing and in the Shapes window (`touch.rs`).
+    pub(crate) touch: crate::touch::TouchState,
     /// The ribbon's KeyTips: whether their boxes show, and what was typed (`ribbon/keytips.rs`).
     pub(crate) keytips: crate::ribbon::keytips::KeyTips,
     /// The Print view's settings, its preview and the print under way (`print.rs`).
@@ -266,6 +285,14 @@ pub struct UiState {
     pub offset_dialog: Option<crate::operations_dialog::OffsetDialog>,
     /// The Fit Curve dialog, while it is open (`operations_dialog.rs`).
     pub fit_dialog: Option<crate::operations_dialog::FitCurveDialog>,
+    /// The Array Shapes dialog, while it is open (`array_dialog.rs`).
+    pub array: Option<crate::array_dialog::ArrayDialog>,
+    /// The Move Shapes dialog, while it is open (`move_dialog.rs`).
+    pub move_shapes: Option<crate::move_dialog::MoveDialog>,
+    /// Whether the Move Shapes dialog was last left on Distance/Angle, the choice it opens with for the rest of the session (`move_dialog.rs`).
+    pub move_polar: bool,
+    /// The Distribute Shapes dialog, while it is open (`distribute_ui.rs`).
+    pub distribute: Option<crate::distribute_ui::DistributeDialog>,
     /// The Configure Layout and Spacing Options dialogs, and the page breaks last read (`relayout_ui.rs`).
     pub relayout: crate::relayout_ui::RelayoutState,
     /// The Third-party licences window, while it is open (`licenses.rs`).
@@ -505,11 +532,13 @@ impl Default for UiState {
             status_language: None,
             select_by_type: None,
             protection: None,
+            behavior: None,
             insert: crate::insert_picture::InsertState::default(),
             comments: crate::comments_ui::CommentsUi::default(),
             change_note: None,
             lock_note: None,
             follow_note: None,
+            copy_note: None,
             repeat_plants: None,
             break_master: None,
             exec_depth: 0,
@@ -518,6 +547,7 @@ impl Default for UiState {
             windows_seen: None,
             developer_tab: false,
             developer_mode: false,
+            language: crate::i18n::LanguageState::default(),
             page: None,
             views: HashMap::new(),
             backstage: None,
@@ -531,14 +561,20 @@ impl Default for UiState {
             canvas_rect: None,
             tab_scrolled_to: None,
             report: CanvasReport::default(),
+            page_resize_label: None,
             page_reads: Default::default(),
             pictures: Pictures::new(),
             edit: EditState::default(),
+            drawing_views: crate::drawing_views::DrawingViews::new(),
             stencils: StencilState::default(),
             format: crate::format::FormatState::default(),
             system_copy: None,
             ribbon_body: None,
+            status_language_rect: None,
+            proof: Default::default(),
             fold_card: None,
+            mini: crate::mini_toolbar::MiniToolbar::default(),
+            touch: crate::touch::TouchState::default(),
             keytips: crate::ribbon::keytips::KeyTips::default(),
             print: crate::print::PrintState::default(),
             page_setup: crate::page_setup::PageSetupState::default(),
@@ -577,6 +613,10 @@ impl Default for UiState {
             ruler_grid: None,
             offset_dialog: None,
             fit_dialog: None,
+            array: None,
+            move_shapes: None,
+            move_polar: false,
+            distribute: None,
             relayout: crate::relayout_ui::RelayoutState::default(),
             licenses: None,
             find: Default::default(),

@@ -1,6 +1,6 @@
 //! Two searches written apart from the router's (they share the crate's geometry types and nothing of `search.rs`, `grid.rs` or `buckets.rs`): a Dijkstra over the whole
 //! materialized Hanan grid of a scene, with every blocked edge found by looking at every obstacle, and a Dijkstra over the unit lattice for scenes of whole numbers with no
-//! clearance. The router's cost must equal theirs. The rules are the lib's words (what a stub is, what the three clearances are, what a wire costs), written out again here
+//! clearance. The router's cost must equal theirs. The rules are the lib's words (what a stub is, what the four clearances are, what a wire costs), written out again here
 //! from those words and not from the router's code.
 
 use std::cmp::Ordering;
@@ -22,6 +22,7 @@ fn level_factor(level: Clearance) -> f64 {
     match level {
         Clearance::Full => 1.0,
         Clearance::Half => 0.5,
+        Clearance::Quarter => 0.25,
         Clearance::None => 0.0,
     }
 }
@@ -84,14 +85,14 @@ fn clamp(v: f64) -> f64 {
     v.max(0.0)
 }
 
-fn options(case: &Case, e: &End, cx: f64, cy: f64) -> Vec<Leave> {
+fn options(case: &Case, e: &End, (cx, cy): (f64, f64), (sx, sy): (f64, f64)) -> Vec<Leave> {
     let single = e.ways.single().is_some();
     let mut out = Vec::new();
     for w in DIRS {
         if !e.ways.contains(w) {
             continue;
         }
-        let c = if w.is_level() { cx } else { cy };
+        let c = if w.is_level() { sx } else { sy };
         let on = e.stands_on.and_then(|s| box_of(case, s));
         let mut stub = if single { c } else { 0.0 };
         if let Some(s) = on {
@@ -100,7 +101,7 @@ fn options(case: &Case, e: &End, cx: f64, cy: f64) -> Vec<Leave> {
                 continue;
             }
             if !single {
-                let zone = s.rect.grown(cx, cy);
+                let zone = s.rect.grown(sx, sy);
                 if far.x > zone.x0 && far.x < zone.x1 && far.y > zone.y0 && far.y < zone.y1 {
                     continue;
                 }
@@ -128,8 +129,9 @@ fn options(case: &Case, e: &End, cx: f64, cy: f64) -> Vec<Leave> {
 fn setup(case: &Case, level: Clearance) -> Setup {
     let f = level_factor(level);
     let (cx, cy) = (clamp(case.settings.clearance.0) * f, clamp(case.settings.clearance.1) * f);
-    let begins = options(case, &case.request.begin, cx, cy);
-    let ends = options(case, &case.request.end, cx, cy);
+    let stub = (clamp(case.settings.stub.0) * f, clamp(case.settings.stub.1) * f);
+    let begins = options(case, &case.request.begin, (cx, cy), stub);
+    let ends = options(case, &case.request.end, (cx, cy), stub);
     let mut zones = Vec::new();
     for o in &case.obstacles {
         if exempt(case, o.id) {

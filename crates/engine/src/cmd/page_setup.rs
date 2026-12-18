@@ -137,7 +137,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             None,
             "background: whole number, the id of a background page the page is shown over, or null or the text none for no background (a page names at most one, never itself and never a page that names it back, and a background page may have one of its own); \
              page: whole number, optional, the id of the page (default: the first page that is not a background)",
-            has_document,
+            super::documents::can_edit_pages,
             background
         ),
         cmd!(
@@ -165,7 +165,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 
 /// A drawing with at least two pages: one page cannot be deleted (a drawing keeps one) or put in another place.
 fn has_two_pages(s: &Session) -> std::result::Result<(), String> {
-    has_document(s)?;
+    super::documents::can_edit_pages(s)?;
     if s.document().is_some_and(|doc| doc.pages.len() >= 2) { Ok(()) } else { Err("the drawing has one page".to_owned()) }
 }
 

@@ -85,6 +85,8 @@ pub(crate) const HOME: &[(&str, &str)] = &[
 
 pub(crate) fn linux_window_with(size: [f32; 2], build: impl FnOnce(diacraft_ui_egui::DiacraftApp) -> diacraft_ui_egui::DiacraftApp) -> Window {
     let mut w = edit_window_with(size, build);
+    // The direction buttons and Vertical Text, which the Home tab's keys name, show with a right-to-left and an East Asian language.
+    run_command(&mut w, "language.editing", json!({"languages": ["en-US", "ar-SA", "ja-JP"]}));
     w.ctx.set_os(OperatingSystem::Nix);
     w.rest();
     w

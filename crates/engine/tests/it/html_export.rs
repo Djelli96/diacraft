@@ -139,6 +139,35 @@ fn the_shown_shape_data_is_a_table_and_the_hidden_row_is_not() {
     assert!(!none.contains("<details"));
 }
 
+/// A shape whose data cannot be read (more fields than a shape may have) leaves no row in the table, and the answer counts it as left out, as it does a row the tables had no room for.
+/// The other shapes' rows are written. Catches a shape's data left out in silence.
+#[test]
+fn the_shape_data_that_cannot_be_read_is_left_out_and_counted() {
+    let dir = Dir::new();
+    let sheet = r#"<Cell N="PageWidth" V="4"/><Cell N="PageHeight" V="3"/><Cell N="PageScale" V="1"/><Cell N="DrawingScale" V="1"/>"#;
+    let fields = |count: usize| {
+        let rows: String =
+            (0..count).map(|n| format!(r#"<Row N="F{n}"><Cell N="Label" V="F{n}"/><Cell N="Type" V="0"/><Cell N="Value" V="x"/></Row>"#)).collect();
+        format!(r#"<Section N="Property">{rows}</Section>"#)
+    };
+    let shape = |id: u32, count: usize| {
+        format!(
+            r#"<Shape ID="{id}" Name="S{id}" NameU="S{id}"><Cell N="PinX" V="1"/><Cell N="PinY" V="1"/><Cell N="Width" V="1"/><Cell N="Height" V="1"/>{}</Shape>"#,
+            fields(count)
+        )
+    };
+    // One field more than a shape's data may have.
+    let shapes = format!("{}{}", shape(1, diacraft_engine::draw::shapedata::MAX_FIELDS + 1), shape(2, 1));
+    let bytes = VsdxBuilder::new().page(PageSpec::new(1, "P").sheet(sheet).shapes(&shapes)).build();
+    std::fs::write(dir.path("d.vsdx"), bytes).unwrap();
+    let mut s = Session::isolated();
+    run(&mut s, "file.open", json!({"path": dir.path("d.vsdx")}));
+    let (answer, html) = export(&mut s, &dir, json!({}));
+    assert_eq!(answer["data_rows"], 1, "the other shape's row is written");
+    assert_eq!(answer["data_rows_left_out"], 1, "the shape whose data cannot be read is counted");
+    assert!(html.contains("<td>S2</td><td>F0</td><td>x</td>") && !html.contains("<td>S1</td>"), "{html}");
+}
+
 /// A shape whose layers are all hidden is left out of the table, as it is out of the drawing, and a group's members go by their own lists: one on no layer stays.
 #[test]
 fn a_shape_on_hidden_layers_is_left_out_of_the_table_and_a_group_member_on_no_layer_is_not() {
@@ -289,11 +318,9 @@ fn a_file_is_replaced_whole_and_the_drawing_is_never_written() {
     assert_eq!(bytes, web_page_drawing(), "the drawing's file is as it was");
 }
 
-/// A link of this drawing to a shape is an anchor on that shape; the default link is the one marked, else the first by `SortKey`; the others are rows of the data table; a link a click
-/// does not follow is counted and not listed.
-#[test]
-fn the_links_of_a_shape_follow_the_rules_of_a_click() {
-    let dir = Dir::new();
+/// A drawing of one page with two shapes: "Linker", which holds five hyperlink rows (the lowest sort key is its link, two more are listed, one is hidden and one is a file address), and the
+/// shape "Target", which the last row points at. Opened from `d.vsdx` in `dir`.
+fn linker_drawing(dir: &Dir) -> Session {
     let sheet = r#"<Cell N="PageWidth" V="4"/><Cell N="PageHeight" V="3"/><Cell N="PageScale" V="1"/><Cell N="DrawingScale" V="1"/>"#;
     let geometry = r#"<Cell N="PinX" V="1"/><Cell N="PinY" V="1"/><Cell N="Width" V="1"/><Cell N="Height" V="1"/><Cell N="LocPinX" V="0"/><Cell N="LocPinY" V="0"/><Cell N="LinePattern" V="1"/>
 <Section N="Geometry" IX="0"><Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row><Row T="LineTo" IX="2"><Cell N="X" V="1"/><Cell N="Y" V="0"/></Row><Row T="LineTo" IX="3"><Cell N="X" V="1"/><Cell N="Y" V="1"/></Row><Row T="LineTo" IX="4"><Cell N="X" V="0"/><Cell N="Y" V="1"/></Row></Section>"#;
@@ -318,6 +345,15 @@ fn the_links_of_a_shape_follow_the_rules_of_a_click() {
     std::fs::write(dir.path("d.vsdx"), bytes).unwrap();
     let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": dir.path("d.vsdx")}));
+    s
+}
+
+/// A link of this drawing to a shape is an anchor on that shape; the default link is the one marked, else the first by `SortKey`; the others are rows of the data table; a link a click
+/// does not follow is counted and not listed.
+#[test]
+fn the_links_of_a_shape_follow_the_rules_of_a_click() {
+    let dir = Dir::new();
+    let mut s = linker_drawing(&dir);
     let (answer, html) = export(&mut s, &dir, json!({"title": "t"}));
     assert!(
         html.contains("<a href=\"https://example.org/one\" rel=\"noopener noreferrer\" title=\"First site\">"),
@@ -331,6 +367,18 @@ fn the_links_of_a_shape_follow_the_rules_of_a_click() {
     assert!(html.contains(" id=\"shape-1-2\""), "the shape it points at is an anchor");
     assert!(!html.contains("hidden") && !html.contains("passwd"));
     assert_eq!(answer["links"], json!({"written": 3, "refused": 1}));
+}
+
+/// The count of links is of the links the file holds. With the shape data off the other links of a shape have no row, so only its own link is written and counted; the address
+/// that is no link is counted as refused all the same. Catches a count of links the file does not hold.
+#[test]
+fn the_links_counted_are_those_the_file_holds() {
+    let dir = Dir::new();
+    let mut s = linker_drawing(&dir);
+    let (answer, html) = export(&mut s, &dir, json!({"details": false}));
+    assert_eq!(answer["links"], json!({"written": 1, "refused": 1}), "the shape's own link alone: its other links have no table to be in");
+    assert!(html.contains("https://example.org/one") && !html.contains("example.org/two") && !html.contains("<details"), "{html}");
+    assert!(!html.contains(" id=\"shape-1-2\""), "the shape that only a link of the table pointed at is no anchor now");
 }
 
 /// A shape data value that holds a formula and no saved value shows what the formula works out to.
