@@ -43,25 +43,6 @@ struct Reader<'a> {
     stopped: bool,
 }
 
-/// Reads `source` as inlines: the spans, and each rule it breaks (in the order of their bytes). What breaks a rule stays in the text as it was written, except a link whose
-/// target is refused, which is shown as its text.
-pub(crate) fn parse(source: &str) -> (Vec<Span>, Vec<Diag>) {
-    let mut reader = Reader {
-        src: source,
-        bytes: source.as_bytes(),
-        stack: vec![Frame { kind: Kind::Root, spans: Vec::new(), open_at: 0, inner: 0 }],
-        diags: Vec::new(),
-        count: 0,
-        stopped: false,
-    };
-    reader.run();
-    reader.finish();
-    let spans = reader.stack.pop().map(|f| f.spans).unwrap_or_default();
-    let mut diags = reader.diags;
-    diags.sort_by_key(|d| d.offset);
-    (spans, diags)
-}
-
 impl Reader<'_> {
     fn diag(&mut self, offset: usize, code: Code, detail: &str) {
         self.diags.push(Diag { offset, code, detail: detail.chars().take(80).collect() });
@@ -398,6 +379,25 @@ impl Reader<'_> {
             self.unclose_top();
         }
     }
+/// Reads `source` as inlines: the spans, and each rule it breaks (in the order of their bytes). What breaks a rule stays in the text as it was written, except a link whose
+/// target is refused, which is shown as its text.
+pub(crate) fn parse(source: &str) -> (Vec<Span>, Vec<Diag>) {
+    let mut reader = Reader {
+        src: source,
+        bytes: source.as_bytes(),
+        stack: vec![Frame { kind: Kind::Root, spans: Vec::new(), open_at: 0, inner: 0 }],
+        diags: Vec::new(),
+        count: 0,
+        stopped: false,
+    };
+    reader.run();
+    reader.finish();
+    let spans = reader.stack.pop().map(|f| f.spans).unwrap_or_default();
+    let mut diags = reader.diags;
+    diags.sort_by_key(|d| d.offset);
+    (spans, diags)
+}
+
 }
 
 /// Whether a run of spans shows anything: text with something besides white space, or any other span.

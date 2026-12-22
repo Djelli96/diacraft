@@ -1,0 +1,31 @@
+            "window.shapesheet" => self.sheet_open_verdict("{}"),
+            "window.sheetTab"
+            | "window.sheetClose"
+            | "window.sheetDock"
+            | "window.sheetView"
+            | "window.sheetSections"
+            | "window.sheetCollapse"
+            | "window.sheetSelect"
+            | "window.sheetEdit" => self.sheet_acts_verdict(),
+            // The rows, sections and Editing group: what the selection allows, as the ribbon's controls say it (`sheet/rows.rs`).
+            "window.sheetInsertRow"
+            | "window.sheetDeleteRow"
+            | "window.sheetInsertSection"
+            | "window.sheetDeleteSection"
+            | "window.sheetEditFormula"
+            | "window.sheetAddRow" => self.sheet_command_verdict(id),
+            "window.shapesheet"
+            | "window.sheetTab"
+            | "window.sheetClose"
+            | "window.sheetDock"
+            | "window.sheetView"
+            | "window.sheetSections"
+            | "window.sheetCollapse"
+            | "window.sheetSelect"
+            | "window.sheetEdit"
+            | "window.sheetInsertRow"
+            | "window.sheetDeleteRow"
+            | "window.sheetInsertSection"
+            | "window.sheetDeleteSection"
+            | "window.sheetEditFormula"
+            | "window.sheetAddRow" => self.sheet_window_command(id, p)?,

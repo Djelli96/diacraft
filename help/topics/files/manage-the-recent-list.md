@@ -11,24 +11,7 @@ Each row of the list of recent drawings has a menu of its own. Right-click a row
 
 - **Open** opens the drawing, as a click on the row does.
 - **Open a copy** opens the drawing as a new drawing with no file, named "Copy of" and the file's name. Save asks where to keep it, and the file itself is only read. While this window has that very file open with unsaved changes, DiaCraft says so and opens nothing: save or undo the changes first.
-- **Copy path to clipboard** puts the file's full path on the clipboard as text.
-- **Add to Favorites** keeps the drawing under Favorites. On a favourite the row reads **Remove from Favorites**.
-- **Remove from list** takes the drawing off Recent and Favorites. The file is not touched.
-- **Clear non-favorite items** takes every drawing that is not a favourite off the list.
-- **Delete file** moves the file to the bin. See [Move a file to the bin](#delete).
-
-A row that cannot be used now is greyed, and its tip says why. What a row did is said at the bottom of the File view.
-
-## Favorites {#favorites}
-
 A favourite stays on the list of recent drawings while it is recent, and it is listed under **Favorites** until you remove it there. Favourites are listed by name: on Home they have a tab of their own, and on the Open page they come first, above the recent drawings. A newer drawing never pushes a favourite off. DiaCraft keeps at most 100 favourites, and it says so when you add the 101st.
-
-## Clear the list {#clear}
-
-**Clear non-favorite items** asks first. Choose **Clear** to take every drawing that is not a favourite off the list. Your favourites stay, and no file is deleted. This cannot be undone. **Cancel** and [Escape](key:Escape) keep the list as it is.
-
-## Move a file to the bin {#delete}
-
 **Delete file** asks first, and names the file and its folder. Choose **Move to Trash** (on Windows, **Move to Recycle Bin**) to move the file there. The row then goes from Recent and from Favorites. Where the bin cannot take the file, DiaCraft asks again before it deletes it permanently. [Delete a drawing file](topic:delete-a-drawing-file) says when that happens, and what the safety copies on Windows are.
 
 ## How many drawings show {#number}

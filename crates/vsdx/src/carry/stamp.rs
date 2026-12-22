@@ -30,6 +30,81 @@ thread_local! {
     static STEPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
+/// A page's attributes that say how it is looked at and not what it holds.
+const VIEW: [&str; 3] = ["ViewScale", "ViewCenterX", "ViewCenterY"];
+
+/// The attributes of a `ForeignData` that a writer gives a picture or an object it writes (`write/model.rs`, `write/objects.rs`): left out of the stamp of a shape that shows a picture.
+const WRITER_GIVEN: [&str; 6] = ["ForeignType", "CompressionType", "ObjectType", "ShowAsIcon", "ObjectWidth", "ObjectHeight"];
+
+/// What copying a text costs.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TextCost {
+    /// Its parts, and the nodes of the markup they keep.
+    pub parts: u64,
+    /// The bytes of its characters.
+    pub bytes: u64,
+    /// The elements of the lists its slot holds.
+    pub ext: u64,
+}
+
+/// The stamps of the shared sheets of a model: each distinct sheet once.
+#[derive(Default)]
+pub(crate) struct SheetStamps {
+    /// The cost of copying each text looked at, by address, **with a hold on the text** (as the sheets are held): its parts and the nodes of those that keep markup, and the bytes of its
+    /// characters (which an item that puts a part among them splits and copies).
+    texts: HashMap<usize, (Arc<Text>, TextCost)>,
+    /// The stamp of each sheet stamped, by address, **with a hold on the sheet**: the address stays the sheet's, and a sheet that is held here is copied (and not changed in place) when an item puts
+    /// data on it, so that the stamp is good for as long as the table lives and is not made again after each put.
+    by_address: HashMap<usize, (Arc<Sheet>, Stamp, u64)>,
+}
+
+impl SheetStamps {
+    pub(crate) fn of(&mut self, s: &Arc<Sheet>) -> Stamp {
+        let key = Arc::as_ptr(s).addr();
+        if let Some((_, found, _)) = self.by_address.get(&key) {
+            return *found;
+        }
+        let before = steps();
+        let mut d = Digest::new("carry/sheet");
+        sheet(&mut d, s);
+        let stamp = d.finish();
+        self.by_address.insert(key, (Arc::clone(s), stamp, steps().saturating_sub(before)));
+        stamp
+    }
+
+    /// What copying a text costs ([`TextCost`]): the parts it has, the bytes of its characters and the slot it holds. An item that puts data on a shape whose text others share copies the text
+    /// (it is held here, so it is not changed in place): its parts and each node of the markup they keep, the characters a part that rides is put among, and the elements of the lists its slot
+    /// holds (`size::slot`). Walked once for each text, and charged by the judge for each copy.
+    pub(crate) fn text_cost(&mut self, t: &Arc<Text>) -> TextCost {
+        let key = Arc::as_ptr(t).addr();
+        if let Some((_, cost)) = self.texts.get(&key) {
+            return *cost;
+        }
+        let mut cost = TextCost { parts: 0, bytes: 0, ext: super::size::slot(&t.ext) };
+        bump(usize::try_from(cost.ext).unwrap_or(usize::MAX));
+        for part in &t.parts {
+            bump(1);
+            cost.parts = cost.parts.saturating_add(1);
+            match part {
+                TextPart::Chars(chars) => cost.bytes = cost.bytes.saturating_add(chars.len() as u64),
+                TextPart::Fld { text, .. } => cost.bytes = cost.bytes.saturating_add(text.len() as u64),
+                TextPart::Raw(node) => cost.parts = cost.parts.saturating_add(raw_nodes(node)),
+                TextPart::OdfRaw(node) | TextPart::NativeRaw(node) => cost.parts = cost.parts.saturating_add(raw_nodes(node)),
+                TextPart::Cp(_) | TextPart::Pp(_) | TextPart::Tp(_) => {}
+            }
+        }
+        self.texts.insert(key, (Arc::clone(t), cost));
+        cost
+    }
+
+    /// What copying the sheet costs: **the nodes it has** (its cells, sections, rows and the cells of each), which is what stamping it walked, kept with its stamp. An item that puts data
+    /// on a sheet the table holds copies it (it is held, so it is not changed in place), and the judge charges this for each copy, however many items put data on the one sheet.
+    pub(crate) fn copy_steps(&mut self, s: &Arc<Sheet>) -> u64 {
+        self.of(s);
+        self.by_address.get(&Arc::as_ptr(s).addr()).map_or(0, |(_, _, steps)| *steps)
+    }
+}
+
 /// The steps of stamping this thread has made so far.
 pub(crate) fn steps() -> u64 {
     STEPS.with(std::cell::Cell::get)
@@ -49,12 +124,6 @@ pub(crate) fn data_source_stamp(texts: &[String; 3]) -> Stamp {
     }
     d.finish()
 }
-
-/// A page's attributes that say how it is looked at and not what it holds.
-const VIEW: [&str; 3] = ["ViewScale", "ViewCenterX", "ViewCenterY"];
-
-/// The attributes of a `ForeignData` that a writer gives a picture or an object it writes (`write/model.rs`, `write/objects.rs`): left out of the stamp of a shape that shows a picture.
-const WRITER_GIVEN: [&str; 6] = ["ForeignType", "CompressionType", "ObjectType", "ShowAsIcon", "ObjectWidth", "ObjectHeight"];
 
 fn count(d: &mut Digest, n: usize) {
     d.bytes(&u64::try_from(n).unwrap_or(u64::MAX).to_le_bytes());
@@ -272,17 +341,6 @@ fn connect(d: &mut Digest, c: &Connect) {
     vsdx_side(d, &c.ext);
 }
 
-/// What copying a text costs.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct TextCost {
-    /// Its parts, and the nodes of the markup they keep.
-    pub parts: u64,
-    /// The bytes of its characters.
-    pub bytes: u64,
-    /// The elements of the lists its slot holds.
-    pub ext: u64,
-}
-
 /// The nodes in a kept node and everything in it, counted with no recursion.
 fn raw_nodes(node: &RawNode) -> u64 {
     let mut total = 0u64;
@@ -295,64 +353,6 @@ fn raw_nodes(node: &RawNode) -> u64 {
         }
     }
     total
-}
-
-/// The stamps of the shared sheets of a model: each distinct sheet once.
-#[derive(Default)]
-pub(crate) struct SheetStamps {
-    /// The cost of copying each text looked at, by address, **with a hold on the text** (as the sheets are held): its parts and the nodes of those that keep markup, and the bytes of its
-    /// characters (which an item that puts a part among them splits and copies).
-    texts: HashMap<usize, (Arc<Text>, TextCost)>,
-    /// The stamp of each sheet stamped, by address, **with a hold on the sheet**: the address stays the sheet's, and a sheet that is held here is copied (and not changed in place) when an item puts
-    /// data on it, so that the stamp is good for as long as the table lives and is not made again after each put.
-    by_address: HashMap<usize, (Arc<Sheet>, Stamp, u64)>,
-}
-
-impl SheetStamps {
-    pub(crate) fn of(&mut self, s: &Arc<Sheet>) -> Stamp {
-        let key = Arc::as_ptr(s).addr();
-        if let Some((_, found, _)) = self.by_address.get(&key) {
-            return *found;
-        }
-        let before = steps();
-        let mut d = Digest::new("carry/sheet");
-        sheet(&mut d, s);
-        let stamp = d.finish();
-        self.by_address.insert(key, (Arc::clone(s), stamp, steps().saturating_sub(before)));
-        stamp
-    }
-
-    /// What copying a text costs ([`TextCost`]): the parts it has, the bytes of its characters and the slot it holds. An item that puts data on a shape whose text others share copies the text
-    /// (it is held here, so it is not changed in place): its parts and each node of the markup they keep, the characters a part that rides is put among, and the elements of the lists its slot
-    /// holds (`size::slot`). Walked once for each text, and charged by the judge for each copy.
-    pub(crate) fn text_cost(&mut self, t: &Arc<Text>) -> TextCost {
-        let key = Arc::as_ptr(t).addr();
-        if let Some((_, cost)) = self.texts.get(&key) {
-            return *cost;
-        }
-        let mut cost = TextCost { parts: 0, bytes: 0, ext: super::size::slot(&t.ext) };
-        bump(usize::try_from(cost.ext).unwrap_or(usize::MAX));
-        for part in &t.parts {
-            bump(1);
-            cost.parts = cost.parts.saturating_add(1);
-            match part {
-                TextPart::Chars(chars) => cost.bytes = cost.bytes.saturating_add(chars.len() as u64),
-                TextPart::Fld { text, .. } => cost.bytes = cost.bytes.saturating_add(text.len() as u64),
-                TextPart::Raw(node) => cost.parts = cost.parts.saturating_add(raw_nodes(node)),
-                TextPart::OdfRaw(node) | TextPart::NativeRaw(node) => cost.parts = cost.parts.saturating_add(raw_nodes(node)),
-                TextPart::Cp(_) | TextPart::Pp(_) | TextPart::Tp(_) => {}
-            }
-        }
-        self.texts.insert(key, (Arc::clone(t), cost));
-        cost
-    }
-
-    /// What copying the sheet costs: **the nodes it has** (its cells, sections, rows and the cells of each), which is what stamping it walked, kept with its stamp. An item that puts data
-    /// on a sheet the table holds copies it (it is held, so it is not changed in place), and the judge charges this for each copy, however many items put data on the one sheet.
-    pub(crate) fn copy_steps(&mut self, s: &Arc<Sheet>) -> u64 {
-        self.of(s);
-        self.by_address.get(&Arc::as_ptr(s).addr()).map_or(0, |(_, _, steps)| *steps)
-    }
 }
 
 fn with_sheet(d: &mut Digest, sheets: &mut SheetStamps, s: &Arc<Sheet>) {

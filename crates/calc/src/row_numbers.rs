@@ -21,12 +21,6 @@ use crate::rules::{KEY_BYTES, NAME_ENTRY_BYTES};
 /// The sections whose rows a reference may number, by their names in the model.
 const NUMBERED_SECTIONS: [&str; 3] = ["Control", "Connection", "Actions"];
 
-/// The name of a numbered section in the model, for a section as a reference spells it (`Controls`) or as the model does (`Control`).
-fn numbered_section(spelled: &str) -> Option<&'static str> {
-    let element = SECTION_SPELLINGS.iter().find(|(spelling, _)| *spelling == spelled).map_or(spelled, |(_, element)| *element);
-    NUMBERED_SECTIONS.iter().copied().find(|numbered| *numbered == element)
-}
-
 /// A path read as a cell and a row number: `Controls.X2`, `Controls.XDyn[2]`, `Actions.Action`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Numbered {
@@ -47,38 +41,6 @@ impl Numbered {
     fn at(&self, row: RowKey) -> CellAddr {
         CellAddr::in_row(self.section, None, row, self.cell.as_str())
     }
-}
-
-/// The cell `name` of `section` as the model names it: the catalogue's cell, or for `Actions` the one letter a number follows (`C` is `Checked`, `D` is `Disabled`).
-fn cell_named(section: &str, name: &str) -> Option<CellName> {
-    match (section, name) {
-        ("Actions", "C") => Some(CellName::new("Checked")),
-        ("Actions", "D") => Some(CellName::new("Disabled")),
-        _ => cell_info(Some(section), name).listed.then(|| CellName::new(name)),
-    }
-}
-
-/// What a path says of a cell and a row's number, with no sheet to look in: `Some` for a section, a cell of it the catalogue lists and a number from 1 (after the cell, in
-/// brackets, or none for row 1); `None` for any other path, a row of 0 and a number that does not fit. The cell is always one of the section's, so a path with another name
-/// after the section (a row's name) is not read.
-pub(crate) fn numbered_form(path: &[Segment]) -> Option<Numbered> {
-    let [section, one] = path else { return None };
-    if section.index.is_some() {
-        return None;
-    }
-    let section = numbered_section(&section.name)?;
-    let (name, number) = match &one.index {
-        Some(Index::Number(n)) => (&*one.name, *n),
-        Some(Index::Name(_)) => return None,
-        None => match split_digits(&one.name).ok()? {
-            (name, Some(n)) => (name, n),
-            (name, None) => (name, 1),
-        },
-    };
-    if number == 0 {
-        return None;
-    }
-    Some(Numbered { section, cell: cell_named(section, name)?, number })
 }
 
 impl Evaluator<'_, '_> {
@@ -116,4 +78,42 @@ impl Evaluator<'_, '_> {
         }
         Some(order)
     }
+/// The name of a numbered section in the model, for a section as a reference spells it (`Controls`) or as the model does (`Control`).
+fn numbered_section(spelled: &str) -> Option<&'static str> {
+    let element = SECTION_SPELLINGS.iter().find(|(spelling, _)| *spelling == spelled).map_or(spelled, |(_, element)| *element);
+    NUMBERED_SECTIONS.iter().copied().find(|numbered| *numbered == element)
+}
+
+/// The cell `name` of `section` as the model names it: the catalogue's cell, or for `Actions` the one letter a number follows (`C` is `Checked`, `D` is `Disabled`).
+fn cell_named(section: &str, name: &str) -> Option<CellName> {
+    match (section, name) {
+        ("Actions", "C") => Some(CellName::new("Checked")),
+        ("Actions", "D") => Some(CellName::new("Disabled")),
+        _ => cell_info(Some(section), name).listed.then(|| CellName::new(name)),
+    }
+}
+
+/// What a path says of a cell and a row's number, with no sheet to look in: `Some` for a section, a cell of it the catalogue lists and a number from 1 (after the cell, in
+/// brackets, or none for row 1); `None` for any other path, a row of 0 and a number that does not fit. The cell is always one of the section's, so a path with another name
+/// after the section (a row's name) is not read.
+pub(crate) fn numbered_form(path: &[Segment]) -> Option<Numbered> {
+    let [section, one] = path else { return None };
+    if section.index.is_some() {
+        return None;
+    }
+    let section = numbered_section(&section.name)?;
+    let (name, number) = match &one.index {
+        Some(Index::Number(n)) => (&*one.name, *n),
+        Some(Index::Name(_)) => return None,
+        None => match split_digits(&one.name).ok()? {
+            (name, Some(n)) => (name, n),
+            (name, None) => (name, 1),
+        },
+    };
+    if number == 0 {
+        return None;
+    }
+    Some(Numbered { section, cell: cell_named(section, name)?, number })
+}
+
 }

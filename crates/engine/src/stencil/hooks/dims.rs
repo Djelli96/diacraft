@@ -16,6 +16,10 @@ pub(in crate::stencil) const UNITS: &str =
 /// The unit DiaCraft adds for a foot page's own units: feet with decimal inches.
 pub(in crate::stencil) const FEET_DECIMAL_INCHES: u8 = 10;
 
+pub(in crate::stencil) const REVERT_TO_PAGE_DEFAULT: Handler =
+    Handler { key: "revert_to_page_default", word: "revert_to_page_default", run: revert_to_page_default };
+pub(in crate::stencil) const RESET_TEXT_POSITION: Handler =
+    Handler { key: "reset_text_position", word: "reset_text_position", run: reset_text_position };
 fn number(n: f64) -> Cell {
     Cell::constant(Value::from_text(&number_text(n)))
 }
@@ -162,7 +166,3 @@ fn reset_text_position(doc: &mut Document, page: u32, id: u32) -> Result<(), Pro
 }
 
 pub(in crate::stencil) const SET_PAGE_DEFAULT: Handler = Handler { key: "set_as_page_default", word: "set_as_page_default", run: set_page_default };
-pub(in crate::stencil) const REVERT_TO_PAGE_DEFAULT: Handler =
-    Handler { key: "revert_to_page_default", word: "revert_to_page_default", run: revert_to_page_default };
-pub(in crate::stencil) const RESET_TEXT_POSITION: Handler =
-    Handler { key: "reset_text_position", word: "reset_text_position", run: reset_text_position };

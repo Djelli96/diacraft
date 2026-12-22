@@ -50,6 +50,8 @@ const PAGE_ATTRIBUTES: [&str; 5] = ["ViewScale", "ViewCenterX", "ViewCenterY", "
 /// The attributes of a master the model has no field for.
 const MASTER_ATTRIBUTES: [&str; 7] = ["BaseID", "MatchByName", "IconSize", "Prompt", "Hidden", "IconUpdate", "AlignName"];
 
+/// The tables and the sheet the model writes before a header and footer.
+const AFTER_TABLES: u32 = 4;
 /// The state of one read.
 pub(crate) struct Reader<'l> {
     pub limits: &'l Limits,
@@ -380,5 +382,3 @@ impl<'l> Reader<'l> {
     }
 }
 
-/// The tables and the sheet the model writes before a header and footer.
-const AFTER_TABLES: u32 = 4;

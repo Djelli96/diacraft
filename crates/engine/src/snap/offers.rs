@@ -21,29 +21,25 @@ use super::extend::round::Round;
 use super::extend::segment::control_box;
 use super::{Anchor, Axis, Hit, P, SnapMark, Snapped, Strength, Target};
 
-/// What an offer is of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
-    /// A shape extension line (`extend.rs`).
-    Extension(Extension),
-}
-
-impl Kind {
-    /// What a hit on it is told as.
     fn target(self) -> Target {
-        match self {
-            Kind::Extension(kind) if kind.is_place() => Target::ExtensionPoint,
-            Kind::Extension(_) => Target::Extension,
-        }
-    }
-
-    /// How far it pulls, in screen pixels.
     fn pull(self, strength: &Strength) -> u16 {
-        match self {
-            Kind::Extension(_) => strength.extensions,
-        }
-    }
-}
+/// How far off a line a place may be and lie on it, in paper inches, for the arithmetic.
+const ON: f64 = 1.0e-7;
+
+/// Two lines that cross at less than this (the sine of a degree) are one direction: where they meet is nowhere near the place.
+const LEAST_CROSSING: f64 = 0.017;
+
+/// How long, in screen pixels, the stub of a line is that shows where it may be followed.
+const STUB: f64 = 60.0;
+
+/// How far from where it touches its curve, in screen pixels, a tangent begins to pull. The pointer that goes along the curve is on the tangent at every place of it,
+/// and would be held to the curve.
+const TOUCH: f64 = 2.0;
+
+/// How far, in screen pixels, a piece of the line drawn of an ellipse may stand off it, and the most pieces a whole turn is drawn with.
+const FLATNESS: f64 = 0.25;
+const MOST_PIECES: f64 = 1_440.0;
 
 /// The form of an offer, in paper inches on the page.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,22 +61,37 @@ pub(super) struct Offer {
     pub shape: u32,
 }
 
-/// How far off a line a place may be and lie on it, in paper inches, for the arithmetic.
-const ON: f64 = 1.0e-7;
+/// What a place is asked with.
+pub(super) struct Asked<'a> {
+    pub at: Point,
+    /// The page axis the place keeps to, if it does.
+    pub lock: Option<Axis>,
+    pub zoom: f64,
+    pub strength: Strength,
+    pub offers: &'a [Offer],
+    /// How many of the first of `offers` show as stubs: those of the newest source.
+    pub stubs: usize,
+    /// Where the lines offered cross the outlines of other shapes ([`crossings`]), with the shape crossed: places of the kind of crossings.
+    pub crossings: &'a [(Point, u32)],
+}
 
-/// Two lines that cross at less than this (the sine of a degree) are one direction: where they meet is nowhere near the place.
-const LEAST_CROSSING: f64 = 0.017;
+/// A line or curve that pulls the place: one offered, or a line the library pulled it to.
+#[derive(Clone, Copy)]
+struct Track {
+    form: Form,
+    rank: u8,
+    /// How far it pulls, in paper inches, and how far off it lies.
+    reach: f64,
+    off: f64,
+    of: Of,
+}
 
-/// How long, in screen pixels, the stub of a line is that shows where it may be followed.
-const STUB: f64 = 60.0;
+#[derive(Clone, Copy, PartialEq)]
+enum Of {
+    Offer(usize),
+    Found(Hit),
+}
 
-/// How far from where it touches its curve, in screen pixels, a tangent begins to pull. The pointer that goes along the curve is on the tangent at every place of it,
-/// and would be held to the curve.
-const TOUCH: f64 = 2.0;
-
-/// How far, in screen pixels, a piece of the line drawn of an ellipse may stand off it, and the most pieces a whole turn is drawn with.
-const FLATNESS: f64 = 0.25;
-const MOST_PIECES: f64 = 1_440.0;
 
 impl Form {
     /// Where the form comes nearest to `p`; `None` behind the start of a line that runs one way.
@@ -180,37 +191,6 @@ pub(super) fn crossings(asked: &Asked<'_>, outlines: &[(u32, &Vec<BezPath>)], le
         }
     }
     out
-}
-
-/// What a place is asked with.
-pub(super) struct Asked<'a> {
-    pub at: Point,
-    /// The page axis the place keeps to, if it does.
-    pub lock: Option<Axis>,
-    pub zoom: f64,
-    pub strength: Strength,
-    pub offers: &'a [Offer],
-    /// How many of the first of `offers` show as stubs: those of the newest source.
-    pub stubs: usize,
-    /// Where the lines offered cross the outlines of other shapes ([`crossings`]), with the shape crossed: places of the kind of crossings.
-    pub crossings: &'a [(Point, u32)],
-}
-
-/// A line or curve that pulls the place: one offered, or a line the library pulled it to.
-#[derive(Clone, Copy)]
-struct Track {
-    form: Form,
-    rank: u8,
-    /// How far it pulls, in paper inches, and how far off it lies.
-    reach: f64,
-    off: f64,
-    of: Of,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Of {
-    Offer(usize),
-    Found(Hit),
 }
 
 /// Pulls the place `asked.at` to what is offered, where that is stronger than what the library found (`found`), and says what is drawn.

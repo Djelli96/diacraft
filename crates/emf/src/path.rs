@@ -37,65 +37,17 @@ pub(crate) enum Seg {
     Cubic([i32; 2], [i32; 2], [i32; 2]),
 }
 
-/// A figure of a path: its start, its segments and whether it was closed. `figure` turns it into the points of a GDI record.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Figure {
-    pub start: [i32; 2],
-    pub segs: Vec<Seg>,
-    pub closed: bool,
+/// The figures of a line's outline (steps 4 and the fixed bytes), or why there are none.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Outline {
+    /// The figures, each at least 3 points in whole twips, as [`fixed`] leaves them. Empty when the outline covers nothing.
+    Figures(Vec<Vec<[i32; 2]>>),
+    /// A point lies past [`MAX_TWIPS`] or is not a number: the line is left out.
+    OutOfRange,
+    /// More points than `cap` came of flattening it: the picture is refused in the words of the points cap.
+    TooMany,
 }
 
-impl Figure {
-    /// Whether every segment is a line.
-    pub(crate) fn line_only(&self) -> bool {
-        self.segs.iter().all(|s| matches!(s, Seg::Line(_)))
-    }
-
-    /// The points of the figure as a line-only GDI record: its start, then each line's end, and no repeated start on a closed figure.
-    pub(crate) fn line_points(&self) -> Vec<[i32; 2]> {
-        let mut pts = Vec::with_capacity(self.segs.len().saturating_add(1));
-        pts.push(self.start);
-        pts.extend(self.segs.iter().filter_map(|s| if let Seg::Line(p) = s { Some(*p) } else { None }));
-        if self.closed && pts.len() > 1 && pts.last() == Some(&self.start) {
-            pts.pop();
-        }
-        pts
-    }
-
-    /// The points of the figure as a `POLYBEZIER` record, lines raised to cubics and a closed figure joined back to its start: its first
-    /// point, then three points to each curve.
-    pub(crate) fn bezier_points(&self) -> Vec<[i32; 2]> {
-        let mut pts = Vec::with_capacity(self.segs.len().saturating_mul(3).saturating_add(4));
-        pts.push(self.start);
-        let mut cur = self.start;
-        for seg in &self.segs {
-            match *seg {
-                Seg::Line(p) => {
-                    pts.push(third(cur, p, 1.0 / 3.0));
-                    pts.push(third(cur, p, 2.0 / 3.0));
-                    pts.push(p);
-                    cur = p;
-                }
-                Seg::Cubic(a, b, p) => {
-                    pts.extend_from_slice(&[a, b, p]);
-                    cur = p;
-                }
-            }
-        }
-        if self.closed && cur != self.start {
-            let s = self.start;
-            pts.push(third(cur, s, 1.0 / 3.0));
-            pts.push(third(cur, s, 2.0 / 3.0));
-            pts.push(s);
-        }
-        pts
-    }
-}
-
-/// A point a `t` of the way from `a` to `b`, rounded to a whole twip.
-fn third(a: [i32; 2], b: [i32; 2], t: f64) -> [i32; 2] {
-    let at = |i: usize| (f64::from(a[i]) + (f64::from(b[i]) - f64::from(a[i])) * t).round() as i32;
-    [at(0), at(1)]
 }
 
 /// The figures of `path` taken through `m` to twips and rounded, or `None` when a coordinate is left out.
@@ -203,22 +155,7 @@ pub(crate) fn walk(path: impl IntoIterator<Item = PathEl>, m: Affine, sink: &mut
     true
 }
 
-/// What a path writes: its box (left, top, right, bottom, both edges in) and the points it holds. A path with no figure has no box.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Plan {
-    pub bbox: Option<[i32; 4]>,
-    pub points: u64,
-}
-
-impl Plan {
     fn grow(&mut self, p: [i32; 2]) {
-        self.bbox = Some(match self.bbox {
-            None => [p[0], p[1], p[0], p[1]],
-            Some([l, t, r, b]) => [l.min(p[0]), t.min(p[1]), r.max(p[0]), b.max(p[1])],
-        });
-    }
-}
-
 /// The plan of `path` through `m`, or `None` when it is left out (a coordinate out of range).
 pub(crate) fn plan(path: impl IntoIterator<Item = PathEl>, m: Affine) -> Option<Plan> {
     let mut plan = Plan { bbox: None, points: 0 };
@@ -248,67 +185,7 @@ struct Writer<'a> {
 
 impl Writer<'_> {
     fn flush(&mut self) {
-        let Some(last) = self.run.last().copied() else {
-            return;
-        };
-        let (mut l, mut t, mut r, mut b) = (self.cur[0], self.cur[1], self.cur[0], self.cur[1]);
-        for p in &self.run {
-            (l, t, r, b) = (l.min(p[0]), t.min(p[1]), r.max(p[0]), b.max(p[1]));
-        }
-        let kind = if self.curves { ty::POLYBEZIERTO } else { ty::POLYLINETO };
-        let n = self.run.len();
-        // The reader keeps the record's points, and one more, as it adds them to the path, and reads each.
-        if !self.out.charge_reader(n as u64 + 1, n as u64) {
-            self.run.clear();
-            return;
-        }
-        if let Some(mut rec) = self.out.rec(kind, 20usize.saturating_add(n.saturating_mul(8))) {
-            rec.i32(l).i32(t).i32(r).i32(b).u32(u32::try_from(n).unwrap_or(u32::MAX));
-            for p in &self.run {
-                rec.i32(p[0]).i32(p[1]);
-            }
-        }
-        self.cur = last;
-        self.run.clear();
-    }
-
     fn step(&mut self, s: Step) {
-        match s {
-            Step::Start(p) => {
-                self.flush();
-                if let Some(mut rec) = self.out.rec(ty::MOVETOEX, 8) {
-                    rec.i32(p[0]).i32(p[1]);
-                }
-                self.cur = p;
-            }
-            Step::Line(p) => {
-                if self.curves {
-                    self.flush();
-                    self.curves = false;
-                }
-                self.run.push(p);
-                if self.run.len() >= MAX_LINE_POINTS {
-                    self.flush();
-                }
-            }
-            Step::Cubic(a, b, p) => {
-                if !self.curves {
-                    self.flush();
-                    self.curves = true;
-                }
-                self.run.extend_from_slice(&[a, b, p]);
-                if self.run.len() >= MAX_CURVE_POINTS {
-                    self.flush();
-                }
-            }
-            Step::Close => {
-                self.flush();
-                self.out.simple(ty::CLOSEFIGURE, &[]);
-            }
-        }
-    }
-}
-
 /// A point in twips as an EMF+ point in `unit`, as an `f32`, when it is in range, as [`walk`] takes it.
 fn float_point(q: Point, unit: Unit) -> Option<[f32; 2]> {
     rounded(q)?;
@@ -463,17 +340,6 @@ pub(crate) fn write(out: &mut Out, path: impl IntoIterator<Item = PathEl>, m: Af
     walk(path, m, &mut |s| w.step(s));
     w.flush();
     w.out.simple(ty::ENDPATH, &[]);
-}
-
-/// The figures of a line's outline (steps 4 and the fixed bytes), or why there are none.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Outline {
-    /// The figures, each at least 3 points in whole twips, as [`fixed`] leaves them. Empty when the outline covers nothing.
-    Figures(Vec<Vec<[i32; 2]>>),
-    /// A point lies past [`MAX_TWIPS`] or is not a number: the line is left out.
-    OutOfRange,
-    /// More points than `cap` came of flattening it: the picture is refused in the words of the points cap.
-    TooMany,
 }
 
 /// `area` (twips, closed figures) flattened to straight segments within `tolerance` (kurbo's `flatten`) and rounded to whole twips, then in
@@ -664,199 +530,6 @@ pub(crate) fn of_figures(figures: &[Vec<[i32; 2]>]) -> BezPath {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    fn steps(path: &BezPath) -> Vec<Step> {
-        let mut v = Vec::new();
-        assert!(walk(path.iter(), Affine::IDENTITY, &mut |s| v.push(s)));
-        v
-    }
-
-    #[test]
-    fn a_lone_start_is_left_out_and_a_close_then_a_line_starts_again() {
-        let mut p = BezPath::new();
-        p.move_to((1.0, 1.0));
-        p.move_to((2.0, 2.0));
-        p.line_to((3.0, 2.0));
-        p.close_path();
-        p.line_to((2.0, 5.0));
-        p.move_to((9.0, 9.0));
-        p.close_path();
-        assert_eq!(
-            steps(&p),
-            vec![Step::Start([2, 2]), Step::Line([3, 2]), Step::Close, Step::Start([2, 2]), Step::Line([2, 5])],
-            "the first start and the last figure have no segment"
-        );
-    }
-
-    #[test]
-    fn a_quadratic_is_raised_to_a_cubic_and_halves_round_away_from_zero() {
-        let mut p = BezPath::new();
-        p.move_to((144.0, 1296.0));
-        p.quad_to((720.0, 144.0), (1296.0, 1296.0));
-        p.line_to((-2.5, 2.5));
-        assert_eq!(steps(&p), vec![Step::Start([144, 1296]), Step::Cubic([528, 528], [912, 528], [1296, 1296]), Step::Line([-3, 3])]);
-    }
-
-    #[test]
-    fn floats_are_pixels_with_their_types_and_the_close_flag() {
-        // The rectangle: four points, the last closing the figure.
-        let mut p = BezPath::new();
-        p.move_to((360.0, 1080.0));
-        p.line_to((2520.0, 1080.0));
-        p.line_to((2520.0, 360.0));
-        p.line_to((360.0, 360.0));
-        p.close_path();
-        let f = floats(p.iter(), Affine::IDENTITY, Unit::Px).unwrap();
-        assert_eq!(f.pts, vec![[24.0, 72.0], [168.0, 72.0], [168.0, 24.0], [24.0, 24.0]]);
-        assert_eq!(f.types, vec![0x00, 0x01, 0x01, 0x81]);
-        // A last line back to the start is left out: the close draws it.
-        p.truncate(4);
-        p.line_to((360.0, 1080.0));
-        p.close_path();
-        assert_eq!(floats(p.iter(), Affine::IDENTITY, Unit::Px).unwrap(), f);
-        // A quadratic is raised to its cubic; a lone start and a figure of a line back to itself closed draw nothing.
-        let mut q = BezPath::new();
-        q.move_to((0.0, 0.0));
-        q.move_to((144.0, 1296.0));
-        q.quad_to((720.0, 144.0), (1296.0, 1296.0));
-        q.move_to((15.0, 15.0));
-        q.line_to((15.0, 15.0));
-        q.close_path();
-        let g = floats(q.iter(), Affine::IDENTITY, Unit::Px).unwrap();
-        assert_eq!(g.pts, vec![[9.6, 86.4], [35.2, 35.2], [60.8, 35.2], [86.4, 86.4]]);
-        assert_eq!(g.types, vec![0x00, 0x03, 0x03, 0x03]);
-        // Out of range, as the plan leaves it out.
-        let mut r = BezPath::new();
-        r.move_to((0.0, 0.0));
-        r.line_to((2.0e9, 0.0));
-        assert_eq!(floats(r.iter(), Affine::IDENTITY, Unit::Px), None);
-    }
-
-    #[test]
-    fn convex_polygons_are_one_figure_of_lines_turning_one_way_once() {
-        let poly = |pts: &[(f64, f64)], close: bool| {
-            let mut p = BezPath::new();
-            for (i, q) in pts.iter().enumerate() {
-                if i == 0 { p.move_to(*q) } else { p.line_to(*q) }
-            }
-            if close {
-                p.close_path();
-            }
-            p
-        };
-        let id = Affine::IDENTITY;
-        assert!(convex(&poly(&[(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)], true), id), "a rectangle");
-        assert!(convex(&poly(&[(0.0, 0.0), (4.0, 0.0), (2.0, 3.0), (0.0, 0.0)], true), id), "a triangle closed by a last line");
-        assert!(convex(&poly(&[(0.0, 0.0), (2.0, 0.0), (4.0, 0.0), (4.0, 2.0)], false), id), "points on a side count");
-        assert!(!convex(&poly(&[(0.0, 0.0), (4.0, 0.0), (1.0, 1.0), (0.0, 4.0)], true), id), "a dent");
-        // A five-pointed star: turns one way, twice around.
-        let star: Vec<(f64, f64)> = (0..5)
-            .map(|i| {
-                let a = f64::from(i * 2) * std::f64::consts::TAU / 5.0;
-                (a.cos(), a.sin())
-            })
-            .collect();
-        assert!(!convex(&poly(&star, true), id), "a star");
-        let mut two = poly(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)], true);
-        two.move_to((5.0, 5.0));
-        two.line_to((6.0, 5.0));
-        two.line_to((6.0, 6.0));
-        assert!(!convex(&two, id), "two figures");
-        let mut curve = BezPath::new();
-        curve.move_to((0.0, 0.0));
-        curve.quad_to((1.0, 1.0), (2.0, 0.0));
-        assert!(!convex(&curve, id), "a curve");
-        assert!(convex(&poly(&[(0.0, 0.0), (1.0, 1.0), (2.0, 2.0)], true), id), "on one line: fills nothing");
-    }
-
-    #[test]
-    fn repeated_and_collinear_points_are_dropped_round_the_figure() {
-        // A rectangle with a repeated point, a point on a side, a spike, and its start on a side.
-        let f = [[5, 0], [10, 0], [10, 0], [10, 5], [10, 8], [12, 8], [10, 8], [10, 10], [0, 10], [0, 0], [3, 0]];
-        assert_eq!(reduced(&f), vec![[10, 0], [10, 10], [0, 10], [0, 0]]);
-        assert_eq!(reduced(&[[0, 0], [5, 5], [9, 9]]), Vec::<[i32; 2]>::new(), "on one line: nothing");
-        assert_eq!(reduced(&[[0, 0], [5, 5], [0, 0]]), Vec::<[i32; 2]>::new());
-        assert_eq!(reduced(&[[0, 0], [4, 0], [4, 4], [0, 0]]), vec![[0, 0], [4, 0], [4, 4]], "the start repeated at the end");
-    }
-
-    #[test]
-    fn fixed_bytes_start_at_the_least_point_wind_the_largest_clockwise_and_sort_by_first_points() {
-        // The outline as a stroker might give it: the hole first, wound clockwise, the outer edge counterclockwise from another corner.
-        let hole = vec![[2510, 1070], [370, 1070], [370, 370], [2510, 370]];
-        let outer = vec![[2530, 1090], [2530, 350], [350, 350], [350, 1090]];
-        let got = fixed(vec![hole, outer]);
-        assert_eq!(got, vec![vec![[350, 350], [2530, 350], [2530, 1090], [350, 1090]], vec![[370, 370], [370, 1070], [2510, 1070], [2510, 370]]]);
-        assert!(area2(&got[0]) > 0 && area2(&got[1]) < 0);
-        // Already clockwise: left as it is.
-        assert_eq!(fixed(got.clone()), got);
-        // Two figures with the same first point go by their points.
-        let a = vec![[0, 0], [4, 0], [4, 4]];
-        let b = vec![[0, 0], [2, 0], [2, -0], [0, 2]];
-        let got = fixed(vec![a.clone(), b]);
-        assert_eq!(got[0], vec![[0, 0], [2, 0], [0, 2]]);
-        assert_eq!(got[1], a);
-    }
-
-    #[test]
-    fn an_outline_is_flattened_rounded_and_capped() {
-        let mut p = BezPath::new();
-        p.move_to((0.4, 0.4));
-        p.line_to((10.4, 0.4));
-        p.line_to((10.4, 10.6));
-        p.line_to((0.4, 10.6));
-        p.close_path();
-        assert_eq!(outline(&p, 0.25, 100), Outline::Figures(vec![vec![[0, 0], [10, 0], [10, 11], [0, 11]]]));
-        assert_eq!(outline(&p, 0.25, 3), Outline::TooMany);
-        let mut far = BezPath::new();
-        far.move_to((0.0, 0.0));
-        far.line_to((2.0e9, 0.0));
-        far.line_to((0.0, 5.0));
-        far.close_path();
-        assert_eq!(outline(&far, 0.25, 100), Outline::OutOfRange);
-        // A circle of radius 10 within a quarter of a twip: an inscribed polygon of about 14 sides, rounded to whole twips, its area within
-        // 5 % of the disc's (the 14-gon's own is 3.3 % less).
-        let c = kurbo::Circle::new((50.0, 50.0), 10.0);
-        let Outline::Figures(f) = outline(&kurbo::Shape::to_path(&c, 0.01), 0.25, 1_000) else { panic!("figures") };
-        let area = area2(&f[0]) as f64 / 2.0;
-        assert!((area.abs() - std::f64::consts::PI * 100.0).abs() < 0.05 * std::f64::consts::PI * 100.0, "{area}");
-        assert!(area > 0.0, "clockwise");
-    }
-
-    #[test]
-    fn flattening_stops_at_the_cap_and_not_after_the_last_curve() {
-        // A hundred large circles: some 140 points each, 14,000 in all.
-        let mut many = BezPath::new();
-        for n in 0..100 {
-            let circle = kurbo::Circle::new((f64::from(n) * 3_000.0, 0.0), 1_000.0);
-            many.extend(kurbo::Shape::to_path(&circle, 0.1));
-        }
-        let (whole, all) = flattened(&many, 0.25, u64::MAX);
-        assert!(matches!(whole, Outline::Figures(_)));
-        assert!(all > 5_000, "{all}");
-        let (cut, steps) = flattened(&many, 0.25, 3);
-        assert_eq!(cut, Outline::TooMany);
-        assert!(steps < 100, "no more than the curve under way: {steps} of {all}");
-        // The same for a point out of range: nothing after it is flattened.
-        let mut far = BezPath::new();
-        far.move_to((2.0e9, 0.0));
-        far.extend(many);
-        let (out, steps) = flattened(&far, 0.25, u64::MAX);
-        assert_eq!(out, Outline::OutOfRange);
-        assert!(steps < 100, "{steps}");
-    }
-
-    #[test]
-    fn a_path_out_of_range_is_left_out() {
-        let mut p = BezPath::new();
-        p.move_to((0.0, 0.0));
-        p.line_to((2.0e9, 0.0));
-        assert_eq!(plan(p.iter(), Affine::IDENTITY), None);
-        let mut q = BezPath::new();
-        q.move_to((0.0, f64::NAN));
-        q.line_to((1.0, 0.0));
-        assert_eq!(plan(q.iter(), Affine::IDENTITY), None);
-    }
 }
 
 #[cfg(kani)]

@@ -105,6 +105,14 @@ pub struct SnapPage {
     pub(super) targets: TargetsCache,
 }
 
+/// What a guide draws: a line along an axis (its place in paper inches), a line along none (a point of it and the direction it runs in), or no line at all,
+/// a point.
+enum Line {
+    Axis(Axis, f64),
+    Slanted(P, f64),
+    Point(P),
+}
+
 impl SnapPage {
     /// Reads page `page` of `doc`; `None` for a page that is not there.
     pub fn read(doc: &Document, page: u32) -> Option<SnapPage> {
@@ -234,10 +242,6 @@ impl SnapPage {
     /// What the last target set built (`adapter.rs`).
     #[cfg(test)]
     pub(super) fn target_report(&self) -> Option<craft_snap::BuildReport> {
-        self.targets.report()
-    }
-
-    /// The indexed shapes, for the harness's own reading of a page.
     #[cfg(test)]
     pub(super) fn items_for_test(&self) -> &[super::index::Item] {
         self.shapes.get().map_or(&[], |s| s.items())
@@ -247,14 +251,6 @@ impl SnapPage {
     pub fn shapes_read(&self) -> bool {
         self.shapes.get().is_some()
     }
-}
-
-/// What a guide draws: a line along an axis (its place in paper inches), a line along none (a point of it and the direction it runs in), or no line at all,
-/// a point.
-enum Line {
-    Axis(Axis, f64),
-    Slanted(P, f64),
-    Point(P),
 }
 
 /// Whether the guide at `at` is a guide **point**: no `Geometry` section, its own or inherited, and no width. The sample files hold guides with

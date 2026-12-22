@@ -64,12 +64,5 @@ Source paths are of `crates/engine/src/stencil/callout/decor.rs`: the function t
 ## Where a drawing differs from its board
 
 The written recipe is the implementation target; the raster cells were resized for display.
-
-| Design | Recipe (followed) | Picture or choice |
-|---|---|---|
-| Quay Elbow | a two-segment leader with an open tip | the picture has three segments |
-| Every design with a dot or ring | an anchor of 4 px radius, unless the recipe states another | several pictures show larger dots |
-| Mooring Tag | a pentagon | the picture's left point is cut short |
-| Bay Aperture | contours of 2 px | the picture's ring is heavier than its note |
 | Shell Murmur | paper ellipse and bubble circles; the bubbles are open | the picture draws open bubbles |
 | Badges (Lantern Pin, Net Float) | text in the badge, 8 px from its contour | long words wrap and reach past the badge: they suit short labels, and a larger box makes the badge larger |

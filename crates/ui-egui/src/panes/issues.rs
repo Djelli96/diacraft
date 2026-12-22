@@ -24,57 +24,9 @@ use crate::widgets::{self, label_colour, paint_button_bg};
 /// The most rows of the table the pane draws: a check holds up to 10,000 issues, and a frame draws a list.
 const MAX_ROWS: usize = 300;
 
-/// How the rows are arranged: the engine's order (the rules in order and each rule's issues in order), or by one column.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Arrange {
-    #[default]
-    Rules,
-    Rule,
-    Category,
-    Page,
-}
-
-impl Arrange {
-    /// The words of the menu's row.
     fn words(self) -> &'static str {
-        match self {
-            Arrange::Rules => "Arrange by Order of Rules",
-            Arrange::Rule => "Arrange by Rule",
-            Arrange::Category => "Arrange by Category",
-            Arrange::Page => "Arrange by Page",
-        }
-    }
-
-    /// The word the window state says.
     const fn word(self) -> &'static str {
-        match self {
-            Arrange::Rules => "rules",
-            Arrange::Rule => "rule",
-            Arrange::Category => "category",
-            Arrange::Page => "page",
-        }
-    }
-}
-
-/// The one fix an issue offers (`process.issues`' `fix`).
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct FixView {
-    pub action: String,
-    pub command: String,
-    pub params: Value,
-}
-
-impl FixView {
-    /// The button's words.
     fn words(&self) -> &'static str {
-        match self.action.as_str() {
-            "delete_connector" => "Delete Connector",
-            "select_both" => "Select Both",
-            _ => "Fix",
-        }
-    }
-}
-
 /// One issue as the pane keeps it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct IssueView {
@@ -123,6 +75,12 @@ pub struct IssuesState {
     menu: Option<MenuAgain>,
 }
 
+/// A choice of the right-click menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MenuChoice {
+    Ignore { rule: bool, on: bool },
+    ShowIgnored,
+    Arrange(Arrange),
 impl IssuesState {
     /// A new frame: the pane has not been drawn in it yet.
     pub(crate) fn next_frame(&mut self) {
@@ -133,102 +91,6 @@ impl IssuesState {
     pub(crate) fn box_open(&self) -> bool {
         self.box_open
     }
-}
-
-fn whole(v: &Value) -> Option<u32> {
-    v.as_u64().and_then(|n| u32::try_from(n).ok())
-}
-
-fn text(v: &Value, key: &str) -> String {
-    v.get(key).and_then(Value::as_str).unwrap_or("").to_owned()
-}
-
-/// What `process.issues` answered, as the pane keeps it. A row with no `id` is left out.
-pub(crate) fn listed_of(answer: &Value, generation: u64, revision: u64) -> Listed {
-    let issues = answer
-        .get("issues")
-        .and_then(Value::as_array)
-        .map(|list| {
-            list.iter()
-                .filter_map(|i| {
-                    let id = i.get("id").and_then(whole)?;
-                    let fix = i.get("fix").filter(|f| f.is_object()).map(|f| FixView {
-                        action: text(f, "action"),
-                        command: text(f, "command"),
-                        params: f.get("params").cloned().unwrap_or(Value::Null),
-                    });
-                    Some(IssueView {
-                        id,
-                        rule: text(i, "description"),
-                        category: text(i, "category"),
-                        page: i.get("page").and_then(whole),
-                        shape: i.get("shape").and_then(whole),
-                        ignored: i.get("ignored").and_then(Value::as_bool).unwrap_or(false),
-                        ignored_by: text(i, "ignored_by"),
-                        note: text(i, "note"),
-                        fix,
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    Listed {
-        generation,
-        revision,
-        issues,
-        ignored: answer.get("ignored").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0),
-        show_ignored: answer.get("show_ignored").and_then(Value::as_bool).unwrap_or(false),
-        last_validated: answer.get("last_validated").and_then(Value::as_str).map(str::to_owned),
-        error: None,
-    }
-}
-
-/// "1 issue", "5 issues".
-fn counted(n: usize) -> String {
-    if n == 1 { "1 issue".to_owned() } else { format!("{n} issues") }
-}
-
-/// When the drawing was last checked, as the person's local date and time in the system's regional words: the text as it is when it is no time.
-fn checked_when(stored: &str) -> String {
-    let at = stored
-        .parse::<jiff::Timestamp>()
-        .map_or_else(|_| stored.parse::<jiff::civil::DateTime>().ok(), |timestamp| Some(jiff::tz::TimeZone::system().to_datetime(timestamp)));
-    match at.and_then(diacraft_engine::print::system_short_date_and_time) {
-        Some((date, time)) => format!("{date} {time}"),
-        None => diacraft_engine::shown(stored, 40),
-    }
-}
-
-/// The status line: when the drawing was last checked, and how many issues are listed and ignored.
-pub(crate) fn status_line(listed: &Listed) -> String {
-    let shown = listed.issues.iter().filter(|i| !i.ignored).count();
-    let tail = if listed.ignored == 0 { counted(shown) } else { format!("{}, {} ignored", counted(shown), listed.ignored) };
-    match &listed.last_validated {
-        Some(when) => format!("Last checked {}: {tail}", checked_when(when)),
-        None => format!("Not checked yet: {tail}"),
-    }
-}
-
-/// The rows in the order `how` says.
-fn arranged(issues: &[IssueView], how: Arrange) -> Vec<&IssueView> {
-    let mut rows: Vec<&IssueView> = issues.iter().collect();
-    match how {
-        Arrange::Rules => {}
-        Arrange::Rule => rows.sort_by(|a, b| a.rule.cmp(&b.rule)),
-        Arrange::Category => rows.sort_by(|a, b| a.category.cmp(&b.category)),
-        Arrange::Page => rows.sort_by_key(|i| i.page.unwrap_or(u32::MAX)),
-    }
-    rows
-}
-
-/// The widths of the Rule, Category and Ignored columns, in points. The Category column takes the width of its widest text (the heading included) plus
-/// 12 points, at most 38% of the pane; the Ignored column the width of its heading plus 12; the Rule column takes what is left. `category` is the width of
-/// the widest Category text, `ignored` the width of the Ignored heading, `None` while that column is hidden.
-fn column_widths(width: f32, category: f32, ignored: Option<f32>) -> (f32, f32, f32) {
-    let category_w = (category + 12.0).min(width * 0.38);
-    let ignored_w = ignored.map_or(0.0, |heading| heading + 12.0);
-    let rule_w = (width - category_w - ignored_w).max(0.0);
-    (rule_w, category_w, ignored_w)
 }
 
 impl DiacraftApp {
@@ -430,53 +292,20 @@ impl DiacraftApp {
             painter.text(pos2(head.left() + rule_w + category_w + 6.0, head.center().y), Align2::LEFT_CENTER, "Ignored", heading_font, t.text);
         }
         if rows.is_empty() {
-            let line = if listed.last_validated.is_some() { "No issues." } else { "Choose Check Diagram to list the issues." };
-            ui.add(egui::Label::new(RichText::new(line).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
             return;
         }
         let mut chosen: Option<u32> = None;
         let mut menu_for: Option<u32> = None;
         for issue in rows.iter().take(MAX_ROWS) {
-            let selected = self.ui.panes.issues.selected == Some(issue.id);
-            let (rect, resp) = ui.allocate_exact_size(vec2(width, 22.0), Sense::click());
-            let label = if issue.note.is_empty() { issue.rule.clone() } else { format!("{} ({})", issue.rule, issue.note) };
-            widgets::name_toggle(&resp, true, selected, &label);
-            // The pane is narrow and the rule's words are cut: the pointer on a row shows them whole, with the category.
-            let resp = resp.on_hover_text(format!("{label} ({})", issue.category));
-            let dim = issue.ignored || !issue.note.is_empty();
-            if selected {
-                ui.painter().rect_filled(rect, CornerRadius::same(3), t.accent_soft);
-                ui.painter().rect_stroke(rect, CornerRadius::same(3), Stroke::new(1.0, t.accent), StrokeKind::Inside);
-            } else if issue.ignored {
-                ui.painter().rect_filled(rect, CornerRadius::same(3), t.input_fill);
-            } else {
-                paint_button_bg(ui, rect, &resp, true, false, t, 3);
-            }
-            let colour = if dim { t.text_dim } else { label_colour(t, true) };
-            let font = theme::font(size::LABEL);
-            let clip = ui.painter().with_clip_rect(egui::Rect::from_min_size(rect.min, vec2(rule_w - 2.0, rect.height())));
-            clip.text(pos2(rect.left() + 6.0, rect.center().y), Align2::LEFT_CENTER, &label, font.clone(), colour);
-            let clip =
-                ui.painter().with_clip_rect(egui::Rect::from_min_size(pos2(rect.left() + rule_w, rect.top()), vec2(category_w - 2.0, rect.height())));
-            clip.text(pos2(rect.left() + rule_w + 6.0, rect.center().y), Align2::LEFT_CENTER, &issue.category, font.clone(), colour);
-            if ignored_column && issue.ignored {
                 let clip = ui.painter().with_clip_rect(egui::Rect::from_min_size(
                     pos2(rect.left() + rule_w + category_w, rect.top()),
                     vec2(ignored_w - 2.0, rect.height()),
                 ));
-                clip.text(pos2(rect.left() + rule_w + category_w + 6.0, rect.center().y), Align2::LEFT_CENTER, "Yes", font, colour);
-            }
-            self.note(format!("issues.row.{}", issue.id), rect, true);
             if resp.clicked() {
                 chosen = Some(issue.id);
             }
             if resp.secondary_clicked() {
                 menu_for = Some(issue.id);
-            }
-            self.issue_menu(&resp, issue.id);
-            // The row selected shows its one fix button under it.
-            if selected && let Some(fix) = &issue.fix {
-                self.issue_fix(ui, t, issue, fix);
             }
         }
         let more = rows.len().saturating_sub(MAX_ROWS);
@@ -490,10 +319,6 @@ impl DiacraftApp {
         }
         // A right click marks the row it is on, as a click does, so the menu's choices work on it.
         if let Some(id) = chosen.or(menu_for)
-            && let Err(e) = self.execute("window.showIssue", &json!({"issue": id}))
-        {
-            self.set_notice(&crate::panes::alt_text::alt_words(&e));
-        }
     }
 
     /// The right-click menu of a row: the ignore choices, Show Ignored Issues, and how the rows are arranged.
@@ -600,12 +425,102 @@ impl DiacraftApp {
     }
 }
 
-/// A choice of the right-click menu.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MenuChoice {
-    Ignore { rule: bool, on: bool },
-    ShowIgnored,
-    Arrange(Arrange),
+fn whole(v: &Value) -> Option<u32> {
+    v.as_u64().and_then(|n| u32::try_from(n).ok())
+}
+
+fn text(v: &Value, key: &str) -> String {
+    v.get(key).and_then(Value::as_str).unwrap_or("").to_owned()
+}
+
+/// What `process.issues` answered, as the pane keeps it. A row with no `id` is left out.
+pub(crate) fn listed_of(answer: &Value, generation: u64, revision: u64) -> Listed {
+    let issues = answer
+        .get("issues")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|i| {
+                    let id = i.get("id").and_then(whole)?;
+                    let fix = i.get("fix").filter(|f| f.is_object()).map(|f| FixView {
+                        action: text(f, "action"),
+                        command: text(f, "command"),
+                        params: f.get("params").cloned().unwrap_or(Value::Null),
+                    });
+                    Some(IssueView {
+                        id,
+                        rule: text(i, "description"),
+                        category: text(i, "category"),
+                        page: i.get("page").and_then(whole),
+                        shape: i.get("shape").and_then(whole),
+                        ignored: i.get("ignored").and_then(Value::as_bool).unwrap_or(false),
+                        ignored_by: text(i, "ignored_by"),
+                        note: text(i, "note"),
+                        fix,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Listed {
+        generation,
+        revision,
+        issues,
+        ignored: answer.get("ignored").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0),
+        show_ignored: answer.get("show_ignored").and_then(Value::as_bool).unwrap_or(false),
+        last_validated: answer.get("last_validated").and_then(Value::as_str).map(str::to_owned),
+        error: None,
+    }
+}
+
+/// "1 issue", "5 issues".
+fn counted(n: usize) -> String {
+    if n == 1 { "1 issue".to_owned() } else { format!("{n} issues") }
+}
+
+/// When the drawing was last checked, as the person's local date and time in the system's regional words: the text as it is when it is no time.
+fn checked_when(stored: &str) -> String {
+    let at = stored
+        .parse::<jiff::Timestamp>()
+        .map_or_else(|_| stored.parse::<jiff::civil::DateTime>().ok(), |timestamp| Some(jiff::tz::TimeZone::system().to_datetime(timestamp)));
+    match at.and_then(diacraft_engine::print::system_short_date_and_time) {
+        Some((date, time)) => format!("{date} {time}"),
+        None => diacraft_engine::shown(stored, 40),
+    }
+}
+
+/// The status line: when the drawing was last checked, and how many issues are listed and ignored.
+pub(crate) fn status_line(listed: &Listed) -> String {
+    let shown = listed.issues.iter().filter(|i| !i.ignored).count();
+    let tail = if listed.ignored == 0 { counted(shown) } else { format!("{}, {} ignored", counted(shown), listed.ignored) };
+    match &listed.last_validated {
+        Some(when) => format!("Last checked {}: {tail}", checked_when(when)),
+        None => format!("Not checked yet: {tail}"),
+    }
+}
+
+/// The rows in the order `how` says.
+fn arranged(issues: &[IssueView], how: Arrange) -> Vec<&IssueView> {
+    let mut rows: Vec<&IssueView> = issues.iter().collect();
+    match how {
+        Arrange::Rules => {}
+        Arrange::Rule => rows.sort_by(|a, b| a.rule.cmp(&b.rule)),
+        Arrange::Category => rows.sort_by(|a, b| a.category.cmp(&b.category)),
+        Arrange::Page => rows.sort_by_key(|i| i.page.unwrap_or(u32::MAX)),
+    }
+    rows
+}
+
+/// The widths of the Rule, Category and Ignored columns, in points. The Category column takes the width of its widest text (the heading included) plus
+/// 12 points, at most 38% of the pane; the Ignored column the width of its heading plus 12; the Rule column takes what is left. `category` is the width of
+/// the widest Category text, `ignored` the width of the Ignored heading, `None` while that column is hidden.
+fn column_widths(width: f32, category: f32, ignored: Option<f32>) -> (f32, f32, f32) {
+    let category_w = (category + 12.0).min(width * 0.38);
+    let ignored_w = ignored.map_or(0.0, |heading| heading + 12.0);
+    let rule_w = (width - category_w - ignored_w).max(0.0);
+    (rule_w, category_w, ignored_w)
+}
+
 }
 
 /// One row of the right-click menu: drawn as the other panes' menus are, and answering whether it was clicked.
@@ -620,95 +535,8 @@ fn menu_row(app: &mut DiacraftApp, ui: &mut Ui, t: &Tokens, label: &str, enabled
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    fn answer() -> Value {
-        json!({
-            "issues": [
-                {"id": 1, "description": "A connector is not glued", "category": "Connectivity", "page": 1, "shape": 5, "ignored": false, "ignored_by": null, "note": null,
-                 "fix": {"action": "delete_connector", "command": "shape.delete", "params": {"ids": [5], "page": 1}}},
-                {"id": 2, "description": "Overlapping shapes", "category": "Layout", "page": 2, "shape": 7, "ignored": true, "ignored_by": "issue", "note": "shape not found", "fix": null},
-                {"description": "no id"},
-            ],
-            "ignored": 1, "show_ignored": true, "last_validated": "2026-12-09T09:30:00",
-        })
-    }
-
-    #[test]
-    fn an_answer_is_read_as_the_pane_keeps_it_and_a_row_with_no_id_is_left_out() {
-        let listed = listed_of(&answer(), 1, 2);
-        assert_eq!(listed.issues.len(), 2);
-        assert_eq!(listed.issues[0].fix.as_ref().map(FixView::words), Some("Delete Connector"));
         assert_eq!(
             (listed.issues[1].ignored, listed.issues[1].ignored_by.as_str(), listed.issues[1].note.as_str()),
             (true, "issue", "shape not found")
         );
-        assert!(listed.issues[1].fix.is_none());
-        assert_eq!((listed.ignored, listed.show_ignored), (1, true));
-        let empty = listed_of(&json!({}), 0, 0);
-        assert!(empty.issues.is_empty() && empty.last_validated.is_none() && !empty.show_ignored);
-    }
-
-    #[test]
-    fn the_status_line_says_when_and_how_many() {
-        let listed = listed_of(&answer(), 0, 0);
-        let at = "2026-12-09T09:30:00".parse::<jiff::civil::DateTime>().unwrap();
-        let (date, time) = diacraft_engine::print::system_short_date_and_time(at).unwrap();
-        assert_eq!(status_line(&listed), format!("Last checked {date} {time}: 1 issue, 1 ignored"));
-        let none = listed_of(&json!({"issues": []}), 0, 0);
-        assert_eq!(status_line(&none), "Not checked yet: 0 issues");
-    }
-
-    #[test]
-    fn the_status_line_shows_a_stored_time_as_a_local_date_and_time() {
-        // The region writes the short date's year its own way (`12/9/26` in the United States, `09/12/2026` in Britain): the words are its own for the 9th of December 2026.
-        let stored = "2026-12-09T09:30:00Z";
-        let listed = listed_of(&json!({"issues": [], "last_validated": stored}), 0, 0);
-        let local = jiff::tz::TimeZone::system().to_datetime(stored.parse::<jiff::Timestamp>().unwrap());
-        let (date, time) = diacraft_engine::print::system_short_date_and_time(local).unwrap();
-        let line = status_line(&listed);
-        assert_eq!(local.year(), 2026, "{line}");
-        assert_eq!(line, format!("Last checked {date} {time}: 0 issues"));
-        assert!(!line.contains('T'), "{line}");
-        assert!(!line.contains('Z'), "{line}");
-    }
-
-    #[test]
-    fn the_status_line_shows_a_stored_text_that_is_no_time_as_it_is() {
-        let listed = listed_of(&json!({"issues": [], "last_validated": "checked by hand"}), 0, 0);
-        assert_eq!(status_line(&listed), "Last checked checked by hand: 0 issues");
-    }
-
-    #[test]
-    fn the_rule_column_takes_what_the_other_columns_leave() {
-        // A pane 300 points wide whose categories are at most ten characters at the label font: Rule keeps well over 62% of the width.
-        let (rule, category, ignored) = column_widths(300.0, 60.0, None);
-        assert!(rule > 300.0 * 0.62, "Rule is {rule} of 300 points");
-        assert_eq!((category, ignored), (72.0, 0.0));
-        // However wide the categories, their column is at most 38% of the pane and Rule has the rest.
-        let (rule, category, _) = column_widths(300.0, 1_000.0, None);
-        assert!(category <= 300.0 * 0.38 + 0.001, "Category is {category}");
-        assert!(rule + category <= 300.0 + 0.001);
-        // The Ignored column is its heading plus 12 points, taken from Rule.
-        let (rule, _, ignored) = column_widths(300.0, 60.0, Some(50.0));
-        assert_eq!((rule, ignored), (166.0, 62.0));
-    }
-
-    #[test]
-    fn the_rows_are_arranged_by_the_column_asked() {
-        let listed = listed_of(&answer(), 0, 0);
-        let by = |how| arranged(&listed.issues, how).iter().map(|i| i.id).collect::<Vec<_>>();
-        assert_eq!(by(Arrange::Rules), [1, 2]);
-        assert_eq!(by(Arrange::Rule), [1, 2]);
-        assert_eq!(by(Arrange::Category), [1, 2]);
-        assert_eq!(by(Arrange::Page), [1, 2]);
-    }
-
-    #[test]
-    fn a_fix_has_the_words_of_its_button() {
-        let fix = |action: &str| FixView { action: action.to_owned(), command: String::new(), params: Value::Null };
-        assert_eq!(fix("delete_connector").words(), "Delete Connector");
-        assert_eq!(fix("select_both").words(), "Select Both");
-        assert_eq!(fix("other").words(), "Fix");
-    }
 }

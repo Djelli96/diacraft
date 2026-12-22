@@ -16,41 +16,6 @@ use std::f64::consts::PI;
 #[cfg(kani)]
 mod kani_proofs;
 
-/// What a unit measures. A value may be shown only in a unit of its own measure.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Measure {
-    /// A number with no unit.
-    None,
-    /// Inches inside: lengths, type sizes, and the implicit drawing, page and type units.
-    Length,
-    /// Radians inside.
-    Angle,
-    /// Days inside.
-    Duration,
-    /// Square inches inside: the acre and the hectare.
-    Area,
-    /// The fraction inside: 1 is 100 percent.
-    Percent,
-    /// A date and time, days since 30 December 1899.
-    Date,
-}
-
-/// What one unit is: its `U` attribute value, its formula suffix, its measure, and how many internal units one of it is.
-/// The internal units per unit are a product over a quotient, `mul / div`, so that `2.54 cm` and `25.4 mm` store exactly 1
-/// (a single factor of 1 / 2.54 would store 1.0000000000000002).
-struct Row {
-    code: &'static str,
-    suffix: Option<&'static str>,
-    measure: Measure,
-    mul: f64,
-    div: f64,
-}
-
-/// The cm and mm are defined through 25.4 mm to the inch (the table: `1 / 25.4` and `1 / 2.54`).
-const MM_PER_INCH: f64 = 25.4;
-/// The didot of R22: 0.3759715104 mm.
-const DIDOT_MM: f64 = 0.3759715104;
-
 macro_rules! units {
     ($($(#[$doc:meta])* $variant:ident = ($code:expr, $suffix:expr, $measure:ident, $mul:expr, $div:expr)),* $(,)?) => {
         /// A unit: every suffix and `U` value of R22, the areas of R26, the compound units of R29 and the date, and the absence
@@ -149,6 +114,11 @@ units! {
     Date = ("DATE", None, Date, 1.0, 1.0),
 }
 
+/// The cm and mm are defined through 25.4 mm to the inch (the table: `1 / 25.4` and `1 / 2.54`).
+const MM_PER_INCH: f64 = 25.4;
+/// The didot of R22: 0.3759715104 mm.
+const DIDOT_MM: f64 = 0.3759715104;
+
 /// Spellings that are neither a unit's `U` value nor its suffix: the longer names and the dotted short forms the other
 /// requirements accept (acres and hectares; durations), and the display names of the compound units that R29 gives in one sentence: the
 /// degree sign, `FEET/INCH`, `CICERO/DIDOT` and `PICAPOINTS`. A parser takes the union of the spellings the sources show
@@ -178,83 +148,36 @@ const EXTRA_SPELLINGS: &[(&str, Unit)] = &[
 /// a hostile text from costing a scan.
 const LONGEST_SPELLING: usize = 16;
 
-impl Unit {
-    /// The value of the `U` attribute that holds this unit, empty for [`Unit::Unitless`]. Percent is `PER`, the acre `AC`.
-    pub fn code(self) -> &'static str {
-        self.row().code
-    }
-
-    /// The suffix a formula writes after a number, or `None` for a unit with no single-number form: the compounds, which
-    /// are written as two numbers, the date, and no unit. `IN_F` and `MI_F` write `IN` and `MI`.
-    pub fn suffix(self) -> Option<&'static str> {
-        self.row().suffix
-    }
-
-    /// What this unit measures.
-    pub fn measure(self) -> Measure {
-        self.row().measure
-    }
-
-    /// How many internal units (inches, radians, days, square inches, the fraction) one of this unit is: the last column of
-    /// R22. The compounds count in their smallest unit (see [`Quantity::feet_inches`]).
-    pub fn base_per_unit(self) -> f64 {
-        let row = self.row();
-        row.mul / row.div
-    }
-
-    /// A number written in this unit, as internal units.
-    ///
-    /// A number whose true value fits a double is finite here: the product with the numerator comes first, as the units are defined (so
-    /// that `2.54 cm` stores exactly 1), and a product that overflows is worked again dividing first (`NauticalMile.to_internal(1e302)` is 7.3E306, where the product with
-    /// 1,852,000 is infinity). A number that does not fit is an infinity, with its sign.
-    pub fn to_internal(self, value: f64) -> f64 {
-        let row = self.row();
-        times_over(value, row.mul, row.div)
-    }
-
-    /// Internal units, as the number this unit shows: the inverse of [`Unit::to_internal`], and finite wherever its true value fits.
-    pub fn from_internal(self, stored: f64) -> f64 {
-        let row = self.row();
-        times_over(stored, row.div, row.mul)
-    }
+/// What a unit measures. A value may be shown only in a unit of its own measure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Measure {
+    /// A number with no unit.
+    None,
+    /// Inches inside: lengths, type sizes, and the implicit drawing, page and type units.
+    Length,
+    /// Radians inside.
+    Angle,
+    /// Days inside.
+    Duration,
+    /// Square inches inside: the acre and the hectare.
+    Area,
+    /// The fraction inside: 1 is 100 percent.
+    Percent,
+    /// A date and time, days since 30 December 1899.
+    Date,
 }
 
-/// `value * num / den`, and `value / den * num` where the first overflowed in the middle of a number that is finite: the result is the same
-/// wherever the first is finite, to the last bit, and the second only runs where the first was an infinity, so that no number that fits is lost
-/// to the product. A number that is not finite, and a true overflow, are the infinity or NaN the first gave.
-fn times_over(value: f64, num: f64, den: f64) -> f64 {
-    let direct = value * num / den;
-    if direct.is_infinite() && value.is_finite() { value / den * num } else { direct }
+/// What one unit is: its `U` attribute value, its formula suffix, its measure, and how many internal units one of it is.
+/// The internal units per unit are a product over a quotient, `mul / div`, so that `2.54 cm` and `25.4 mm` store exactly 1
+/// (a single factor of 1 / 2.54 would store 1.0000000000000002).
+struct Row {
+    code: &'static str,
+    suffix: Option<&'static str>,
+    measure: Measure,
+    mul: f64,
+    div: f64,
 }
 
-/// `x * scale`, with a zero or a number that is not finite left as it is: a zero is zero in any unit (`0 * inf` and `0 / 0` are NaN, and the scale of a unit
-/// to a large power, `63360^-128`, is 0, and to another, `63360^127`, is infinity), and an infinity is an infinity in any.
-fn scaled(x: f64, scale: f64) -> f64 {
-    if x == 0.0 || !x.is_finite() { x } else { x * scale }
-}
-
-/// `x / scale`: see [`scaled`].
-fn per_scale(x: f64, scale: f64) -> f64 {
-    if x == 0.0 || !x.is_finite() { x } else { x / scale }
-}
-
-/// The unit a suffix or `U` value names, in any case, or `None`. Accepts every suffix of R22, every `U` value (`IN_F`,
-/// `PER`, `AC`, `F_I`, `AD`, `C_D`, `P_PT`, `DATE`), and the longer spellings. White space around the text is
-/// ignored. Not units: an empty text (a cell with no `U` is [`Unit::Unitless`], which the caller chooses), a power (`IN^2`,
-/// which is a multidimensional value) and a name the spec does not list.
-pub fn parse_unit(text: &str) -> Option<Unit> {
-    let text = text.trim_matches(|c: char| c.is_ascii_whitespace());
-    if text.is_empty() || text.len() > LONGEST_SPELLING {
-        return None;
-    }
-    let named = |spelling: &str| spelling.eq_ignore_ascii_case(text);
-    // `Unit::ALL` lists `Inch` before `InchFine`, and `Mile` before `MileFine`: both write the same suffix, and a bare `IN` is the inch.
-    Unit::ALL
-        .iter()
-        .copied()
-        .filter(|u| *u != Unit::Unitless)
-        .find(|u| named(u.code()) || u.suffix().is_some_and(named))
-        .or_else(|| EXTRA_SPELLINGS.iter().find(|(spelling, _)| named(spelling)).map(|(_, unit)| *unit))
 }
 
 /// A number as a cell stores it, in the internal unit of its measure, with the unit it is shown in and the power of that
@@ -286,17 +209,6 @@ pub struct Quantity {
     /// The unit the number is shown in; it decides only how the stored number reads.
     pub unit: Unit,
     dim: i8,
-}
-
-impl Unit {
-    /// The dimension of one of this unit: 0 for no unit, 2 for the acre and the hectare (which hold square inches), 1 for the rest.
-    pub fn natural_dim(self) -> i8 {
-        match self.measure() {
-            Measure::None => 0,
-            Measure::Area => 2,
-            Measure::Length | Measure::Angle | Measure::Duration | Measure::Percent | Measure::Date => 1,
-        }
-    }
 }
 
 impl Quantity {
@@ -386,3 +298,91 @@ impl Quantity {
         Quantity::new(Unit::Pica.to_internal(picas) + Unit::Point.to_internal(points), Unit::PicaPoints)
     }
 }
+impl Unit {
+    /// The value of the `U` attribute that holds this unit, empty for [`Unit::Unitless`]. Percent is `PER`, the acre `AC`.
+    pub fn code(self) -> &'static str {
+        self.row().code
+    }
+
+    /// The suffix a formula writes after a number, or `None` for a unit with no single-number form: the compounds, which
+    /// are written as two numbers, the date, and no unit. `IN_F` and `MI_F` write `IN` and `MI`.
+    pub fn suffix(self) -> Option<&'static str> {
+        self.row().suffix
+    }
+
+    /// What this unit measures.
+    pub fn measure(self) -> Measure {
+        self.row().measure
+    }
+
+    /// How many internal units (inches, radians, days, square inches, the fraction) one of this unit is: the last column of
+    /// R22. The compounds count in their smallest unit (see [`Quantity::feet_inches`]).
+    pub fn base_per_unit(self) -> f64 {
+        let row = self.row();
+        row.mul / row.div
+    }
+
+    /// A number written in this unit, as internal units.
+    ///
+    /// A number whose true value fits a double is finite here: the product with the numerator comes first, as the units are defined (so
+    /// that `2.54 cm` stores exactly 1), and a product that overflows is worked again dividing first (`NauticalMile.to_internal(1e302)` is 7.3E306, where the product with
+    /// 1,852,000 is infinity). A number that does not fit is an infinity, with its sign.
+    pub fn to_internal(self, value: f64) -> f64 {
+        let row = self.row();
+        times_over(value, row.mul, row.div)
+    }
+
+    /// Internal units, as the number this unit shows: the inverse of [`Unit::to_internal`], and finite wherever its true value fits.
+    pub fn from_internal(self, stored: f64) -> f64 {
+        let row = self.row();
+        times_over(stored, row.div, row.mul)
+    }
+}
+
+impl Unit {
+    /// The dimension of one of this unit: 0 for no unit, 2 for the acre and the hectare (which hold square inches), 1 for the rest.
+    pub fn natural_dim(self) -> i8 {
+        match self.measure() {
+            Measure::None => 0,
+            Measure::Area => 2,
+            Measure::Length | Measure::Angle | Measure::Duration | Measure::Percent | Measure::Date => 1,
+        }
+    }
+}
+
+/// `value * num / den`, and `value / den * num` where the first overflowed in the middle of a number that is finite: the result is the same
+/// wherever the first is finite, to the last bit, and the second only runs where the first was an infinity, so that no number that fits is lost
+/// to the product. A number that is not finite, and a true overflow, are the infinity or NaN the first gave.
+fn times_over(value: f64, num: f64, den: f64) -> f64 {
+    let direct = value * num / den;
+    if direct.is_infinite() && value.is_finite() { value / den * num } else { direct }
+}
+
+/// `x * scale`, with a zero or a number that is not finite left as it is: a zero is zero in any unit (`0 * inf` and `0 / 0` are NaN, and the scale of a unit
+/// to a large power, `63360^-128`, is 0, and to another, `63360^127`, is infinity), and an infinity is an infinity in any.
+fn scaled(x: f64, scale: f64) -> f64 {
+    if x == 0.0 || !x.is_finite() { x } else { x * scale }
+}
+
+/// `x / scale`: see [`scaled`].
+fn per_scale(x: f64, scale: f64) -> f64 {
+    if x == 0.0 || !x.is_finite() { x } else { x / scale }
+}
+
+/// The unit a suffix or `U` value names, in any case, or `None`. Accepts every suffix of R22, every `U` value (`IN_F`,
+/// `PER`, `AC`, `F_I`, `AD`, `C_D`, `P_PT`, `DATE`), and the longer spellings. White space around the text is
+/// ignored. Not units: an empty text (a cell with no `U` is [`Unit::Unitless`], which the caller chooses), a power (`IN^2`,
+/// which is a multidimensional value) and a name the spec does not list.
+pub fn parse_unit(text: &str) -> Option<Unit> {
+    let text = text.trim_matches(|c: char| c.is_ascii_whitespace());
+    if text.is_empty() || text.len() > LONGEST_SPELLING {
+        return None;
+    }
+    let named = |spelling: &str| spelling.eq_ignore_ascii_case(text);
+    // `Unit::ALL` lists `Inch` before `InchFine`, and `Mile` before `MileFine`: both write the same suffix, and a bare `IN` is the inch.
+    Unit::ALL
+        .iter()
+        .copied()
+        .filter(|u| *u != Unit::Unitless)
+        .find(|u| named(u.code()) || u.suffix().is_some_and(named))
+        .or_else(|| EXTRA_SPELLINGS.iter().find(|(spelling, _)| named(spelling)).map(|(_, unit)| *unit))

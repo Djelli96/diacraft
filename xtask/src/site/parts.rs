@@ -71,6 +71,9 @@ pub(super) const DICTIONARY_PREFIX: &str = "dict-";
 /// The most bytes the program takes of a catalog (`diacraft_ui_egui::Asset::limit`).
 pub(super) const CATALOG_LIMIT: u64 = 512 << 10;
 
+/// The key of the row of [`ASSETS`] that is made from the help tree and not copied.
+const HELP_KEY: &str = "help-en";
+
 /// An asset the site serves: the key, the path of its source (from the repository, or from the language data for a dictionary), the stem and extension of its name and
 /// the most bytes of it.
 pub(super) struct Row {
@@ -79,6 +82,13 @@ pub(super) struct Row {
     pub(super) stem: &'static str,
     pub(super) extension: &'static str,
     pub(super) limit: u64,
+}
+
+/// What the check found of the module: the sizes of its parts and of the whole.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Module {
+    pub(super) bytes: u64,
+    pub(super) parts: Vec<u64>,
 }
 
 impl Row {
@@ -99,9 +109,6 @@ pub(super) fn rows() -> Vec<Row> {
     });
     listed.chain(catalogs).collect()
 }
-
-/// The key of the row of [`ASSETS`] that is made from the help tree and not copied.
-const HELP_KEY: &str = "help-en";
 
 /// The topics of the help tree of `root` packed into one file the way the program reads it back (`diacraft_help::catalog::pack`), in the order of their ids.
 /// A topic that cannot be read, and a tree with none, is an error: the Help pane of the web app would have nothing.
@@ -293,13 +300,6 @@ fn next_tag(lower: &str, tag: &str, from: usize) -> Option<usize> {
     None
 }
 
-/// What the check found of the module: the sizes of its parts and of the whole.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Module {
-    pub(super) bytes: u64,
-    pub(super) parts: Vec<u64>,
-}
-
 fn str_of<'a>(value: &'a Value, key: &str, what: &str) -> Result<&'a str, String> {
     value.get(key).and_then(Value::as_str).ok_or_else(|| format!("{MANIFEST}: {what} has no \"{key}\""))
 }
@@ -316,6 +316,25 @@ fn is_digest(text: &str) -> bool {
 /// start page. Returns what the module is.
 pub(super) fn check(app: &Path, files: &[(String, u64)], page: &str) -> Result<Module, String> {
     let size_of = |name: &str| files.iter().find(|(n, _)| n == name).map(|(_, bytes)| *bytes);
+    if joined.len() as u64 != module_bytes {
+        return Err(format!("{MANIFEST}: the parts add up to {} bytes, and the module is {module_bytes}", joined.len()));
+    }
+    if sha256(&joined) != module_digest {
+        return Err(format!("{MANIFEST}: the parts joined are not the module whose hash it gives"));
+    }
+    super::app::check_wasm_bytes(&joined).map_err(|e| format!("the module (the parts joined): {e}"))?;
+    // Nothing is in the two folders that the manifest does not name.
+    let mut named: Vec<String> = names.clone();
+    let assets = manifest.get("assets").and_then(Value::as_object).ok_or_else(|| format!("{MANIFEST}: no \"assets\""))?;
+    check_assets(app, assets, &size_of, &mut named)?;
+    for (name, _) in files {
+        let in_folder = name.starts_with(&format!("{PARTS_DIR}/")) || name.starts_with(&format!("{ASSETS_DIR}/"));
+        if in_folder && !named.contains(name) {
+            return Err(format!("{name}: in the app's folder, and the manifest does not name it"));
+        }
+    }
+    check_preloads(page, &names)?;
+    Ok(Module { bytes: module_bytes, parts: sizes })
     let text = String::from_utf8(read_bounded(&app.join(MANIFEST), MAX_MANIFEST).map_err(|e| format!("{MANIFEST}: {e}"))?)
         .map_err(|_| format!("{MANIFEST}: not UTF-8"))?;
     super::brands(&text, &[], xtask::brands::DENY).map_err(|e| format!("{MANIFEST}: {e}"))?;
@@ -378,25 +397,6 @@ pub(super) fn check(app: &Path, files: &[(String, u64)], page: &str) -> Result<M
         sizes.push(bytes);
         names.push(file.to_owned());
     }
-    if joined.len() as u64 != module_bytes {
-        return Err(format!("{MANIFEST}: the parts add up to {} bytes, and the module is {module_bytes}", joined.len()));
-    }
-    if sha256(&joined) != module_digest {
-        return Err(format!("{MANIFEST}: the parts joined are not the module whose hash it gives"));
-    }
-    super::app::check_wasm_bytes(&joined).map_err(|e| format!("the module (the parts joined): {e}"))?;
-    // Nothing is in the two folders that the manifest does not name.
-    let mut named: Vec<String> = names.clone();
-    let assets = manifest.get("assets").and_then(Value::as_object).ok_or_else(|| format!("{MANIFEST}: no \"assets\""))?;
-    check_assets(app, assets, &size_of, &mut named)?;
-    for (name, _) in files {
-        let in_folder = name.starts_with(&format!("{PARTS_DIR}/")) || name.starts_with(&format!("{ASSETS_DIR}/"));
-        if in_folder && !named.contains(name) {
-            return Err(format!("{name}: in the app's folder, and the manifest does not name it"));
-        }
-    }
-    check_preloads(page, &names)?;
-    Ok(Module { bytes: module_bytes, parts: sizes })
 }
 
 /// Holds each asset of the manifest to its name, size and hash and to the program's limit, and adds its file to `named`. The dictionaries are all there or none is.

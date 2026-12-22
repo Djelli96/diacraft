@@ -23,110 +23,12 @@ const MAX_HEAD: usize = 16 * 1024;
 /// The `Sec-WebSocket-Key` of the handshake: the example of RFC 6455, section 1.3. It is not a secret and not checked (see the top of this file).
 const WEBSOCKET_KEY: &str = "dGhlIHNhbXBsZSBub25jZQ==";
 
-/// The request that opens the WebSocket at `path` of `host` (`127.0.0.1:9222`).
-pub(super) fn handshake_request(host: &str, path: &str) -> String {
-    format!(
-        "GET {path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {WEBSOCKET_KEY}\r\nSec-WebSocket-Version: 13\r\n\r\n"
-    )
-}
-
-/// Whether the head the browser answered the handshake with agrees to the upgrade (status 101).
-pub(super) fn check_handshake_response(head: &str) -> Result<(), String> {
-    let status = head.lines().next().unwrap_or_default();
-    if status.split_whitespace().nth(1) == Some("101") {
-        Ok(())
-    } else {
-        Err(format!("the browser did not open the WebSocket: it answered `{}`", status.chars().take(120).collect::<String>()))
-    }
-}
-
-/// A text frame carrying `payload`, as a client sends it: final, masked with `mask`, with the length in 7 bits, 16 or 64 as its size needs.
-pub(super) fn encode_text_frame(payload: &[u8], mask: [u8; 4]) -> Vec<u8> {
-    let mut frame = Vec::with_capacity(payload.len() + 14);
-    frame.push(0x81);
-    let len = payload.len();
-    if let Ok(short) = u8::try_from(len)
-        && short < 126
-    {
-        frame.push(0x80 | short);
-    } else if let Ok(medium) = u16::try_from(len) {
-        frame.push(0x80 | 126);
-        frame.extend_from_slice(&medium.to_be_bytes());
-    } else {
-        frame.push(0x80 | 127);
-        frame.extend_from_slice(&u64::try_from(len).unwrap_or(u64::MAX).to_be_bytes());
-    }
-    frame.extend_from_slice(&mask);
-    frame.extend(payload.iter().zip(mask.iter().cycle()).map(|(byte, key)| byte ^ key));
-    frame
-}
-
 /// One frame as the server sent it: whether it is the last of its message, its opcode and its payload.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Frame {
     pub(super) fin: bool,
     pub(super) opcode: u8,
     pub(super) payload: Vec<u8>,
-}
-
-/// Reads one frame from `reader`. A server's frames are never masked, a length past [`MAX_MESSAGE`] is refused before the payload is read, and a reserved bit is a protocol error.
-pub(super) fn read_frame<R: Read>(reader: &mut R) -> Result<Frame, String> {
-    let mut head = [0u8; 2];
-    reader.read_exact(&mut head).map_err(|e| format!("the browser's connection ended: {e}"))?;
-    let [first, second] = head;
-    if first & 0x70 != 0 {
-        return Err("the browser sent a frame with a reserved bit set".into());
-    }
-    if second & 0x80 != 0 {
-        return Err("the browser sent a masked frame".into());
-    }
-    let len = match second & 0x7f {
-        126 => {
-            let mut bytes = [0u8; 2];
-            reader.read_exact(&mut bytes).map_err(|e| format!("the browser's connection ended: {e}"))?;
-            u64::from(u16::from_be_bytes(bytes))
-        }
-        127 => {
-            let mut bytes = [0u8; 8];
-            reader.read_exact(&mut bytes).map_err(|e| format!("the browser's connection ended: {e}"))?;
-            u64::from_be_bytes(bytes)
-        }
-        short => u64::from(short),
-    };
-    if len > MAX_MESSAGE as u64 {
-        return Err(format!("the browser sent a frame of {len} bytes, more than the {MAX_MESSAGE} this check takes"));
-    }
-    // Read up to the length and no further, and ask for the room as the bytes arrive: a length that is a lie costs nothing.
-    let mut payload = Vec::new();
-    reader.take(len).read_to_end(&mut payload).map_err(|e| format!("the browser's connection ended: {e}"))?;
-    if payload.len() as u64 != len {
-        return Err("the browser's connection ended inside a frame".into());
-    }
-    Ok(Frame { fin: first & 0x80 != 0, opcode: first & 0x0f, payload })
-}
-
-/// The next text message: its fragments joined, pings and pongs skipped. A close frame, a binary message and a message past [`MAX_MESSAGE`] are errors.
-pub(super) fn read_message<R: Read>(reader: &mut R) -> Result<String, String> {
-    let mut message: Vec<u8> = Vec::new();
-    let mut started = false;
-    loop {
-        let frame = read_frame(reader)?;
-        match frame.opcode {
-            // Ping and pong: nothing to say to a browser that does not wait for an answer.
-            0x9 | 0xa => continue,
-            0x8 => return Err("the browser closed the connection".into()),
-            0x1 if !started => started = true,
-            0x0 if started => {}
-            other => return Err(format!("the browser sent a frame of kind {other:#x} that this check does not take")),
-        }
-        if message.len() + frame.payload.len() > MAX_MESSAGE {
-            return Err(format!("the browser sent a message of more than {MAX_MESSAGE} bytes"));
-        }
-        message.extend_from_slice(&frame.payload);
-        if frame.fin {
-            return String::from_utf8(message).map_err(|_| "the browser sent text that is not UTF-8".to_owned());
-        }
-    }
 }
 
 /// A connection to a Chrome's DevTools protocol.
@@ -188,6 +90,104 @@ impl Cdp {
                 return Err(format!("{method}: the browser answered with an error: {}", error.to_string().chars().take(300).collect::<String>()));
             }
             return Ok(message.get("result").cloned().unwrap_or(Value::Null));
+        }
+    }
+}
+
+/// The request that opens the WebSocket at `path` of `host` (`127.0.0.1:9222`).
+pub(super) fn handshake_request(host: &str, path: &str) -> String {
+    format!(
+        "GET {path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {WEBSOCKET_KEY}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    )
+}
+
+/// Whether the head the browser answered the handshake with agrees to the upgrade (status 101).
+pub(super) fn check_handshake_response(head: &str) -> Result<(), String> {
+    let status = head.lines().next().unwrap_or_default();
+    if status.split_whitespace().nth(1) == Some("101") {
+        Ok(())
+    } else {
+        Err(format!("the browser did not open the WebSocket: it answered `{}`", status.chars().take(120).collect::<String>()))
+    }
+}
+
+/// A text frame carrying `payload`, as a client sends it: final, masked with `mask`, with the length in 7 bits, 16 or 64 as its size needs.
+pub(super) fn encode_text_frame(payload: &[u8], mask: [u8; 4]) -> Vec<u8> {
+    let mut frame = Vec::with_capacity(payload.len() + 14);
+    frame.push(0x81);
+    let len = payload.len();
+    if let Ok(short) = u8::try_from(len)
+        && short < 126
+    {
+        frame.push(0x80 | short);
+    } else if let Ok(medium) = u16::try_from(len) {
+        frame.push(0x80 | 126);
+        frame.extend_from_slice(&medium.to_be_bytes());
+    } else {
+        frame.push(0x80 | 127);
+        frame.extend_from_slice(&u64::try_from(len).unwrap_or(u64::MAX).to_be_bytes());
+    }
+    frame.extend_from_slice(&mask);
+    frame.extend(payload.iter().zip(mask.iter().cycle()).map(|(byte, key)| byte ^ key));
+    frame
+}
+
+/// Reads one frame from `reader`. A server's frames are never masked, a length past [`MAX_MESSAGE`] is refused before the payload is read, and a reserved bit is a protocol error.
+pub(super) fn read_frame<R: Read>(reader: &mut R) -> Result<Frame, String> {
+    let mut head = [0u8; 2];
+    reader.read_exact(&mut head).map_err(|e| format!("the browser's connection ended: {e}"))?;
+    let [first, second] = head;
+    if first & 0x70 != 0 {
+        return Err("the browser sent a frame with a reserved bit set".into());
+    }
+    if second & 0x80 != 0 {
+        return Err("the browser sent a masked frame".into());
+    }
+    let len = match second & 0x7f {
+        126 => {
+            let mut bytes = [0u8; 2];
+            reader.read_exact(&mut bytes).map_err(|e| format!("the browser's connection ended: {e}"))?;
+            u64::from(u16::from_be_bytes(bytes))
+        }
+        127 => {
+            let mut bytes = [0u8; 8];
+            reader.read_exact(&mut bytes).map_err(|e| format!("the browser's connection ended: {e}"))?;
+            u64::from_be_bytes(bytes)
+        }
+        short => u64::from(short),
+    };
+    if len > MAX_MESSAGE as u64 {
+        return Err(format!("the browser sent a frame of {len} bytes, more than the {MAX_MESSAGE} this check takes"));
+    }
+    // Read up to the length and no further, and ask for the room as the bytes arrive: a length that is a lie costs nothing.
+    let mut payload = Vec::new();
+    reader.take(len).read_to_end(&mut payload).map_err(|e| format!("the browser's connection ended: {e}"))?;
+    if payload.len() as u64 != len {
+        return Err("the browser's connection ended inside a frame".into());
+    }
+    Ok(Frame { fin: first & 0x80 != 0, opcode: first & 0x0f, payload })
+}
+
+/// The next text message: its fragments joined, pings and pongs skipped. A close frame, a binary message and a message past [`MAX_MESSAGE`] are errors.
+pub(super) fn read_message<R: Read>(reader: &mut R) -> Result<String, String> {
+    let mut message: Vec<u8> = Vec::new();
+    let mut started = false;
+    loop {
+        let frame = read_frame(reader)?;
+        match frame.opcode {
+            // Ping and pong: nothing to say to a browser that does not wait for an answer.
+            0x9 | 0xa => continue,
+            0x8 => return Err("the browser closed the connection".into()),
+            0x1 if !started => started = true,
+            0x0 if started => {}
+            other => return Err(format!("the browser sent a frame of kind {other:#x} that this check does not take")),
+        }
+        if message.len() + frame.payload.len() > MAX_MESSAGE {
+            return Err(format!("the browser sent a message of more than {MAX_MESSAGE} bytes"));
+        }
+        message.extend_from_slice(&frame.payload);
+        if frame.fin {
+            return String::from_utf8(message).map_err(|_| "the browser sent text that is not UTF-8".to_owned());
         }
     }
 }

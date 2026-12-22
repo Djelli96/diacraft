@@ -40,13 +40,4 @@ The 24 theme colour sets of the release's two approved palette boards, rebuilt i
 ## The roles
 
 A theme part has twelve colour slots and a strip has ten colours. The ten go to the slots as below; the two slots the boards do not give (the hyperlink and followed hyperlink colours) follow `docs/editing-commands.md`: the two accents of the set with the highest contrast against its light background, the first the link and the second the followed link, ties in accent order. No colour is invented.
-
-| Slot of the theme part | Colour of the strip |
-|---|---|
-| `accent1` to `accent6` | the six accents, in the strip's order |
-| `dk1` (`THEMEVAL("Dark")`, the text of a shape) | text on light |
-| `lt1` (`THEMEVAL("Light")`) | light background |
-| `dk2` (the seventh variant colour) | dark background |
-| `lt2` | text on dark |
-| the theme's background (`vt:bkgnd`, `THEMEVAL("BackgroundColor")`) | light background |
 | `hlink`, `folHlink` | |

@@ -55,6 +55,15 @@ pub struct Sources {
     pub epoch: Option<String>,
 }
 
+/// What `git describe --tags --always --dirty` said, taken apart: `v0.1.0-1555-gaab1664d-dirty` is the tag `v0.1.0`, `1555` commits on, the commit `aab1664d`, with edits that are not
+/// committed. A text of the commit alone (`--always`, with no tag in the history) has no tag, and one of a tag alone (the tag's own commit) has no commit.
+struct Described<'a> {
+    tag: Option<&'a str>,
+    ahead: Option<&'a str>,
+    sha: Option<&'a str>,
+    dirty: bool,
+}
+
 /// A git release fit to go in a cargo directive and a window: trimmed, of printable ASCII (a newline would end the directive and let the rest be read as another;
 /// a control or direction character would reach a person's screen), and at most [`MAX_GIT_CHARS`] long. `None` for anything else.
 pub fn clean_git(raw: &str) -> Option<String> {
@@ -75,15 +84,6 @@ pub fn clean_version(raw: &str) -> Option<String> {
     let numbers = core.split('.').count() == 3 && core.split('.').all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
     let pre_ok = pre.is_none_or(|pre| !pre.is_empty() && pre.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-'));
     (numbers && pre_ok && text.len() <= MAX_VERSION_CHARS).then(|| text.to_owned())
-}
-
-/// What `git describe --tags --always --dirty` said, taken apart: `v0.1.0-1555-gaab1664d-dirty` is the tag `v0.1.0`, `1555` commits on, the commit `aab1664d`, with edits that are not
-/// committed. A text of the commit alone (`--always`, with no tag in the history) has no tag, and one of a tag alone (the tag's own commit) has no commit.
-struct Described<'a> {
-    tag: Option<&'a str>,
-    ahead: Option<&'a str>,
-    sha: Option<&'a str>,
-    dirty: bool,
 }
 
 /// Whether `text` is an abbreviated commit name: lowercase hexadecimal digits, 7 to 40 of them (git abbreviates to 7 at the least).

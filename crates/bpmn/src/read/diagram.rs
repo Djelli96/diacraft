@@ -11,21 +11,6 @@ use crate::model::Point;
 use crate::names::Space;
 use crate::raw::{Drawn, RawBounds, RawDiagram, RawEdge, RawShape};
 
-/// The coordinate the attribute `name` holds, `None` when it is no number or too far away.
-fn coordinate(el: &El, name: &str) -> Option<f64> {
-    let value: f64 = el.attr(name)?.trim().parse().ok()?;
-    (value.is_finite() && value.abs() <= MAX_COORDINATE).then_some(value)
-}
-
-fn point(el: &El) -> Option<Point> {
-    coordinate(el, "x").zip(coordinate(el, "y"))
-}
-
-fn bounds(el: &El) -> RawBounds {
-    let of = |name: &str| coordinate(el, name);
-    RawBounds { x: of("x"), y: of("y"), width: of("width"), height: of("height") }
-}
-
 impl<'a> Reader<'a> {
     pub(super) fn diagram(&mut self, el: &'a El) -> Result<(), Error> {
         let at = self.raw.diagrams.len();
@@ -150,4 +135,19 @@ impl<'a> Reader<'a> {
         }
         Ok(())
     }
+/// The coordinate the attribute `name` holds, `None` when it is no number or too far away.
+fn coordinate(el: &El, name: &str) -> Option<f64> {
+    let value: f64 = el.attr(name)?.trim().parse().ok()?;
+    (value.is_finite() && value.abs() <= MAX_COORDINATE).then_some(value)
+}
+
+fn point(el: &El) -> Option<Point> {
+    coordinate(el, "x").zip(coordinate(el, "y"))
+}
+
+fn bounds(el: &El) -> RawBounds {
+    let of = |name: &str| coordinate(el, name);
+    RawBounds { x: of("x"), y: of("y"), width: of("width"), height: of("height") }
+}
+
 }

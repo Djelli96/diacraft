@@ -18,9 +18,6 @@ const MAX_FAMILY_BYTES: usize = 1_024;
 /// The largest letter, in user units.
 const MAX_FONT_SIZE: f64 = 1.0e6;
 
-/// A colour and its alpha.
-pub(super) type Tint = (Rgba, f64);
-
 /// What a `fill` or a `stroke` says.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum PaintSpec {
@@ -120,44 +117,6 @@ pub(super) struct Style {
     own_opacity: f64,
 }
 
-impl Default for Style {
-    fn default() -> Style {
-        Style {
-            fill: PaintSpec::Colour((Rgba::BLACK, 1.0)),
-            stroke: PaintSpec::None,
-            fill_opacity: 1.0,
-            stroke_opacity: 1.0,
-            even_odd: false,
-            stroke_width: 1.0,
-            cap: Cap::Butt,
-            join: Join::Miter,
-            miter_limit: 4.0,
-            miter_clips: false,
-            dashes: Rc::from([]),
-            color: (Rgba::BLACK, 1.0),
-            family: None,
-            font_size: DEFAULT_FONT_SIZE,
-            weight: 400,
-            italic: false,
-            underline: false,
-            strike: false,
-            anchor: Anchor::Start,
-            spaced: false,
-            letter_spaced: false,
-            word_spaced: false,
-            baseline: Baseline::Alphabetic,
-            vertical: false,
-            right_to_left: false,
-            preserve_space: false,
-            visible: true,
-            line_first: false,
-            markers: [false; 3],
-            opacity: 1.0,
-            own_opacity: 1.0,
-        }
-    }
-}
-
 /// What an element says for itself and passes to nothing.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Own {
@@ -173,121 +132,12 @@ pub(super) struct Own {
 
 /// Where a property's value comes from: what is declared, else the presentation attribute.
 pub(super) struct Props<'a, 'd> {
-    pub el: &'a El,
-    pub declared: &'d HashMap<&'d str, &'d str>,
-}
-
-impl Props<'_, '_> {
-    /// The value of the property, but not the keyword `inherit` and not an empty one.
     fn get(&self, name: &str) -> Option<&str> {
-        let value = self.declared.get(name).copied().or_else(|| self.el.attr(name))?;
-        let value = value.trim();
-        (!value.is_empty() && value != "inherit").then_some(value)
-    }
-
-    /// Whether a style sheet or the `style` attribute declares it, to a value other than `none`.
     fn declares(&self, name: &str) -> bool {
-        self.declared.get(name).is_some_and(|v| !v.trim().eq_ignore_ascii_case("none"))
-    }
-
-    /// Whether the value that applies is the keyword `inherit`.
     fn inherits(&self, name: &str) -> bool {
-        self.declared.get(name).copied().or_else(|| self.el.attr(name)).is_some_and(|v| v.trim() == "inherit")
-    }
-}
+/// A colour and its alpha.
+pub(super) type Tint = (Rgba, f64);
 
-fn malformed(what: &'static str) -> ReadError {
-    ReadError::Malformed { element: "style", what }
-}
-
-/// A `fill` or `stroke` value.
-fn paint(text: &str) -> Result<PaintSpec, ReadError> {
-    let tint = |c: svgtypes::Color| (Rgba { r: c.red, g: c.green, b: c.blue, a: 255 }, f64::from(c.alpha) / 255.0);
-    match Paint::from_str(text) {
-        Ok(Paint::None | Paint::ContextFill | Paint::ContextStroke) => Ok(PaintSpec::None),
-        Ok(Paint::Inherit) => Err(malformed("an inherited paint here")),
-        Ok(Paint::CurrentColor) => Ok(PaintSpec::Current),
-        Ok(Paint::Color(c)) => Ok(PaintSpec::Colour(tint(c))),
-        Ok(Paint::FuncIRI(id, fallback)) => Ok(PaintSpec::Server(
-            Rc::from(id),
-            fallback.map(|f| match f {
-                PaintFallback::None => Fallback::None,
-                PaintFallback::CurrentColor => Fallback::Current,
-                PaintFallback::Color(c) => Fallback::Colour(tint(c)),
-            }),
-        )),
-        Err(_) => Err(if text.trim_start().starts_with("url(") {
-            ReadError::Unsupported { features: vec![super::error::Feature::ExternalReference] }
-        } else {
-            malformed("an unreadable colour")
-        }),
-    }
-}
-
-/// An opacity: a number or a percentage, held to 0 and 1.
-fn opacity(text: &str) -> Result<f64, ReadError> {
-    share(text).map(|n| n.clamp(0.0, 1.0)).ok_or_else(|| malformed("an unreadable opacity"))
-}
-
-fn font_size(text: &str, parent: f64) -> Result<f64, ReadError> {
-    let keyword = match text {
-        "xx-small" => Some(9.0),
-        "x-small" => Some(10.0),
-        "small" => Some(13.0),
-        "medium" => Some(16.0),
-        "large" => Some(18.0),
-        "x-large" => Some(24.0),
-        "xx-large" => Some(32.0),
-        "smaller" => Some(parent / 1.2),
-        "larger" => Some(parent * 1.2),
-        _ => None,
-    };
-    keyword
-        .or_else(|| length(text, Measure { percent_of: parent, font_size: parent }))
-        .filter(|n| (0.0..=MAX_FONT_SIZE).contains(n))
-        .ok_or_else(|| malformed("an unreadable font size"))
-}
-
-fn weight(text: &str, parent: u16) -> Result<u16, ReadError> {
-    Ok(match text {
-        "normal" => 400,
-        "bold" => 700,
-        "bolder" => parent.saturating_add(300).min(900),
-        "lighter" => parent.saturating_sub(300).max(100),
-        _ => share(text).filter(|n| (1.0..=1000.0).contains(n)).ok_or_else(|| malformed("an unreadable font weight"))? as u16,
-    })
-}
-
-/// The first family of a `font-family` list, with a generic family given the name of an open face of its kind.
-fn family(text: &str) -> Result<Option<Rc<str>>, ReadError> {
-    if text.len() > MAX_FAMILY_BYTES {
-        return Err(ReadError::TooLarge { what: "bytes of font names", limit: MAX_FAMILY_BYTES as u64 });
-    }
-    let families = parse_font_families(text).map_err(|_| malformed("an unreadable font family"))?;
-    Ok(families.into_iter().next().map(|f| match f {
-        FontFamily::Named(name) => Rc::from(name.chars().filter(|c| !c.is_control()).take(255).collect::<String>().as_str()),
-        FontFamily::Serif => Rc::from("Liberation Serif"),
-        FontFamily::Monospace => Rc::from("Liberation Mono"),
-        FontFamily::SansSerif | FontFamily::Cursive | FontFamily::Fantasy => Rc::from("Liberation Sans"),
-    }))
-}
-
-/// Whether a `letter-spacing` or `word-spacing` value is more than `normal`.
-fn is_spacing(text: &str) -> bool {
-    !(text == "normal" || share(text) == Some(0.0) || length(text, Measure { percent_of: 0.0, font_size: DEFAULT_FONT_SIZE }) == Some(0.0))
-}
-
-fn dashes(text: &str, m: Measure) -> Result<Rc<[f64]>, ReadError> {
-    if text == "none" {
-        return Ok(Rc::from([]));
-    }
-    let list = lengths(text, m, MAX_DASHES).ok_or_else(|| malformed("an unreadable dash pattern"))?;
-    if list.iter().any(|d| *d < 0.0) {
-        return Err(malformed("a negative dash"));
-    }
-    // A pattern that is all zeros draws a solid line.
-    if list.iter().sum::<f64>() <= 0.0 { Ok(Rc::from([])) } else { Ok(Rc::from(list)) }
-}
 
 impl Style {
     /// The style of the element `props` is of, given the one it inherits, and what it says of itself. Percentages of lengths are of `m`.
@@ -479,4 +329,134 @@ impl Style {
             Fallback::Colour(t) => Some(t),
         }
     }
+impl Default for Style {
+    fn default() -> Style {
+        Style {
+            fill: PaintSpec::Colour((Rgba::BLACK, 1.0)),
+            stroke: PaintSpec::None,
+            fill_opacity: 1.0,
+            stroke_opacity: 1.0,
+            even_odd: false,
+            stroke_width: 1.0,
+            cap: Cap::Butt,
+            join: Join::Miter,
+            miter_limit: 4.0,
+            miter_clips: false,
+            dashes: Rc::from([]),
+            color: (Rgba::BLACK, 1.0),
+            family: None,
+            font_size: DEFAULT_FONT_SIZE,
+            weight: 400,
+            italic: false,
+            underline: false,
+            strike: false,
+            anchor: Anchor::Start,
+            spaced: false,
+            letter_spaced: false,
+            word_spaced: false,
+            baseline: Baseline::Alphabetic,
+            vertical: false,
+            right_to_left: false,
+            preserve_space: false,
+            visible: true,
+            line_first: false,
+            markers: [false; 3],
+            opacity: 1.0,
+            own_opacity: 1.0,
+        }
+    }
+}
+
+fn malformed(what: &'static str) -> ReadError {
+    ReadError::Malformed { element: "style", what }
+}
+
+/// A `fill` or `stroke` value.
+fn paint(text: &str) -> Result<PaintSpec, ReadError> {
+    let tint = |c: svgtypes::Color| (Rgba { r: c.red, g: c.green, b: c.blue, a: 255 }, f64::from(c.alpha) / 255.0);
+    match Paint::from_str(text) {
+        Ok(Paint::None | Paint::ContextFill | Paint::ContextStroke) => Ok(PaintSpec::None),
+        Ok(Paint::Inherit) => Err(malformed("an inherited paint here")),
+        Ok(Paint::CurrentColor) => Ok(PaintSpec::Current),
+        Ok(Paint::Color(c)) => Ok(PaintSpec::Colour(tint(c))),
+        Ok(Paint::FuncIRI(id, fallback)) => Ok(PaintSpec::Server(
+            Rc::from(id),
+            fallback.map(|f| match f {
+                PaintFallback::None => Fallback::None,
+                PaintFallback::CurrentColor => Fallback::Current,
+                PaintFallback::Color(c) => Fallback::Colour(tint(c)),
+            }),
+        )),
+        Err(_) => Err(if text.trim_start().starts_with("url(") {
+            ReadError::Unsupported { features: vec![super::error::Feature::ExternalReference] }
+        } else {
+            malformed("an unreadable colour")
+        }),
+    }
+}
+
+/// An opacity: a number or a percentage, held to 0 and 1.
+fn opacity(text: &str) -> Result<f64, ReadError> {
+    share(text).map(|n| n.clamp(0.0, 1.0)).ok_or_else(|| malformed("an unreadable opacity"))
+}
+
+fn font_size(text: &str, parent: f64) -> Result<f64, ReadError> {
+    let keyword = match text {
+        "xx-small" => Some(9.0),
+        "x-small" => Some(10.0),
+        "small" => Some(13.0),
+        "medium" => Some(16.0),
+        "large" => Some(18.0),
+        "x-large" => Some(24.0),
+        "xx-large" => Some(32.0),
+        "smaller" => Some(parent / 1.2),
+        "larger" => Some(parent * 1.2),
+        _ => None,
+    };
+    keyword
+        .or_else(|| length(text, Measure { percent_of: parent, font_size: parent }))
+        .filter(|n| (0.0..=MAX_FONT_SIZE).contains(n))
+        .ok_or_else(|| malformed("an unreadable font size"))
+}
+
+fn weight(text: &str, parent: u16) -> Result<u16, ReadError> {
+    Ok(match text {
+        "normal" => 400,
+        "bold" => 700,
+        "bolder" => parent.saturating_add(300).min(900),
+        "lighter" => parent.saturating_sub(300).max(100),
+        _ => share(text).filter(|n| (1.0..=1000.0).contains(n)).ok_or_else(|| malformed("an unreadable font weight"))? as u16,
+    })
+}
+
+/// The first family of a `font-family` list, with a generic family given the name of an open face of its kind.
+fn family(text: &str) -> Result<Option<Rc<str>>, ReadError> {
+    if text.len() > MAX_FAMILY_BYTES {
+        return Err(ReadError::TooLarge { what: "bytes of font names", limit: MAX_FAMILY_BYTES as u64 });
+    }
+    let families = parse_font_families(text).map_err(|_| malformed("an unreadable font family"))?;
+    Ok(families.into_iter().next().map(|f| match f {
+        FontFamily::Named(name) => Rc::from(name.chars().filter(|c| !c.is_control()).take(255).collect::<String>().as_str()),
+        FontFamily::Serif => Rc::from("Liberation Serif"),
+        FontFamily::Monospace => Rc::from("Liberation Mono"),
+        FontFamily::SansSerif | FontFamily::Cursive | FontFamily::Fantasy => Rc::from("Liberation Sans"),
+    }))
+}
+
+/// Whether a `letter-spacing` or `word-spacing` value is more than `normal`.
+fn is_spacing(text: &str) -> bool {
+    !(text == "normal" || share(text) == Some(0.0) || length(text, Measure { percent_of: 0.0, font_size: DEFAULT_FONT_SIZE }) == Some(0.0))
+}
+
+fn dashes(text: &str, m: Measure) -> Result<Rc<[f64]>, ReadError> {
+    if text == "none" {
+        return Ok(Rc::from([]));
+    }
+    let list = lengths(text, m, MAX_DASHES).ok_or_else(|| malformed("an unreadable dash pattern"))?;
+    if list.iter().any(|d| *d < 0.0) {
+        return Err(malformed("a negative dash"));
+    }
+    // A pattern that is all zeros draws a solid line.
+    if list.iter().sum::<f64>() <= 0.0 { Ok(Rc::from([])) } else { Ok(Rc::from(list)) }
+}
 }

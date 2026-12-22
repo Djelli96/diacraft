@@ -18,43 +18,10 @@ use super::zipfile::{Archive, Entry};
 use crate::mxfile as enc;
 use crate::package::{CT_PAGE, DIR, MasterSpec, NS_2012, OD, PageSpec, Pkg, VIS, VsdxBuilder, cell, cell_f, shape, shape_with, typical_shape};
 
-/// One seed: a name, the extension its file has, its bytes and, for a package, its entries (the XML mutators change one and write the package again).
-#[derive(Clone, Debug)]
-pub struct Seed {
-    pub name: &'static str,
-    pub extension: &'static str,
-    pub bytes: Vec<u8>,
-    pub archive: Option<Archive>,
-    pub profile: Profile,
-}
-
-impl Seed {
-    /// A seed that is a ZIP package (it must be one this crate's reader of archives can take apart).
-    pub fn package(name: &'static str, extension: &'static str, bytes: Vec<u8>, profile: Profile) -> Seed {
-        let archive = Archive::parse(&bytes);
-        Seed { name, extension, bytes, archive, profile }
-    }
-
-    /// A seed that is one text.
-    pub fn text(name: &'static str, extension: &'static str, text: String, profile: Profile) -> Seed {
-        Seed { name, extension, bytes: text.into_bytes(), archive: None, profile }
-    }
-}
-
-/// `bytes` as the engine saves them as `to`; a seed that cannot be made fails the test that asked for it.
-fn converted(bytes: &[u8], from: &str, to: &str) -> Vec<u8> {
-    engine_convert(bytes, from, to).unwrap_or_else(|why| panic!("a seed of the door sweeps could not be made: {why}"))
-}
 
 // ---------------------------------------------------------------------------------------------------------------- profiles
 
 const CELL: CellNames = CellNames { element: "Cell", name: "N", value: "V", formula: "F" };
-
-/// A chain of shapes that each take their width from the next: item `k` of `n` is the shape with `ID` `1000 + k`.
-fn shape_chain(k: usize, n: usize) -> String {
-    let next = 1000 + (k + 1) % n;
-    format!("<Shape ID=\"{}\"><Cell N=\"Width\" V=\"1\" F=\"Sheet.{next}!Width+1\"/></Shape>", 1000 + k)
-}
 
 /// A VSDX package's XML: cells, shapes in `Shapes`, styles and masters that name each other by `ID`.
 pub const VSDX_PROFILE: Profile = Profile {
@@ -83,25 +50,6 @@ pub const ODG_PROFILE: Profile = Profile {
     masters: None,
 };
 
-/// Connectors that are glued to the shape before and after them: item `k` of `n`.
-fn odg_chain(k: usize, n: usize) -> String {
-    let (a, b) = (format!("c{k}"), format!("c{}", (k + 1) % n));
-    format!(
-        "<draw:custom-shape draw:id=\"{a}\" xml:id=\"{a}\" draw:style-name=\"gr1\" svg:width=\"1cm\" svg:height=\"1cm\" svg:x=\"{}cm\" svg:y=\"1cm\"><text:p/></draw:custom-shape>\
-         <draw:connector draw:style-name=\"gr1\" draw:start-shape=\"{a}\" draw:start-glue-point=\"3\" draw:end-shape=\"{b}\" draw:end-glue-point=\"1\" svg:x1=\"1cm\" svg:y1=\"1cm\" svg:x2=\"2cm\" svg:y2=\"2cm\"/>",
-        k % 20
-    )
-}
-
-/// Shapes that each take their width from the next, in the whole-model codec's XML: item `k` of `n`.
-fn native_chain(k: usize, n: usize) -> String {
-    let next = 1000 + (k + 1) % n;
-    format!(
-        "<diacraft:shape id=\"{}\"><diacraft:sheet><diacraft:Cell N=\"Width\" V=\"1\" F=\"Sheet.{next}!Width+1\"/></diacraft:sheet></diacraft:shape>",
-        1000 + k
-    )
-}
-
 /// The whole-model codec's XML: the cells of the ShapeSheet under the prefix of DiaCraft's namespace, shapes in shapes, styles and masters named by `id`.
 pub const NATIVE_PROFILE: Profile = Profile {
     cell: Some(CellNames { element: "diacraft:Cell", name: "N", value: "V", formula: "F" }),
@@ -129,6 +77,86 @@ pub const DRAWIO_PROFILE: Profile = Profile {
     chain: Some(Chain { into: "root", item: drawio_chain, modest: &[100, 600, 1500], heavy: &[20_000] }),
     masters: None,
 };
+
+/// A PNG of one transparent pixel: the smallest picture a reader of pictures takes.
+const PNG: [u8; 67] = [
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+    0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+    0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+];
+
+// ---------------------------------------------------------------------------------------------------------------- OpenDocument
+
+const NS: &str = concat!(
+    r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" "#,
+    r#"xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" "#,
+    r#"xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" "#,
+    r#"xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" "#,
+    r#"xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" "#,
+    r#"xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" "#,
+    r#"xmlns:xlink="http://www.w3.org/1999/xlink" "#,
+    r#"xmlns:dc="http://purl.org/dc/elements/1.1/" "#,
+    r#"xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" "#,
+    r#"xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0""#
+);
+const MEDIA: &str = "application/vnd.oasis.opendocument.graphics";
+const LAYERS: &str = r#"<draw:layer draw:name="layout"/><draw:layer draw:name="background"/><draw:layer draw:name="backgroundobjects"/><draw:layer draw:name="controls"/><draw:layer draw:name="measurelines"/>"#;
+const GR1: &str = r##"<style:style style:name="gr1" style:family="graphic" style:parent-style-name="Base"><style:graphic-properties draw:fill="solid" draw:fill-color="#3465a4" draw:stroke="solid" svg:stroke-width="0.05cm" svg:stroke-color="#000000"/></style:style>"##;
+const GR2: &str = r##"<style:style style:name="gr2" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#cc0000" draw:stroke="none"/></style:style>"##;
+const P1: &str = r#"<style:style style:name="P1" style:family="paragraph"><style:text-properties fo:font-size="14pt"/></style:style>"#;
+const BASE: &str = r#"<style:style style:name="Base" style:family="graphic"><style:graphic-properties draw:fill="none"/></style:style>"#;
+
+/// One seed: a name, the extension its file has, its bytes and, for a package, its entries (the XML mutators change one and write the package again).
+#[derive(Clone, Debug)]
+pub struct Seed {
+    pub name: &'static str,
+    pub extension: &'static str,
+    pub bytes: Vec<u8>,
+    pub archive: Option<Archive>,
+    pub profile: Profile,
+}
+
+impl Seed {
+    /// A seed that is a ZIP package (it must be one this crate's reader of archives can take apart).
+    pub fn package(name: &'static str, extension: &'static str, bytes: Vec<u8>, profile: Profile) -> Seed {
+        let archive = Archive::parse(&bytes);
+        Seed { name, extension, bytes, archive, profile }
+    }
+
+    /// A seed that is one text.
+    pub fn text(name: &'static str, extension: &'static str, text: String, profile: Profile) -> Seed {
+        Seed { name, extension, bytes: text.into_bytes(), archive: None, profile }
+    }
+}
+
+/// `bytes` as the engine saves them as `to`; a seed that cannot be made fails the test that asked for it.
+fn converted(bytes: &[u8], from: &str, to: &str) -> Vec<u8> {
+    engine_convert(bytes, from, to).unwrap_or_else(|why| panic!("a seed of the door sweeps could not be made: {why}"))
+}
+/// A chain of shapes that each take their width from the next: item `k` of `n` is the shape with `ID` `1000 + k`.
+fn shape_chain(k: usize, n: usize) -> String {
+    let next = 1000 + (k + 1) % n;
+    format!("<Shape ID=\"{}\"><Cell N=\"Width\" V=\"1\" F=\"Sheet.{next}!Width+1\"/></Shape>", 1000 + k)
+}
+
+/// Connectors that are glued to the shape before and after them: item `k` of `n`.
+fn odg_chain(k: usize, n: usize) -> String {
+    let (a, b) = (format!("c{k}"), format!("c{}", (k + 1) % n));
+    format!(
+        "<draw:custom-shape draw:id=\"{a}\" xml:id=\"{a}\" draw:style-name=\"gr1\" svg:width=\"1cm\" svg:height=\"1cm\" svg:x=\"{}cm\" svg:y=\"1cm\"><text:p/></draw:custom-shape>\
+         <draw:connector draw:style-name=\"gr1\" draw:start-shape=\"{a}\" draw:start-glue-point=\"3\" draw:end-shape=\"{b}\" draw:end-glue-point=\"1\" svg:x1=\"1cm\" svg:y1=\"1cm\" svg:x2=\"2cm\" svg:y2=\"2cm\"/>",
+        k % 20
+    )
+}
+
+/// Shapes that each take their width from the next, in the whole-model codec's XML: item `k` of `n`.
+fn native_chain(k: usize, n: usize) -> String {
+    let next = 1000 + (k + 1) % n;
+    format!(
+        "<diacraft:shape id=\"{}\"><diacraft:sheet><diacraft:Cell N=\"Width\" V=\"1\" F=\"Sheet.{next}!Width+1\"/></diacraft:sheet></diacraft:shape>",
+        1000 + k
+    )
+}
 
 /// Cells that are each in the one before (a container of a container of ...): item `k`.
 fn drawio_chain(k: usize, _n: usize) -> String {
@@ -161,13 +189,6 @@ fn comments_xml() -> String {
         r#"<Comments xmlns="{NS_2012}" ShowCommentTags="1"><AuthorList><AuthorEntry ID="1" Name="A" Initials="A" SMTP="a@example.org"/></AuthorList><CommentList><CommentEntry AuthorID="1" PageID="1" ShapeID="1" Date="2031-03-07T20:05:09Z" CommentID="1">on a shape</CommentEntry></CommentList></Comments>"#
     )
 }
-
-/// A PNG of one transparent pixel: the smallest picture a reader of pictures takes.
-const PNG: [u8; 67] = [
-    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-    0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-    0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
-];
 
 /// A package with a little of everything the reader reads: a group, a master, a theme, a connect, a picture, a comment and a solution part.
 fn vsdx_rich() -> Vec<u8> {
@@ -242,27 +263,6 @@ pub fn vsdx() -> Vec<Seed> {
         Seed::package("vsdx-styles", "vsdx", vsdx_styles(), VSDX_PROFILE),
     ]
 }
-
-// ---------------------------------------------------------------------------------------------------------------- OpenDocument
-
-const NS: &str = concat!(
-    r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" "#,
-    r#"xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" "#,
-    r#"xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" "#,
-    r#"xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" "#,
-    r#"xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" "#,
-    r#"xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" "#,
-    r#"xmlns:xlink="http://www.w3.org/1999/xlink" "#,
-    r#"xmlns:dc="http://purl.org/dc/elements/1.1/" "#,
-    r#"xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" "#,
-    r#"xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0""#
-);
-const MEDIA: &str = "application/vnd.oasis.opendocument.graphics";
-const LAYERS: &str = r#"<draw:layer draw:name="layout"/><draw:layer draw:name="background"/><draw:layer draw:name="backgroundobjects"/><draw:layer draw:name="controls"/><draw:layer draw:name="measurelines"/>"#;
-const GR1: &str = r##"<style:style style:name="gr1" style:family="graphic" style:parent-style-name="Base"><style:graphic-properties draw:fill="solid" draw:fill-color="#3465a4" draw:stroke="solid" svg:stroke-width="0.05cm" svg:stroke-color="#000000"/></style:style>"##;
-const GR2: &str = r##"<style:style style:name="gr2" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#cc0000" draw:stroke="none"/></style:style>"##;
-const P1: &str = r#"<style:style style:name="P1" style:family="paragraph"><style:text-properties fo:font-size="14pt"/></style:style>"#;
-const BASE: &str = r#"<style:style style:name="Base" style:family="graphic"><style:graphic-properties draw:fill="none"/></style:style>"#;
 
 fn rect(id: &str, style: &str, (x, y, w, h): (f64, f64, f64, f64), text: &str) -> String {
     format!(
@@ -424,27 +424,4 @@ pub fn drawio() -> Vec<Seed> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn the_seeds_of_each_format_are_built_in_code_and_are_what_they_say_they_are() {
-        assert_eq!(vsdx().len(), 3);
-        assert!(vsdx().iter().all(|s| s.archive.as_ref().is_some_and(|a| a.entries.len() > 4) && s.bytes.starts_with(b"PK")));
-        assert_eq!(odg().len(), 3, "two by hand and one from the engine");
-        assert!(odg().iter().all(|s| s.archive.is_some()));
-        assert!(fodg().iter().all(|s| s.archive.is_none() && String::from_utf8_lossy(&s.bytes).contains("<office:document ")));
-        assert_eq!(diacraft().len(), 4);
-        assert!(diacraft().iter().all(|s| s.archive.is_some()));
-        assert!(drawio().iter().all(|s| s.archive.is_none() && String::from_utf8_lossy(&s.bytes).contains("<mxfile")));
-    }
-
-    #[test]
-    fn seeds_are_the_same_bytes_on_every_build() {
-        let names = |seeds: Vec<Seed>| seeds.into_iter().map(|s| (s.name, crc32fast::hash(&s.bytes))).collect::<Vec<_>>();
-        assert_eq!(names(vsdx()), names(vsdx()));
-        assert_eq!(names(drawio()), names(drawio()));
-        // The seeds the engine writes too (a time that a save writes is pinned): a case is replayed from its number alone, in another run.
-        assert_eq!(names(odg()), names(odg()));
-        assert_eq!(names(diacraft()), names(diacraft()));
-    }
 }

@@ -18,11 +18,6 @@ The Building Plan stencils hold the shapes of a building's services, its plant a
 Ducts, plumbing fixtures, machines, racks and vehicles stand for real objects. On a page with a drawing scale near their own (1:100 for ducts and plant, 1:50 for plumbing and the symbols), a shape keeps its real size; on a page at a very different scale, such as a blank page at 1:1, it keeps its size on paper. Text and line weights keep their size on paper. The HVAC control shapes are drawn for an unscaled page.
 
 ## Ducts
-
-A duct's width, depth and length in its Shape Data follow its size: drag its handles and the rows change with it.
-
-Drag a duct so that one of its ends lands on the end of another duct. It turns into line with the other duct, takes its width and stays glued to it: move the first duct and the second follows. Move the second duct away to let go.
-
 **Show Duct Size** shows the duct's size beside it, with a diameter sign for a round duct; **Hide Duct Size** hides it. **Rectangular Duct** and **Circular Duct** switch the duct's kind.
 
 Registers, grilles and diffusers, and the HVAC equipment, are symbols: they do not turn or glue to a duct. Link them to a duct with a **Flexible duct**.

@@ -4,13 +4,6 @@ use web_time::Instant;
 
 use crate::{ClipboardError, Waker};
 
-/// An atom.
-pub type Atom = u32;
-/// A window's id.
-pub type Window = u32;
-/// The server's time, which wraps.
-pub type Time = u32;
-
 /// A request another client makes of the selection we own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Request {
@@ -96,3 +89,10 @@ pub trait XPort: Send {
     /// What wakes a waiting [`XPort::next_event`].
     fn waker(&self) -> Option<Waker>;
 }
+/// An atom.
+pub type Atom = u32;
+/// A window's id.
+pub type Window = u32;
+/// The server's time, which wraps.
+pub type Time = u32;
+

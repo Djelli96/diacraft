@@ -70,123 +70,6 @@ struct Look<'d> {
     formula: Option<&'d str>,
 }
 
-/// The cells directly under a sheet that give a shape its place, size and turn: always judged by value, derived or not.
-fn is_frame(name: &str) -> bool {
-    matches!(name, "PinX" | "PinY" | "Width" | "Height" | "Angle" | "FlipX" | "FlipY" | "BeginX" | "BeginY" | "EndX" | "EndY")
-}
-
-/// What the sheets above a cell give it on one side: the value and the formula. A cell nothing gives a shape is what the root style gives it.
-fn effective<'a>(resolver: &Resolver<'a>, sheet: &SheetRef, addr: &CellAddr) -> (Option<&'a str>, Option<&'a str>) {
-    let given = |sheet: &SheetRef| {
-        resolver
-            .resolve(sheet, addr)
-            .map(|resolved| (resolved.value.cell.and_then(|c| c.value.as_ref()).map(|v| v.text()), resolved.formula.cell.and_then(own_formula)))
-            .unwrap_or((None, None))
-    };
-    let own = given(sheet);
-    if own.0.is_none() && !matches!(sheet, SheetRef::Style(_)) {
-        let root = given(&SheetRef::Style(0));
-        return (root.0, own.1.or(root.1));
-    }
-    own
-}
-
-/// The name a section is told by: a `Geometry` section by its number from 1.
-pub(super) fn section_label(name: &str, ix: Option<u32>) -> String {
-    match (name, ix) {
-        ("Geometry", Some(ix)) => format!("Geometry{}", ix.saturating_add(1)),
-        _ => name.to_owned(),
-    }
-}
-
-/// The name a row is told by: `Prop.Cost`, `User.Note`, `Hyperlink.Site`.
-fn row_label(section: &str, key: Option<&RowKey>, position: usize) -> String {
-    let prefix = match section {
-        "Property" => "Prop",
-        other => other,
-    };
-    let key = match key {
-        Some(RowKey::Name(name)) => name.to_string(),
-        Some(RowKey::Ix(ix)) => ix.to_string(),
-        None => position.to_string(),
-    };
-    format!("{prefix}.{key}")
-}
-
-/// Whether a section's rows are told one by one (an item for each): Shape Data, User cells and hyperlinks.
-fn row_kind(kind: Kind) -> bool {
-    matches!(kind, Kind::Data | Kind::User | Kind::Hyperlinks)
-}
-
-/// The cell of a row that is the row's value to a person.
-fn primary_cell(section: &str) -> &'static str {
-    match section {
-        "Hyperlink" => "Address",
-        _ => "Value",
-    }
-}
-
-/// The kind a cell of a shape is told in, by the section it is in and its name.
-fn shape_kind(section: Option<&str>, name: &str) -> Kind {
-    match section {
-        Some("Geometry" | "Connection") => Kind::Geometry,
-        Some("Property") => Kind::Data,
-        Some("User") => Kind::User,
-        Some("Hyperlink") => Kind::Hyperlinks,
-        Some("Character" | "Paragraph" | "Tabs") => Kind::TextFormat,
-        Some("Field") => Kind::Text,
-        Some("FillGradient" | "LineGradient") => Kind::Format,
-        Some("Layer") => Kind::Layers,
-        Some(_) => Kind::Other,
-        None => match name {
-            "PinX" | "PinY" | "BeginX" | "BeginY" | "EndX" | "EndY" => Kind::Moved,
-            "Width" | "Height" | "LocPinX" | "LocPinY" => Kind::Resized,
-            "Angle" => Kind::Rotated,
-            "FlipX" | "FlipY" => Kind::Flipped,
-            "LayerMember" => Kind::Layers,
-            "LeftMargin" | "RightMargin" | "TopMargin" | "BottomMargin" | "VerticalAlign" | "TextBkgnd" | "TextBkgndTrans" | "DefaultTabStop"
-            | "TextDirection" | "TxtPinX" | "TxtPinY" | "TxtLocPinX" | "TxtLocPinY" | "TxtWidth" | "TxtHeight" | "TxtAngle" => Kind::TextFormat,
-            _ if name.starts_with("Lock") => Kind::Protection,
-            _ if [
-                "Fill",
-                "Line",
-                "Shdw",
-                "ShapeShdw",
-                "Quick",
-                "Glow",
-                "SoftEdge",
-                "Bevel",
-                "Reflection",
-                "Sketch",
-                "Rounding",
-                "BeginArrow",
-                "EndArrow",
-            ]
-            .iter()
-            .any(|prefix| name.starts_with(prefix)) =>
-            {
-                Kind::Format
-            }
-            _ => match class_of(None, name) {
-                Class::StyleContent | Class::LineEnds | Class::Gradients => Kind::Format,
-                Class::TextFormatting => Kind::TextFormat,
-                _ => Kind::Other,
-            },
-        },
-    }
-}
-
-/// The kind a cell is told in for the sheet being compared.
-fn kind_for(mode: Mode, section: Option<&str>, name: &str) -> Kind {
-    match mode {
-        Mode::Shape => shape_kind(section, name),
-        Mode::PageSheet => Kind::PageSetup,
-        Mode::Style => Kind::Styles,
-        Mode::Master => Kind::Masters,
-        Mode::Layer => Kind::LayerList,
-    }
-}
-
 /// What a comparison of two sheets is told besides the sheets: the page's unit for lengths, and the names of the layers each side's page holds (by place), for `LayerMember`.
 pub(super) struct SheetCtx<'a> {
     pub(super) mode: Mode,
@@ -554,6 +437,123 @@ impl<'d> Walk<'d> {
             change.was = Some(was.join(", "));
             change.now = Some(now.join(", "));
         }
+/// The cells directly under a sheet that give a shape its place, size and turn: always judged by value, derived or not.
+fn is_frame(name: &str) -> bool {
+    matches!(name, "PinX" | "PinY" | "Width" | "Height" | "Angle" | "FlipX" | "FlipY" | "BeginX" | "BeginY" | "EndX" | "EndY")
+}
+
+/// What the sheets above a cell give it on one side: the value and the formula. A cell nothing gives a shape is what the root style gives it.
+fn effective<'a>(resolver: &Resolver<'a>, sheet: &SheetRef, addr: &CellAddr) -> (Option<&'a str>, Option<&'a str>) {
+    let given = |sheet: &SheetRef| {
+        resolver
+            .resolve(sheet, addr)
+            .map(|resolved| (resolved.value.cell.and_then(|c| c.value.as_ref()).map(|v| v.text()), resolved.formula.cell.and_then(own_formula)))
+            .unwrap_or((None, None))
+    };
+    let own = given(sheet);
+    if own.0.is_none() && !matches!(sheet, SheetRef::Style(_)) {
+        let root = given(&SheetRef::Style(0));
+        return (root.0, own.1.or(root.1));
+    }
+    own
+}
+
+/// The name a section is told by: a `Geometry` section by its number from 1.
+pub(super) fn section_label(name: &str, ix: Option<u32>) -> String {
+    match (name, ix) {
+        ("Geometry", Some(ix)) => format!("Geometry{}", ix.saturating_add(1)),
+        _ => name.to_owned(),
+    }
+}
+
+/// The name a row is told by: `Prop.Cost`, `User.Note`, `Hyperlink.Site`.
+fn row_label(section: &str, key: Option<&RowKey>, position: usize) -> String {
+    let prefix = match section {
+        "Property" => "Prop",
+        other => other,
+    };
+    let key = match key {
+        Some(RowKey::Name(name)) => name.to_string(),
+        Some(RowKey::Ix(ix)) => ix.to_string(),
+        None => position.to_string(),
+    };
+    format!("{prefix}.{key}")
+}
+
+/// Whether a section's rows are told one by one (an item for each): Shape Data, User cells and hyperlinks.
+fn row_kind(kind: Kind) -> bool {
+    matches!(kind, Kind::Data | Kind::User | Kind::Hyperlinks)
+}
+
+/// The cell of a row that is the row's value to a person.
+fn primary_cell(section: &str) -> &'static str {
+    match section {
+        "Hyperlink" => "Address",
+        _ => "Value",
+    }
+}
+
+/// The kind a cell of a shape is told in, by the section it is in and its name.
+fn shape_kind(section: Option<&str>, name: &str) -> Kind {
+    match section {
+        Some("Geometry" | "Connection") => Kind::Geometry,
+        Some("Property") => Kind::Data,
+        Some("User") => Kind::User,
+        Some("Hyperlink") => Kind::Hyperlinks,
+        Some("Character" | "Paragraph" | "Tabs") => Kind::TextFormat,
+        Some("Field") => Kind::Text,
+        Some("FillGradient" | "LineGradient") => Kind::Format,
+        Some("Layer") => Kind::Layers,
+        Some(_) => Kind::Other,
+        None => match name {
+            "PinX" | "PinY" | "BeginX" | "BeginY" | "EndX" | "EndY" => Kind::Moved,
+            "Width" | "Height" | "LocPinX" | "LocPinY" => Kind::Resized,
+            "Angle" => Kind::Rotated,
+            "FlipX" | "FlipY" => Kind::Flipped,
+            "LayerMember" => Kind::Layers,
+            "LeftMargin" | "RightMargin" | "TopMargin" | "BottomMargin" | "VerticalAlign" | "TextBkgnd" | "TextBkgndTrans" | "DefaultTabStop"
+            | "TextDirection" | "TxtPinX" | "TxtPinY" | "TxtLocPinX" | "TxtLocPinY" | "TxtWidth" | "TxtHeight" | "TxtAngle" => Kind::TextFormat,
+            _ if name.starts_with("Lock") => Kind::Protection,
+            _ if [
+                "Fill",
+                "Line",
+                "Shdw",
+                "ShapeShdw",
+                "Quick",
+                "Glow",
+                "SoftEdge",
+                "Bevel",
+                "Reflection",
+                "Sketch",
+                "Rounding",
+                "BeginArrow",
+                "EndArrow",
+            ]
+            .iter()
+            .any(|prefix| name.starts_with(prefix)) =>
+            {
+                Kind::Format
+            }
+            _ => match class_of(None, name) {
+                Class::StyleContent | Class::LineEnds | Class::Gradients => Kind::Format,
+                Class::TextFormatting => Kind::TextFormat,
+                _ => Kind::Other,
+            },
+        },
+    }
+}
+
+/// The kind a cell is told in for the sheet being compared.
+fn kind_for(mode: Mode, section: Option<&str>, name: &str) -> Kind {
+    match mode {
+        Mode::Shape => shape_kind(section, name),
+        Mode::PageSheet => Kind::PageSetup,
+        Mode::Style => Kind::Styles,
+        Mode::Master => Kind::Masters,
+        Mode::Layer => Kind::LayerList,
+    }
+}
+
     }
 }
 

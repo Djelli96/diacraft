@@ -93,44 +93,6 @@ pub enum DifferenceKind {
     Both,
 }
 
-/// Where a sheet is, as numbers and fixed words: what a report names a sheet by. It holds no name a person made up.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SheetPlace {
-    /// The `DocumentSheet`.
-    Document,
-    /// A style sheet, by its `ID`.
-    Style(u32),
-    /// A page's sheet, by the page's `ID`.
-    Page(u32),
-    /// A master's sheet, by the master's `ID`.
-    Master(u32),
-    /// A shape of the page's or the master's part: its own `ID` (`None` when the shape could not be found again), and how deep it sits (1 for a
-    /// shape directly in the part).
-    Shape { owner: Owner, id: Option<u32>, depth: u32 },
-}
-
-impl SheetPlace {
-    /// The place as a report words it: `document`, `style:<id>`, `page:<id>`, `master:<id>`, `page:<id>/shape:<ID>`, `master:<id>/shape:<ID>`.
-    pub fn label(&self) -> String {
-        match self {
-            SheetPlace::Document => "document".to_owned(),
-            SheetPlace::Style(id) => format!("style:{id}"),
-            SheetPlace::Page(id) => format!("page:{id}"),
-            SheetPlace::Master(id) => format!("master:{id}"),
-            SheetPlace::Shape { owner, id, .. } => {
-                let part = match owner {
-                    Owner::Page(id) => format!("page:{id}"),
-                    Owner::Master(id) => format!("master:{id}"),
-                };
-                match id {
-                    Some(id) => format!("{part}/shape:{id}"),
-                    None => part,
-                }
-            }
-        }
-    }
-}
-
 /// What kind of value a report line holds, so that a harness shows a number and a colour as they are and only the length of a text (a label
 /// a person typed is content).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,21 +108,6 @@ pub enum ValueClass {
     Text {
         chars: usize,
     },
-}
-
-/// The class of a value, or `None` for one that is no value (an error, an unsupported function, a sheet).
-pub fn class_of(v: &Value) -> Option<ValueClass> {
-    Some(match v {
-        Value::Number(q) if q.unit == diacraft_units::Unit::Date => ValueClass::Date,
-        Value::Number(_) => ValueClass::Number,
-        Value::Bool(_) => ValueClass::Bool,
-        Value::Color(_) => ValueClass::Colour,
-        Value::Currency { .. } => ValueClass::Currency,
-        Value::Point(_) => ValueClass::Point,
-        Value::Constructor(_) => ValueClass::Constructor,
-        Value::Text(t) => ValueClass::Text { chars: t.chars().count() },
-        Value::Sheet(_) | Value::Set(_) | Value::Error(_) | Value::Unsupported(_) => return None,
-    })
 }
 
 /// A cell whose result is not what the file saved. No formula text: names and values only.
@@ -202,97 +149,11 @@ pub struct FunctionScore {
     pub differed: u64,
 }
 
-/// What was left out of the score, and why. Each cell counted here was not compared.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Skipped {
-    /// Action cells: `Action`, `EventDblClick` and the rest.
-    pub actions: u64,
-    /// A formula that does not parse: the saved value stands.
-    pub parse_failed: u64,
-    /// A cell that reads the clock or the machine, directly or through what it reads.
-    pub clock_readers: u64,
-    /// A cell whose saved value is the theme marker `Themed` and that saved no error.
-    pub themed: u64,
-    /// A cell with no `V` and no `E` to compare.
-    pub nothing_saved: u64,
     /// An `Inh` cell whose chain holds no formula (or only the default one a page prints), so there is nothing to work out: it was once
     /// scored by comparing its saved value with itself.
-    pub inherited_no_formula: u64,
-    /// A saved date past the year 9999 that saved no error.
-    pub far_year: u64,
-    /// A colour that `THEMEVAL` gives under a scheme the file no longer selects, **and whose saved value is the reading under the file's first theme
     /// part and not the sheet's own reading** (as narrowed it). The cells under the rule's condition that
-    /// are scored are in `agreed` and `differed`; this is the number the harness leaves out, which no scan of the files could count.
-    pub stale_theme_colour: u64,
-    /// A font cell (`Font`, `AsianFont`, `ComplexScriptFont`) whose evaluation gives a number other than 0: the number is a font number of the
-    /// machine that saved the file, which no part of the file records (a project rule of the oracle, as a cell that reads the clock is left out).
-    pub machine_font_number: u64,
-    /// A cell that measured text (`TEXTWIDTH`, `TEXTHEIGHT`), itself or in a cell it reads, in a stand-in face that is not the name's open metric
-    /// twin: the widths differ from the original's, by 6 to 11 percent for the bundled face (a project rule
-    /// of the oracle). The measure is still given, for a text box needs one; the score leaves the cell out and says so. A `TEXTHEIGHT` is
-    /// only counted when the text wrapped, as a text that fits on its lines in a wider face fits in the narrower one.
-    pub text_stand_in: u64,
-    /// A shadow property that a theme answered on the no-shadow branch, where the effect entry holds no `a:outerShdw` (a project rule of the oracle, decided by the theme entry and not by the saved value).
-    pub theme_no_shadow: u64,
-    /// A cell that saves a value and no `E`, whose own formula can only fail and does: it reached a `REF()` whose error is its result, or a
-    /// reference to a cell its section can never hold (a project rule of the oracle). A `#REF!` from a
-    /// row, shape, page or master the file lacks is not this: it stays scored.
-    pub formula_must_fail: u64,
     /// A cell that reads an operand saved as `Themed`: the operand is no value, so the cell cannot be worked out. It was counted as
     /// `unsupported_unlisted` by the harness, though it names no function (97,954 of that word's 97,961 cells in the first recalculation score).
-    pub themed_operand: u64,
-    /// A cell that reads an operand saved as a date past the year 9999: as [`Skipped::themed_operand`].
-    pub far_year_operand: u64,
-    /// A cell whose evaluation met the native depth limit, so its result is the limit's and not the formula's.
-    pub depth_limit: u64,
-    /// A cell on a page, master or style whose `ID` an earlier one of its kind has: the model finds a sheet by its `ID`, so the later one is
-    /// not addressable and its cells would be scored against the first one's.
-    pub ambiguous_sheet: u64,
-}
-
-impl Skipped {
-    /// Every skipped cell.
-    pub fn total(&self) -> u64 {
-        self.actions
-            + self.parse_failed
-            + self.clock_readers
-            + self.themed
-            + self.nothing_saved
-            + self.inherited_no_formula
-            + self.far_year
-            + self.stale_theme_colour
-            + self.machine_font_number
-            + self.text_stand_in
-            + self.theme_no_shadow
-            + self.formula_must_fail
-            + self.themed_operand
-            + self.far_year_operand
-            + self.depth_limit
-            + self.ambiguous_sheet
-    }
-}
-
-/// The cells of a document that are not candidates, because there is no formula to work out. Counted so that every cell is in one place.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct NotFormulas {
-    /// A `V` and no `F`: a constant (lists the combinations).
-    pub value_only: u64,
-    /// `F="No Formula"`.
-    pub no_formula: u64,
-    /// A cell in a section or row marked `Del`, formula or not.
-    pub deleted: u64,
-    /// Of the cells above, those that carry an `E`: nothing here can check an error on a cell with no formula (`E` and `V` with no `F`
-    /// in 409 files). Counted in addition, not instead.
-    pub with_saved_error: u64,
-}
-
-impl NotFormulas {
-    /// Every cell that is not a candidate.
-    pub fn total(&self) -> u64 {
-        self.value_only + self.no_formula + self.deleted
-    }
-}
-
 /// The check beside the skip of `DOC*()` cells: `V` less the core property is a whole number of quarter
 /// hours within 14 hours, and what is left over is at most 2 seconds, or for `DOCLASTEDIT` at most 180 seconds with `V` at or before the
 /// property.
@@ -345,6 +206,52 @@ pub struct RecalcReport {
     /// What salting the real cells of the file found: empty unless the run asked for it ([`recalc_all_salted`]).
     pub real_salt: RealSalt,
     pub stats: EvalStats,
+}
+
+/// What works one formula cell out for [`recalc_all_using`]. [`Native`] is the evaluator. A harness stands another in to see what the comparer
+/// makes of it: a calculator that handed back the saved values (an echo) agrees with every cell, so a harness checks a control document
+/// whose saved values are wrong and fails the run when the control does not differ.
+pub trait Calculator {
+    /// The cell at `at` worked out: its result and the saved value and error, in a [`CellEval`].
+    fn calculate(&mut self, ev: &mut Evaluator<'_, '_>, at: &CellAddress) -> Arc<CellEval>;
+}
+
+// ---- the clock walk ---------------------------------------------------------------------------------------------------------
+
+/// A step of the walk of what a cell reads: a cell, or the text of a sheet (which reads the sheet's `Field` values).
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Node {
+    Cell(CellKey),
+    Text(SheetRef),
+}
+
+/// State kept across the cells of one report.
+#[derive(Default)]
+struct Walker {
+    /// Whether each node is a clock reader by what it names, found once. Each entry is held memory.
+    taint: HashMap<Node, bool>,
+    /// The choice of cells to salt, when the run salts (`salt.rs`).
+    salt: Option<SaltRun>,
+}
+
+/// What the narrowed rule says of a cell.
+enum Stale {
+    /// Left out: the saved value is the file's first theme part's reading and not the sheet's own.
+    LeftOut,
+    /// The budget ran out in the second reading.
+    Cut,
+    /// Scored. The first reading's judgement comes with it when the cell was under the rule's condition, so that it is not made again.
+    Scored(Option<Judged>),
+}
+
+/// What the second reading of a colour that may be stale found.
+enum ThemeReading {
+    /// The file's first theme part gives the saved value: the saved value is the stale kind.
+    Explains,
+    /// It gives something else, or nothing: the first reading's difference stands.
+    DoesNot,
+    /// The budget ran out in the second reading, so it says nothing either way.
+    Cut,
 }
 
 impl RecalcReport {
@@ -443,22 +350,21 @@ impl RecalcReport {
     }
 }
 
-/// What works one formula cell out for [`recalc_all_using`]. [`Native`] is the evaluator. A harness stands another in to see what the comparer
-/// makes of it: a calculator that handed back the saved values (an echo) agrees with every cell, so a harness checks a control document
-/// whose saved values are wrong and fails the run when the control does not differ.
-pub trait Calculator {
-    /// The cell at `at` worked out: its result and the saved value and error, in a [`CellEval`].
-    fn calculate(&mut self, ev: &mut Evaluator<'_, '_>, at: &CellAddress) -> Arc<CellEval>;
+/// The class of a value, or `None` for one that is no value (an error, an unsupported function, a sheet).
+pub fn class_of(v: &Value) -> Option<ValueClass> {
+    Some(match v {
+        Value::Number(q) if q.unit == diacraft_units::Unit::Date => ValueClass::Date,
+        Value::Number(_) => ValueClass::Number,
+        Value::Bool(_) => ValueClass::Bool,
+        Value::Color(_) => ValueClass::Colour,
+        Value::Currency { .. } => ValueClass::Currency,
+        Value::Point(_) => ValueClass::Point,
+        Value::Constructor(_) => ValueClass::Constructor,
+        Value::Text(t) => ValueClass::Text { chars: t.chars().count() },
+        Value::Sheet(_) | Value::Set(_) | Value::Error(_) | Value::Unsupported(_) => return None,
+    })
 }
 
-/// The evaluator of this crate: [`Evaluator::evaluate_cell`].
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Native;
-
-impl Calculator for Native {
-    fn calculate(&mut self, ev: &mut Evaluator<'_, '_>, at: &CellAddress) -> Arc<CellEval> {
-        ev.evaluate_cell(at)
-    }
 }
 
 /// Works out every formula cell of `doc` and scores it against the file: [`recalc_all_with`] reading each operand as the file saved it,
@@ -726,24 +632,6 @@ fn place_of(ev: &Evaluator<'_, '_>, sheet: &SheetRef) -> SheetPlace {
     }
 }
 
-// ---- the clock walk ---------------------------------------------------------------------------------------------------------
-
-/// A step of the walk of what a cell reads: a cell, or the text of a sheet (which reads the sheet's `Field` values).
-#[derive(Clone, PartialEq, Eq, Hash)]
-enum Node {
-    Cell(CellKey),
-    Text(SheetRef),
-}
-
-/// State kept across the cells of one report.
-#[derive(Default)]
-struct Walker {
-    /// Whether each node is a clock reader by what it names, found once. Each entry is held memory.
-    taint: HashMap<Node, bool>,
-    /// The choice of cells to salt, when the run salts (`salt.rs`).
-    salt: Option<SaltRun>,
-}
-
 /// Works out one cell and adds it to the report.
 fn score_cell(
     ev: &mut Evaluator<'_, '_>,
@@ -817,14 +705,14 @@ fn score_cell(
         _ => None,
     };
     if let Some(name) = unsupported {
-        // An operand saved as a marker that is no value (`Themed`, a date past 9999) is not a function this evaluator lacks: the cell is left
-        // out under a reason of its own, and `unsupported` keeps only the names of functions.
-        if name == THEMED_MARKER {
-            report.skipped.themed_operand += 1;
+    // An operand saved as a marker that is no value (`Themed`, a date past 9999) is not a function this evaluator lacks: the cell is left
+    // out under a reason of its own, and `unsupported` keeps only the names of functions.
+    if name == THEMED_MARKER {
+        report.skipped.themed_operand += 1;
             return;
-        }
-        if name == FAR_YEAR {
-            report.skipped.far_year_operand += 1;
+    }
+    if name == FAR_YEAR {
+        report.skipped.far_year_operand += 1;
             return;
         }
         let key = if report.unsupported.contains_key(&name) || report.unsupported.len() < MAX_UNSUPPORTED_NAMES {
@@ -832,7 +720,7 @@ fn score_cell(
         } else {
             OTHER_UNSUPPORTED.to_owned()
         };
-        *report.unsupported.entry(key).or_default() += 1;
+    *report.unsupported.entry(key).or_default() += 1;
         return;
     }
     // What the file saved that stands to be compared: a typed `V`, or an `E`. A `Themed` `V` or a date past the year 9999 is no value to
@@ -1349,16 +1237,6 @@ fn tally_stale(report: &mut RecalcReport, functions: &[String]) {
     }
 }
 
-/// What the narrowed rule says of a cell.
-enum Stale {
-    /// Left out: the saved value is the file's first theme part's reading and not the sheet's own.
-    LeftOut,
-    /// The budget ran out in the second reading.
-    Cut,
-    /// Scored. The first reading's judgement comes with it when the cell was under the rule's condition, so that it is not made again.
-    Scored(Option<Judged>),
-}
-
 /// Applies the narrowed rule (a project rule) to a cell worked out as its sheet reads it: under the rule's condition, and a first reading that
 /// differs from the saved value, the second reading decides whether the cell is left out; every other cell is scored.
 fn stale_colour(
@@ -1381,16 +1259,6 @@ fn stale_colour(
         ThemeReading::Cut => Stale::Cut,
         ThemeReading::DoesNot => Stale::Scored(Some(first)),
     }
-}
-
-/// What the second reading of a colour that may be stale found.
-enum ThemeReading {
-    /// The file's first theme part gives the saved value: the saved value is the stale kind.
-    Explains,
-    /// It gives something else, or nothing: the first reading's difference stands.
-    DoesNot,
-    /// The budget ran out in the second reading, so it says nothing either way.
-    Cut,
 }
 
 /// The second reading of the narrowing (a project rule): the cell worked out by `calc` again with the file's first theme
@@ -1446,134 +1314,8 @@ fn check_document_date(ev: &mut Evaluator<'_, '_>, at: &CellAddress, outcome: &C
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-    use crate::rules::ORACLE_TOLERANCE;
-
-    fn tolerance(names: &[&str]) -> f64 {
-        comparison_for(&names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>()).tolerance
-    }
-
-    /// A tolerance is only ever raised: a formula that calls functions of two batches is compared by the looser of the two, whatever order the
-    /// names come in. The checks in `comparison_for` run from the largest tolerance down (1E-4, 2E-5, 1E-6), so an assignment where it takes the
-    /// larger would let a smaller tolerance lower a larger one: a text measure beside a geometry function would come out at 1E-6.
-    #[test]
-    fn a_comparison_takes_the_largest_tolerance_of_the_functions_in_any_order() {
-        let (geometry, path, text) = ("PNTX", "PATHLENGTH", "TEXTWIDTH");
-        assert_eq!(tolerance(&[]), ORACLE_TOLERANCE);
-        assert_eq!(tolerance(&["SUM", "MAX"]), ORACLE_TOLERANCE);
-        assert_eq!(tolerance(&[geometry]), GEOMETRY_COMPARE_TOLERANCE);
-        assert_eq!(tolerance(&[path]), PATH_COMPARE_TOLERANCE);
-        assert_eq!(tolerance(&[text]), TEXT_MEASURE_COMPARE_TOLERANCE);
-        assert_eq!(tolerance(&["TEXTHEIGHT"]), TEXT_MEASURE_COMPARE_TOLERANCE);
-        for order in [
-            [geometry, path, text],
-            [geometry, text, path],
-            [path, geometry, text],
-            [path, text, geometry],
-            [text, geometry, path],
-            [text, path, geometry],
-        ] {
-            assert_eq!(tolerance(&order), TEXT_MEASURE_COMPARE_TOLERANCE, "{order:?}");
-            assert_eq!(tolerance(&[order[0], order[1]]), tolerance(&[order[1], order[0]]), "{order:?}: two names, either way");
-        }
-        // The largest wins and the ones below it do not matter: the looser of a path function and a geometry one is the path's.
-        assert_eq!(tolerance(&[path, geometry]), PATH_COMPARE_TOLERANCE);
-        assert_eq!(tolerance(&[geometry, path]), PATH_COMPARE_TOLERANCE);
-        assert_eq!(tolerance(&[text, "SUM"]), TEXT_MEASURE_COMPARE_TOLERANCE);
-        // The colour step changes no tolerance and the tolerance changes no step.
-        let msotint = comparison_for(&["MSOTINT".to_owned(), path.to_owned()]);
-        assert_eq!((msotint.tolerance, msotint.colour_step), (PATH_COMPARE_TOLERANCE, 1));
-        assert_eq!(comparison_for(&[path.to_owned()]).colour_step, 0);
-    }
-
     /// The real-file salt excuses a salted `C` or `D` that agrees through the curve only for two circles, or an angle a half turn off with
     /// the same ratio, and the test of that is fixed, not the comparison's tolerance. So a curve rule made too loose (here, the planned tolerance raised to
     /// 0.45, which is far from raw agreement for both salted values, and agrees the wrong angle and the wrong ratio as ellipses) shows as a salt miss in both
-    /// cells, where the honest tolerance catches both.
-    #[test]
-    fn a_curve_rule_made_too_loose_shows_as_a_salt_miss() {
-        use diacraft_doc::RowKey;
-        use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
-
         use crate::fn_ellipse::{ecc, theta};
-        use crate::salt::SaltPolicy;
-
-        let resize = [0.5, 2.0, 4.0, 2.0, 8.0, 2.0];
-        let c = theta(&resize).unwrap();
-        let d = ecc(&resize, c).unwrap();
-        let key = RowKey::Ix(2);
-        let shape = ShapeBuilder::new(1)
-            .cell("Width", "1.5")
-            .cell("Height", "2")
-            .row_type("Geometry", Some(0), RowKey::Ix(1), "MoveTo")
-            .row_cell("Geometry", Some(0), RowKey::Ix(1), "X", "0")
-            .row_cell("Geometry", Some(0), RowKey::Ix(1), "Y", "0")
-            .row_type("Geometry", Some(0), key.clone(), "EllipticalArcTo")
-            .row_formula("Geometry", Some(0), key.clone(), "C", "_ELLIPSE_THETA(0.5,2,4,2,8,2)", &c.to_string())
-            .row_formula("Geometry", Some(0), key, "D", "_ELLIPSE_ECC(0.5,2,4,2,8,2,Geometry1.C2)", &d.to_string());
-        let doc = DocBuilder::new().page(1, PageBuilder::new().shape(shape)).build();
-        let sheet = doc.find_shape(diacraft_doc::Owner::Page(1), 1).map(SheetRef::Shape).unwrap();
-        let options = EvalOptions { operands: OperandMode::Cached, ..EvalOptions::default() };
-        let salted_with = |tolerance: Option<f64>| {
-            let mut ctx = EvalCtx::new(options.clone(), Budget::default());
-            let mut ev = Evaluator::new(&doc, &mut ctx);
-            let mut run = SaltRun::new(SaltPolicy { seed: 7, one_in: 1 });
-            for name in ["C", "D"] {
-                let addr = CellAddr::in_row("Geometry", Some(0), RowKey::Ix(2), name);
-                let outcome = Native.calculate(&mut ev, &CellAddress { sheet: sheet.clone(), addr: addr.clone() });
-                run.offer(&sheet, &addr, &outcome, GEOMETRY_COMPARE_TOLERANCE, 0);
-            }
-            assert_eq!(run.plan.len(), 2, "both cells agreed and are salted");
-            for planned in &mut run.plan {
-                planned.tolerance = tolerance.unwrap_or(planned.tolerance);
-            }
-            work_out_the_salt(&mut ev, &mut Native, run)
-        };
-        let honest = salted_with(None);
-        assert_eq!((honest.salted, honest.caught, honest.missed, honest.by_allowance), (2, 2, 0, 0), "{honest:?}");
-        let loose = salted_with(Some(0.45));
-        assert_eq!((loose.salted, loose.caught, loose.missed, loose.by_allowance), (2, 0, 2, 0), "{loose:?}");
-        assert!(!loose.passed(), "a rule made too loose agrees a wrong value, and the salt says so: {loose:?}");
-    }
-
-    /// The memo of the second reading outlives a cell (that is what keeps a chain linear), so a caller that changes the document and calls `invalidate` must lose
-    /// it too, and the memory it held: a stale colour of the old document would otherwise answer for the new one.
-    #[test]
-    fn invalidate_lets_go_of_the_memo_of_the_second_reading_and_its_bytes() {
-        use diacraft_doc::RowKey;
-        use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
-        use diacraft_testkit::theme::ThemeXml;
-
-        let shape = ["ThemeIndex", "ColorSchemeIndex", "EffectSchemeIndex", "ConnectorSchemeIndex", "FontSchemeIndex"]
-            .iter()
-            .fold(ShapeBuilder::new(5), |s, n| s.cell(n, "65534"))
-            .row_formula("User", None, RowKey::name("A"), "Value", r#"THEMEVAL("Light")"#, "#3a6b9e")
-            .row_formula("User", None, RowKey::name("B"), "Value", "User.A", "#3a6b9e");
-        let mut doc = DocBuilder::new().master(1, MasterBuilder::new().shape(shape)).page(1, PageBuilder::new()).build();
-        doc.themes.push(ThemeXml::default().part());
-        let owner = diacraft_doc::Owner::Master(1);
-        let sheet = doc.find_shape(owner, 5).map(SheetRef::Shape).unwrap();
-        let at = CellAddress { sheet, addr: CellAddr::in_row("User", None, RowKey::name("B"), "Value") };
-        let options = EvalOptions { operands: OperandMode::Live, ..EvalOptions::default() };
-        let mut ctx = EvalCtx::new(options, Budget::default());
-        {
-            let mut ev = Evaluator::new(&doc, &mut ctx);
-            let first = Native.calculate(&mut ev, &at);
-            let held_by_first = ev.ctx.bytes_held();
-            let second = ev.under_first_theme_part(|ev| Native.calculate(ev, &at));
-            assert_ne!(first.raw, second.raw, "the two readings differ: no theme and the first part");
-            assert!(ev.ctx.theme_memo.len() >= 2 && ev.ctx.bytes_held() > held_by_first, "the cells of the second reading are kept, and held");
-            assert!(ev.ctx.memo.len() >= 2, "and the memo of the first reading is back");
-        }
-        ctx.invalidate();
-        assert!(ctx.memo.is_empty() && ctx.theme_memo.is_empty(), "both memos are let go");
-        assert_eq!(ctx.bytes_held(), 0, "and so is the memory they held");
-    }
-
-    /// The tolerances ascend as the comparison's tests assume: a compile-time fact, so a constant changed out of order is an error of the build.
-    #[test]
-    fn the_tolerances_ascend_as_the_comparison_assumes() {
-        const { assert!(ORACLE_TOLERANCE < GEOMETRY_COMPARE_TOLERANCE && GEOMETRY_COMPARE_TOLERANCE < PATH_COMPARE_TOLERANCE) };
-        const { assert!(PATH_COMPARE_TOLERANCE < TEXT_MEASURE_COMPARE_TOLERANCE) };
-    }
 }

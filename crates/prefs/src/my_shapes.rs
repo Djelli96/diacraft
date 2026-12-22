@@ -30,28 +30,6 @@ pub use name::{DEFAULT_TYPE, FOLDER_NAME, MAX_NAME_BYTES, MyShapesName, NAME_WOR
 /// The most files of My Shapes any store keeps in its listing.
 pub const MAX_LISTED: usize = 4_096;
 
-/// Where a store keeps its files, for the words a program says about them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeptIn {
-    /// A folder of the person's disk.
-    Folder,
-    /// The run's memory only: nothing outlives the program.
-    Memory,
-    /// The browser's own storage for the page.
-    Browser,
-}
-
-impl KeptIn {
-    /// The word an answer says: `folder`, `memory` or `browser`.
-    pub fn word(self) -> &'static str {
-        match self {
-            KeptIn::Folder => "folder",
-            KeptIn::Memory => "memory",
-            KeptIn::Browser => "browser",
-        }
-    }
-}
-
 /// A file of My Shapes, as a listing has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MyShapesFile {
@@ -70,17 +48,6 @@ pub enum MyShapesError {
     /// Anything else the store said, in words.
     Failed(String),
 }
-
-impl fmt::Display for MyShapesError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            MyShapesError::TooLarge { limit } => write!(f, "the file is larger than {limit} bytes"),
-            MyShapesError::Refused(words) | MyShapesError::Failed(words) => f.write_str(words),
-        }
-    }
-}
-
-impl std::error::Error for MyShapesError {}
 
 /// The files of My Shapes. A call returns at once and changes nothing but the file it names. A write is all of a file or none of it.
 pub trait MyShapesStore: Send + Sync {
@@ -110,6 +77,17 @@ pub trait MyShapesStore: Send + Sync {
         None
     }
 }
+
+impl fmt::Display for MyShapesError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            MyShapesError::TooLarge { limit } => write!(f, "the file is larger than {limit} bytes"),
+            MyShapesError::Refused(words) | MyShapesError::Failed(words) => f.write_str(words),
+        }
+    }
+}
+
+impl std::error::Error for MyShapesError {}
 
 /// Whether `file` is the Favorites stencil, of any type.
 fn is_favorites(file: &MyShapesFile) -> bool {

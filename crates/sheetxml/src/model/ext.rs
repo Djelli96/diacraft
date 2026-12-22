@@ -32,36 +32,6 @@ use super::{CodecError, PREFIX};
 use crate::ns::Scope;
 
 /// The name a record's unknown content is kept under in its owner's native slot: `kind[key]` (NP7). An XML name has no `[`, so the name tells such an entry
-/// from an unknown element of the owner's own.
-pub(super) fn keyed_name(kind: &str, key: &str) -> String {
-    format!("{kind}[{key}]")
-}
-
-pub(super) fn is_keyed(name: &str) -> bool {
-    name.ends_with(']') && name.contains('[')
-}
-
-/// The unknown content of records, by key, for the records of one owner to take back as they are written.
-pub(super) type Keyed<'k> = HashMap<&'k str, &'k RawElement>;
-
-/// How many values of each group a list has held so far, for the ordinal that keys the next one's unknown content (Call 24).
-///
-/// NP7 keys a record by what it is ("never its position") when it has an identity of its own: a shape by its ID, a row by its name or `IX`, a part by its
-/// name. Several held values of one group have none, and the model allows them (an `OdfShape` holds a list), so the key of a value is its group and its
-/// **ordinal within its owner's list of that group**: `held[fill.0]` and `held[fill.1]` are two values, and each keeps what a newer build wrote on it. The same
-/// holds for the other lists with no identity: the paragraphs of a text, the runs of a paragraph (keyed by their ordinals) and the held values of a style.
-#[derive(Default)]
-pub(super) struct Ordinals(HashMap<&'static str, usize>);
-
-impl Ordinals {
-    /// The ordinal of the next value of `group`, which is then counted.
-    pub(super) fn next(&mut self, group: &'static str) -> usize {
-        let count = self.0.entry(group).or_insert(0);
-        let ordinal = *count;
-        *count = count.saturating_add(1);
-        ordinal
-    }
-}
 
 const FORMATS: [(&str, Format); 3] = [("vsdx", Format::Vsdx), ("odf", Format::Odf), ("native", Format::Native)];
 const ROLES: [(&str, PartRole); 11] = [
@@ -96,24 +66,27 @@ const FAMILIES: [(&str, DefFamily); 6] = [
     ("fill-image", DefFamily::FillImage),
 ];
 
-/// The place of a family among the six, and the words `DocError` names its cap in (`Document::check_limits` gives the same refusal at the door).
-fn family_cap(family: DefFamily) -> (usize, &'static str) {
-    match family {
-        DefFamily::Marker => (0, "marker definitions"),
-        DefFamily::Gradient => (1, "gradient definitions"),
-        DefFamily::Opacity => (2, "opacity definitions"),
-        DefFamily::Hatch => (3, "hatch definitions"),
-        DefFamily::StrokeDash => (4, "stroke dash definitions"),
-        DefFamily::FillImage => (5, "fill image definitions"),
+/// name. Several held values of one group have none, and the model allows them (an `OdfShape` holds a list), so the key of a value is its group and its
+/// **ordinal within its owner's list of that group**: `held[fill.0]` and `held[fill.1]` are two values, and each keeps what a newer build wrote on it. The same
+/// holds for the other lists with no identity: the paragraphs of a text, the runs of a paragraph (keyed by their ordinals) and the held values of a style.
+#[derive(Default)]
+pub(super) struct Ordinals(HashMap<&'static str, usize>);
+
+/// The unknown content of records, by key, for the records of one owner to take back as they are written.
+pub(super) type Keyed<'k> = HashMap<&'k str, &'k RawElement>;
+
+/// How many values of each group a list has held so far, for the ordinal that keys the next one's unknown content (Call 24).
+///
+/// NP7 keys a record by what it is ("never its position") when it has an identity of its own: a shape by its ID, a row by its name or `IX`, a part by its
+impl Ordinals {
+    /// The ordinal of the next value of `group`, which is then counted.
+    pub(super) fn next(&mut self, group: &'static str) -> usize {
+        let count = self.0.entry(group).or_insert(0);
+        let ordinal = *count;
+        *count = count.saturating_add(1);
+        ordinal
     }
 }
-
-fn word_of<T: Copy + PartialEq>(table: &[(&'static str, T)], value: T) -> &'static str {
-    table.iter().find(|(_, v)| *v == value).map_or("", |(w, _)| *w)
-}
-
-fn value_of<T: Copy>(table: &[(&'static str, T)], word: &str) -> Option<T> {
-    table.iter().find(|(w, _)| *w == word).map(|(_, v)| *v)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------- encoding
@@ -1448,19 +1421,33 @@ impl Dec<'_> {
     }
 }
 
+/// from an unknown element of the owner's own.
+pub(super) fn keyed_name(kind: &str, key: &str) -> String {
+    format!("{kind}[{key}]")
+}
+
+pub(super) fn is_keyed(name: &str) -> bool {
+    name.ends_with(']') && name.contains('[')
+}
+
+/// The place of a family among the six, and the words `DocError` names its cap in (`Document::check_limits` gives the same refusal at the door).
+fn family_cap(family: DefFamily) -> (usize, &'static str) {
+    match family {
+        DefFamily::Marker => (0, "marker definitions"),
+        DefFamily::Gradient => (1, "gradient definitions"),
+        DefFamily::Opacity => (2, "opacity definitions"),
+        DefFamily::Hatch => (3, "hatch definitions"),
+        DefFamily::StrokeDash => (4, "stroke dash definitions"),
+        DefFamily::FillImage => (5, "fill image definitions"),
+    }
+}
+
+fn word_of<T: Copy + PartialEq>(table: &[(&'static str, T)], value: T) -> &'static str {
+    table.iter().find(|(_, v)| *v == value).map_or("", |(w, _)| *w)
+}
+
+fn value_of<T: Copy>(table: &[(&'static str, T)], word: &str) -> Option<T> {
+    table.iter().find(|(w, _)| *w == word).map(|(_, v)| *v)
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn a_keyed_name_is_a_kind_and_a_key_in_brackets_and_nothing_else_is() {
-        assert_eq!(keyed_name("color", "30"), "color[30]");
-        assert_eq!(keyed_name("rel", "/a|r"), "rel[/a|r]");
-        assert!(is_keyed("color[30]"));
-        assert!(is_keyed("a[]"));
-        // An XML name has no bracket, so a name with one at the end only or at the start only is no key's.
-        for name in ["", "x", "x]", "[x", "]x[", "diacraft:future", "x[y"] {
-            assert!(!is_keyed(name), "{name:?}");
-        }
-    }
 }

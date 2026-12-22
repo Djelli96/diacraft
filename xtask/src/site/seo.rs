@@ -62,6 +62,22 @@ const TWITTER_TAGS: [&str; 5] = ["twitter:card", "twitter:title", "twitter:descr
 /// that a person wrote, with no mark, as it is.
 const JSON_LD_OPEN: &str = r#"<script type="application/ld+json" data-generated="">"#;
 
+/// The start of the address of the player of a video on YouTube, which a page may give a search engine as the video's `embedUrl`: the player, and not the page of the video.
+const VIDEO_PLAYER: &str = "https://www.youtube.com/embed/";
+
+// ------------------------------------------------------------------------------------------------------------------------ the web app
+
+/// The name of the share picture in the web app's folder: a copy of the pages' (`site/assets/social.jpg`), so that the app's page names a picture that its own site serves (the deploy check asks
+/// each site for every picture its pages name, and a picture of the other site is not one it serves).
+pub(super) const APP_SOCIAL: &str = "social.jpg";
+
+/// What the app needs of a browser, in words, from what the page about the app says of the browsers (`site/browser.html`, "Which browsers work").
+const BROWSER_REQUIREMENTS: &str = "Requires a recent desktop browser with WebAssembly and WebGPU or WebGL 2.";
+
+/// The longest reference [`unescape`] reads, from after the `&` to before the `;`, in bytes: `#x10FFFF` is eight, and zeros before a number are allowed up to this length. A reference that the
+/// `;` does not close within it is not read as one.
+const MAX_REFERENCE: usize = 32;
+
 /// What a page is in the site, which says what its structured data is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -75,6 +91,14 @@ pub(super) enum Kind {
     Page,
     /// The page for an address that is not there: it has no structured data.
     NotFound,
+}
+
+/// What [`git_dates`] found: the date of the last commit that touched each of the files that has one, or why no date was given.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Dates {
+    Found(BTreeMap<String, String>),
+    /// No dates, and the reason in words.
+    Unavailable(String),
 }
 
 /// The [`Kind`] of the page file `name` (`index.html`, `guides/getting-started.html`).
@@ -210,9 +234,6 @@ pub(super) fn documents(kind: Kind, head: &Head, settings: &Settings, url: &str)
     }
 }
 
-/// The start of the address of the player of a video on YouTube, which a page may give a search engine as the video's `embedUrl`: the player, and not the page of the video.
-const VIDEO_PLAYER: &str = "https://www.youtube.com/embed/";
-
 /// The structured data of a video a page links: a `VideoObject` made from what the page says of it (`html::videos`). Its picture is the page's own copy, at the pages' address; its
 /// player is YouTube's for its id; its `url` is the address the page links. It has no `contentUrl`, which is the address of the video's own bytes (the file), and YouTube gives none.
 pub(super) fn video_document(video: &html::Video, settings: &Settings) -> Value {
@@ -339,14 +360,6 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
     output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
-/// What [`git_dates`] found: the date of the last commit that touched each of the files that has one, or why no date was given.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum Dates {
-    Found(BTreeMap<String, String>),
-    /// No dates, and the reason in words.
-    Unavailable(String),
-}
-
 /// The date (`YYYY-MM-DD`, UTC) of the last commit that touched each of `files` (paths from `root`, the root of the repository), by `git log`. A file that no commit has touched (it is new, or not
 /// tracked) is not in the map. **No dates at all** when the history cannot be relied on: `git` is missing, `root` is not in a repository, or the repository is shallow, where the first commit of
 /// what was fetched holds every file and gives each its date.
@@ -366,15 +379,6 @@ pub(super) fn git_dates(root: &Path, files: &[String]) -> Dates {
     }
     Dates::Found(found)
 }
-
-// ------------------------------------------------------------------------------------------------------------------------ the web app
-
-/// The name of the share picture in the web app's folder: a copy of the pages' (`site/assets/social.jpg`), so that the app's page names a picture that its own site serves (the deploy check asks
-/// each site for every picture its pages name, and a picture of the other site is not one it serves).
-pub(super) const APP_SOCIAL: &str = "social.jpg";
-
-/// What the app needs of a browser, in words, from what the page about the app says of the browsers (`site/browser.html`, "Which browsers work").
-const BROWSER_REQUIREMENTS: &str = "Requires a recent desktop browser with WebAssembly and WebGPU or WebGL 2.";
 
 /// The place of the `>` that ends the start tag whose name ends just before `from` in `html`, with the quotes of the values in mind: a `>` between the quotes of a value (`content="A > B"`,
 /// `content='A > B'`) is a part of the value. A quote opens a value only straight after `=` (white space may come between), as an HTML reader takes it; anywhere else it is a letter. `None` when the tag
@@ -428,10 +432,6 @@ fn tags<'a>(html: &'a str, name: &str) -> Vec<&'a str> {
 fn meta<'a>(html: &'a str, key: &str, value: &str) -> Option<&'a str> {
     tags(html, "meta").into_iter().find(|tag| super::app::attribute(tag, key) == Some(value)).and_then(|tag| super::app::attribute(tag, "content"))
 }
-
-/// The longest reference [`unescape`] reads, from after the `&` to before the `;`, in bytes: `#x10FFFF` is eight, and zeros before a number are allowed up to this length. A reference that the
-/// `;` does not close within it is not read as one.
-const MAX_REFERENCE: usize = 32;
 
 /// The character of the code point `value`, when it is one a page may write as a reference: not 0, not a surrogate (U+D800 to U+DFFF), not past U+10FFFF, and not one of the control characters
 /// U+0080 to U+009F, which a browser reads as other characters (the Windows-1252 ones) and so would not mean what this reads.

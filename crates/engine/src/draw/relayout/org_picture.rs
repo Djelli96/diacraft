@@ -50,9 +50,6 @@ const BOX: [&str; 4] = ["ImgOffsetX", "ImgOffsetY", "ImgWidth", "ImgHeight"];
 /// The most a picture's proportions are taken to be, either way: a picture thinner than that is drawn as that thin.
 const MOST_ASPECT: f64 = 1.0e3;
 
-fn hidden_addr() -> CellAddr {
-    CellAddr::in_row("User", None, RowKey::name(HIDDEN_ROW), "Value")
-}
 
 /// What a position's picture is now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -61,16 +58,6 @@ pub struct PictureState {
     pub has: bool,
     /// It is hidden.
     pub hidden: bool,
-}
-
-/// A formula of `Height` for the share `k`, with the value it gives at `height`.
-fn of_height(k: f64, height: f64) -> Cell {
-    Cell::with_formula(&format!("Height*{}", number_text(k)), Some(CellValue::from_text(&number_text(k * height)))).with_unit("IN")
-}
-
-/// `IF(User.DiaCraftOrgPictureHidden=1,0,<formula>)`: the cell is 0 when the picture is hidden.
-fn unless_hidden(formula: &str, value: f64) -> Cell {
-    Cell::with_formula(&format!("IF(User.{HIDDEN_ROW}=1,0,{formula})"), Some(CellValue::from_text(&number_text(value)))).with_unit("IN")
 }
 
 /// Where the picture of a position is held.
@@ -82,6 +69,49 @@ pub(super) enum Holder {
     Frame { group: u32, frame: ShapeRef },
     /// Nowhere: a group with no `frame` (Compact's; a reference position with no picture).
     None,
+}
+
+/// What setting a picture did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PictureSet {
+    /// The drawing held the same bytes already.
+    pub shared: bool,
+    /// The shape had a picture, which this one replaced.
+    pub replaced: bool,
+    /// The position's frame has no size (the Vacancy's): the picture is kept and nothing of it is drawn.
+    pub held: bool,
+}
+
+/// Where [`put`] put a picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Put {
+    /// On the position, or on its `frame`.
+    Placed,
+    /// On a `frame` of zero size: kept, and nothing of it drawn.
+    Held,
+    /// Nowhere: the group has no `frame`. Nothing was written.
+    NoFrame,
+}
+
+/// What [`take`] took off a position.
+pub(super) struct Taken {
+    /// The picture, when the position held one (Delete Picture also takes a single shape's cells left with none).
+    pub(super) picture: Option<Arc<ForeignData>>,
+    /// Whether it was hidden.
+    pub(super) hidden: bool,
+}
+
+fn hidden_addr() -> CellAddr {
+    CellAddr::in_row("User", None, RowKey::name(HIDDEN_ROW), "Value")
+}
+/// A formula of `Height` for the share `k`, with the value it gives at `height`.
+fn of_height(k: f64, height: f64) -> Cell {
+    Cell::with_formula(&format!("Height*{}", number_text(k)), Some(CellValue::from_text(&number_text(k * height)))).with_unit("IN")
+}
+
+/// `IF(User.DiaCraftOrgPictureHidden=1,0,<formula>)`: the cell is 0 when the picture is hidden.
+fn unless_hidden(formula: &str, value: f64) -> Cell {
+    Cell::with_formula(&format!("IF(User.{HIDDEN_ROW}=1,0,{formula})"), Some(CellValue::from_text(&number_text(value)))).with_unit("IN")
 }
 
 /// Where the position `at` holds its picture: its `frame` member for the group form (the fallback included: the first member with a picture of a group that names
@@ -180,28 +210,6 @@ pub(super) fn cells(width: f64, height: f64, aspect: f64) -> Vec<(&'static str, 
     ]
 }
 
-/// What setting a picture did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PictureSet {
-    /// The drawing held the same bytes already.
-    pub shared: bool,
-    /// The shape had a picture, which this one replaced.
-    pub replaced: bool,
-    /// The position's frame has no size (the Vacancy's): the picture is kept and nothing of it is drawn.
-    pub held: bool,
-}
-
-/// Where [`put`] put a picture.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Put {
-    /// On the position, or on its `frame`.
-    Placed,
-    /// On a `frame` of zero size: kept, and nothing of it drawn.
-    Held,
-    /// Nowhere: the group has no `frame`. Nothing was written.
-    NoFrame,
-}
-
 /// The `ForeignData` of a picture of `bytes`.
 fn foreign_of(info: &Info, media: Arc<diacraft_doc::Media>) -> Arc<ForeignData> {
     let attrs = RawAttrs::from_pairs([("ForeignType", info.format.foreign_type())]);
@@ -296,14 +304,6 @@ fn clear(shape: &mut Shape, names: &[&str]) {
     for name in names {
         counted.remove_cell(&CellAddr::direct(name));
     }
-}
-
-/// What [`take`] took off a position.
-pub(super) struct Taken {
-    /// The picture, when the position held one (Delete Picture also takes a single shape's cells left with none).
-    pub(super) picture: Option<Arc<ForeignData>>,
-    /// Whether it was hidden.
-    pub(super) hidden: bool,
 }
 
 /// Takes the picture of position `at` of `page` away, as Delete Picture does: the frame member's `ForeignData`, `Type` and own box (group form; the group's flag is then

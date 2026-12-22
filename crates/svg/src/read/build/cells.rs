@@ -9,11 +9,6 @@ use diacraft_doc::{Cell, CellName, Cells, FormulaSlot, Row, Value};
 
 /// A number rounded to nine places; what is no number is 0.
 pub(super) fn round9(n: f64) -> f64 {
-    if !n.is_finite() {
-        return 0.0;
-    }
-    let r = (n * 1.0e9).round() / 1.0e9;
-    if r.is_finite() { r + 0.0 } else { n + 0.0 }
 }
 
 fn value(n: f64) -> Value {
@@ -38,6 +33,19 @@ pub(super) fn angle(radians: f64) -> Cell {
 /// A text.
 pub(super) fn text(text: &str) -> Cell {
     Cell::constant(Value::from_text(text))
+
+/// The formulas, parsed once.
+#[derive(Default)]
+pub(in crate::read) struct Maker {
+    parsed: HashMap<&'static str, FormulaSlot>,
+}
+
+impl Maker {
+    /// A length formula with the value it gives, in inches.
+    pub(super) fn formula(&mut self, source: &'static str, inches: f64) -> Cell {
+        let formula = self.parsed.entry(source).or_insert_with(|| Cell::with_formula(source, None).formula).clone();
+        Cell { formula, value: Some(value(inches)), ..Cell::default() }.with_unit("IN")
+    }
 }
 
 /// A colour as `#RRGGBB`.
@@ -57,17 +65,4 @@ pub(super) fn row(ix: u32, kind: Option<&str>, cells: Vec<(&str, Cell)>) -> Arc<
     }
     Arc::new(row)
 }
-
-/// The formulas, parsed once.
-#[derive(Default)]
-pub(in crate::read) struct Maker {
-    parsed: HashMap<&'static str, FormulaSlot>,
-}
-
-impl Maker {
-    /// A length formula with the value it gives, in inches.
-    pub(super) fn formula(&mut self, source: &'static str, inches: f64) -> Cell {
-        let formula = self.parsed.entry(source).or_insert_with(|| Cell::with_formula(source, None).formula).clone();
-        Cell { formula, value: Some(value(inches)), ..Cell::default() }.with_unit("IN")
-    }
 }

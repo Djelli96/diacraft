@@ -54,120 +54,10 @@ const MEASURE_STEPS: u64 = 100_000;
 const MEASURE_COST: usize = 2_000;
 const TEXT_PER_STEP: usize = 16;
 
-/// What kind of list a shape is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ListKind {
-    /// A UML classifier's list, or a database entity's laid out as one.
-    Classifier,
-    /// The list of lanes of a cross-functional flowchart.
-    Lanes,
-    /// The list of its phases.
-    Phases,
-    /// Any other list: it moves with its members and nothing lays it out.
-    Other,
-}
+// ---- a drag of shapes on the page: which may join, and where its locks let each go ------------------------------------------------------------------------------
 
-impl ListKind {
-    /// The word programs read: `classifier`, `lanes`, `phases` or `other`.
-    pub fn word(self) -> &'static str {
-        match self {
-            ListKind::Classifier => "classifier",
-            ListKind::Lanes => "lanes",
-            ListKind::Phases => "phases",
-            ListKind::Other => "other",
-        }
-    }
-}
-
-fn row(name: &str) -> CellAddr {
-    CellAddr::in_row("User", None, RowKey::name(name), "Value")
-}
-
-/// What kind of list the shape `id` of page `page` is, from its own or inherited cells and never from its master's name. `None` for a shape that is no list (typed `List` by
-/// `User.msvStructureType`, at the top level of the page).
-pub fn list_kind(doc: &Document, page: u32, id: u32) -> Result<Option<ListKind>, Problem> {
-    kind_in(&Page::read(doc, page)?, id)
-}
-
-/// [`list_kind`] for a page that is read already.
-pub(super) fn kind_in(page: &Page<'_>, id: u32) -> Result<Option<ListKind>, Problem> {
-    if page.typed(id) != Some("List") {
-        return Ok(None);
-    }
-    Ok(Some(match lists::role(page, id)? {
-        Role::Lanes => ListKind::Lanes,
-        Role::Phases => ListKind::Phases,
-        _ if is_classifier(page, id)? => ListKind::Classifier,
-        _ => ListKind::Other,
-    }))
-}
-
-/// Whether the shape `id` of a page that is read is a classifier list.
-pub(super) fn is_classifier(page: &Page<'_>, id: u32) -> Result<bool, Problem> {
-    if page.typed(id) != Some("List") {
-        return Ok(false);
-    }
-    let Some(sheet) = page.sheet(id) else { return Ok(false) };
-    classifier_cells(&page.reader, &page.work, &sheet, |item| page.sheet(item))
-}
-
-/// The conditions of for a shape typed `List` at `sheet`: no `User.DiaCraftSwimlane` row, ties that are a plain list, required categories that name `Member`
-/// or `Separator` (or `DbListItem`, for a list that holds the header's height and a type column; or `Interaction operand`, for a list that holds the header's height),
-/// and no item that is a container. `sheet_of` finds an item's sheet.
-fn classifier_cells(reader: &Reader<'_>, work: &Work, sheet: &SheetRef, sheet_of: impl Fn(u32) -> Option<SheetRef>) -> Result<bool, Problem> {
-    work.charge(4)?;
-    if reader.is_set(sheet, &row(crate::stencil::swimlane::ROLE_ROW)) {
-        return Ok(false);
-    }
-    let required = categories_of(reader, work, sheet, "msvSDListRequiredCategories")?;
-    let classifier = required.iter().any(|word| word.eq_ignore_ascii_case("Member") || word.eq_ignore_ascii_case("Separator"));
-    // An entity whose header has a height of its own: a list of the reference's that holds no `User.HdrHgt` would be laid out over its header, and stays as built.
-    let entity = || {
-        required.iter().any(|word| word.eq_ignore_ascii_case("DbListItem"))
-            && reader.is_set(sheet, &row("HdrHgt"))
-            && reader.is_set(sheet, &row("TypeWidth"))
-    };
-    // An alternative fragment under a header of its own height: the reference's holds no `User.HdrHgt`, and stays as built.
-    let operands = || required.iter().any(|word| word.eq_ignore_ascii_case("Interaction operand")) && reader.is_set(sheet, &row("HdrHgt"));
-    if !(classifier || entity() || operands()) {
-        return Ok(false);
-    }
-    let ties = ties_of(reader, work, sheet)?;
-    if !ties.is_plain() || ties.truncated {
-        return Ok(false);
-    }
-    for item in ties.ids(LIST_MEMBERS) {
-        work.charge(1)?;
-        if sheet_of(item).is_some_and(|s| typed_container(reader, &s) == Some("Container")) {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
-/// The ties of the sheet's `Relationships`, its own or inherited, charged before they are read.
-fn ties_of(reader: &Reader<'_>, work: &Work, sheet: &SheetRef) -> Result<Ties, Problem> {
-    work.charge(2)?;
-    let cell = reader.resolver().resolve(sheet, &CellAddr::direct("Relationships")).and_then(|f| f.formula.cell);
-    if let Some(FormulaSlot::Local(formula)) = cell.map(|c| &c.formula) {
-        work.charge(formula.source.len() / 16)?;
-    }
-    let ties = Ties::of_cell(cell);
-    work.charge(ties.named() / 4)?;
-    Ok(ties)
-}
-
-/// A shape's box on the page, in drawing units (the y axis up).
-fn box_of(reader: &Reader<'_>, work: &Work, at: &ShapeRef) -> Result<Option<Rect>, Problem> {
-    work.charge(8)?;
-    let corners = reader.corners(at);
-    if !corners.iter().all(|(x, y)| x.is_finite() && y.is_finite()) {
-        return Ok(None);
-    }
-    let Some(first) = corners.first().copied() else { return Ok(None) };
-    let start = Rect { x0: first.0, y0: first.1, x1: first.0, y1: first.1 };
-    Ok(Some(corners.iter().fold(start, |r, (x, y)| r.union(Rect { x0: *x, y0: *y, x1: *x, y1: *y }))))
-}
+/// The most shapes of one drag that [`list_drag`] looks at.
+pub const MAX_DRAGGED: usize = 512;
 
 /// What a layout and the steps after an edit read of a page: **the shapes they are asked about alone**, found by `ID` in the session's index of the page, never by a walk of the page's
 /// list (`drop_page_scan`'s count).
@@ -177,6 +67,84 @@ struct Lens<'a> {
     reader: Reader<'a>,
     work: Work,
 }
+
+/// What `list.info` says of a list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ListInfo {
+    pub kind: ListKind,
+    pub direction: f64,
+    pub alignment: f64,
+    /// Paper inches.
+    pub spacing: f64,
+    pub margin: f64,
+    pub header: Option<f64>,
+    /// The items, in the order the list names them.
+    pub items: Vec<u32>,
+    /// Whether DiaCraft lays the list out.
+    pub laid: bool,
+}
+
+/// The classifier to be laid out: its rules and the items it lays out, in order.
+struct Subject {
+    rules: Rules,
+    items: Vec<u32>,
+    /// Whether its items' heights follow their place (a database entity's, whose required categories name `DbListItem`: an attribute's `User.ItemIndex` reads `LISTORDER()`),
+    /// so that the ties are worked out before the heights are read.
+    by_place: bool,
+    /// Where its left and top edges are, which the layout keeps.
+    left: f64,
+    top: f64,
+}
+
+/// Where a classifier list takes an arriving shape: its box and the band below it (a drop, a move and a duplicate), or its box alone (a paste).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Zone {
+    BoxAndBand,
+    BoxOnly,
+}
+
+/// What a drop, a move or a paste did to the classifiers.
+#[derive(Debug, Default)]
+pub(super) struct Arrived {
+    /// The moved shapes that are items now: they follow their classifier's containers, and the container step leaves them.
+    pub items: HashSet<u32>,
+    /// The classifiers whose items changed, or whose items moved: each is laid out.
+    pub lists: Vec<u32>,
+    /// The shapes that joined or kept their place, by the classifier they are in.
+    pub joined: Vec<(u32, Vec<u32>)>,
+    /// The items a move took out of a classifier: each takes its master's width again ([`restore_widths`]).
+    pub left: Vec<u32>,
+}
+
+// ---- the place of a drop, and the commands -----------------------------------------------------------------------------------------------------------------------
+
+/// Where a shape would join a classifier list: the list, the place (0-based) and the insertion bar's two ends in paper inches.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ListPlace {
+    pub list: u32,
+    pub at: usize,
+    pub bar: Bar,
+}
+
+/// The two ends of a bar.
+type Bar = ((f64, f64), (f64, f64));
+
+/// A shape a Lock Container holds: its middle must stay in the box of that container (a classifier's, in the band below it too), or the move is refused whole.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Pen {
+    middle: (f64, f64),
+    inside: Rect,
+    /// How deep the band below `inside` holds the shape too, in paper inches: 0 for none.
+    band: f64,
+    lock: MoveLock,
+}
+
+    pens: Vec<Pen>,
+    guarded: bool,
+// ---- the layout ------------------------------------------------------------------------------------------------------------------------------------------------
+
+/// A cell to write: the shape, the cell and the number.
+type Write = (u32, &'static str, f64);
 
 impl<'a> Lens<'a> {
     fn new(doc: &'a Document, page: u32) -> Lens<'a> {
@@ -294,6 +262,95 @@ impl<'a> Lens<'a> {
     }
 }
 
+fn row(name: &str) -> CellAddr {
+    CellAddr::in_row("User", None, RowKey::name(name), "Value")
+}
+
+/// What kind of list the shape `id` of page `page` is, from its own or inherited cells and never from its master's name. `None` for a shape that is no list (typed `List` by
+/// `User.msvStructureType`, at the top level of the page).
+pub fn list_kind(doc: &Document, page: u32, id: u32) -> Result<Option<ListKind>, Problem> {
+    kind_in(&Page::read(doc, page)?, id)
+}
+
+/// [`list_kind`] for a page that is read already.
+pub(super) fn kind_in(page: &Page<'_>, id: u32) -> Result<Option<ListKind>, Problem> {
+    if page.typed(id) != Some("List") {
+        return Ok(None);
+    }
+    Ok(Some(match lists::role(page, id)? {
+        Role::Lanes => ListKind::Lanes,
+        Role::Phases => ListKind::Phases,
+        _ if is_classifier(page, id)? => ListKind::Classifier,
+        _ => ListKind::Other,
+    }))
+}
+
+/// Whether the shape `id` of a page that is read is a classifier list.
+pub(super) fn is_classifier(page: &Page<'_>, id: u32) -> Result<bool, Problem> {
+    if page.typed(id) != Some("List") {
+        return Ok(false);
+    }
+    let Some(sheet) = page.sheet(id) else { return Ok(false) };
+    classifier_cells(&page.reader, &page.work, &sheet, |item| page.sheet(item))
+}
+
+/// The conditions of for a shape typed `List` at `sheet`: no `User.DiaCraftSwimlane` row, ties that are a plain list, required categories that name `Member`
+/// or `Separator` (or `DbListItem`, for a list that holds the header's height and a type column; or `Interaction operand`, for a list that holds the header's height),
+/// and no item that is a container. `sheet_of` finds an item's sheet.
+fn classifier_cells(reader: &Reader<'_>, work: &Work, sheet: &SheetRef, sheet_of: impl Fn(u32) -> Option<SheetRef>) -> Result<bool, Problem> {
+    work.charge(4)?;
+    if reader.is_set(sheet, &row(crate::stencil::swimlane::ROLE_ROW)) {
+        return Ok(false);
+    }
+    let required = categories_of(reader, work, sheet, "msvSDListRequiredCategories")?;
+    let classifier = required.iter().any(|word| word.eq_ignore_ascii_case("Member") || word.eq_ignore_ascii_case("Separator"));
+    // An entity whose header has a height of its own: a list of the reference's that holds no `User.HdrHgt` would be laid out over its header, and stays as built.
+    let entity = || {
+        required.iter().any(|word| word.eq_ignore_ascii_case("DbListItem"))
+            && reader.is_set(sheet, &row("HdrHgt"))
+            && reader.is_set(sheet, &row("TypeWidth"))
+    };
+    // An alternative fragment under a header of its own height: the reference's holds no `User.HdrHgt`, and stays as built.
+    let operands = || required.iter().any(|word| word.eq_ignore_ascii_case("Interaction operand")) && reader.is_set(sheet, &row("HdrHgt"));
+    if !(classifier || entity() || operands()) {
+        return Ok(false);
+    }
+    let ties = ties_of(reader, work, sheet)?;
+    if !ties.is_plain() || ties.truncated {
+        return Ok(false);
+    }
+    for item in ties.ids(LIST_MEMBERS) {
+        work.charge(1)?;
+        if sheet_of(item).is_some_and(|s| typed_container(reader, &s) == Some("Container")) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// The ties of the sheet's `Relationships`, its own or inherited, charged before they are read.
+fn ties_of(reader: &Reader<'_>, work: &Work, sheet: &SheetRef) -> Result<Ties, Problem> {
+    work.charge(2)?;
+    let cell = reader.resolver().resolve(sheet, &CellAddr::direct("Relationships")).and_then(|f| f.formula.cell);
+    if let Some(FormulaSlot::Local(formula)) = cell.map(|c| &c.formula) {
+        work.charge(formula.source.len() / 16)?;
+    }
+    let ties = Ties::of_cell(cell);
+    work.charge(ties.named() / 4)?;
+    Ok(ties)
+}
+
+/// A shape's box on the page, in drawing units (the y axis up).
+fn box_of(reader: &Reader<'_>, work: &Work, at: &ShapeRef) -> Result<Option<Rect>, Problem> {
+    work.charge(8)?;
+    let corners = reader.corners(at);
+    if !corners.iter().all(|(x, y)| x.is_finite() && y.is_finite()) {
+        return Ok(None);
+    }
+    let Some(first) = corners.first().copied() else { return Ok(None) };
+    let start = Rect { x0: first.0, y0: first.1, x1: first.0, y1: first.1 };
+    Ok(Some(corners.iter().fold(start, |r, (x, y)| r.union(Rect { x0: *x, y0: *y, x1: *x, y1: *y }))))
+}
 /// The items of the list `list`, tied both ways, as the layout reads them: the shapes it names under code 2 that name it back under code 5, each once, none the list itself, in the order it
 /// names them. This is the one reading of a list's items: [`Lens::items`] (the layout), [`Classifiers::read`], `list.info`, `list.insert`, `list.reorder` and a move call it. The cap the layout holds a
 /// list to is not applied here, so that a command may still refuse it in its own words.
@@ -305,8 +362,6 @@ fn too_many(list: u32, n: usize) -> Problem {
     Problem::failed(format!("the list {list} holds {n} items, more than the {MAX_LIST_MEMBERS} that DiaCraft lays out: take some away first"))
 }
 
-/// Which way the items of a classifier lie: `User.msvSDListDirection`, 0 left to right, 1 right to left, 2 top to bottom, 3 bottom to top.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Way {
     Right,
     Left,
@@ -316,14 +371,6 @@ enum Way {
 
 impl Way {
     fn of(n: Option<f64>) -> Way {
-        match n {
-            Some(0.0) => Way::Right,
-            Some(1.0) => Way::Left,
-            Some(3.0) => Way::Up,
-            _ => Way::Down,
-        }
-    }
-
     fn number(self) -> f64 {
         match self {
             Way::Right => 0.0,
@@ -334,10 +381,6 @@ impl Way {
     }
 
     fn vertical(self) -> bool {
-        matches!(self, Way::Down | Way::Up)
-    }
-
-    /// Where a point lies along the way, increasing in the order of the items (the page's y axis is up).
     fn along(self, (x, y): (f64, f64)) -> f64 {
         match self {
             Way::Right => x,
@@ -347,9 +390,6 @@ impl Way {
         }
     }
 }
-
-/// What a classifier's own cells say of its layout. Lengths are drawing units; a cell that holds no finite number of its kind reads as none.
-#[derive(Clone, Copy, Debug)]
 struct Rules {
     way: Way,
     /// `User.msvSDListAlignment`: 0 against the left or top side, 1 centred, 2 against the right or bottom.
@@ -366,35 +406,6 @@ fn length(n: Option<f64>) -> f64 {
 
 impl Rules {
     fn read(lens: &Lens<'_>, list: u32) -> Rules {
-        Rules {
-            way: Way::of(lens.user_number(list, "msvSDListDirection")),
-            alignment: match lens.user_number(list, "msvSDListAlignment") {
-                Some(n) if n == 1.0 || n == 2.0 => n,
-                _ => 0.0,
-            },
-            spacing: length(lens.user_number(list, "msvSDListSpacing")),
-            margin: length(lens.user_number(list, "msvSDContainerMargin")),
-            header: lens.user_number(list, "HdrHgt").filter(|v| v.is_finite()).map(|v| v.max(0.0)),
-        }
-    }
-}
-
-/// What `list.info` says of a list.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ListInfo {
-    pub kind: ListKind,
-    pub direction: f64,
-    pub alignment: f64,
-    /// Paper inches.
-    pub spacing: f64,
-    pub margin: f64,
-    pub header: Option<f64>,
-    /// The items, in the order the list names them.
-    pub items: Vec<u32>,
-    /// Whether DiaCraft lays the list out.
-    pub laid: bool,
-}
-
 /// What the list `id` is: `None` for a shape that is no list.
 pub fn list_info(doc: &Document, page: u32, id: u32) -> Result<Option<ListInfo>, Problem> {
     let p = Page::read(doc, page)?;
@@ -421,11 +432,6 @@ pub fn list_info(doc: &Document, page: u32, id: u32) -> Result<Option<ListInfo>,
         laid,
     }))
 }
-
-// ---- the layout ------------------------------------------------------------------------------------------------------------------------------------------------
-
-/// A cell to write: the shape, the cell and the number.
-type Write = (u32, &'static str, f64);
 
 /// Writes the cells among `writes` whose value is not the one wanted, a `GUARD` kept as it is, and works out what reads them. A shape on a locked layer is not written: the
 /// refusal names it and its layer. → whether anything was written.
@@ -589,18 +595,6 @@ fn has_formula(reader: &Reader<'_>, sheet: &SheetRef, name: &str) -> bool {
         .resolve(sheet, &CellAddr::direct(name))
         .and_then(|f| f.formula.cell)
         .is_some_and(|cell| matches!(cell.formula, FormulaSlot::Local(_) | FormulaSlot::Inherit))
-}
-
-/// The classifier to be laid out: its rules and the items it lays out, in order.
-struct Subject {
-    rules: Rules,
-    items: Vec<u32>,
-    /// Whether its items' heights follow their place (a database entity's, whose required categories name `DbListItem`: an attribute's `User.ItemIndex` reads `LISTORDER()`),
-    /// so that the ties are worked out before the heights are read.
-    by_place: bool,
-    /// Where its left and top edges are, which the layout keeps.
-    left: f64,
-    top: f64,
 }
 
 /// The classifier `list`, when it is one that is laid out: not under Lock Container, not on a locked layer, not turned or flipped. Items that are connectors, or that an
@@ -822,70 +816,19 @@ pub(super) struct Classifiers {
 
 impl Classifiers {
     pub(super) fn read(page: &Page<'_>) -> Result<Classifiers, Problem> {
-        let mut found = Classifiers { lists: Vec::new(), holder: HashMap::new() };
-        for list in &page.containers {
-            if page.typed(*list) != Some("List") || !is_classifier(page, *list)? {
-                continue;
-            }
-            // Tied both ways, as the layout takes them.
-            let items = list_items(page.doc, page.id, *list)?;
-            for item in &items {
-                found.holder.entry(*item).or_insert(*list);
-            }
-            found.lists.push((*list, items));
-        }
-        Ok(found)
-    }
-
     pub(super) fn is_empty(&self) -> bool {
-        self.lists.is_empty()
-    }
-
-    /// The classifier that lays `item` out.
     pub(super) fn holder_of(&self, item: u32) -> Option<u32> {
         self.holder.get(&item).copied()
     }
 
     pub(super) fn contains(&self, list: u32) -> bool {
-        self.lists.iter().any(|(l, _)| *l == list)
-    }
-
-    /// The items of the classifier `list`, as the page was read.
     pub(super) fn items_of(&self, list: u32) -> Option<&[u32]> {
-        self.lists.iter().find(|(l, _)| *l == list).map(|(_, items)| items.as_slice())
-    }
-
-    /// Whether the classifier takes and loses no item: Lock Container, or a locked layer.
     fn frozen(page: &Page<'_>, list: u32) -> Result<(bool, bool), Problem> {
-        Ok((Settings::read(page, list)?.locked, page.on_locked_layer(list)?))
-    }
-}
-
-/// How a classifier holds a point: in its box, or in the band below it.
-#[derive(Clone, Copy, Debug)]
 struct Hold {
     band: bool,
     /// The area of the box, or how far below the bottom edge the point is.
     measure: f64,
-}
-
-impl Hold {
-    /// Whether this hold takes a shape from `other`: a box beats a band; of two boxes the smaller wins, and of two bands the one whose bottom edge is nearer (our reading).
     fn beats(self, other: Hold) -> bool {
-        if self.band != other.band {
-            return !self.band;
-        }
-        self.measure < other.measure
-    }
-}
-
-/// Where a classifier list takes an arriving shape: its box and the band below it (a drop, a move and a duplicate), or its box alone (a paste).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Zone {
-    BoxAndBand,
-    BoxOnly,
-}
-
 /// The depth of the band in the drawing units of a page that has `k` of them to a paper inch.
 fn band_depth(k: f64) -> f64 {
     if k.is_finite() && k > 0.0 { BAND_IN * k } else { BAND_IN }
@@ -968,19 +911,6 @@ fn first_after(way: Way, middles: &[Option<(f64, f64)>], centre: (f64, f64)) -> 
 /// The index among `others` items of the place `at`, counted from 1: below 1 is the first, past the end is the end (the nearest valid place).
 fn index_of_place(at: usize, others: usize) -> usize {
     at.saturating_sub(1).min(others)
-}
-
-/// What a drop, a move or a paste did to the classifiers.
-#[derive(Debug, Default)]
-pub(super) struct Arrived {
-    /// The moved shapes that are items now: they follow their classifier's containers, and the container step leaves them.
-    pub items: HashSet<u32>,
-    /// The classifiers whose items changed, or whose items moved: each is laid out.
-    pub lists: Vec<u32>,
-    /// The shapes that joined or kept their place, by the classifier they are in.
-    pub joined: Vec<(u32, Vec<u32>)>,
-    /// The items a move took out of a classifier: each takes its master's width again ([`restore_widths`]).
-    pub left: Vec<u32>,
 }
 
 /// What a move, a drop or a paste of `ids` does to the classifier lists: a shape whose middle is in the zone of a classifier that takes it (its box, and, but for a paste, the band below it)
@@ -1357,19 +1287,6 @@ fn top_to_keep(before: &Document, doc: &Document, page: u32, list: u32) -> Resul
     Ok(then.bounds(list)?.map(|b| b.y1))
 }
 
-// ---- the place of a drop, and the commands -----------------------------------------------------------------------------------------------------------------------
-
-/// Where a shape would join a classifier list: the list, the place (0-based) and the insertion bar's two ends in paper inches.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ListPlace {
-    pub list: u32,
-    pub at: usize,
-    pub bar: Bar,
-}
-
-/// The two ends of a bar.
-type Bar = ((f64, f64), (f64, f64));
-
 /// The bar across the list's inside where a shape at place `at` among the items `others` would go: between two items, above the first or below the last.
 fn bar_at(page: &Page<'_>, list: u32, way: Way, others: &[u32], at: usize) -> Result<Option<Bar>, Problem> {
     let (Some(sheet), Some(b)) = (page.sheet(list), page.bounds(list)?) else { return Ok(None) };
@@ -1426,65 +1343,6 @@ pub fn list_place(doc: &Document, page: u32, centre: (f64, f64), categories: &[&
     let Some((a, b)) = bar_at(&p, list, way, &others, at)? else { return Ok(None) };
     let paper = |(x, y): (f64, f64)| if k.is_finite() && k > 0.0 { (x / k, y / k) } else { (x, y) };
     Ok(Some(ListPlace { list, at, bar: (paper(a), paper(b)) }))
-}
-
-// ---- a drag of shapes on the page: which may join, and where its locks let each go ------------------------------------------------------------------------------
-
-/// The most shapes of one drag that [`list_drag`] looks at.
-pub const MAX_DRAGGED: usize = 512;
-
-/// A shape of a drag that a classifier list may take: what the insertion bar is asked with.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ListMover {
-    pub id: u32,
-    /// The middle of its box, in paper inches, as the drop measures it.
-    pub middle: (f64, f64),
-    /// The words of its `User.msvShapeCategories`.
-    pub categories: Vec<String>,
-    /// The axes of the move its locks hold: none for a copy-drag, whose copies no lock holds.
-    pub lock: MoveLock,
-}
-
-impl ListMover {
-    /// Where the move by `delta` (paper inches) takes the middle of the shape, as its move locks let it. `None` when they leave it where it is: it takes no part in the move, so no
-    /// list takes it and no bar is shown for it.
-    pub fn goes(&self, delta: (f64, f64)) -> Option<(f64, f64)> {
-        let (dx, dy) = self.lock.hold(delta).0;
-        let stays = self.lock.any() && dx == 0.0 && dy == 0.0;
-        (!stays).then_some((self.middle.0 + dx, self.middle.1 + dy))
-    }
-}
-
-/// A shape a Lock Container holds: its middle must stay in the box of that container (a classifier's, in the band below it too), or the move is refused whole.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Pen {
-    middle: (f64, f64),
-    inside: Rect,
-    /// How deep the band below `inside` holds the shape too, in paper inches: 0 for none.
-    band: f64,
-    lock: MoveLock,
-}
-
-/// What a drag of shapes on a page asks of the classifier lists, read once for the drag: the shapes that may join one (as the move applies it), and the moves the engine
-/// refuses whole.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ListDrag {
-    pub movers: Vec<ListMover>,
-    pens: Vec<Pen>,
-    guarded: bool,
-}
-
-impl ListDrag {
-    /// Whether the move by `delta` (paper inches) is one the engine refuses whole, so that no shape joins: a shape named has a pin a `GUARD` holds, or a member of a locked container or
-    /// list would leave it.
-    pub fn refused_at(&self, delta: (f64, f64)) -> bool {
-        self.guarded
-            || self.pens.iter().any(|pen| {
-                let (dx, dy) = pen.lock.hold(delta).0;
-                let to = (pen.middle.0 + dx, pen.middle.1 + dy);
-                !pen.inside.contains(to) && band_below(&pen.inside, pen.band, to).is_none()
-            })
-    }
 }
 
 /// Whether a `GUARD` holds a cell the move of the shape would write, on an axis its locks do not hold: the move is refused (`move_shapes`).
@@ -1738,17 +1596,6 @@ pub(super) fn sync_items(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(
 
 /// The items of the classifiers among `lists` given, and the containers those lists are in, for the steps that run after a change that took items out.
 pub(super) fn lists_of_items(page: &Page<'_>, classifiers: &Classifiers, ids: &[u32]) -> Vec<u32> {
-    let mut out = Unique::new();
-    for id in ids {
-        if page.has(*id)
-            && let Some(list) = classifiers.holder_of(*id)
-        {
-            out.push(list);
-        }
-    }
-    out.into_vec()
-}
-
 /// Gives the members that were just put in a classifier by [`super::fill_list`] the containers the classifier is in.
 pub(super) fn after_fill(doc: &mut Document, page: u32, list: u32, members: &[u32]) -> Result<(), Problem> {
     // The lists other masters fill (wireframe bars, task lists) are no classifiers, and cost no read of the page.
@@ -1771,54 +1618,5 @@ pub(super) fn after_fill(doc: &mut Document, page: u32, list: u32, members: &[u3
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use std::sync::Arc;
-
-    use diacraft_doc::{Cell, CellName, Sheet, Value};
-    use diacraft_testkit::fixtures::blank_document;
-
-    use super::*;
-
-    /// A page with one shape whose `Relationships` names `lists` lists under code 5, and its `Height`.
-    fn item_that_names(lists: u32, height: f64) -> Document {
-        let mut doc = blank_document();
-        let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
-        let mut shape = Shape::new(1);
-        shape.kind = ShapeType::Shape;
-        let named: String = (0..lists).map(|n| format!(",Sheet.{}!SheetRef()", 100 + n)).collect();
-        let mut sheet = Sheet::default();
-        sheet.cells.insert(CellName::new("Relationships"), Cell::with_formula(&format!("SUM(DEPENDSON(5{named}))"), Some(Value::from_text("0"))));
-        sheet.cells.insert(CellName::new("Height"), Cell::constant(Value::from_text(&height.to_string())).with_unit("IN"));
-        shape.sheet = Arc::new(sheet);
-        page.shapes.push(Arc::new(shape));
-        doc
-    }
-
-    #[test]
-    fn a_middle_takes_the_place_before_the_first_that_lies_after_it_along_the_way() {
-        let middles = [Some((0.0, 3.0)), None, Some((0.0, 2.0)), Some((0.0, 1.0))];
-        // Top to bottom (the page's y is up): after the first, before the third.
-        assert_eq!(first_after(Way::Down, &middles, (0.0, 2.5)), 2);
-        assert_eq!(first_after(Way::Down, &middles, (0.0, 4.0)), 0);
-        assert_eq!(first_after(Way::Down, &middles, (0.0, 0.0)), 4);
-        assert_eq!(first_after(Way::Up, &middles, (0.0, 0.0)), 0);
-        let across = [Some((1.0, 0.0)), Some((2.0, 0.0))];
-        assert_eq!(first_after(Way::Right, &across, (1.5, 0.0)), 1);
-        assert_eq!(first_after(Way::Left, &across, (1.5, 0.0)), 0);
-        assert_eq!(first_after(Way::Down, &[], (0.0, 0.0)), 0);
-    }
-
-    #[test]
-    fn a_place_counted_from_one_is_the_nearest_valid_index() {
-        assert_eq!([0, 1, 2, 3, 4, usize::MAX].map(|at| index_of_place(at, 2)), [0, 0, 1, 2, 2, 2]);
-        assert_eq!(index_of_place(5, 0), 0);
-    }
-
     /// The security review: one item that names thousands of lists made the step after an edit collect every one of them, past the cap of an edit's lists.
-    #[test]
-    fn a_shape_that_names_thousands_of_lists_gives_the_step_after_an_edit_no_more_than_its_cap() {
-        let before = item_that_names(2_000, 1.0);
-        let after = item_that_names(2_000, 2.0);
-        let found = changed_lists(&before, &after, 1).unwrap();
-        assert_eq!(found.len(), MAX_FOLLOWED);
-    }
 }

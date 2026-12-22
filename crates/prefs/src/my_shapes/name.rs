@@ -14,9 +14,6 @@ pub const DEFAULT_TYPE: &str = ".diacraft-stencil";
 /// The name of the folder, which a person sees in their Documents folder.
 pub const FOLDER_NAME: &str = "My Shapes";
 
-/// What a refused name says.
-pub const NAME_WORDS: &str = "A My Shapes name is a plain file name of at most 128 bytes ending in .diacraft-stencil, .vssx or .vssm.";
-
 /// The characters no name holds besides the control characters: a folder separator, and what a system keeps for a drive, a stream or a wildcard.
 const REFUSED: [char; 9] = ['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
 
@@ -26,27 +23,9 @@ const DEVICES: [&str; 22] = [
     "lpt6", "lpt7", "lpt8", "lpt9",
 ];
 
-/// A name was refused. Its words are [`NAME_WORDS`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NameError;
-
-impl fmt::Display for NameError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(NAME_WORDS)
-    }
-}
-
-impl std::error::Error for NameError {}
-
 /// A name that passed the rule: at most [`MAX_NAME_BYTES`] bytes, no folder separator, no control character, no `..`, a stem and then one of the [`TYPES`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MyShapesName(String);
-
-/// The type `name` ends in, with its dot as [`TYPES`] spells it, whatever the case it is written in.
-fn type_of(name: &str) -> Option<&'static str> {
-    let lower = name.to_ascii_lowercase();
-    TYPES.iter().copied().find(|t| lower.ends_with(t))
-}
 
 impl MyShapesName {
     /// `text` as a name.
@@ -103,4 +82,10 @@ impl fmt::Display for MyShapesName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
+/// The type `name` ends in, with its dot as [`TYPES`] spells it, whatever the case it is written in.
+fn type_of(name: &str) -> Option<&'static str> {
+    let lower = name.to_ascii_lowercase();
+    TYPES.iter().copied().find(|t| lower.ends_with(t))
+}
+
 }

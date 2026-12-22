@@ -19,45 +19,6 @@ struct Sub {
     closed: bool,
 }
 
-fn end_of(el: &PathEl) -> Option<Point> {
-    match el {
-        PathEl::MoveTo(p) | PathEl::LineTo(p) | PathEl::QuadTo(_, p) | PathEl::CurveTo(_, _, p) => Some(*p),
-        PathEl::ClosePath => None,
-    }
-}
-
-/// The subpaths that draw something, a closed one ending at its start.
-fn subpaths(elements: &[PathEl]) -> Vec<Sub> {
-    let mut out: Vec<Sub> = Vec::new();
-    for el in elements {
-        match el {
-            PathEl::MoveTo(_) => out.push(Sub { elements: vec![*el], closed: false }),
-            PathEl::ClosePath => {
-                if let Some(sub) = out.last_mut()
-                    && let Some(PathEl::MoveTo(start)) = sub.elements.first().copied()
-                {
-                    if sub.elements.last().and_then(end_of).is_some_and(|end| (end - start).hypot() > 1.0e-12) {
-                        sub.elements.push(PathEl::LineTo(start));
-                    }
-                    sub.closed = true;
-                }
-            }
-            other => {
-                if let Some(sub) = out.last_mut() {
-                    sub.elements.push(*other);
-                }
-            }
-        }
-    }
-    out.retain(|s| s.elements.len() > 1);
-    for sub in &mut out {
-        if let (Some(PathEl::MoveTo(start)), Some(end)) = (sub.elements.first().copied(), sub.elements.last().and_then(end_of)) {
-            sub.closed |= (end - start).hypot() <= 1.0e-12;
-        }
-    }
-    out
-}
-
 /// One section being filled with rows.
 struct Rows {
     section: Section,
@@ -101,6 +62,45 @@ impl Rows {
             PathEl::ClosePath => {}
         }
     }
+}
+
+fn end_of(el: &PathEl) -> Option<Point> {
+    match el {
+        PathEl::MoveTo(p) | PathEl::LineTo(p) | PathEl::QuadTo(_, p) | PathEl::CurveTo(_, _, p) => Some(*p),
+        PathEl::ClosePath => None,
+    }
+}
+
+/// The subpaths that draw something, a closed one ending at its start.
+fn subpaths(elements: &[PathEl]) -> Vec<Sub> {
+    let mut out: Vec<Sub> = Vec::new();
+    for el in elements {
+        match el {
+            PathEl::MoveTo(_) => out.push(Sub { elements: vec![*el], closed: false }),
+            PathEl::ClosePath => {
+                if let Some(sub) = out.last_mut()
+                    && let Some(PathEl::MoveTo(start)) = sub.elements.first().copied()
+                {
+                    if sub.elements.last().and_then(end_of).is_some_and(|end| (end - start).hypot() > 1.0e-12) {
+                        sub.elements.push(PathEl::LineTo(start));
+                    }
+                    sub.closed = true;
+                }
+            }
+            other => {
+                if let Some(sub) = out.last_mut() {
+                    sub.elements.push(*other);
+                }
+            }
+        }
+    }
+    out.retain(|s| s.elements.len() > 1);
+    for sub in &mut out {
+        if let (Some(PathEl::MoveTo(start)), Some(end)) = (sub.elements.first().copied(), sub.elements.last().and_then(end_of)) {
+            sub.closed |= (end - start).hypot() <= 1.0e-12;
+        }
+    }
+    out
 }
 
 /// The sections of the subpaths. Up to [`SECTIONS`] of them, one section each. More are packed: a section that fills them all, each

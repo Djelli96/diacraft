@@ -30,4 +30,3 @@ database and data flow ones) shows the plain picture of its category, two boxes 
 - Outlines and connectors are 1.5 units wide on the sheet, as the recipe gives for the network and the org chart, and the lane separators are 1.
 - The recipe's ink list names an ochre for three subjects. The board shows no ochre shape, so none is drawn.
 - Line widths scale with the picture, except that no line is thinner than one pixel of the screen, so that the ink stays ink on a gallery tile (128 by 96 points). Corner rounding is rounded to whole points.
-- The frame is the same for every template, whatever its page's shape or theme. The detail page states the page's size in words.

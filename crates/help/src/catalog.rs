@@ -28,6 +28,30 @@ pub struct Catalog {
     rows: HashMap<(String, String), String>,
 }
 
+/// What translating a topic did.
+#[derive(Clone, Debug)]
+pub struct Translation {
+    /// The topic, translated where the catalog could.
+    pub topic: Topic,
+    /// The segments translated.
+    pub translated: usize,
+    /// The segments with no row.
+    pub missing: usize,
+    /// The rows skipped, each with the segment it was for and why.
+    pub skipped: Vec<(String, Problem)>,
+}
+
+/// One segment of a topic.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Segment {
+    /// What the segment is: one of [`CONTEXTS`].
+    pub context: &'static str,
+    /// Its English source.
+    pub source: String,
+    /// Its line in the file.
+    pub line: usize,
+}
+
 impl Catalog {
     /// Reads a catalog; a row that breaks a rule is skipped with its problem. `rtl` is whether the language is written right to left, which alone may use direction marks.
     pub fn parse(text: &str, rtl: bool) -> (Catalog, Vec<Problem>) {
@@ -103,30 +127,6 @@ fn row(line: &str, rtl: bool) -> Result<(String, String, String), (Code, String)
 /// A direction control: the embeddings, overrides and isolates in any language, the direction marks in a left-to-right one.
 fn is_bidi(c: char, rtl: bool) -> bool {
     matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}') || (!rtl && matches!(c, '\u{200E}' | '\u{200F}' | '\u{061C}'))
-}
-
-/// What translating a topic did.
-#[derive(Clone, Debug)]
-pub struct Translation {
-    /// The topic, translated where the catalog could.
-    pub topic: Topic,
-    /// The segments translated.
-    pub translated: usize,
-    /// The segments with no row.
-    pub missing: usize,
-    /// The rows skipped, each with the segment it was for and why.
-    pub skipped: Vec<(String, Problem)>,
-}
-
-/// One segment of a topic.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Segment {
-    /// What the segment is: one of [`CONTEXTS`].
-    pub context: &'static str,
-    /// Its English source.
-    pub source: String,
-    /// Its line in the file.
-    pub line: usize,
 }
 
 /// The segments of a topic, in order: the header's, then the text of each block (a code block has none).

@@ -20,9 +20,6 @@ use crate::seg::{Seg, Step};
 /// The most rows of one section that are drawn. The most in files is 31,273.
 pub const MAX_ROWS: usize = 200_000;
 
-/// The most elements the stroke path, or the fill ring, may hold.
-pub const MAX_PATH_ELEMENTS: usize = 4_000_000;
-
 /// What a section's rows draw.
 #[derive(Clone, Debug, Default)]
 pub struct BuiltPaths {
@@ -38,71 +35,9 @@ pub struct BuiltPaths {
     pub curve_work: u64,
 }
 
-/// What a caller allows one section to cost, where it allows less than the renderer does (a snap builds the outlines of up to 16 shapes at each
-/// pointer move, and a hostile file's rows may hold constructors of tens of thousands of points).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Bound {
-    /// The work the section may spend on splines, in multiplications (one evaluation of a degree 3 curve costs about 32).
-    pub curve_work: u64,
-    /// The most elements the stroke path, or the fill ring, may hold.
-    pub path_elements: usize,
-}
-
-impl Default for Bound {
-    fn default() -> Bound {
-        Bound { curve_work: MAX_CURVE_WORK, path_elements: MAX_PATH_ELEMENTS }
-    }
-}
-
 impl Bound {
     /// The bound held to the renderer's: neither limit is more than [`Bound::default`]'s, so that no caller can lift the caps of [`build_paths`] (
     /// re-review): [`build_paths_bounded`] takes the bound through this.
-    #[must_use]
-    pub fn clamped(self) -> Bound {
-        let renderer = Bound::default();
-        Bound { curve_work: self.curve_work.min(renderer.curve_work), path_elements: self.path_elements.min(renderer.path_elements) }
-    }
-}
-
-/// The path to stroke of a section's rows, for a shape of `size` (`Width` and `Height`, which the relative rows need). See [`build_paths`].
-pub fn build_path(rows: &[GeomRow], size: Size) -> Result<BezPath, GeomError> {
-    Ok(build_paths(rows, size)?.stroke)
-}
-
-/// The paths of one `Geometry` section's rows, in rising `IX` order and merged, for a shape of `size`. A row that cannot be
-/// drawn is skipped or drawn by the spec's fallback, and a warning says which; only a whole section that is too big, or a size that is not a
-/// number, is an error.
-pub fn build_paths(rows: &[GeomRow], size: Size) -> Result<BuiltPaths, GeomError> {
-    build_paths_with(rows, size, rules::FILL_RUN_JOIN)
-}
-
-/// As [`build_paths`], with the fill following `join` and not `rules::FILL_RUN_JOIN`: the page's reading or another reader's. M2's render check
-/// compares the two, and the stroke is the same under both.
-pub fn build_paths_with(rows: &[GeomRow], size: Size, join: RunJoin) -> Result<BuiltPaths, GeomError> {
-    build_paths_bounded(rows, size, join, Bound::default())
-}
-
-/// As [`build_paths_with`], with the spline work and the path size held to `bound`, which may be smaller than the renderer's and never larger ([`Bound::clamped`]) (a section that goes past it
-/// is [`GeomError::PathTooLarge`], or its splines are skipped with a warning as when the work runs out: `CurveProblem::TooMuchWork`).
-pub fn build_paths_bounded(rows: &[GeomRow], size: Size, join: RunJoin, bound: Bound) -> Result<BuiltPaths, GeomError> {
-    let bound = bound.clamped();
-    if !(size.width.is_finite() && size.height.is_finite()) {
-        return Err(GeomError::BadSize);
-    }
-    if rows.len() > MAX_ROWS {
-        return Err(GeomError::TooManyRows { rows: rows.len(), max: MAX_ROWS });
-    }
-    let mut builder = Builder::new(size, join, bound);
-    let mut i = 0;
-    while i < rows.len() {
-        i += builder.row(rows, i);
-        builder.check_size()?;
-    }
-    builder.end_path();
-    let curve_work = bound.curve_work.saturating_sub(builder.work_left);
-    Ok(BuiltPaths { stroke: builder.stroke, fill: builder.fill, infinite_lines: builder.lines, warnings: builder.warnings, curve_work })
-}
-
 /// One step of what a row drew, in the order drawn: the pen jumps, or a segment goes from the pen to its end.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DrawStep {
@@ -133,75 +68,6 @@ pub struct RowDraws {
     pub rows: Vec<RowDraw>,
     /// The spline work the section spent, in the units of [`Bound::curve_work`] (as [`BuiltPaths::curve_work`]).
     pub curve_work: u64,
-}
-
-/// The rows of one `Geometry` section drawn one row at a time, for a caller that walks the path by its rows (the path functions of the
-/// formula engine: a segment is a drawn row). The same steps as [`build_paths`] makes, in the same order, and the same fallbacks.
-///
-/// **The section is held to `bound`, the one [`build_paths_bounded`] takes**, through the same [`Bound::clamped`] (so that no caller lifts the
-/// renderer's caps, and a snap's and a formula's caps are one rule): `bound.curve_work` is the most multiplications the section's splines may
-/// spend, and `curve_work` of the answer says how much was used; `bound.path_elements` is the most elements either path may hold *and* the
-/// most steps all the rows may make: past it the section is [`GeomError::PathTooLarge`], checked after each row, so a row that makes many (an
-/// arc is at most 4,096) may pass it by that many. Where [`build_paths_bounded`] skips a spline that the work does not cover, with a warning,
-/// this is [`GeomError::SplineWorkSpent`]: a path short of a curve is a wrong path.
-pub fn build_row_draws(rows: &[GeomRow], size: Size, bound: Bound) -> Result<RowDraws, GeomError> {
-    let bound = bound.clamped();
-    if !(size.width.is_finite() && size.height.is_finite()) {
-        return Err(GeomError::BadSize);
-    }
-    if rows.len() > MAX_ROWS {
-        return Err(GeomError::TooManyRows { rows: rows.len(), max: MAX_ROWS });
-    }
-    let max_steps = bound.path_elements;
-    let mut builder = Builder::new(size, rules::FILL_RUN_JOIN, bound);
-    builder.trace = Some(Vec::new());
-    let mut out: Vec<RowDraw> = Vec::new();
-    let mut steps_total = 0usize;
-    let mut warned = 0usize;
-    let mut i = 0;
-    while i < rows.len() {
-        let used = builder.row(rows, i);
-        builder.check_size()?;
-        let spent = CurveProblem::TooMuchWork.reason();
-        if builder.warnings.get(warned..).unwrap_or_default().iter().any(|w| matches!(w.kind, WarningKind::NurbsUnusable(r) if r == spent)) {
-            return Err(GeomError::SplineWorkSpent);
-        }
-        warned = builder.warnings.len();
-        let steps = builder.trace.as_mut().map(std::mem::take).unwrap_or_default();
-        steps_total = steps_total.saturating_add(steps.len());
-        if steps_total > max_steps {
-            return Err(GeomError::PathTooLarge { max: max_steps });
-        }
-        out.push(RowDraw { first: i, rows: used, steps });
-        i += used;
-    }
-    Ok(RowDraws { rows: out, curve_work: bound.curve_work.saturating_sub(builder.work_left) })
-}
-
-/// What a row does from the pen: its steps, and a warning for each fallback it made.
-#[derive(Default)]
-struct Drawn {
-    steps: Vec<Step>,
-    warnings: Vec<WarningKind>,
-}
-
-impl Drawn {
-    fn line(end: Point) -> Drawn {
-        Drawn::seg(Seg::Line(end))
-    }
-
-    fn seg(seg: Seg) -> Drawn {
-        Drawn { steps: vec![Step::Seg(seg)], warnings: Vec::new() }
-    }
-
-    fn segs(segs: Vec<Seg>) -> Drawn {
-        Drawn { steps: segs.into_iter().map(Step::Seg).collect(), warnings: Vec::new() }
-    }
-
-    fn warned(mut self, kind: WarningKind) -> Drawn {
-        self.warnings.push(kind);
-        self
-    }
 }
 
 struct Builder {
@@ -490,6 +356,110 @@ impl Builder {
         self.commit(i, drawn);
         end - i
     }
+}
+
+/// The path to stroke of a section's rows, for a shape of `size` (`Width` and `Height`, which the relative rows need). See [`build_paths`].
+pub fn build_path(rows: &[GeomRow], size: Size) -> Result<BezPath, GeomError> {
+    Ok(build_paths(rows, size)?.stroke)
+}
+
+/// The paths of one `Geometry` section's rows, in rising `IX` order and merged, for a shape of `size`. A row that cannot be
+/// drawn is skipped or drawn by the spec's fallback, and a warning says which; only a whole section that is too big, or a size that is not a
+/// number, is an error.
+pub fn build_paths(rows: &[GeomRow], size: Size) -> Result<BuiltPaths, GeomError> {
+    build_paths_with(rows, size, rules::FILL_RUN_JOIN)
+}
+
+/// As [`build_paths`], with the fill following `join` and not `rules::FILL_RUN_JOIN`: the page's reading or another reader's. M2's render check
+/// compares the two, and the stroke is the same under both.
+pub fn build_paths_with(rows: &[GeomRow], size: Size, join: RunJoin) -> Result<BuiltPaths, GeomError> {
+    build_paths_bounded(rows, size, join, Bound::default())
+}
+
+/// As [`build_paths_with`], with the spline work and the path size held to `bound`, which may be smaller than the renderer's and never larger ([`Bound::clamped`]) (a section that goes past it
+/// is [`GeomError::PathTooLarge`], or its splines are skipped with a warning as when the work runs out: `CurveProblem::TooMuchWork`).
+pub fn build_paths_bounded(rows: &[GeomRow], size: Size, join: RunJoin, bound: Bound) -> Result<BuiltPaths, GeomError> {
+    let bound = bound.clamped();
+    if !(size.width.is_finite() && size.height.is_finite()) {
+        return Err(GeomError::BadSize);
+    }
+    if rows.len() > MAX_ROWS {
+        return Err(GeomError::TooManyRows { rows: rows.len(), max: MAX_ROWS });
+    }
+    let mut builder = Builder::new(size, join, bound);
+    let mut i = 0;
+    while i < rows.len() {
+        i += builder.row(rows, i);
+        builder.check_size()?;
+    }
+    builder.end_path();
+    let curve_work = bound.curve_work.saturating_sub(builder.work_left);
+    Ok(BuiltPaths { stroke: builder.stroke, fill: builder.fill, infinite_lines: builder.lines, warnings: builder.warnings, curve_work })
+}
+
+/// The rows of one `Geometry` section drawn one row at a time, for a caller that walks the path by its rows (the path functions of the
+/// formula engine: a segment is a drawn row). The same steps as [`build_paths`] makes, in the same order, and the same fallbacks.
+///
+/// **The section is held to `bound`, the one [`build_paths_bounded`] takes**, through the same [`Bound::clamped`] (so that no caller lifts the
+/// renderer's caps, and a snap's and a formula's caps are one rule): `bound.curve_work` is the most multiplications the section's splines may
+/// spend, and `curve_work` of the answer says how much was used; `bound.path_elements` is the most elements either path may hold *and* the
+/// most steps all the rows may make: past it the section is [`GeomError::PathTooLarge`], checked after each row, so a row that makes many (an
+/// arc is at most 4,096) may pass it by that many. Where [`build_paths_bounded`] skips a spline that the work does not cover, with a warning,
+/// this is [`GeomError::SplineWorkSpent`]: a path short of a curve is a wrong path.
+pub fn build_row_draws(rows: &[GeomRow], size: Size, bound: Bound) -> Result<RowDraws, GeomError> {
+    let bound = bound.clamped();
+    if !(size.width.is_finite() && size.height.is_finite()) {
+        return Err(GeomError::BadSize);
+    }
+    if rows.len() > MAX_ROWS {
+        return Err(GeomError::TooManyRows { rows: rows.len(), max: MAX_ROWS });
+    }
+    let max_steps = bound.path_elements;
+    let mut builder = Builder::new(size, rules::FILL_RUN_JOIN, bound);
+    builder.trace = Some(Vec::new());
+    let mut out: Vec<RowDraw> = Vec::new();
+    let mut steps_total = 0usize;
+    let mut warned = 0usize;
+    let mut i = 0;
+    while i < rows.len() {
+        let used = builder.row(rows, i);
+        builder.check_size()?;
+        let spent = CurveProblem::TooMuchWork.reason();
+        if builder.warnings.get(warned..).unwrap_or_default().iter().any(|w| matches!(w.kind, WarningKind::NurbsUnusable(r) if r == spent)) {
+            return Err(GeomError::SplineWorkSpent);
+        }
+        warned = builder.warnings.len();
+        let steps = builder.trace.as_mut().map(std::mem::take).unwrap_or_default();
+        steps_total = steps_total.saturating_add(steps.len());
+        if steps_total > max_steps {
+            return Err(GeomError::PathTooLarge { max: max_steps });
+        }
+        out.push(RowDraw { first: i, rows: used, steps });
+        i += used;
+    }
+    Ok(RowDraws { rows: out, curve_work: bound.curve_work.saturating_sub(builder.work_left) })
+}
+struct Drawn {
+    steps: Vec<Step>,
+    warnings: Vec<WarningKind>,
+}
+
+impl Drawn {
+    fn line(end: Point) -> Drawn {
+        Drawn::seg(Seg::Line(end))
+    }
+
+    fn seg(seg: Seg) -> Drawn {
+        Drawn { steps: vec![Step::Seg(seg)], warnings: Vec::new() }
+    }
+
+    fn segs(segs: Vec<Seg>) -> Drawn {
+    fn warned(mut self, kind: WarningKind) -> Drawn {
+        self.warnings.push(kind);
+        self
+    }
+}
+
 }
 
 /// The steps of a spline run from `pen`.

@@ -620,3 +620,20 @@ LibreOffice Draw 26.8.2.2 also opened the two regenerated Harbor Hinge and Reed 
 LibreOffice Draw 26.8.2.2 opened both full drawings exported by `51708c4b1`. The left file’s SHA-256 was `4c3620b37b468bc53a12309e5a290459d1af049ba585dae99a65a6eacba75325`. The right file’s was `bc53ae3b92e89ff30d7c5622412ead051155b68fabf42d646ab950eb83ec25c0`. *Intake* and *Approved* each read on one line, upwards in the left drawing and downwards in the right. All four words lay wholly on teal. The narrowest clearance beside *Intake* was 14 px on the left and 21 px on the right. The descenders in *Approved* cleared the inner outline by 7 px and 13 px respectively. All four titles could be edited independently. The frames, rivets, sleeve corners, Gate and Review matched the corresponding same-side artwork controls. Build `0a07e8d69` reproduced both files byte for byte.
 
 Draw's VSDX importer preserved the callout outlines, gauge fill, tag point and rotated container headings. It flattened parts of the groups and did not follow the callout target or data graphic host. Its VSDX Decision connector became a polyline. The draw.io desktop reader rejected all four ODG fixtures. DiaCraft reread the unchanged native controls, and the Decision ODG resaved by Draw retained its DiaCraft document extension byte for byte.
+
+| Area | Evidence |
+|---|---|
+| Recognition and admission | Reader tests cover scene/clipboard envelopes, property order, damaged recognized input, repeated identities (renamed and counted), any version, a missing or `null` `elements`, and lowered budgets |
+| Native geometry and text | Original rectangles, ellipses, diamonds, Unicode text, style cells, native resize formulas and evaluator stability |
+| Opening lifecycle | Engine tests: clean imported document, no source baseline, Save As, source bytes unchanged, refusal preserves previous snapshot/history |
+| CLI and MCP | Direct export/conversion and the shared import-report DTO; old result fields and draw.io behavior retained |
+| Grouping | Nested group pose, move/undo/redo/native reopen/ungroup, interleaved flattening and cyclic/conflicting membership |
+| Paths and bindings | Later/exact target resolution, both public binding record forms, native Connect rows, unsupported/deleted/degenerate target refusal, preserved initial waypoints, cross-group frames |
+| Editing attached ends | Native target move/rotate/resize/group/undo/redo/save/reopen; endpoint matches native connection-point geometry |
+| Labels | One editable text peer, owner resolution, stale reverse references, a text two shapes list kept with the owner it names, route travel/closest tie/offset, native retext/move/group/undo/reopen |
+| Freehand | Editable vector geometry, closed polygon fill, native resize/save/reopen, pressure notes, 20,000-point acceptance and 20,001-point refusal |
+| Pictures | Original generated PNG and handwritten minimal JPEG; 2,000 references share one Arc; native/VSDX/ODG bytes survive reopen; exported central pixels match the original colour |
+| Pixel refusal | A tiny payload claiming 100,000 × 100,000 pixels is refused before a pixel-buffer charge/allocation, with reader peak under 1 MB |
+| Arithmetic proof | Kani 0.68.0, `cargo kani -p diacraft-scenejson --harness base64_allocation_bound_never_wraps`: one harness, all 47 checks successful |
+| Picture sharing memory | Linux child-process resource accounting: 2,000 references peak at 45,104 KiB RSS; no nextest heavy-test exception needed |
+

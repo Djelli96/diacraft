@@ -29,6 +29,11 @@ use crate::face::{Face, FontBytes};
 use crate::standin::{GenericClass, class_defaults, classify, is_no_font, key, stand_ins};
 use crate::{CRAFT_FONTS, DEJAVU_SANS_FACES, HANDWRITING_FACE};
 
+/// The most characters whose coverage search is remembered.
+const MAX_COVER_CACHE: usize = 4096;
+/// The largest font a caller may add by bytes.
+const MAX_ADDED_FONT: usize = 128 << 20;
+
 /// What a request asks of a face's weight and slant.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct FontStyle {
@@ -66,11 +71,6 @@ pub struct AddReport {
     /// Faces, or whole files, that couldn't be read.
     pub rejected: usize,
 }
-
-/// The most characters whose coverage search is remembered.
-const MAX_COVER_CACHE: usize = 4096;
-/// The largest font a caller may add by bytes.
-const MAX_ADDED_FONT: usize = 128 << 20;
 
 /// The font database.
 pub struct FontDb {
@@ -146,13 +146,6 @@ pub struct CoverTrace {
     pub chosen: Option<usize>,
 }
 
-/// Characters that never decide which face draws a cluster: spaces, controls, joiners and variation selectors.
-pub fn is_ignorable(c: char) -> bool {
-    c.is_whitespace()
-        || c.is_control()
-        || matches!(c as u32, 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2069 | 0xFE00..=0xFE0F | 0xFEFF | 0xE0100..=0xE01EF)
-}
-
 impl FontDb {
     /// A database with no faces. [`FontDb::pick`] on it answers with the face that has no glyphs.
     pub fn empty() -> FontDb {
@@ -183,12 +176,6 @@ impl FontDb {
     /// As [`FontDb::with_font_dirs`] with a time of its own for the scan, for tests that cannot wait for eight seconds.
     #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
     #[doc(hidden)]
-    pub fn with_font_dirs_for(dirs: &[PathBuf], scan_time: std::time::Duration) -> FontDb {
-        let mut entries = FontDb::built_in();
-        crate::system::scan_for(dirs, Origin::System, MAX_ENTRIES, &mut entries, scan_time);
-        FontDb::build(entries)
-    }
-
     /// The craft-fonts faces, then the bundled ones: Ubuntu Light, Hack and, except on `wasm32`, the handwriting face. A face whose
     /// bytes don't parse is dropped with a log line.
     fn built_in() -> Vec<Entry> {
@@ -263,37 +250,16 @@ impl FontDb {
         AddReport { added, rejected }
     }
 
-    /// How many searches of the whole catalogue [`FontDb::covering`] has made: an answer it remembered is not one.
-    pub fn cover_searches(&self) -> usize {
-        self.searches.load(Ordering::Relaxed)
-    }
-
-    /// Change the two byte limits (whole files held, `cmap` bytes read), for tests that cannot make a gigabyte of fonts. Call it
-    /// before the database is used.
     #[cfg(feature = "test-support")]
     #[doc(hidden)]
-    pub fn with_byte_limits(mut self, held: u64, indexed: u64) -> FontDb {
-        self.budgets = Budgets::with_caps(held, indexed);
-        self
-    }
-
-    /// Change the most ranges of code points kept from `cmap` tables, for the same tests. Call it before the database is used.
     #[cfg(feature = "test-support")]
     #[doc(hidden)]
-    pub fn with_range_limit(mut self, ranges: u64) -> FontDb {
-        self.budgets = std::mem::take(&mut self.budgets).with_ranges_cap(ranges);
-        self
-    }
 
     /// Bytes of whole font files the database holds in memory now: the faces drawn with, each file once. At most 1 GiB.
     pub fn held_bytes(&self) -> u64 {
         self.budgets.held()
     }
 
-    /// Bytes of `cmap` tables read so far to find fallback faces. At most 512 MiB.
-    pub fn indexed_bytes(&self) -> u64 {
-        self.budgets.indexed()
-    }
 
     /// The number of faces catalogued.
     pub fn face_count(&self) -> usize {
@@ -533,3 +499,10 @@ impl FontDb {
         self.entries.iter().find(|e| e.loaded().is_some_and(|f| f.id() == face.id())).and_then(Entry::file)
     }
 }
+/// Characters that never decide which face draws a cluster: spaces, controls, joiners and variation selectors.
+pub fn is_ignorable(c: char) -> bool {
+    c.is_whitespace()
+        || c.is_control()
+        || matches!(c as u32, 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2069 | 0xFE00..=0xFE0F | 0xFEFF | 0xE0100..=0xE01EF)
+}
+

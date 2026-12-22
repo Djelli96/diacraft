@@ -1,7 +1,11 @@
 //! What an engine call can fail with.
 
-/// The result of every engine call.
-pub type Result<T> = std::result::Result<T, EngineError>;
+/// The most characters of a client's text an error message holds (see [`crate::shown`]).
+const SHOWN_MOST: usize = 64;
+
+/// The most characters of a panic's message an error holds. A plain message is far shorter, and [`crate::guard::catch_panic`]
+/// has written the whole of it to the log.
+const PANIC_MOST: usize = 400;
 
 /// Why a command did not run or did not finish. Whatever the reason, the session is as it was before
 /// the command: a failed command changes nothing.
@@ -72,6 +76,8 @@ pub enum OpenProblem {
     NotGranted,
 }
 
+/// The result of every engine call.
+pub type Result<T> = std::result::Result<T, EngineError>;
 impl OpenProblem {
     /// A fixed word for the problem, as it is written in a reply: `not_found`, `denied`, `not_a_file`, `file_too_large`, `out_of_memory`,
     /// `unreadable`, `not_a_package`, `too_big`, `damaged`, `not_granted`.
@@ -123,17 +129,11 @@ pub(crate) fn internal(cmd: &str, msg: impl Into<String>) -> EngineError {
     EngineError::Internal { cmd: cmd.to_owned(), msg: msg.into() }
 }
 
-/// The most characters of a client's text an error message holds (see [`crate::shown`]).
-const SHOWN_MOST: usize = 64;
-
 /// `text` for an error message: [`crate::shown`] at 64 characters.
 pub(crate) fn shown(text: &str) -> String {
     crate::text::shown(text, SHOWN_MOST)
 }
 
-/// The most characters of a panic's message an error holds. A plain message is far shorter, and [`crate::guard::catch_panic`]
-/// has written the whole of it to the log.
-const PANIC_MOST: usize = 400;
 
 /// A panic's message for an error: [`crate::shown`] at 400 characters. The message can hold what a client sent (a command id,
 /// a name, a path in a failed `unwrap` of a bug), so it reaches a reply, a status bar or a listing escaped like any other

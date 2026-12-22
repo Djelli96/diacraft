@@ -119,9 +119,6 @@ The recipes give a window, nominal strokes and inks. These are ours.
 ## Where the written recipe and the picture differ
 
 For the first two boards, the recipe is the implementation target for strokes and inks; the raster cells were resized for display. Where the recipe leaves a shape open, the picture decides.
-
-| Ornament | Recipe and picture | What the program draws |
-|---|---|---|
 | All | Stated or default strokes of 1 to 3 units; the board cells show most lines thinner, most visibly Drift Knot (stated 3 units), the Folio Seal ticks and the Shell Fan rays | The recipe's widths |
 | All | Several ink lists name mist and ochre; no figure of either board uses them (the ochre specks on some rules are raster fringes) | The inks the figures show |
 | Tide Spandrel | Three arcs; the picture also draws the two straight edges that close them | The arcs and the two edges |

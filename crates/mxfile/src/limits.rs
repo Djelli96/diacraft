@@ -193,6 +193,10 @@ pub struct Limits {
     pub max_vars: usize,
 }
 
+impl Limits {
+    /// The limits of the XML trees the reader builds: the depth, the items of a page and the size of an attribute, as the container's parser takes them.
+    pub fn xml(&self) -> diacraft_container::XmlLimits {
+        diacraft_container::XmlLimits { max_depth: self.max_xml_depth, max_nodes: self.max_page_items, max_attr_bytes: self.max_attr_bytes }
 impl Default for Limits {
     fn default() -> Self {
         Limits {
@@ -231,9 +235,5 @@ impl Default for Limits {
     }
 }
 
-impl Limits {
-    /// The limits of the XML trees the reader builds: the depth, the items of a page and the size of an attribute, as the container's parser takes them.
-    pub fn xml(&self) -> diacraft_container::XmlLimits {
-        diacraft_container::XmlLimits { max_depth: self.max_xml_depth, max_nodes: self.max_page_items, max_attr_bytes: self.max_attr_bytes }
     }
 }

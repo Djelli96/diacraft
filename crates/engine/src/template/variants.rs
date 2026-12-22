@@ -14,13 +14,6 @@ use crate::error::{Result, internal};
 use crate::stencil::Units;
 use crate::stencil::swimlane::XF_BAND_MM;
 
-/// A variant of a template: what `template.list` says of it and what `file.new {variant}` takes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TemplateVariant {
-    pub id: &'static str,
-    pub name: &'static str,
-}
-
 /// The cross-functional flowchart's, in the order File > New shows them. **The first is the template's own drawing**, the one `file.new` makes with no `variant`.
 pub const CROSS_FUNCTIONAL_VARIANTS: [TemplateVariant; 4] = [
     TemplateVariant { id: "cross_functional", name: "Cross-Functional Flowchart" },
@@ -32,24 +25,6 @@ pub const CROSS_FUNCTIONAL_VARIANTS: [TemplateVariant; 4] = [
 /// The variants of the built-in template `id`: none for a template that has none.
 pub fn variants_of(id: &str) -> &'static [TemplateVariant] {
     if id == "cross_functional_flowchart" { &CROSS_FUNCTIONAL_VARIANTS } else { &[] }
-}
-
-/// Where a variant's structure lies, in paper inches: the frame's left edge from the page's left edge and its top edge from the page's bottom edge, the height of its heading, the
-/// width of the band of its separator's title, and every lane's length and thickness.
-#[derive(Clone, Copy, Debug)]
-struct Size {
-    left: f64,
-    top: f64,
-    heading: f64,
-    band: f64,
-    length: f64,
-    thickness: f64,
-}
-
-const fn mm(n: f64) -> f64 {
-    n / 25.4
-}
-
 /// Horizontal lanes in US units (read: Shared Process, three lanes 10.5 by 1.25 inches in a frame 10.5 by 4.5 centred at 5.5, 6).
 const HORIZONTAL_US: Size = Size { left: 0.25, top: 8.25, heading: 0.5, band: 0.25, length: 10.5, thickness: 1.25 };
 /// Horizontal lanes in metric units (read: Horizontal, three lanes 277 by 30 mm in a frame 277 by 105 centred at 148.5, 147.5, its heading 10 mm).
@@ -58,56 +33,6 @@ const HORIZONTAL_METRIC: Size = Size { left: mm(10.0), top: mm(200.0), heading: 
 const VERTICAL_US: Size = Size { left: 0.25, top: 8.245, heading: 0.5, band: 0.25, length: 7.5, thickness: 1.5 };
 /// Vertical lanes in metric units (not read: ours).
 const VERTICAL_METRIC: Size = Size { left: mm(10.0), top: mm(200.0), heading: mm(10.0), band: mm(5.0), length: mm(180.0), thickness: mm(40.0) };
-
-/// A shape of a sample: a master of Basic Flowchart Shapes, its words, its lane (from the first), its place along the lanes (from 0), and whether it lies across its lane and the
-/// next, a step two lanes share.
-#[derive(Clone, Copy, Debug)]
-struct Step {
-    master: &'static str,
-    text: &'static str,
-    lane: u32,
-    at: u32,
-    shared: bool,
-}
-
-const fn step(master: &'static str, text: &'static str, lane: u32, at: u32) -> Step {
-    Step { master, text, lane, at, shared: false }
-}
-
-/// A side of a shape of a sample: where a connector leaves it or reaches it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum At {
-    Left,
-    Right,
-    Top,
-    Bottom,
-}
-
-/// A connector of a sample: the shape it leaves and the side, the shape it reaches and the side, and its words. The two numbers are places in `steps`.
-type Link = (usize, At, usize, At, &'static str);
-
-/// The number of the connection point in the middle of `side` of a shape of `master`, in the order the master holds its four (M7 of each master).
-fn point(master: &str, side: At) -> usize {
-    use At::{Bottom, Left, Right, Top};
-    let order = match master {
-        "process" => [Left, Right, Bottom, Top],
-        "terminator" => [Bottom, Top, Left, Right],
-        _ => [Left, Right, Top, Bottom],
-    };
-    order.iter().position(|held| *held == side).unwrap_or(0)
-}
-
-/// A sample flowchart on its lanes: whether the lanes lie across the page, the structure's title, the separator's, the lanes' titles, the shapes, and the connectors between them.
-/// The shapes stand and the connectors leave them so that no connector crosses a shape.
-#[derive(Clone, Copy, Debug)]
-struct Sample {
-    horizontal: bool,
-    title: &'static str,
-    phase: &'static str,
-    lanes: &'static [&'static str],
-    steps: &'static [Step],
-    links: &'static [Link],
-}
 
 const HORIZONTAL: Sample = Sample {
     horizontal: true,
@@ -192,6 +117,81 @@ const VERTICAL: Sample = Sample {
         (4, At::Bottom, 10, At::Top, ""),
     ],
 };
+
+/// A variant of a template: what `template.list` says of it and what `file.new {variant}` takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TemplateVariant {
+    pub id: &'static str,
+    pub name: &'static str,
+}
+
+}
+
+/// Where a variant's structure lies, in paper inches: the frame's left edge from the page's left edge and its top edge from the page's bottom edge, the height of its heading, the
+/// width of the band of its separator's title, and every lane's length and thickness.
+#[derive(Clone, Copy, Debug)]
+struct Size {
+    left: f64,
+    top: f64,
+    heading: f64,
+    band: f64,
+    length: f64,
+    thickness: f64,
+}
+
+const fn mm(n: f64) -> f64 {
+    n / 25.4
+}
+
+/// A shape of a sample: a master of Basic Flowchart Shapes, its words, its lane (from the first), its place along the lanes (from 0), and whether it lies across its lane and the
+/// next, a step two lanes share.
+#[derive(Clone, Copy, Debug)]
+struct Step {
+    master: &'static str,
+    text: &'static str,
+    lane: u32,
+    at: u32,
+    shared: bool,
+}
+
+/// A side of a shape of a sample: where a connector leaves it or reaches it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum At {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+/// A sample flowchart on its lanes: whether the lanes lie across the page, the structure's title, the separator's, the lanes' titles, the shapes, and the connectors between them.
+/// The shapes stand and the connectors leave them so that no connector crosses a shape.
+#[derive(Clone, Copy, Debug)]
+struct Sample {
+    horizontal: bool,
+    title: &'static str,
+    phase: &'static str,
+    lanes: &'static [&'static str],
+    steps: &'static [Step],
+    links: &'static [Link],
+}
+
+/// A connector of a sample: the shape it leaves and the side, the shape it reaches and the side, and its words. The two numbers are places in `steps`.
+type Link = (usize, At, usize, At, &'static str);
+
+const fn step(master: &'static str, text: &'static str, lane: u32, at: u32) -> Step {
+    Step { master, text, lane, at, shared: false }
+}
+
+/// The number of the connection point in the middle of `side` of a shape of `master`, in the order the master holds its four (M7 of each master).
+fn point(master: &str, side: At) -> usize {
+    use At::{Bottom, Left, Right, Top};
+    let order = match master {
+        "process" => [Left, Right, Bottom, Top],
+        "terminator" => [Bottom, Top, Left, Right],
+        _ => [Left, Right, Top, Bottom],
+    };
+    order.iter().position(|held| *held == side).unwrap_or(0)
+}
 
 /// The sample and the sizes of the variant `variant` in `units`; `None` for the template's own drawing and for an id of no variant.
 fn layout(variant: &str, units: Units) -> Option<(Sample, Size)> {

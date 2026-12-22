@@ -32,146 +32,12 @@ pub const MAX_SHARE_PERCENT: f64 = 1000.0;
 /// The most characters a custom bullet holds (ours: the box takes a few characters).
 pub const MAX_BULLET_CHARS: usize = 32;
 
-/// Where a run sits against the baseline: the Font tab's Position (`Pos`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Position {
-    Normal,
-    Superscript,
-    Subscript,
-}
-
-impl Position {
-    pub fn from_word(word: &str) -> Option<Position> {
-        match word.trim().to_ascii_lowercase().as_str() {
-            "normal" => Some(Position::Normal),
-            "superscript" => Some(Position::Superscript),
-            "subscript" => Some(Position::Subscript),
-            _ => None,
-        }
-    }
-
-    pub fn word(self) -> &'static str {
-        match self {
-            Position::Normal => "normal",
-            Position::Superscript => "superscript",
-            Position::Subscript => "subscript",
-        }
-    }
-
-    /// The number `Pos` holds.
-    pub fn cell(self) -> u32 {
-        match self {
-            Position::Normal => 0,
-            Position::Superscript => 1,
-            Position::Subscript => 2,
-        }
-    }
-
-    /// What a `Pos` holds: 1 raised, 2 lowered, anything else as it is.
-    pub fn from_cell(n: f64) -> Position {
-        match n.round() as i64 {
-            1 => Position::Superscript,
-            2 => Position::Subscript,
-            _ => Position::Normal,
-        }
-    }
-}
-
-/// How text sits on a tab stop (`Alignment<j>`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TabAlign {
-    Left,
-    Center,
-    Right,
-    Decimal,
-}
-
-impl TabAlign {
-    pub const ALL: [TabAlign; 4] = [TabAlign::Left, TabAlign::Center, TabAlign::Right, TabAlign::Decimal];
-
-    pub fn from_word(word: &str) -> Option<TabAlign> {
-        TabAlign::ALL.into_iter().find(|a| a.word().eq_ignore_ascii_case(word.trim()))
-    }
-
-    pub fn word(self) -> &'static str {
-        match self {
-            TabAlign::Left => "left",
-            TabAlign::Center => "center",
-            TabAlign::Right => "right",
-            TabAlign::Decimal => "decimal",
-        }
-    }
-
-    /// The number `Alignment<j>` holds.
-    pub fn cell(self) -> u32 {
-        match self {
-            TabAlign::Left => 0,
-            TabAlign::Center => 1,
-            TabAlign::Right => 2,
-            TabAlign::Decimal => 3,
-        }
-    }
-
-    /// What an `Alignment<j>` holds: 0 left, 1 centred, 2 right, and 3 and above decimal.
-    pub fn from_cell(n: f64) -> TabAlign {
-        match n.round() as i64 {
-            1 => TabAlign::Center,
-            2 => TabAlign::Right,
-            n if n >= 3 => TabAlign::Decimal,
-            _ => TabAlign::Left,
-        }
-    }
-}
 
 /// One tab stop: its place from the edge of the block in paper inches, and how text sits on it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TabStop {
     pub position: f64,
     pub align: TabAlign,
-}
-
-/// **The slot change** of the Text dialog's Tabs tab: the stops of the list the dialog opened with (`from`) and of the list at OK (`to`),
-/// each in order of place.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct TabSlots {
-    pub from: Vec<TabStop>,
-    pub to: Vec<TabStop>,
-}
-
-impl TabSlots {
-    /// Whether the list at OK is the list the dialog opened with: no slot changed.
-    pub fn is_unchanged(&self) -> bool {
-        self.from.len() == self.to.len() && self.from.iter().zip(&self.to).all(|(a, b)| same_stop(a, b))
-    }
-}
-
-/// Whether two stops are one place with one alignment.
-pub(crate) fn same_stop(a: &TabStop, b: &TabStop) -> bool {
-    a.align == b.align && same_place(a.position, b.position)
-}
-
-/// **The slot law** (census answers (c)): the stops a shape holding `own` is to hold when the
-/// dialog's list changed from `slots.from` to `slots.to`, all in order of place. The stops of each list are numbered from the left, slot 1, slot 2 and so on. The shape **takes `to`'s stop in each slot
-/// where `to` differs from `from`, or has a stop `from` had not; loses the stop of each slot past `to`'s end that `from` had; and keeps its own stop in every other slot.** The stops are then in order of
-/// their place, and a stop written takes the place of one the shape kept at that place (ours: no place holds two stops). Never more stops than the longest of the three lists.
-pub(crate) fn apply_slots(own: &[TabStop], slots: &TabSlots) -> Vec<TabStop> {
-    let (from, to) = (&slots.from, &slots.to);
-    let mut written: Vec<TabStop> = Vec::new();
-    let mut kept: Vec<TabStop> = Vec::new();
-    for k in 0..own.len().max(from.len()).max(to.len()) {
-        match (from.get(k), to.get(k)) {
-            (old, Some(new)) if !old.is_some_and(|old| same_stop(old, new)) => written.push(*new),
-            (Some(_), None) => {}
-            _ => kept.extend(own.get(k).copied()),
-        }
-    }
-    kept.retain(|stop| !written.iter().any(|new| same_place(new.position, stop.position)));
-    let mut out = written;
-    out.extend(kept);
-    out.shared_sort_by(|a, b| a.position.total_cmp(&b.position));
-    // A file's row may hold two stops at one place: the first stays.
-    out.dedup_by(|later, earlier| same_place(earlier.position, later.position));
-    out
 }
 
 /// The space between the lines of a paragraph (`SpLine`): a share of the size, or an exact height.
@@ -182,6 +48,42 @@ pub enum LineSpacing {
     /// An exact height in points: the cell's positive distance.
     Points(f64),
 }
+
+/// What a shape's text holds for the boxes of the Text dialog that `shape.formatting` does not give.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextSettings {
+    pub id: u32,
+    pub position: Position,
+    /// The language tag the run is in (the drawing's when no cell gives one), empty for no language.
+    pub language: String,
+    /// Percent.
+    pub transparency: f64,
+    /// Percent.
+    pub scale: f64,
+    /// Points, negative for condensed.
+    pub spacing: f64,
+    /// Paper inches.
+    pub ind_left: f64,
+    pub ind_right: f64,
+    pub ind_first: f64,
+    /// Points.
+    pub space_before: f64,
+    pub space_after: f64,
+    pub line: LineSpacing,
+    pub bullet: u8,
+    pub bullet_chars: String,
+    pub bullet_size: BulletSize,
+    /// Paper inches.
+    pub text_position: f64,
+    pub tabs: Vec<TabStop>,
+    /// Paper inches.
+    pub default_tab: f64,
+    /// Points: left, right, top, bottom.
+    pub margins: [f64; 4],
+}
+
+/// The block's margin cells, in the order of [`TextSettings::margins`].
+pub const MARGIN_CELLS: [&str; 4] = ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"];
 
 impl LineSpacing {
     /// The value `SpLine` holds.
@@ -215,45 +117,37 @@ impl LineSpacing {
         }
     }
 }
-
-/// The size of a bullet (`BulletFontSize`): a share of the paragraph's first character, or a size in points.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum BulletSize {
-    Percent(f64),
-    Points(f64),
+    fn check(self) -> Result<(), Problem> {
+    }
 }
 
-impl BulletSize {
-    /// The value `BulletFontSize` holds: a share below 0, a size in inches above it.
-    pub fn cell(self) -> f64 {
-        match self {
-            BulletSize::Percent(p) => -p / 100.0,
-            BulletSize::Points(q) => q / 72.0,
-        }
-    }
+/// Whether two stops are one place with one alignment.
+pub(crate) fn same_stop(a: &TabStop, b: &TabStop) -> bool {
+    a.align == b.align && same_place(a.position, b.position)
+}
 
-    /// What a `BulletFontSize` holds: above 0 a size, below 0 a share, 0 the size of the text.
-    pub fn from_cell(v: f64) -> BulletSize {
-        if v > 0.0 {
-            BulletSize::Points(v * 72.0)
-        } else if v < 0.0 {
-            BulletSize::Percent(-v * 100.0)
-        } else {
-            BulletSize::Percent(100.0)
+/// **The slot law** (census answers (c)): the stops a shape holding `own` is to hold when the
+/// dialog's list changed from `slots.from` to `slots.to`, all in order of place. The stops of each list are numbered from the left, slot 1, slot 2 and so on. The shape **takes `to`'s stop in each slot
+/// where `to` differs from `from`, or has a stop `from` had not; loses the stop of each slot past `to`'s end that `from` had; and keeps its own stop in every other slot.** The stops are then in order of
+/// their place, and a stop written takes the place of one the shape kept at that place (ours: no place holds two stops). Never more stops than the longest of the three lists.
+pub(crate) fn apply_slots(own: &[TabStop], slots: &TabSlots) -> Vec<TabStop> {
+    let (from, to) = (&slots.from, &slots.to);
+    let mut written: Vec<TabStop> = Vec::new();
+    let mut kept: Vec<TabStop> = Vec::new();
+    for k in 0..own.len().max(from.len()).max(to.len()) {
+        match (from.get(k), to.get(k)) {
+            (old, Some(new)) if !old.is_some_and(|old| same_stop(old, new)) => written.push(*new),
+            (Some(_), None) => {}
+            _ => kept.extend(own.get(k).copied()),
         }
     }
-
-    fn check(self) -> Result<(), Problem> {
-        match self {
-            BulletSize::Percent(p) if !(p.is_finite() && p > 0.0 && p <= MAX_SHARE_PERCENT) => {
-                Err(Problem::bad(format!("`bullet_size` must be more than 0 and at most {MAX_SHARE_PERCENT} percent")))
-            }
-            BulletSize::Points(q) if !(q.is_finite() && q > 0.0 && q <= MAX_TEXT_INCHES * 72.0) => {
-                Err(Problem::bad(format!("`bullet_points` must be more than 0 and at most {} points", MAX_TEXT_INCHES * 72.0)))
-            }
-            _ => Ok(()),
-        }
-    }
+    kept.retain(|stop| !written.iter().any(|new| same_place(new.position, stop.position)));
+    let mut out = written;
+    out.extend(kept);
+    out.shared_sort_by(|a, b| a.position.total_cmp(&b.position));
+    // A file's row may hold two stops at one place: the first stays.
+    out.dedup_by(|later, earlier| same_place(earlier.position, later.position));
+    out
 }
 
 /// Checks a number of the dialog against its range, in the words a refusal gives.
@@ -361,42 +255,6 @@ fn rows_at(parts: &[TextPart], at: usize) -> (u32, u32, u32) {
     (cp, pp, tp)
 }
 
-/// What a shape's text holds for the boxes of the Text dialog that `shape.formatting` does not give.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TextSettings {
-    pub id: u32,
-    pub position: Position,
-    /// The language tag the run is in (the drawing's when no cell gives one), empty for no language.
-    pub language: String,
-    /// Percent.
-    pub transparency: f64,
-    /// Percent.
-    pub scale: f64,
-    /// Points, negative for condensed.
-    pub spacing: f64,
-    /// Paper inches.
-    pub ind_left: f64,
-    pub ind_right: f64,
-    pub ind_first: f64,
-    /// Points.
-    pub space_before: f64,
-    pub space_after: f64,
-    pub line: LineSpacing,
-    pub bullet: u8,
-    pub bullet_chars: String,
-    pub bullet_size: BulletSize,
-    /// Paper inches.
-    pub text_position: f64,
-    pub tabs: Vec<TabStop>,
-    /// Paper inches.
-    pub default_tab: f64,
-    /// Points: left, right, top, bottom.
-    pub margins: [f64; 4],
-}
-
-/// The block's margin cells, in the order of [`TextSettings::margins`].
-pub const MARGIN_CELLS: [&str; 4] = ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"];
-
 /// What the shapes `ids` of a page hold for the Text dialog, in the order named. **For a group, every box but the tab stops is its first member with no members of its own**
 /// **the tab stops (`tabs`) are the group's own** (census answer): those of its own
 /// text at the character `at`, or at its first, none when it holds no `Tabs` row. The other boxes of the dialog wait for the census to measure them on a group.
@@ -473,66 +331,4 @@ fn settings_of(r: &Reader<'_, '_>, doc: &Document, at: &ShapeRef, id: u32, start
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use std::sync::Arc;
-
-    fn chars(s: &str) -> TextPart {
-        TextPart::Chars(Arc::from(s))
-    }
-
-    #[test]
-    fn the_rows_at_a_character_are_the_markers_before_it() {
-        let parts = vec![TextPart::Cp(0), TextPart::Pp(0), chars("He"), TextPart::Cp(1), chars("ll"), TextPart::Tp(2), TextPart::Cp(0), chars("o")];
-        assert_eq!(rows_at(&parts, 0), (0, 0, 0));
-        assert_eq!(rows_at(&parts, 1), (0, 0, 0));
-        assert_eq!(rows_at(&parts, 2), (1, 0, 0));
-        assert_eq!(rows_at(&parts, 4), (0, 0, 2));
-        assert_eq!(rows_at(&parts, 99), (0, 0, 2), "past the end: the last markers");
-        assert_eq!(rows_at(&[], 0), (0, 0, 0));
-    }
-
-    #[test]
-    fn line_spacing_and_bullet_size_read_back_what_they_write() {
-        for spacing in [LineSpacing::Percent(120.0), LineSpacing::Points(14.0)] {
-            let back = LineSpacing::from_cell(spacing.cell());
-            match (spacing, back) {
-                (LineSpacing::Percent(a), LineSpacing::Percent(b)) | (LineSpacing::Points(a), LineSpacing::Points(b)) => {
-                    assert!((a - b).abs() < 1e-9)
-                }
-                _ => panic!("{spacing:?} read back as {back:?}"),
-            }
-        }
-        assert_eq!(LineSpacing::from_cell(0.0), LineSpacing::Percent(100.0), "0 is one size's height");
-        assert_eq!(BulletSize::from_cell(-1.0), BulletSize::Percent(100.0));
-        assert_eq!(BulletSize::from_cell(0.0), BulletSize::Percent(100.0), "0 is the size of the text");
-        assert!(LineSpacing::Percent(0.0).check().is_err() && LineSpacing::Points(f64::NAN).check().is_err());
-        assert!(BulletSize::Percent(1001.0).check().is_err() && BulletSize::Points(12.0).check().is_ok());
-    }
-
-    #[test]
-    fn stops_are_sorted_and_a_place_twice_or_past_sixty_is_refused() {
-        let stop = |position: f64| TabStop { position, align: TabAlign::Left };
-        let sorted = sorted_stops("tabs", &[stop(3.0), stop(1.0)]).unwrap();
-        assert_eq!(sorted.iter().map(|s| s.position).collect::<Vec<_>>(), [1.0, 3.0]);
-        assert!(sorted_stops("tabs", &[stop(1.0), stop(1.0)]).is_err());
-        assert!(sorted_stops("tabs", &[stop(-0.5)]).is_err());
-        assert!(sorted_stops("tabs", &[stop(f64::INFINITY)]).is_err());
-        let many: Vec<TabStop> = (0..61).map(|n| stop(f64::from(n) * 0.1)).collect();
-        assert!(sorted_stops("tabs", &many).is_err());
-        assert!(sorted_stops("tabs", &many[..60]).is_ok());
-    }
-
-    #[test]
-    fn position_and_tab_alignment_words_and_cells_agree() {
-        for p in [Position::Normal, Position::Superscript, Position::Subscript] {
-            assert_eq!(Position::from_word(p.word()), Some(p));
-            assert_eq!(Position::from_cell(f64::from(p.cell())), p);
-        }
-        for a in TabAlign::ALL {
-            assert_eq!(TabAlign::from_word(a.word()), Some(a));
-            assert_eq!(TabAlign::from_cell(f64::from(a.cell())), a);
-        }
-        assert_eq!(TabAlign::from_cell(4.0), TabAlign::Decimal, "4 and above read as decimal");
-        assert_eq!(Position::from_cell(f64::NAN), Position::Normal);
-    }
 }

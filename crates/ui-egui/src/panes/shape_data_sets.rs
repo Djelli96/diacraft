@@ -62,11 +62,6 @@ struct Renaming {
     fresh: bool,
 }
 
-/// The id of the box a set is renamed in.
-fn rename_box_id() -> Id {
-    Id::unique("shape_data_set_rename")
-}
-
 impl DiacraftApp {
     /// The names of the drawing's sets, read when the drawing or its revision is not the last read's. A set that went away is neither chosen nor ticked.
     pub(crate) fn data_set_names(&mut self) -> Arc<Vec<Arc<str>>> {
@@ -343,4 +338,9 @@ impl DiacraftApp {
             }
         }
     }
+/// The id of the box a set is renamed in.
+fn rename_box_id() -> Id {
+    Id::unique("shape_data_set_rename")
+}
+
 }

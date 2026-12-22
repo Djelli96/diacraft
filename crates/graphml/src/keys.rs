@@ -10,34 +10,10 @@ use crate::notes::{Notes, class};
 use crate::ns::{At, Space};
 use crate::value::{Kind, Value, trimmed, typed};
 
-/// What a value can be of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Domain {
-    Root,
-    Graph,
-    Node,
-    Edge,
-    Hyperedge,
-    Port,
-    Endpoint,
-    All,
-}
-
-impl Domain {
     fn of(name: &str) -> Option<Domain> {
-        Some(match name {
-            "graphml" => Domain::Root,
-            "graph" => Domain::Graph,
-            "node" => Domain::Node,
-            "edge" => Domain::Edge,
-            "hyperedge" => Domain::Hyperedge,
-            "port" => Domain::Port,
-            "endpoint" => Domain::Endpoint,
-            "all" => Domain::All,
-            _ => return None,
-        })
-    }
-}
+
+/// What a key holds beside its texts.
+const KEY_BYTES: usize = 256;
 
 /// What the values of a key are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,25 +27,8 @@ pub(crate) enum Holds {
     Private,
 }
 
-pub(crate) struct Key {
-    /// What its values are called: the name programs use, else its id.
-    pub(crate) label: Arc<str>,
     domain: Domain,
-    pub(crate) holds: Holds,
-    pub(crate) default: Option<Value>,
-}
-
-impl Key {
-    pub(crate) fn is_of(&self, domain: Domain) -> bool {
-        self.domain == domain || self.domain == Domain::All
-    }
-
-    /// Whether the key holds the texts called `name`.
     fn is_text_called(&self, name: &str) -> bool {
-        self.holds == Holds::Values(Kind::Text) && self.label.eq_ignore_ascii_case(name)
-    }
-}
-
 /// The keys in the order they are declared.
 #[derive(Default)]
 pub(crate) struct Keys {
@@ -164,9 +123,6 @@ impl Keys {
         if domain == Domain::Node { self.node_label } else { self.edge_label }
     }
 }
-
-/// What a key holds beside its texts.
-const KEY_BYTES: usize = 256;
 
 /// The `default` of key `el`, whose values are called `label` and are of `kind`. One that holds elements is no value.
 fn default(el: &At<'_>, (label, kind): (&str, Kind), notes: &mut Notes) -> Result<Option<Value>, Error> {

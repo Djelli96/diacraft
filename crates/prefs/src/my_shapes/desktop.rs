@@ -20,6 +20,15 @@ pub struct DesktopStore {
     dir: PathBuf,
 }
 
+/// What opening My Shapes found, for the person and the log.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MyShapesReport {
+    /// The folder, when there is one.
+    pub dir: Option<PathBuf>,
+    /// Why it is there, or why there is none, in words.
+    pub rule: String,
+    /// What to tell the person once: set only when My Shapes could not be given a folder where it was expected.
+    pub notice: Option<String>,
 impl DesktopStore {
     /// The store whose files are in `dir`.
     pub fn new(dir: PathBuf) -> DesktopStore {
@@ -35,11 +44,6 @@ impl DesktopStore {
     fn path(&self, name: &MyShapesName) -> PathBuf {
         self.dir.join(name.as_str())
     }
-}
-
-/// Words for a disk error that name no path.
-fn failure(what: &str, e: &std::io::Error) -> MyShapesError {
-    MyShapesError::Failed(format!("{what} ({})", e.kind()))
 }
 
 impl MyShapesStore for DesktopStore {
@@ -96,46 +100,11 @@ impl MyShapesStore for DesktopStore {
     }
 }
 
-/// How to open My Shapes on the desktop.
-pub struct MyShapesOptions {
-    /// Where the settings are (the same [`Location`] the profile was opened with).
-    pub location: Location,
-    /// What the folder rules look at. A test gives its own.
-    pub probe: Probe,
-    /// The platform's Documents folder: the program's is `dirs::document_dir()`, and a test names a folder of its own.
-    pub documents: Option<PathBuf>,
+/// Words for a disk error that name no path.
+fn failure(what: &str, e: &std::io::Error) -> MyShapesError {
+    MyShapesError::Failed(format!("{what} ({})", e.kind()))
 }
 
-impl MyShapesOptions {
-    /// The options for `location`, the real environment and the real Documents folder.
-    pub fn new(location: Location) -> MyShapesOptions {
-        MyShapesOptions { location, probe: Probe::default(), documents: dirs::document_dir() }
-    }
-
-    /// What the folder rules look at.
-    #[must_use]
-    pub fn probe(mut self, probe: Probe) -> MyShapesOptions {
-        self.probe = probe;
-        self
-    }
-
-    /// The Documents folder, or none.
-    #[must_use]
-    pub fn documents(mut self, documents: Option<PathBuf>) -> MyShapesOptions {
-        self.documents = documents;
-        self
-    }
-}
-
-/// What opening My Shapes found, for the person and the log.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MyShapesReport {
-    /// The folder, when there is one.
-    pub dir: Option<PathBuf>,
-    /// Why it is there, or why there is none, in words.
-    pub rule: String,
-    /// What to tell the person once: set only when My Shapes could not be given a folder where it was expected.
-    pub notice: Option<String>,
 }
 
 /// Opens My Shapes as this process's environment names it: the folder `DIACRAFT_CONFIG_DIR` or portable mode name, else the Documents folder, and a store in memory under

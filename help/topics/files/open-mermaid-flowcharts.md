@@ -26,22 +26,9 @@ The text must start with the flowchart's first line: `flowchart` or `graph`, wit
 The text holds no places, so DiaCraft lays the drawing out in the direction the text asks for, and fits the page round it. The result is not the same as the picture another program draws. You can lay the drawing out again at any time with [Re-Layout Page](cmd:page.relayout).
 
 ## What is kept {#kept}
-
-| In the text | In the drawing |
-|---|---|
-| Nodes | Flowchart shapes: boxes, decisions, circles, cylinders, documents and more, large enough for their labels. |
-| Labels | Text you can edit. `<br>` and `\n` start a new line, and codes such as `#35;` become characters. |
-| Links | Connectors with their arrowheads and labels, dotted, thick or invisible. |
-| Classes and styles | Colours, line widths, dashes, and bold, italic and large text. |
 | The accessible title and description | The [alt text](topic:page-setup-dialog#alt-text) of the page. |
 
 ## What is read differently {#left-out}
-
-- A subgraph opens without its frame. Its nodes are there, and a link to the subgraph itself is not drawn.
-- A shape DiaCraft does not have opens as a box or as the nearest shape.
-- A cross at the end of a link opens as a slanted stroke.
-- `\n` always starts a new line, so a label with a path such as `C:\new` breaks there.
-- HTML tags and the names of icons stay in the label as text.
 - Themes, settings, click actions, icons and pictures are left out. Nothing the text names is opened.
 
 The card counts all of these but the `\n`, and names the first few of each. A paste tells them in its message.

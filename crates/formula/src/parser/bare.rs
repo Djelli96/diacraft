@@ -16,6 +16,9 @@ use std::sync::Arc;
 use super::{MAX_NAME_BYTES, Node, Parser, Res};
 use crate::{ParseErrorKind, Segment, SegmentSpan};
 
+/// What an error value is spelled, in capitals: a run that begins with one of these is the error value and no name.
+const ERROR_SPELLINGS: [&str; 11] = ["#DIV/0!", "#DIV/0", "#VALUE!", "#REF!", "#NUM!", "#NUM", "#N/A!", "#N/A", "#NA!", "#DIM!", "#NAME?"];
+
 /// A run of the characters of a bare name, found once: where it begins and ends, whether a `!` stands right after it, where its name ends and which part of it no name may hold.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Run {
@@ -38,31 +41,6 @@ impl Run {
             Some((from, to)) => self.start >= from && to.saturating_sub(self.start) <= MAX_NAME_BYTES,
         }
     }
-}
-
-/// What an error value is spelled, in capitals: a run that begins with one of these is the error value and no name.
-const ERROR_SPELLINGS: [&str; 11] = ["#DIV/0!", "#DIV/0", "#VALUE!", "#REF!", "#NUM!", "#NUM", "#N/A!", "#N/A", "#NA!", "#DIM!", "#NAME?"];
-
-/// Whether `c` may begin a bare name: a letter, a character outside ASCII that is no blank, and `?`, `~`, `@`, `#` and `_`.
-pub(super) fn begins_bare(c: char) -> bool {
-    c.is_ascii_alphabetic() || matches!(c, '?' | '~' | '@' | '#' | '_') || (!c.is_ascii() && !c.is_whitespace())
-}
-
-/// Whether `c` may stand in a bare name after its first character: those, digits, `$`, the point and the space.
-fn holds_bare(c: char) -> bool {
-    begins_bare(c) || c.is_ascii_digit() || matches!(c, '$' | '.' | ' ')
-}
-
-/// Whether `text` begins with an error value's spelling, in any letter case, and does not go on as one name (`#NUMBER` is a name, `#NUM` is not).
-pub(super) fn spells_error(text: &str) -> bool {
-    ERROR_SPELLINGS.iter().any(|spelling| {
-        let head = text.get(..spelling.len()).filter(|head| head.eq_ignore_ascii_case(spelling));
-        match head {
-            None => false,
-            Some(_) if spelling.ends_with(['!', '?']) => true,
-            Some(_) => !text.get(spelling.len()..).and_then(|rest| rest.chars().next()).is_some_and(|c| c.is_alphanumeric() || c == '_'),
-        }
-    })
 }
 
 impl Parser<'_> {
@@ -155,4 +133,26 @@ impl Parser<'_> {
     pub(super) fn bare_operand(&mut self) -> Res<Node> {
         if self.bare_run().is_some() { self.reference() } else { self.fail(ParseErrorKind::ExpectedOperand) }
     }
+/// Whether `c` may begin a bare name: a letter, a character outside ASCII that is no blank, and `?`, `~`, `@`, `#` and `_`.
+pub(super) fn begins_bare(c: char) -> bool {
+    c.is_ascii_alphabetic() || matches!(c, '?' | '~' | '@' | '#' | '_') || (!c.is_ascii() && !c.is_whitespace())
+}
+
+/// Whether `c` may stand in a bare name after its first character: those, digits, `$`, the point and the space.
+fn holds_bare(c: char) -> bool {
+    begins_bare(c) || c.is_ascii_digit() || matches!(c, '$' | '.' | ' ')
+}
+
+/// Whether `text` begins with an error value's spelling, in any letter case, and does not go on as one name (`#NUMBER` is a name, `#NUM` is not).
+pub(super) fn spells_error(text: &str) -> bool {
+    ERROR_SPELLINGS.iter().any(|spelling| {
+        let head = text.get(..spelling.len()).filter(|head| head.eq_ignore_ascii_case(spelling));
+        match head {
+            None => false,
+            Some(_) if spelling.ends_with(['!', '?']) => true,
+            Some(_) => !text.get(spelling.len()..).and_then(|rest| rest.chars().next()).is_some_and(|c| c.is_alphanumeric() || c == '_'),
+        }
+    })
+}
+
 }

@@ -46,29 +46,14 @@ Ideas the owner has asked for that the reference app does not have. Each needs a
 ## Shared libraries (carves into craft-libs)
 
 The owner's rule (2026-11-07, 2026-11-08): reuse the other Craft apps' engines through craft-libs rather than build them again, and use what is carved as soon as possible. Each carve follows the route `craft-pathops` set:
-- a crate in craft-libs, opened as a pull request from the `intergrado` fork;
-- DiaCraft depends on the fork, pinned to a pushed revision, until the pull request is accepted, then on storytold;
-- no DiaCraft or the reference app names in public;
-- bugs the source app shares are reported to it in one batch once the pull request is ready.
-
 Order (owner, 2026-11-09):
-
-| Order | Library | Drawn from | What DiaCraft gains | State |
-|---|---|---|---|---|
 | 0 | `craft-pathops`, path operations | VectorCraft `pathops` | Union, Combine, Fragment, Intersect, Subtract, Join, Trim, Offset and Fit Curve (SHAPEOPS) | In review: storytold/craft-libs#4286 (which replaced #677). The engine uses it: Union, Combine, Fragment, Intersect and Subtract are built (and the Operations menu of the Developer tab's Shape Design group in the window, which the Draw tab's Shape Operations group repeats), and Join and Trim and Offset and Fit Curve (ported from the unmerged work) |
 | — | Audit of what craft-libs already holds | craft-libs `text`, `font-*`, `cms`, `pdf` | No second carve of fonts, text or colour management | Done: keep `color`, `pdf` and the text layout |
 | — | Fonts from craft-libs | craft-libs `fonts-build`, `font-catalog`, `font-store` | Fonts found where the system keeps them; an opt-in install of the free fonts that match Office's widths | Planned (FONTSBUILD) |
 | 1 | `craft-snap`, snapping | CADCraft, FigCraft, VectorCraft, DesignCraft, PhotoCraft, PDFCraft | One snapping engine: object snaps, guides, spacing | The crate is built; DiaCraft adopts it (the adapter and the fifteen changes (3 with the library's places and marks settings; the window's half of them: its previews call the commands' own functions with the commands' words and so equal their releases, the marks are drawn by segment with their labels, an arrow key is a nudge, the rotation handle and a drop's own connection points are previewed by the engine's functions, and a page's index is made ready off the window's thread, with the cap at 10,000 shapes; the commands find the page the reader made, so a release builds none, a drop is its ghost, the Text tool's drag matches sizes, the page budget is 32 times a query's; a drop makes the page ready before its edit, a new drawing drops the kept reads, their charge is priced from measured memory)); the pull request is a task of its own |
-| 2 | `craft-container`, bounded zip and XML | DiaCraft `container` | A safe package layer for every app; closes a known hang in apps on the `zip` crate | Planned |
-| 3 | `craft-metafile`, EMF and WMF | DiaCraft `metafile` (readers), VectorCraft `metafile` (writers) | EMF and WMF export | Planned |
-| 3 | `craft-svg`, SVG import and export | VectorCraft `svg` | SVG import as pictures and shapes, a full SVG export | Planned |
-| 4 | `craft-odf` and the preset shapes | DiaCraft `odg`, WordCraft and GridCraft ODF code; DeckCraft preset geometry | One ODF layer for `.odg`, `.odt`, `.ods`, `.odp`; one `ooxml-*` preset table | Planned |
-| 5 | `craft-dxf` | VectorCraft `cad` (writer), CADCraft (reader) | DXF import and export | Planned |
 | 5 | `craft-effects` | VectorCraft `effects` and `three-d` | Shadow, glow, soft edges, bevel, 3-D rotation | The solids are carved in the intergrado fork and DiaCraft draws a parallel, oblique or perspective 3-D rotation with them, text and lift included, and a bevel with its twelve profiles, lit by its lighting, angle and material; the raster effects are not carved |
 | 5 | `craft-opc`, the Office package layer | DiaCraft `opc`, DeckCraft, WordCraft, GridCraft | One OPC layer for `.vsdx`, `.pptx`, `.docx`, `.xlsx` | Planned |
 | 6 | A shared face and shaper crate | Eight Craft apps' own font loading and shaping | One text stack across the apps | Planned, design first |
-
-Left out as specific to an illustration app: brushes, image trace, EPS, Affinity import, the script checker, and the tool and UI layers.
 
 ## Out of scope by policy
 

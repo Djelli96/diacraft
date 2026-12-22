@@ -22,11 +22,6 @@ use diacraft_doc::ShapeRef;
 use diacraft_fonts::FontDb;
 
 /// The faces `shape.formatting` names a default from: the application's shared database when it is in hand, else the bundled faces, built once.
-pub(super) fn query_fonts() -> Arc<FontDb> {
-    static BUNDLED: OnceLock<Arc<FontDb>> = OnceLock::new();
-    crate::measure::measure_fonts_now().unwrap_or_else(|| Arc::clone(BUNDLED.get_or_init(|| Arc::new(FontDb::bundled()))))
-}
-
 /// The face names of the runs of one document, as the window shows them.
 pub(super) struct Faces<'r> {
     named: &'r dyn Fn(&ShapeRef, u32) -> Option<String>,
@@ -51,4 +46,9 @@ impl<'r> Faces<'r> {
         super::counts::default_looked_up();
         self.fonts.default_family()
     }
+pub(super) fn query_fonts() -> Arc<FontDb> {
+    static BUNDLED: OnceLock<Arc<FontDb>> = OnceLock::new();
+    crate::measure::measure_fonts_now().unwrap_or_else(|| Arc::clone(BUNDLED.get_or_init(|| Arc::new(FontDb::bundled()))))
+}
+
 }

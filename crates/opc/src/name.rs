@@ -13,18 +13,6 @@ use crate::content_types::CONTENT_TYPES_ITEM;
 use crate::error::OpcError;
 use crate::limits::MAX_PART_NAME_BYTES;
 
-/// The key two names are compared by: with its leading slash (added when the name has none) and ASCII letters lowered.
-/// Letters outside ASCII are not folded: `É` and `é` are different parts.
-pub fn fold(name: &str) -> String {
-    let mut key = String::with_capacity(name.len().saturating_add(1));
-    if !name.starts_with('/') {
-        key.push('/');
-    }
-    key.push_str(name);
-    key.make_ascii_lowercase();
-    key
-}
-
 /// What decoding the percent-escapes of a name gave.
 pub(crate) enum Decoded {
     Text(String),
@@ -36,6 +24,18 @@ pub(crate) enum Decoded {
     /// The escapes do not make UTF-8. The text is the bytes with each bad sequence replaced by U+FFFD: only for a look at the slashes,
     /// dots and colons in it, which are the same bytes.
     NotUtf8(String),
+}
+
+/// The key two names are compared by: with its leading slash (added when the name has none) and ASCII letters lowered.
+/// Letters outside ASCII are not folded: `É` and `é` are different parts.
+pub fn fold(name: &str) -> String {
+    let mut key = String::with_capacity(name.len().saturating_add(1));
+    if !name.starts_with('/') {
+        key.push('/');
+    }
+    key.push_str(name);
+    key.make_ascii_lowercase();
+    key
 }
 
 /// Decodes `%XX` escapes. A `%` that does not start two hex digits is only a `%`: the reader does not guess at what was meant.

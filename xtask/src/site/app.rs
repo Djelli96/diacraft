@@ -87,6 +87,16 @@ const START_JS: &str = "start.js";
 /// The most inline scripts the rewrite moves (Trunk makes one).
 const MAX_INLINE_SCRIPTS: usize = 8;
 
+/// The variable that names a checkout of the language data (craft-proof's build reads it too), and the one that says a release is being made, which must have it.
+const LANGUAGE_DATA_VARIABLE: &str = "CRAFT_I18N_DIR";
+const LANGUAGE_DATA_REQUIRED_VARIABLE: &str = "CRAFT_I18N_REQUIRED";
+
+/// The most files at the app's root that [`rehash`] renames: Trunk makes three (the glue, the style, the icon).
+const MAX_RENAMED: usize = 8;
+
+/// The kinds of file Trunk hashes and puts at the root, whose names [`rehash`] changes: not `.wasm` (the module is cut into parts), `.html`, `.json` or `.webmanifest`.
+const HASHED_KINDS: [&str; 8] = ["js", "css", "png", "jpg", "jpeg", "webp", "ico", "gif"];
+
 /// What `cargo xtask site --web` was asked.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Web {
@@ -210,10 +220,6 @@ pub(super) fn run(site: &Path, settings: &Settings, app_url: Option<String>, web
     println!("site: the app, at the root of its own site, is in {}", app_out.display());
     Ok(())
 }
-
-/// The variable that names a checkout of the language data (craft-proof's build reads it too), and the one that says a release is being made, which must have it.
-const LANGUAGE_DATA_VARIABLE: &str = "CRAFT_I18N_DIR";
-const LANGUAGE_DATA_REQUIRED_VARIABLE: &str = "CRAFT_I18N_REQUIRED";
 
 /// The checkout of the language data the dictionaries are copied from: the folder `dir` names, when it names one. A release (`required` is `1`) must have it.
 pub(super) fn language_data(dir: Option<OsString>, required: Option<OsString>) -> Result<Option<PathBuf>, String> {
@@ -448,12 +454,6 @@ fn seo_files(root: &Path, app: &Path, settings: &Settings) -> Result<(), String>
     Ok(())
 }
 
-/// The most files at the app's root that [`rehash`] renames: Trunk makes three (the glue, the style, the icon).
-const MAX_RENAMED: usize = 8;
-
-/// The kinds of file Trunk hashes and puts at the root, whose names [`rehash`] changes: not `.wasm` (the module is cut into parts), `.html`, `.json` or `.webmanifest`.
-const HASHED_KINDS: [&str; 8] = ["js", "css", "png", "jpg", "jpeg", "webp", "ico", "gif"];
-
 /// `Some((stem, extension))` for a name Trunk made with its own hash: `<stem>-<12 to 16 lower-case hexadecimal digits>.<extension>` of a kind in [`HASHED_KINDS`]. Trunk writes 16 digits for what
 /// it copies and the digits of the hash as they come for the glue (15 when the first is a zero).
 pub(super) fn trunk_hashed(name: &str) -> Option<(&str, &str)> {
@@ -677,6 +677,12 @@ pub(super) fn check_with(app: &Path, wanted: &[xtask::stencils::IndexFile]) -> R
     if !files.iter().any(|(name, _)| name == "index.html") {
         return Err(format!("{}: no index.html", app.display()));
     }
+    headers::check_app(&headers).map_err(|e| format!("_headers: {e}"))?;
+    // What Pages would send for every file of the app's folder: what is kept for a year is named by its hash and nothing else is, and every page has the app's policy.
+    // The stencil files before the caching: a file the index does not name, or of other bytes, is said as such, and not as a name that is not its hash.
+    let stencils = stencil_dir::check(app, &files, wanted)?;
+    let caching = cache::check_dir(app, &super::inventory(app)?, cache::Kind::App)?;
+    Ok(Report { files, total, module, caching, stencils })
     let mut total = 0u64;
     for (name, bytes) in &files {
         total = total.checked_add(*bytes).ok_or("the app's size overflows")?;
@@ -768,12 +774,6 @@ pub(super) fn check_with(app: &Path, wanted: &[xtask::stencils::IndexFile]) -> R
     seo::check_app(&page, &robots, &sitemap, &names).map_err(|e| format!("app/index.html: {e}"))?;
     let headers = read_text(&app.join("_headers")).map_err(|e| format!("_headers: {e}"))?;
     super::brands(&headers, &[], xtask::brands::DENY).map_err(|e| format!("_headers: {e}"))?;
-    headers::check_app(&headers).map_err(|e| format!("_headers: {e}"))?;
-    // What Pages would send for every file of the app's folder: what is kept for a year is named by its hash and nothing else is, and every page has the app's policy.
-    // The stencil files before the caching: a file the index does not name, or of other bytes, is said as such, and not as a name that is not its hash.
-    let stencils = stencil_dir::check(app, &files, wanted)?;
-    let caching = cache::check_dir(app, &super::inventory(app)?, cache::Kind::App)?;
-    Ok(Report { files, total, module, caching, stencils })
 }
 
 /// The regular files under `app/` with their sizes, by their path from `app/` with `/` separators, sorted. A link or another kind of file, a folder nested

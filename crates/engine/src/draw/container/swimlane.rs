@@ -50,6 +50,16 @@ pub const DEFAULT_THICKNESS_INCHES: f64 = 1.25;
 /// The room a Fit to Contents leaves round what a lane holds, in paper inches.
 pub const LANE_MARGIN_INCHES: f64 = 0.1;
 
+/// The label a lane of a pool has until a person types another (the cross-functional flowchart's is `Function`).
+pub const POOL_LANE_LABEL: &str = "Lane";
+/// The most characters of a label that `swimlane.info` tells.
+const MAX_LABEL_CHARS: usize = 256;
+
+/// The most parts of a label's text that are walked: a part that is no characters (a field, a marker, a line of formatting) is walked for a step like any other, and a text of a million of
+/// them is read as far as this and no further.
+const MAX_LABEL_PARTS: usize = 1_024;
+
+
 /// A structure to make.
 #[derive(Clone, Copy, Debug)]
 pub struct Create<'a> {
@@ -88,6 +98,86 @@ pub struct Created {
     pub lanes: Vec<u32>,
     pub phase_list: Option<u32>,
     pub phases: Vec<u32>,
+}
+
+/// A pool to make: a frame with the pool's name in a strip on the left, and one lane.
+#[derive(Clone, Copy, Debug)]
+pub struct PoolCreate<'a> {
+    /// The pool's left edge and top edge on the page, in drawing units (y up).
+    pub left: f64,
+    pub top: f64,
+    /// The pool's width and height, in drawing units: the lane is the rest after the strip.
+    pub width: f64,
+    pub height: f64,
+    /// The drawing units that one inch of the size's own measure is: 1 for the master's size within the range of eight of the page's scale (a master is drawn at 1:1, so a drawing unit is
+    /// its inch), and the page's drawing units to a paper inch for its size on paper beyond it (`draw::drop_scale::built_in_fit`). **The least a lane may be (0.4 inch) is held to the size in
+    /// this unit**: a pool of 2 drawing units at 1:8 is a quarter inch on paper, and 0.4 times the 8 drawing units to a paper inch is more than it has.
+    pub inch: f64,
+    pub name: &'a str,
+    pub lane_label: &'a str,
+    /// The `ID` the session's high-water mark keeps new shapes above.
+    pub above: u32,
+}
+/// Where a lane or a phase is put next to another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Before,
+    After,
+}
+
+/// A lane or phase that was added.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Inserted {
+    pub id: u32,
+    pub list: u32,
+    /// Its place in the list, from 0.
+    pub index: usize,
+    /// The list of phases that was made for it, when the structure had none; and the phases then made.
+    pub made: Option<Created>,
+}
+
+/// What `swimlane.resize` is asked for.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Sizes {
+    /// A lane's thickness, or a phase's width, in drawing units.
+    pub size: Option<f64>,
+    /// The length of the lanes, in drawing units.
+    pub length: Option<f64>,
+}
+
+/// One lane of a structure, as a command reports it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PartInfo {
+    pub id: u32,
+    /// A lane's thickness or a phase's width, in paper inches.
+    pub size: f64,
+    pub heading: Side,
+    pub text: String,
+    /// The box on the page in paper inches: left, bottom, right, top.
+    pub rect: Option<[f64; 4]>,
+}
+
+/// A structure, as `swimlane.info` reports it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StructureInfo {
+    /// Whether the frame is a pool's.
+    pub pool: bool,
+    pub frame: Option<u32>,
+    pub lane_list: u32,
+    pub phase_list: Option<u32>,
+    pub dir: Dir,
+    /// Whether it runs from right to left.
+    pub right_to_left: bool,
+    /// The length of the lanes, in paper inches.
+    pub length: f64,
+    /// The structure's margin, in paper inches: the frame's `User.visMargins` as the Margins menu marks it, and 0 for a structure with no frame (census).
+    pub margin: f64,
+    /// The frame's box (or the list of lanes', when there is no frame) in paper inches: left, bottom, right, top.
+    pub rect: Option<[f64; 4]>,
+    pub lanes: Vec<PartInfo>,
+    pub phases: Vec<PartInfo>,
+    /// The style its frame names: one of the table's ids, or `None` for a frame that names none (a pool, another program's).
+    pub style: Option<&'static str>,
 }
 
 fn least_words(what: &str) -> Problem {
@@ -208,29 +298,6 @@ pub(crate) fn create_in_unit(doc: &mut Document, page: u32, req: Create<'_>, uni
     let k = if unit.is_finite() && unit > 0.0 { unit } else { units_per_inch(doc, page) };
     let (left, top) = (checked("x", req.left)?, checked("y", req.top)?);
     let (length, thickness) = (checked("length", req.length)?, checked("thickness", req.thickness)?);
-    // A margin the caller gives, in paper inches, goes to the frame and to every lane; without one they take a new structure's.
-    let margin = match req.margin {
-        Some(m) => {
-            let m = checked("margin", m)?;
-            if m < 0.0 {
-                return Err(Problem::bad("`margin` must not be negative"));
-            }
-            Some(m * k)
-        }
-        None => None,
-    };
-    let own_band = match req.phase_band {
-        Some(b) => {
-            let b = checked("phase_band", b)?;
-            let (from, to) = PHASE_BAND_LIMITS;
-            if !(from..=to).contains(&b) {
-                return Err(Problem::bad(format!("`phase_band` must be from {from} to {to} inches")));
-            }
-            Some(b * k)
-        }
-        None => None,
-    };
-    let least = MIN_INCHES * k;
     if length < least {
         return Err(least_words("`length`"));
     }
@@ -238,69 +305,16 @@ pub(crate) fn create_in_unit(doc: &mut Document, page: u32, req: Create<'_>, uni
         return Err(least_words("`thickness`"));
     }
     // Where each lane begins across the lanes, from the first: each lane as thick as its own thickness says, else `thickness`.
-    let mut starts: Vec<f64> = Vec::with_capacity(req.lanes.saturating_add(1));
-    starts.push(0.0);
-    for i in 0..req.lanes {
-        let own = match req.thicknesses.get(i) {
-            Some(t) => checked("thicknesses", *t)?,
-            None => thickness,
-        };
-        if own < least {
-            return Err(least_words("each of `thicknesses`"));
-        }
-        let at = starts.last().copied().unwrap_or(0.0) + own;
-        if !at.is_finite() {
-            return Err(Problem::bad("the lanes are too thick together"));
-        }
-        starts.push(at);
-    }
-    let n_shapes = 2 + req.lanes + if req.phases > 0 { 1 + req.phases } else { 0 };
-    let (highest, count) = page_stats(doc, page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
-    if count.saturating_add(n_shapes) > MAX_SHAPES_PER_PAGE {
-        return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
-    }
-    let mut next = highest.max(req.above);
-    let mut fresh = |what: &str| -> Result<u32, Problem> {
-        next = next.checked_add(1).ok_or_else(|| Problem::failed(format!("no shape ids are left on the page for the {what}")))?;
-        Ok(next)
-    };
-    let (frame_id, lane_list_id) = (fresh("frame")?, fresh("lane list")?);
-    let lane_ids: Vec<u32> = (0..req.lanes).map(|_| fresh("lane")).collect::<Result<_, _>>()?;
-    let (phase_list_id, phase_ids) = if req.phases > 0 {
-        let list = fresh("phase list")?;
-        (Some(list), (0..req.phases).map(|_| fresh("phase")).collect::<Result<Vec<u32>, _>>()?)
-    } else {
-        (None, Vec::new())
-    };
-    let (l, t) = (left, -top);
-    let band = BAND_INCHES * k;
     let phase_band = own_band.unwrap_or(PHASE_BAND_INCHES * k);
     let units = Units::of_page(doc, page);
     let outer_margin = margin.unwrap_or_else(|| frame_margin(units_per_inch(doc, page), units));
-    let lane_box = |i: usize| {
-        let a = starts.get(i).copied().unwrap_or(thickness * i as f64);
-        let b = starts.get(i + 1).copied().unwrap_or(a + thickness);
-        match req.dir {
-            Dir::Down => Screen { l, t: t + a, r: l + length, b: t + b },
-            Dir::Across => Screen { l: l + a, t, r: l + b, b: t + length },
-        }
-    };
-    let lanes_box = (0..req.lanes).map(lane_box).reduce(Screen::union).ok_or_else(|| Problem::failed("a structure with no lanes"))?;
-    let phase_widths = vec![length / req.phases.max(1) as f64; req.phases];
-    let (phase_boxes, band_box) = band_boxes(req.dir, lanes_box, phase_band, &phase_widths);
-    let whole = band_box.map_or(lanes_box, |b| lanes_box.union(b));
 
     let mut shapes: Vec<Shape> = Vec::with_capacity(n_shapes);
-    // The frame holds the lists, and each list names it back.
-    let mut frame_ties = Ties::default();
     frame_ties.add(MEMBERS, lane_list_id);
     // The frame's heading is its `User.visHeadingHeight`, by the drawing's units.
     let heading = frame_heading(units_per_inch(doc, page), units);
     let mut frame = frame_shape(&part(frame_id, whole, Side::Top, (heading, outer_margin, k), ""));
     if let Some(list) = phase_list_id {
-        frame_ties.add(MEMBERS, list);
-    }
-    set_ties(&mut frame, &frame_ties);
     shapes.push(frame);
     // The list of lanes lies behind the phases, whose separators run across the lanes, so that its fill, the inside of a styled structure, leaves them seen.
     let mut ties = Ties::default();
@@ -309,8 +323,6 @@ pub(crate) fn create_in_unit(doc: &mut Document, page: u32, req: Create<'_>, uni
         ties.add(LIST_MEMBERS, *id);
     }
     let mut lane_list = list_shape(&part(lane_list_id, lanes_box, Side::Top, (band, 0.0, k), ""), crate::stencil::swimlane::LANES, req.dir.number());
-    set_ties(&mut lane_list, &ties);
-    shapes.push(lane_list);
     if let Some(list_id) = phase_list_id {
         let mut ties = Ties::default();
         ties.add(IN_CONTAINER, frame_id);
@@ -328,18 +340,9 @@ pub(crate) fn create_in_unit(doc: &mut Document, page: u32, req: Create<'_>, uni
         }
         shapes.push(list);
         for (id, b) in phase_ids.iter().zip(&phase_boxes) {
-            let mut ties = Ties::default();
-            ties.add(IN_LIST, list_id);
-            // A title strip is no thicker than the band it lies in.
             let strip = band.min(phase_band);
             let mut phase = phase_shape(&part(*id, *b, phase_side(req.dir), (strip, 0.0, k), req.phase_label));
             if own_band.is_some() {
-                keep_strip(&mut phase, strip);
-            }
-            set_ties(&mut phase, &ties);
-            shapes.push(phase);
-        }
-    }
     for (i, id) in lane_ids.iter().enumerate() {
         let mut ties = Ties::default();
         ties.add(IN_LIST, lane_list_id);
@@ -347,13 +350,6 @@ pub(crate) fn create_in_unit(doc: &mut Document, page: u32, req: Create<'_>, uni
         let round = margin.unwrap_or(round);
         let label = req.lane_labels.get(i).copied().unwrap_or(req.lane_label);
         let mut lane = lane_shape(&part(*id, lane_box(i), lane_side(req.dir), (strip, round, k), label), lane_list_id);
-        set_ties(&mut lane, &ties);
-        shapes.push(lane);
-    }
-    let list = page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?;
-    for (at, shape) in shapes.into_iter().enumerate() {
-        list.insert_shape(at, Arc::new(shape)).map_err(|_| Problem::failed("the page's list of shapes is too long"))?;
-    }
     // A new structure is Style No Fill 1 (owner ruling 2026-11-30).
     let start = super::swimlane_style::find_flowchart_style(super::swimlane_style::DEFAULT_FLOWCHART_STYLE)
         .ok_or_else(|| Problem::failed("the start style is missing from the table"))?;
@@ -361,27 +357,6 @@ pub(crate) fn create_in_unit(doc: &mut Document, page: u32, req: Create<'_>, uni
     Ok(Created { frame: frame_id, lane_list: lane_list_id, lanes: lane_ids, phase_list: phase_list_id, phases: phase_ids })
 }
 
-/// A pool to make: a frame with the pool's name in a strip on the left, and one lane.
-#[derive(Clone, Copy, Debug)]
-pub struct PoolCreate<'a> {
-    /// The pool's left edge and top edge on the page, in drawing units (y up).
-    pub left: f64,
-    pub top: f64,
-    /// The pool's width and height, in drawing units: the lane is the rest after the strip.
-    pub width: f64,
-    pub height: f64,
-    /// The drawing units that one inch of the size's own measure is: 1 for the master's size within the range of eight of the page's scale (a master is drawn at 1:1, so a drawing unit is
-    /// its inch), and the page's drawing units to a paper inch for its size on paper beyond it (`draw::drop_scale::built_in_fit`). **The least a lane may be (0.4 inch) is held to the size in
-    /// this unit**: a pool of 2 drawing units at 1:8 is a quarter inch on paper, and 0.4 times the 8 drawing units to a paper inch is more than it has.
-    pub inch: f64,
-    pub name: &'a str,
-    pub lane_label: &'a str,
-    /// The `ID` the session's high-water mark keeps new shapes above.
-    pub above: u32,
-}
-
-/// The label a lane of a pool has until a person types another (the cross-functional flowchart's is `Function`).
-pub const POOL_LANE_LABEL: &str = "Lane";
 
 /// Makes a pool on page `page` (ours: a pool is a frame whose label is separated from its contents by a line and which holds lanes on the swimlane
 /// structure): the frame, with its heading on the left and its name in it, a list of lanes and one lane, all at the back of the page. The frame is the box of its list and a strip of the
@@ -414,24 +389,6 @@ pub fn create_pool(doc: &mut Document, page: u32, req: PoolCreate<'_>) -> Result
         list_of_shapes.insert_shape(at, Arc::new(shape)).map_err(|_| Problem::failed("the page's list of shapes is too long"))?;
     }
     Ok(created)
-}
-
-/// Where a lane or a phase is put next to another.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Place {
-    Before,
-    After,
-}
-
-/// A lane or phase that was added.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Inserted {
-    pub id: u32,
-    pub list: u32,
-    /// Its place in the list, from 0.
-    pub index: usize,
-    /// The list of phases that was made for it, when the structure had none; and the phases then made.
-    pub made: Option<Created>,
 }
 
 /// The structure of the first list of lanes the page holds that DiaCraft lays out, for a command that names no shape.
@@ -617,15 +574,6 @@ pub fn move_to(doc: &mut Document, page: u32, id: u32, to: usize) -> Result<usiz
     Ok(index)
 }
 
-/// What `swimlane.resize` is asked for.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Sizes {
-    /// A lane's thickness, or a phase's width, in drawing units.
-    pub size: Option<f64>,
-    /// The length of the lanes, in drawing units.
-    pub length: Option<f64>,
-}
-
 /// Resizes a lane's thickness, a phase's width or the length of the lanes (`swimlane.resize`), and lays the structure out again. A phase made wider takes the room from the next one; the lanes'
 /// length is not changed by it. → whether anything changed.
 pub fn resize(doc: &mut Document, page: u32, id: u32, sizes: Sizes) -> Result<bool, Problem> {
@@ -809,12 +757,6 @@ pub fn set_orientation(doc: &mut Document, page: u32, id: u32, want: Dir) -> Res
 /// The turn of [`set_orientation`], of a structure that runs from left to right.
 fn turn_over(doc: &mut Document, page: u32, id: u32, want: Dir) -> Result<bool, Problem> {
     struct Turn {
-        parts: Vec<(u32, Rect)>,
-        moves: Vec<(u32, (f64, f64))>,
-        sides: Vec<(u32, Side)>,
-        lists: Vec<(usize, u32, Dir)>,
-        said: Vec<(usize, &'static str, f64)>,
-    }
     let before = doc.clone();
     let turn = {
         let p = Page::read(doc, page)?;
@@ -822,142 +764,28 @@ fn turn_over(doc: &mut Document, page: u32, id: u32, want: Dir) -> Result<bool, 
         let dir = direction(&p, s.lanes)?.ok_or_else(|| not_part(s.lanes))?;
         if dir == want {
             return Ok(false);
-        }
-        let lanes = p.list_members_of(s.lanes)?;
-        let phases = match s.phases {
-            Some(list) => p.list_members_of(list)?,
-            None => Vec::new(),
-        };
-        if lanes.len() > MAX_LIST_MEMBERS || phases.len() > MAX_LIST_MEMBERS {
-            return Err(Problem::failed(format!("a list of more than {MAX_LIST_MEMBERS} members is not turned")));
-        }
-        let mut parts = Unique::new();
-        for id in s.frame.iter().chain(std::iter::once(&s.lanes)).chain(s.phases.iter()).chain(&lanes).chain(&phases) {
-            parts.push(*id);
-        }
-        let parts = parts.into_vec();
-        // A part another program drew has its label, and the look of its sides, in its own cells: a turn would leave them lying across it.
-        for part in &parts {
             if own_role(&p, *part)?.is_none() {
-                return Err(Problem::bad(format!(
-                    "shape {part} of this cross-functional flowchart was drawn by another program, and its label and sides are drawn by its own cells, which a turn would leave across it: \
-                     Orientation turns the swimlanes DiaCraft made"
-                )));
-            }
-        }
-        let mut boxes: Vec<(u32, Screen)> = Vec::with_capacity(parts.len());
-        for part in &parts {
             let b = p
                 .bounds(*part)?
                 .map(Screen::of)
                 .ok_or_else(|| Problem::failed(format!("shape {part} has no box, so the structure is not turned")))?;
-            if p.sheet(*part).is_some_and(|sh| p.reader.pose(&sh).is_turned_or_flipped()) {
-                return Err(Problem::failed(format!("shape {part} is turned or flipped, so the structure is not turned")));
-            }
-            boxes.push((*part, b));
-        }
-        // A styled structure's bars keep their sides (the title bar stays across the top or down the left): the lists turn about their own top left corner, and the frame is their turned box
-        // with the bars round it again. A pool's name strip turns with the structure.
-        let barred = match s.frame {
             Some(frame) if !is_pool(&p, frame)? => super::lists::has_strips(&p, frame).map(|has| has.then_some(frame))?,
-            _ => None,
-        };
-        if barred.is_some() {
-            boxes.retain(|(part, _)| Some(*part) != s.frame);
-        }
-        let whole = boxes
-            .iter()
-            .skip(1)
-            .fold(boxes.first().map(|(_, b)| *b), |a, (_, b)| a.map(|a| a.union(*b)))
-            .ok_or_else(|| Problem::failed("a structure with no shape"))?;
-        let (pl, pt) = (whole.l, whole.t);
-        // What the lanes hold, nested ones too: each shape's middle goes over the diagonal, its size stays.
         let held = p.contents(&lanes)?;
-        let part_set: HashSet<u32> = parts.iter().copied().collect();
-        let mut moves: Vec<(u32, (f64, f64))> = Vec::with_capacity(held.len());
-        for h in held.iter().filter(|h| !part_set.contains(h)) {
-            let Some(b) = p.bounds(*h)?.map(Screen::of) else { continue };
-            let (cx, cy) = (b.l.midpoint(b.r), b.t.midpoint(b.b));
-            let (nx, ny) = (pl + (cy - pt), pt + (cx - pl));
-            moves.push((*h, (nx - cx, -(ny - cy))));
-        }
-        let turned_box = |b: Screen| Screen { l: pl + (b.t - pt), t: pt + (b.l - pl), r: pl + (b.b - pt), b: pt + (b.r - pl) };
-        let mut sides: Vec<(u32, Side)> = Vec::new();
-        // The rows of the specification that say which way a part runs go with it, where a part holds them.
-        let mut said: Vec<(usize, &'static str, f64)> = Vec::new();
         let holds =
             |id: u32, row: &str| p.sheet(id).is_some_and(|s| p.reader.is_set(&s, &CellAddr::in_row("User", None, RowKey::name(row), "Value")));
         for lane in lanes.iter().chain(&phases) {
             let side = swapped(heading_of(&p, *lane)?);
-            sides.push((*lane, side));
-            if let Some(at) = p.at(*lane) {
-                if holds(*lane, "HeadingSide") {
-                    said.push((at, "HeadingSide", if side == Side::Left { 1.0 } else { 0.0 }));
-                }
-                if holds(*lane, "ListDirection") {
-                    said.push((at, "ListDirection", if side == Side::Top { 0.0 } else { 2.0 }));
-                }
-            }
-        }
-        for (list, way) in std::iter::once((s.lanes, want)).chain(s.phases.map(|list| (list, want.turned()))) {
-            if let Some(at) = p.at(list)
-                && holds(list, LIST_DIRECTION_ROW)
-            {
-                said.push((at, LIST_DIRECTION_ROW, if way == Dir::Down { 2.0 } else { 0.0 }));
-            }
-        }
-        // A pool's name strip goes with the structure: left and top change places.
-        if let Some(frame) = s.frame
             && is_pool(&p, frame)?
         {
             sides.push((frame, swapped(heading_of(&p, frame)?)));
-        }
-        let mut lists: Vec<(usize, u32, Dir)> = Vec::new();
-        if let Some(at) = p.at(s.lanes) {
-            lists.push((at, s.lanes, want));
-        }
-        if let (Some(list), Some(at)) = (s.phases, s.phases.and_then(|l| p.at(l))) {
-            lists.push((at, list, want.turned()));
-        }
         let mut parts: Vec<(u32, Rect)> = boxes.iter().map(|(id, b)| (*id, turned_box(*b).rect())).collect();
         if let Some(frame) = barred {
             parts.push((frame, super::lists::with_strip(&p, frame, turned_box(whole))?.rect()));
         }
         Turn { parts, moves, sides, lists, said }
     };
-    if !turn.moves.is_empty() {
-        let mut paths = Vec::with_capacity(turn.moves.len());
-        for (id, d) in &turn.moves {
-            paths.push((*id, require_shape(doc, page, *id)?, *d));
-        }
-        crate::draw::shapes::write_moves(doc, page, &paths)?;
-    }
-    // The outlines are made again for the boxes the parts have turned to (and the strips go with them): the sides are put by `container.heading` after the boxes are written.
-    let outlines: Vec<Option<Outline>> = {
-        let p = Page::read(doc, page)?;
-        let mut out = Vec::with_capacity(turn.parts.len());
-        for (part, _) in &turn.parts {
-            out.push(outline_of(&p, *part)?);
-        }
-        out
-    };
     let work = super::page::Work::new();
-    let size = doc.page(page).map_or(0, |pg| pg.shapes.len());
-    for ((part, to), outline) in turn.parts.iter().zip(outlines) {
-        work.charge(16 + size / 64)?;
-        crate::draw::shapes::resize_cells(doc, page, *part, to.x0, to.y0, to.width(), to.height())?;
-        if let Some((at, style, side, band)) = outline {
             super::regeometry(doc, page, at, style, side, (to.width(), to.height()), band)?;
-        }
-    }
-    for (at, _, dir) in &turn.lists {
-        put_row(doc, page, *at, DIRECTION_ROW, number_cell(dir.number()))?;
-    }
-    for (at, row, value) in &turn.said {
-        put_row(doc, page, *at, row, number_cell(*value))?;
-    }
-    set_sides(doc, page, by_side(turn.sides))?;
-    let touched: Vec<u32> = turn.parts.iter().map(|(id, _)| *id).chain(turn.moves.iter().map(|(id, _)| *id)).collect();
     crate::draw::settle(doc, &before, page, &touched, &[])?;
     Ok(*doc != before)
 }
@@ -983,85 +811,18 @@ pub fn insert_phase(
         return first_phases(doc, page, &s, label, above);
     }
     let (new, index, to_write, list_id, put_at, shape) = {
-        let p = Page::read(doc, page)?;
-        let dir = direction(&p, s.lanes)?.ok_or_else(|| not_part(s.lanes))?;
         let backwards = right_to_left(&p, &s, dir)?;
-        // Phases that run across a flowchart from right to left are split as they are seen in a mirror.
-        let mirrored = backwards && dir == Dir::Down;
-        let seen = |b: Screen| if mirrored { b.mirrored() } else { b };
-        let list_id = s.phases.ok_or_else(|| Problem::failed("the structure lost its phases"))?;
-        let order = p.list_members_of(list_id)?;
-        if order.len() >= MAX_NEW {
-            return Err(Problem::failed(format!("a phase list holds at most {MAX_NEW} phases")));
-        }
         let reference = match target.filter(|t| order.contains(t)) {
-            Some(t) => t,
-            None => *order.last().ok_or_else(|| Problem::bad("the list of phases has no phase to split"))?,
-        };
-        let index_of = order.iter().position(|m| *m == reference).unwrap_or(0);
-        let now = seen(p.bounds(reference)?.map(Screen::of).ok_or_else(|| Problem::failed(format!("phase {reference} has no box")))?);
-        let least = MIN_INCHES * p.k;
-        // The phase is `width` wide along the lanes, beginning at `start`.
-        let (start, width) = match dir {
-            Dir::Down => (now.l, now.width()),
-            Dir::Across => (now.t, now.height()),
-        };
         let first = match at {
-            Some(a) => {
-                let a = checked("at", a)?;
-                let along = match dir {
-                    Dir::Down if mirrored => -a,
-                    Dir::Down => a,
-                    Dir::Across => -a,
-                };
-                along - start
-            }
-            None => width / 2.0,
-        };
-        if first < least || width - first < least {
-            return Err(Problem::bad(format!("a phase is at least {MIN_INCHES} inch wide, and splitting it there leaves a part thinner than that")));
-        }
-        // `Before` gives the first part to the new phase and the second to the one split; `After` the other way round.
         let (reference_part, new_part) = match place {
-            Place::After => ((start, start + first), (start + first, start + width)),
-            Place::Before => ((start + first, start + width), (start, start + first)),
-        };
-        let boxed = |(a, b): (f64, f64)| {
-            seen(match dir {
-                Dir::Down => Screen { l: a, r: b, ..now },
-                Dir::Across => Screen { t: a, b, ..now },
-            })
-        };
-        let usual = if backwards { mirrored_side(phase_side(dir)) } else { phase_side(dir) };
-        let side = side_beside(&p, reference, usual)?;
-        let (highest, count) = page_stats(doc, page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
-        if count >= MAX_SHAPES_PER_PAGE {
-            return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
-        }
         let new = highest.max(above).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
-        // Its title strip is as deep as the one beside it, which a structure with a band of its own keeps on its phases.
-        let usual = BAND_INCHES * p.k;
-        let strip = outline_of(&p, reference)?.map_or(usual, |(_, _, _, deep)| deep);
         let mut shape = phase_shape(&part(new, boxed(new_part), side, (strip, 0.0, p.k), label));
-        if (strip - usual).abs() > 1.0e-9 {
-            keep_strip(&mut shape, strip);
-        }
         let index = match place {
             Place::After => index_of + 1,
             Place::Before => index_of,
         };
         (new, index, (reference, boxed(reference_part).rect()), list_id, after_all(&p, &order, list_id), shape)
     };
-    insert_at(doc, page, put_at, shape)?;
-    let (reference, rect) = to_write;
-    write_box(doc, page, reference, rect)?;
-    let graph = {
-        let p = Page::read(doc, page)?;
-        let mut graph = Graph::new();
-        graph.list_put(&p, list_id, new, Some(index))?;
-        graph
-    };
-    graph.write(doc, page)?;
     relayout(doc, page, &s, Trigger::Lanes, Anchor::List)?;
     Ok(Inserted { id: new, list: list_id, index, made: None })
 }
@@ -1137,53 +898,11 @@ fn first_phases(doc: &mut Document, page: u32, s: &Structure, label: &str, above
     })
 }
 
-/// One lane of a structure, as a command reports it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PartInfo {
-    pub id: u32,
-    /// A lane's thickness or a phase's width, in paper inches.
-    pub size: f64,
-    pub heading: Side,
-    pub text: String,
-    /// The box on the page in paper inches: left, bottom, right, top.
-    pub rect: Option<[f64; 4]>,
-}
-
-/// A structure, as `swimlane.info` reports it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct StructureInfo {
-    /// Whether the frame is a pool's.
-    pub pool: bool,
-    pub frame: Option<u32>,
-    pub lane_list: u32,
-    pub phase_list: Option<u32>,
-    pub dir: Dir,
-    /// Whether it runs from right to left.
-    pub right_to_left: bool,
-    /// The length of the lanes, in paper inches.
-    pub length: f64,
-    /// The structure's margin, in paper inches: the frame's `User.visMargins` as the Margins menu marks it, and 0 for a structure with no frame (census).
-    pub margin: f64,
-    /// The frame's box (or the list of lanes', when there is no frame) in paper inches: left, bottom, right, top.
-    pub rect: Option<[f64; 4]>,
-    pub lanes: Vec<PartInfo>,
-    pub phases: Vec<PartInfo>,
-    /// The style its frame names: one of the table's ids, or `None` for a frame that names none (a pool, another program's).
-    pub style: Option<&'static str>,
-}
-
 /// A box in paper inches: left, bottom, right, top.
 fn inches(p: &Page<'_>, r: Rect) -> [f64; 4] {
     let k = if p.k > 0.0 { p.k } else { 1.0 };
     [r.x0 / k, r.y0 / k, r.x1 / k, r.y1 / k]
 }
-
-/// The most characters of a label that `swimlane.info` tells.
-const MAX_LABEL_CHARS: usize = 256;
-
-/// The most parts of a label's text that are walked: a part that is no characters (a field, a marker, a line of formatting) is walked for a step like any other, and a text of a million of
-/// them is read as far as this and no further.
-const MAX_LABEL_PARTS: usize = 1_024;
 
 /// The first [`MAX_LABEL_CHARS`] characters of the shape's text, read from the shape itself (a search of the page for each of many lanes would cost their product, and a text of a hundred
 /// thousand characters is not copied for each). **A step of the command's budget for the label and for each part of its text that is walked**, whatever the part is, charged before the part

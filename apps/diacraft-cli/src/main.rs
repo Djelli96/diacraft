@@ -109,12 +109,6 @@ fn usage_error(when: When, error: &str) -> ExitCode {
 
 fn main() -> ExitCode {
     // Not `std::env::args`, which panics on an argument that is not valid Unicode.
-    let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
-    // What `--color` asks, read first and loosely: the help and the messages are coloured as asked even when the line is a mistake.
-    let when = args::scan_color(&args);
-    let (action, fonts, flags) = match args::parse(&args) {
-        Ok(parsed) => (parsed.action, parsed.fonts, parsed.roots),
-        Err(e) => return usage_error(when, &e),
     };
     match action {
         Action::Version => {
@@ -128,6 +122,12 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
+    let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    // What `--color` asks, read first and loosely: the help and the messages are coloured as asked even when the line is a mistake.
+    let when = args::scan_color(&args);
+    let (action, fonts, flags) = match args::parse(&args) {
+        Ok(parsed) => (parsed.action, parsed.fonts, parsed.roots),
+        Err(e) => return usage_error(when, &e),
     if let Some(note) = logger::init(std::env::var("RUST_LOG").ok().as_deref()) {
         say(io::stderr(), &format!("diacraft-cli: {note}\n"));
     }
@@ -246,22 +246,13 @@ fn open_backend(mode: Mode, default_addr: &str) -> Result<(Backend, Option<Conne
 fn mcp(mode: Mode, fonts: FontChoice, roots: Option<Arc<AutomationRoots>>, person: &mut Person) -> Result<(), Failure> {
     // The server is all agent, so the roots are in force in the whole process: a thread that is not told of them is kept to them too.
     if let Some(roots) = &roots {
-        file_access::confine_process(roots.clone());
+    file_access::confine_process(roots.clone());
     }
     mcp_with_roots(mode, DEFAULT_ADDR, fonts, roots, person, io::stdin().lock(), io::stdout().lock())
 }
 
-/// All of `mcp` on the streams given: picks the backend (the default mode looks at `default_addr`), says which on standard
-/// error, and serves `input` to `output` until `input` ends. A test drives it against a fake app, with no real port.
-///
-/// **The faces are read only for a session of this process**, and before it runs a command: a session in the running app (`--connect`, or the
-/// default mode that found it) has the app's faces and reads nothing here, and the default mode reads them once it has chosen the headless
-/// session, not while it is still looking for the app. (Only the tests call it, with no roots; the program calls [`mcp_with_roots`].)
 #[cfg(test)]
 fn mcp_on(mode: Mode, default_addr: &str, fonts: FontChoice, input: impl BufRead, output: impl Write) -> Result<(), Failure> {
-    mcp_with_roots(mode, default_addr, fonts, None, &mut Person::default(), input, output)
-}
-
 /// [`mcp_on`] kept to `roots`: the server loop runs with them in force on its thread, and says which they are to the person (standard error) and to the client (`initialize`).
 /// **A session in the running app cannot be kept to roots from here** (the app keeps to the ones it was started with), so a default mode that finds the app with roots asked for
 /// stops, and says what to give instead, and does not go on in an app it cannot keep.

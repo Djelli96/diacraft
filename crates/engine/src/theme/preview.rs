@@ -55,6 +55,12 @@ pub enum Request {
     Connectors { id: String },
 }
 
+/// A drawing with a theme applied to it, and what applying it did.
+pub struct Preview {
+    pub document: Document,
+    pub applied: Applied,
+}
+
 impl Request {
     /// What the request asks `preview` to apply to `doc`, or why it cannot be: a theme the catalogue lacks, a variant past the fourth, a custom set
     /// the drawing does not hold.
@@ -88,12 +94,6 @@ impl Request {
             }
         }
     }
-}
-
-/// A drawing with a theme applied to it, and what applying it did.
-pub struct Preview {
-    pub document: Document,
-    pub applied: Applied,
 }
 
 /// The shapes of page `page`, at most `limit + 1` of them counted (a page past the limit stops the walk at once). `None` for a page that is not there.

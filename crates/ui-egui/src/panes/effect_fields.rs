@@ -24,72 +24,6 @@ use crate::theme::{self, Tokens, size};
 /// How much a press of a spinner's button adds or takes off, in the field's unit (**ours**: the specification gives no step for these fields).
 const STEP: f64 = 1.0;
 
-/// An effect with a section of its own here.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Effect {
-    Reflection,
-    Glow,
-    SoftEdges,
-}
-
-/// What a field's number is.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Measure {
-    /// A share, shown as percent.
-    Percent,
-    /// A length on the paper in points.
-    Points,
-    /// An angle in degrees.
-    Degrees,
-}
-
-impl Measure {
-    pub(super) fn shown(self, value: f64) -> String {
-        match self {
-            Measure::Percent => format!("{}%", number_text(value)),
-            Measure::Points => format!("{} pt", number_text(value)),
-            Measure::Degrees => format!("{} deg", number_text(value)),
-        }
-    }
-
-    /// The number a person typed, in the field's unit. Any finite number: the engine holds it to the range of the cell.
-    pub(super) fn typed(self, text: &str, label: &str) -> Result<f64, String> {
-        match self {
-            Measure::Percent => text
-                .trim()
-                .trim_end_matches('%')
-                .trim()
-                .parse::<f64>()
-                .ok()
-                .filter(|n| n.is_finite())
-                .ok_or_else(|| format!("{label} is a number of percent.")),
-            Measure::Points => {
-                let points = (Unit::Point.from_internal(parse_length(text, Unit::Point)?) * 1000.0).round() / 1000.0;
-                if points.is_finite() { Ok(points) } else { Err(format!("{label} is a number of points.")) }
-            }
-            Measure::Degrees => {
-                let degrees = parse_angle(text)?;
-                if degrees.is_finite() { Ok(degrees) } else { Err(format!("{label} is a number of degrees.")) }
-            }
-        }
-    }
-}
-
-/// A field of a section.
-struct Row {
-    label: &'static str,
-    /// What a screen reader calls its slider, and after "Decrease the" and "Increase the" its buttons.
-    spoken: &'static str,
-    /// The pane's name of the field.
-    name: &'static str,
-    /// The key of the effect's command it writes.
-    key: &'static str,
-    measure: Measure,
-    /// The most the cell takes, in the field's unit (the least is 0).
-    most: f64,
-    read: fn(&EffectFields) -> f64,
-}
-
 const REFLECTION_ROWS: [Row; 4] = [
     Row {
         label: "Transparency",
@@ -160,6 +94,32 @@ const SOFT_EDGES_ROWS: [Row; 1] = [Row {
     read: |f| f.soft_edges,
 }];
 
+/// An effect with a section of its own here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Effect {
+    Reflection,
+    Glow,
+    SoftEdges,
+}
+
+pub(super) enum Measure {
+    pub(super) fn shown(self, value: f64) -> String {
+    pub(super) fn typed(self, text: &str, label: &str) -> Result<f64, String> {
+/// A field of a section.
+struct Row {
+    label: &'static str,
+    /// What a screen reader calls its slider, and after "Decrease the" and "Increase the" its buttons.
+    spoken: &'static str,
+    /// The pane's name of the field.
+    name: &'static str,
+    /// The key of the effect's command it writes.
+    key: &'static str,
+    measure: Measure,
+    /// The most the cell takes, in the field's unit (the least is 0).
+    most: f64,
+    read: fn(&EffectFields) -> f64,
+}
+
 impl Effect {
     const ALL: [Effect; 3] = [Effect::Reflection, Effect::Glow, Effect::SoftEdges];
 
@@ -214,14 +174,6 @@ impl Effect {
             Effect::SoftEdges => f.soft_edges,
         }
     }
-}
-
-/// What a value typed in an effect's field sends: the engine's command and its parameters, or why not. `None` for a name that is no such field.
-pub(super) fn typed_effect(name: &str, text: &str) -> Option<Result<(&'static str, Value), String>> {
-    Effect::ALL.into_iter().find_map(|effect| {
-        let row = effect.rows().iter().find(|row| row.name == name)?;
-        Some(row.measure.typed(text, row.label).map(|value| (effect.engine(), json!({ (row.key): value }))))
-    })
 }
 
 impl DiacraftApp {
@@ -321,4 +273,12 @@ impl DiacraftApp {
             self.slider_send(&resp, &name, effect.command(), &json!({ (row.key): value }));
         }
     }
+/// What a value typed in an effect's field sends: the engine's command and its parameters, or why not. `None` for a name that is no such field.
+pub(super) fn typed_effect(name: &str, text: &str) -> Option<Result<(&'static str, Value), String>> {
+    Effect::ALL.into_iter().find_map(|effect| {
+        let row = effect.rows().iter().find(|row| row.name == name)?;
+        Some(row.measure.typed(text, row.label).map(|value| (effect.engine(), json!({ (row.key): value }))))
+    })
+}
+
 }

@@ -21,11 +21,6 @@ pub(crate) const MM_ANISOTROPIC: u32 = 8;
 pub(crate) const WHITE: [u8; 4] = [255, 255, 255, 255];
 pub(crate) const BLACK: [u8; 4] = [0, 0, 0, 255];
 
-/// A COLORREF (0x00BBGGRR) as opaque red, green, blue and alpha.
-pub(crate) fn colorref(v: u32) -> [u8; 4] {
-    [(v & 0xFF) as u8, ((v >> 8) & 0xFF) as u8, ((v >> 16) & 0xFF) as u8, 255]
-}
-
 #[derive(Clone, Debug)]
 pub(crate) enum PenStyle {
     Solid,
@@ -82,27 +77,6 @@ pub(crate) enum Obj {
     Other,
 }
 
-pub(crate) fn default_pen() -> Rc<Pen> {
-    Rc::new(Pen { null: false, cosmetic: true, width: 1.0, color: BLACK, dash: PenStyle::Solid, cap: Cap::Round, join: Join::Round, inside: false })
-}
-
-pub(crate) fn null_pen() -> Rc<Pen> {
-    Rc::new(Pen { null: true, ..(*default_pen()).clone() })
-}
-
-pub(crate) fn default_font() -> Rc<FontObj> {
-    Rc::new(FontObj {
-        family: Arc::from(""),
-        height: 0.0,
-        escapement: 0.0,
-        weight: 400,
-        italic: false,
-        underline: false,
-        strike_out: false,
-        charset: 0,
-    })
-}
-
 /// Where logical units land: an EMF's device, or a WMF's frame.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Surface {
@@ -110,62 +84,6 @@ pub(crate) enum Surface {
     Emf { px_per_mm: P, origin: P },
     /// A WMF: the window maps onto a frame of this size, whatever the map mode says.
     Wmf { frame: P },
-}
-
-/// The state a device context saves.
-#[derive(Clone)]
-pub(crate) struct Dc {
-    pub map_mode: u32,
-    pub win_org: P,
-    pub win_ext: P,
-    pub vp_org: P,
-    pub vp_ext: P,
-    pub world: Xf,
-    pub pen: Rc<Pen>,
-    pub brush: Rc<Brush>,
-    pub font: Rc<FontObj>,
-    pub text_color: [u8; 4],
-    pub bk_color: [u8; 4],
-    /// 1 transparent, 2 opaque.
-    pub bk_mode: u32,
-    /// 1 alternate (even-odd), 2 winding.
-    pub poly_fill: u32,
-    pub rop2: u32,
-    pub text_align: u32,
-    pub pos: P,
-    pub miter: f64,
-    pub clip: Clip,
-    pub meta: Clip,
-    /// The clip and the meta region together; kept so that the clips named in the output stay the same objects.
-    pub effective: Clip,
-}
-
-impl Dc {
-    /// The starting state.
-    pub fn start() -> Dc {
-        Dc {
-            map_mode: MM_TEXT,
-            win_org: [0.0, 0.0],
-            win_ext: [1.0, 1.0],
-            vp_org: [0.0, 0.0],
-            vp_ext: [1.0, 1.0],
-            world: Xf::IDENTITY,
-            pen: default_pen(),
-            brush: Rc::new(Brush::Solid(WHITE)),
-            font: default_font(),
-            text_color: BLACK,
-            bk_color: WHITE,
-            bk_mode: 2,
-            poly_fill: 1,
-            rop2: 13,
-            text_align: 0,
-            pos: [0.0, 0.0],
-            miter: 10.0,
-            clip: clip::unbounded(),
-            meta: clip::unbounded(),
-            effective: clip::unbounded(),
-        }
-    }
 }
 
 /// The GDI interpreter.
@@ -187,6 +105,16 @@ pub(crate) struct Gdi {
     pub dpi_y: f64,
 }
 
+/// What a text record asks for.
+pub(crate) struct TextOut<'a> {
+    pub reference: P,
+    pub chars: &'a [char],
+    pub advances: Option<&'a [f64]>,
+    /// `GM_ADVANCED`: the text follows the transform.
+    pub advanced: bool,
+    pub rect: Option<[f64; 4]>,
+    pub options: u32,
+}
 impl Gdi {
     pub fn new(surface: Surface, handles: usize, dpi_y: f64) -> Gdi {
         Gdi {
@@ -875,16 +803,32 @@ impl Gdi {
     }
 }
 
-/// What a text record asks for.
-pub(crate) struct TextOut<'a> {
-    pub reference: P,
-    pub chars: &'a [char],
-    pub advances: Option<&'a [f64]>,
-    /// `GM_ADVANCED`: the text follows the transform.
-    pub advanced: bool,
-    pub rect: Option<[f64; 4]>,
-    pub options: u32,
+/// A COLORREF (0x00BBGGRR) as opaque red, green, blue and alpha.
+pub(crate) fn colorref(v: u32) -> [u8; 4] {
+    [(v & 0xFF) as u8, ((v >> 8) & 0xFF) as u8, ((v >> 16) & 0xFF) as u8, 255]
 }
+
+pub(crate) fn default_pen() -> Rc<Pen> {
+    Rc::new(Pen { null: false, cosmetic: true, width: 1.0, color: BLACK, dash: PenStyle::Solid, cap: Cap::Round, join: Join::Round, inside: false })
+}
+
+pub(crate) fn null_pen() -> Rc<Pen> {
+    Rc::new(Pen { null: true, ..(*default_pen()).clone() })
+}
+
+pub(crate) fn default_font() -> Rc<FontObj> {
+    Rc::new(FontObj {
+        family: Arc::from(""),
+        height: 0.0,
+        escapement: 0.0,
+        weight: 400,
+        italic: false,
+        underline: false,
+        strike_out: false,
+        charset: 0,
+    })
+}
+
 
 #[cfg(kani)]
 mod kani_k5;

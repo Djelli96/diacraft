@@ -7,6 +7,15 @@ use crate::{BYTE_ORDER_MARK, Error, MAX_TABLE_TEXT_BYTES};
 const UTF16_LITTLE: [u8; 2] = [0xff, 0xfe];
 const UTF16_BIG: [u8; 2] = [0xfe, 0xff];
 
+/// Bytes `80` to `9F` of Windows-1252, as the index of the WHATWG Encoding Standard reads them. The five the code page leaves unassigned (`81`, `8D`, `8F`, `90`, `9D`) read as
+/// the control character of the same number. Every other byte is the character of its own number.
+const WINDOWS_1252_HIGH: [char; 32] = [
+    '\u{20AC}', '\u{0081}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}', //
+    '\u{02C6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\u{008D}', '\u{017D}', '\u{008F}', //
+    '\u{0090}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}', //
+    '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\u{009D}', '\u{017E}', '\u{0178}',
+];
+
 /// The encoding of a delimited text file. A data set keeps the one it was read with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Encoding {
@@ -85,15 +94,6 @@ fn utf16(bytes: &[u8]) -> Result<String, Error> {
     Ok(text)
 }
 
-/// Bytes `80` to `9F` of Windows-1252, as the index of the WHATWG Encoding Standard reads them. The five the code page leaves unassigned (`81`, `8D`, `8F`, `90`, `9D`) read as
-/// the control character of the same number. Every other byte is the character of its own number.
-const WINDOWS_1252_HIGH: [char; 32] = [
-    '\u{20AC}', '\u{0081}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}', //
-    '\u{02C6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\u{008D}', '\u{017D}', '\u{008F}', //
-    '\u{0090}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}', //
-    '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\u{009D}', '\u{017E}', '\u{0178}',
-];
-
 fn windows_1252(bytes: &[u8]) -> Result<String, Error> {
     let mut text = String::new();
     for &byte in bytes {
@@ -113,51 +113,4 @@ fn push(text: &mut String, ch: char) -> Result<(), Error> {
 
 #[cfg(kani)]
 mod kani_proofs {
-    //! The Windows-1252 reading of a text file, byte by byte. The cap on the decoded text (`push`) is one comparison before
-    //! each push and is out of reach of a bounded input (16 MiB). **Not proved here:** the UTF-16 reading (`utf16`), whose harnesses ran out of memory or past 600 s on four
-    //! to six free bytes; the unit tests hold it.
-    use super::*;
-
-    /// `windows_1252` of **every** byte: exactly one character, the byte's own below 0x80 and from 0xA0; from 0x80 to 0x9F one of the five the code page leaves unassigned
-    /// (read as the control character of the same number) or a printable character from U+0152 on, never a control.
-    #[kani::proof]
-    #[kani::unwind(4)]
-    fn every_byte_of_windows_1252_is_one_character_and_a_printable_one_where_the_code_page_assigns_it() {
-        let byte: u8 = kani::any();
-        let read = windows_1252(&[byte]);
-        assert!(read.is_ok());
-        let Ok(text) = read else { return };
-        let mut chars = text.chars();
-        let first = chars.next();
-        assert!(chars.next().is_none());
-        let Some(c) = first else { return };
-        assert!(text.len() == c.len_utf8());
-        let unassigned = matches!(byte, 0x81 | 0x8D | 0x8F | 0x90 | 0x9D);
-        if !(0x80..0xA0).contains(&byte) || unassigned {
-            assert!(u32::from(c) == u32::from(byte));
-        } else {
-            assert!(u32::from(c) >= 0x152 && !c.is_control());
-        }
-        kani::cover!(c == '\u{20AC}', "the euro sign of byte 0x80");
-        kani::cover!(unassigned, "an unassigned byte");
-        kani::cover!(byte == 0xFF, "y with diaeresis");
-    }
-
-    /// `windows_1252` of **every** three bytes: the text of each byte read alone, one after another, so no byte changes how another is read.
-    #[kani::proof]
-    #[kani::unwind(11)]
-    fn three_bytes_of_windows_1252_are_read_each_on_its_own() {
-        let bytes: [u8; 3] = kani::any();
-        let read = windows_1252(&bytes);
-        assert!(read.is_ok());
-        let Ok(text) = read else { return };
-        let mut alone = String::new();
-        for b in bytes {
-            let Ok(one) = windows_1252(&[b]) else { return };
-            alone.push_str(&one);
-        }
-        assert!(text == alone);
-        kani::cover!(text.len() == 9, "three characters of three bytes each");
-        kani::cover!(text.len() == 3, "three ASCII characters");
-    }
 }

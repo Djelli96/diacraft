@@ -17,11 +17,6 @@ use Ink::{Black, Fibre, Mist, Ochre, Paper, Rust, Teal};
 /// The id of the Sketch Paper design: a warm off-white sheet with faint fibres and fine specks.
 pub const SKETCH_PAPER: &str = "sketch-paper";
 
-/// A design of the background family with a plain paper ground.
-const fn plain(id: &'static str, name: &'static str, inks: &'static [Ink], draw: fn() -> Vec<Piece>) -> Design {
-    Design { id, name, inks, ground: Ground::Paper, draw, title: None }
-}
-
 pub(super) static BACKGROUNDS: [Design; 25] = [
     plain("brackish-lintel", "Brackish Lintel", &[Paper, Teal, Rust, Mist, Ochre], brackish_lintel),
     plain("inkwell-bank", "Inkwell Bank", &[Paper, Teal, Black, Mist, Ochre], inkwell_bank),
@@ -65,6 +60,16 @@ pub(super) static BACKGROUNDS: [Design; 25] = [
     plain("tidal-fold", "Tidal Fold", &[Paper, Teal, Rust, Mist], tidal_fold),
     plain(SKETCH_PAPER, "Sketch Paper", &[Paper, Fibre], sketch_paper),
 ];
+
+/// The fibres and the specks of the paper, and the number that seeds their places, so that every page and every save draws the same paper.
+const FIBRES: u32 = 140;
+const SPECKS: u32 = 160;
+const PAPER_SEED: u64 = 0x5045_4e43;
+
+/// A design of the background family with a plain paper ground.
+const fn plain(id: &'static str, name: &'static str, inks: &'static [Ink], draw: fn() -> Vec<Piece>) -> Design {
+    Design { id, name, inks, ground: Ground::Paper, draw, title: None }
+}
 
 fn nothing() -> Vec<Piece> {
     Vec::new()
@@ -351,11 +356,6 @@ fn tidal_fold() -> Vec<Piece> {
     let rust = polygon(&[p(0.0, 0.0), p((0.79 - 0.68) / 0.32, 0.0), p(1.0, 0.132 / 0.301), p(1.0, 1.0)]);
     vec![solid(boxed(wide(0.391), ZERO, wide(0.609), high(0.517)), Teal, teal), solid(boxed(wide(0.68), ZERO, wide(0.32), high(0.301)), Rust, rust)]
 }
-
-/// The fibres and the specks of the paper, and the number that seeds their places, so that every page and every save draws the same paper.
-const FIBRES: u32 = 140;
-const SPECKS: u32 = 160;
-const PAPER_SEED: u64 = 0x5045_4e43;
 
 /// A share from 0 to 1 of the quantity `channel` of the mark `index`: `splitmix64` of the design's seed, the mark and the channel.
 fn scatter(index: u32, channel: u8) -> f64 {

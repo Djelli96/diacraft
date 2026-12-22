@@ -32,6 +32,10 @@ Choose an item of the pane: its page comes into view and its shape is selected. 
 - **Add Alt Text** opens the Format Shape pane on its **Alt Text** tab, or Page Setup on its **Alt Text** tab for a page.
 - **Rename Page** opens Page Setup on its **Page Properties** tab, where you give the page a name that says what it shows.
 - **Edit Hyperlink** opens the Hyperlinks dialog, where you give the link a description.
+1. Click an item. DiaCraft shows its page and selects its shape.
+2. Read **Additional Information**: why the finding matters and how to put it right.
+- **Edit Hyperlink** opens the Hyperlinks dialog, where you give the link a description. See [Add hyperlinks to shapes](topic:add-hyperlinks).
+
 
 ## Give a shape alt text {#alt-text}
 

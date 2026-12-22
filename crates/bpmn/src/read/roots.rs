@@ -10,35 +10,6 @@ use crate::notes::{case, class};
 use crate::raw::{Inside, Origin, Owner, Participant};
 use crate::text::Gathered;
 
-/// The kind of an event definition, by the name of its element.
-pub(super) fn trigger(local: &str) -> Option<Trigger> {
-    Some(match local {
-        "messageEventDefinition" => Trigger::Message,
-        "timerEventDefinition" => Trigger::Timer,
-        "errorEventDefinition" => Trigger::Error,
-        "escalationEventDefinition" => Trigger::Escalation,
-        "cancelEventDefinition" => Trigger::Cancel,
-        "compensateEventDefinition" => Trigger::Compensation,
-        "conditionalEventDefinition" => Trigger::Conditional,
-        "linkEventDefinition" => Trigger::Link,
-        "signalEventDefinition" => Trigger::Signal,
-        "terminateEventDefinition" => Trigger::Terminate,
-        _ => return None,
-    })
-}
-
-/// The type of task that a call of a global task shows.
-fn global_task(local: &str) -> Option<Task> {
-    Some(match local {
-        "globalTask" => Task::Plain,
-        "globalUserTask" => Task::User,
-        "globalManualTask" => Task::Manual,
-        "globalScriptTask" => Task::Script,
-        "globalBusinessRuleTask" => Task::BusinessRule,
-        _ => return None,
-    })
-}
-
 impl<'a> Reader<'a> {
     pub(super) fn definitions(&mut self, root: &'a El) -> Result<(), Error> {
         self.children(root, |reader, space, child| match (space, child.local()) {
@@ -175,4 +146,33 @@ impl<'a> Reader<'a> {
             reader.data(child, inside, Origin::ProcessData, role)
         })
     }
+/// The kind of an event definition, by the name of its element.
+pub(super) fn trigger(local: &str) -> Option<Trigger> {
+    Some(match local {
+        "messageEventDefinition" => Trigger::Message,
+        "timerEventDefinition" => Trigger::Timer,
+        "errorEventDefinition" => Trigger::Error,
+        "escalationEventDefinition" => Trigger::Escalation,
+        "cancelEventDefinition" => Trigger::Cancel,
+        "compensateEventDefinition" => Trigger::Compensation,
+        "conditionalEventDefinition" => Trigger::Conditional,
+        "linkEventDefinition" => Trigger::Link,
+        "signalEventDefinition" => Trigger::Signal,
+        "terminateEventDefinition" => Trigger::Terminate,
+        _ => return None,
+    })
+}
+
+/// The type of task that a call of a global task shows.
+fn global_task(local: &str) -> Option<Task> {
+    Some(match local {
+        "globalTask" => Task::Plain,
+        "globalUserTask" => Task::User,
+        "globalManualTask" => Task::Manual,
+        "globalScriptTask" => Task::Script,
+        "globalBusinessRuleTask" => Task::BusinessRule,
+        _ => return None,
+    })
+}
+
 }

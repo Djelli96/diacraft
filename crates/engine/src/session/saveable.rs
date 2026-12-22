@@ -49,9 +49,6 @@ pub(crate) const THRESHOLD_BYTES: u64 = (OPEN_MODEL_BYTES - MARGIN_BYTES) / CHAR
 const _: () = assert!(CHARGE_PER_HELD * (THRESHOLD_BYTES + STEP_BYTES) <= OPEN_MODEL_BYTES, "a drawing that is not checked is one an open takes");
 const _: () = assert!(MARGIN_BYTES < OPEN_POOL_BYTES, "the margin leaves a pool");
 
-/// How many documents lately judged keep their figures, so that an edit after an undo walks only what it copied.
-const KEPT: usize = 64;
-
 /// The figures and caps the guard works by: the constants, which a test makes small to see what is done at them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Room {
@@ -65,19 +62,38 @@ pub(crate) struct Room {
     pub caps: SaveCaps,
 }
 
-impl Default for Room {
-    fn default() -> Room {
-        Room { threshold: THRESHOLD_BYTES, step: STEP_BYTES, margin: MARGIN_BYTES, caps: SaveCaps::open() }
-    }
+/// What a document is judged to be, to keep for the edit after it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Verdict {
+    figures: SaveFigures,
+    /// The figures of the drawing the last check was made of, whose steps the edit's document is within.
+    checked: Option<SaveFigures>,
 }
 
-/// What is left of a cap that is no pool: an eighth of it, which the figure may grow by after a check.
-fn spare(cap: u64) -> u64 {
-    cap / 8
+    checked: Option<(Weak<Document>, SaveFigures)>,
+    fn checked(&self, doc: &Arc<Document>) -> Option<SaveFigures> {
+/// An edit, as the guard judges it: the document it started from and the one it made.
+pub(crate) struct Judged<'a> {
+    pub before: &'a Arc<Document>,
+    pub next: &'a Document,
 }
 
-fn near_cap(figure: u64, cap: u64) -> bool {
-    figure > cap - spare(cap)
+/// The edit is refused: the drawing it makes is one no `.diacraft` save would write.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Refused {
+    /// The save's check refuses it for its size: what, in the save's words.
+    TooLarge(&'static str),
+    /// It passes a cap of the model.
+    PastCap(Broken),
+}
+
+/// The work a judgement made, which the tests count.
+#[derive(Debug, Default)]
+pub(crate) struct Work {
+    /// Checks of the save made.
+    pub checks: u64,
+    /// Drawings measured whole.
+    pub walks: u64,
 }
 
 impl Room {
@@ -127,58 +143,19 @@ impl Room {
     }
 }
 
-/// What a document is judged to be, to keep for the edit after it.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Verdict {
-    figures: SaveFigures,
-    /// The figures of the drawing the last check was made of, whose steps the edit's document is within.
-    checked: Option<SaveFigures>,
+impl Default for Room {
+    fn default() -> Room {
+        Room { threshold: THRESHOLD_BYTES, step: STEP_BYTES, margin: MARGIN_BYTES, caps: SaveCaps::open() }
+    }
 }
 
-/// The figures of the documents lately judged, and the check the last of them is within.
-#[derive(Debug, Default)]
-pub(crate) struct Judgements {
-    kept: VecDeque<(Weak<Document>, SaveFigures)>,
-    checked: Option<(Weak<Document>, SaveFigures)>,
+/// What is left of a cap that is no pool: an eighth of it, which the figure may grow by after a check.
+fn spare(cap: u64) -> u64 {
+    cap / 8
 }
 
-fn is(held: &Weak<Document>, doc: &Arc<Document>) -> bool {
-    std::ptr::eq(held.as_ptr(), Arc::as_ptr(doc))
-}
-
-impl Judgements {
-    pub(crate) fn figures(&self, doc: &Arc<Document>) -> Option<SaveFigures> {
-        self.kept.iter().rev().find(|(held, _)| is(held, doc)).map(|(_, figures)| *figures)
-    }
-
-    fn checked(&self, doc: &Arc<Document>) -> Option<SaveFigures> {
-        self.checked.as_ref().filter(|(held, _)| is(held, doc)).map(|(_, figures)| *figures)
-    }
-
-    /// Keeps what an edit that was put in, which made `doc`, was judged to be.
-    pub(crate) fn keep(&mut self, doc: &Arc<Document>, verdict: Verdict) {
-        self.put(doc, verdict.figures);
-        self.checked = verdict.checked.map(|figures| (Arc::downgrade(doc), figures));
-    }
-
-    fn put(&mut self, doc: &Arc<Document>, figures: SaveFigures) {
-        while self.kept.len() >= KEPT {
-            self.kept.pop_front();
-        }
-        self.kept.push_back((Arc::downgrade(doc), figures));
-    }
-
-    /// Goes over to the document `to` that was made from `from` with nothing added (a View or Snap & Glue setting).
-    pub(crate) fn follow(&mut self, from: &Arc<Document>, to: &Arc<Document>) {
-        if let Some(figures) = self.figures(from) {
-            self.put(to, figures);
-        }
-        if let Some((held, _)) = self.checked.as_mut()
-            && is(held, from)
-        {
-            *held = Arc::downgrade(to);
-        }
-    }
+fn near_cap(figure: u64, cap: u64) -> bool {
+    figure > cap - spare(cap)
 }
 
 /// Whether a Save of a drawing that stands on `source` writes a `.diacraft` file: a new drawing, which has no file, or one made from a template, and a `.diacraft` file.
@@ -186,28 +163,6 @@ pub(crate) fn saves_as_diacraft(source: Option<&OpenFile>) -> bool {
     matches!(source.and_then(OpenFile::format), None | Some(FileFormat::Diacraft))
 }
 
-/// An edit, as the guard judges it: the document it started from and the one it made.
-pub(crate) struct Judged<'a> {
-    pub before: &'a Arc<Document>,
-    pub next: &'a Document,
-}
-
-/// The edit is refused: the drawing it makes is one no `.diacraft` save would write.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Refused {
-    /// The save's check refuses it for its size: what, in the save's words.
-    TooLarge(&'static str),
-    /// It passes a cap of the model.
-    PastCap(Broken),
-}
-
-/// The work a judgement made, which the tests count.
-#[derive(Debug, Default)]
-pub(crate) struct Work {
-    /// Checks of the save made.
-    pub checks: u64,
-    /// Drawings measured whole.
-    pub walks: u64,
 }
 
 /// **Whether a save has the memory it needs beside what the process holds**: `now` is what the process holds before the edit, `after` what it holds

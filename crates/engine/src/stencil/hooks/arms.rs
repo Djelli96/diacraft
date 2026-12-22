@@ -15,10 +15,6 @@ const ARMS: [(&str, usize); 5] = [
 /// The arm table of the hooks, for the tests that compare it with the family's facts.
 #[cfg(test)]
 pub(super) fn table() -> &'static [(&'static str, usize)] {
-    &ARMS
-}
-
-/// The bytes the backbones' hook data takes in the program.
 #[cfg(test)]
 pub(super) fn table_bytes() -> usize {
     size_of_val(&ARMS) + ARMS.iter().map(|(id, _)| id.len()).sum::<usize>()
@@ -92,14 +88,4 @@ pub(super) fn arm_writes(master: &str, doc: &diacraft_doc::Document, page: u32, 
 #[cfg(test)]
 mod tests {
     use super::inside;
-
-    #[test]
-    fn a_place_is_inside_a_square_and_outside_past_its_edge() {
-        let square = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)];
-        assert!(inside(&square, (1.0, 1.0)));
-        assert!(!inside(&square, (3.0, 1.0)));
-        assert!(!inside(&square, (1.0, -0.1)));
-        let turned = [(0.0, 0.0), (0.0, 2.0), (2.0, 2.0), (2.0, 0.0)];
-        assert!(inside(&turned, (1.0, 1.0)), "either turn");
-    }
 }

@@ -40,6 +40,63 @@
 
 use super::vocab::el;
 
+/// What [`element_bytes`] gives a page, named for the reader that charges at least what the engine's count gives (`diacraft-vsdx`'s `cost::PAGE_BYTES`): a test holds the two together.
+pub const PAGE_ELEMENT_BYTES: u64 = 704;
+
+/// What [`element_bytes`] gives a sheet (and a few other elements of the figure), named as [`PAGE_ELEMENT_BYTES`] is.
+pub const SHEET_ELEMENT_BYTES: u64 = 32;
+
+/// What an attribute costs the model beyond the bytes of its text: a string of its own (a header, and the allocator's rounding) or a field.
+pub const ATTR_BYTES: u64 = 32;
+
+/// What an unknown element costs once kept, in the native slot of its owner (a `RawElement` and its place in a list, and the frame the copy used): measured
+/// at 385 bytes with the same margin as [`element_bytes`].
+pub const UNKNOWN_ELEMENT_BYTES: u64 = 496;
+/// What an unknown attribute costs once kept (a pair of strings in a list, and the pending pair it was read as): measured at 160 bytes, of which
+/// [`ATTR_BYTES`] is charged for every attribute of an element, so that an unknown one costs 208 in all.
+pub const UNKNOWN_ATTR_BYTES: u64 = 176;
+/// What a text, a comment or an instruction inside a kept unknown element costs once kept: measured at 70, 77 and 114 bytes.
+pub const UNKNOWN_TEXT_BYTES: u64 = 96;
+pub const UNKNOWN_COMMENT_BYTES: u64 = 96;
+pub const UNKNOWN_PI_BYTES: u64 = 144;
+/// What a bare text node among the parts of a text costs (a part, and the string).
+pub const TEXT_PART_BYTES: u64 = 96;
+
+/// The bytes a node of the map of cells is asked for: eleven keys and eleven values, and a parent pointer and two counts (the standard library's layout).
+const CELLS_LEAF_REQUEST: usize =
+    ((11 * (std::mem::size_of::<diacraft_doc::CellName>() + std::mem::size_of::<diacraft_doc::Cell>()) + 12).div_ceil(8)) * 8;
+
+/// A leaf of the map of cells **as the decoder charges it**: the node at the law ([`law_bytes`]), where [`CELLS_LEAF_BYTES`] is glibc's chunk of it. A place that
+/// holds one cell keeps the leaf of eleven (1,160 bytes asked for), which the law holds to 1,329 and glibc's chunk priced at 1,168: rows, sections and shapes of one
+/// or two cells fell short of the law by it.
+pub const MODEL_CELLS_LEAF_BYTES: u64 = law_bytes(CELLS_LEAF_REQUEST) as u64;
+/// An inner node of that map as the decoder charges it: a leaf and twelve edges, at the law.
+pub const MODEL_CELLS_INNER_BYTES: u64 = law_bytes(CELLS_LEAF_REQUEST + 12 * 8) as u64;
+
+// ---------------------------------------------------------------------------------------------------------------------------------------- lists
+
+/// A node of kept markup, as a list holds it.
+pub const RAW_NODE_BYTES: usize = std::mem::size_of::<diacraft_doc::RawNode>();
+/// A kept node with its place, as the list of one element's kept nodes holds it.
+pub const PLACED_BYTES: usize = std::mem::size_of::<diacraft_doc::Placed>();
+/// An attribute of kept markup, a pair of names, as the list of one element's attributes holds it.
+pub const ATTR_PAIR_BYTES: usize = std::mem::size_of::<(std::sync::Arc<str>, std::sync::Arc<str>)>();
+/// The reference count around the list of kept nodes or attributes of one element, and the list's own header (a pointer, a capacity and a length).
+pub const LIST_HEADER_BYTES: u64 = chunk(16 + 24) as u64;
+
+// ---------------------------------------------------------------------------------------------------------------------------------------- trees
+
+/// What the XML reader's tree of a part costs for each item (an element, an attribute, a text), **at the worst, at the peak while the part is parsed**: 151 bytes
+/// of resident memory measured (`model_pools.rs`: eighteen shapes of tree, the worst an element with a million attributes, and the peak read while the tree is made,
+/// where a list that grows holds more than it needs and one that moves holds the old beside the new). The container's parser grows its lists by an eighth and makes
+/// an element's attributes to their count, and gives back what a finished element holds beyond its entries (the lists doubled and the peak was 330 for an element
+/// with one child). **A string longer than a small allocation adds its bytes**, which the budget counts in the part's bytes ([`super::OPEN_PART_BYTES`], twice).
+pub const TREE_ITEM_BYTES: u64 = 160;
+
+/// What a process holds before it opens a drawing, as an address space: the executable and its libraries, the stacks of its threads and the arenas the
+/// allocator reserves. Measured at about 180 MiB in the test process; the figure is a quarter above and rounded.
+pub const BASE_BYTES: u64 = 256 << 20;
+
 /// What the model keeps of an element of each kind, in bytes, beyond its attributes and its text (which the decoder charges besides): the
 /// object the element builds, the allocations it holds, and its share of the vector or map it is put in, with the allocator's rounding and the slack of a
 /// vector that grew by doubling. **Measured** (`tests/it/model_memory.rs`: each kind decoded in a process of its own, as what the model keeps,
@@ -109,15 +166,6 @@ pub fn element_bytes(local: &str) -> u64 {
     }
 }
 
-/// What [`element_bytes`] gives a page, named for the reader that charges at least what the engine's count gives (`diacraft-vsdx`'s `cost::PAGE_BYTES`): a test holds the two together.
-pub const PAGE_ELEMENT_BYTES: u64 = 704;
-
-/// What [`element_bytes`] gives a sheet (and a few other elements of the figure), named as [`PAGE_ELEMENT_BYTES`] is.
-pub const SHEET_ELEMENT_BYTES: u64 = 32;
-
-/// What an attribute costs the model beyond the bytes of its text: a string of its own (a header, and the allocator's rounding) or a field.
-pub const ATTR_BYTES: u64 = 32;
-
 /// What text of `len` bytes is charged: **nine eighths of its length, rounded up**. The law of the memory tests holds what the model keeps
 /// to its bytes and an eighth more for the size classes of the app's allocator (mimalloc rounds a block up to one of four sizes in each doubling), so text charged by
 /// its length alone falls short of it by that eighth, which a kind made mostly of long text cannot make up elsewhere: a cell of a 10 KiB formula, a run of 64 KiB, a
@@ -185,19 +233,6 @@ pub fn tree_text_bytes(formula: &diacraft_formula::Formula) -> usize {
     total.min(formula.source.len())
 }
 
-/// What an unknown element costs once kept, in the native slot of its owner (a `RawElement` and its place in a list, and the frame the copy used): measured
-/// at 385 bytes with the same margin as [`element_bytes`].
-pub const UNKNOWN_ELEMENT_BYTES: u64 = 496;
-/// What an unknown attribute costs once kept (a pair of strings in a list, and the pending pair it was read as): measured at 160 bytes, of which
-/// [`ATTR_BYTES`] is charged for every attribute of an element, so that an unknown one costs 208 in all.
-pub const UNKNOWN_ATTR_BYTES: u64 = 176;
-/// What a text, a comment or an instruction inside a kept unknown element costs once kept: measured at 70, 77 and 114 bytes.
-pub const UNKNOWN_TEXT_BYTES: u64 = 96;
-pub const UNKNOWN_COMMENT_BYTES: u64 = 96;
-pub const UNKNOWN_PI_BYTES: u64 = 144;
-/// What a bare text node among the parts of a text costs (a part, and the string).
-pub const TEXT_PART_BYTES: u64 = 96;
-
 // ---------------------------------------------------------------------------------------------------------------------------------------- cells
 
 /// What the allocator makes of a request of `n` bytes: the chunk, 8 bytes more rounded up to 16 (glibc's), never less than 32.
@@ -212,24 +247,11 @@ pub const CELLS_LEAF_BYTES: u64 =
     chunk(((11 * (std::mem::size_of::<diacraft_doc::CellName>() + std::mem::size_of::<diacraft_doc::Cell>()) + 12).div_ceil(8)) * 8) as u64;
 /// An inner node of that map: a leaf and twelve edges.
 pub const CELLS_INNER_BYTES: u64 =
-    chunk(((11 * (std::mem::size_of::<diacraft_doc::CellName>() + std::mem::size_of::<diacraft_doc::Cell>()) + 12).div_ceil(8)) * 8 + 12 * 8) as u64;
-
 /// What the law of the memory tests holds an allocation of `n` bytes to (`tests/it/model_memory.rs`): the bytes, an eighth of them for the
 /// size classes of the allocator the app ships with (mimalloc), and the most glibc adds to one (24), rounded up to 16. It is what [`chunk`] is to glibc alone.
 pub const fn law_bytes(n: usize) -> usize {
     n.saturating_add(n / 8).saturating_add(24).div_ceil(16).saturating_mul(16)
 }
-
-/// The bytes a node of the map of cells is asked for: eleven keys and eleven values, and a parent pointer and two counts (the standard library's layout).
-const CELLS_LEAF_REQUEST: usize =
-    ((11 * (std::mem::size_of::<diacraft_doc::CellName>() + std::mem::size_of::<diacraft_doc::Cell>()) + 12).div_ceil(8)) * 8;
-
-/// A leaf of the map of cells **as the decoder charges it**: the node at the law ([`law_bytes`]), where [`CELLS_LEAF_BYTES`] is glibc's chunk of it. A place that
-/// holds one cell keeps the leaf of eleven (1,160 bytes asked for), which the law holds to 1,329 and glibc's chunk priced at 1,168: rows, sections and shapes of one
-/// or two cells fell short of the law by it.
-pub const MODEL_CELLS_LEAF_BYTES: u64 = law_bytes(CELLS_LEAF_REQUEST) as u64;
-/// An inner node of that map as the decoder charges it: a leaf and twelve edges, at the law.
-pub const MODEL_CELLS_INNER_BYTES: u64 = law_bytes(CELLS_LEAF_REQUEST + 12 * 8) as u64;
 
 /// The bytes of the nodes of a map of `n` cells **built from sorted pairs** (as the decoder builds it: `BTreeMap::from_iter` fills each node, and a map built
 /// by inserting one cell at a time in an order a file chooses has leaves that are half empty, which is twice this), each node at the law
@@ -257,17 +279,6 @@ pub fn order_bytes(n: usize) -> u64 {
     u64::try_from(list.saturating_add(slots)).unwrap_or(u64::MAX)
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------------------- lists
-
-/// A node of kept markup, as a list holds it.
-pub const RAW_NODE_BYTES: usize = std::mem::size_of::<diacraft_doc::RawNode>();
-/// A kept node with its place, as the list of one element's kept nodes holds it.
-pub const PLACED_BYTES: usize = std::mem::size_of::<diacraft_doc::Placed>();
-/// An attribute of kept markup, a pair of names, as the list of one element's attributes holds it.
-pub const ATTR_PAIR_BYTES: usize = std::mem::size_of::<(std::sync::Arc<str>, std::sync::Arc<str>)>();
-/// The reference count around the list of kept nodes or attributes of one element, and the list's own header (a pointer, a capacity and a length).
-pub const LIST_HEADER_BYTES: u64 = chunk(16 + 24) as u64;
-
 /// The bytes a vector of entries of `size` bytes holds after `n` pushes: **room for four at the first push**, and twice as much each time it is full after
 /// that. A list of one is as large as a list of four, which no per-entry figure measured on lists of thousands shows.
 pub fn vec_bytes(n: usize, size: usize) -> u64 {
@@ -282,107 +293,8 @@ pub fn push_bytes(have: usize, size: usize) -> u64 {
     vec_bytes(have.saturating_add(1), size).saturating_sub(vec_bytes(have, size)).saturating_add(if have == 0 { LIST_HEADER_BYTES } else { 0 })
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------------------- trees
-
-/// What the XML reader's tree of a part costs for each item (an element, an attribute, a text), **at the worst, at the peak while the part is parsed**: 151 bytes
-/// of resident memory measured (`model_pools.rs`: eighteen shapes of tree, the worst an element with a million attributes, and the peak read while the tree is made,
-/// where a list that grows holds more than it needs and one that moves holds the old beside the new). The container's parser grows its lists by an eighth and makes
-/// an element's attributes to their count, and gives back what a finished element holds beyond its entries (the lists doubled and the peak was 330 for an element
-/// with one child). **A string longer than a small allocation adds its bytes**, which the budget counts in the part's bytes ([`super::OPEN_PART_BYTES`], twice).
-pub const TREE_ITEM_BYTES: u64 = 160;
-
-/// What a process holds before it opens a drawing, as an address space: the executable and its libraries, the stacks of its threads and the arenas the
-/// allocator reserves. Measured at about 180 MiB in the test process; the figure is a quarter above and rounded.
-pub const BASE_BYTES: u64 = 256 << 20;
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_figures_a_reader_charges_at_least_are_the_tables() {
-        assert_eq!((element_bytes(el::PAGE), element_bytes(el::SHEET)), (PAGE_ELEMENT_BYTES, SHEET_ELEMENT_BYTES));
-    }
-
-    #[test]
-    fn the_allocators_chunk_is_the_request_and_eight_rounded_up_to_sixteen_and_never_under_thirty_two() {
-        for (request, chunk_of) in [(0usize, 32usize), (1, 32), (8, 32), (24, 32), (25, 48), (40, 48), (41, 64), (1160, 1168), (1256, 1264)] {
-            assert_eq!(chunk(request), chunk_of, "a request of {request} bytes");
-        }
-    }
-
-    #[test]
-    fn the_law_is_the_request_an_eighth_of_it_and_twenty_four_rounded_up_to_sixteen() {
-        for (request, held) in [(0usize, 32usize), (8, 48), (16, 48), (24, 64), (25, 64), (1160, 1344), (1256, 1440)] {
-            assert_eq!(law_bytes(request), held, "a request of {request} bytes");
-        }
-        for n in 0..5_000 {
-            let held = law_bytes(n);
-            assert!(held >= n + n / 8 + 24 && held < n + n / 8 + 40 && held.is_multiple_of(16), "{n}: {held}");
-        }
-        // The decoder's nodes of cells are at the law, never under glibc's chunk of them.
-        const { assert!(MODEL_CELLS_LEAF_BYTES >= CELLS_LEAF_BYTES && MODEL_CELLS_INNER_BYTES >= CELLS_INNER_BYTES) };
-        assert_eq!(cells_bytes(1), MODEL_CELLS_LEAF_BYTES);
-        assert!(law_bytes(usize::MAX) > 0, "a size that cannot be held does not wrap");
-    }
-
-    #[test]
-    fn text_is_charged_nine_eighths_of_its_length_rounded_up() {
-        for (len, charged) in [(0usize, 0u64), (1, 2), (7, 8), (8, 9), (9, 11), (16, 18), (17, 20), (1024, 1152), (10_240, 11_520)] {
-            assert_eq!(text_bytes(len), charged, "{len} bytes");
-        }
-        for len in 0..5_000usize {
-            let charged = text_bytes(len);
-            let at_least = (len as u64 * 9).div_ceil(8);
-            assert_eq!(charged, at_least, "{len}: nine eighths, rounded up");
-        }
-        assert_eq!(text_bytes(usize::MAX), u64::MAX, "a length that cannot be held does not wrap");
-    }
-
-    #[test]
-    fn a_formulas_tree_holds_its_strings_and_names_again_and_never_more_than_its_text() {
-        let tree = |text: &str| tree_text_bytes(&diacraft_formula::parse(text));
-        // One string: its tree holds the string (the quotes are the source's), and a quote written twice is one.
-        assert_eq!(tree("\"abcdef\""), 6);
-        assert_eq!(tree("\"a\"\"b\""), 3);
-        // Names of references, calls and their qualifiers, an index by name, a GUID and a currency code.
-        assert_eq!(tree("Width*0.5"), 5);
-        assert_eq!(tree("Prop.Cost.Value"), 13);
-        assert_eq!(tree("Sheet.5!Width+IF(TRUE,\"xy\",3)"), "Sheet".len() + "5".len() + "Width".len() + "IF".len() + "xy".len());
-        assert_eq!(tree("Pages[Site]!PinX"), "Pages".len() + "Site".len() + "PinX".len());
-        assert_eq!(tree("USE({01234567-89AB-CDEF-0123-456789ABCDEF})"), "USE".len() + 38);
-        assert_eq!(tree("12.5USD"), 3);
-        // Numbers, colours and operators hold no string, and a text that does not parse holds none.
-        assert_eq!(tree("1+2*#FF0000-30%"), 0);
-        assert_eq!(tree("\"never closed"), 0);
-        for text in ["\"abcdef\"", "Sheet.5!Width+IF(TRUE,\"xy\",3)", "LISTSHEETREF(2)!Width", "a+b+c+d"] {
-            assert!(tree(text) <= text.len(), "{text}");
-        }
-    }
-
-    #[test]
-    fn a_vector_holds_room_for_four_after_its_first_push_and_twice_as_much_each_time_it_is_full() {
-        assert_eq!(vec_bytes(0, 56), 0);
-        for n in 1..=4 {
-            assert_eq!(vec_bytes(n, 56), chunk(4 * 56) as u64, "{n} entries");
-        }
-        assert_eq!(vec_bytes(5, 56), chunk(8 * 56) as u64);
-        assert_eq!(vec_bytes(8, 56), chunk(8 * 56) as u64);
-        assert_eq!(vec_bytes(9, 56), chunk(16 * 56) as u64);
-        assert_eq!(vec_bytes(1_000_000, 8), chunk(1_048_576 * 8) as u64);
-        // A count that cannot be held does not wrap.
-        assert!(vec_bytes(usize::MAX, 56) > 0);
-        assert!(vec_bytes(usize::MAX / 2 + 1, usize::MAX) > 0);
-    }
-
-    #[test]
-    fn a_push_adds_the_growth_of_the_vector_and_the_header_at_the_first() {
-        assert_eq!(push_bytes(0, 64), vec_bytes(1, 64) + LIST_HEADER_BYTES);
-        assert_eq!(LIST_HEADER_BYTES, chunk(16 + 24) as u64);
-        for have in 1..40 {
-            assert_eq!(push_bytes(have, 64), vec_bytes(have + 1, 64) - vec_bytes(have, 64), "{have} entries");
-        }
-        assert_eq!(push_bytes(3, 64), 0, "the fourth fits");
-        assert_eq!(push_bytes(4, 64), chunk(8 * 64) as u64 - chunk(4 * 64) as u64, "the fifth doubles it");
-    }
 }

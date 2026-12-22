@@ -12,20 +12,6 @@
 //! tables), and a code in any case but capitals. A literal does not ignore case; a string that does folds it before it
 //! asks, with `to_ascii_uppercase`.
 
-/// One entry of the table: an ID and the code that stands for it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Currency {
-    /// The ID, which a number argument of `CY` gives. ID 0 is `SYS`, the system's currency; ID 1 is the code of three X, which
-    /// shows no symbol.
-    pub id: i32,
-    /// The code: three capital letters, as a literal and a value hold it.
-    pub code: &'static str,
-}
-
-const fn c(id: i32, code: &'static str) -> Currency {
-    Currency { id, code }
-}
-
 /// The 192 entries, in ID order: 0, 1, 10 to 50 and 56 to 204. IDs rise and codes are distinct, which the tests hold.
 #[rustfmt::skip]
 pub static CURRENCIES: [Currency; 192] = [
@@ -69,6 +55,20 @@ pub static CURRENCIES: [Currency; 192] = [
     c(198, "YER"), c(199, "ZMK"), c(200, "ZWD"), c(201, "VEF"), c(202, "MGA"),
     c(203, "RSD"), c(204, "CSD"),
 ];
+
+/// One entry of the table: an ID and the code that stands for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Currency {
+    /// The ID, which a number argument of `CY` gives. ID 0 is `SYS`, the system's currency; ID 1 is the code of three X, which
+    /// shows no symbol.
+    pub id: i32,
+    /// The code: three capital letters, as a literal and a value hold it.
+    pub code: &'static str,
+}
+
+const fn c(id: i32, code: &'static str) -> Currency {
+    Currency { id, code }
+}
 
 /// The entry whose code is exactly `code`: three capital letters, nothing around them. `None` for any other text, `eur` and
 /// ` EUR` and `EURO` included (a literal does not ignore case, and a string that does folds it before it asks).

@@ -19,6 +19,13 @@ use kurbo::{Affine, BezPath, Cap, Join, PathEl, Rect, Stroke};
 
 use crate::html::{HtmlLinks, PageLink, allowed_href};
 use crate::num::{base64, coord, escape, hex, matrix, num, opacity};
+/// description, written as they are; **a shape with no alt text at all gets its name as the `<title>`** (so that every shape has an accessible name, and a file read by a program that knows no
+/// alt text lists the shapes by their names). This departs, which writes no group and no name for a shape with no alt text: to flip it, set this to `false`.
+const NAME_FALLBACK: bool = true;
+
+/// The most characters of a shape's name written as its title.
+const MAX_NAME_CHARS: usize = 1_024;
+
 
 /// A group opened and not yet closed.
 enum Open {
@@ -350,11 +357,6 @@ impl SvgTarget {
     }
 }
 
-/// Whether a text holds nothing but white space (Unicode's `White_Space`).
-fn is_blank(text: &str) -> bool {
-    text.chars().all(char::is_whitespace)
-}
-
 impl SvgTarget {
     /// For a shape in a web page: the opening tag of the link it is wrapped in, and the id its group is given when a link of the page points at it (`shape-<page>-<id>`, made of numbers).
     /// A link whose address the web page's own check does not take, and the link of a shape that is inside a linked shape (a link is never inside another), are counted and not written. Both are `None` outside a web page and for a shape of a master.
@@ -375,39 +377,6 @@ impl SvgTarget {
         }
         (Some(link_tag(link)), anchor)
     }
-}
-
-/// `<a href rel [target] [title]>` for a link the caller checked: the address and the title are escaped, a link that leaves the page opens with no `opener` and no referrer, and one the
-/// row asks to be in a new window gets `target="_blank"`.
-fn link_tag(link: &PageLink) -> String {
-    let mut tag = format!("<a href=\"{}\" rel=\"noopener noreferrer\"", escape(&link.href));
-    if link.new_window && !link.href.starts_with('#') {
-        tag.push_str(" target=\"_blank\"");
-    }
-    if !is_blank(&link.title) {
-        let _ = write!(tag, " title=\"{}\"", escape(&link.title));
-    }
-    tag.push_str(">\n");
-    tag
-}
-
-/// Owner, 2026-11-26: a shape's group in the file carries the SVG standard's own title and description. The group's `<title>` is the alt text's title and its `<desc>` the
-/// description, written as they are; **a shape with no alt text at all gets its name as the `<title>`** (so that every shape has an accessible name, and a file read by a program that knows no
-/// alt text lists the shapes by their names). This departs, which writes no group and no name for a shape with no alt text: to flip it, set this to `false`.
-const NAME_FALLBACK: bool = true;
-
-/// The most characters of a shape's name written as its title.
-const MAX_NAME_CHARS: usize = 1_024;
-
-fn solid_attrs(attr: &str, c: Rgba) -> Option<String> {
-    if c.a == 0 {
-        return None;
-    }
-    let mut s = format!("{attr}=\"{}\"", hex(c));
-    if let Some(o) = opacity(c.a) {
-        let _ = write!(s, " {attr}-opacity=\"{o}\"");
-    }
-    Some(s)
 }
 
 impl Target for SvgTarget {
@@ -644,4 +613,35 @@ impl Target for SvgTarget {
     fn text_run(&mut self, run: &diacraft_render::TextRun<'_>) -> bool {
         crate::text::write_run(self, run)
     }
+/// Whether a text holds nothing but white space (Unicode's `White_Space`).
+fn is_blank(text: &str) -> bool {
+    text.chars().all(char::is_whitespace)
+}
+
+/// `<a href rel [target] [title]>` for a link the caller checked: the address and the title are escaped, a link that leaves the page opens with no `opener` and no referrer, and one the
+/// row asks to be in a new window gets `target="_blank"`.
+fn link_tag(link: &PageLink) -> String {
+    let mut tag = format!("<a href=\"{}\" rel=\"noopener noreferrer\"", escape(&link.href));
+    if link.new_window && !link.href.starts_with('#') {
+        tag.push_str(" target=\"_blank\"");
+    }
+    if !is_blank(&link.title) {
+        let _ = write!(tag, " title=\"{}\"", escape(&link.title));
+    }
+    tag.push_str(">\n");
+    tag
+}
+
+/// Owner, 2026-11-26: a shape's group in the file carries the SVG standard's own title and description. The group's `<title>` is the alt text's title and its `<desc>` the
+fn solid_attrs(attr: &str, c: Rgba) -> Option<String> {
+    if c.a == 0 {
+        return None;
+    }
+    let mut s = format!("{attr}=\"{}\"", hex(c));
+    if let Some(o) = opacity(c.a) {
+        let _ = write!(s, " {attr}-opacity=\"{o}\"");
+    }
+    Some(s)
+}
+
 }

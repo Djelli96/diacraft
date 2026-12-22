@@ -12,15 +12,6 @@ use crate::commands::{find_ui_command, known};
 use crate::ribbon::spec::{self, Ctl, Group, Slot, Tab};
 use crate::theme::Tokens;
 
-/// The system as the help's keys name it.
-fn platform(os: OperatingSystem) -> Platform {
-    match os {
-        OperatingSystem::Mac => Platform::Mac,
-        OperatingSystem::Windows => Platform::Windows,
-        _ => Platform::Linux,
-    }
-}
-
 /// A control of the ribbon, where it is.
 pub(super) struct Found {
     pub(super) tab: &'static Tab,
@@ -30,6 +21,53 @@ pub(super) struct Found {
     pub(super) ctl: &'static Ctl,
 }
 
+impl DiacraftApp {
+    /// A click on a link to a control: its tab opens and the control is outlined for two seconds. Nothing runs. A tab that is not showing now (a contextual
+    /// tab with nothing of its own selected, the Developer tab while it is off) is said in the status bar.
+    pub(crate) fn help_show_control(&mut self, id: &str) {
+        let Some(found) = control(id) else { return };
+        let label = found.ctl.label;
+        if !spec::visible_tabs(self.tab_context()).iter().any(|t| t.id == found.tab.id) {
+            // Where the control is, and why its tab is not showing (owner ruling).
+            self.set_notice(&format!("{label} is on the {} tab, {}.", found.tab.label, why_hidden(found.tab.id)));
+            return;
+        }
+        if self.execute("window.tab", &serde_json::json!({ "tab": found.tab.label })).is_err() {
+            return;
+        }
+        let until = self.clock.now().saturating_add(OUTLINE);
+        self.ui.help.outline = Some(Outline {
+            element: format!("ribbon.{}.{}", found.tab.label, found.top.id),
+            fold: format!("ribbon.{}.fold.{}", found.tab.label, found.group.id),
+            until,
+        });
+    }
+
+    /// Draws the outline of a control a link pointed at, over what this frame drew, until its time is up.
+    pub(crate) fn help_paint_outline(&mut self, ctx: &Context, t: &Tokens) {
+        let Some(outline) = &self.ui.help.outline else { return };
+        let now = self.clock.now();
+        if now >= outline.until {
+            self.ui.help.outline = None;
+            return;
+        }
+        let rect = self.drawn_element(&outline.element).or_else(|| self.drawn_element(&outline.fold));
+        let left = outline.until.saturating_sub(now);
+        // The ribbon draws the tab on the next frame: ask for it, and for the one that takes the outline away.
+        ctx.request_repaint_after(left);
+        let Some(rect) = rect else { return };
+        let painter = ctx.layer_painter(LayerId::new(Order::Foreground, Id::unique("help_outline")));
+        painter.rect_stroke(rect.expand(2.0), CornerRadius::same(4), Stroke::new(2.0, t.accent), StrokeKind::Outside);
+        self.note("help.outline", rect.expand(2.0), true);
+
+/// The system as the help's keys name it.
+fn platform(os: OperatingSystem) -> Platform {
+    match os {
+        OperatingSystem::Mac => Platform::Mac,
+        OperatingSystem::Windows => Platform::Windows,
+        _ => Platform::Linux,
+    }
+}
 /// The controls of a group with the control of its row each is in, the rows of menus too, and the launcher.
 pub(super) fn controls_of(group: &'static Group) -> Vec<(&'static Ctl, &'static Ctl)> {
     fn inside(top: &'static Ctl, ctl: &'static Ctl, out: &mut Vec<(&'static Ctl, &'static Ctl)>) {
@@ -115,43 +153,5 @@ fn why_hidden(id: &str) -> &'static str {
     }
 }
 
-impl DiacraftApp {
-    /// A click on a link to a control: its tab opens and the control is outlined for two seconds. Nothing runs. A tab that is not showing now (a contextual
-    /// tab with nothing of its own selected, the Developer tab while it is off) is said in the status bar.
-    pub(crate) fn help_show_control(&mut self, id: &str) {
-        let Some(found) = control(id) else { return };
-        let label = found.ctl.label;
-        if !spec::visible_tabs(self.tab_context()).iter().any(|t| t.id == found.tab.id) {
-            // Where the control is, and why its tab is not showing (owner ruling).
-            self.set_notice(&format!("{label} is on the {} tab, {}.", found.tab.label, why_hidden(found.tab.id)));
-            return;
-        }
-        if self.execute("window.tab", &serde_json::json!({ "tab": found.tab.label })).is_err() {
-            return;
-        }
-        let until = self.clock.now().saturating_add(OUTLINE);
-        self.ui.help.outline = Some(Outline {
-            element: format!("ribbon.{}.{}", found.tab.label, found.top.id),
-            fold: format!("ribbon.{}.fold.{}", found.tab.label, found.group.id),
-            until,
-        });
-    }
-
-    /// Draws the outline of a control a link pointed at, over what this frame drew, until its time is up.
-    pub(crate) fn help_paint_outline(&mut self, ctx: &Context, t: &Tokens) {
-        let Some(outline) = &self.ui.help.outline else { return };
-        let now = self.clock.now();
-        if now >= outline.until {
-            self.ui.help.outline = None;
-            return;
-        }
-        let rect = self.drawn_element(&outline.element).or_else(|| self.drawn_element(&outline.fold));
-        let left = outline.until.saturating_sub(now);
-        // The ribbon draws the tab on the next frame: ask for it, and for the one that takes the outline away.
-        ctx.request_repaint_after(left);
-        let Some(rect) = rect else { return };
-        let painter = ctx.layer_painter(LayerId::new(Order::Foreground, Id::unique("help_outline")));
-        painter.rect_stroke(rect.expand(2.0), CornerRadius::same(4), Stroke::new(2.0, t.accent), StrokeKind::Outside);
-        self.note("help.outline", rect.expand(2.0), true);
     }
 }

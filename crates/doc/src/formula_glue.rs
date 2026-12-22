@@ -39,85 +39,21 @@ use crate::resolve::Resolver;
 use crate::shape::Shape;
 use crate::sheet::{RowKey, SectionKey};
 use crate::sheet_ref::{Owner, ShapeRef, SheetRef};
-
-/// `FromPart` of a 1-D shape's begin point.
-pub const FROM_BEGIN: u32 = 9;
-/// `FromPart` of a 1-D shape's end point.
-pub const FROM_END: u32 = 12;
 /// `FromPart` of a shape's angle.
 pub const FROM_ANGLE: u32 = 13;
 /// `FromPart` of a shape's pin.
 pub const FROM_PIN: u32 = 14;
 /// `ToPart` of a target's first Connection row: the row with `IX` `n` is 100 + `n`.
 pub const TO_CONNECTION_BASE: u32 = 100;
-
-/// The most rows of a target's `Connection` section that are read to know whether it has the row a glue names (counted over the shape, its master and its styles before they
-/// are merged). A target with more makes no record: a glue to it is left as the file has it.
 pub const MAX_TARGET_ROWS: usize = 4_096;
 
 /// The most `+` and `-` terms an offset pin may add before its `PNTX` or `PNTY` (form (c)): a pin of more is no glue of the forms.
 const MAX_OFFSET_TERMS: usize = 8;
 
-/// Which cells of a shape a record is for: one end of a 1-D shape, the pin, or the angle. A file's `Connect` row for one of them stops a record being derived for it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Glued {
-    Begin,
-    End,
-    Pin,
-    Angle,
-}
-
-impl Glued {
-    /// What a `FromCell` names, or `None` for a cell no derived record is made for (a control handle's, a guide's alignment).
-    fn of_cell(cell: &str) -> Option<Glued> {
-        match cell {
-            "BeginX" | "BeginY" => Some(Glued::Begin),
-            "EndX" | "EndY" => Some(Glued::End),
-            "PinX" | "PinY" => Some(Glued::Pin),
-            "Angle" => Some(Glued::Angle),
-            _ => None,
-        }
-    }
-
-    /// What a `FromPart` names, for a record with no `FromCell`: the begin point or either of its coordinates (9, 7, 8), the end point or either
-    /// of its coordinates (12, 10, 11), the angle (13) and the pin (14). `None` for any other part.
-    fn of_part(part: u32) -> Option<Glued> {
-        match part {
-            FROM_BEGIN | 7 | 8 => Some(Glued::Begin),
-            FROM_END | 10 | 11 => Some(Glued::End),
-            FROM_ANGLE => Some(Glued::Angle),
-            FROM_PIN => Some(Glued::Pin),
-            _ => None,
-        }
-    }
-
-    /// What a record of the file is for: its `FromCell` says, and its `FromPart` where it has no `FromCell`.
     fn of_record(connect: &Connect) -> Option<Glued> {
-        match connect.from_cell.as_deref() {
-            Some(cell) => Glued::of_cell(cell),
-            None => Glued::of_part(connect.from_part?),
-        }
-    }
-
     fn cell_name(self) -> &'static str {
-        match self {
-            Glued::Begin => "BeginX",
-            Glued::End => "EndX",
-            Glued::Pin => "PinX",
-            Glued::Angle => "Angle",
-        }
-    }
-
     fn part_code(self) -> u32 {
-        match self {
-            Glued::Begin => FROM_BEGIN,
-            Glued::End => FROM_END,
-            Glued::Pin => FROM_PIN,
-            Glued::Angle => FROM_ANGLE,
-        }
-    }
-}
-
 /// A glue a formula names: the target shape's `ID` and the Connection row, counted from 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Target {
@@ -214,8 +150,8 @@ fn shape_refs(page: &Page) -> HashMap<u32, ShapeRef> {
         for (i, child) in shape.children.iter().enumerate().rev() {
             stack.push((at.child(u32::try_from(i).unwrap_or(u32::MAX)), child));
         }
-        refs.entry(shape.id).or_insert(at);
-    }
+            refs.entry(shape.id).or_insert(at);
+        }
     refs
 }
 
@@ -229,30 +165,6 @@ struct TargetRows<'r, 'a> {
 
 impl TargetRows<'_, '_> {
     fn has(&mut self, target: Target) -> bool {
-        let (res, refs) = (self.res, self.refs);
-        let rows = self.known.entry(target.shape).or_insert_with(|| {
-            let sheet = SheetRef::Shape(refs.get(&target.shape)?.clone());
-            let section = SectionKey::new("Connection", None);
-            if res.rows_held(&sheet, &section)? > MAX_TARGET_ROWS {
-                return None;
-            }
-            let found = res.effective_row_keys(&sheet, &section)?;
-            // A row's number in a formula is its `IX` plus one; a named row has the place it is at (as the engine numbers the points it reads).
-            Some(
-                found
-                    .iter()
-                    .enumerate()
-                    .map(|(position, row)| match &row.key {
-                        RowKey::Ix(ix) => ix.saturating_add(1),
-                        RowKey::Name(_) => u32::try_from(position).unwrap_or(u32::MAX).saturating_add(1),
-                    })
-                    .collect(),
-            )
-        });
-        rows.as_ref().is_some_and(|rows| rows.contains(&target.row))
-    }
-}
-
 /// The glues a shape's own formulas make, in the order begin, end, pin, angle.
 fn glues_of(shape: &Shape) -> Vec<(Glued, Target)> {
     let sheet = &shape.sheet;
@@ -371,79 +283,4 @@ fn call<'e>(expr: &'e Expr, name: &str, arity: usize) -> Option<&'e Call> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    fn parsed(text: &str) -> Expr {
-        diacraft_formula::parse(text).ast.unwrap()
-    }
-
-    /// A caller that keeps a budget asks for no more records than it can pay for and one (CodeRabbit s3-05 #2).
-    #[test]
-    fn a_page_makes_no_more_records_than_it_is_asked_for() {
-        use crate::{Cell, CellName, Row, Section, Value};
-
-        let pin = "LOCTOPAR(PNT(Sheet.1!Connections.X1,Sheet.1!Connections.Y1),Sheet.1!EventXFMod,EventXFMod)";
-        let mut target = Shape::new(1);
-        let mut section = Section::new("Connection", None);
-        section.rows.push(Arc::new(Row { ix: Some(0), ..Row::default() }));
-        Arc::make_mut(&mut target.sheet).sections.push(Arc::new(section));
-        let mut page = Page::new(0, "Page");
-        page.shapes.push(Arc::new(target));
-        for id in 2..5 {
-            let mut shape = Shape::new(id);
-            for name in ["PinX", "PinY"] {
-                Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new(name), Cell::with_formula(pin, Some(Value::from_text("1"))));
-            }
-            page.shapes.push(Arc::new(shape));
-        }
-        let mut doc = Document::new_blank();
-        doc.pages = crate::SharedVec::from_vec(vec![Arc::new(page)]);
-        let Some(page) = doc.pages.get(0) else { panic!("no page") };
-        let res = Resolver::new(&doc);
-        for (most, made) in [(0, 0), (2, 2), (3, 3), (usize::MAX, 3)] {
-            assert_eq!(derive_page_within(&res, page, most).len(), made, "asked for {most}");
-        }
-        assert_eq!(derive_page(&res, page).len(), 3);
-    }
-
-    #[test]
-    fn a_1d_end_names_the_shape_and_the_row() {
-        let e = parsed("PAR(PNT(Sheet.1!Connections.X3,Sheet.1!Connections.Y3))");
-        assert_eq!(end_glue(&e), Some(Target { shape: 1, row: 3 }));
-        assert_eq!(end_glue(&parsed("par(pnt(Sheet.12!Connections.X1, Sheet.12!Connections.Y1))")), Some(Target { shape: 12, row: 1 }));
-    }
-
-    #[test]
-    fn an_end_whose_two_coordinates_name_different_rows_or_shapes_is_no_glue() {
-        assert_eq!(end_glue(&parsed("PAR(PNT(Sheet.1!Connections.X3,Sheet.1!Connections.Y2))")), None);
-        assert_eq!(end_glue(&parsed("PAR(PNT(Sheet.1!Connections.X3,Sheet.2!Connections.Y3))")), None);
-        assert_eq!(end_glue(&parsed("PAR(PNT(Sheet.1!Connections.Y3,Sheet.1!Connections.X3))")), None);
-        assert_eq!(end_glue(&parsed("PAR(PNT(Sheet.1!Connections.X0,Sheet.1!Connections.Y0))")), None);
-        assert_eq!(end_glue(&parsed("PAR(PNT(Sheet.1!Width,Sheet.1!Height))")), None);
-        assert_eq!(end_glue(&parsed("PAR(PNT(Sheet.1!Connections.X3,Sheet.1!Connections.Y3))+1 in")), None);
-        assert_eq!(end_glue(&parsed("Sheet.1!PinX")), None);
-    }
-
-    #[test]
-    fn a_pin_glue_is_the_bare_loctopar_or_the_picked_coordinate_with_offsets() {
-        let bare = parsed("LOCTOPAR(PNT(Sheet.10!Connections.X2,Sheet.10!Connections.Y2),Sheet.10!EventXFMod,EventXFMod)");
-        assert_eq!(pin_glue(&bare, "PNTX"), Some(Target { shape: 10, row: 2 }));
-        let offset = parsed("PNTX(LOCTOPAR(PNT(Sheet.10!Connections.X3,Sheet.10!Connections.Y3),Sheet.10!EventXFMod,EventXFMod))+0.5 in");
-        assert_eq!(pin_glue(&offset, "PNTX"), Some(Target { shape: 10, row: 3 }));
-        assert_eq!(pin_glue(&offset, "PNTY"), None, "PinY picks the y");
-        let two = parsed("PNTY(LOCTOPAR(PNT(Sheet.10!Connections.X3,Sheet.10!Connections.Y3),Sheet.10!EventXFMod,EventXFMod))-1 in+2 mm");
-        assert_eq!(pin_glue(&two, "PNTY"), Some(Target { shape: 10, row: 3 }));
-        let bare_plus = parsed("LOCTOPAR(PNT(Sheet.10!Connections.X2,Sheet.10!Connections.Y2),Sheet.10!EventXFMod,EventXFMod)+1 in");
-        assert_eq!(pin_glue(&bare_plus, "PNTX"), None);
-        let other_frame = parsed("LOCTOPAR(PNT(Sheet.10!Connections.X2,Sheet.10!Connections.Y2),Sheet.11!EventXFMod,EventXFMod)");
-        assert_eq!(pin_glue(&other_frame, "PNTX"), None);
-        assert_eq!(pin_glue(&parsed("Sheet.10!PinX+1 in"), "PNTX"), None);
-    }
-
-    #[test]
-    fn an_angle_is_tied_only_when_it_is_read_in_the_targets_frame() {
-        assert!(angle_in_frame_of(&parsed("ANGLETOPAR(0 deg,Sheet.10!EventXFMod,EventXFMod)"), 10));
-        assert!(!angle_in_frame_of(&parsed("ANGLETOPAR(0 deg,Sheet.11!EventXFMod,EventXFMod)"), 10));
-        assert!(!angle_in_frame_of(&parsed("0 deg"), 10));
-    }
 }

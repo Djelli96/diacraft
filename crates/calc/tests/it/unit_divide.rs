@@ -1,16 +1,9 @@
-//! `*` and `/` rank alike and run left to right, so a number with a unit that follows a division binds to
-//! the division and the product takes the quotient: `Width/1 in*12` with a Width of 4 inches is `(4 in/1 in)*12`, 48.
-
 use diacraft_units::Unit::{Centimetre, Foot, Inch};
 
 use crate::{E, check_table_on};
 
 /// The cause of the finding was the name, not the arithmetic: `WIDTH` read as a cell that is not there (0), where the reference application read it as the cell `Width` (observed on the
 /// project's test PC, 2026-11-27, `User.Score = WIDTH/1 in*12` with a Width of 4 in giving 48). A cell the catalogue lists is named in any letter case.
-#[test]
-fn a_cell_the_catalogue_lists_is_named_in_any_letter_case() {
-    check_table_on(
-        |s| s.cell_u("Width", "4", "IN").cell_u("Height", "3", "IN").cell_u("PinX", "2", "IN"),
         &[
             ("case", "WIDTH", E::U(4.0, Inch)),
             ("case", "width", E::U(4.0, Inch)),
@@ -25,16 +18,6 @@ fn a_cell_the_catalogue_lists_is_named_in_any_letter_case() {
             ("case", "Sheet.1!WIDTH", E::U(4.0, Inch)),
             ("case", "Sheet.1!HEIGHT*2", E::U(6.0, Inch)),
         ],
-    );
-}
-
-/// A shape 4 inches wide.
-fn four_inches(s: diacraft_testkit::build::ShapeBuilder) -> diacraft_testkit::build::ShapeBuilder {
-    s.cell_u("Width", "4", "IN")
-}
-
-#[test]
-fn a_length_over_a_length_with_a_unit_is_a_plain_number_that_a_product_goes_on_with() {
     check_table_on(
         four_inches,
         &[

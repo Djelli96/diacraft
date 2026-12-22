@@ -24,6 +24,30 @@ use super::encode::{Encoder, MAX_KEPT_DEPTH};
 use super::escape::{base64_encode, base64_string, needs_base64};
 use super::vocab::{at, el};
 use crate::ns::Scope;
+// ---------------------------------------------------------------------------------------------------------------------- decoding
+
+/// What an object keeps without a field, gathered from its children as they are read.
+#[derive(Default)]
+pub(super) struct Rest {
+    pub raw: RawAttrs,
+    pub kept: Passthrough,
+}
+
+struct Frame<'a> {
+    name: String,
+    attrs: RawAttrs,
+    children: Vec<RawNode>,
+    rest: std::slice::Iter<'a, Node>,
+    sc: Scope<Ours>,
+}
+enum Step<'a> {
+    Open(&'a El, Scope<Ours>),
+    Attr(&'a El, Scope<Ours>),
+    Leaf(RawNode),
+    Skip,
+    Ignore,
+    Close,
+}
 
 // ---------------------------------------------------------------------------------------------------------------------- encoding
 
@@ -132,15 +156,6 @@ impl Encoder<'_> {
         self.raw_attrs(&mut el, &e.attrs)?;
         Ok(el)
     }
-}
-
-// ---------------------------------------------------------------------------------------------------------------------- decoding
-
-/// What an object keeps without a field, gathered from its children as they are read.
-#[derive(Default)]
-pub(super) struct Rest {
-    pub raw: RawAttrs,
-    pub kept: Passthrough,
 }
 
 impl Dec<'_> {
@@ -255,21 +270,6 @@ impl Dec<'_> {
     /// A kept element and everything in it, as a [`RawElement`]. The copy keeps its own stack, at most [`MAX_KEPT_DEPTH`] levels deep, and every
     /// element and string is charged once, before it is stored. `csc` is the scope inside `root`.
     pub(super) fn raw_element(&mut self, root: &El, csc: &Scope<Ours>) -> Result<RawElement, CodecError> {
-        struct Frame<'a> {
-            name: String,
-            attrs: RawAttrs,
-            children: Vec<RawNode>,
-            rest: std::slice::Iter<'a, Node>,
-            sc: Scope<Ours>,
-        }
-        enum Step<'a> {
-            Open(&'a El, Scope<Ours>),
-            Attr(&'a El, Scope<Ours>),
-            Leaf(RawNode),
-            Skip,
-            Ignore,
-            Close,
-        }
         let first_name = self.element_name(root, csc)?;
         self.charge_children(root.elements().count())?;
         let first = Frame { name: first_name, attrs: RawAttrs::new(), children: Vec::new(), rest: root.children.iter(), sc: csc.clone() };
@@ -278,28 +278,6 @@ impl Dec<'_> {
             let step = {
                 let Some(top) = stack.last_mut() else { return Err(CodecError::malformed(self.part(), "a kept element with no frame")) };
                 match top.rest.next() {
-                    Some(Node::El(c)) => {
-                        let ksc = self.enter(&top.sc, c)?;
-                        if !ksc.is_ours(c) {
-                            Step::Skip
-                        } else if c.local() == el::ATTR {
-                            Step::Attr(c, ksc)
-                        } else if c.local() == el::KEPT_EL {
-                            Step::Open(c, ksc)
-                        } else if c.local() == el::LONG {
-                            // Read with the fields of the element's own attributes.
-                            Step::Ignore
-                        } else {
-                            match self.node_of(c, &ksc)? {
-                                Some(n) => Step::Leaf(n),
-                                None => Step::Skip,
-                            }
-                        }
-                    }
-                    // The text between the elements of the data form is layout, which the codec never writes.
-                    Some(_) => Step::Ignore,
-                    None => Step::Close,
-                }
             };
             match step {
                 Step::Skip => self.saw_unknown(),
@@ -336,6 +314,28 @@ impl Dec<'_> {
                 }
             }
         }
+            Some(Node::El(c)) => {
+                let ksc = self.enter(&top.sc, c)?;
+                if !ksc.is_ours(c) {
+                    Step::Skip
+                } else if c.local() == el::ATTR {
+                    Step::Attr(c, ksc)
+                } else if c.local() == el::KEPT_EL {
+                    Step::Open(c, ksc)
+                } else if c.local() == el::LONG {
+                    // Read with the fields of the element's own attributes.
+                    Step::Ignore
+                } else {
+                    match self.node_of(c, &ksc)? {
+                        Some(n) => Step::Leaf(n),
+                        None => Step::Skip,
+                    }
+                }
+            }
+            // The text between the elements of the data form is layout, which the codec never writes.
+            Some(_) => Step::Ignore,
+            None => Step::Close,
+                }
     }
 
     /// The name an `el` element holds, with its items charged.

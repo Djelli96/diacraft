@@ -13,35 +13,6 @@ use super::{BlobId, CodecError, blob_path};
 /// The bytes the part of a kept blob costs beside its bytes: the part's strings, its manifest and its place in the document's list.
 const KEPT_BLOB_BYTES: u64 = 512;
 
-/// The number a field named `key` with the text `value` gives a blob, in the two forms an attribute has (3.1): `blob` and `blob-b64`.
-fn number_of_attr(key: &str, value: &str) -> Option<u32> {
-    match key {
-        "blob" => value.parse().ok(),
-        "blob-b64" => base64_string(value)?.parse().ok(),
-        _ => None,
-    }
-}
-
-/// The numbers `root` names, in every form of 3.1: an attribute `blob` or `blob-b64` on any element in it, and a child `s` with `n="blob"` (whose text is base64 when
-/// it says `b64="1"`). **It reads every element in it whatever it is called**, since what a newer version wrote is not known to this one.
-pub(super) fn blobs_named_by(root: &RawElement) -> Vec<u32> {
-    let mut named: Vec<u32> = Vec::new();
-    let mut stack: Vec<&RawElement> = vec![root];
-    while let Some(el) = stack.pop() {
-        named.extend(el.attrs.iter().filter_map(|(k, v)| number_of_attr(k, v)));
-        if el.name.rsplit(':').next() == Some("s") && el.attrs.get("n") == Some("blob") {
-            let text: String = el.children.iter().filter_map(|n| if let RawNode::Text(t) = n { Some(&**t) } else { None }).collect();
-            let b64 = matches!(el.attrs.get("b64"), Some("1" | "true"));
-            let number: Option<u32> = if b64 { base64_string(&text).and_then(|t| t.parse().ok()) } else { text.parse().ok() };
-            named.extend(number);
-        }
-        stack.extend(el.children.iter().filter_map(|n| if let RawNode::Element(e) = n { Some(e) } else { None }));
-    }
-    named.sort_unstable();
-    named.dedup();
-    named
-}
-
 impl Dec<'_> {
     /// Holds the blobs that the unknown attributes `pairs` of one object name (what `native_attrs` keeps, as written).
     pub(super) fn hold_named_by_attrs(&mut self, pairs: &[(String, String)]) -> Result<(), CodecError> {
@@ -92,6 +63,35 @@ impl Dec<'_> {
             })
             .collect()
     }
+}
+
+/// The number a field named `key` with the text `value` gives a blob, in the two forms an attribute has (3.1): `blob` and `blob-b64`.
+fn number_of_attr(key: &str, value: &str) -> Option<u32> {
+    match key {
+        "blob" => value.parse().ok(),
+        "blob-b64" => base64_string(value)?.parse().ok(),
+        _ => None,
+    }
+}
+
+/// The numbers `root` names, in every form of 3.1: an attribute `blob` or `blob-b64` on any element in it, and a child `s` with `n="blob"` (whose text is base64 when
+/// it says `b64="1"`). **It reads every element in it whatever it is called**, since what a newer version wrote is not known to this one.
+pub(super) fn blobs_named_by(root: &RawElement) -> Vec<u32> {
+    let mut named: Vec<u32> = Vec::new();
+    let mut stack: Vec<&RawElement> = vec![root];
+    while let Some(el) = stack.pop() {
+        named.extend(el.attrs.iter().filter_map(|(k, v)| number_of_attr(k, v)));
+        if el.name.rsplit(':').next() == Some("s") && el.attrs.get("n") == Some("blob") {
+            let text: String = el.children.iter().filter_map(|n| if let RawNode::Text(t) = n { Some(&**t) } else { None }).collect();
+            let b64 = matches!(el.attrs.get("b64"), Some("1" | "true"));
+            let number: Option<u32> = if b64 { base64_string(&text).and_then(|t| t.parse().ok()) } else { text.parse().ok() };
+            named.extend(number);
+        }
+        stack.extend(el.children.iter().filter_map(|n| if let RawNode::Element(e) = n { Some(e) } else { None }));
+    }
+    named.sort_unstable();
+    named.dedup();
+    named
 }
 
 #[cfg(test)]

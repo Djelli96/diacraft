@@ -70,10 +70,6 @@ pub mod limits;
 pub mod model;
 pub mod ns;
 mod orders;
-pub mod passthrough;
-pub mod patch;
-pub mod price;
-pub mod read;
 
 #[cfg(kani)]
 mod kani_proofs;

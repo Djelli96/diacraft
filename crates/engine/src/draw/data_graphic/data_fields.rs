@@ -44,67 +44,6 @@ pub const MAX_PAGE_FIELDS: usize = 512;
 /// The title of the node of the Shape Data fields that no data set names (the owner's ruling (a)).
 pub const SHAPE_DATA: &str = "Shape Data";
 
-/// A field's name as it is compared: in any letter case, as a data graphic reads it.
-fn key_of(label: &str) -> String {
-    label.to_lowercase()
-}
-
-/// Whether two names are one field.
-pub fn same_field(a: &str, b: &str) -> bool {
-    key_of(a) == key_of(b)
-}
-
-/// Whether an item can write `label` in braces, so that it can be listed.
-pub(crate) fn usable(label: &str) -> bool {
-    !label.trim().is_empty() && !label.contains(['{', '}']) && label.chars().count() < definition::MAX_FIELD_CHARS - 1
-}
-
-/// Whether a column holds numbers or amounts of money, as a Data Bar draws them.
-fn numbers(kind: ColumnType) -> bool {
-    matches!(kind, ColumnType::Number | ColumnType::Currency)
-}
-
-/// The data sets that have a node, in the order of the External Data window's tabs: one that a file keeps out of its window has none.
-fn listed_sets(doc: &Document) -> impl Iterator<Item = &DataSet> {
-    doc.data_sets.tab_order().into_iter().filter_map(move |id| doc.data_sets.get(id)).map(|set| &**set).filter(|set| set.settings().shown_in_window())
-}
-
-/// The columns of a data set that its node lists, in display order: those that show (a hidden one is not listed) whose name an item can write.
-fn listed_columns(set: &DataSet) -> impl Iterator<Item = &Column> {
-    set.columns_in_window().into_iter().filter(|c| c.visible && usable(&c.display_name))
-}
-
-/// Whether the shapes a tick is about have an item of a field.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tick {
-    /// None of them has one.
-    Off,
-    /// Some have one and some do not.
-    Mixed,
-    /// Each of them has one.
-    On,
-}
-
-impl Tick {
-    /// What `with` shapes that have an item, of `of` shapes, come to.
-    pub fn of(with: usize, of: usize) -> Tick {
-        match with {
-            0 => Tick::Off,
-            n if n >= of => Tick::On,
-            _ => Tick::Mixed,
-        }
-    }
-
-    /// The word the commands say it by.
-    pub fn word(self) -> &'static str {
-        match self {
-            Tick::Off => "none",
-            Tick::Mixed => "some",
-            Tick::On => "all",
-        }
-    }
-}
-
 /// An item of a field on a shape: the one Configure edits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItemAt {
@@ -147,28 +86,6 @@ pub struct FieldNode {
     pub fields: Vec<PageField>,
 }
 
-/// The data fields of a page.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PageFields {
-    /// A node for each data set, in the order of the tabs, then Shape Data when it has a field.
-    pub nodes: Vec<FieldNode>,
-    /// How many more fields there are than are listed.
-    pub left_out: usize,
-}
-
-impl PageFields {
-    /// The first field listed that is called `label`, in any letter case.
-    pub fn find(&self, label: &str) -> Option<&PageField> {
-        let wanted = key_of(label);
-        self.nodes.iter().flat_map(|n| &n.fields).find(|f| key_of(&f.label) == wanted)
-    }
-}
-
-/// Whether `item` reads the field called `label`, in any letter case.
-pub fn reads(item: &Item, label: &str) -> bool {
-    braced(&item.field).is_some_and(|field| same_field(field, label))
-}
-
 // ---- reading ------------------------------------------------------------------------------------------------------------------
 
 /// A field of a shape.
@@ -207,6 +124,34 @@ struct PageRead {
     read_by: HashMap<String, HashSet<String>>,
 }
 
+/// What a change of the pane did.
+#[derive(Debug, Default)]
+pub struct Changed {
+    /// The ids of the shapes whose data graphic changed, in the order meant.
+    pub shapes: Vec<u32>,
+    /// The highest shape id given on each page that has been given one: the session keeps it so that the id is not given again.
+    pub highest: HashMap<u32, u32>,
+}
+
+/// The shapes a change is for.
+struct Meant<'a> {
+    page: u32,
+    /// Their places among the page's shapes.
+    targets: &'a [usize],
+    /// By page, the highest shape id already given.
+    floors: HashMap<u32, u32>,
+}
+
+/// The data graphic that holds some shapes' items.
+struct Graphic {
+    name: String,
+    /// It was changed where it was, so every shape that has it is to be drawn again; else the shapes meant are to be given it.
+    in_place: bool,
+}
+
+/// A data graphic's name in lower case (or none), and the shapes meant that have it.
+type Group<'r> = (Option<&'r str>, Vec<&'r Held>);
+
 impl PageRead {
     fn graphic_of(&self, shape: &Held) -> Option<&Definition> {
         shape.graphic.as_ref().and_then(|name| self.graphics.get(name))
@@ -242,6 +187,41 @@ impl Held {
     fn field(&self, key: &str) -> Option<&ShapeField> {
         self.fields.iter().find(|f| f.key == key)
     }
+/// A field's name as it is compared: in any letter case, as a data graphic reads it.
+fn key_of(label: &str) -> String {
+    label.to_lowercase()
+}
+
+/// Whether two names are one field.
+pub fn same_field(a: &str, b: &str) -> bool {
+    key_of(a) == key_of(b)
+}
+
+/// Whether an item can write `label` in braces, so that it can be listed.
+pub(crate) fn usable(label: &str) -> bool {
+    !label.trim().is_empty() && !label.contains(['{', '}']) && label.chars().count() < definition::MAX_FIELD_CHARS - 1
+}
+
+/// Whether a column holds numbers or amounts of money, as a Data Bar draws them.
+fn numbers(kind: ColumnType) -> bool {
+    matches!(kind, ColumnType::Number | ColumnType::Currency)
+}
+
+/// The data sets that have a node, in the order of the External Data window's tabs: one that a file keeps out of its window has none.
+fn listed_sets(doc: &Document) -> impl Iterator<Item = &DataSet> {
+    doc.data_sets.tab_order().into_iter().filter_map(move |id| doc.data_sets.get(id)).map(|set| &**set).filter(|set| set.settings().shown_in_window())
+}
+
+/// The columns of a data set that its node lists, in display order: those that show (a hidden one is not listed) whose name an item can write.
+fn listed_columns(set: &DataSet) -> impl Iterator<Item = &Column> {
+    set.columns_in_window().into_iter().filter(|c| c.visible && usable(&c.display_name))
+}
+
+/// Whether `item` reads the field called `label`, in any letter case.
+pub fn reads(item: &Item, label: &str) -> bool {
+    braced(&item.field).is_some_and(|field| same_field(field, label))
+}
+
 }
 
 /// The shape's fields that are shown, each name once, with what each holds. A shape whose data cannot be read has none.
@@ -345,64 +325,8 @@ struct Listing {
     columns_left_out: usize,
     /// The names of Shape Data past the limit.
     fields_left_out: HashSet<String>,
-}
-
-impl Listing {
-    /// The field compared as `key`, made when it is new.
-    fn tally(&mut self, key: &str, column_number: bool) -> usize {
-        if let Some(at) = self.places.get(key) {
-            if let Some(tally) = self.tallies.get_mut(*at) {
-                tally.column_number &= column_number;
-            }
-            return *at;
-        }
-        self.places.insert(key.to_owned(), self.tallies.len());
-        self.tallies.push(Tally { number: true, column_number, holders: 0, reached: 0, with: 0, item: None });
-        self.tallies.len() - 1
-    }
-
-    /// A node for a data set, with its columns.
     fn data_set(&mut self, set: &DataSet) {
-        let mut entries = Vec::new();
-        for column in listed_columns(set) {
-            let key = key_of(&column.display_name);
-            self.named.insert(key.clone());
-            if self.rows >= MAX_PAGE_FIELDS {
-                self.columns_left_out += 1;
-                continue;
-            }
-            self.rows += 1;
-            let at = self.tally(&key, numbers(column.kind));
-            entries.push((column.display_name.to_string(), at));
-        }
-        self.nodes.push(Listed { source: Source::DataSet(set.id()), title: set.name().to_owned(), entries });
-    }
-
-    /// The field a shape holds, in the row of Shape Data it makes when no data set names it. `None` for a field past the limit.
     fn held(&mut self, field: &ShapeField) -> Option<&mut Tally> {
-        let at = match self.places.get(&field.key).copied() {
-            Some(at) => at,
-            None if self.named.contains(&field.key) => return None,
-            None if self.rows >= MAX_PAGE_FIELDS => {
-                self.fields_left_out.insert(field.key.clone());
-                return None;
-            }
-            None => {
-                self.rows += 1;
-                let at = self.tally(&field.key, true);
-                if !matches!(self.nodes.last(), Some(Listed { source: Source::ShapeData, .. })) {
-                    self.nodes.push(Listed { source: Source::ShapeData, title: SHAPE_DATA.to_owned(), entries: Vec::new() });
-                }
-                if let Some(node) = self.nodes.last_mut() {
-                    node.entries.push((field.label.clone(), at));
-                }
-                at
-            }
-        };
-        self.tallies.get_mut(at)
-    }
-}
-
 /// The data fields of a page. `ids` names the shapes the ticks and the item are about; without it each tick is about the shapes that hold its field.
 pub fn page_fields(doc: &Document, page: u32, ids: Option<&[u32]>) -> Result<PageFields, Problem> {
     let read = read_page(doc, page)?;
@@ -496,15 +420,6 @@ fn new_item(doc: &Document, read: &PageRead, targets: &[usize], label: &str) -> 
     let number = holds_number(meant, &key).or_else(|| holds_number(read.shapes.iter(), &key)).unwrap_or_else(|| columns_hold_numbers(doc, &key));
     let kind = last.unwrap_or(if number { ItemType::DataBar } else { ItemType::Text });
     Item::new(kind, &format!("{{{label}}}"))
-}
-
-/// What a change of the pane did.
-#[derive(Debug, Default)]
-pub struct Changed {
-    /// The ids of the shapes whose data graphic changed, in the order meant.
-    pub shapes: Vec<u32>,
-    /// The highest shape id given on each page that has been given one: the session keeps it so that the id is not given again.
-    pub highest: HashMap<u32, u32>,
 }
 
 /// Why no shape can be given an item of the field labelled `label`.
@@ -628,9 +543,6 @@ fn users_of(doc: &Document) -> Result<HashMap<String, HashSet<(u32, u32)>>, Prob
     Ok(users)
 }
 
-/// A data graphic's name in lower case (or none), and the shapes meant that have it.
-type Group<'r> = (Option<&'r str>, Vec<&'r Held>);
-
 /// The shapes meant that have the same data graphic (or none), in the order they are meant.
 fn groups<'r>(read: &'r PageRead, targets: &[usize]) -> Vec<Group<'r>> {
     let mut found: Vec<Group<'r>> = Vec::new();
@@ -646,15 +558,6 @@ fn groups<'r>(read: &'r PageRead, targets: &[usize]) -> Vec<Group<'r>> {
         }
     }
     found
-}
-
-/// The shapes a change is for.
-struct Meant<'a> {
-    page: u32,
-    /// Their places among the page's shapes.
-    targets: &'a [usize],
-    /// By page, the highest shape id already given.
-    floors: HashMap<u32, u32>,
 }
 
 /// Changes the items of the data graphics of the shapes meant. `edit` is given a shape's data graphic, if it has one, and answers its new items, or `None` to leave it.
@@ -707,13 +610,6 @@ fn change(
     Ok(Changed { shapes: changed, highest: floors })
 }
 
-/// The data graphic that holds some shapes' items.
-struct Graphic {
-    name: String,
-    /// It was changed where it was, so every shape that has it is to be drawn again; else the shapes meant are to be given it.
-    in_place: bool,
-}
-
 /// The data graphic that holds `items` for some shapes: `base` itself, changed in place, unless it is `shared` with shapes that are not meant; else one the drawing
 /// has with the same content; else a new one.
 fn graphic_for(doc: &mut Document, base: Option<&Definition>, items: Vec<Item>, shared: bool) -> Result<Graphic, Problem> {
@@ -746,23 +642,4 @@ fn graphic_for(doc: &mut Document, base: Option<&Definition>, items: Vec<Item>, 
 
 #[cfg(kani)]
 mod kani_proofs {
-    //! The tick of a field in the Data Graphic Fields pane, `Tick::of`.
-    use super::Tick;
-
-    /// `Tick::of` for **every** pair of counts: off exactly when no shape has an item, on exactly when some have one and they are at least all the shapes asked about,
-    /// and mixed exactly when some but fewer than those have one. A count of 0 shapes asked about with none that has an item is off.
-    #[kani::proof]
-    fn a_tick_is_off_for_none_on_for_all_and_mixed_for_some() {
-        let with: usize = kani::any();
-        let of: usize = kani::any();
-        let tick = Tick::of(with, of);
-        assert_eq!(tick == Tick::Off, with == 0);
-        assert_eq!(tick == Tick::On, with > 0 && with >= of);
-        assert_eq!(tick == Tick::Mixed, with > 0 && with < of);
-        kani::cover!(tick == Tick::Off, "none");
-        kani::cover!(tick == Tick::Mixed, "some");
-        kani::cover!(tick == Tick::On, "all");
-        kani::cover!((with == 0) & (of == 0), "no shapes at all");
-        kani::cover!((with > of) & (of > 0), "more with an item than were asked about");
-    }
 }

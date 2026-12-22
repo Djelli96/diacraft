@@ -21,25 +21,6 @@
 //! **What this does not do** (and what a later task could): swapping the fonts of one theme for another's (the colours alone are the colour sets, and the effects and
 //! connectors the schemes). A shape put on a page that has a theme follows it in the same undo step while the person's Apply Theme to New Shapes
 //! is on, and keeps its own look while it is off ([`new_shapes`]).
-
-mod allow;
-mod apply;
-mod carry;
-mod catalogue;
-mod color_sets;
-mod composite;
-mod custom;
-mod kit;
-mod masters;
-mod new_colours;
-mod palette;
-mod preview;
-mod remove;
-mod sample;
-mod scheme_catalogue;
-mod schemes;
-mod style;
-
 pub use allow::{Allowed, set_allowed, themes_allowed};
 pub(crate) use apply::recalculate_after_styles;
 pub use apply::{
@@ -65,6 +46,3 @@ pub use remove::{REMOVED_CELLS, Removed, can_remove_theme, remove_theme};
 pub use sample::scheme_sample;
 pub(crate) use schemes::theme_refusal;
 pub use schemes::{OfferedScheme, find_scheme, offered_schemes};
-#[cfg(feature = "stencil-tables")]
-pub(crate) use style::selection_numbers;
-pub use style::{Base, DEFAULT_GRAPHIC_STYLE_NAME, THEME_STYLE_NAME, default_graphic_style_id, theme_style_id};

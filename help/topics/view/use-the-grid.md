@@ -41,3 +41,12 @@ The page's grid settings decide how close the lines may come. A fine grid shows 
 With [Snap](ctl:SnapToggle) and [Snap to Grid](ctl:SnapToGrid) on, a shape you drag or draw comes to the nearest line of the grid that you see, the lightest lines as well as the major ones. An arrow key moves the selected shape to the next line in that direction, or to the next place it can snap to when one is nearer. Hold Alt while you drag to place a shape without snapping.
 
 Because the grid follows the zoom, the lines a shape snaps to change with it: zoom in to place shapes more finely, zoom out to place them on larger steps.
+
+| Setting | What it does |
+|---|---|
+| Subdivisions | How many tick marks a ruler shows: Fine, Normal or Coarse. |
+| Ruler zero | Where a ruler reads 0, from the page's left edge, or up from its bottom edge. |
+| Grid spacing | Fine, Normal and Coarse change the lines as you zoom. Fixed keeps them the same distance apart at every zoom. |
+| Minimum spacing | The smallest gap between two lines. For a fixed grid it is the gap itself, and it must be more than 0. |
+| Grid origin | Where the grid starts, from the page's left edge, or up from its bottom edge. |
+

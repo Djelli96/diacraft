@@ -14,20 +14,6 @@ pub(crate) enum Step {
     Up,
 }
 
-/// A percentage after one step, kept from 0 to 100 and to hundredths of a percent.
-pub(crate) fn stepped(percent: f64, step: Step) -> f64 {
-    let moved = match step {
-        Step::Down => percent - 1.0,
-        Step::Up => percent + 1.0,
-    };
-    ((moved * 100.0).round() / 100.0).clamp(0.0, 100.0)
-}
-
-/// Whether a percentage has room to step down and up.
-pub(crate) fn room(percent: f64) -> (bool, bool) {
-    (percent > 0.0, percent < 100.0)
-}
-
 impl DiacraftApp {
     /// The two buttons of the field called `name`, in a row under it, named `{name}.down` and `{name}.up`: `live` says whether each one can step, `words` what a screen reader
     /// hears for each. → the button pressed.
@@ -46,6 +32,20 @@ impl DiacraftApp {
         });
         pressed
     }
+}
+
+/// A percentage after one step, kept from 0 to 100 and to hundredths of a percent.
+pub(crate) fn stepped(percent: f64, step: Step) -> f64 {
+    let moved = match step {
+        Step::Down => percent - 1.0,
+        Step::Up => percent + 1.0,
+    };
+    ((moved * 100.0).round() / 100.0).clamp(0.0, 100.0)
+}
+
+/// Whether a percentage has room to step down and up.
+pub(crate) fn room(percent: f64) -> (bool, bool) {
+    (percent > 0.0, percent < 100.0)
 }
 
 #[cfg(test)]

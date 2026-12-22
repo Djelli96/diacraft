@@ -21,22 +21,6 @@ pub const KEY_PREFIX: &str = "diacraft.myshapes/";
 /// The most keys a listing of the storage looks at.
 const MAX_KEYS: usize = 10_000;
 
-/// The key a file has in the storage.
-pub fn key_of(name: &MyShapesName) -> String {
-    format!("{KEY_PREFIX}{}", name.as_str())
-}
-
-/// The bytes that `encoded` base64 text stands for, from its length alone: three for every four characters less the padding. Never more than the text decodes to.
-pub fn decoded_len(encoded: &str) -> usize {
-    let padding = encoded.bytes().rev().take(2).filter(|b| *b == b'=').count();
-    (encoded.len() / 4).saturating_mul(3).saturating_sub(padding)
-}
-
-/// The characters base64 gives `bytes` bytes: four for every three, rounded up, or `None` when that is more than a count can hold.
-pub fn encoded_len(bytes: usize) -> Option<usize> {
-    bytes.div_ceil(3).checked_mul(4)
-}
-
 /// [`MyShapesStore`] over a [`Storage`]: the files of My Shapes as keys, within the budget.
 pub struct BrowserStore<S: Storage> {
     storage: S,
@@ -128,4 +112,20 @@ impl<S: Storage> MyShapesStore for BrowserStore<S> {
     fn kept_in(&self) -> KeptIn {
         KeptIn::Browser
     }
+/// The key a file has in the storage.
+pub fn key_of(name: &MyShapesName) -> String {
+    format!("{KEY_PREFIX}{}", name.as_str())
+}
+
+/// The bytes that `encoded` base64 text stands for, from its length alone: three for every four characters less the padding. Never more than the text decodes to.
+pub fn decoded_len(encoded: &str) -> usize {
+    let padding = encoded.bytes().rev().take(2).filter(|b| *b == b'=').count();
+    (encoded.len() / 4).saturating_mul(3).saturating_sub(padding)
+}
+
+/// The characters base64 gives `bytes` bytes: four for every three, rounded up, or `None` when that is more than a count can hold.
+pub fn encoded_len(bytes: usize) -> Option<usize> {
+    bytes.div_ceil(3).checked_mul(4)
+}
+
 }

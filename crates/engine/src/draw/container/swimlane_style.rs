@@ -16,6 +16,10 @@
 //!   page, whose lanes are measured in the master's inches, stays in them when a person applies a style. A frame with no style takes the paper inch.
 //! * A style is **one undo step** ("Apply Style", the command's), and the style a structure has already makes none. A pool keeps BPMN's look, and a structure another program drew keeps its own cells.
 
+pub use crate::stencil::container::BAR_INK;
+pub use crate::stencil::swimlane::{
+    DEFAULT_FLOWCHART_STYLE, EDGE_INK, FILL_INK, FLOWCHART_STYLE_COLUMNS, FLOWCHART_STYLES, FlowchartStyle, find_flowchart_style,
+};
 use diacraft_doc::{CellAddr, Document, Lookup, RowKey, ShapeRef, SheetRef};
 
 use super::lists::{Anchor, Role, Trigger, direction, is_pool, own_role, relayout, right_to_left};
@@ -27,10 +31,9 @@ use crate::stencil::container::{BAND_ROW, STYLE_ROW};
 use crate::stencil::container::{BAR_TEXT, Bars, FRAME_BAR_EDGE_STYLE, FRAME_BAR_STYLE, LANE_BAR_STYLE, Side, colour, find_style};
 use crate::stencil::swimlane::FLOWCHART_STYLE_ROW;
 
-pub use crate::stencil::container::BAR_INK;
-pub use crate::stencil::swimlane::{
-    DEFAULT_FLOWCHART_STYLE, EDGE_INK, FILL_INK, FLOWCHART_STYLE_COLUMNS, FLOWCHART_STYLES, FlowchartStyle, find_flowchart_style,
-};
+/// The size of the drawing [`sample`] makes, in inches.
+pub const SAMPLE_WIDTH: f64 = 3.6;
+pub const SAMPLE_HEIGHT: f64 = 2.4;
 
 /// The words of a style that is none: the table's ids.
 pub fn unknown_words(word: &str) -> String {
@@ -289,9 +292,6 @@ pub(super) fn follow(doc: &mut Document, page: u32, part: u32, strip: Option<f64
     }
 }
 
-/// The size of the drawing [`sample`] makes, in inches.
-pub const SAMPLE_WIDTH: f64 = 3.6;
-pub const SAMPLE_HEIGHT: f64 = 2.4;
 
 /// A drawing of a structure of two lanes and two phases with no words, wearing the style `id` by the very change `swimlane.style` makes: what the Style gallery draws its pictures of, so that a tile
 /// cannot show a look the command does not make.

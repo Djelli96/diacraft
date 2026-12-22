@@ -35,35 +35,11 @@ trait Compositor: Send + Sync {
 
 /// The compositor of the session.
 struct Session;
-
-impl Compositor for Session {
-    fn mime_types(&self) -> Result<Vec<String>, paste::Error> {
-        paste::get_mime_types_ordered(ClipboardType::Regular, Seat::Unspecified)
-    }
-
-    fn contents(&self, mime: &str) -> Result<OwnedFd, paste::Error> {
-        paste::get_contents(ClipboardType::Regular, Seat::Unspecified, PasteType::Specific(mime)).map(|(pipe, _)| OwnedFd::from(pipe))
-    }
-}
-
-/// The reads' round trips to the compositor, each made on a thread of its own so that the wait for it ends by the deadline: the library has no time limit,
-/// and a compositor that stops answering keeps its thread. While one such thread still waits no other is made, and the next call is
-/// [`ClipboardError::Busy`]: a compositor that hangs costs one thread, not one for each key press.
-#[derive(Clone)]
 struct Asking {
     compositor: Arc<dyn Compositor>,
     waiting: Arc<AtomicBool>,
 }
-
-/// Says a call has ended when it is let go, a panic's unwinding included.
 struct Waiting(Arc<AtomicBool>);
-
-impl Drop for Waiting {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
-    }
-}
-
 impl Asking {
     #[cfg(test)]
     fn new(compositor: Arc<dyn Compositor>) -> Asking {
@@ -72,52 +48,11 @@ impl Asking {
 
     /// What `call` gives of the compositor, by `deadline`.
     fn ask<T: Send + 'static>(&self, deadline: Instant, call: impl FnOnce(&dyn Compositor) -> T + Send + 'static) -> Result<T, ClipboardError> {
-        if self.waiting.swap(true, Ordering::SeqCst) {
-            return Err(ClipboardError::Busy);
-        }
-        let waiting = Waiting(Arc::clone(&self.waiting));
-        let compositor = Arc::clone(&self.compositor);
-        let (report, reported) = mpsc::sync_channel(1);
-        std::thread::Builder::new()
-            .name("diacraft-clipboard-wayland-read".to_owned())
-            .spawn(move || {
-                let answer = {
-                    let _waiting = waiting;
-                    call(compositor.as_ref())
-                };
-                // Nobody listens when the program gave up waiting.
-                let _ = report.send(answer);
-            })
-            .map_err(|why| ClipboardError::Failed(format!("no clipboard thread: {why}")))?;
-        reported.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|why| match why {
-            mpsc::RecvTimeoutError::Timeout => ClipboardError::Timeout,
-            mpsc::RecvTimeoutError::Disconnected => ClipboardError::Failed("the clipboard thread stopped".to_owned()),
-        })
-    }
-}
-
 /// A client of the compositor's clipboard.
 pub struct Wayland {
     /// While the thread serving our copy runs: `false` once another program took the clipboard.
     held: Option<Arc<AtomicBool>>,
     asking: Asking,
-}
-
-/// What a paste error says when there is nothing to paste.
-fn nothing(why: &paste::Error) -> bool {
-    matches!(why, paste::Error::NoSeats | paste::Error::ClipboardEmpty | paste::Error::NoMimeType)
-}
-
-/// The names the clipboard lists, by `deadline`; empty when it holds nothing.
-fn listed(asking: &Asking, deadline: Instant) -> Result<Vec<String>, ClipboardError> {
-    match asking.ask(deadline, |compositor| compositor.mime_types())? {
-        Ok(names) => Ok(names),
-        Err(why) if nothing(&why) => Ok(Vec::new()),
-        Err(why @ (paste::Error::MissingProtocol { .. } | paste::Error::WaylandConnection(_) | paste::Error::SocketOpenError(_))) => {
-            Err(ClipboardError::Unavailable(format!("{why}")))
-        }
-        Err(why) => Err(ClipboardError::Failed(format!("{why}"))),
-    }
 }
 
 impl Wayland {
@@ -220,3 +155,20 @@ impl Backend for Wayland {
         Ok(self.held.as_ref().is_some_and(|alive| alive.load(Ordering::SeqCst)))
     }
 }
+/// What a paste error says when there is nothing to paste.
+fn nothing(why: &paste::Error) -> bool {
+    matches!(why, paste::Error::NoSeats | paste::Error::ClipboardEmpty | paste::Error::NoMimeType)
+}
+
+/// The names the clipboard lists, by `deadline`; empty when it holds nothing.
+fn listed(asking: &Asking, deadline: Instant) -> Result<Vec<String>, ClipboardError> {
+    match asking.ask(deadline, |compositor| compositor.mime_types())? {
+        Ok(names) => Ok(names),
+        Err(why) if nothing(&why) => Ok(Vec::new()),
+        Err(why @ (paste::Error::MissingProtocol { .. } | paste::Error::WaylandConnection(_) | paste::Error::SocketOpenError(_))) => {
+            Err(ClipboardError::Unavailable(format!("{why}")))
+        }
+        Err(why) => Err(ClipboardError::Failed(format!("{why}"))),
+    }
+}
+

@@ -9,24 +9,6 @@ use std::collections::BTreeMap;
 
 use crate::ns::Ns;
 
-/// What a package is, by its document part's content type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Drawing,
-    Stencil,
-    Template,
-}
-
-/// One of the six variants: a kind, with or without macros allowed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Variant {
-    pub kind: Kind,
-    pub macro_enabled: bool,
-}
-
-impl Variant {
-    /// The variant a document part's content type names, or `None` for any other.
-    pub fn from_content_type(content_type: &str) -> Option<Variant> {
         let (kind, macro_enabled) = match content_type {
             "application/vnd.ms-visio.drawing.main+xml" => (Kind::Drawing, false), // brand-ok: a content type the format defines
             "application/vnd.ms-visio.drawing.macroEnabled.main+xml" => (Kind::Drawing, true), // brand-ok: a content type the format defines
@@ -37,10 +19,6 @@ impl Variant {
             _ => return None,
         };
         Some(Variant { kind, macro_enabled })
-    }
-
-    /// The content type of the document part of this variant: the inverse of [`Variant::from_content_type`].
-    pub fn content_type(self) -> &'static str {
         match (self.kind, self.macro_enabled) {
             (Kind::Drawing, false) => "application/vnd.ms-visio.drawing.main+xml", // brand-ok: a content type the format defines
             (Kind::Drawing, true) => "application/vnd.ms-visio.drawing.macroEnabled.main+xml", // brand-ok: a content type the format defines
@@ -49,10 +27,6 @@ impl Variant {
             (Kind::Template, false) => "application/vnd.ms-visio.template.main+xml", // brand-ok: a content type the format defines
             (Kind::Template, true) => "application/vnd.ms-visio.template.macroEnabled.main+xml", // brand-ok: a content type the format defines
         }
-    }
-
-    /// The file extension of the variant, without its dot: `vsdx`, `vsdm`, `vssx`, `vssm`, `vstx`, `vstm`.
-    pub fn extension(self) -> &'static str {
         match (self.kind, self.macro_enabled) {
             (Kind::Drawing, false) => "vsdx",
             (Kind::Drawing, true) => "vsdm",
@@ -61,51 +35,6 @@ impl Variant {
             (Kind::Template, false) => "vstx",
             (Kind::Template, true) => "vstm",
         }
-    }
-
-    /// The variant an extension names (any ASCII case, no dot), or `None`.
-    pub fn from_extension(extension: &str) -> Option<Variant> {
-        let kind_and_macro = match extension.to_ascii_lowercase().as_str() {
-            "vsdx" => (Kind::Drawing, false),
-            "vsdm" => (Kind::Drawing, true),
-            "vssx" => (Kind::Stencil, false),
-            "vssm" => (Kind::Stencil, true),
-            "vstx" => (Kind::Template, false),
-            "vstm" => (Kind::Template, true),
-            _ => return None,
-        };
-        Some(Variant { kind: kind_and_macro.0, macro_enabled: kind_and_macro.1 })
-    }
-
-    /// The words for a variant in a sentence: `drawing`, `drawing that allows macros`.
-    pub fn kind_word_macros(self) -> String {
-        if self.macro_enabled { format!("{} that allows macros", self.kind_word()) } else { self.kind_word().to_owned() }
-    }
-
-    /// The words for a kind: `drawing`, `stencil`, `template`.
-    pub fn kind_word(self) -> &'static str {
-        match self.kind {
-            Kind::Drawing => "drawing",
-            Kind::Stencil => "stencil",
-            Kind::Template => "template",
-        }
-    }
-}
-
-/// Whether the extension a caller saw disagrees with what the package is, in words for the person who opened it, or `None`
-/// when they agree. The bytes carry no file name, so the reader cannot do this; the caller that has the name does, with the variant of the
-/// report. An extension that is none of the six (a `.vsd`, a `.zip`) disagrees with any package. The package's own kind is read from its
-/// content type, and wins (the file is read as what it is, with this warning).
-pub fn check_extension(variant: Option<Variant>, extension: &str) -> Option<String> {
-    let named = Variant::from_extension(extension);
-    match (variant, named) {
-        (Some(v), Some(n)) if v == n => None,
-        (Some(v), Some(n)) => Some(format!("the extension says a {}, and the package is a {}", n.kind_word_macros(), v.kind_word_macros())),
-        (Some(v), None) => Some(format!("the extension is not one of a drawing package's, and the package is a {}", v.kind_word_macros())),
-        (None, _) => None,
-    }
-}
-
 /// Something in the file that the model has no place for. It is not lost: the package keeps every part as bytes, and a write at the tree
 /// level patches the part's own tree. This says the *model* does not hold it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,28 +43,6 @@ pub struct Skipped {
     pub part: String,
     /// A fixed word for what it is: `master_shortcut`, `colorentry_unreadable`, `page_part_unreadable`, ...
     pub class: &'static str,
-}
-
-/// How many VSDX parts were in each vocabulary (`ns.rs`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct NamespaceUse {
-    pub main_2012: usize,
-    pub core_2011: usize,
-    /// A part with no default namespace, read as the reference app's.
-    pub none: usize,
-    /// A part whose root is in another namespace (it is not read as the reference app's).
-    pub other: usize,
-}
-
-impl NamespaceUse {
-    pub(crate) fn count(&mut self, ns: Ns) {
-        match ns {
-            Ns::Main2012 => self.main_2012 += 1,
-            Ns::Core2011 => self.core_2011 += 1,
-            Ns::None => self.none += 1,
-            Ns::Other => self.other += 1,
-        }
-    }
 }
 
 /// What the DiaCraft solution part (`SolutionXML Name="DiaCraft"`, URN `urn:app.diacraft:extension`) held.
@@ -290,35 +197,19 @@ impl ReadReport {
     }
 }
 
-/// The collector that fills the lists of a report, each bounded.
-pub(crate) struct Notes {
-    pub report: ReadReport,
-    cap: usize,
-}
-
-impl Notes {
-    pub(crate) fn new(cap: usize) -> Notes {
-        Notes { report: ReadReport::default(), cap }
-    }
-
-    /// A warning: counted always, worded while the list has room. `message` is built only when it is kept.
-    pub(crate) fn warn(&mut self, class: &'static str, message: impl FnOnce() -> String) {
-        let n = self.report.warning_counts.entry(class).or_insert(0);
-        *n = n.saturating_add(1);
-        if self.report.warnings.len() < self.cap {
-            self.report.warnings.push(message());
-        }
+/// Whether the extension a caller saw disagrees with what the package is, in words for the person who opened it, or `None`
+/// when they agree. The bytes carry no file name, so the reader cannot do this; the caller that has the name does, with the variant of the
+/// report. An extension that is none of the six (a `.vsd`, a `.zip`) disagrees with any package. The package's own kind is read from its
+/// content type, and wins (the file is read as what it is, with this warning).
+pub fn check_extension(variant: Option<Variant>, extension: &str) -> Option<String> {
+    let named = Variant::from_extension(extension);
+    match (variant, named) {
+        (Some(v), Some(n)) if v == n => None,
+        (Some(v), Some(n)) => Some(format!("the extension says a {}, and the package is a {}", n.kind_word_macros(), v.kind_word_macros())),
+        (Some(v), None) => Some(format!("the extension is not one of a drawing package's, and the package is a {}", v.kind_word_macros())),
+        (None, _) => None,
     }
 }
 
-/// What the sheet codec says goes in the report like everything else the reader says: the warnings in one list, in the order they were made.
-impl diacraft_sheetxml::Diagnostics for Notes {
-    fn warn(&mut self, class: &'static str, message: impl FnOnce() -> String) {
-        Notes::warn(self, class, message);
-    }
-
-    fn formula_error(&mut self, class: &'static str) {
-        let n = self.report.formula_errors.entry(class).or_insert(0);
-        *n = n.saturating_add(1);
     }
 }

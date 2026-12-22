@@ -18,18 +18,6 @@ pub enum ColumnType {
     Date,
 }
 
-impl ColumnType {
-    /// The `Type` of a Shape Data field of this type.
-    pub const fn shape_data_type(self) -> u8 {
-        match self {
-            Self::String => 0,
-            Self::Number => 2,
-            Self::Boolean => 3,
-            Self::Date => 5,
-        }
-    }
-}
-
 /// What a table holds, before it is imported.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preview {

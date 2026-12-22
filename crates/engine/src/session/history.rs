@@ -1,0 +1,267 @@
+
+/// One step: the document before an edit, what the edit was called, what was selected for it if its Undo selects that again, and what the step keeps that the next version does not.
+#[derive(Clone, Debug)]
+struct Step {
+    label: Arc<str>,
+    doc: Arc<Document>,
+    bytes: u64,
+    selected: Option<Selected>,
+}
+
+/// The undo and redo steps of a document.
+///
+/// Cloning is cheap enough to take before every command (a few thousand reference counts at the
+/// limit), which is how a failed or panicking command is rolled back.
+#[derive(Clone, Debug)]
+pub struct History {
+    undo: Vec<Step>,
+    redo: Vec<Step>,
+    limit: usize,
+    byte_limit: u64,
+    undo_bytes: u64,
+    redo_bytes: u64,
+    /// Whether steps were let go for the bytes they hold: the steps before the ones kept are gone for good.
+    undo_cut: bool,
+    redo_cut: bool,
+    /// Whether undo steps were let go to keep **the drawing** within the memory a session may hold (the session's count, `session/held.rs`): the steps before the
+    /// ones kept are gone for good. A drawing past what the session may hold keeps one step, or none.
+    drawing_cut: bool,
+    /// The documents of the steps that the history's **own** limits let go of (the steps and the bytes of a direction), kept until the session takes them ([`History::take_cut`]) so
+    /// that it can take from its count of the memory it holds what they free, before they are dropped: a step that the history lets go of is not a recount of the drawing.
+    cut: Vec<Arc<Document>>,
+}
+
+impl History {
+    /// Most undo steps (and most redo steps) kept: the oldest go first.
+    pub const DEFAULT_LIMIT: usize = 1_000;
+
+    pub const DEFAULT_BYTES: u64 = 192 * 1024 * 1024;
+
+    /// The fewest steps any history keeps, whatever limit it is given.
+    pub const MIN_STEPS: usize = 8;
+
+    /// A history that keeps `limit` steps and `bytes` bytes in each direction: the oldest steps go first, and the newest is kept whatever it holds.
+    pub fn with_limits(limit: usize, bytes: u64) -> Self {
+        History {
+            undo: Vec::new(),
+            redo: Vec::new(),
+            limit: limit.max(History::MIN_STEPS),
+            byte_limit: bytes,
+            undo_bytes: 0,
+            redo_bytes: 0,
+            undo_cut: false,
+            redo_cut: false,
+            drawing_cut: false,
+            cut: Vec::new(),
+        }
+    }
+
+    /// Most steps kept in each direction.
+    pub fn limit(&self) -> usize {
+        self.limit
+    }
+
+    /// Most bytes the steps of a direction may hold.
+        self.byte_limit
+    }
+
+    /// How many steps undo can take back.
+    pub fn undo_len(&self) -> usize {
+        self.undo.len()
+    }
+
+    /// How many steps redo can put again.
+    pub fn redo_len(&self) -> usize {
+        self.redo.len()
+    }
+
+    /// The bytes the undo steps hold, as they were charged.
+    pub fn undo_bytes(&self) -> u64 {
+        self.undo_bytes
+    }
+
+    /// The bytes the redo steps hold, as they were charged.
+    pub fn redo_bytes(&self) -> u64 {
+        self.redo_bytes
+    }
+
+    /// Gives the history other limits (a frontend with less memory lowers them): the steps held are kept, and the oldest let go if they are past the new ones.
+    pub fn set_limits(&mut self, steps: usize, bytes: u64) {
+        self.limit = steps.max(History::MIN_STEPS);
+        self.byte_limit = bytes;
+        self.trim();
+    }
+
+    /// The name of the step undo would take back.
+    pub fn next_undo_label(&self) -> Option<&str> {
+        self.undo.last().map(|s| &*s.label)
+    }
+
+    /// The name of the step redo would put again.
+    pub fn next_redo_label(&self) -> Option<&str> {
+        self.redo.last().map(|s| &*s.label)
+    }
+
+    /// Why there is nothing to undo, in words: no step was ever made, or the older steps were let go to keep the history, or the drawing, within its memory.
+    pub fn undo_refusal(&self) -> String {
+        if self.drawing_cut {
+            "the older steps were let go to keep the drawing within its memory, and nothing before them can be undone".to_owned()
+        } else if self.undo_cut {
+            format!("the older steps were let go to keep the history within {}, and nothing before them can be undone", size_words(self.byte_limit))
+        } else {
+            "nothing to undo".to_owned()
+        }
+    }
+
+    /// Why there is nothing to redo, in words (see [`History::undo_refusal`]).
+        if self.redo_cut {
+            format!("the farther steps were let go to keep the history within {}, and nothing beyond them can be redone", size_words(self.byte_limit))
+        } else {
+            "nothing to redo".to_owned()
+        }
+    }
+
+    /// What was selected for the step undo would take back, if its Undo selects it again.
+    pub(crate) fn next_undo_selected(&self) -> Option<&Selected> {
+        self.undo.last().and_then(|s| s.selected.as_ref())
+    }
+
+    /// The document undo would go back to.
+    pub(crate) fn next_undo_document(&self) -> Option<&Arc<Document>> {
+        self.undo.last().map(|s| &s.doc)
+    }
+
+    /// The document redo would go on to.
+    pub(crate) fn next_redo_document(&self) -> Option<&Arc<Document>> {
+        self.redo.last().map(|s| &s.doc)
+    }
+
+    /// Records an edit named `label` that started from `before`, and left a step that holds `bytes`. A new edit ends the redo steps.
+    pub(crate) fn record(&mut self, label: Arc<str>, before: Arc<Document>, bytes: u64) {
+        self.record_selected(label, before, bytes, None);
+    }
+
+    /// [`History::record`] for a step that keeps what was selected for it, which the step is charged for beside `bytes`.
+    pub(crate) fn record_selected(&mut self, label: Arc<str>, before: Arc<Document>, bytes: u64, selected: Option<Selected>) {
+        let bytes = bytes.saturating_add(selected_bytes(selected.as_ref()));
+        self.undo_bytes = self.undo_bytes.saturating_add(bytes);
+        self.undo.push(Step { label, doc: before, bytes, selected });
+        self.redo.clear();
+        self.redo_bytes = 0;
+        self.redo_cut = false;
+        self.trim();
+    }
+
+    /// Takes back the newest undo step: `current` becomes a redo step that holds `redo_bytes`, and the name and the document
+    /// to go back to are returned. `None`, with nothing changed, when there is no step.
+    pub(crate) fn undo(&mut self, current: Arc<Document>, redo_bytes: u64) -> Option<(Arc<str>, Arc<Document>)> {
+        let step = self.undo.pop()?;
+        self.undo_bytes = self.undo_bytes.saturating_sub(step.bytes);
+        // What was selected goes with the step to the other direction, so that an Undo after the Redo finds it again.
+        let redo_bytes = redo_bytes.saturating_add(selected_bytes(step.selected.as_ref()));
+        self.redo_bytes = self.redo_bytes.saturating_add(redo_bytes);
+        self.redo.push(Step { label: Arc::clone(&step.label), doc: current, bytes: redo_bytes, selected: step.selected });
+        self.trim();
+        Some((step.label, step.doc))
+    }
+
+    /// Puts again the newest redo step: the mirror of [`History::undo`].
+    pub(crate) fn redo(&mut self, current: Arc<Document>, undo_bytes: u64) -> Option<(Arc<str>, Arc<Document>)> {
+        let step = self.redo.pop()?;
+        self.redo_bytes = self.redo_bytes.saturating_sub(step.bytes);
+        let undo_bytes = undo_bytes.saturating_add(selected_bytes(step.selected.as_ref()));
+        self.undo_bytes = self.undo_bytes.saturating_add(undo_bytes);
+        self.undo.push(Step { label: Arc::clone(&step.label), doc: current, bytes: undo_bytes, selected: step.selected });
+        self.trim();
+        Some((step.label, step.doc))
+    }
+
+    /// Lets go of the oldest `n` undo steps (fewer if there are not so many), whatever they hold: what the session's count of the memory it holds decided before an edit was made
+    /// (`session/held.rs`: the steps the limit of steps forces, and those that make room for the edit). Says nothing of it; [`History::mark_drawing_cut`] does when it was for memory.
+    pub(crate) fn drop_oldest_undo(&mut self, n: usize) {
+        let n = n.min(self.undo.len());
+        let gone: u64 = self.undo.drain(..n).fold(0, |sum, step| sum.saturating_add(step.bytes));
+        self.undo_bytes = self.undo_bytes.saturating_sub(gone);
+    }
+
+    /// Notes that undo steps were let go of to keep the drawing within its memory: an undo that finds none says so ([`History::undo_refusal`]).
+    pub(crate) fn mark_drawing_cut(&mut self) {
+        self.drawing_cut = true;
+    }
+
+    /// The documents of the steps the history's own limits let go of since the last call, oldest first: the session takes from its count what they free, and then drops them. (A
+    /// history that nobody asks holds them; the session asks after every call that can cut.)
+    pub(crate) fn take_cut(&mut self) -> Vec<Arc<Document>> {
+        std::mem::take(&mut self.cut)
+    }
+
+    /// The documents the undo steps hold, oldest first: each is the document as it was before the edit that came next, and the newest is the one before the
+    /// edit that made the document now. What an `.odg` save counts of the memory the history holds beside the drawing (`odgfile/hold.rs`).
+    pub(crate) fn undo_documents(&self) -> impl Iterator<Item = &Arc<Document>> {
+        self.undo.iter().map(|step| &step.doc)
+    }
+
+    /// The documents the redo steps hold, in the order they are kept: the last is the one an undo went back from, nearest to the document now, and the
+    /// first the farthest from it.
+    pub(crate) fn redo_documents(&self) -> impl Iterator<Item = &Arc<Document>> {
+        self.redo.iter().map(|step| &step.doc)
+    }
+
+    /// The bytes the steps of both directions hold, as they were charged: what a count of the memory the session holds adds for its history.
+    pub fn total_bytes(&self) -> u64 {
+        self.undo_bytes.saturating_add(self.redo_bytes)
+    }
+
+    /// Lets the oldest steps go while there are more than the limit, and while the steps of a direction hold more than the bytes allowed (the newest stays). The documents of the
+    /// steps that go are kept in `cut` until [`History::take_cut`].
+    fn trim(&mut self) {
+        let (limit, byte_limit) = (self.limit, self.byte_limit);
+        for (steps, held, cut) in
+            [(&mut self.undo, &mut self.undo_bytes, &mut self.undo_cut), (&mut self.redo, &mut self.redo_bytes, &mut self.redo_cut)]
+        {
+            let over = steps.len().saturating_sub(limit);
+            if over > 0 {
+                let mut gone = 0u64;
+                for step in steps.drain(..over) {
+                    gone = gone.saturating_add(step.bytes);
+                    self.cut.push(step.doc);
+                }
+                *held = held.saturating_sub(gone);
+            }
+            shed(steps, held, cut, byte_limit, &mut self.cut);
+        }
+    }
+}
+
+impl Default for History {
+    fn default() -> Self {
+        History::with_limits(History::DEFAULT_LIMIT, History::DEFAULT_BYTES)
+    }
+}
+
+/// A size in words: whole MiB, or bytes below one.
+fn size_words(bytes: u64) -> String {
+    let mib = bytes / (1024 * 1024);
+    if mib > 0 { format!("{mib} MiB") } else { format!("{bytes} bytes") }
+}
+
+/// What the list `selected` costs a step: nothing for a step that keeps none.
+fn selected_bytes(selected: Option<&Selected>) -> u64 {
+    selected.map_or(0, Selected::bytes)
+}
+/// Lets the oldest of `steps` go while what they hold (`held`) is past `allowed`; the newest stays. Says in `cut` that steps went for their bytes, and gives their documents to `out`.
+fn shed(steps: &mut Vec<Step>, held: &mut u64, cut: &mut bool, allowed: u64, out: &mut Vec<Arc<Document>>) {
+    let mut dropped = 0;
+    let mut left = *held;
+    while left > allowed && dropped + 1 < steps.len() {
+        left = left.saturating_sub(steps.get(dropped).map_or(0, |s| s.bytes));
+        dropped += 1;
+    }
+    if dropped > 0 {
+        out.extend(steps.drain(..dropped).map(|step| step.doc));
+        *held = left;
+        *cut = true;
+    }
+}
+
+#[cfg(test)]

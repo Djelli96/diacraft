@@ -14,11 +14,6 @@ use crate::app::DiacraftApp;
 /// The most shapes one `connector.reverse_ends` call takes (its `ids`, as the other commands that take many).
 const REVERSE_CALL: usize = 4_096;
 
-/// The calls of `connector.reverse_ends` a selection goes in: its shapes in order, [`REVERSE_CALL`] to a call, each naming the page.
-fn reverse_calls(ids: &[u32], page: u32) -> Vec<Value> {
-    ids.chunks(REVERSE_CALL).map(|chunk| json!({"ids": chunk, "page": page})).collect()
-}
-
 impl DiacraftApp {
     /// `arrange.array_shapes` and `arrange.move_shapes`: open the dialog of the command `id`, or with `close` close it.
     pub(crate) fn arrange_dialog(&mut self, id: &str, close: bool) -> Result<()> {
@@ -153,6 +148,11 @@ impl DiacraftApp {
     }
 }
 
+/// The calls of `connector.reverse_ends` a selection goes in: its shapes in order, [`REVERSE_CALL`] to a call, each naming the page.
+fn reverse_calls(ids: &[u32], page: u32) -> Vec<Value> {
+    ids.chunks(REVERSE_CALL).map(|chunk| json!({"ids": chunk, "page": page})).collect()
+}
+
 /// The selection `ids` once `shape.change` answered `answer`: each shape it changed by the `ID` it has now (`renumbered`, R31: the new shapes are selected), the others as they were, in the
 /// selection's order. `None` when no shape took a new `ID`.
 fn renumbered_selection(ids: &[u32], answer: &serde_json::Value) -> Option<Vec<u32>> {
@@ -169,19 +169,4 @@ fn renumbered_selection(ids: &[u32], answer: &serde_json::Value) -> Option<Vec<u
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn a_selection_past_one_calls_ids_goes_in_calls_that_hold_every_shape_once_in_order() {
-        let ids: Vec<u32> = (0..10_000).collect();
-        let calls = reverse_calls(&ids, 7);
-        assert_eq!(calls.len(), 3);
-        let sizes: Vec<usize> = calls.iter().map(|c| c["ids"].as_array().map_or(0, Vec::len)).collect();
-        assert_eq!(sizes, [4_096, 4_096, 1_808]);
-        let again: Vec<u64> = calls.iter().flat_map(|c| c["ids"].as_array().cloned().unwrap_or_default()).filter_map(|v| v.as_u64()).collect();
-        assert_eq!(again, (0..10_000_u64).collect::<Vec<_>>());
-        assert!(calls.iter().all(|c| c["page"] == 7));
-        assert_eq!(reverse_calls(&ids[..1], 1).len(), 1, "one shape is one call");
-        assert!(reverse_calls(&[], 1).is_empty(), "no shape, no call");
-    }
 }

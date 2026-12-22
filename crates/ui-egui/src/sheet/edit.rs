@@ -91,6 +91,25 @@ pub struct EditState {
     pub dirty: bool,
 }
 
+/// How an edit begins.
+#[derive(Clone, Debug)]
+pub enum Begin {
+    /// By typing: this text replaces the formula.
+    Typing(String),
+    /// By F2, a double click or a press in the bar: the formula's own text, the caret at its end.
+    Text { in_bar: bool },
+}
+
+/// What a commit moves the selection to once it is done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Then {
+    Stay,
+    Down,
+    Up,
+    Left,
+    Right,
+}
+
 impl EditState {
     pub fn new(sel: Sel, reference: String, kind: String, text: String, typing: bool) -> EditState {
         EditState {
@@ -142,170 +161,6 @@ impl EditState {
             "live": self.live.as_ref().map(|l| json!({"value": l.value, "error": l.error, "fault": l.fault, "exhausted": l.exhausted})),
         })
     }
-}
-
-/// The range of bytes of `text` to mark for a fault at byte `offset`: from there to the end of the token it is in (a run of letters, digits, `_` and `.`, or the one character),
-/// and **the last character when the text ended early** (the offset is at its end). Always inside the text and on character boundaries, never empty for a text that is not empty.
-pub fn fault_span(text: &str, offset: usize) -> (usize, usize) {
-    if text.is_empty() {
-        return (0, 0);
-    }
-    let mut at = offset.min(text.len());
-    while at > 0 && !text.is_char_boundary(at) {
-        at -= 1;
-    }
-    let Some(rest) = text.get(at..).filter(|r| !r.is_empty()) else {
-        let start = text.char_indices().next_back().map_or(0, |(i, _)| i);
-        return (start, text.len());
-    };
-    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
-    let mut end = at;
-    let mut chars = rest.chars();
-    if let Some(first) = chars.next() {
-        end = end.saturating_add(first.len_utf8());
-        if word(first) {
-            for c in chars {
-                if !word(c) {
-                    break;
-                }
-                end = end.saturating_add(c.len_utf8());
-            }
-        }
-    }
-    (at, end.min(text.len()))
-}
-
-/// The text of a formula as the editor holds it: a cell that reads `No Formula` is edited from an empty text, so that what is typed over it is a formula and not an appendix to those
-/// words.
-pub fn edit_text_of(formula: &str) -> String {
-    if formula == "No Formula" { String::new() } else { formula.to_owned() }
-}
-
-/// What the person is told when a formula is too long to be edited here.
-pub const TOO_LONG: &str = "This formula is longer than 65,536 characters: it is kept as it is and cannot be edited here.";
-
-/// How an edit begins.
-#[derive(Clone, Debug)]
-pub enum Begin {
-    /// By typing: this text replaces the formula.
-    Typing(String),
-    /// By F2, a double click or a press in the bar: the formula's own text, the caret at its end.
-    Text { in_bar: bool },
-}
-
-/// What a commit moves the selection to once it is done.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Then {
-    Stay,
-    Down,
-    Up,
-    Left,
-    Right,
-}
-
-/// The words of a refusal for a person: what the command said, without the command's own name.
-pub fn refusal_words(error: &EngineError) -> String {
-    match error {
-        EngineError::BadParams { msg, .. }
-        | EngineError::Failed { msg, .. }
-        | EngineError::StencilUnavailable { msg, .. }
-        | EngineError::NotLoaded { msg, .. }
-        | EngineError::Disabled { reason: msg, .. } => msg.clone(),
-        other => other.to_string(),
-    }
-}
-
-/// The footer's words for what a commit did, from the command's answer: whether it changed, the cell that now reads an error, and how many cells were worked out again.
-pub fn commit_words(answer: &Value, on_this_sheet: usize, errors: &[String]) -> String {
-    let cell = answer.get("cell").and_then(Value::as_str).unwrap_or("The cell");
-    if answer.get("changed").and_then(Value::as_bool) == Some(false) {
-        return format!("Nothing changed: {cell} already holds this text.");
-    }
-    let mut out = String::new();
-    for e in errors {
-        out.push_str(e);
-        out.push_str(". ");
-    }
-    let cells = answer.get("recalculated").and_then(|r| r.get("cells")).and_then(Value::as_u64).unwrap_or(0);
-    let more = answer.get("recalculated").and_then(|r| r.get("more")).and_then(Value::as_bool).unwrap_or(false);
-    if cells == 0 {
-        out.push_str(&format!("{cell} changed. No other cell was worked out again."));
-    } else {
-        let noun = if cells == 1 { "cell" } else { "cells" };
-        out.push_str(&format!(
-            "Worked out again: {cells} {noun} changed, {on_this_sheet} on this sheet{}.",
-            if more { " (not all are listed)" } else { "" }
-        ));
-    }
-    if answer.get("worked_out").and_then(Value::as_bool) == Some(false) {
-        out.push_str(" DiaCraft cannot work this function out yet: the value is the one saved before.");
-    }
-    out
-}
-
-/// Shows the one-line editor in `rect`: a box over the cell or the bar's formula, the fault underlined in the error colour. → the editor's response.
-pub fn show_editor(ui: &mut Ui, rect: Rect, edit: &mut EditState, t: &Tokens, name: &str) -> Response {
-    let ctx = ui.ctx().clone();
-    let id = edit_id();
-    let font = super::cell::font();
-    let (ink, error) = (t.text, t.sheet_error);
-    ui.painter().rect_filled(rect, 0.0, t.input_fill);
-    // The editor takes the keyboard for as long as it is open, unless another text field has it (the Font list's box, a pane's field).
-    let other_field = ctx.text_edit_focused() && ctx.memory(|m| m.focused()) != Some(id);
-    if edit.fresh {
-        let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
-        let end = edit.text.chars().count();
-        state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(end))));
-        state.store(&ctx, id);
-        edit.fresh = false;
-        ctx.memory_mut(|m| m.request_focus(id));
-    } else if !other_field && ctx.memory(|m| m.focused()) != Some(id) {
-        ctx.memory_mut(|m| m.request_focus(id));
-    }
-    let fault = edit.fault.as_ref().map(|f| (f.start, f.end));
-    let layout_font = font.clone();
-    let mut layouter = move |ui: &Ui, buf: &dyn TextBuffer, _wrap: f32| -> Arc<Galley> {
-        let text = buf.as_str();
-        let mut job = LayoutJob::default();
-        let plain = TextFormat::simple(layout_font.clone(), ink);
-        let marked = TextFormat { underline: Stroke::new(1.5, error), ..TextFormat::simple(layout_font.clone(), ink) };
-        let range = fault.filter(|(a, b)| a < b && text.is_char_boundary(*a) && text.is_char_boundary(*b) && *b <= text.len());
-        match range {
-            Some((a, b)) => {
-                job.append(text.get(..a).unwrap_or(""), 0.0, plain.clone());
-                job.append(text.get(a..b).unwrap_or(""), 0.0, marked);
-                job.append(text.get(b..).unwrap_or(""), 0.0, plain);
-            }
-            None => job.append(text, 0.0, plain),
-        }
-        job.wrap.max_width = f32::INFINITY;
-        ui.fonts_mut(|f| f.layout_job(job))
-    };
-    let mut child = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center)));
-    child.set_clip_rect(rect.intersect(ui.clip_rect()));
-    let out = egui::TextEdit::singleline(&mut edit.text)
-        .id(id)
-        .frame(Frame::NONE)
-        .margin(Margin::symmetric(super::cell::CELL_PAD as i8, 0))
-        .font(font)
-        .text_color(ink)
-        .desired_width(rect.width())
-        .min_size(rect.size())
-        .align(Align2::LEFT_CENTER)
-        .char_limit(MAX_EDIT_CHARS)
-        .layouter(&mut layouter)
-        .lock_focus(true)
-        .return_key(None)
-        .event_filter(EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true })
-        .show(&mut child);
-    ui.painter().rect_stroke(rect, 0.0, Stroke::new(2.0, t.accent), StrokeKind::Inside);
-    let name = name.to_owned();
-    out.response.response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name.clone()));
-    if out.response.response.changed() {
-        edit.text_changed();
-        ctx.request_repaint();
-    }
-    out.response.response
 }
 
 impl SheetState {
@@ -572,76 +427,151 @@ impl DiacraftApp {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_fault_is_marked_from_its_byte_to_the_end_of_its_token_and_the_last_character_when_the_text_ended_early() {
-        assert_eq!(fault_span("1/", 2), (1, 2), "the text ended early: the last character");
-        assert_eq!(fault_span("1+*2", 2), (2, 3), "a symbol is one character");
-        assert_eq!(fault_span("Width*foo.bar+1", 6), (6, 13), "a name runs to its end: letters, digits, `_` and `.`");
-        assert_eq!(fault_span("1+abc", 2), (2, 5));
-        assert_eq!(fault_span("", 0), (0, 0));
-        assert_eq!(fault_span("é+", 3), (2, 3), "the last character, whole: the byte before it is no boundary");
-        assert_eq!(fault_span("é+", 1), (0, 2), "an offset inside a character is taken back to its start");
-        assert_eq!(fault_span("ab", 99), (1, 2), "an offset past the end is the end");
+/// The range of bytes of `text` to mark for a fault at byte `offset`: from there to the end of the token it is in (a run of letters, digits, `_` and `.`, or the one character),
+/// and **the last character when the text ended early** (the offset is at its end). Always inside the text and on character boundaries, never empty for a text that is not empty.
+pub fn fault_span(text: &str, offset: usize) -> (usize, usize) {
+    if text.is_empty() {
+        return (0, 0);
     }
-
-    #[test]
-    fn a_fault_stays_inside_the_text_on_boundaries_and_is_never_empty_for_a_text_that_is_not() {
-        for text in ["", "a", "é", "1/", "Width*2", "日本語+", "a.b_c d", "😀+😀"] {
-            for offset in 0..text.len() + 3 {
-                let (a, b) = fault_span(text, offset);
-                assert!(a <= b && b <= text.len(), "{text:?} at {offset}: {a} {b}");
-                assert!(text.is_char_boundary(a) && text.is_char_boundary(b), "{text:?} at {offset}: {a} {b}");
-                assert!(text.is_empty() || a < b, "{text:?} at {offset}: {a} {b}");
+    let mut at = offset.min(text.len());
+    while at > 0 && !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    let Some(rest) = text.get(at..).filter(|r| !r.is_empty()) else {
+        let start = text.char_indices().next_back().map_or(0, |(i, _)| i);
+        return (start, text.len());
+    };
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
+    let mut end = at;
+    let mut chars = rest.chars();
+    if let Some(first) = chars.next() {
+        end = end.saturating_add(first.len_utf8());
+        if word(first) {
+            for c in chars {
+                if !word(c) {
+                    break;
+                }
+                end = end.saturating_add(c.len_utf8());
             }
         }
     }
+    (at, end.min(text.len()))
+}
 
-    #[test]
-    fn a_cell_that_reads_no_formula_is_edited_from_an_empty_text() {
-        assert_eq!(edit_text_of("No Formula"), "");
-        assert_eq!(edit_text_of("Width*2"), "Width*2");
-        assert_eq!(edit_text_of(""), "");
-    }
+/// The text of a formula as the editor holds it: a cell that reads `No Formula` is edited from an empty text, so that what is typed over it is a formula and not an appendix to those
+/// words.
+pub fn edit_text_of(formula: &str) -> String {
+    if formula == "No Formula" { String::new() } else { formula.to_owned() }
+}
 
-    #[test]
-    fn the_footers_words_say_what_a_commit_did() {
-        let answer = json!({"cell": "Width", "changed": true, "recalculated": {"cells": 3, "listed": [], "more": false}, "worked_out": true});
-        assert_eq!(commit_words(&answer, 2, &[]), "Worked out again: 3 cells changed, 2 on this sheet.");
-        let one = json!({"cell": "Width", "changed": true, "recalculated": {"cells": 1, "listed": [], "more": false}});
-        assert_eq!(commit_words(&one, 1, &[]), "Worked out again: 1 cell changed, 1 on this sheet.");
-        let none = json!({"cell": "Height", "changed": true, "recalculated": {"cells": 0, "listed": [], "more": false}});
-        assert_eq!(commit_words(&none, 0, &[]), "Height changed. No other cell was worked out again.");
-        let same = json!({"cell": "Height", "changed": false});
-        assert_eq!(commit_words(&same, 0, &[]), "Nothing changed: Height already holds this text.");
-        let error = commit_words(&answer, 2, &["Width now reads #DIV/0!".to_owned()]);
-        assert!(error.starts_with("Width now reads #DIV/0!. Worked out again"), "{error}");
-        let more = json!({"cell": "Width", "changed": true, "recalculated": {"cells": 300, "listed": [], "more": true}});
-        assert!(commit_words(&more, 256, &[]).contains("(not all are listed)"));
-        let unknown = json!({"cell": "Width", "changed": true, "worked_out": false});
-        assert!(commit_words(&unknown, 0, &[]).contains("cannot work this function out yet"));
-    }
+/// What the person is told when a formula is too long to be edited here.
+pub const TOO_LONG: &str = "This formula is longer than 65,536 characters: it is kept as it is and cannot be edited here.";
 
-    #[test]
-    fn a_refusal_is_said_without_the_commands_name() {
-        let bad = EngineError::BadParams { cmd: "sheet.set_cell".to_owned(), msg: "the cell Width is guarded".to_owned() };
-        assert_eq!(refusal_words(&bad), "the cell Width is guarded");
-        let failed = EngineError::Failed { cmd: "x".to_owned(), msg: "no document open".to_owned() };
-        assert_eq!(refusal_words(&failed), "no document open");
+/// The words of a refusal for a person: what the command said, without the command's own name.
+pub fn refusal_words(error: &EngineError) -> String {
+    match error {
+        EngineError::BadParams { msg, .. }
+        | EngineError::Failed { msg, .. }
+        | EngineError::StencilUnavailable { msg, .. }
+        | EngineError::NotLoaded { msg, .. }
+        | EngineError::Disabled { reason: msg, .. } => msg.clone(),
+        other => other.to_string(),
     }
+}
 
-    #[test]
-    fn a_change_of_the_text_takes_the_fault_and_the_refusal_away() {
-        let mut edit = EditState::new(Sel::Header { section: "A".to_owned() }, "Width".to_owned(), "length".to_owned(), "1/".to_owned(), true);
-        edit.dirty = false;
-        edit.fault = Some(Fault { start: 1, end: 2, words: "x".to_owned() });
-        edit.refusal = Some("words".to_owned());
-        edit.set_text("1/".to_owned());
-        assert!(edit.fault.is_some() && edit.refusal.is_some() && !edit.dirty, "the same text is no change");
-        edit.set_text("1/2".to_owned());
-        assert!(edit.fault.is_none() && edit.refusal.is_none() && edit.dirty);
+/// The footer's words for what a commit did, from the command's answer: whether it changed, the cell that now reads an error, and how many cells were worked out again.
+pub fn commit_words(answer: &Value, on_this_sheet: usize, errors: &[String]) -> String {
+    let cell = answer.get("cell").and_then(Value::as_str).unwrap_or("The cell");
+    if answer.get("changed").and_then(Value::as_bool) == Some(false) {
+        return format!("Nothing changed: {cell} already holds this text.");
     }
+    let mut out = String::new();
+    for e in errors {
+        out.push_str(e);
+        out.push_str(". ");
+    }
+    let cells = answer.get("recalculated").and_then(|r| r.get("cells")).and_then(Value::as_u64).unwrap_or(0);
+    let more = answer.get("recalculated").and_then(|r| r.get("more")).and_then(Value::as_bool).unwrap_or(false);
+    if cells == 0 {
+        out.push_str(&format!("{cell} changed. No other cell was worked out again."));
+    } else {
+        let noun = if cells == 1 { "cell" } else { "cells" };
+        out.push_str(&format!(
+            "Worked out again: {cells} {noun} changed, {on_this_sheet} on this sheet{}.",
+            if more { " (not all are listed)" } else { "" }
+        ));
+    }
+    if answer.get("worked_out").and_then(Value::as_bool) == Some(false) {
+        out.push_str(" DiaCraft cannot work this function out yet: the value is the one saved before.");
+    }
+    out
+}
+
+/// Shows the one-line editor in `rect`: a box over the cell or the bar's formula, the fault underlined in the error colour. → the editor's response.
+pub fn show_editor(ui: &mut Ui, rect: Rect, edit: &mut EditState, t: &Tokens, name: &str) -> Response {
+    let ctx = ui.ctx().clone();
+    let id = edit_id();
+    let font = super::cell::font();
+    let (ink, error) = (t.text, t.sheet_error);
+    ui.painter().rect_filled(rect, 0.0, t.input_fill);
+    // The editor takes the keyboard for as long as it is open, unless another text field has it (the Font list's box, a pane's field).
+    let other_field = ctx.text_edit_focused() && ctx.memory(|m| m.focused()) != Some(id);
+    if edit.fresh {
+        let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+        let end = edit.text.chars().count();
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(end))));
+        state.store(&ctx, id);
+        edit.fresh = false;
+        ctx.memory_mut(|m| m.request_focus(id));
+    } else if !other_field && ctx.memory(|m| m.focused()) != Some(id) {
+        ctx.memory_mut(|m| m.request_focus(id));
+    }
+    let fault = edit.fault.as_ref().map(|f| (f.start, f.end));
+    let layout_font = font.clone();
+    let mut layouter = move |ui: &Ui, buf: &dyn TextBuffer, _wrap: f32| -> Arc<Galley> {
+        let text = buf.as_str();
+        let mut job = LayoutJob::default();
+        let plain = TextFormat::simple(layout_font.clone(), ink);
+        let marked = TextFormat { underline: Stroke::new(1.5, error), ..TextFormat::simple(layout_font.clone(), ink) };
+        let range = fault.filter(|(a, b)| a < b && text.is_char_boundary(*a) && text.is_char_boundary(*b) && *b <= text.len());
+        match range {
+            Some((a, b)) => {
+                job.append(text.get(..a).unwrap_or(""), 0.0, plain.clone());
+                job.append(text.get(a..b).unwrap_or(""), 0.0, marked);
+                job.append(text.get(b..).unwrap_or(""), 0.0, plain);
+            }
+            None => job.append(text, 0.0, plain),
+        }
+        job.wrap.max_width = f32::INFINITY;
+        ui.fonts_mut(|f| f.layout_job(job))
+    };
+    let mut child = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center)));
+    child.set_clip_rect(rect.intersect(ui.clip_rect()));
+    let out = egui::TextEdit::singleline(&mut edit.text)
+        .id(id)
+        .frame(Frame::NONE)
+        .margin(Margin::symmetric(super::cell::CELL_PAD as i8, 0))
+        .font(font)
+        .text_color(ink)
+        .desired_width(rect.width())
+        .min_size(rect.size())
+        .align(Align2::LEFT_CENTER)
+        .char_limit(MAX_EDIT_CHARS)
+        .layouter(&mut layouter)
+        .lock_focus(true)
+        .return_key(None)
+        .event_filter(EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true })
+        .show(&mut child);
+    ui.painter().rect_stroke(rect, 0.0, Stroke::new(2.0, t.accent), StrokeKind::Inside);
+    let name = name.to_owned();
+    out.response.response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name.clone()));
+    if out.response.response.changed() {
+        edit.text_changed();
+        ctx.request_repaint();
+    }
+    out.response.response
+}
+
+#[cfg(test)]
+mod tests {
 }

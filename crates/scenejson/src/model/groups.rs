@@ -29,6 +29,9 @@ pub(super) struct GroupPlan {
     first_id: u32,
 }
 pub(super) fn plan(scene: &Scene, world_bounds: &[Option<Bounds>], b: &mut Budget<'_>) -> Result<GroupPlan, ImportError> {
+    let first_id = u32::try_from(scene.elements.len()).map_err(|_| ImportError::limit())?.checked_add(1).ok_or_else(ImportError::limit)?;
+    Ok(GroupPlan { groups, members, first_id })
+}
     let mut ids = BTreeMap::<String, usize>::new();
     let mut groups = Vec::<Group>::new();
     let mut members = Vec::new();
@@ -150,9 +153,6 @@ pub(super) fn plan(scene: &Scene, world_bounds: &[Option<Bounds>], b: &mut Budge
             b.note("group_flattened", &group.name)?;
         }
     }
-    let first_id = u32::try_from(scene.elements.len()).map_err(|_| ImportError::limit())?.checked_add(1).ok_or_else(ImportError::limit)?;
-    Ok(GroupPlan { groups, members, first_id })
-}
 fn check_cycles(groups: &[Group], b: &mut Budget<'_>) -> Result<(), ImportError> {
     b.charge(
         u64::try_from(groups.len()).map_err(|_| ImportError::limit())?,

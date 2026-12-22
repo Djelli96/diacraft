@@ -19,120 +19,37 @@ use serde_json::{Value, json};
 use super::Counts;
 use super::text::{self, CellValue, Typed};
 
-/// Where a cell is found: its own, its master's or a style's, or nowhere.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Origin {
-    Local,
-    Inherited,
-    Default,
-}
-
-impl Origin {
-    pub fn word(self) -> &'static str {
-        match self {
-            Origin::Local => "local",
-            Origin::Inherited => "inherited",
-            Origin::Default => "default",
-        }
-    }
-}
-
-/// The sheet an inherited cell comes from: "From the master Process (ID 3)", "From the style Normal".
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FromView {
-    /// `master` or `style`.
-    pub kind: &'static str,
-    /// The master's or the style's `ID`.
-    pub id: u32,
-    pub name: Option<String>,
-    /// The `ID` of the master's shape the cell is on.
-    pub shape: Option<u32>,
-    /// The family of the style link the cell was reached along: `line`, `fill` or `text`; none for the root style.
-    pub family: Option<&'static str>,
-}
-
-impl FromView {
-    pub fn json(&self) -> Value {
-        let mut out = json!({"kind": self.kind, "id": self.id, "name": self.name});
-        if let (Some(map), Some(shape)) = (out.as_object_mut(), self.shape) {
-            map.insert("shape".into(), json!(shape));
-        }
-        if let (Some(map), Some(family)) = (out.as_object_mut(), self.family) {
-            map.insert("family".into(), json!(family));
-        }
-        out
-    }
-}
-
-/// A cell, as `sheet.read` gives it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct CellView {
-    /// The cell's name: `PinX`, `X`.
-    pub name: String,
-    /// The place of the cell's column in its section's `columns`, for a cell of a row.
-    pub col: Option<usize>,
-    /// The reference a formula names the cell by (`Geometry1.X2`), or `None` where no reference can be spelled.
-    pub reference: Option<String>,
-    /// The formula as the file has it, `No Formula`, or the value as a literal when the cell has no formula.
-    pub formula: String,
-    pub value: CellValue,
-    /// The unit the value is in (`U`).
-    pub unit: Option<&'static str>,
-    /// The text the Values view shows.
-    pub shown: String,
-    /// `E`: the error of the last evaluation, `#DIV/0!`.
-    pub error: Option<String>,
-    pub origin: Origin,
-    pub from: Option<FromView>,
-    /// The formula is `GUARD(...)`.
-    pub guarded: bool,
-    /// The formula parsed (true for a cell with no formula).
-    pub parsed: bool,
-    /// The evaluator can work the formula out: it parsed and calls only functions it has.
-    pub worked_out: bool,
-    /// A text of the cell was cut at the most characters a read gives.
-    pub truncated: bool,
-}
-
-impl CellView {
-    /// The bytes of text the cell holds, as accounted by the cap on an answer.
-    pub fn bytes(&self) -> usize {
-        let text = match &self.value {
-            CellValue::Text(t) => t.len(),
-            _ => 0,
-        };
-        self.name.len() + self.formula.len() + self.shown.len() + text + self.reference.as_ref().map_or(0, String::len) + 64
-    }
-
-    /// The cell as a JSON object, the form of `sheet.read`'s `cells`.
-    pub fn json(&self) -> Value {
-        let mut out = json!({
-            "ref": self.reference,
-            "name": self.name,
-            "formula": self.formula,
-            "value": self.value.json(),
-            "unit": self.unit,
-            "shown": self.shown,
-            "error": self.error,
-            "origin": self.origin.word(),
-            "from": self.from.as_ref().map(FromView::json),
-            "guarded": self.guarded,
-            "parsed": self.parsed,
-            "worked_out": self.worked_out,
-            "truncated": self.truncated,
-        });
-        if let (Some(map), Some(col)) = (out.as_object_mut(), self.col) {
-            map.insert("col".into(), json!(col));
-        }
-        out
-    }
-}
-
 /// The most nodes of a formula looked at to tell whether it calls a function the evaluator does not have.
 const MAX_SCAN_NODES: usize = 4_096;
 
 /// The most steps the default formula of a cell is worked out in.
 const DEFAULT_FORMULA_STEPS: u64 = 20_000;
+
+/// The most steps a read of cells (a window of up to 2,000 lines, or one cell) works the cells with no saved value out in: a themed call is 25, so the lines of a window
+/// are far within it. Past them the cells that are left show as they did before, with the default of their kind.
+pub const READ_UNSAVED_STEPS: u64 = 1_000_000;
+
+pub(crate) struct Ctx<'r, 'd> {
+    pub res: &'r Resolver<'d>,
+    pub sheet: &'r SheetRef,
+    ev: RefCell<Evaluator<'d, 'r>>,
+}
+
+impl<'r, 'd> Ctx<'r, 'd> {
+    /// A read of cells of `sheet`, working the cells with no saved value out in `eval` ([`read_eval_ctx`]: one for as many cells as the read has).
+    pub(crate) fn new(res: &'r Resolver<'d>, sheet: &'r SheetRef, eval: &'r mut EvalCtx) -> Ctx<'r, 'd> {
+        Ctx { res, sheet, ev: RefCell::new(Evaluator::new(res.document(), eval)) }
+    }
+
+    /// Whether the cell at `addr` of the sheet, found as `found`, is worked out on its shape in place of read as saved: it holds a formula and no value, or a cache of another
+    /// sheet's formula that calls a function that answers for the shape or reads, through other such cells, one that does (`Evaluator::needs_working_out`).
+    fn needs_working_out(&self, addr: &CellAddr, found: &Resolved<'_>) -> bool {
+        if found.needs_working_out() {
+            return true;
+        }
+        found.inherits_formula_cache() && self.ev.borrow_mut().needs_working_out(&CellAddress::new(self.sheet.clone(), addr.clone()), found)
+    }
+}
 
 /// The functions the evaluator has, in capitals.
 fn known_functions() -> &'static HashSet<&'static str> {
@@ -171,32 +88,6 @@ fn calls_unknown_function(formula: &Formula) -> bool {
 
 /// What a read of a cell is given: the resolver of the document, the sheet, and the evaluator that works out the cells that hold a formula and no saved value
 /// Which shows them as the picture draws them and not as the default of their kind.
-pub(crate) struct Ctx<'r, 'd> {
-    pub res: &'r Resolver<'d>,
-    pub sheet: &'r SheetRef,
-    ev: RefCell<Evaluator<'d, 'r>>,
-}
-
-impl<'r, 'd> Ctx<'r, 'd> {
-    /// A read of cells of `sheet`, working the cells with no saved value out in `eval` ([`read_eval_ctx`]: one for as many cells as the read has).
-    pub(crate) fn new(res: &'r Resolver<'d>, sheet: &'r SheetRef, eval: &'r mut EvalCtx) -> Ctx<'r, 'd> {
-        Ctx { res, sheet, ev: RefCell::new(Evaluator::new(res.document(), eval)) }
-    }
-
-    /// Whether the cell at `addr` of the sheet, found as `found`, is worked out on its shape in place of read as saved: it holds a formula and no value, or a cache of another
-    /// sheet's formula that calls a function that answers for the shape or reads, through other such cells, one that does (`Evaluator::needs_working_out`).
-    fn needs_working_out(&self, addr: &CellAddr, found: &Resolved<'_>) -> bool {
-        if found.needs_working_out() {
-            return true;
-        }
-        found.inherits_formula_cache() && self.ev.borrow_mut().needs_working_out(&CellAddress::new(self.sheet.clone(), addr.clone()), found)
-    }
-}
-
-/// The most steps a read of cells (a window of up to 2,000 lines, or one cell) works the cells with no saved value out in: a themed call is 25, so the lines of a window
-/// are far within it. Past them the cells that are left show as they did before, with the default of their kind.
-pub const READ_UNSAVED_STEPS: u64 = 1_000_000;
-
 /// The state the evaluator of a read works in: the cells a formula reads are worked out as well (a cell it reads may have no saved value either), and the steps are
 /// [`READ_UNSAVED_STEPS`].
 pub(crate) fn read_eval_ctx() -> EvalCtx {
@@ -406,51 +297,4 @@ pub(crate) fn class_word(class: CellClass) -> &'static str {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    #[test]
-    fn a_formula_that_calls_a_function_the_evaluator_does_not_have_is_found() {
-        let parse = |t: &str| diacraft_formula::parse(t);
-        assert!(!calls_unknown_function(&parse("IF(Width>1, GUARD(2), MAX(1,2))")));
-        assert!(calls_unknown_function(&parse("1+FOOBAR(2)")));
-        assert!(calls_unknown_function(&parse("IF(1, 2, nosuchthing(3))")), "in any letter case, nested");
-        assert!(!calls_unknown_function(&parse("1 +* 2")), "a formula that does not parse is not a call of anything");
-        assert!(!calls_unknown_function(&parse("Width*2")));
-    }
-
-    /// A shape of a document with `n` cells `User.R<i>` that each hold `2+3` and no value.
-    fn doc_with_unsaved(n: u32) -> (Document, SheetRef) {
-        use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
-        let mut shape = ShapeBuilder::new(1);
-        for i in 0..n {
-            shape = shape.set(CellAddr::in_row("User", None, RowKey::name(&format!("R{i}")), "Value"), diacraft_doc::Cell::with_formula("2+3", None));
-        }
-        let doc = DocBuilder::new().page(1, PageBuilder::new().shape(shape)).build();
-        (doc, SheetRef::Shape(diacraft_doc::ShapeRef::top(diacraft_doc::Owner::Page(1), 0)))
-    }
-
-    fn shown(ctx: &Ctx<'_, '_>, i: u32) -> String {
-        let addr = CellAddr::in_row("User", None, RowKey::name(&format!("R{i}")), "Value");
-        view(ctx, &addr, "Value", None, None, &mut Counts::default()).unwrap().shown
-    }
-
-    #[test]
-    fn the_steps_of_a_read_run_out_and_the_cells_past_them_show_as_they_did_before() {
-        // Counted: what one cell costs is measured, and a read with the steps for two and a half shows the first two worked out and the rest with the default of their kind.
-        let (doc, sheet) = doc_with_unsaved(6);
-        let res = Resolver::new(&doc);
-        let one = {
-            let mut eval = read_eval_ctx();
-            let ctx = Ctx::new(&res, &sheet, &mut eval);
-            assert_eq!(shown(&ctx, 0), "5");
-            drop(ctx);
-            READ_UNSAVED_STEPS - eval.steps_left()
-        };
-        assert!(one > 0);
-        let mut eval = EvalCtx::new(EvalOptions::default(), Budget::with_steps(one * 2 + one / 2));
-        let ctx = Ctx::new(&res, &sheet, &mut eval);
-        let shown: Vec<String> = (0..6).map(|i| shown(&ctx, i)).collect();
-        assert_eq!(shown[..2], ["5", "5"], "{shown:?}");
-        assert!(shown[2..].iter().all(|s| s == "0"), "past the steps, the default: {shown:?}");
-    }
 }

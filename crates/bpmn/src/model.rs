@@ -4,9 +4,6 @@ use std::sync::Arc;
 
 use crate::notes::Notes;
 
-/// A place or a length on the page, in inches, x to the right and y up.
-pub type Point = (f64, f64);
-
 /// What a file draws.
 #[derive(Debug, Default, PartialEq)]
 pub struct Drawing {
@@ -45,16 +42,6 @@ pub struct Label {
 pub struct Frame {
     pub centre: Point,
     pub size: (f64, f64),
-}
-
-impl Frame {
-    pub fn left(&self) -> f64 {
-        self.centre.0 - self.size.0 / 2.0
-    }
-
-    pub fn top(&self) -> f64 {
-        self.centre.1 + self.size.1 / 2.0
-    }
 }
 
 /// Where the file puts a shape.
@@ -271,4 +258,17 @@ pub struct Step {
     pub lane: usize,
     /// The length of the longest chain of sequence flows to it.
     pub rank: usize,
+/// A place or a length on the page, in inches, x to the right and y up.
+pub type Point = (f64, f64);
+
+impl Frame {
+    pub fn left(&self) -> f64 {
+        self.centre.0 - self.size.0 / 2.0
+    }
+
+    pub fn top(&self) -> f64 {
+        self.centre.1 + self.size.1 / 2.0
+    }
+}
+
 }

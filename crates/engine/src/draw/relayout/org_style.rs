@@ -153,6 +153,199 @@ const BUS_CELLS: [&str; 7] = ["LineColor", "LineColorTrans", "LineWeight", "Line
 /// The weight of the bus: 1.5 units of the 1.8 by 0.8 inch Position card, in paper inches.
 const BUS_WEIGHT: f64 = 1.5 * min_of(1.8 / NOMINAL.0, 0.8 / NOMINAL.1);
 
+const ZERO: At = At::units(0.0);
+const WIDE: At = At::new(1.0, 0.0, 0.0);
+const HIGH: At = At::new(0.0, 1.0, 0.0);
+const MIDDLE: At = At::new(0.0, 0.5, 0.0);
+
+/// The mark that says a kept gradient row, or the whole section, was deleted: a stop, or a master's gradient, that the shape's own section hid.
+const KEPT_DELETED: &str = "Del";
+
+/// The cells of a `Geometry` section itself that a style writes when it replaces the section.
+const GEOMETRY_CELLS: [&str; 5] = ["NoFill", "NoLine", "NoShow", "NoSnap", "NoQuickDrag"];
+
+/// The cells of a member's pose.
+const POSE: [&str; 6] = ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY"];
+
+/// The cells of the text block and the margins of Compact's `name` and `title` members.
+const MEMBER_TEXT: [&str; 11] = [
+    "TxtPinX",
+    "TxtPinY",
+    "TxtWidth",
+    "TxtHeight",
+    "TxtLocPinX",
+    "TxtLocPinY",
+    "LeftMargin",
+    "RightMargin",
+    "TopMargin",
+    "BottomMargin",
+    "VerticalAlign",
+];
+
+/// The width and the height of the page a gallery's picture is drawn on, in inches: the shape of the tile's picture box.
+pub const SAMPLE_WIDTH: f64 = 5.2;
+pub const SAMPLE_HEIGHT: f64 = SAMPLE_WIDTH * 56.0 / 92.0;
+
+// ------------------------------------------------------------------------------------------------------------------ geometry
+
+#[derive(Clone, Copy, Debug)]
+enum Seg {
+    Move(At, At),
+    Line(At, At),
+    /// A circular arc through `via` to `to`.
+    Arc {
+        to: (At, At),
+        via: (At, At),
+    },
+    /// A whole circle: its middle and its radius.
+    Circle {
+        x: At,
+        y: At,
+        radius: At,
+    },
+}
+
+/// One path of a card: a `Geometry` section.
+struct Path {
+    segments: Vec<Seg>,
+    filled: bool,
+    stroked: bool,
+    /// Whether the picture of the position, when it is shown, stands in this path's place.
+    gives_way: bool,
+}
+
+/// The cells of rows a family writes on a position: the colour of each `Character` row, the alignment of each `Paragraph` row and the `X` of the left and right connection points.
+struct Rows {
+    /// The `IX` of each `Character` row.
+    runs: Vec<u32>,
+    colours: Vec<CellAddr>,
+    aligns: Vec<CellAddr>,
+    sides: [Option<CellAddr>; 2],
+}
+
+/// A card whose words a family fits: the position, the shapes that hold its words and the rows each sets (the position's own text, or Compact's name and title members,
+/// measured as one card: (4)), and whether a line of the card keeps a size of a person's own.
+struct Fitted {
+    id: u32,
+    parts: Vec<(ShapeRef, Vec<CellAddr>)>,
+    own_sizes: bool,
+    chars: usize,
+}
+
+// ------------------------------------------------------------------------------------------------------------------ planning
+
+/// What one shape's change writes.
+#[derive(Default)]
+struct Plan {
+    puts: Vec<(CellAddr, Cell)>,
+    removes: Vec<CellAddr>,
+    geometry: Option<Vec<Section>>,
+    gradient: Option<Option<Section>>,
+    user_removes: HashSet<String>,
+    tall: bool,
+    picture_not_shown: bool,
+    /// The rows whose size is fitted once the card's cells are written; whether a line keeps a person's size; and the characters of the card's text.
+    words: Vec<CellAddr>,
+    own_sizes: bool,
+    chars: usize,
+}
+
+/// What a change of style did.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Change {
+    /// The positions and the connectors of the page's chart.
+    pub positions: usize,
+    pub connectors: usize,
+    /// How many cards were made tall, and how many hold a picture the family does not show.
+    pub made_tall: usize,
+    pub pictures_not_shown: usize,
+    /// Whether the drawing changed at all.
+    pub changed: bool,
+}
+
+/// A `Character` row whose size a family sets: the cell and the size the row drops with.
+type SizedRow = (CellAddr, f64);
+
+/// The size of a card, in drawing units.
+type Size = (f64, f64);
+
+impl Plan {
+    fn is_empty(&self) -> bool {
+        self.puts.is_empty() && self.removes.is_empty() && self.geometry.is_none() && self.gradient.is_none() && self.user_removes.is_empty()
+    }
+
+    /// Writes `cell` at `addr` unless the shape holds the very same cell: a change that writes nothing new is no change.
+    fn put(&mut self, card: &Reading<'_>, addr: CellAddr, cell: Cell) {
+        let same = matches!(card.shape.sheet.lookup(&addr), Lookup::Found(held) if same_cell(held, &cell));
+        if !same {
+            self.puts.push((addr, cell));
+        }
+    }
+
+    /// Gives the cell at `addr` back to what it was before the first family: the kept cell, else no cell of the shape's own. Nothing to do for a shape that has just been read as having none.
+    fn restore(&mut self, card: &Reading<'_>, addr: CellAddr) {
+        if !card.styled {
+            return;
+        }
+        match card.kept.get(&kept_name(&addr)) {
+            Some(cell) => self.put(card, addr, cell.clone()),
+            None => {
+                if card.own(&addr).is_some() {
+                    self.removes.push(addr);
+                }
+            }
+        }
+    }
+
+    /// Takes out the family's own user rows and the kept cells.
+    fn drop_rows(&mut self, card: &Reading<'_>) {
+        // Only the rows the shape holds: what is taken off is a cell written, charged to the members' budget.
+        let held: HashSet<&str> = card
+            .shape
+            .sheet
+            .sections
+            .iter()
+            .filter(|s| s.name.as_str() == "User")
+            .flat_map(|s| s.rows.iter())
+            .filter_map(|r| r.name.as_deref())
+            .collect();
+        for row in [STYLE_ROW, UNIT_ROW, ROUND_ROW, OUTLINE_ROW, TEXT_ROW].into_iter().filter(|row| held.contains(row)) {
+            self.user_removes.insert(row.to_owned());
+        }
+        self.user_removes.extend(card.kept.keys().cloned());
+    }
+
+    /// Keeps the `FillGradient` section of the shape's own, row by row, before the first family replaces it, so that the default gives it back: each cell in a user
+    /// row of its own, a deleted row or section as a mark.
+    fn keep_gradient(&mut self, card: &Reading<'_>) {
+        for section in card.shape.sheet.sections.iter().filter(|s| s.name.as_str() == "FillGradient") {
+            if section.del {
+                self.puts.push((user_addr(&format!("{}{KEPT_DELETED}", kept_gradient_prefix())), constant(1.0)));
+            }
+            for row in section.rows.iter().take(ROWS_MOST) {
+                let Some(ix) = row.ix else { continue };
+                if row.del {
+                    self.puts.push((user_addr(&format!("{}{ix}_{KEPT_DELETED}", kept_gradient_prefix())), constant(1.0)));
+                    continue;
+                }
+                for name in row.cells.keys() {
+                    self.keep(card, &CellAddr::in_row("FillGradient", None, RowKey::Ix(ix), name.as_str()));
+                }
+            }
+        }
+    }
+
+    /// Keeps the cell of the shape's own at `addr`, if it has one, before the first family writes over it.
+    fn keep(&mut self, card: &Reading<'_>, addr: &CellAddr) {
+        if let Some(cell) = card.own(addr) {
+            let name = kept_name(addr);
+            if !card.kept.contains_key(&name) {
+                self.puts.push((user_addr(&name), cell.clone()));
+            }
+        }
+    }
+}
+
 const fn min_of(a: f64, b: f64) -> f64 {
     if a < b { a } else { b }
 }
@@ -175,8 +368,6 @@ fn ink_value(ink: Ink) -> Cell {
     Cell::constant(Value::from_text(&format!("#{r:02x}{g:02x}{b:02x}")))
 }
 
-/// What the lengths of a card are worked out against: its width and height in drawing units, its unit, its capsule's radius and the drawing units to a paper inch.
-#[derive(Clone, Copy, Debug)]
 struct Sizes {
     w: f64,
     h: f64,
@@ -187,15 +378,7 @@ struct Sizes {
 
 impl Sizes {
     fn of(family: &Family, w: f64, h: f64, k: f64) -> Sizes {
-        let nominal = if family.tall { TALL } else { NOMINAL };
-        Sizes { w, h, u: (w / nominal.0).min(h / nominal.1), r: w.min(h) * 0.5, k }
-    }
-
     fn at(self, at: At) -> f64 {
-        at.width * self.w + at.height * self.h + at.units * self.u + at.round * self.r
-    }
-}
-
 /// A formula that adds `coefficient * reference` over `terms`, those whose coefficient is not 0; `None` when there are none.
 fn sum(terms: &[(f64, &str)]) -> Option<String> {
     let mut formula = String::new();
@@ -248,39 +431,6 @@ fn user_formula(row: &str, formula: &str, value: f64) -> (CellAddr, Cell) {
 fn user_addr(row: &str) -> CellAddr {
     CellAddr::in_row("User", None, RowKey::name(row), "Value")
 }
-
-// ------------------------------------------------------------------------------------------------------------------ geometry
-
-#[derive(Clone, Copy, Debug)]
-enum Seg {
-    Move(At, At),
-    Line(At, At),
-    /// A circular arc through `via` to `to`.
-    Arc {
-        to: (At, At),
-        via: (At, At),
-    },
-    /// A whole circle: its middle and its radius.
-    Circle {
-        x: At,
-        y: At,
-        radius: At,
-    },
-}
-
-/// One path of a card: a `Geometry` section.
-struct Path {
-    segments: Vec<Seg>,
-    filled: bool,
-    stroked: bool,
-    /// Whether the picture of the position, when it is shown, stands in this path's place.
-    gives_way: bool,
-}
-
-const ZERO: At = At::units(0.0);
-const WIDE: At = At::new(1.0, 0.0, 0.0);
-const HIGH: At = At::new(0.0, 1.0, 0.0);
-const MIDDLE: At = At::new(0.0, 0.5, 0.0);
 
 /// The corners of a polygon, closed.
 fn polygon(points: &[(At, At)]) -> Vec<Seg> {
@@ -473,35 +623,9 @@ fn gradient_section(bands: Bands, stops: &[Stop], sizes: Sizes) -> Result<Sectio
 
 // ------------------------------------------------------------------------------------------------------------------ what a family writes
 
-/// Which part of the family's words block a position's own text takes ((4)): the whole block when it holds both words or none, the lower half when it holds the
-/// title and the name is a member's (Belt's), the upper half when it holds the name and the title is a member's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Half {
-    Whole,
-    Upper,
-    Lower,
-}
-
-impl Half {
-    /// The bottom and the top of the part, in the block from `bottom` to `top`.
     fn of(self, bottom: At, top: At) -> (At, At) {
-        match self {
-            Half::Whole => (bottom, top),
-            Half::Upper => (mix(bottom, top, 0.5), top),
-            Half::Lower => (bottom, mix(bottom, top, 0.5)),
-        }
-    }
-
-    /// The part the position `at`'s own text takes, by its homes.
     fn of_homes(homes: &TextHomes, at: &ShapeRef) -> Half {
-        match (homes.name.at == *at, homes.title.at == *at) {
-            (true, false) => Half::Upper,
-            (false, true) => Half::Lower,
-            _ => Half::Whole,
-        }
-    }
-}
-
 /// The cells directly under a position that `family` writes, in [`DIRECT`]'s order.
 fn direct_cells(family: &Family, sizes: Sizes, half: Half) -> Vec<(&'static str, Cell)> {
     let banded = matches!(family.fill, CardFill::Banded(..));
@@ -664,9 +788,6 @@ fn kept_name(addr: &CellAddr) -> String {
     name
 }
 
-/// The mark that says a kept gradient row, or the whole section, was deleted: a stop, or a master's gradient, that the shape's own section hid.
-const KEPT_DELETED: &str = "Del";
-
 /// The start of the names of the rows that keep the shape's own `FillGradient` section.
 fn kept_gradient_prefix() -> String {
     format!("{KEPT_PREFIX}FillGradient_")
@@ -685,47 +806,10 @@ struct Reading<'a> {
 
 impl<'a> Reading<'a> {
     fn of(shape: &'a Shape, at: &ShapeRef) -> Reading<'a> {
-        let styled = user_text(shape, STYLE_ROW).is_some_and(|id| !id.is_empty());
-        let mut kept = HashMap::new();
-        for section in shape.sheet.sections.iter().filter(|s| s.name.as_str() == "User") {
-            for row in section.rows.iter().filter(|r| !r.del) {
-                let Some(name) = row.name.as_deref().filter(|n| n.starts_with(KEPT_PREFIX)) else { continue };
-                if let Some(cell) = row.cells.get("Value") {
-                    kept.entry(name.to_owned()).or_insert_with(|| cell.clone());
-                }
-            }
-        }
-        Reading { id: shape.id, name: format!("shape {}", shape.id), shape, sheet: SheetRef::Shape(at.clone()), styled, kept }
-    }
-
-    /// A member of the position `position`: its refusals name the position ((5)).
     fn of_member(shape: &'a Shape, at: &ShapeRef, position: u32) -> Reading<'a> {
-        Reading { name: format!("shape {} (a member of position {position})", shape.id), ..Reading::of(shape, at) }
-    }
-
-    /// The number of a user cell of the shape's own.
     fn number(&self, row: &str) -> Option<f64> {
-        match self.shape.sheet.lookup(&user_addr(row)) {
-            Lookup::Found(cell) => cell.value.as_ref().and_then(Value::number),
-            _ => None,
-        }
-    }
-
-    /// The width or height a card had before a family gave it another: the kept cell's number, else the master's.
     fn size_before(&self, addr: &CellAddr, master: Option<&Shape>) -> Option<f64> {
-        let kept = self.kept.get(&kept_name(addr)).and_then(|c| c.value.as_ref().and_then(Value::number));
-        kept.or_else(|| master.and_then(|m| m.sheet.cell(addr.cell.as_str())).and_then(|c| c.value.as_ref().and_then(Value::number)))
-    }
-
-    /// The cell of the shape's own at `addr` (not one it inherits).
     fn own(&self, addr: &CellAddr) -> Option<&'a Cell> {
-        match self.shape.sheet.lookup(addr) {
-            Lookup::Found(cell) if !matches!(cell.formula, FormulaSlot::Inherit) => Some(cell),
-            _ => None,
-        }
-    }
-}
-
 fn number(res: &Resolver<'_>, sheet: &SheetRef, name: &str) -> Option<f64> {
     res.resolve(sheet, &CellAddr::direct(name)).and_then(|r| r.value.cell.and_then(|c| c.value.as_ref()).and_then(Value::number))
 }
@@ -774,15 +858,6 @@ fn rows_of(res: &Resolver<'_>, sheet: &SheetRef, name: &str, otherwise: &[u32]) 
 
 fn in_row(section: &str, ix: u32, cell: &str) -> CellAddr {
     CellAddr::in_row(section, None, RowKey::Ix(ix), cell)
-}
-
-/// The cells of rows a family writes on a position: the colour of each `Character` row, the alignment of each `Paragraph` row and the `X` of the left and right connection points.
-struct Rows {
-    /// The `IX` of each `Character` row.
-    runs: Vec<u32>,
-    colours: Vec<CellAddr>,
-    aligns: Vec<CellAddr>,
-    sides: [Option<CellAddr>; 2],
 }
 
 /// The rows a family writes on a card `size` big (drawing units). `runs` are the `Character` rows taken when the sheet holds none.
@@ -858,47 +933,12 @@ fn dropped_lines(text: Option<&Text>, role: impl Fn(u32) -> Option<Role>) -> Has
     out
 }
 
-/// **The sizes a position's runs drop with**: its master's own. A row the master holds drops with that row's `Size`; a row it does not (a run
-/// split off after a family) with the size of the master's row for the same line, the name's or the title's (the master's text read as a position's is), else the master's
-/// row 0. **A shape with no master `Character` size at all** (a position read from a file that keeps no masters, such as an `.odg`) takes [`DROPPED_SIZE`] for both lines, the
-/// size the masters drop them at.
-#[derive(Clone, Debug, Default)]
 struct Drops {
     rows: HashMap<u32, f64>,
     name: Option<f64>,
     title: Option<f64>,
-}
-
-impl Drops {
-    /// The sizes the shape at `at` drops with: its master's `Character` rows and lines.
     fn of(res: &Resolver<'_>, doc: &Document, at: &ShapeRef) -> Drops {
-        let Some(step) = res.master_step(at).ok().flatten() else { return Drops::default() };
-        let Some(master) = doc.shape(&step.shape) else { return Drops::default() };
-        let rows: HashMap<u32, f64> = master
-            .sheet
-            .sections
-            .iter()
-            .filter(|s| s.name.as_str() == "Character" && !s.del)
-            .flat_map(|s| s.rows.iter())
-            .take(ROWS_MOST)
-            .filter_map(|row| Some((row.ix?, row.cells.get("Size")?.value.as_ref()?.number().filter(|n| n.is_finite() && *n > 0.0)?)))
-            .collect();
-        let sheet = SheetRef::Shape(step.shape.clone());
-        let lines = dropped_lines(master.text.as_deref(), |ix| field_role(res, &sheet, ix));
-        let line = |want: Role| lines.iter().filter(|(_, l)| **l == want).map(|(row, _)| *row).min().and_then(|row| rows.get(&row).copied());
-        Drops { name: line(Role::Name), title: line(Role::Title), rows }
-    }
-
-    /// The size the row `row`, which holds the line `line`, drops with.
     fn size(&self, row: u32, line: Role) -> f64 {
-        let of_line = match line {
-            Role::Name => self.name,
-            Role::Title => self.title,
-        };
-        self.rows.get(&row).copied().or(of_line).or_else(|| self.rows.get(&0).copied()).unwrap_or(DROPPED_SIZE)
-    }
-}
-
 /// The size each `Character` row used by a position's text drops with: its line's ([`dropped_lines`]), by the master's sizes ([`Drops`]).
 fn dropped_sizes(text: Option<&Text>, role: impl Fn(u32) -> Option<Role>, drops: &Drops) -> HashMap<u32, f64> {
     dropped_lines(text, role).into_iter().map(|(row, line)| (row, drops.size(row, line))).collect()
@@ -937,9 +977,6 @@ fn same_size(a: f64, b: f64) -> bool {
     (a - b).abs() < 1.0e-4
 }
 
-/// A `Character` row whose size a family sets: the cell and the size the row drops with.
-type SizedRow = (CellAddr, f64);
-
 /// The rows among `rows` whose size is a family's to set.
 fn sized_rows(card: &Reading<'_>, dropped: &HashMap<u32, f64>, drops: &Drops, runs: &[u32]) -> Vec<SizedRow> {
     let written = card.number(TEXT_ROW);
@@ -953,15 +990,6 @@ fn sized_rows(card: &Reading<'_>, dropped: &HashMap<u32, f64>, drops: &Drops, ru
             held.is_some_and(|v| same_size(v, written.unwrap_or(dropped))).then_some((addr, dropped))
         })
         .collect()
-}
-
-/// A card whose words a family fits: the position, the shapes that hold its words and the rows each sets (the position's own text, or Compact's name and title members,
-/// measured as one card: (4)), and whether a line of the card keeps a size of a person's own.
-struct Fitted {
-    id: u32,
-    parts: Vec<(ShapeRef, Vec<CellAddr>)>,
-    own_sizes: bool,
-    chars: usize,
 }
 
 /// The faces words are fitted in: those the commits measure text in (the window's, shared with its renderer), else the bundled ones.
@@ -1065,101 +1093,6 @@ fn restore_words(card: &Reading<'_>, master: Option<&Shape>, sized: &[SizedRow],
     }
 }
 
-// ------------------------------------------------------------------------------------------------------------------ planning
-
-/// What one shape's change writes.
-#[derive(Default)]
-struct Plan {
-    puts: Vec<(CellAddr, Cell)>,
-    removes: Vec<CellAddr>,
-    geometry: Option<Vec<Section>>,
-    gradient: Option<Option<Section>>,
-    user_removes: HashSet<String>,
-    tall: bool,
-    picture_not_shown: bool,
-    /// The rows whose size is fitted once the card's cells are written; whether a line keeps a person's size; and the characters of the card's text.
-    words: Vec<CellAddr>,
-    own_sizes: bool,
-    chars: usize,
-}
-
-impl Plan {
-    fn is_empty(&self) -> bool {
-        self.puts.is_empty() && self.removes.is_empty() && self.geometry.is_none() && self.gradient.is_none() && self.user_removes.is_empty()
-    }
-
-    /// Writes `cell` at `addr` unless the shape holds the very same cell: a change that writes nothing new is no change.
-    fn put(&mut self, card: &Reading<'_>, addr: CellAddr, cell: Cell) {
-        let same = matches!(card.shape.sheet.lookup(&addr), Lookup::Found(held) if same_cell(held, &cell));
-        if !same {
-            self.puts.push((addr, cell));
-        }
-    }
-
-    /// Gives the cell at `addr` back to what it was before the first family: the kept cell, else no cell of the shape's own. Nothing to do for a shape that has just been read as having none.
-    fn restore(&mut self, card: &Reading<'_>, addr: CellAddr) {
-        if !card.styled {
-            return;
-        }
-        match card.kept.get(&kept_name(&addr)) {
-            Some(cell) => self.put(card, addr, cell.clone()),
-            None => {
-                if card.own(&addr).is_some() {
-                    self.removes.push(addr);
-                }
-            }
-        }
-    }
-
-    /// Takes out the family's own user rows and the kept cells.
-    fn drop_rows(&mut self, card: &Reading<'_>) {
-        // Only the rows the shape holds: what is taken off is a cell written, charged to the members' budget.
-        let held: HashSet<&str> = card
-            .shape
-            .sheet
-            .sections
-            .iter()
-            .filter(|s| s.name.as_str() == "User")
-            .flat_map(|s| s.rows.iter())
-            .filter_map(|r| r.name.as_deref())
-            .collect();
-        for row in [STYLE_ROW, UNIT_ROW, ROUND_ROW, OUTLINE_ROW, TEXT_ROW].into_iter().filter(|row| held.contains(row)) {
-            self.user_removes.insert(row.to_owned());
-        }
-        self.user_removes.extend(card.kept.keys().cloned());
-    }
-
-    /// Keeps the `FillGradient` section of the shape's own, row by row, before the first family replaces it, so that the default gives it back: each cell in a user
-    /// row of its own, a deleted row or section as a mark.
-    fn keep_gradient(&mut self, card: &Reading<'_>) {
-        for section in card.shape.sheet.sections.iter().filter(|s| s.name.as_str() == "FillGradient") {
-            if section.del {
-                self.puts.push((user_addr(&format!("{}{KEPT_DELETED}", kept_gradient_prefix())), constant(1.0)));
-            }
-            for row in section.rows.iter().take(ROWS_MOST) {
-                let Some(ix) = row.ix else { continue };
-                if row.del {
-                    self.puts.push((user_addr(&format!("{}{ix}_{KEPT_DELETED}", kept_gradient_prefix())), constant(1.0)));
-                    continue;
-                }
-                for name in row.cells.keys() {
-                    self.keep(card, &CellAddr::in_row("FillGradient", None, RowKey::Ix(ix), name.as_str()));
-                }
-            }
-        }
-    }
-
-    /// Keeps the cell of the shape's own at `addr`, if it has one, before the first family writes over it.
-    fn keep(&mut self, card: &Reading<'_>, addr: &CellAddr) {
-        if let Some(cell) = card.own(addr) {
-            let name = kept_name(addr);
-            if !card.kept.contains_key(&name) {
-                self.puts.push((user_addr(&name), cell.clone()));
-            }
-        }
-    }
-}
-
 /// Whether the cells say the same: a formula by its text, a constant by its value and unit.
 fn same_cell(a: &Cell, b: &Cell) -> bool {
     match (&a.formula, &b.formula) {
@@ -1188,9 +1121,6 @@ fn holds_sections(shape: &Shape, name: &str, want: &[Section]) -> bool {
     held.shared_sort_by_key(|s| s.ix);
     held.len() == want.len() && held.iter().zip(want).all(|(a, b)| same_section(a, b))
 }
-
-/// The size of a card, in drawing units.
-type Size = (f64, f64);
 
 /// Whether the user rows a tall family left say the size given, and the card still has it.
 fn unchanged(a: f64, b: f64) -> bool {
@@ -1259,9 +1189,6 @@ fn sizable(res: &Resolver<'_>, card: &Reading<'_>) -> Result<(), Problem> {
     }
     Ok(())
 }
-
-/// The cells of a `Geometry` section itself that a style writes when it replaces the section.
-const GEOMETRY_CELLS: [&str; 5] = ["NoFill", "NoLine", "NoShow", "NoSnap", "NoQuickDrag"];
 
 /// Whether a change may write the `FillGradient` section: it holds at most [`ROWS_MOST`] rows, own and inherited, which is as far as [`Plan::keep_gradient`] keeps them and a
 /// guard is looked for, and no formula of them is guarded. A section past that is refused whole: replacing it would lose the rows past it, or write over a guard there.
@@ -1336,9 +1263,6 @@ fn writable(res: &Resolver<'_>, card: &Reading<'_>, master: Option<&Shape>, owne
     Ok(())
 }
 
-/// The picture a position holds, if any: its width over its height, whether it is hidden, and whether its `frame` member holds it (the group form), whose
-/// box is the member's own and which writes no text block.
-#[derive(Clone, Copy)]
 struct Held {
     aspect: f64,
     hidden: bool,
@@ -1347,16 +1271,6 @@ struct Held {
 
 impl Held {
     fn of(doc: &Document, at: &ShapeRef) -> Option<Held> {
-        let (holder, on_frame) = match org_picture::holder(doc, at) {
-            org_picture::Holder::Own(own) => (own, false),
-            org_picture::Holder::Frame { frame, .. } => (frame, true),
-            org_picture::Holder::None => return None,
-        };
-        let foreign = doc.shape(&holder)?.foreign.as_ref().filter(|f| f.picture.is_some())?;
-        Some(Held { aspect: org_picture::aspect_of(foreign), hidden: org_picture::state(doc, at).hidden, on_frame })
-    }
-}
-
 /// Whether the picture's own text block (`org_picture`, the single form) writes the cell, which the default builds again from the picture and does not keep.
 fn of_picture(held: Option<Held>, addr: &CellAddr) -> bool {
     held.is_some_and(|h| !h.on_frame) && addr.section.is_none() && matches!(addr.cell.as_str(), "TxtWidth" | "TxtPinX")
@@ -1646,22 +1560,11 @@ fn pose(x: At, y: At, w: At, h: At, sizes: Sizes, group: u32) -> Vec<(CellAddr, 
     ]
 }
 
-/// The shapes between a group and a member nested in it ((4)): each ancestor's `ID`, and the sum of their places in the group (each `PinX-LocPinX` and
-/// `PinY-LocPinY`), which the member's pose subtracts so that it stands where the group's card says.
-#[derive(Clone, Debug, Default)]
 struct Chain {
     ids: Vec<u32>,
     dx: f64,
     dy: f64,
-}
-
-impl Chain {
-    /// What the pose subtracts on an axis: `-(Sheet.<a>!PinX-Sheet.<a>!LocPinX)` for each ancestor.
     fn formula(&self, pin: &str, loc: &str) -> String {
-        self.ids.iter().map(|a| format!("-(Sheet.{a}!{pin}-Sheet.{a}!{loc})")).collect()
-    }
-}
-
 /// [`pose`] for a member nested in `chain`'s shapes: its pin, in its parent's frame, is the place on the group's card less the ancestors' places.
 fn pose_in(x: At, y: At, w: At, h: At, sizes: Sizes, group: u32, chain: &Chain) -> Vec<(CellAddr, Cell)> {
     let mut out = pose(x, y, w, h, sizes, group);
@@ -1701,24 +1604,6 @@ fn chain_of(res: &Resolver<'_>, doc: &Document, group_at: &ShapeRef, at: &ShapeR
     }
     Ok(chain)
 }
-
-/// The cells of a member's pose.
-const POSE: [&str; 6] = ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY"];
-
-/// The cells of the text block and the margins of Compact's `name` and `title` members.
-const MEMBER_TEXT: [&str; 11] = [
-    "TxtPinX",
-    "TxtPinY",
-    "TxtWidth",
-    "TxtHeight",
-    "TxtLocPinX",
-    "TxtLocPinY",
-    "LeftMargin",
-    "RightMargin",
-    "TopMargin",
-    "BottomMargin",
-    "VerticalAlign",
-];
 
 /// The words a style change refuses a position whose tree is past what its parts are read to ((7)).
 fn capped_words(position: u32, parts: &Parts) -> String {
@@ -1837,25 +1722,11 @@ fn member_owned(part: Part, outlines: &[CellAddr], rows: &Rows) -> Vec<CellAddr>
     }
 }
 
-/// The members of a group position that a change writes, with the card whose words are fitted when they are Compact's members'.
-#[derive(Default)]
 struct MemberPlans {
     plans: Vec<(ShapeRef, u32, Plan)>,
     fitted: Option<Fitted>,
-}
-
-impl MemberPlans {
-    /// The cells of members this change writes on one position, charged to the budgets of (7): those written and taken off, the user rows taken off, and the
     /// sizes written on the members' words once the card is fitted (each run's and the row that remembers it, [`fit_words`]).
     fn cells_written(&self) -> usize {
-        let planned = self.plans.iter().fold(0_usize, |n, (_, _, plan)| {
-            n.saturating_add(plan.puts.len()).saturating_add(plan.removes.len()).saturating_add(plan.user_removes.len())
-        });
-        let fitted = self.fitted.iter().flat_map(|card| &card.parts).filter(|(_, rows)| !rows.is_empty());
-        fitted.fold(planned, |n, (_, rows)| n.saturating_add(rows.len()).saturating_add(1))
-    }
-}
-
 /// What a family writes on the members of the group position `position` (`ID` and place), or what the default gives back ((2) to (5)): each `look` shape of
 /// the tree hidden, at every depth, the `frame` posed in the family's slot, the `name` and `title` members posed in its words block through their ancestors and fitted as one
 /// card with the group's own words; every cell a member held of its own kept in its own `User.DiaCraftOrgKept_*` rows. `family` is the family and the sizes it draws the group's
@@ -2042,19 +1913,6 @@ fn apply_plan(doc: &mut Document, page: u32, at: &ShapeRef, plan: Plan, writes: 
     Ok(())
 }
 
-/// What a change of style did.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Change {
-    /// The positions and the connectors of the page's chart.
-    pub positions: usize,
-    pub connectors: usize,
-    /// How many cards were made tall, and how many hold a picture the family does not show.
-    pub made_tall: usize,
-    pub pictures_not_shown: usize,
-    /// Whether the drawing changed at all.
-    pub changed: bool,
-}
-
 /// Puts `family` on every position of page `page` and on every connector that links two of them, or with none takes the families away. `into_odg` says
 /// the drawing's own file is an `.odg`, whose saves must find an outline on a shape that has had one. Refused, with the document as it was, for a page with no position, more than
 /// [`MAX_STYLED`] positions, a shape on a locked layer, a lock or a `GUARD`.
@@ -2084,103 +1942,14 @@ pub fn change(doc: &mut Document, page: u32, family: Option<&Family>, into_odg: 
     // The members of the group positions: a member on a locked layer refuses the change as its position does.
     let mut groups: Vec<(u32, Parts)> = Vec::new();
     for position in &positions {
-        if org_group::form(doc, &position.at) == Form::Group {
-            groups.push((position.id, org_group::parts(doc, &position.at)));
-        }
-    }
-    let of_member: HashMap<u32, u32> = groups.iter().flat_map(|(group, parts)| parts.members.iter().map(move |m| (m.id, *group))).collect();
-    let named: Vec<u32> = positions.iter().map(|p| p.id).chain(connectors.iter().copied()).chain(of_member.keys().copied()).collect();
     if let Some((id, layer)) = layers::first_locked(doc, page, &named)? {
         let words = layers::locked_words(id, &layer);
         return Err(Problem::bad(match of_member.get(&id) {
-            Some(group) => format!("{words} (shape {id} is a member of position {group})"),
-            None => words,
         }));
     }
-    let before = doc.clone();
-    let k = units_per_inch(&before, page);
-    let res = Resolver::new(&before);
-    let mut out =
-        Change { positions: positions.len(), connectors: chart.links.iter().map(|l| l.connector).collect::<HashSet<_>>().len(), ..Change::default() };
-    let mut plans: Vec<(ShapeRef, u32, Plan)> = Vec::new();
-    let mut cards: Vec<Fitted> = Vec::new();
-    let mut member_cells = 0_usize;
     for position in &positions {
-        let Some(shape) = before.shape(&position.at) else { continue };
-        let parts = groups.iter().find(|(id, _)| *id == position.id).map(|(_, parts)| parts);
-        if let Some(parts) = parts.filter(|p| p.is_capped())
-            && (family.is_some() || style_of(&before, &position.at).is_some())
-        {
-            return Err(Problem::bad(capped_words(position.id, parts)));
-        }
-        let homes = org_group::text_homes(&before, &position.at);
-        let (words, half) = (homes.on(&position.at), Half::of_homes(&homes, &position.at));
-        let held = Held::of(&before, &position.at);
-        let (mut plan, sizes) = plan_card(&before, &res, &position.at, shape, family, k, (true, into_odg), (held, half, words))?;
-        out.made_tall += usize::from(plan.tall);
-        out.pictures_not_shown += usize::from(plan.picture_not_shown);
-        // The position's own words, and its members' (Compact's, Belt's name), are fitted as one card to one size ((4)), each measured whether or not it has a run to size.
-        let mut card = (family.is_some() && words).then(|| Fitted {
-            id: position.id,
-            parts: vec![(position.at.clone(), std::mem::take(&mut plan.words))],
-            own_sizes: plan.own_sizes,
-            chars: plan.chars,
-        });
-        plans.push((position.at.clone(), position.id, plan));
-        if let Some(parts) = parts {
-            let members = plan_members(&before, &res, (position.id, &position.at), parts, family.zip(sizes), true)?;
-            let position_cells = members.cells_written();
-            member_cells = member_cells.saturating_add(position_cells);
-            member_budget(position.id, position_cells, member_cells)?;
-            card = match (card, members.fitted) {
-                (Some(mut own), Some(theirs)) => {
-                    own.parts.extend(theirs.parts);
-                    own.own_sizes = own.own_sizes || theirs.own_sizes;
-                    own.chars = own.chars.saturating_add(theirs.chars);
-                    Some(own)
-                }
-                (own, theirs) => own.or(theirs),
-            };
-            plans.extend(members.plans);
-        }
-        // A card with no run to size is not measured.
-        cards.extend(card.filter(|card| card.parts.iter().any(|(_, rows)| !rows.is_empty())));
-    }
     for id in connectors {
-        let Some(at) = at_of(id) else { continue };
-        let Some(shape) = before.shape(&at) else { continue };
-        let plan = plan_connector(&res, &at, shape, family)?;
-        plans.push((at, id, plan));
-    }
-    let mut touched = Vec::new();
-    let mut writes = Vec::new();
-    for (at, id, plan) in plans {
-        if plan.is_empty() {
-            continue;
-        }
-        // A member's change is its position's: the connectors glued to the position are the ones that follow it.
-        let id = of_member.get(&id).copied().unwrap_or(id);
-        if !touched.contains(&id) {
-            touched.push(id);
-        }
-        apply_plan(doc, page, &at, plan, &mut writes)?;
-    }
-    if !touched.is_empty() {
-        write_cells(doc, writes)?;
-    }
     // The words are fitted to the cards as the family has left them.
-    for id in fit_words(doc, &cards, k)? {
-        if !touched.contains(&id) {
-            touched.push(id);
-        }
-    }
-    if !touched.is_empty() {
-        out.changed = *doc != before;
-        if out.changed {
-            settle(doc, &before, page, &touched, &[])?;
-        }
-    }
-    Ok(out)
 }
 
 /// Draws the family of position `at` again from what the position holds now (a picture put in it, taken out of it, changed). Nothing for a position with no family. The caller settles the page.
@@ -2206,10 +1975,6 @@ pub(super) fn refresh(doc: &mut Document, page: u32, at: &ShapeRef) -> Result<()
     }
     write_cells(doc, writes)
 }
-
-/// The width and the height of the page a gallery's picture is drawn on, in inches: the shape of the tile's picture box.
-pub const SAMPLE_WIDTH: f64 = 5.2;
-pub const SAMPLE_HEIGHT: f64 = SAMPLE_WIDTH * 56.0 / 92.0;
 
 /// A drawing of three cards, an executive over two managers, wearing the family `id` (or [`DEFAULT`]) by the very change `orgchart.change_style` makes: what the Change Style gallery
 /// draws its pictures of. The names and titles are strokes, which show the family's ink and alignment and read as no word.
@@ -2253,110 +2018,4 @@ pub fn sample(id: &str) -> Result<Document, Problem> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_lines_of_a_text_are_read_no_further_than_the_characters_that_are_measured() {
-        // A master's text is walked for every position of a page.
-        let parts = vec![
-            TextPart::Cp(0),
-            TextPart::Chars("a".repeat(MAX_FITTED_CHARS + 1).into()),
-            TextPart::Chars("\nmore".into()),
-            TextPart::Cp(7),
-            TextPart::Chars("b".into()),
-        ];
-        let read = dropped_lines(Some(&Text { parts, ..Text::default() }), |_| None);
-        assert_eq!(read.keys().copied().collect::<Vec<_>>(), [0], "{read:?}");
-    }
-
-    /// 7: the user rows a change takes off a member, and the sizes written on its words once they are fitted, are cells the change writes.
-    #[test]
-    fn the_budget_of_a_positions_members_counts_the_rows_removed_and_the_sizes_fitted_later() {
-        let at = ShapeRef { owner: Owner::Page(1), path: vec![0, 0] };
-        let plan = Plan {
-            puts: vec![(user_addr("a"), constant(1.0)), (user_addr("b"), constant(1.0))],
-            removes: vec![user_addr("c")],
-            user_removes: ["d", "e", "f"].map(str::to_owned).into_iter().collect(),
-            ..Plan::default()
-        };
-        let rows = vec![in_row("Character", 0, "Size"), in_row("Character", 1, "Size")];
-        let members = MemberPlans {
-            plans: vec![(at.clone(), 2, plan)],
-            // Two rows and the row that remembers the size, on the one member whose words are fitted; none on the member with no row to size.
-            fitted: Some(Fitted { id: 1, parts: vec![(at.clone(), rows), (at, Vec::new())], own_sizes: true, chars: 0 }),
-        };
-        assert_eq!(members.cells_written(), 2 + 1 + 3 + 3);
-    }
-
-    /// A chart of the most positions a style takes, of the card with the most members (Compact's), can take the style away again: the cells charged for one position's members are no
-    /// more than the average the total allows.
-    #[test]
-    fn a_compact_positions_default_is_within_the_members_budget_of_each_position() {
-        let mut s = crate::Session::new();
-        s.execute("file.new", &serde_json::json!({})).unwrap();
-        let dropped = s.execute("shape.drop", &serde_json::json!({"master": "orgchart-compact.executive", "page": 1, "x": 4.0, "y": 5.0})).unwrap();
-        let id = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
-        s.execute("orgchart.change_style", &serde_json::json!({"style": "tide-ledger"})).unwrap();
-        let doc = s.document().unwrap();
-        let at = doc.find_shape(Owner::Page(1), id).unwrap();
-        let parts = org_group::parts(doc, &at);
-        let members = plan_members(doc, &Resolver::new(doc), (id, &at), &parts, None, true).unwrap();
-        let cells = members.cells_written();
-        assert!(cells <= MAX_MEMBER_CELLS / MAX_STYLED, "{cells} cells for the members of one position");
-    }
-
-    #[test]
-    fn the_name_and_the_title_are_found_by_the_formulas_of_their_fields_not_by_their_rows() {
-        // A family's text with the title first (Tab's), in row 0, and the name below it, in row 1.
-        let parts = vec![
-            TextPart::Cp(0),
-            TextPart::Fld { ix: 4, text: "Title".into() },
-            TextPart::Chars("\n".into()),
-            TextPart::Cp(1),
-            TextPart::Fld { ix: 3, text: "Name".into() },
-        ];
-        let text = Text { parts, ..Text::default() };
-        let role = |ix: u32| match ix {
-            3 => Some(Role::Name),
-            4 => Some(Role::Title),
-            _ => None,
-        };
-        let read = dropped_lines(Some(&text), role);
-        assert_eq!((read.get(&0), read.get(&1)), (Some(&Role::Title), Some(&Role::Name)), "{read:?}");
-        assert_eq!(field_rows(Some(&text), role), HashSet::from([0, 1]));
-        // With no fields, the lines say it: the first line is the name's.
-        let read = dropped_lines(Some(&text), |_| None);
-        assert_eq!((read.get(&0), read.get(&1)), (Some(&Role::Name), Some(&Role::Title)), "{read:?}");
-        // The sizes are the master's: its row, else its line's row, else its row 0; with no master size at all, the 8 pt both lines of a position drop with.
-        let drops = Drops { rows: HashMap::from([(0, 9.0 / 72.0)]), name: None, title: Some(9.0 / 72.0) };
-        assert_eq!((drops.size(0, Role::Name), drops.size(3, Role::Title), drops.size(4, Role::Name)), (9.0 / 72.0, 9.0 / 72.0, 9.0 / 72.0));
-        assert_eq!((Drops::default().size(0, Role::Name), Drops::default().size(1, Role::Title)), (8.0 / 72.0, 8.0 / 72.0));
-    }
-
-    #[test]
-    fn the_member_budget_is_one_for_each_position_under_one_for_the_change() {
-        assert_eq!((MAX_POSITION_CELLS, MAX_MEMBER_CELLS), (4_096, 320_000));
-        assert!(member_budget(7, MAX_POSITION_CELLS, MAX_MEMBER_CELLS).is_ok());
-        let one = member_budget(7, MAX_POSITION_CELLS + 1, MAX_POSITION_CELLS + 1).unwrap_err().message;
-        assert!(one.contains("4096") && one.contains("position 7"), "{one}");
-        let all = member_budget(9, 50, MAX_MEMBER_CELLS + 1).unwrap_err().message;
-        assert!(all.contains("320000") && all.contains("position 9"), "{all}");
-    }
-
-    #[test]
-    fn a_fields_role_is_read_from_its_formula() {
-        for (formula, want) in [
-            ("Prop.Name", Some(Role::Name)),
-            ("=prop.name", Some(Role::Name)),
-            (" Prop.Title.Value ", Some(Role::Title)),
-            ("Sheet.12!Prop.Name", Some(Role::Name)),
-            ("=Sheet.5!prop.title.value", Some(Role::Title)),
-            ("Sheet.5!Prop.Department", None),
-            ("Prop.Department", None),
-            ("Prop.Names", None),
-            ("", None),
-            ("é.Value", None),
-        ] {
-            assert_eq!(org_group::field_role(formula), want, "{formula:?}");
-        }
-    }
 }

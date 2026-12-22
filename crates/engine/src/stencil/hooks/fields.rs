@@ -39,12 +39,6 @@ pub(super) fn has_fields(id: &str) -> bool {
 /// The bytes the Drawing Aids' hook data takes in the program.
 #[cfg(test)]
 pub(super) fn table_bytes() -> usize {
-    size_of_val(&STENCILS)
-        + STENCILS.iter().map(|id| id.len()).sum::<usize>()
-        + size_of_val(&LIVE)
-        + LIVE.iter().map(|(id, _, f)| id.len() + f.len()).sum::<usize>()
-}
-
 /// Whether the master a shape of a drawing comes from is one of the stencils with fields (its stencil, by the identity the drawing holds).
 fn ours(doc: &Document, shape: &Shape) -> bool {
     let stencil = shape.master.and_then(|m| doc.master(m)).and_then(|m| m.raw.get("BaseID").or(m.unique_id.as_deref()).and_then(stencil_of_guid));

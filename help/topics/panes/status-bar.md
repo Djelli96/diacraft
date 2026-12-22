@@ -50,3 +50,10 @@ A narrow window leaves out the view buttons first, then the zoom slider; Zoom to
 ## Not on the bar {#not-on-bar}
 
 The bar shows no tips for the controls you point at: a tip shows under the pointer. Two items of the Customize Status Bar menu, Permissions and Upload Status, show nothing on the bar: see [Customize the status bar](topic:customize-the-status-bar#items).
+
+1. Right-click anywhere on the status bar. The Customize Status Bar menu opens.
+| Upload Status | Nothing on the bar. DiaCraft uploads nothing |
+| Zoom to Fit | The button that fits the whole page in the window |
+| Switch Windows | The button that lists the windows of the drawing |
+| View Shortcuts | The Presentation Mode button |
+| Zoom Slider | The zoom slider with its minus and plus buttons |

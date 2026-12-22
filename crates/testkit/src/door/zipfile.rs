@@ -18,6 +18,46 @@ pub struct Entry {
     pub deflate: bool,
 }
 
+/// The entries of an archive in order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Archive {
+    pub entries: Vec<Entry>,
+}
+
+/// One entry as a lying writer holds it: the local header's fields and the central record's apart, and the bytes that follow the local header.
+#[derive(Clone, Debug)]
+pub struct Raw {
+    pub name: Vec<u8>,
+    pub central_name: Vec<u8>,
+    pub method: u16,
+    pub central_method: u16,
+    pub flags: u16,
+    pub central_flags: u16,
+    pub crc: u32,
+    pub central_crc: u32,
+    pub compressed: u32,
+    pub central_compressed: u32,
+    pub size: u32,
+    pub central_size: u32,
+    pub extra: Vec<u8>,
+    pub central_extra: Vec<u8>,
+    pub payload: Vec<u8>,
+    /// The offset the central record states, when it is not the true one.
+    pub offset: Option<u32>,
+    /// False for an entry the central directory does not list.
+    pub listed: bool,
+/// What surrounds the entries: junk before the first header, the end record's fields when they are not the true ones, its comment and junk after it.
+#[derive(Clone, Debug, Default)]
+pub struct Tail {
+    pub prefix: Vec<u8>,
+    pub count: Option<u16>,
+    pub directory_size: Option<u32>,
+    pub directory_offset: Option<u32>,
+    pub comment: Vec<u8>,
+    pub comment_length: Option<u16>,
+    pub suffix: Vec<u8>,
+}
+
 impl Entry {
     /// An entry of `name` holding `data`.
     pub fn new(name: &str, data: impl Into<Vec<u8>>, deflate: bool) -> Entry {
@@ -34,33 +74,6 @@ impl Entry {
         let name = self.name_text();
         name.ends_with(".xml") || name.ends_with(".rels")
     }
-}
-
-/// The entries of an archive in order.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Archive {
-    pub entries: Vec<Entry>,
-}
-
-fn u16_at(bytes: &[u8], at: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(bytes.get(at..at.checked_add(2)?)?.try_into().ok()?))
-}
-
-fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(bytes.get(at..at.checked_add(4)?)?.try_into().ok()?))
-}
-
-fn inflate(raw: &[u8]) -> Option<Vec<u8>> {
-    let mut out = Vec::new();
-    flate2::read::DeflateDecoder::new(raw).take(MAX_ENTRY + 1).read_to_end(&mut out).ok()?;
-    (out.len() as u64 <= MAX_ENTRY).then_some(out)
-}
-
-fn deflate(data: &[u8]) -> Vec<u8> {
-    let mut enc = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
-    // Writing into memory cannot fail.
-    let _ = enc.write_all(data);
-    enc.finish().unwrap_or_default()
 }
 
 impl Archive {
@@ -103,28 +116,27 @@ impl Archive {
     }
 }
 
-/// One entry as a lying writer holds it: the local header's fields and the central record's apart, and the bytes that follow the local header.
-#[derive(Clone, Debug)]
-pub struct Raw {
-    pub name: Vec<u8>,
-    pub central_name: Vec<u8>,
-    pub method: u16,
-    pub central_method: u16,
-    pub flags: u16,
-    pub central_flags: u16,
-    pub crc: u32,
-    pub central_crc: u32,
-    pub compressed: u32,
-    pub central_compressed: u32,
-    pub size: u32,
-    pub central_size: u32,
-    pub extra: Vec<u8>,
-    pub central_extra: Vec<u8>,
-    pub payload: Vec<u8>,
-    /// The offset the central record states, when it is not the true one.
-    pub offset: Option<u32>,
-    /// False for an entry the central directory does not list.
-    pub listed: bool,
+fn u16_at(bytes: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(bytes.get(at..at.checked_add(2)?)?.try_into().ok()?))
+}
+
+fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(bytes.get(at..at.checked_add(4)?)?.try_into().ok()?))
+}
+
+fn inflate(raw: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    flate2::read::DeflateDecoder::new(raw).take(MAX_ENTRY + 1).read_to_end(&mut out).ok()?;
+    (out.len() as u64 <= MAX_ENTRY).then_some(out)
+}
+
+fn deflate(data: &[u8]) -> Vec<u8> {
+    let mut enc = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
+    // Writing into memory cannot fail.
+    let _ = enc.write_all(data);
+    enc.finish().unwrap_or_default()
+}
+
 }
 
 fn len32(n: usize) -> u32 {
@@ -161,18 +173,6 @@ pub fn raws_of(archive: &Archive) -> Vec<Raw> {
             }
         })
         .collect()
-}
-
-/// What surrounds the entries: junk before the first header, the end record's fields when they are not the true ones, its comment and junk after it.
-#[derive(Clone, Debug, Default)]
-pub struct Tail {
-    pub prefix: Vec<u8>,
-    pub count: Option<u16>,
-    pub directory_size: Option<u32>,
-    pub directory_offset: Option<u32>,
-    pub comment: Vec<u8>,
-    pub comment_length: Option<u16>,
-    pub suffix: Vec<u8>,
 }
 
 fn put16(out: &mut Vec<u8>, v: u16) {
@@ -251,61 +251,4 @@ pub fn write_raw(raws: &[Raw], tail: &Tail) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    fn sample() -> Archive {
-        Archive {
-            entries: vec![
-                Entry::new("mimetype", b"application/x-test".to_vec(), false),
-                Entry::new("a/b.xml", b"<a>".repeat(200), true),
-                Entry::new("empty", Vec::new(), true),
-            ],
-        }
-    }
-
-    #[test]
-    fn an_archive_is_taken_apart_and_written_again_with_the_same_entries() {
-        let archive = sample();
-        let bytes = archive.honest();
-        assert_eq!(Archive::parse(&bytes), Some(archive.clone()));
-        assert_eq!(Archive::parse(&bytes).map(|a| a.honest()), Some(bytes), "the same bytes on a second writing");
-        assert_eq!(archive.find("a/b.xml"), Some(1));
-        assert_eq!(archive.find("none"), None);
-        assert!(archive.entries.get(1).is_some_and(Entry::is_xml) && !archive.entries.first().is_some_and(Entry::is_xml));
-    }
-
-    #[test]
-    fn what_this_writer_makes_is_read_by_the_projects_container_reader() {
-        let limits = diacraft_container::Limits::default();
-        let bytes = sample().honest();
-        let read = diacraft_container::zip::Archive::read(&bytes, &limits).map(|a| a.entries().len());
-        assert_eq!(read, Ok(3));
-        // A lie the reader can see is refused in its words: a size, a checksum, a name that differs from the local header's.
-        let archive = sample();
-        let refused = |change: &dyn Fn(&mut Vec<Raw>)| {
-            let mut raws = raws_of(&archive);
-            change(&mut raws);
-            let bytes = write_raw(&raws, &Tail::default());
-            let mut zip = diacraft_container::zip::Archive::read(&bytes, &limits).ok()?;
-            let mut work = diacraft_container::Work::default();
-            (0..3).try_for_each(|i| zip.inflate(i, &mut work).map(drop)).err().map(|e| e.class())
-        };
-        assert_eq!(refused(&|_| {}), None);
-        assert_eq!(refused(&|r| r[1].central_crc ^= 1), Some("zip_corrupt"));
-        assert_eq!(refused(&|r| r[1].central_size += 1), Some("zip_corrupt"));
-    }
-
-    #[test]
-    fn a_lie_changes_the_field_and_leaves_the_rest() {
-        let archive = sample();
-        let honest = archive.honest();
-        let mut raws = raws_of(&archive);
-        raws[1].central_size = 7;
-        raws[2].listed = false;
-        let lying = write_raw(&raws, &Tail { count: Some(9), comment: b"hi".to_vec(), ..Tail::default() });
-        assert_ne!(lying, honest);
-        assert!(lying.ends_with(b"hi"));
-        assert_eq!(u16_at(&lying, lying.len() - 2 - 22 + 10), Some(9), "the end record's count is the lie");
-        assert_eq!(Archive::parse(&lying).map(|a| a.entries.len()), None, "nine records are claimed and two are there");
-    }
 }

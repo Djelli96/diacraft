@@ -10,21 +10,6 @@
 //! its shape. The ranges are rewritten for the list, the neighbour rule for Common characters is dropped, and the
 //! DrawingML slot names are replaced.
 
-/// An ISO 15924 script tag, such as `*b"Arab"`.
-pub type ScriptTag = [u8; 4];
-
-/// Which of a run's three faces a character reads.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum FontSlot {
-    /// `Font`.
-    #[default]
-    Latin,
-    /// `AsianFont`: East Asian letters.
-    Asian,
-    /// `ComplexScriptFont`: complex script letters.
-    Complex,
-}
-
 /// Inclusive code point ranges, sorted and disjoint, with the script of each. The Latin, Greek and Cyrillic rows exist so a
 /// shaper can be told the script of ordinary text. Characters inside these blocks whose script is Common or Inherited are
 /// carved out in [`script_of`].
@@ -98,9 +83,21 @@ const RANGES: &[(u32, u32, ScriptTag)] = &[
 ];
 
 /// The range table, for tests and tools: sorted by start, disjoint, each with its ISO 15924 tag.
-pub fn script_ranges() -> &'static [(u32, u32, ScriptTag)] {
-    RANGES
+/// Which of a run's three faces a character reads.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FontSlot {
+    /// `Font`.
+    #[default]
+    Latin,
+    /// `AsianFont`: East Asian letters.
+    Asian,
+    /// `ComplexScriptFont`: complex script letters.
+    Complex,
 }
+
+/// An ISO 15924 script tag, such as `*b"Arab"`.
+pub type ScriptTag = [u8; 4];
+
 
 /// Code points inside the ranges above that have no script of their own: Arabic punctuation and the combining marks of Arabic and
 /// Devanagari, the Devanagari danda, the Thai baht sign. The Arabic tatweel (U+0640) is Common to Unicode but is part of a word, a

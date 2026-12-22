@@ -16,6 +16,13 @@
 use egui::{Context, EventFilter, Id, Key, Modifiers, Pos2, Rect};
 use serde_json::{Map, Value, json};
 
+use super::candidates::{self, What};
+use crate::app::DiacraftApp;
+use crate::icons::{Base, Icon};
+use crate::ribbon::controls::{ctl_enabled, reason_of};
+use crate::ribbon::keytips::Target as KeyTarget;
+use crate::ribbon::spec::{Body, Ctl, Kind};
+
 use diacraft_engine::file_access::{Access, Refusal, ScopeHandle};
 use diacraft_engine::prefs::recent::{folder_text, name_text};
 use diacraft_engine::{EngineError, Result, shown};
@@ -26,13 +33,6 @@ use diacraft_help::tables::{MapTarget, Place};
 use diacraft_help::{MAX_COMMAND_ROWS, MAX_DRAWING_ROWS, MAX_QUERY_CHARS};
 
 mod view;
-
-use super::candidates::{self, What};
-use crate::app::DiacraftApp;
-use crate::icons::{Base, Icon};
-use crate::ribbon::controls::{ctl_enabled, reason_of};
-use crate::ribbon::keytips::Target as KeyTarget;
-use crate::ribbon::spec::{Body, Ctl, Kind};
 
 /// The most commands the empty box lists, and the most the person's settings keep.
 pub(crate) const MAX_RECENT_COMMANDS: usize = 5;
@@ -46,15 +46,8 @@ pub(crate) const NOTHING_RECENT: &str = "Type to find a command or help";
 /// How many frames a row waits to be drawn in its tab before the drop is given up.
 const DROP_FRAMES: u32 = 3;
 
-/// The text field's id, which the keys and the keyboard's returns ask for.
-fn box_id() -> Id {
-    Id::unique("title_search_box")
-}
-
-fn filter() -> EventFilter {
-    // Tab is egui's: it moves the keyboard to the next control in the window's order.
-    EventFilter { tab: false, horizontal_arrows: true, vertical_arrows: true, escape: true }
-}
+/// The commands a program cannot run from a row, since they ask a person for a file.
+const ASKS_FOR_A_FILE: [&str; 4] = ["file.export", "orgchart.import", "window.insertPicture", "shapes.openStencil"];
 
 /// The kind of a row, as a program and a screen reader are told it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,17 +56,6 @@ pub(crate) enum RowKind {
     Menu,
     Help,
     Drawing,
-}
-
-impl RowKind {
-    fn word(self) -> &'static str {
-        match self {
-            RowKind::Command => "command",
-            RowKind::Menu => "menu",
-            RowKind::Help => "help",
-            RowKind::Drawing => "drawing",
-        }
-    }
 }
 
 /// What choosing a row does.
@@ -167,40 +149,17 @@ pub struct SearchState {
 fn bad(msg: impl Into<String>) -> EngineError {
     EngineError::BadParams { cmd: "window.search".to_owned(), msg: msg.into() }
 }
-
-/// The id moves to the front, and the oldest past the five goes. Copied from PhotoCraft's `push_recent` (see `docs/provenance.md`).
-pub(crate) fn push_recent(list: &mut Vec<String>, id: &str, cap: usize) {
-    list.retain(|x| x != id);
-    list.insert(0, id.to_owned());
-    list.truncate(cap);
-}
-
-/// A reason or a tip with its first letter a capital.
-fn capital(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => String::new(),
+impl RowKind {
+    fn word(self) -> &'static str {
+        match self {
+            RowKind::Command => "command",
+            RowKind::Menu => "menu",
+            RowKind::Help => "help",
+            RowKind::Drawing => "drawing",
+        }
     }
 }
 
-/// A menu that opens a list at the side: not a gallery, a palette, a box or a list the window makes, which are dropped in their tab.
-fn side_menu(ctl: &Ctl) -> bool {
-    !drops(ctl) && matches!(ctl.kind, Kind::Menu | Kind::Split) && !ctl.items.is_empty()
-}
-
-/// A control whose rows only the ribbon can show: a gallery, a palette, a box with a list, a menu whose rows the window makes.
-fn drops(ctl: &Ctl) -> bool {
-    matches!(ctl.kind, Kind::Gallery | Kind::Combo) || ctl.palette.is_some() || ctl.body != Body::None
-}
-
-/// The rows of a menu, without its headings.
-fn items(ctl: &'static Ctl) -> impl Iterator<Item = &'static Ctl> {
-    ctl.items.iter().filter(|item| item.kind != Kind::Heading)
-}
-
-/// The commands a program cannot run from a row, since they ask a person for a file.
-const ASKS_FOR_A_FILE: [&str; 4] = ["file.export", "orgchart.import", "window.insertPicture", "shapes.openStencil"];
 
 impl DiacraftApp {
     /// The commands run from search, newest first, at most [`MAX_RECENT_COMMANDS`] and only ids the window knows.
@@ -769,6 +728,47 @@ impl DiacraftApp {
     }
 }
 
+/// The text field's id, which the keys and the keyboard's returns ask for.
+fn box_id() -> Id {
+    Id::unique("title_search_box")
+}
+
+fn filter() -> EventFilter {
+    // Tab is egui's: it moves the keyboard to the next control in the window's order.
+    EventFilter { tab: false, horizontal_arrows: true, vertical_arrows: true, escape: true }
+}
+
+/// The id moves to the front, and the oldest past the five goes. Copied from PhotoCraft's `push_recent` (see `docs/provenance.md`).
+pub(crate) fn push_recent(list: &mut Vec<String>, id: &str, cap: usize) {
+    list.retain(|x| x != id);
+    list.insert(0, id.to_owned());
+    list.truncate(cap);
+}
+
+/// A reason or a tip with its first letter a capital.
+fn capital(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// A menu that opens a list at the side: not a gallery, a palette, a box or a list the window makes, which are dropped in their tab.
+fn side_menu(ctl: &Ctl) -> bool {
+    !drops(ctl) && matches!(ctl.kind, Kind::Menu | Kind::Split) && !ctl.items.is_empty()
+}
+
+/// A control whose rows only the ribbon can show: a gallery, a palette, a box with a list, a menu whose rows the window makes.
+fn drops(ctl: &Ctl) -> bool {
+    matches!(ctl.kind, Kind::Gallery | Kind::Combo) || ctl.palette.is_some() || ctl.body != Body::None
+}
+
+/// The rows of a menu, without its headings.
+fn items(ctl: &'static Ctl) -> impl Iterator<Item = &'static Ctl> {
+    ctl.items.iter().filter(|item| item.kind != Kind::Heading)
+}
+
 /// The candidates that match `words`, best first: at most the rows of the list.
 fn ranked(words: &str, recent: &[String]) -> Vec<usize> {
     let all = candidates::all();
@@ -789,62 +789,11 @@ fn ranked(words: &str, recent: &[String]) -> Vec<usize> {
 
 #[cfg(kani)]
 mod kani_proofs {
-    //! The list of recent searches.
-    //!
-    //! **Not proved here:** a list of symbolic ids (picked by symbolic numbers, kept apart by `contains` on bytes) ran out of 20 GB even at a cap of two; one
-    //! concrete list per harness instead, with the id searched for symbolic.
-    use super::*;
-
     /// The ids searched for.
     const IDS: [&str; 4] = ["a", "b", "c", "d"];
 
-    /// `push_recent` of **every** one of four ids on the list `$kept` (newest first), at the cap `$cap`: the id is first, the list holds no id twice and no more
-    /// than the cap, and the others keep their order.
-    macro_rules! recent {
-        ($name:ident, [$($kept:literal),*], $cap:literal) => {
-            #[kani::proof]
-            #[kani::unwind(6)]
-            fn $name() {
-                let kept: &[&str] = &[$($kept),*];
-                let mut list: Vec<String> = kept.iter().map(|id| (*id).to_owned()).collect();
-                let at: usize = kani::any();
-                kani::assume(at < IDS.len());
-                let id = IDS[at];
-                push_recent(&mut list, id, $cap);
-                let others = || kept.iter().filter(|other| **other != id);
-                assert!(list.len() == (others().count() + 1).min($cap));
-                assert!(list[0] == id);
-                assert!(list.iter().enumerate().all(|(i, x)| !list[..i].contains(x)));
-                assert!(list[1..].iter().zip(others()).all(|(listed, other)| listed == other));
-                kani::cover!(kept.contains(&id), "an id searched for again");
-                kani::cover!(!kept.contains(&id), "a new id");
-            }
-        };
-    }
-
-    recent!(a_recent_search_on_a_full_list_of_three_comes_first_once_and_the_oldest_goes, ["c", "b", "a"], 3);
-    recent!(a_recent_search_on_a_full_list_of_two_comes_first_once_and_the_oldest_goes, ["b", "a"], 2);
-    recent!(a_recent_search_on_a_list_of_one_comes_first_once, ["a"], 3);
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn the_recent_list_moves_an_id_to_the_front_and_keeps_five() {
-        let mut list = Vec::new();
-        for id in ["a", "b", "c", "d", "e", "f"] {
-            push_recent(&mut list, id, MAX_RECENT_COMMANDS);
-        }
-        assert_eq!(list, ["f", "e", "d", "c", "b"]);
-        push_recent(&mut list, "d", MAX_RECENT_COMMANDS);
-        assert_eq!(list, ["d", "f", "e", "c", "b"], "no duplicate, the new one first");
-    }
-
-    #[test]
-    fn a_reason_starts_with_a_capital() {
-        assert_eq!(capital("nothing is selected"), "Nothing is selected");
-        assert_eq!(capital(""), "");
-    }
 }

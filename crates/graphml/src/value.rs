@@ -6,28 +6,9 @@ use diacraft_color::Rgba;
 
 use crate::limits::MAX_COORDINATE;
 
-/// The type a key gives its values.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kind {
-    Text,
-    Boolean,
-    Int,
-    Long,
-    Real,
-}
+/// The largest magnitude up to which every whole number is a 64-bit real.
+const EXACT: u64 = 1 << 53;
 
-impl Kind {
-    pub(crate) fn of(name: &str) -> Option<Kind> {
-        Some(match name {
-            "string" => Kind::Text,
-            "boolean" => Kind::Boolean,
-            "int" => Kind::Int,
-            "long" => Kind::Long,
-            "float" | "double" => Kind::Real,
-            _ => return None,
-        })
-    }
-}
 
 /// What a data value is.
 #[derive(Clone, Debug, PartialEq)]
@@ -47,9 +28,6 @@ impl Value {
         }
     }
 }
-
-/// The largest magnitude up to which every whole number is a 64-bit real.
-const EXACT: u64 = 1 << 53;
 
 /// Reads `text` as a value of `kind`. → the value, and whether the text was one: a text that is not is kept as a text.
 pub(crate) fn typed(kind: Kind, text: Arc<str>) -> (Value, bool) {

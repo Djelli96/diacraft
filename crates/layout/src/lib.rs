@@ -50,15 +50,6 @@ pub use lanes::Lane;
 use model::size;
 
 /// The middle of each shape of `graph`, as `settings` ask, in the order of `graph.nodes`. See the module documentation.
-pub fn layout(graph: &Graph, settings: &Settings) -> Result<Vec<(f64, f64)>, Error> {
-    layout_with(graph, settings, &mut Work::new())
-}
-
-/// [`layout`], with the work charged to `work` (a test reads what it was).
-pub fn layout_with(graph: &Graph, settings: &Settings, work: &mut Work) -> Result<Vec<(f64, f64)>, Error> {
-    Ok(layout_lanes(graph, &[], settings, work)?.places)
-}
-
 /// A diagram laid out.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Layout {
@@ -67,6 +58,24 @@ pub struct Layout {
     /// The way kept free for each connector past the shapes of the layers between its ends, in the order of `Graph::edges`. Empty for a connector that passes no layer, and in every style
     /// but a flowchart.
     pub lanes: Vec<Lane>,
+}
+
+/// How a part of the diagram is laid out: in one of the five styles, or as an org chart (each shape's [`Spread`], by the shape's number in the whole diagram).
+enum Laying<'a> {
+    Style(Style),
+    Org(&'a [Spread]),
+}
+
+/// The connectors of a diagram or of a part of it, and the room across the flow that the label of each asks for.
+type Edges<'a> = (&'a [(u32, u32)], &'a [f64]);
+
+pub fn layout(graph: &Graph, settings: &Settings) -> Result<Vec<(f64, f64)>, Error> {
+    layout_with(graph, settings, &mut Work::new())
+}
+
+/// [`layout`], with the work charged to `work` (a test reads what it was).
+pub fn layout_with(graph: &Graph, settings: &Settings, work: &mut Work) -> Result<Vec<(f64, f64)>, Error> {
+    Ok(layout_lanes(graph, &[], settings, work)?.places)
 }
 
 /// [`layout_with`], with the lanes of the connectors. `rooms` is the room across the flow that the label of each connector asks for, in the order of `Graph::edges`; a connector past its end
@@ -131,15 +140,6 @@ pub fn org_chart_with(graph: &Graph, settings: &OrgSettings<'_>, work: &mut Work
     }
     Ok(laid.at)
 }
-
-/// How a part of the diagram is laid out: in one of the five styles, or as an org chart (each shape's [`Spread`], by the shape's number in the whole diagram).
-enum Laying<'a> {
-    Style(Style),
-    Org(&'a [Spread]),
-}
-
-/// The connectors of a diagram or of a part of it, and the room across the flow that the label of each asks for.
-type Edges<'a> = (&'a [(u32, u32)], &'a [f64]);
 
 /// One part of the diagram laid out as `laying` says: its shapes, its connectors (numbered in the part), the numbers the shapes have in the whole diagram and the spaces across and
 /// along → each shape's middle and each connector's lane.

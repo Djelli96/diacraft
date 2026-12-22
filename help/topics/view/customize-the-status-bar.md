@@ -8,8 +8,6 @@ site: no
 The status bar is the strip at the foot of the window. At its left it shows the page number, the size of the one shape selected and the language. At its right it has the zoom controls. You choose which of these parts it shows.
 
 ## Show or hide a part {#customize}
-
-1. Right-click anywhere on the status bar. The Customize Status Bar menu opens.
 2. Choose an item. A tick beside an item means its part is shown: choose a ticked item to hide its part, and an item with no tick to show it again.
 
 The menu stays open, so you can change several items one after another. Press Esc or click outside the menu to close it.
@@ -27,12 +25,7 @@ Some items show a value at the right: the page you are on and the number of page
 | Language | The language of the selected text, or the drawing's when nothing is selected |
 | Permissions | Nothing on the bar. DiaCraft restricts no drawing, so the menu says Off |
 | Macro Recording | The macro recorder's button. DiaCraft does not record macros, so it does nothing yet |
-| Upload Status | Nothing on the bar. DiaCraft uploads nothing |
-| Zoom to Fit | The button that fits the whole page in the window |
 | Pan & Zoom Window | A button that opens and closes the Pan & Zoom pane. It is not shown until you tick it |
-| Switch Windows | The button that lists the windows of the drawing |
-| View Shortcuts | The Presentation Mode button |
-| Zoom Slider | The zoom slider with its minus and plus buttons |
 | Zoom | The zoom percentage. Click it to open the Zoom dialog |
 
 The Snap mark, the mark for notes about how the drawing is shown, and the notices are always shown when they have something to say. Hover over a note that is cut short to read it in full.

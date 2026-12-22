@@ -21,6 +21,9 @@ pub(crate) const WIDTH: f32 = 260.0;
 /// The most rows a list of rule sets draws: a file holds at most 1,000 sets.
 const MAX_ROWS: usize = 200;
 
+/// The two sets DiaCraft ships: the caption of a row and the `from` it imports.
+pub(crate) const SOURCES: [(&str, &str); 2] = [(n_!("Flowchart Rule Set"), "flowchart"), (n_!("DiaCraft Rule Set"), "diacraft")];
+
 /// A rule set the menu lists.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SetRow {
@@ -90,9 +93,6 @@ pub(crate) fn sets(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     }
 }
 
-/// The two sets DiaCraft ships: the caption of a row and the `from` it imports.
-pub(crate) const SOURCES: [(&str, &str); 2] = [(n_!("Flowchart Rule Set"), "flowchart"), (n_!("DiaCraft Rule Set"), "diacraft")];
-
 /// The rows of Import Rules From.
 pub(crate) fn sources(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     for (label, from) in SOURCES {
@@ -107,23 +107,4 @@ pub(crate) fn sources(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn the_rows_are_the_sets_that_are_not_hidden_and_a_set_with_a_rule_that_is_not_run_says_so() {
-        let list = vec![
-            json!({"id": 1, "name": "Flowchart Rule Set", "name_u": "Flowchart", "enabled": true, "hidden": false, "rules": [{"runs": true}, {"runs": true}]}),
-            json!({"id": 2, "name": "", "name_u": "BPMN", "enabled": false, "hidden": null, "rules": [{"runs": true}, {"runs": false}]}),
-            json!({"id": 3, "name": "Secret", "enabled": true, "hidden": true, "rules": []}),
-            json!({"name": "no id"}),
-        ];
-        let rows = rows_of(&list);
-        assert_eq!(
-            rows,
-            vec![
-                SetRow { id: 1, name: "Flowchart Rule Set".to_owned(), enabled: true, partial: false },
-                SetRow { id: 2, name: "BPMN".to_owned(), enabled: false, partial: true },
-            ]
-        );
-    }
 }

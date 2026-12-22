@@ -9,25 +9,6 @@ use crate::place::place_between;
 /// How far from fitting a gap is still fitting it: two shapes a space apart leave exactly none over for one stand-in.
 const SLACK: f64 = 1.0e-9;
 
-/// Moves the stand-ins of every layer into place, in turn down and up the layers as the shapes were, `rounds` times, then down once more. `x` holds the shapes' places, which stay.
-pub(super) fn stand_ins(sk: &Skeleton, order: &Order, gap: f64, rounds: usize, x: &mut [f64]) {
-    if sk.layer.len() == sk.real {
-        return;
-    }
-    let mut row = Row::default();
-    for _ in 0..rounds {
-        for l in 1..sk.layers {
-            row.settle(sk, order, (l, true), gap, x);
-        }
-        for l in (0..sk.layers.saturating_sub(1)).rev() {
-            row.settle(sk, order, (l, false), gap, x);
-        }
-    }
-    for l in 1..sk.layers {
-        row.settle(sk, order, (l, true), gap, x);
-    }
-}
-
 /// The vectors one layer's placing uses, kept between layers.
 #[derive(Default)]
 struct Row {
@@ -128,5 +109,24 @@ impl Row {
         for (&(_, v), &p) in group.iter().zip(&self.out) {
             x[v as usize] = p;
         }
+/// Moves the stand-ins of every layer into place, in turn down and up the layers as the shapes were, `rounds` times, then down once more. `x` holds the shapes' places, which stay.
+pub(super) fn stand_ins(sk: &Skeleton, order: &Order, gap: f64, rounds: usize, x: &mut [f64]) {
+    if sk.layer.len() == sk.real {
+        return;
+    }
+    let mut row = Row::default();
+    for _ in 0..rounds {
+        for l in 1..sk.layers {
+            row.settle(sk, order, (l, true), gap, x);
+        }
+        for l in (0..sk.layers.saturating_sub(1)).rev() {
+            row.settle(sk, order, (l, false), gap, x);
+        }
+    }
+    for l in 1..sk.layers {
+        row.settle(sk, order, (l, true), gap, x);
+    }
+}
+
     }
 }

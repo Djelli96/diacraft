@@ -55,21 +55,18 @@ const MAX_HEAD: u64 = 256 * 1024;
 /// A file that comes back as is, and is smaller, is not worth warning of.
 const COMPRESS_FROM: u64 = 1024;
 
-/// One response: the status, its headers (names in lower case, in the order they came), the bytes that came (what `curl` counted, whatever it kept) and the body when it was asked for.
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Response {
     pub(super) status: u16,
     pub(super) headers: Vec<(String, String)>,
     pub(super) size: u64,
     pub(super) body: Vec<u8>,
-}
-
-impl Response {
-    /// The first header of that name (lower case).
     pub(super) fn header(&self, name: &str) -> Option<&str> {
         self.headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
     }
 }
+/// A stencil file that no release has: its name has the shape of one, and its digits are none's.
+pub(super) const MISSING_FILE: &str = "/stencils/no-such-stencil.0000000000000000.diacraft-stencil";
+
 
 /// How a path of the site is fetched: `if_none_match` is an `ETag` to send, and `body` says whether the text is wanted (decoded) or only the head and the size (as sent, with the
 /// compressed forms asked for).
@@ -83,6 +80,46 @@ pub(super) trait Fetch {
     }
 }
 
+// ----------------------------------------------------------------------------------------------------------------------------- what to say
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Level {
+    Warn,
+    Fail,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Finding {
+    pub(super) level: Level,
+    pub(super) text: String,
+}
+
+/// One URL: what it was sent with, what the second request got, and what is wrong with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Entry {
+    pub(super) path: String,
+    pub(super) status: u16,
+    pub(super) cache_control: Option<String>,
+    pub(super) encoding: Option<String>,
+    pub(super) etag: Option<String>,
+    pub(super) size: u64,
+    /// The status of the request that carried the `ETag`, when there was one.
+    pub(super) conditional: Option<u16>,
+    /// The path a 308 of Pages sent this page to (`/privacy.html` to `/privacy`), which is probed as a file of its own.
+    pub(super) redirect: Option<String>,
+    pub(super) findings: Vec<Finding>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Report {
+    pub(super) entries: Vec<Entry>,
+}
+
+impl Report {
+    /// The files with a failure.
+    pub(super) fn failures(&self) -> usize {
+    pub(super) fn warnings(&self) -> usize {
+    pub(super) fn lines(&self) -> Vec<String> {
 // ------------------------------------------------------------------------------------------------------------------------------------ curl
 
 /// `curl`, against one site.
@@ -92,146 +129,12 @@ pub(super) struct Curl {
 
 /// `https://host` or `http://host:port`, with no path and nothing that could pass as an option or a second address.
 pub(super) fn parse_base(text: &str) -> Result<String, String> {
-    let (scheme, rest) = if let Some(rest) = text.strip_prefix("https://") {
-        ("https", rest)
-    } else if let Some(rest) = text.strip_prefix("http://") {
-        ("http", rest)
-    } else {
-        return Err(format!("`{text}` is not an address with https:// or http://\n{USAGE}"));
-    };
-    let host = rest.strip_suffix('/').unwrap_or(rest);
-    if host.is_empty() || host.len() > 253 || !host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | ':')) {
-        return Err(format!("`{text}` must be a host and perhaps a port, and nothing else (no path, query, fragment or user)\n{USAGE}"));
-    }
-    Ok(format!("{scheme}://{host}"))
-}
-
 impl Curl {
     pub(super) fn new(base: &str) -> Result<Curl, String> {
         Ok(Curl { base: parse_base(base)? })
     }
 }
-
-/// The place `curl` puts a body nobody wants.
-const SINK: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
-
-impl Fetch for Curl {
-    fn origin(&self) -> Option<&str> {
-        Some(&self.base)
-    }
-
-    fn get(&self, path: &str, if_none_match: Option<&str>, body: bool) -> Result<Response, String> {
-        if !path.starts_with('/') || path.chars().any(|c| c.is_whitespace() || c.is_control()) {
-            return Err(format!("`{path}` is not a path of the site"));
-        }
-        let url = format!("{}{path}", self.base);
-        // `-q` first: no `.curlrc`. The head goes to the output with the body (when it is wanted), and the size `curl` counted after both.
-        let mut args: Vec<String> =
-            ["-q", "--silent", "--show-error", "--max-time", "90", "--connect-timeout", "20", "-D", "-", "-w", "\n@@size=%{size_download}\n"]
-                .iter()
-                .map(|a| (*a).to_owned())
-                .collect();
-        if body {
-            args.extend(["--compressed".to_owned(), "-o".to_owned(), "-".to_owned()]);
-        } else {
-            args.extend(["-H".to_owned(), "Accept-Encoding: br, gzip".to_owned(), "-o".to_owned(), SINK.to_owned()]);
-        }
-        if let Some(etag) = if_none_match {
-            if etag.chars().any(char::is_control) {
-                return Err("an ETag with a control character in it".into());
-            }
-            args.extend(["-H".to_owned(), format!("If-None-Match: {etag}")]);
-        }
-        args.extend(["--url".to_owned(), url]);
-        let mut child = Command::new("curl").args(&args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                "curl is not installed: this check runs it".to_owned()
-            } else {
-                format!("curl: failed to start: {e}")
-            }
-        })?;
-        let (Some(mut stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
-            return Err("curl: no output to read".into());
-        };
-        // What it says on stderr is read while the output is, so that neither fills its pipe and stops it.
-        let said = std::thread::spawn(move || {
-            let mut text = Vec::new();
-            // A failed read of an error message leaves what was read: the message is only for the person.
-            let _ = stderr.take(64 * 1024).read_to_end(&mut text);
-            String::from_utf8_lossy(&text).into_owned()
-        });
-        let limit = if body { MAX_BODY + MAX_HEAD } else { MAX_HEAD };
-        let mut out = Vec::new();
-        let read = stdout.by_ref().take(limit + 1).read_to_end(&mut out);
-        let too_much = out.len() as u64 > limit;
-        if too_much || read.is_err() {
-            // Nobody wants the rest: stop it, and say so. (A kill of a program that has ended already is no error to report.)
-            let _ = child.kill();
-        }
-        let status = child.wait().map_err(|e| format!("curl: {e}"))?;
-        let said = said.join().unwrap_or_default();
-        if too_much {
-            return Err(format!("{path}: more than {limit} bytes of output: the check reads text of at most {MAX_BODY}"));
-        }
-        read.map_err(|e| format!("curl: {e}"))?;
-        if !status.success() {
-            return Err(format!("curl failed ({status}) for {path}: {}", said.trim()));
-        }
-        parse_response(&out)
-    }
-}
-
-/// The last place in `hay` where `needle` starts.
-fn rfind(hay: &[u8], needle: &[u8]) -> Option<usize> {
-    hay.windows(needle.len()).rposition(|window| window == needle)
-}
-
-/// The end of a head: the first blank line, and where the next part begins.
-fn head_end(bytes: &[u8]) -> Option<(usize, usize)> {
-    let crlf = bytes.windows(4).position(|w| w == b"\r\n\r\n").map(|at| (at, at + 4));
-    let lf = bytes.windows(2).position(|w| w == b"\n\n").map(|at| (at, at + 2));
-    match (crlf, lf) {
-        (Some(a), Some(b)) => Some(if a.0 <= b.0 { a } else { b }),
-        (a, b) => a.or(b),
-    }
-}
-
-/// What `curl -D - -w "\n@@size=%{size_download}\n"` printed: the head of each response (informational ones too), the body of the last, and the size.
 pub(super) fn parse_response(raw: &[u8]) -> Result<Response, String> {
-    const MARK: &[u8] = b"\n@@size=";
-    let at = rfind(raw, MARK).ok_or("curl printed no size line")?;
-    let after = raw.get(at + MARK.len()..).ok_or("curl printed no size")?;
-    let digits = String::from_utf8_lossy(after.split(|b| *b == b'\n').next().unwrap_or(&[])).trim().to_owned();
-    let size: u64 = digits.parse().map_err(|_| format!("curl printed the size `{digits}`, which is no number"))?;
-    let mut rest = raw.get(..at).ok_or("curl printed no response")?;
-    loop {
-        if !rest.starts_with(b"HTTP/") {
-            return Err("curl printed no response head".into());
-        }
-        let (end, next) = head_end(rest).ok_or("the head of a response is not finished")?;
-        let head = String::from_utf8_lossy(rest.get(..end).unwrap_or(&[])).into_owned();
-        let after_head = rest.get(next..).unwrap_or(&[]);
-        let mut lines = head.lines();
-        let status_line = lines.next().unwrap_or("");
-        let status: u16 = status_line
-            .split_whitespace()
-            .nth(1)
-            .and_then(|code| code.parse().ok())
-            .filter(|code| (100..=599).contains(code))
-            .ok_or_else(|| format!("`{status_line}` is not a status line"))?;
-        let mut headers = Vec::new();
-        for line in lines.filter(|l| !l.trim().is_empty()) {
-            let (name, value) = line.split_once(':').ok_or_else(|| format!("`{line}` is not a header"))?;
-            headers.push((name.trim().to_ascii_lowercase(), value.trim().to_owned()));
-        }
-        if status < 200 {
-            rest = after_head;
-            continue;
-        }
-        return Ok(Response { status, headers, size, body: after_head.to_vec() });
-    }
-}
-
 // ------------------------------------------------------------------------------------------------------------------------ what to fetch
 
 /// A reference of a page as a path of the site, or nothing for what is not a file of it: an empty one, a fragment, `data:` and the other schemes, one with a space or a backslash.
@@ -385,80 +288,6 @@ fn discover(path: &str, text: &str) -> Vec<(String, bool)> {
 fn has_references(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     ["/", ".html", ".css", ".json", ".webmanifest"].iter().any(|end| lower.ends_with(end))
-}
-
-// ----------------------------------------------------------------------------------------------------------------------------- what to say
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Level {
-    Warn,
-    Fail,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Finding {
-    pub(super) level: Level,
-    pub(super) text: String,
-}
-
-/// One URL: what it was sent with, what the second request got, and what is wrong with it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Entry {
-    pub(super) path: String,
-    pub(super) status: u16,
-    pub(super) cache_control: Option<String>,
-    pub(super) encoding: Option<String>,
-    pub(super) etag: Option<String>,
-    pub(super) size: u64,
-    /// The status of the request that carried the `ETag`, when there was one.
-    pub(super) conditional: Option<u16>,
-    /// The path a 308 of Pages sent this page to (`/privacy.html` to `/privacy`), which is probed as a file of its own.
-    pub(super) redirect: Option<String>,
-    pub(super) findings: Vec<Finding>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Report {
-    pub(super) entries: Vec<Entry>,
-}
-
-impl Report {
-    /// The files with a failure.
-    pub(super) fn failures(&self) -> usize {
-        self.entries.iter().filter(|e| e.findings.iter().any(|f| f.level == Level::Fail)).count()
-    }
-
-    /// The files with a warning and no failure.
-    pub(super) fn warnings(&self) -> usize {
-        self.entries.iter().filter(|e| e.findings.iter().all(|f| f.level == Level::Warn) && !e.findings.is_empty()).count()
-    }
-
-    /// One line for each file, the findings under it, and the count.
-    pub(super) fn lines(&self) -> Vec<String> {
-        let mut lines = Vec::new();
-        for entry in &self.entries {
-            let level = match entry.findings.iter().map(|f| f.level).max() {
-                Some(Level::Fail) => "FAIL",
-                Some(Level::Warn) => "warn",
-                None => "ok",
-            };
-            let conditional = entry.conditional.map_or("-".to_owned(), |status| status.to_string());
-            lines.push(format!(
-                "{level:<4} {} | {} | {} | {} | 304? {conditional} | {} bytes | {}",
-                entry.status,
-                entry.cache_control.as_deref().unwrap_or("-"),
-                entry.encoding.as_deref().unwrap_or("-"),
-                entry.etag.as_deref().unwrap_or("-"),
-                entry.size,
-                entry.redirect.as_deref().map_or_else(|| entry.path.clone(), |to| format!("{} -> {to}", entry.path))
-            ));
-            for finding in &entry.findings {
-                lines.push(format!("       {}: {}", if finding.level == Level::Fail { "FAIL" } else { "warn" }, finding.text));
-            }
-        }
-        lines.push(format!("deploy-check: {} URLs, {} failures, {} warnings", self.entries.len(), self.failures(), self.warnings()));
-        lines
-    }
 }
 
 /// Whether a file of this kind is worth compressing, and so worth a warning when it comes back as it is.
@@ -625,9 +454,6 @@ pub(super) fn check_with(fetch: &dyn Fetch, stencil: Option<&IndexFile>) -> Resu
     }
     Ok(Report { entries })
 }
-
-/// A stencil file that no release has: its name has the shape of one, and its digits are none's.
-pub(super) const MISSING_FILE: &str = "/stencils/no-such-stencil.0000000000000000.diacraft-stencil";
 
 /// A path of the app's site that has no file, which must answer 404.
 fn missing_file(fetch: &dyn Fetch) -> Entry {

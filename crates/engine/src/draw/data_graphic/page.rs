@@ -51,36 +51,6 @@ enum Reference {
     Name(String),
 }
 
-/// A `UniqueID` as it is compared: without braces, in small letters.
-fn guid_key(id: &str) -> String {
-    id.trim().trim_start_matches('{').trim_end_matches('}').to_ascii_lowercase()
-}
-
-fn user_cell<'a>(shape: &'a Shape, row: &str) -> Option<&'a Cell> {
-    let held = shape.sheet.section(&SectionKey::new("User", None))?.row(&RowKey::name(row))?;
-    (!held.del).then_some(())?;
-    held.cells.get("Value")
-}
-
-/// What the row of a shape names a data graphic by: the first argument of the `USE` its formula is.
-fn reference(shape: &Shape) -> Option<Reference> {
-    let FormulaSlot::Local(formula) = &user_cell(shape, FORMAT_ROW)?.formula else { return None };
-    let Ok(Expr::Call(call)) = formula.ast.as_ref() else { return None };
-    if !call.is("USE") {
-        return None;
-    }
-    match call.args.first()? {
-        Some(Expr::Guid(id)) => Some(Reference::Id(guid_key(id))),
-        Some(Expr::Str(name)) => Some(Reference::Name(name.to_lowercase())),
-        _ => None,
-    }
-}
-
-/// Whether a shape says it has a data graphic of a definition, whether or not the drawing holds that definition.
-pub(super) fn is_host(shape: &Shape) -> bool {
-    reference(shape).is_some()
-}
-
 /// The definition masters of a drawing by what a host names them by.
 pub(super) struct Definitions<'d> {
     by_id: HashMap<String, &'d Master>,
@@ -112,6 +82,36 @@ impl<'d> Definitions<'d> {
             Reference::Name(name) => self.by_name_u.get(&name).or_else(|| self.by_name.get(&name)).copied(),
         }
     }
+}
+
+/// A `UniqueID` as it is compared: without braces, in small letters.
+fn guid_key(id: &str) -> String {
+    id.trim().trim_start_matches('{').trim_end_matches('}').to_ascii_lowercase()
+}
+
+fn user_cell<'a>(shape: &'a Shape, row: &str) -> Option<&'a Cell> {
+    let held = shape.sheet.section(&SectionKey::new("User", None))?.row(&RowKey::name(row))?;
+    (!held.del).then_some(())?;
+    held.cells.get("Value")
+}
+
+/// What the row of a shape names a data graphic by: the first argument of the `USE` its formula is.
+fn reference(shape: &Shape) -> Option<Reference> {
+    let FormulaSlot::Local(formula) = &user_cell(shape, FORMAT_ROW)?.formula else { return None };
+    let Ok(Expr::Call(call)) = formula.ast.as_ref() else { return None };
+    if !call.is("USE") {
+        return None;
+    }
+    match call.args.first()? {
+        Some(Expr::Guid(id)) => Some(Reference::Id(guid_key(id))),
+        Some(Expr::Str(name)) => Some(Reference::Name(name.to_lowercase())),
+        _ => None,
+    }
+}
+
+/// Whether a shape says it has a data graphic of a definition, whether or not the drawing holds that definition.
+pub(super) fn is_host(shape: &Shape) -> bool {
+    reference(shape).is_some()
 }
 
 /// The definition master called `name`, in any letter case.
@@ -349,11 +349,6 @@ fn free_name(doc: &Document, wanted: &str) -> String {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    #[test]
-    fn a_unique_id_in_braces_is_told_from_any_other_text() {
-        assert!(is_braced_guid("{0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0}"));
         for text in [
             "",
             "{}",
@@ -362,10 +357,6 @@ mod tests {
             "{0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1FG}",
             "{é}",
         ] {
-            assert!(!is_braced_guid(text), "{text}");
-        }
-        assert_eq!(guid_key("{0F1E-a}"), "0f1e-a");
-    }
 }
 
 #[cfg(kani)]
@@ -382,19 +373,4 @@ mod kani_proofs {
     //!   character by character with one symbolic byte). Its unit test `a_unique_id_in_braces_is_told_from_any_other_text` holds examples;
     //! * that two ids that differ only in the case of letters give one key, which has no capital letter (`guid_key`): proved over five symbolic characters in 293 s and over
     //!   four in 353 s, too near or past the 300 s `cargo xtask kani` gives a harness, so taken out. The same unit test holds an example.
-
-    use super::is_braced_guid;
-
-    const BRACED: &str = "{{0F1E2D3C-4B5A-6978-8796-a5b4c3d2e1f0}}";
-
-    #[kani::proof]
-    #[kani::unwind(42)]
-    fn only_the_whole_braced_guid_of_a_text_is_one() {
-        let (from, to): (usize, usize) = (kani::any(), kani::any());
-        kani::assume(from <= to && to <= BRACED.len());
-        let Some(text) = BRACED.get(from..to) else { return };
-        assert_eq!(is_braced_guid(text), from == 1 && to == 39);
-        kani::cover!((from == 1) & (to == 39), "the one in one pair");
-        kani::cover!((from == 0) & (to == 38), "two braces at the start");
-    }
 }

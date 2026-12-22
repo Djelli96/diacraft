@@ -1,12 +1,5 @@
 //! The tables the reader and the writer share: font families, line ends and dash patterns.
 
-/// A font family the source editor has a number for, and the line height, in font sizes, of a text in it that names none.
-pub(crate) struct Family {
-    pub number: u8,
-    pub name: &'static str,
-    pub line_height: f64,
-}
-
 /// Every font family the source editor has a number for (4 is unused).
 pub(crate) const FAMILIES: [Family; 9] = [
     Family { number: 1, name: "Virgil", line_height: 1.25 },
@@ -30,28 +23,6 @@ pub(crate) const LINE_HEIGHTS: [f64; 2] = [0.1, 10.];
 /// The largest `strokeWidth`, px.
 pub(crate) const WIDEST_STROKE: f64 = 10_000.;
 
-/// The family of the number `number`.
-pub(crate) fn family(number: f64) -> Option<&'static Family> {
-    FAMILIES.iter().find(|f| f64::from(f.number).to_bits() == number.to_bits())
-}
-/// The family called `name`.
-pub(crate) fn family_called(name: &str) -> Option<&'static Family> {
-    FAMILIES.iter().find(|f| f.name == name)
-}
-
-/// A line end the source editor draws, and the line end of a drawing it opens as.
-pub(crate) struct Head {
-    pub name: &'static str,
-    /// What files of before call it, where that is another name.
-    pub older: Option<&'static str>,
-    /// `BeginArrow` or `EndArrow`.
-    pub end: u8,
-    /// Whether that line end looks otherwise, which the import says. Such a row is not the one a drawing's line end is written by.
-    pub nearest: bool,
-}
-const fn head(name: &'static str, older: Option<&'static str>, end: u8, nearest: bool) -> Head {
-    Head { name, older, end, nearest }
-}
 /// Every line end the source editor draws. Its bar is at the very end of the line, where the crossbar 24 sits 1.5 line weights back, and no solid long diamond is
 /// among a drawing's line ends.
 pub(crate) const HEADS: [Head; 14] = [
@@ -70,10 +41,6 @@ pub(crate) const HEADS: [Head; 14] = [
     head("cardinality_zero_or_one", None, 30, false),
     head("cardinality_zero_or_many", None, 29, false),
 ];
-/// The line end called `name`, by the name of today or an older one.
-pub(crate) fn head_called(name: &str) -> Option<&'static Head> {
-    HEADS.iter().find(|h| h.name == name || h.older == Some(name))
-}
 
 /// The other line ends of a drawing that a kind of the editor's draws as it is, and the nearest kind for each of the rest.
 const SAME_ENDS: [(u8, &str); 2] = [(42, "circle"), (41, "circle_outline")];
@@ -86,21 +53,23 @@ const NEAREST_ENDS: [(&[u8], &str); 7] = [
     (&[26], "cardinality_exactly_one"),
     (&[31, 32, 33, 35, 36, 37], "cardinality_zero_or_one"),
 ];
-/// What draws the line end `end` of a drawing, `None` for no line end at all, and whether it is only the nearest kind. A line end of a number this table does not
-/// hold, or a person's own, is an `arrow`.
-pub(crate) fn head_for(end: f64) -> (Option<&'static str>, bool) {
-    if end == 0.0 {
-        return (None, false);
-    }
-    let is = |n: &u8| f64::from(*n) == end;
-    if let Some(exact) = HEADS.iter().find(|h| !h.nearest && is(&h.end)) {
-        return (Some(exact.name), false);
-    }
-    if let Some((_, name)) = SAME_ENDS.iter().find(|(n, _)| is(n)) {
-        return (Some(name), false);
-    }
-    let nearest = NEAREST_ENDS.iter().find(|(ends, _)| ends.iter().any(is));
-    (Some(nearest.map_or("arrow", |(_, name)| name)), true)
+/// A font family the source editor has a number for, and the line height, in font sizes, of a text in it that names none.
+pub(crate) struct Family {
+    pub number: u8,
+    pub name: &'static str,
+    pub line_height: f64,
+}
+
+/// A line end the source editor draws, and the line end of a drawing it opens as.
+pub(crate) struct Head {
+    pub name: &'static str,
+    /// What files of before call it, where that is another name.
+    pub older: Option<&'static str>,
+    /// `BeginArrow` or `EndArrow`.
+    pub end: u8,
+    /// Whether that line end looks otherwise, which the import says. Such a row is not the one a drawing's line end is written by.
+    pub nearest: bool,
+}
 }
 
 /// How a line is drawn: whole, in dashes or in dots.
@@ -148,5 +117,36 @@ impl Dash {
     }
 }
 
+/// The family of the number `number`.
+pub(crate) fn family(number: f64) -> Option<&'static Family> {
+    FAMILIES.iter().find(|f| f64::from(f.number).to_bits() == number.to_bits())
+}
+/// The family called `name`.
+pub(crate) fn family_called(name: &str) -> Option<&'static Family> {
+    FAMILIES.iter().find(|f| f.name == name)
+}
+
+const fn head(name: &'static str, older: Option<&'static str>, end: u8, nearest: bool) -> Head {
+    Head { name, older, end, nearest }
+}
+/// The line end called `name`, by the name of today or an older one.
+pub(crate) fn head_called(name: &str) -> Option<&'static Head> {
+    HEADS.iter().find(|h| h.name == name || h.older == Some(name))
+}
+/// What draws the line end `end` of a drawing, `None` for no line end at all, and whether it is only the nearest kind. A line end of a number this table does not
+/// hold, or a person's own, is an `arrow`.
+pub(crate) fn head_for(end: f64) -> (Option<&'static str>, bool) {
+    if end == 0.0 {
+        return (None, false);
+    }
+    let is = |n: &u8| f64::from(*n) == end;
+    if let Some(exact) = HEADS.iter().find(|h| !h.nearest && is(&h.end)) {
+        return (Some(exact.name), false);
+    }
+    if let Some((_, name)) = SAME_ENDS.iter().find(|(n, _)| is(n)) {
+        return (Some(name), false);
+    }
+    let nearest = NEAREST_ENDS.iter().find(|(ends, _)| ends.iter().any(is));
+    (Some(nearest.map_or("arrow", |(_, name)| name)), true)
 #[cfg(test)]
 mod tests;

@@ -34,162 +34,10 @@ pub(crate) const MOST_ATTRIBUTES: usize = 2 * diacraft_doc::MAX_SECTIONS_PER_SHE
 /// The most glue a segment has: one for each end.
 const MOST_GLUE: usize = 2;
 
-/// A vocabulary that reads elements in no namespace and no other: the fragments are written bare.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Bare;
-
-impl Vocabulary for Bare {
-    fn reads(self, uri: Option<&str>) -> bool {
-        matches!(uri, None | Some(""))
-    }
-}
-
 /// One end glued to a connector or a line (Q-CG1): the markup cannot say such glue, so the end is written free and its `Connect` row is carried in DiaCraft's data. The row is
-/// the form the engine makes for an end glued to a connection point (`from_cell` `BeginX` or `EndX`, `to_cell` `Connections.X<n>`), with the parts its two cells have.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Glue {
-    /// The end: the begin, or the end.
-    pub begin: bool,
-    /// The `ID` of the shape the end is glued to.
-    pub to_sheet: u32,
-    /// The part of the glued shape's cell, and of the end's own.
-    pub to_part: Option<u32>,
-    pub from_part: Option<u32>,
-    /// The glued shape's cell the end is glued to (`Connections.X2`).
-    pub to_cell: String,
-    /// Where the end was written, on the page in millionths of an inch (y up): the markup cannot say the glue, so the glue holds only while the markup still puts the end there.
-    pub at: (i64, i64),
-}
-
-impl Glue {
-    /// The `Connect` row of the end of the shape `from` that this says.
-    pub(crate) fn connect(&self, from: u32) -> diacraft_doc::Connect {
-        diacraft_doc::Connect {
-            from_sheet: from,
-            from_cell: Some(Arc::from(if self.begin { "BeginX" } else { "EndX" })),
-            from_part: self.from_part,
-            to_sheet: self.to_sheet,
-            to_cell: Some(Arc::from(self.to_cell.as_str())),
-            to_part: self.to_part,
-            raw: diacraft_doc::RawAttrs::new(),
-            ext: Default::default(),
-            derived: false,
-        }
-    }
-
     fn token(&self) -> String {
-        let part = |p: Option<u32>| p.map_or_else(|| "_".to_owned(), |p| p.to_string());
-        let (x, y) = self.at;
-        format!(
-            "{}{}:{}:{}:{}:{x}:{y}",
-            if self.begin { 'b' } else { 'e' },
-            self.to_sheet,
-            part(self.to_part),
-            part(self.from_part),
-            names::escape(&self.to_cell)
-        )
-    }
-
     fn parse(token: &str) -> Option<Glue> {
-        let (begin, rest) = match token.split_at_checked(1)? {
-            ("b", rest) => (true, rest),
-            ("e", rest) => (false, rest),
-            _ => return None,
-        };
-        let mut parts = rest.split(':');
-        let (to_sheet, to_part, from_part, to_cell) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
-        let at = (parts.next()?.parse::<i64>().ok()?, parts.next()?.parse::<i64>().ok()?);
-        if parts.next().is_some() {
-            return None;
-        }
-        let part = |p: &str| if p == "_" { Some(None) } else { canonical_u32(p).map(Some) };
-        Some(Glue {
-            begin,
-            to_sheet: canonical_u32(to_sheet)?,
-            to_part: part(to_part)?,
-            from_part: part(from_part)?,
-            to_cell: names::unescape(to_cell).filter(|c| !c.is_empty())?,
-            at,
-        })
-    }
-}
-
-/// A shape's tier 2.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Tier2 {
-    pub id: Option<u32>,
-    pub name: Option<String>,
-    pub name_u: Option<String>,
-    pub master: Option<u32>,
-    pub master_shape: Option<u32>,
-    /// The kind of the shape, when it is not the one the reader gives (`Shape`): only `Guide`, which has no element of its own in ODF.
-    pub kind: Option<ShapeType>,
-    /// The cells of the shape's own sheet that replace what the reader rebuilt, and are in the model.
-    pub cells: Cells,
-    /// Optional group-relative positions of the native output, kept verbatim when the style is refreshed.
-    pub member_positions: Option<String>,
-    /// The sections that replace what the reader rebuilt, whole, in the order written.
-    pub sections: Vec<Arc<Section>>,
-    /// The shape's whole text, when it is not what the reader rebuilt.
-    pub text: Option<Text>,
-    /// The shell of the shape's VSDX data (`shell::shape_shell`): its attributes and elements, `Data1` to `Data3`, its deleted flag, its kind, and its slots.
-    pub vsdx: Option<Arc<diacraft_doc::Shape>>,
-    /// The foreign data of the shape beyond its picture (`shell::foreign_shell`).
-    pub foreign: Option<diacraft_doc::ForeignData>,
-    /// What the element the shape was read from held and the stand-in custom shape written for it takes nowhere (a callout's point, a 3-D scene's camera, lights and solids, a
-    /// frame's image map or contour): attributes and children, read back beside the element's own kept markup (`shell::markup_shell`).
-    pub markup: Option<diacraft_doc::Kept>,
-    /// The glue of the ends of a segment the file holds as a polyline or a path: at most one for each end.
-    pub connects: Vec<Glue>,
-    /// What the reader rebuilt and the model does not have.
-    pub gone: Vec<Gone>,
-    /// The record of an extrusion made from values the shape takes from its theme, master or style sheet (`extrusion::Record`, `shape-effects.md`), as the attribute has it.
-    pub inherited_extrusion: Option<String>,
-    /// The fingerprints of the outputs of the items above (tier 3), by the local name of the attribute (`fp-text`, `fp-s-Geometry-0`), each as the file has
-    /// it: a value that is no fingerprint is kept as it is, so that a save that changes nothing writes the same attribute.
-    pub fps: std::collections::BTreeMap<String, String>,
-}
-
-impl Tier2 {
-    /// The sections a text's markers name: `Character`, `Paragraph` and `Field`.
-    pub(crate) const TEXT_ROWS: [&'static str; 3] = ["Character", "Paragraph", "Field"];
-
-    /// Whether it carries the rows of the shape's text (a `Character`, `Paragraph` or `Field` section, or the removal of one) **without the text itself**: a text the file says in its
-    /// characters whose formatting the markup cannot say whole, so its rows ride over what the markup gives. They are the text's formatting, and are judged by its fingerprint (`fp-format`).
-    pub(crate) fn carries_text_rows(&self) -> bool {
-        self.sections.iter().any(|s| Tier2::TEXT_ROWS.contains(&s.name.as_str()))
             || self.gone.iter().any(|g| matches!(g, super::names::Gone::Section(k) if Tier2::TEXT_ROWS.contains(&k.name.as_str())))
-    }
-
-    /// Whether it carries nothing beside the id: no cell, section, text, name, master or removal.
-    pub(crate) fn holds_nothing_but_id(&self) -> bool {
-        self.name.is_none()
-            && self.name_u.is_none()
-            && self.master.is_none()
-            && self.master_shape.is_none()
-            && self.kind.is_none()
-            && self.cells.is_empty()
-            && self.sections.is_empty()
-            && self.text.is_none()
-            && self.vsdx.is_none()
-            && self.foreign.is_none()
-            && self.markup.is_none()
-            && self.inherited_extrusion.is_none()
-            && self.connects.is_empty()
-            && self.gone.is_empty()
-    }
-}
-
-/// The state a read keeps for fragments: one sheet reader for the whole document, and where its warnings go.
-pub(crate) struct ReadState {
-    pub sheets: SheetReader,
-    pub notes: Warnings,
-}
-
-impl ReadState {
-    pub(crate) fn new(caps: Caps) -> ReadState {
-        ReadState { sheets: SheetReader::new(caps), notes: Warnings::new(0) }
-    }
 }
 
 // ------------------------------------------------------------------------------------------------------------------ writing
@@ -431,76 +279,76 @@ pub(crate) fn decode(r: &mut Reader<'_>, pairs: &[(String, String)]) -> Result<T
             names::NAME_U => t.name_u = Some(value.clone()),
             names::MASTER => t.master = number(value),
             names::MASTER_SHAPE => t.master_shape = number(value),
-            // Only a guide is carried: any other kind is a kind the reader gives from the markup, and is left out with a warning.
+        // Only a guide is carried: any other kind is a kind the reader gives from the markup, and is left out with a warning.
             names::TYPE => match value.as_str() {
-                "Guide" => t.kind = Some(ShapeType::Guide),
-                _ => r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft type is not one this build reads, and is left out".to_owned()),
-            },
-            super::member_positions::ATTR => {
-                // The recognised encoding is bounded. A malformed or newer record supplies no position evidence.
-                if value.len() <= 256 {
-                    r.take_bytes(value.len())?;
+            "Guide" => t.kind = Some(ShapeType::Guide),
+            _ => r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft type is not one this build reads, and is left out".to_owned()),
+        },
+        super::member_positions::ATTR => {
+            // The recognised encoding is bounded. A malformed or newer record supplies no position evidence.
+            if value.len() <= 256 {
+                r.take_bytes(value.len())?;
                     t.member_positions = Some(value.clone());
                 }
             }
             // Read as it is, and judged by the reader of the shape (`read::extrude`).
-            names::INHERITED_EXTRUSION => t.inherited_extrusion = read_record(r, value)?,
-            names::CELLS => match read_sheet_fragment(r, value)? {
-                Some(sheet) => {
-                    for (name, cell) in sheet.cells {
-                        t.cells.entry(name).or_insert(cell);
-                    }
-                }
-                None => r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft cells do not read, and are left out".to_owned()),
-            },
-            names::TEXT => match read_text_fragment(r, value)? {
-                Some(text) => t.text = Some(text),
-                None => r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft text does not read, and is left out".to_owned()),
-            },
-            names::VSDX => {
-                if let Some(shell) = read_shell_fragment(r, value, "data")? {
-                    t.vsdx = Some(Arc::new(shell));
+        names::INHERITED_EXTRUSION => t.inherited_extrusion = read_record(r, value)?,
+        names::CELLS => match read_sheet_fragment(r, value)? {
+            Some(sheet) => {
+                for (name, cell) in sheet.cells {
+                    t.cells.entry(name).or_insert(cell);
                 }
             }
-            names::FOREIGN => {
-                if let Some(shell) = read_shell_fragment(r, value, "foreign data")? {
-                    match shell.foreign {
-                        Some(foreign) => t.foreign = Some(Arc::unwrap_or_clone(foreign)),
-                        None => r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft foreign data holds none, and is left out".to_owned()),
+            None => r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft cells do not read, and are left out".to_owned()),
+        },
+        names::TEXT => match read_text_fragment(r, value)? {
+            Some(text) => t.text = Some(text),
+            None => r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft text does not read, and is left out".to_owned()),
+        },
+        names::VSDX => {
+            if let Some(shell) = read_shell_fragment(r, value, "data")? {
+                t.vsdx = Some(Arc::new(shell));
+            }
+        }
+        names::FOREIGN => {
+            if let Some(shell) = read_shell_fragment(r, value, "foreign data")? {
+                match shell.foreign {
+                    Some(foreign) => t.foreign = Some(Arc::unwrap_or_clone(foreign)),
+                    None => r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft foreign data holds none, and is left out".to_owned()),
+                }
+            }
+        }
+        names::MARKUP => {
+            if let Some(shell) = read_shell_fragment(r, value, "markup")? {
+                match super::shell::markup_of(&shell) {
+                    Some(markup) => t.markup = Some(markup),
+                    None => r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft markup holds none, and is left out".to_owned()),
+                }
+            }
+        }
+        // The glue of an end the element cannot say: at most one for each end, and a token that reads as none is left out with a warning.
+        names::CONNECTS => {
+            for token in value.split_ascii_whitespace().take(MOST_GLUE) {
+                r.take_items(1)?;
+                match Glue::parse(token) {
+                    Some(glue) if !t.connects.iter().any(|g| g.begin == glue.begin) => t.connects.push(glue),
+                    _ => r.warn("diacraft_tier2_unreadable", || {
+                        "a token of a shape's DiaCraft glue names none, or a second end, and is left out".to_owned()
+                    }),
+                }
+            }
+        }
+        names::GONE => {
+            r.take_items(value.split_ascii_whitespace().count().min(MOST_ATTRIBUTES * 4))?;
+            for token in value.split_ascii_whitespace().take(MOST_ATTRIBUTES * 4) {
+                match Gone::parse(token) {
+                    Some(g) => t.gone.push(g),
+                    None => {
+                        r.warn("diacraft_tier2_unreadable", || "a token of a shape's DiaCraft removals names nothing, and is left out".to_owned())
                     }
                 }
             }
-            names::MARKUP => {
-                if let Some(shell) = read_shell_fragment(r, value, "markup")? {
-                    match super::shell::markup_of(&shell) {
-                        Some(markup) => t.markup = Some(markup),
-                        None => r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft markup holds none, and is left out".to_owned()),
-                    }
-                }
-            }
-            // The glue of an end the element cannot say: at most one for each end, and a token that reads as none is left out with a warning.
-            names::CONNECTS => {
-                for token in value.split_ascii_whitespace().take(MOST_GLUE) {
-                    r.take_items(1)?;
-                    match Glue::parse(token) {
-                        Some(glue) if !t.connects.iter().any(|g| g.begin == glue.begin) => t.connects.push(glue),
-                        _ => r.warn("diacraft_tier2_unreadable", || {
-                            "a token of a shape's DiaCraft glue names none, or a second end, and is left out".to_owned()
-                        }),
-                    }
-                }
-            }
-            names::GONE => {
-                r.take_items(value.split_ascii_whitespace().count().min(MOST_ATTRIBUTES * 4))?;
-                for token in value.split_ascii_whitespace().take(MOST_ATTRIBUTES * 4) {
-                    match Gone::parse(token) {
-                        Some(g) => t.gone.push(g),
-                        None => {
-                            r.warn("diacraft_tier2_unreadable", || "a token of a shape's DiaCraft removals names nothing, and is left out".to_owned())
-                        }
-                    }
-                }
-            }
+        }
             // A fingerprint of tier 3 is read as it is, and judged by the reader of the shape (`tier3::judge`): decoding says nothing of it.
             other if super::fingerprint::Key::parse(other).is_some() => {
                 r.take_items(1)?;
@@ -508,13 +356,13 @@ pub(crate) fn decode(r: &mut Reader<'_>, pairs: &[(String, String)]) -> Result<T
             }
             other => match names::section_of_attr(other) {
                 Some(key) => match read_sheet_fragment(r, value)? {
-                    Some(sheet) => match sheet.sections.into_iter().find(|s| s.name == key.name && s.ix == key.ix) {
-                        Some(section) => t.sections.push(section),
+        Some(sheet) => match sheet.sections.into_iter().find(|s| s.name == key.name && s.ix == key.ix) {
+            Some(section) => t.sections.push(section),
                         None => {
                             r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft section holds another section than its name says".to_owned())
                         }
-                    },
-                    None => r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft section does not read, and is left out".to_owned()),
+        },
+        None => r.warn("diacraft_tier2_unreadable", || "a shape's DiaCraft section does not read, and is left out".to_owned()),
                 },
                 None => r.keep("diacraft_attribute"),
             },
@@ -633,261 +481,13 @@ pub(crate) fn apply(t: Tier2, shape: &mut diacraft_doc::Shape, sheet: &mut Sheet
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::limits::Limits;
-
-    /// The attributes of a tier 2 that holds `cells` cells.
-    fn heavy(cells: usize) -> Vec<(String, String)> {
-        let mut t = Tier2 { id: Some(1), ..Tier2::default() };
-        for k in 0..cells {
-            t.cells.insert(CellName::new(&format!("C{k}")), diacraft_doc::Cell::constant(diacraft_doc::Value::from_text("v")));
-        }
-        encode(&t).ok().flatten().unwrap_or_default()
-    }
-
     /// The bytes of a fragment are charged before it is parsed, in the writer's decode too (P1): the reader of a style charges the
-    /// bytes of each attribute it reads, so a read of a drawing never shows the charge of the fragment, but the writer's decode has no such read before it: a value of
-    /// 400,000 bytes (white space after the root, which parses) costs the items they stand for, and a budget under them refuses it.
-    #[test]
-    fn the_bytes_of_a_fragment_are_charged_by_the_writers_decode() {
-        let mut pairs = heavy(1);
-        let plain = decode_free(&Limits::default(), u64::MAX, &pairs).map(|(_, took)| took).unwrap_or_else(|e| panic!("{e}"));
-        for (local, value) in pairs.iter_mut() {
-            if local == names::CELLS {
-                value.push_str(&" ".repeat(400_000));
-            }
-        }
-        let padded = decode_free(&Limits::default(), u64::MAX, &pairs).map(|(_, took)| took).unwrap_or_else(|e| panic!("{e}"));
-        assert!(padded >= plain + 400_000 / 64 - 8, "400,000 bytes cost {} items, fewer than the 6,250 they stand for", padded - plain);
-        // A budget that holds the fragment without them and not with them refuses it.
-        assert!(matches!(decode_free(&Limits::default(), plain + 100, &pairs), Err(OdgError::Limit { .. })));
-    }
-
-    /// The writer's decode of what a style carries is given what is left of one budget for all the decodes of a save, and says what it took (the
-    /// security review: a read of each style with a budget of its own let a save of many styles pass any cap).
-    #[test]
-    fn a_decode_is_given_what_is_left_of_the_saves_budget_and_says_what_it_took() {
-        let pairs = heavy(100);
-        let limits = Limits::default();
-        let (t, took) = match decode_free(&limits, u64::MAX, &pairs) {
-            Ok(done) => done,
-            Err(e) => panic!("{e}"),
-        };
-        assert_eq!(t.cells.len(), 100);
-        assert!(took >= 100, "{took}");
-        // The room it is given is its budget: one item fewer than it takes refuses it, exactly what it takes reads it.
-        assert!(matches!(decode_free(&limits, took - 1, &pairs), Err(OdgError::Limit { .. })), "one item fewer than it takes");
-        assert!(decode_free(&limits, took, &pairs).is_ok(), "exactly the items it takes");
-        // Nothing left is nothing read, and the room is never more than the limits' own.
-        assert!(decode_free(&limits, 0, &pairs).is_err());
-        let small = Limits { max_items: 10, ..Limits::default() };
-        assert!(decode_free(&small, u64::MAX, &pairs).is_err());
-    }
-
-    /// `n` sections `S0` to `S{n-1}`, each valued `value` by its one cell.
-    fn sections(n: usize, value: f64) -> Vec<Arc<Section>> {
-        (0..n)
-            .map(|k| {
-                let mut s = Section::new(&format!("S{k}"), None);
-                s.cells.insert(CellName::new("V"), diacraft_doc::Cell::constant(diacraft_doc::Value::from_number(value).unwrap()));
-                Arc::new(s)
-            })
-            .collect()
-    }
-
-    /// An overlay puts each section over the one of its key, or last, takes out the sections that are gone by their keys, and finds them with an index and a set
-    /// and not with a search for each (the security review): the order of the sheet's sections is what a search for each would have made of it.
-    #[test]
-    fn an_overlay_replaces_the_section_of_a_key_puts_the_others_last_and_takes_out_what_is_gone() {
-        let mut sheet = Sheet { sections: sections(5, 1.0), ..Sheet::default() };
-        let put = vec![sections(1, 9.0).remove(0), Arc::new(Section::new("New", None)), Arc::new(Section::new("Geometry", Some(2))), {
-            let mut s = Section::new("S3", None);
-            s.cells.insert(CellName::new("V"), diacraft_doc::Cell::constant(diacraft_doc::Value::from_number(7.0).unwrap()));
-            Arc::new(s)
-        }];
         let gone = vec![
             Gone::Section(SectionKey::new("S1", None)),
             Gone::Section(SectionKey::new("S4", None)),
             Gone::Section(SectionKey::new("Nothing", None)),
         ];
-        assert!(overlay(&mut sheet, Cells::new(), put, &gone).is_ok());
-        let names: Vec<(&str, Option<u32>)> = sheet.sections.iter().map(|s| (s.name.as_str(), s.ix)).collect();
-        assert_eq!(names, [("S0", None), ("S2", None), ("S3", None), ("New", None), ("Geometry", Some(2))]);
-        let value =
-            |at: usize| sheet.sections.get(at).and_then(|s| s.cells.get("V")).and_then(|c| c.value.as_ref()).and_then(diacraft_doc::Value::number);
-        assert_eq!((value(0), value(1), value(2)), (Some(9.0), Some(1.0), Some(7.0)), "S0 and S3 are replaced where they stand, S2 is as it was");
-        // A key put twice: the second takes the place of the first, which was put last.
-        let mut sheet = Sheet::default();
-        let twice = vec![Arc::new(Section::new("A", None)), Arc::new(Section::new("A", None))];
-        assert!(overlay(&mut sheet, Cells::new(), twice, &[]).is_ok());
-        assert_eq!(sheet.sections.len(), 1);
-        // A key that is twice in the sheet: the first is the one that is replaced, and a removal takes out both.
-        let mut sheet = Sheet { sections: vec![Arc::new(Section::new("D", None)), Arc::new(Section::new("D", None))], ..Sheet::default() };
-        assert!(overlay(&mut sheet, Cells::new(), vec![sections(1, 1.0).remove(0)], &[]).is_ok());
-        assert_eq!(sheet.sections.len(), 3, "S0 is new");
-        assert!(overlay(&mut sheet, Cells::new(), Vec::new(), &[Gone::Section(SectionKey::new("D", None))]).is_ok());
-        assert_eq!(sheet.sections.len(), 1);
-        // A sheet at the model's cap takes no new section, and still replaces one it has.
-        let mut full = Sheet { sections: sections(diacraft_doc::MAX_SECTIONS_PER_SHEET, 1.0), ..Sheet::default() };
-        assert!(overlay(&mut full, Cells::new(), sections(1, 2.0), &[]).is_ok());
-        assert!(matches!(overlay(&mut full, Cells::new(), vec![Arc::new(Section::new("Over", None))], &[]), Err(OdgError::TooComplex { .. })));
-    }
-
-    /// A style is read with a section's attribute for each section a sheet may hold, and sixteen for the fixed names.
-    #[test]
-    fn a_style_is_read_with_an_attribute_and_a_fingerprint_for_each_section_and_thirty_two_more() {
-        assert_eq!(MOST_ATTRIBUTES, 2 * 8_192 + 32);
-        assert_eq!(diacraft_doc::MAX_SECTIONS_PER_SHEET, 8_192);
-    }
-
-    /// The fragments are bare: an element in no namespace, or in the empty one, is read, and an element of any other is not.
-    #[test]
-    fn the_fragments_vocabulary_reads_the_bare_names_and_no_namespace() {
-        assert!(Bare.reads(None));
-        assert!(Bare.reads(Some("")));
-        assert!(!Bare.reads(Some("urn:other")));
         assert!(!Bare.reads(Some(super::names::URN)));
     }
-
-    fn bare(name: &str, attrs: &[(&str, &str)], children: Vec<Node>) -> El {
-        El { name: name.to_owned(), attrs: attrs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect(), children }
-    }
-
-    /// A marker is an element of one of four names with an `IX` and nothing else: the three that mark a place hold nothing, and the field holds plain text.
-    #[test]
-    fn a_marker_is_one_of_four_names_with_an_index_and_nothing_else() {
-        let text = || vec![Node::Text("abc".to_owned())];
-        let other = || vec![Node::El(bare("x", &[], Vec::new()))];
-        assert_eq!(marker_of(&bare("cp", &[("IX", "3")], Vec::new())), Some(TextPart::Cp(3)));
-        assert_eq!(marker_of(&bare("pp", &[("IX", "4")], Vec::new())), Some(TextPart::Pp(4)));
-        assert_eq!(marker_of(&bare("tp", &[("IX", "5")], Vec::new())), Some(TextPart::Tp(5)));
-        assert_eq!(marker_of(&bare("fld", &[("IX", "2")], text())), Some(TextPart::Fld { ix: 2, text: Arc::from("abc") }));
-        assert_eq!(marker_of(&bare("fld", &[("IX", "2")], Vec::new())), Some(TextPart::Fld { ix: 2, text: Arc::from("") }));
-        // A marker of a place holds nothing, and a field holds text alone.
-        for name in ["cp", "pp", "tp"] {
-            assert_eq!(marker_of(&bare(name, &[("IX", "1")], text())), None, "{name} with text");
-            assert_eq!(marker_of(&bare(name, &[("IX", "1")], other())), None, "{name} with an element");
-        }
-        assert_eq!(marker_of(&bare("fld", &[("IX", "1")], other())), None, "a field with an element");
-        // Nor is any other name, any other attribute, a second attribute, or an index that is not canonical.
-        assert_eq!(marker_of(&bare("zz", &[("IX", "1")], Vec::new())), None);
-        for name in ["cp", "pp", "tp", "fld"] {
-            assert_eq!(marker_of(&bare(name, &[("Z", "1")], Vec::new())), None, "{name} with another attribute");
-            assert_eq!(marker_of(&bare(name, &[("IX", "1"), ("Z", "1")], Vec::new())), None, "{name} with two");
-            assert_eq!(marker_of(&bare(name, &[("IX", "01")], Vec::new())), None, "{name} with an index that is not canonical");
-            assert_eq!(marker_of(&bare(name, &[], Vec::new())), None, "{name} with none");
-        }
-    }
-
-    /// An attribute value is written up to what the file's attribute holds and refused past it, in words.
-    #[test]
-    fn a_value_of_the_most_item_bytes_is_encoded_and_one_byte_more_is_refused() {
-        let named = |n: usize| Tier2 { name: Some("a".repeat(n)), ..Tier2::default() };
-        assert!(matches!(encode(&named(MOST_ITEM_BYTES)), Ok(Some(_))));
-        assert!(encode(&named(MOST_ITEM_BYTES + 1)).is_err());
-    }
-
-    /// A removal list is read up to four tokens for each attribute the style may hold, each an item of the read's budget, and no more.
-    #[test]
-    fn a_list_of_removals_is_read_to_a_cap_and_charged_for_what_it_reads() {
-        let most = 4 * MOST_ATTRIBUTES;
-        let pairs = vec![(names::GONE.to_owned(), "c.A ".repeat(most + 50))];
-        let limits = Limits::default();
-        let (t, took) = match decode_free(&limits, u64::MAX, &pairs) {
-            Ok(done) => done,
-            Err(e) => panic!("{e}"),
-        };
-        assert_eq!(t.gone.len(), most, "the tokens past the cap are not read");
-        assert_eq!(took, most as u64, "an item for each token read");
-        let few = vec![(names::GONE.to_owned(), "c.A c.B".to_owned())];
-        assert_eq!(decode_free(&limits, u64::MAX, &few).map(|(t, took)| (t.gone.len(), took)).ok(), Some((2, 2)));
-    }
-
     fn glue(begin: bool, to_sheet: u32) -> Glue {
-        Glue {
-            begin,
-            to_sheet,
-            to_part: Some(101),
-            from_part: Some(if begin { 9 } else { 12 }),
-            to_cell: "Connections.X2".to_owned(),
-            at: (1_000_000, 2_000_000),
-        }
-    }
-
-    /// The place an end glued to a connector was written at rides in its token, and reads back.
-    #[test]
-    fn the_place_of_an_end_glued_to_a_connector_rides_in_its_token() {
-        let mut g = glue(false, 6);
-        g.at = (3_000_000, -6_020_000);
-        let t = Tier2 { connects: vec![g.clone()], ..Tier2::default() };
-        let attrs = encode(&t).unwrap().unwrap();
-        let (_, text) = attrs.iter().find(|(name, _)| name == names::CONNECTS).expect("the attribute");
-        assert_eq!(text, "e6:101:12:Connections_2EX2:3000000:-6020000");
-        assert_eq!(decode_free(&Limits::default(), 1_000, &attrs).unwrap().0.connects, vec![g]);
-        // One number of the place is no place.
-        let pairs = vec![(names::CONNECTS.to_owned(), "e6:101:12:Connections_2EX2:3000000".to_owned())];
-        assert!(decode_free(&Limits::default(), 1_000, &pairs).unwrap().0.connects.is_empty());
-    }
-
-    /// Carried glue is a token for each end, which reads back as the same row of the page.
-    #[test]
-    fn carried_glue_round_trips_as_one_token_for_each_end() {
-        let t = Tier2 { connects: vec![glue(true, 5), glue(false, 6)], ..Tier2::default() };
-        let attrs = encode(&t).unwrap().unwrap();
-        let (_, text) = attrs.iter().find(|(name, _)| name == names::CONNECTS).expect("the attribute");
-        assert_eq!(text, "b5:101:9:Connections_2EX2:1000000:2000000 e6:101:12:Connections_2EX2:1000000:2000000");
-        let (back, _) = decode_free(&Limits::default(), 1_000, &attrs).unwrap();
-        assert_eq!(back.connects, t.connects);
-        assert!(!back.holds_nothing_but_id(), "glue is a thing a style carries");
-        // The row it reads as is the engine's own form.
-        let row = glue(true, 5).connect(9);
-        assert_eq!((row.from_sheet, row.to_sheet, row.from_cell.as_deref(), row.to_cell.as_deref()), (9, 5, Some("BeginX"), Some("Connections.X2")));
-    }
-
-    /// A token that reads as no glue is left out with a warning, a second token for an end is too, and no more than two are read.
-    #[test]
-    fn a_token_of_glue_that_names_nothing_is_left_out() {
-        let read = |text: &str| {
-            let pairs = vec![(names::CONNECTS.to_owned(), text.to_owned())];
-            decode_free(&Limits::default(), 1_000, &pairs).unwrap().0.connects
-        };
-        assert_eq!(
-            read("b5:101:9:Connections_2EX2:1000000:2000000"),
-            vec![Glue {
-                begin: true,
-                to_sheet: 5,
-                to_part: Some(101),
-                from_part: Some(9),
-                to_cell: "Connections.X2".to_owned(),
-                at: (1_000_000, 2_000_000)
-            }]
-        );
-        assert_eq!(read("b5:_:_:A:0:0").first().map(|g| (g.to_part, g.from_part)), Some((None, None)), "no part is `_`");
-        for bad in [
-            "",
-            "x5:1:1:A:0:0",
-            "b:1:1:A:0:0",
-            "b05:1:1:A:0:0",
-            "b5:1:1::0:0",
-            "b5:1:1:A",
-            "b5:1:1:A:0",
-            "b5:1:1:A:0:y",
-            "b5:1:1:A:0:0:0",
-            "b5:1:A:0:0",
-            "b5:01:1:A:0:0",
-            "b5:1:1:_:0:0",
-            "b-1:1:1:A:0:0",
-            "b4294967296:1:1:A:0:0",
-            "b5 :1:1:A:0:0",
-        ] {
-            assert!(read(bad).is_empty(), "{bad:?} names no glue");
-        }
-        let many = read("b1:1:1:A:0:0 b2:1:1:A:0:0 e3:1:1:A:0:0 e4:1:1:A:0:0 b5:1:1:A:0:0");
-        assert_eq!(
-            many.iter().map(|g| (g.begin, g.to_sheet)).collect::<Vec<_>>(),
-            [(true, 1)],
-            "two tokens are read, and the second of the begin is left out"
-        );
-        assert_eq!(read(&"b1:1:1:A:0:0 ".repeat(100_000)).len(), 1);
-    }
 }

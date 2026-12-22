@@ -21,9 +21,87 @@ pub const MAX_OWN_SHAPES: usize = 16;
 /// where a search for each walked the page for each); a move of more with `snap` is refused.
 pub const MAX_SNAPPED_SHAPES: usize = 512;
 
+/// What [`bounds_of`] made: the box the moving shapes align by, how many turned shapes among them kept the box round their corners, and what building the
+/// boxes round the others' paths cost.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SubjectBounds {
+    pub rect: Rect,
+    /// The turned shapes whose paths the budget could not pay for, that draw none, or that are a group of too many members.
+    pub by_corners: usize,
+    /// The query's geometry budget, spent (the counts a counted test and a window read).
+    pub cost: OutlineWork,
+}
+
+/// What [`bounds_each`] made: the box each of the shapes aligns by (in the order asked), how many turned shapes among them kept the box round their corners, and what building
+/// the boxes round the others' paths cost.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EachBounds {
+    pub rects: Vec<Rect>,
+    pub by_corners: usize,
+    pub cost: OutlineWork,
+}
+
+/// A turned or flipped shape's own axes, as a resize takes them: where the corner at its own (0, 0) is, the unit vectors of its own x and y axes (carried to the page, a flip
+/// turning one of them round), and its size and the direction of its x axis. `shape.resize` takes `(x, y, width, height)` of this corner and these axes, and the library's frame
+/// has its own y axis a quarter turn from its x axis, which a flip turns the other way: `hand` says which.
+#[derive(Clone, Copy, Debug)]
+struct OwnAxes {
+    id: u32,
+    c0: P,
+    u: P,
+    v: P,
+    w: f64,
+    h: f64,
+    angle: f64,
+}
+
 /// A box as `shape.resize` takes it: the place of its lower left corner, then its width and height, in paper inches.
 pub type BoxAt = (f64, f64, f64, f64);
 
+impl OwnAxes {
+    /// The axes of a shape from its corners on the page (in the order of its own frame), when they make a rectangle with a size.
+    fn of(id: u32, corners: &[P; 4], cells: f64) -> Option<OwnAxes> {
+        let f = super::adapter::frame_from(corners, cells)?;
+        let (c0, c1, c3) = (*corners.first()?, *corners.get(1)?, *corners.get(3)?);
+        let (w, h) = (f.size.width, f.size.height);
+        // The own x axis is the direction the shape's cells say; its own y axis is a quarter turn from it, or the other way round for a shape flipped in one axis only (the
+        // corners say which). Far from the origin the corners' differences are not as exact as the cells.
+        let u = craft_snap::frame::unit(f.angle);
+        let cross = (c1.0 - c0.0) * (c3.1 - c0.1) - (c1.1 - c0.1) * (c3.0 - c0.0);
+        let v = if cross >= 0.0 { (-u.y, u.x) } else { (u.y, -u.x) };
+        Some(OwnAxes { id, c0, u: (u.x, u.y), v, w, h, angle: f.angle })
+    }
+
+    /// The frame of the box `(x, y, width, height)`: its corner at (0, 0) at (`x`, `y`), its sizes along these axes.
+    fn frame_of(&self, (x, y, w, h): BoxAt) -> OwnFrame {
+        OwnFrame {
+            centre: (x + (w * self.u.0 + h * self.v.0) / 2.0, y + (w * self.u.1 + h * self.v.1) / 2.0),
+            width: w,
+            height: h,
+            angle: self.angle,
+        }
+    }
+
+    /// The box `(x, y, width, height)` of a frame: its corner at (0, 0) from its centre.
+    fn sized_of(&self, f: &OwnFrame) -> BoxAt {
+        (
+            f.centre.0 - (f.width * self.u.0 + f.height * self.v.0) / 2.0,
+            f.centre.1 - (f.width * self.u.1 + f.height * self.v.1) / 2.0,
+            f.width,
+            f.height,
+        )
+    }
+
+    /// The sides of the box `sized` that differ from the shape's now by more than a millionth of an inch, as the frame's own sides: `left` and `right` are the sides at the shape's
+    /// own x of 0 and of its width, and `bottom` and `top` its own y of 0 and of its height, **seen from the library's frame** (a shape flipped top to bottom has them the other way).
+    fn moved(&self, (x, y, w, h): BoxAt) -> Edges {
+        let differs = |a: f64| a.abs() > 1.0e-6;
+        let d = (x - self.c0.0, y - self.c0.1);
+        let (a0, b0) = (d.0 * self.u.0 + d.1 * self.u.1, d.0 * self.v.0 + d.1 * self.v.1);
+        let (x_lo, x_hi, y_lo, y_hi) = (differs(a0), differs(a0 + w - self.w), differs(b0), differs(b0 + h - self.h));
+        let right_handed = self.u.0 * self.v.1 - self.u.1 * self.v.0 > 0.0;
+        Edges { left: x_lo, right: x_hi, bottom: if right_handed { y_lo } else { y_hi }, top: if right_handed { y_hi } else { y_lo } }
+    }
 /// The places of the shapes `ids` that are pulled with their box (their connection points, in paper inches), moved by `shift`: at most [`MAX_OWN_POINTS`]
 /// of them, read from at most [`MAX_OWN_SHAPES`] of the shapes, and a `Connection` section of more rows than [`MAX_CONNECTION_ROWS`] is not read. Each is
 /// its place plus `shift`, so the places for a shift of (0, 0) moved by a shift later are these to the last bit.
@@ -127,17 +205,6 @@ pub fn frame_of_shapes(doc: &Document, page: u32, ids: &[u32]) -> Option<OwnFram
     super::adapter::own_frame(&corners, pose.angle + if pose.flip_x { std::f64::consts::PI } else { 0.0 })
 }
 
-/// What [`bounds_of`] made: the box the moving shapes align by, how many turned shapes among them kept the box round their corners, and what building the
-/// boxes round the others' paths cost.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SubjectBounds {
-    pub rect: Rect,
-    /// The turned shapes whose paths the budget could not pay for, that draw none, or that are a group of too many members.
-    pub by_corners: usize,
-    /// The query's geometry budget, spent (the counts a counted test and a window read).
-    pub cost: OutlineWork,
-}
-
 /// The box the shapes `ids` align by when they move, in paper inches: for each shape turned by other than whole quarter turns, the box round the
 /// paths it draws, else the box round its corners; the box round those. **One budget, the query's, pays for the whole selection** (`geometry::Budget::new`, charged before
 /// each section is built), so a selection of many shapes costs the budget and not an outline each; a shape it cannot pay for, or one that draws no path, keeps the box
@@ -147,15 +214,6 @@ pub fn bounds_of(doc: &Document, page: u32, ids: &[u32]) -> Option<SubjectBounds
     let each = bounds_each(doc, page, ids)?;
     let points: Vec<P> = each.rects.iter().flat_map(|r| [(r.x0, r.y0), (r.x1, r.y1)]).collect();
     Rect::round(&points).map(|rect| SubjectBounds { rect, by_corners: each.by_corners, cost: each.cost })
-}
-
-/// What [`bounds_each`] made: the box each of the shapes aligns by (in the order asked), how many turned shapes among them kept the box round their corners, and what building
-/// the boxes round the others' paths cost.
-#[derive(Clone, Debug, PartialEq)]
-pub struct EachBounds {
-    pub rects: Vec<Rect>,
-    pub by_corners: usize,
-    pub cost: OutlineWork,
 }
 
 /// The box each of the shapes `ids` aligns by, one at a time and under **one budget for all of them** (the query's, charged before each section is built): the box round the
@@ -200,64 +258,6 @@ pub fn is_square(doc: &Document, page: u32, id: u32) -> bool {
     !pose.is_turned_or_flipped() && !reader.groups_turn(&at)
 }
 
-/// A turned or flipped shape's own axes, as a resize takes them: where the corner at its own (0, 0) is, the unit vectors of its own x and y axes (carried to the page, a flip
-/// turning one of them round), and its size and the direction of its x axis. `shape.resize` takes `(x, y, width, height)` of this corner and these axes, and the library's frame
-/// has its own y axis a quarter turn from its x axis, which a flip turns the other way: `hand` says which.
-#[derive(Clone, Copy, Debug)]
-struct OwnAxes {
-    id: u32,
-    c0: P,
-    u: P,
-    v: P,
-    w: f64,
-    h: f64,
-    angle: f64,
-}
-
-impl OwnAxes {
-    /// The axes of a shape from its corners on the page (in the order of its own frame), when they make a rectangle with a size.
-    fn of(id: u32, corners: &[P; 4], cells: f64) -> Option<OwnAxes> {
-        let f = super::adapter::frame_from(corners, cells)?;
-        let (c0, c1, c3) = (*corners.first()?, *corners.get(1)?, *corners.get(3)?);
-        let (w, h) = (f.size.width, f.size.height);
-        // The own x axis is the direction the shape's cells say; its own y axis is a quarter turn from it, or the other way round for a shape flipped in one axis only (the
-        // corners say which). Far from the origin the corners' differences are not as exact as the cells.
-        let u = craft_snap::frame::unit(f.angle);
-        let cross = (c1.0 - c0.0) * (c3.1 - c0.1) - (c1.1 - c0.1) * (c3.0 - c0.0);
-        let v = if cross >= 0.0 { (-u.y, u.x) } else { (u.y, -u.x) };
-        Some(OwnAxes { id, c0, u: (u.x, u.y), v, w, h, angle: f.angle })
-    }
-
-    /// The frame of the box `(x, y, width, height)`: its corner at (0, 0) at (`x`, `y`), its sizes along these axes.
-    fn frame_of(&self, (x, y, w, h): BoxAt) -> OwnFrame {
-        OwnFrame {
-            centre: (x + (w * self.u.0 + h * self.v.0) / 2.0, y + (w * self.u.1 + h * self.v.1) / 2.0),
-            width: w,
-            height: h,
-            angle: self.angle,
-        }
-    }
-
-    /// The box `(x, y, width, height)` of a frame: its corner at (0, 0) from its centre.
-    fn sized_of(&self, f: &OwnFrame) -> BoxAt {
-        (
-            f.centre.0 - (f.width * self.u.0 + f.height * self.v.0) / 2.0,
-            f.centre.1 - (f.width * self.u.1 + f.height * self.v.1) / 2.0,
-            f.width,
-            f.height,
-        )
-    }
-
-    /// The sides of the box `sized` that differ from the shape's now by more than a millionth of an inch, as the frame's own sides: `left` and `right` are the sides at the shape's
-    /// own x of 0 and of its width, and `bottom` and `top` its own y of 0 and of its height, **seen from the library's frame** (a shape flipped top to bottom has them the other way).
-    fn moved(&self, (x, y, w, h): BoxAt) -> Edges {
-        let differs = |a: f64| a.abs() > 1.0e-6;
-        let d = (x - self.c0.0, y - self.c0.1);
-        let (a0, b0) = (d.0 * self.u.0 + d.1 * self.u.1, d.0 * self.v.0 + d.1 * self.v.1);
-        let (x_lo, x_hi, y_lo, y_hi) = (differs(a0), differs(a0 + w - self.w), differs(b0), differs(b0 + h - self.h));
-        let right_handed = self.u.0 * self.v.1 - self.u.1 * self.v.0 > 0.0;
-        Edges { left: x_lo, right: x_hi, bottom: if right_handed { y_lo } else { y_hi }, top: if right_handed { y_hi } else { y_lo } }
-    }
 }
 
 /// The own axes of the shape `id` when it is turned or flipped (and in no group that is) and its corners on the page make a rectangle with a size: where a resize of it is snapped

@@ -39,6 +39,22 @@ pub enum Ns {
     Other,
 }
 
+/// What a [`Scope`] says in this crate's words.
+pub(crate) trait ScopeExt {
+    /// The namespace of `el`, which must be the element this scope was entered for. An unbound prefix is no namespace we know: `Ns::Other`.
+    fn ns_of(&self, el: &El) -> Ns;
+
+    /// The `r:id` of `el`: the attribute whose local name is `id` and whose prefix is bound to the relationships namespace. A file may
+    /// bind another prefix to that namespace, and `r` to something else.
+    fn rel_id<'a>(&self, el: &'a El) -> Option<&'a str>;
+
+    /// Whether the attribute `name` is a relationship id here: its local name is `id` and its prefix is bound to the relationships namespace.
+    fn is_rel_id_attr(&self, name: &str) -> bool;
+}
+
+/// The namespaces in force at an element, and the vocabulary they are read in.
+pub(crate) type Scope = diacraft_sheetxml::Scope<VsdxVocabulary>;
+
 impl Ns {
     fn of(uri: Option<&str>) -> Ns {
         match uri {
@@ -55,37 +71,6 @@ impl Ns {
     }
 }
 
-/// The vocabulary a namespace URI names.
-pub(crate) fn ns_of_uri(uri: &str) -> Ns {
-    Ns::of(Some(uri))
-}
-
-/// The vocabulary of a part: the format's two namespaces, and none at all (a part with no default namespace). Any other namespace is not read.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct VsdxVocabulary;
-
-impl Vocabulary for VsdxVocabulary {
-    fn reads(self, uri: Option<&str>) -> bool {
-        Ns::of(uri).is_ours()
-    }
-}
-
-/// The namespaces in force at an element, and the vocabulary they are read in.
-pub(crate) type Scope = diacraft_sheetxml::Scope<VsdxVocabulary>;
-
-/// What a [`Scope`] says in this crate's words.
-pub(crate) trait ScopeExt {
-    /// The namespace of `el`, which must be the element this scope was entered for. An unbound prefix is no namespace we know: `Ns::Other`.
-    fn ns_of(&self, el: &El) -> Ns;
-
-    /// The `r:id` of `el`: the attribute whose local name is `id` and whose prefix is bound to the relationships namespace. A file may
-    /// bind another prefix to that namespace, and `r` to something else.
-    fn rel_id<'a>(&self, el: &'a El) -> Option<&'a str>;
-
-    /// Whether the attribute `name` is a relationship id here: its local name is `id` and its prefix is bound to the relationships namespace.
-    fn is_rel_id_attr(&self, name: &str) -> bool;
-}
-
 impl ScopeExt for Scope {
     fn ns_of(&self, el: &El) -> Ns {
         self.classify(el, Ns::of)
@@ -98,4 +83,8 @@ impl ScopeExt for Scope {
     fn is_rel_id_attr(&self, name: &str) -> bool {
         self.is_attr_in(name, "id", NS_REL)
     }
+/// The vocabulary a namespace URI names.
+pub(crate) fn ns_of_uri(uri: &str) -> Ns {
+    Ns::of(Some(uri))
+}
 }

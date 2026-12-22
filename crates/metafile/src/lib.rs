@@ -61,6 +61,14 @@ pub enum Error {
     Undecodable(&'static str),
 }
 
+/// The frame of a picture in device pixels, and whether the file gave one.
+pub(crate) struct Frame {
+    pub width: f64,
+    pub height: f64,
+    /// False when the header had no usable frame and the picture's own extent is to stand in for it.
+    pub known: bool,
+}
+
 impl Error {
     /// The error class of R42.
     pub fn class(&self) -> &'static str {
@@ -81,14 +89,6 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
-
-/// The frame of a picture in device pixels, and whether the file gave one.
-pub(crate) struct Frame {
-    pub width: f64,
-    pub height: f64,
-    /// False when the header had no usable frame and the picture's own extent is to stand in for it.
-    pub known: bool,
-}
 
 /// What the bytes are: an EMF, a WMF, or neither. A placeable WMF is a WMF.
 pub fn sniff(bytes: &[u8]) -> Option<Format> {

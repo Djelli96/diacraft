@@ -61,9 +61,6 @@ pub(super) fn ties(id: &str) -> Option<&'static [&'static str]> {
 /// The bytes the ducts' hook data takes in the program.
 #[cfg(test)]
 pub(super) fn table_bytes() -> usize {
-    size_of_val(&DUCTS) + DUCTS.iter().map(|(id, rows)| id.len() + size_of_val(*rows)).sum::<usize>()
-}
-
 /// The master spec of a drawing master if it is a duct of HVAC Ductwork that joins: told by its identity (`BaseID`, else `UniqueID`) through the catalogue's table, no lookup by name.
 fn duct_master(master: &diacraft_doc::Master) -> Option<&'static crate::stencil::MasterSpec> {
     let guid = master.raw.get("BaseID").or(master.unique_id.as_deref())?;

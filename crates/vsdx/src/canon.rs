@@ -87,6 +87,12 @@
 //! part with no content type, which is XML only if its name ends in `.rels`. The content types stream, which is not a part, is XML. Every
 //! other part is bytes. A part meant as XML that does not parse is compared as bytes (the container's rule).
 
+mod implied;
+
+use crate::error::{LimitKind, VsdxError};
+use crate::limits::Limits;
+use crate::ns::{NS_2011, NS_2012, NS_MC};
+
 use diacraft_container::canon::{
     CanonError, ContentDiff, EmptyPart, EmptyUnder, Entry, KeyFold, Keyed, MAX_COMPARE_BYTES, MAX_COMPARE_ITEMS, Name, Placed, QKind, Qualified,
     Rules, Unordered, compare_entries,
@@ -95,21 +101,10 @@ use diacraft_container::{Work, XmlLimits};
 use diacraft_opc::name::fold;
 use diacraft_opc::{CONTENT_TYPES_ITEM, Package};
 
-mod implied;
-
-use crate::error::{LimitKind, VsdxError};
-use crate::limits::Limits;
-use crate::ns::{NS_2011, NS_2012, NS_MC};
-
 /// The namespace of `[Content_Types].xml` (ECMA-376 Part 2, 10.1.2).
 const NS_TYPES: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
 /// The namespace of a relationships part (ECMA-376 Part 2, 9.3).
 const NS_RELS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
-
-/// An attribute of no namespace.
-const fn attr(local: &'static str) -> Name {
-    Name { ns: "", local }
-}
 
 const CELL_KEY: &[Name] = &[attr("N")];
 const EXTENSION: &[Name] = &[attr("Extension")];
@@ -175,19 +170,6 @@ const INDEXED_SECTIONS: &[&str] =
     &["Character", "Field", "FillGradient", "Geometry", "Layer", "LineGradient", "Paragraph", "Reviewer", "Scratch", "Tabs"];
 const NAMED_SECTIONS: &[&str] = &["User", "Property", "Actions", "Control", "Hyperlink", "ActionTag"];
 
-/// The rule for `IX` in one namespace (class F7; an absent `IX` is the count of the rows before the row).
-const fn placed(ns: &'static str) -> Placed {
-    Placed {
-        parent: Name { ns, local: "Section" },
-        kind: attr("N"),
-        child: Name { ns, local: "Row" },
-        place: attr("IX"),
-        named_by: attr("N"),
-        always: INDEXED_SECTIONS,
-        never: NAMED_SECTIONS,
-    }
-}
-
 /// The containers of the document part's root that are the same as absent when empty, in the namespaces a part can be written in: the reader
 /// reads a child of any of the three under a root of any of them, so each parent below holds the children of all three.
 const DOCUMENT_CONTAINERS: &[Name] = &[
@@ -232,16 +214,34 @@ const EMPTY_CONTAINERS: &[EmptyUnder] = &[
     EmptyUnder { parent: Name { ns: "", local: "Shape" }, children: GROUP_CONTAINERS },
 ];
 
-/// A shape's children whose order among themselves is no content: the sections, the text and the foreign data, in one namespace.
-const fn shape_children(ns: &'static str) -> [Name; 3] {
-    [Name { ns, local: "Section" }, Name { ns, local: "Text" }, Name { ns, local: "ForeignData" }]
-}
-
 const SHAPE_CHILDREN_2012: [Name; 3] = shape_children(NS_2012);
 const SHAPE_CHILDREN_2011: [Name; 3] = shape_children(NS_2011);
 const SHAPE_CHILDREN_NONE: [Name; 3] = shape_children("");
 
 /// Whether a part is XML by its content type (or its name, when it has none): see the [module documentation](self).
+/// An attribute of no namespace.
+const fn attr(local: &'static str) -> Name {
+    Name { ns: "", local }
+}
+
+/// The rule for `IX` in one namespace (class F7; an absent `IX` is the count of the rows before the row).
+const fn placed(ns: &'static str) -> Placed {
+    Placed {
+        parent: Name { ns, local: "Section" },
+        kind: attr("N"),
+        child: Name { ns, local: "Row" },
+        place: attr("IX"),
+        named_by: attr("N"),
+        always: INDEXED_SECTIONS,
+        never: NAMED_SECTIONS,
+    }
+}
+
+/// A shape's children whose order among themselves is no content: the sections, the text and the foreign data, in one namespace.
+const fn shape_children(ns: &'static str) -> [Name; 3] {
+    [Name { ns, local: "Section" }, Name { ns, local: "Text" }, Name { ns, local: "ForeignData" }]
+}
+
 fn is_xml(package: &Package, name: &str) -> bool {
     match package.content_type(name) {
         Some(content_type) => {

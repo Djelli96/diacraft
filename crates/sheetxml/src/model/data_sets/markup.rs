@@ -16,6 +16,43 @@ use crate::ns::Scope;
 /// The most numbers that are no numbers one record holds.
 const MAX_UNREAD: usize = 16;
 
+/// What the attributes of a `data-markup` element say of its record, as read.
+#[derive(Default)]
+struct Named {
+    word: Option<String>,
+    column: Option<Arc<str>>,
+    row: u32,
+    page: u32,
+    shape: u32,
+    target: Option<String>,
+    label: Arc<str>,
+    unread: Option<String>,
+}
+
+impl Named {
+    fn record(&self) -> Option<DataRecord> {
+        let column = || self.column.clone();
+        let (row, page, shape) = (self.row, self.page, self.shape);
+        Some(match self.word.as_deref()? {
+            "set" => DataRecord::Set,
+            "rel" => DataRecord::Rel,
+            "columns" => DataRecord::Columns,
+            "column" => DataRecord::Column(column()?),
+            "link" => DataRecord::Link { row, page, shape },
+            "conflict" => DataRecord::Conflict { row, page, shape },
+            "key" => DataRecord::Key(column()?),
+            "key-value" => DataRecord::KeyValue { column: column()?, row },
+            "rule" => {
+                let target = match self.target.as_deref()? {
+                    "text" => LinkTarget::Text,
+                    "name" => LinkTarget::Name,
+                    "field" => LinkTarget::Field(Arc::clone(&self.label)),
+                    _ => return None,
+                };
+                DataRecord::Rule(LinkRule { column: column()?, target })
+            }
+            _ => return None,
+        })
 impl Encoder<'_> {
     pub(super) fn data_markup_el(&mut self, markup: &RecordMarkup) -> Result<El, CodecError> {
         let mut e = self.elem(el::DATA_MARKUP);
@@ -67,43 +104,6 @@ impl Encoder<'_> {
     }
 }
 
-/// What the attributes of a `data-markup` element say of its record, as read.
-#[derive(Default)]
-struct Named {
-    word: Option<String>,
-    column: Option<Arc<str>>,
-    row: u32,
-    page: u32,
-    shape: u32,
-    target: Option<String>,
-    label: Arc<str>,
-    unread: Option<String>,
-}
-
-impl Named {
-    fn record(&self) -> Option<DataRecord> {
-        let column = || self.column.clone();
-        let (row, page, shape) = (self.row, self.page, self.shape);
-        Some(match self.word.as_deref()? {
-            "set" => DataRecord::Set,
-            "rel" => DataRecord::Rel,
-            "columns" => DataRecord::Columns,
-            "column" => DataRecord::Column(column()?),
-            "link" => DataRecord::Link { row, page, shape },
-            "conflict" => DataRecord::Conflict { row, page, shape },
-            "key" => DataRecord::Key(column()?),
-            "key-value" => DataRecord::KeyValue { column: column()?, row },
-            "rule" => {
-                let target = match self.target.as_deref()? {
-                    "text" => LinkTarget::Text,
-                    "name" => LinkTarget::Name,
-                    "field" => LinkTarget::Field(Arc::clone(&self.label)),
-                    _ => return None,
-                };
-                DataRecord::Rule(LinkRule { column: column()?, target })
-            }
-            _ => return None,
-        })
     }
 }
 

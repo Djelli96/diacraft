@@ -14,6 +14,17 @@ use crate::formatting::{Align, TextFormat, VAlign, format_text};
 use crate::snap::{Glue, SnapPage, Subject, Use};
 use crate::undo_label;
 
+/// The contexts `connector.add` knows (the Dynamic connector): the Connector tool's, and a
+/// program's for the flowchart's own drop.
+const TOOL: &str = "tool";
+const FLOWCHART: &str = "flowchart";
+
+/// The span of a flowchart connector given a start and no end, across and up, in the inches the ends are given in (M5).
+const FLOWCHART_SPAN: (f64, f64) = (1.0, -1.0);
+
+/// The text of a flowchart connector, in points (M6).
+const FLOWCHART_TEXT_PT: f64 = 8.0;
+
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(
@@ -100,17 +111,6 @@ fn snap_json(snapped: &Option<crate::snap::Snapped>) -> Value {
 fn info_json(page: u32, info: &ConnectorInfo) -> Value {
     json!({ "page": page, "id": info.id, "begin": glue_json(info.begin), "end": glue_json(info.end) })
 }
-
-/// The contexts `connector.add` knows (the Dynamic connector): the Connector tool's, and a
-/// program's for the flowchart's own drop.
-const TOOL: &str = "tool";
-const FLOWCHART: &str = "flowchart";
-
-/// The span of a flowchart connector given a start and no end, across and up, in the inches the ends are given in (M5).
-const FLOWCHART_SPAN: (f64, f64) = (1.0, -1.0);
-
-/// The text of a flowchart connector, in points (M6).
-const FLOWCHART_TEXT_PT: f64 = 8.0;
 
 /// The two ends of `connector.add`, at `k` drawing units to an inch. In a flowchart, a start given as a place with no end takes the end [`FLOWCHART_SPAN`] from it.
 fn ends_of(p: &Value, flowchart: bool, k: f64) -> Result<(End, End)> {

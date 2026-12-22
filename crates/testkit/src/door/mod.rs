@@ -13,16 +13,3 @@
 //!
 //! A format's test file (`crates/<format>/tests/it/door.rs`) builds a [`run::Door`] from its seeds and a pipeline and calls [`run::sweep`]. `docs/development.md`, "Hostile-file
 //! sweeps", has the environment variables, the numbers and how to replay a case.
-
-pub mod mutate;
-pub mod pipeline;
-pub mod rng;
-pub mod run;
-pub mod seeds;
-pub mod xml;
-pub mod zipfile;
-
-pub use mutate::{Class, Group, Mutant};
-pub use pipeline::{Outcome, Passed, document_door, engine_door, engine_move_and_save};
-pub use run::{Config, Door, Report, assert_every_class_is_made, sweep};
-pub use seeds::Seed;

@@ -19,9 +19,5 @@ A lock stops the moves that you make. On the locked axis, the shape stays where 
 When nothing moves, there is no step to undo, and DiaCraft refuses the move. The status bar names the shape and says how it is locked, for example "Sheet.4 is locked against moving left and right, so it moved up or down only". When you move several shapes, the shapes that are free move, and a locked shape that stays where it is does not join a container or a class by lying in it.
 
 ## What a lock does not stop {#follows}
-
-- A group moves all its parts. Select the whole group and drag it: a locked part goes with it. In an organization chart, drag the position, not one of its parts.
 - A connector that is glued to a shape follows the shape, even when the connector is locked.
-- The layout of an organization chart places its positions, even when they are locked.
-- A shape in a container follows the container that you move.
 - A lock against moving does not stop you selecting, resizing, turning or changing the shape. Other locks do: see [Shapes locked against changes](topic:locked-shapes).

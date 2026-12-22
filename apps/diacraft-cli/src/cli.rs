@@ -225,15 +225,21 @@ fn report_ids() -> Vec<&'static str> {
     diacraft_engine::report::REPORTS.iter().map(|r| r.id).collect()
 }
 
+            Arg::new("color")
+                .long("color")
+                .value_name("WHEN")
+                .num_args(1)
+                .action(ArgAction::Set)
+                .allow_hyphen_values(true)
+                .global(true)
+                .value_hint(ValueHint::Other)
+                .value_parser(Suggest::words(&When::WORDS)),
+            "options.color",
+        ))
+        .subcommand(
 /// The whole command line. With `registry`, `run --cmd` suggests each command id of the registry (what `commands` lists, with its label); without, it suggests none: the parser has
 /// no use for them and a run of the program need not build a session to list them.
 pub fn command(registry: Option<&[CommandId]>) -> Command {
-    let ids: Option<Vec<PossibleValue>> =
-        registry.map(|ids| ids.iter().map(|command| PossibleValue::new(command.id.clone()).help(command.label.clone())).collect());
-    let run_cmd = match ids {
-        Some(ids) => repeated("run", "cmd", "ID").value_parser(Suggest(ids)).hide_possible_values(true),
-        None => repeated("run", "cmd", "ID"),
-    };
     Command::new(PROGRAM)
         .bin_name(PROGRAM)
         .version(env!("CARGO_PKG_VERSION"))
@@ -249,98 +255,92 @@ pub fn command(registry: Option<&[CommandId]>) -> Command {
         .arg(described(Arg::new("help").short('h').long("help").action(ArgAction::SetTrue).global(true), "options.help"))
         .arg(described(Arg::new("version").short('V').long("version").action(ArgAction::SetTrue).global(true), "options.version"))
         .arg(described(
-            Arg::new("color")
-                .long("color")
-                .value_name("WHEN")
-                .num_args(1)
-                .action(ArgAction::Set)
-                .allow_hyphen_values(true)
-                .global(true)
-                .value_hint(ValueHint::Other)
-                .value_parser(Suggest::words(&When::WORDS)),
-            "options.color",
-        ))
-        .subcommand(
-            sub("mcp", "Run the MCP server on standard input and output")
-                .arg(flag("mcp", "headless"))
-                .arg(option("mcp", "connect", "ADDR").value_parser(Suggest::words(&["127.0.0.1:7997"])).hide_possible_values(true))
-                .arg(repeated("mcp", "automation-read-root", "DIR").value_hint(ValueHint::DirPath))
-                .arg(repeated("mcp", "automation-write-root", "DIR").value_hint(ValueHint::DirPath))
+    sub("mcp", "Run the MCP server on standard input and output")
+        .arg(flag("mcp", "headless"))
+        .arg(option("mcp", "connect", "ADDR").value_parser(Suggest::words(&["127.0.0.1:7997"])).hide_possible_values(true))
+        .arg(repeated("mcp", "automation-read-root", "DIR").value_hint(ValueHint::DirPath))
+        .arg(repeated("mcp", "automation-write-root", "DIR").value_hint(ValueHint::DirPath))
                 .arg(bundled_fonts("mcp")),
         )
         .subcommand(
-            sub("run", "Run commands one after another in a new headless session")
-                .arg(run_cmd)
-                .arg(repeated("run", "params", "JSON"))
-                .arg(repeated("run", "commands", "SRC").value_hint(ValueHint::FilePath))
+    let ids: Option<Vec<PossibleValue>> =
+        registry.map(|ids| ids.iter().map(|command| PossibleValue::new(command.id.clone()).help(command.label.clone())).collect());
+    let run_cmd = match ids {
+        Some(ids) => repeated("run", "cmd", "ID").value_parser(Suggest(ids)).hide_possible_values(true),
+        None => repeated("run", "cmd", "ID"),
+    };
+    sub("run", "Run commands one after another in a new headless session")
+        .arg(run_cmd)
+        .arg(repeated("run", "params", "JSON"))
+        .arg(repeated("run", "commands", "SRC").value_hint(ValueHint::FilePath))
                 .arg(bundled_fonts("run")),
         )
         .subcommand(sub("commands", "Print every command, with its parameter doc and whether it can run, as JSON"))
         .subcommand(
-            sub("oracle", "Score the recalculation of drawings against the values they saved")
-                .arg(file_arg(words("file", "FILE", "the drawings to report on, or with --aggregate the reports to total")))
-                .arg(flag("oracle", "json"))
-                .arg(option("oracle", "source", "NAME"))
-                .arg(flag("oracle", "aggregate"))
+    sub("oracle", "Score the recalculation of drawings against the values they saved")
+        .arg(file_arg(words("file", "FILE", "the drawings to report on, or with --aggregate the reports to total")))
+        .arg(flag("oracle", "json"))
+        .arg(option("oracle", "source", "NAME"))
+        .arg(flag("oracle", "aggregate"))
                 .arg(option("oracle", "cap", "N").help("with --aggregate, the most files one source adds to the capped figure (5 by default)")),
         )
         .subcommand(
-            sub("export", "Write a page as a picture, or every page as a web page or a presentation")
-                .arg(file_arg(words("file", "FILE", "the drawing to read")))
-                .arg(option("export", "out", "PATH").value_hint(ValueHint::FilePath))
-                .arg(option("export", "page", "N"))
-                .arg(option("export", "dpi", "N").value_parser(Suggest::words(&["96", "150", "300", "600"])).hide_possible_values(true))
-                .arg(option("export", "text", "MODE").value_parser(Suggest::words(&["text", "outlines"])))
-                .arg(flag("export", "transparent"))
+    sub("export", "Write a page as a picture, or every page as a web page or a presentation")
+        .arg(file_arg(words("file", "FILE", "the drawing to read")))
+        .arg(option("export", "out", "PATH").value_hint(ValueHint::FilePath))
+        .arg(option("export", "page", "N"))
+        .arg(option("export", "dpi", "N").value_parser(Suggest::words(&["96", "150", "300", "600"])).hide_possible_values(true))
+        .arg(option("export", "text", "MODE").value_parser(Suggest::words(&["text", "outlines"])))
+        .arg(flag("export", "transparent"))
                 .arg(bundled_fonts("export")),
         )
         .subcommand(
-            sub("report", "Write a shape report of a drawing as a CSV file, or list the reports")
-                .arg(file_arg(words("file", "FILE", "the drawing to read")))
-                .arg(flag("report", "list"))
-                .arg(option("report", "report", "ID").value_parser(Suggest::words(&report_ids())).hide_possible_values(false))
-                .arg(option("report", "out", "PATH").value_hint(ValueHint::FilePath))
-                .arg(flag("report", "all-pages"))
-                .arg(option("report", "page", "N"))
+    sub("report", "Write a shape report of a drawing as a CSV file, or list the reports")
+        .arg(file_arg(words("file", "FILE", "the drawing to read")))
+        .arg(flag("report", "list"))
+        .arg(option("report", "report", "ID").value_parser(Suggest::words(&report_ids())).hide_possible_values(false))
+        .arg(option("report", "out", "PATH").value_hint(ValueHint::FilePath))
+        .arg(flag("report", "all-pages"))
+        .arg(option("report", "page", "N"))
                 .arg(option("report", "separator", "WORD").value_parser(Suggest::words(&["comma", "semicolon", "tab"]))),
         )
         .subcommand(
-            sub("convert", "Write a drawing as another type, a picture or a presentation")
-                .arg(file_arg(words("file", "FILE", "the drawing, stencil or template to read")))
-                .arg(option("convert", "out", "PATH").value_hint(ValueHint::FilePath))
-                .arg(flag("convert", "drop-macros"))
-                .arg(flag("convert", "drop-objects"))
-                .arg(flag("convert", "compressed"))
-                .arg(option("convert", "page", "N"))
-                .arg(option("convert", "dpi", "N").value_parser(Suggest::words(&["96", "150", "300", "600"])).hide_possible_values(true))
-                .arg(option("convert", "text", "MODE").value_parser(Suggest::words(&["text", "outlines"])))
-                .arg(flag("convert", "transparent"))
+    sub("convert", "Write a drawing as another type, a picture or a presentation")
+        .arg(file_arg(words("file", "FILE", "the drawing, stencil or template to read")))
+        .arg(option("convert", "out", "PATH").value_hint(ValueHint::FilePath))
+        .arg(flag("convert", "drop-macros"))
+        .arg(flag("convert", "drop-objects"))
+        .arg(flag("convert", "compressed"))
+        .arg(option("convert", "page", "N"))
+        .arg(option("convert", "dpi", "N").value_parser(Suggest::words(&["96", "150", "300", "600"])).hide_possible_values(true))
+        .arg(option("convert", "text", "MODE").value_parser(Suggest::words(&["text", "outlines"])))
+        .arg(flag("convert", "transparent"))
                 .arg(bundled_fonts("convert")),
         )
         .subcommand(
-            sub("roundtrip", "Open a drawing, save it, and report what the save changed")
-                .arg(file_arg(words("file", "FILE", "the drawing, stencil or template to open")))
-                .arg(option("roundtrip", "out", "PATH").value_hint(ValueHint::FilePath))
-                .arg(option("roundtrip", "move", "DX,DY"))
-                .arg(option("roundtrip", "via", "FORMAT").value_parser(Suggest::words(&["diacraft"])))
-                .arg(option("roundtrip", "edit", "KIND").value_parser(Suggest::words(&["cell", "move", "retext", "delete", "add"])))
+    sub("roundtrip", "Open a drawing, save it, and report what the save changed")
+        .arg(file_arg(words("file", "FILE", "the drawing, stencil or template to open")))
+        .arg(option("roundtrip", "out", "PATH").value_hint(ValueHint::FilePath))
+        .arg(option("roundtrip", "move", "DX,DY"))
+        .arg(option("roundtrip", "via", "FORMAT").value_parser(Suggest::words(&["diacraft"])))
+        .arg(option("roundtrip", "edit", "KIND").value_parser(Suggest::words(&["cell", "move", "retext", "delete", "add"])))
                 .arg(bundled_fonts("roundtrip")),
         )
         .subcommand(
-            sub("compare", "Compare two drawings")
-                .arg(file_arg(words("file", "FILE", "the two drawings, first and second")))
-                .arg(flag("compare", "content").help("check the two files for the same content: two VSDX packages, or two OpenDocument drawings"))
-                .arg(flag("compare", "changes").help("list the changes between two drawings of any type: the older one first, the newer one second"))
+    sub("compare", "Compare two drawings")
+        .arg(file_arg(words("file", "FILE", "the two drawings, first and second")))
+        .arg(flag("compare", "content").help("check the two files for the same content: two VSDX packages, or two OpenDocument drawings"))
+        .arg(flag("compare", "changes").help("list the changes between two drawings of any type: the older one first, the newer one second"))
                 .arg(option("compare", "results", "FILE.csv").value_hint(ValueHint::FilePath).help("with --changes, also write the changes to this CSV file")),
         )
         .subcommand(
-            sub("completions", "Print the completion script of a shell")
+    sub("completions", "Print the completion script of a shell")
                 .arg(Arg::new("shell").value_name("SHELL").num_args(0..).action(ArgAction::Append).value_parser(Suggest::words(&SHELLS)).help("bash, zsh, fish, powershell or elvish"))
                 .arg(option("completions", "program", "NAME").value_parser(Suggest::words(&[PROGRAM, APP]))),
         )
         .subcommand(
-            sub("man", "Print a manual page")
-                .arg(words("page", "PAGE", "the page: diacraft-cli, a command of it, or diacraft").value_parser(Suggest::pages()))
+    sub("man", "Print a manual page")
+        .arg(words("page", "PAGE", "the page: diacraft-cli, a command of it, or diacraft").value_parser(Suggest::pages()))
                 .arg(flag("man", "list")),
         )
 }

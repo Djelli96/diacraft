@@ -27,21 +27,6 @@ const MAX_TARGET_BYTES: usize = MAX_LISTED_FORMATS * 4;
 /// The server's "now".
 const CURRENT_TIME: Time = 0;
 
-/// How long the protocol waits for another client between steps.
-#[derive(Clone, Copy, Debug)]
-pub struct Timing {
-    /// How long a transfer in pieces waits for the paster to read one before it is forgotten.
-    pub transfer_idle: Duration,
-    /// How long a read waits for the owner's next piece.
-    pub chunk_idle: Duration,
-}
-
-impl Default for Timing {
-    fn default() -> Timing {
-        Timing { transfer_idle: Duration::from_secs(5), chunk_idle: Duration::from_secs(2) }
-    }
-}
-
 /// The atoms the protocol names.
 struct Atoms {
     clipboard: Atom,
@@ -68,28 +53,6 @@ struct Atoms {
 
 impl Atoms {
     fn new(port: &mut impl XPort) -> Result<Atoms, ClipboardError> {
-        Ok(Atoms {
-            clipboard: port.atom("CLIPBOARD")?,
-            manager: port.atom("CLIPBOARD_MANAGER")?,
-            targets: port.atom("TARGETS")?,
-            timestamp: port.atom("TIMESTAMP")?,
-            multiple: port.atom("MULTIPLE")?,
-            save_targets: port.atom("SAVE_TARGETS")?,
-            incr: port.atom("INCR")?,
-            atom: port.atom("ATOM")?,
-            atom_pair: port.atom("ATOM_PAIR")?,
-            integer: port.atom("INTEGER")?,
-            null: port.atom("NULL")?,
-            utf8: port.atom("UTF8_STRING")?,
-            string: port.atom("STRING")?,
-            text: port.atom("TEXT")?,
-            clock: port.atom("DIACRAFT_CLIPBOARD_TIME")?,
-            answers: [port.atom("DIACRAFT_CLIPBOARD_DATA_A")?, port.atom("DIACRAFT_CLIPBOARD_DATA_B")?],
-            save: port.atom("DIACRAFT_CLIPBOARD_SAVE")?,
-        })
-    }
-}
-
 /// What we own: the item, since when, and the target atoms of its formats, in order.
 struct Held {
     item: Item,
@@ -118,54 +81,6 @@ pub struct X11Clipboard<P: XPort> {
     turn: bool,
     /// By when the port's requests are to be answered, as it was last told.
     limit: Instant,
-}
-
-/// Whether `a` is before `b` in the server's time, which wraps.
-fn earlier(a: Time, b: Time) -> bool {
-    a.wrapping_sub(b) > u32::MAX / 2
-}
-
-/// The 32-bit items of a property's bytes.
-fn words(bytes: &[u8]) -> impl Iterator<Item = u32> + '_ {
-    bytes.as_chunks::<4>().0.iter().map(|word| u32::from_ne_bytes(*word))
-}
-
-/// The 32-bit words that hold `bytes` bytes.
-fn words_for(bytes: usize) -> u32 {
-    u32::try_from(bytes.div_ceil(4)).unwrap_or(u32::MAX)
-}
-
-/// A request about another client's window: `false` when that failed for its window alone. A lost connection is an error.
-fn done(result: Result<(), ClipboardError>) -> Result<bool, ClipboardError> {
-    match result {
-        Ok(()) => Ok(true),
-        Err(why @ ClipboardError::Unavailable(_)) => Err(why),
-        Err(why) => {
-            log::debug!("a request to the X server for a paster failed: {why}");
-            Ok(false)
-        }
-    }
-}
-
-/// `deadline`, or the end of `step` from now if that comes first.
-fn within(deadline: Instant, step: Duration) -> Instant {
-    Instant::now().checked_add(step).map_or(deadline, |end| end.min(deadline))
-}
-
-/// By when what one request of a paster asks for is made: one budget for the request, however many pairs it holds.
-fn render_deadline() -> Instant {
-    within(Instant::now() + RENDER_BUDGET, RENDER_BUDGET)
-}
-
-/// By when the server has to answer what one serving asks of it, which has no deadline of a caller's: the longest budget a request has. Making a paster's
-/// formats is not counted against it.
-fn serving_limit() -> Instant {
-    Instant::now() + WRITE_BUDGET
-}
-
-/// The time is up: a wait that goes on while events keep coming looks at this between them.
-fn in_time(deadline: Instant) -> Result<(), ClipboardError> {
-    if Instant::now() >= deadline { Err(ClipboardError::Timeout) } else { Ok(()) }
 }
 
 impl<P: XPort> X11Clipboard<P> {
@@ -675,4 +590,52 @@ impl<P: XPort> Backend for X11Clipboard<P> {
         }
         Ok(())
     }
+/// Whether `a` is before `b` in the server's time, which wraps.
+fn earlier(a: Time, b: Time) -> bool {
+    a.wrapping_sub(b) > u32::MAX / 2
+}
+
+/// The 32-bit items of a property's bytes.
+fn words(bytes: &[u8]) -> impl Iterator<Item = u32> + '_ {
+    bytes.as_chunks::<4>().0.iter().map(|word| u32::from_ne_bytes(*word))
+}
+
+/// The 32-bit words that hold `bytes` bytes.
+fn words_for(bytes: usize) -> u32 {
+    u32::try_from(bytes.div_ceil(4)).unwrap_or(u32::MAX)
+}
+
+/// A request about another client's window: `false` when that failed for its window alone. A lost connection is an error.
+fn done(result: Result<(), ClipboardError>) -> Result<bool, ClipboardError> {
+    match result {
+        Ok(()) => Ok(true),
+        Err(why @ ClipboardError::Unavailable(_)) => Err(why),
+        Err(why) => {
+            log::debug!("a request to the X server for a paster failed: {why}");
+            Ok(false)
+        }
+    }
+}
+
+/// `deadline`, or the end of `step` from now if that comes first.
+fn within(deadline: Instant, step: Duration) -> Instant {
+    Instant::now().checked_add(step).map_or(deadline, |end| end.min(deadline))
+}
+
+/// By when what one request of a paster asks for is made: one budget for the request, however many pairs it holds.
+fn render_deadline() -> Instant {
+    within(Instant::now() + RENDER_BUDGET, RENDER_BUDGET)
+}
+
+/// By when the server has to answer what one serving asks of it, which has no deadline of a caller's: the longest budget a request has. Making a paster's
+/// formats is not counted against it.
+fn serving_limit() -> Instant {
+    Instant::now() + WRITE_BUDGET
+}
+
+/// The time is up: a wait that goes on while events keep coming looks at this between them.
+fn in_time(deadline: Instant) -> Result<(), ClipboardError> {
+    if Instant::now() >= deadline { Err(ClipboardError::Timeout) } else { Ok(()) }
+}
+
 }

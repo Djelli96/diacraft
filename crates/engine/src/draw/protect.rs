@@ -20,78 +20,27 @@ use super::container::Holders;
 use super::read::Reader;
 use super::scan;
 
-/// A Protection lock (section `Protection`) that one of the routes here reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Lock {
-    /// `LockWidth`: the width is kept in sizing, and a line keeps its length and its direction.
-    Width,
-    /// `LockHeight`: the height is kept in sizing.
-    Height,
-    /// `LockAspect`: sized in proportion only.
-    Aspect,
     /// `LockRotate`: not turned, and not flipped (the owner ruling takes flips in, the project rule flipped).
-    Rotate,
-    /// `LockBegin`: a line's begin point stays put.
-    Begin,
-    /// `LockEnd`: a line's end point stays put.
-    End,
-    /// `LockDelete`: not deleted.
-    Delete,
-    /// `LockSelect`: not selected, while Protect Document's shapes are on.
-    Select,
-    /// `LockFormat`: not formatted.
-    Format,
-    /// `LockCustProp`: Define Shape Data is off for it.
-    CustProp,
-    /// `LockGroup`: not ungrouped, and its members are not deleted, taken out or added to.
-    Group,
-    /// `LockFromGroupFormat`: a format given to its group does not reach it.
-    FromGroupFormat,
-}
-
-impl Lock {
-    /// The cell that holds the lock.
-    pub const fn cell(self) -> &'static str {
-        match self {
-            Lock::Width => "LockWidth",
-            Lock::Height => "LockHeight",
-            Lock::Aspect => "LockAspect",
-            Lock::Rotate => "LockRotate",
-            Lock::Begin => "LockBegin",
-            Lock::End => "LockEnd",
-            Lock::Delete => "LockDelete",
-            Lock::Select => "LockSelect",
-            Lock::Format => "LockFormat",
-            Lock::CustProp => "LockCustProp",
-            Lock::Group => "LockGroup",
-            Lock::FromGroupFormat => "LockFromGroupFormat",
-        }
-    }
-
-    /// What the lock is against, in the words "locked against ...".
     const fn against(self) -> &'static str {
-        match self {
-            Lock::Width => "changes to its width",
-            Lock::Height => "changes to its height",
-            Lock::Aspect => "sizing out of proportion",
-            Lock::Rotate => "turning and flipping",
-            Lock::Begin => "moving its begin point",
-            Lock::End => "moving its end point",
-            Lock::Delete => "deletion",
-            Lock::Select => "selection",
-            Lock::Format => "formatting",
-            Lock::CustProp => "changes to its Shape Data fields",
-            Lock::Group => "changes to its members",
-            Lock::FromGroupFormat => "formatting from its group",
-        }
-    }
-}
+/// The most shapes inside one shape the delete's look at its members reads: a group's members to any depth, all on one budget for the call.
+const MAX_LOOKED_INSIDE: usize = 200_000;
 
-/// Whether `lock` is on for the shape `sheet` now: its value, its own or inherited, is not 0; a cell that holds none, and an error, read 0.
-pub(crate) fn is_on(reader: &Reader<'_>, sheet: &SheetRef, lock: Lock) -> bool {
-    let value = reader.number(sheet, lock.cell());
-    value != 0.0 && !value.is_nan()
-}
+/// The first shape below `at` (its members, to any depth) whose `LockDelete` is on, by its name, charging `budget` for every shape looked at. `None` when none is, or the budget
+/// ran out (a group too big to look through is not refused for it: the delete goes on, as before).
+fn locked_member(doc: &Document, reader: &Reader<'_>, at: &ShapeRef, budget: &mut usize) -> Option<String> {
+    let shape = doc.shape(at)?;
+/// its members, even members with LockDelete = 1, in one undo step. A LockDelete = 1 shape selected on its own, whether a member inside its group or a top-level shape, is not
+/// removed and gets no undo step. In a mixed selection, the shapes that are not locked are removed, and the locked ones (a group with its own LockDelete = 1, plus its members)
+/// stay. Cut on a locked shape removes nothing, but still copies to the clipboard." And, the owner's own addition to the reference, which shows nothing: a short status-bar note
+/// names the locked shapes that stayed (the answer's `says`), with no dialog.
+pub const GROUP_DELETE: GroupDelete = GroupDelete::Whole;
+
+// ---- selection ----------------------------------------------------------------------------------------------------------------------
+
+/// The name of the element of a drawing's settings that holds Protect Document's Shapes box.
+const SETTINGS: &str = "DocumentSettings";
+const PROTECT_SHAPES: &str = "ProtectShapes";
+
 
 /// Why a shape named was passed over.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,24 +55,94 @@ pub enum Why {
     InGroup { group: String },
 }
 
-/// A shape a command named that a lock made it pass over.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Passed {
-    pub id: u32,
-    /// The name it is shown by (its name, else its universal name, else `Sheet.<ID>`).
-    pub name: String,
-    pub why: Why,
+    fn reason(&self) -> String {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupDelete {
+    /// The former project rule, "a group is deleted whole or not at all": the group is passed over, naming the member. Kept as a setting, tested, not used.
+    Refuse,
+    /// The group is deleted whole, the member with it; a locked shape selected by itself, a member inside its group or a shape at the top of the page, is not removed.
+    Whole,
 }
 
-impl Passed {
-    /// The words of why: "is locked against deletion", "holds Sheet.4, which is locked against deletion", "is in Sheet.2, whose members are locked (`LockGroup`)".
-    fn reason(&self) -> String {
-        match &self.why {
-            Why::Own(lock) => format!("is locked against {}", lock.against()),
-            Why::Holds { member, lock } => format!("holds {member}, which is locked against {}", lock.against()),
-            Why::InGroup { group } => format!("is in {group}, which is locked against {}", Lock::Group.against()),
+/// **The setting the commands use: [`GroupDelete::Whole`]**, observed (census) plus owner ruling, 2026-11-30: "Deleting or cutting a whole group removes it with
+/// The shapes a delete or a cut names, split by what the locks let it take ([`split_deletable`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Split {
+    /// The free shapes, in the order named.
+    pub(crate) free: Vec<u32>,
+    /// The shapes passed over.
+    pub(crate) passed: Vec<Passed>,
+    /// Whether a free one holds members as a container does (only then is what it takes looked for: a walk of the page).
+    pub(crate) holders: bool,
+    /// The shapes passed over for their own `LockDelete` that hold members as a container or a list does: each still gives up the free shapes it holds.
+    pub(crate) kept_holders: Vec<u32>,
+/// A cross-functional flowchart's parts, as [`asked_as_one`] reads them.
+struct Flowchart {
+    frame: u32,
+    /// The list of lanes.
+    list: u32,
+    /// The list of phases, which a flowchart may lack.
+    phases: Option<u32>,
+    /// Every shape inside the frame, at any depth.
+    inside: Vec<u32>,
+}
+
+/// The lanes of a flowchart's list of lanes and what they hold, as [`asked_as_one`] reads them.
+struct Lanes {
+    /// The lanes, in the order the list names them.
+    all: Vec<u32>,
+    /// The lanes with `LockDelete`.
+    locked: Vec<u32>,
+    /// Everything a locked lane holds, at any depth.
+    covered: HashSet<u32>,
+    /// What a lane without `LockDelete` holds itself.
+    in_free: HashSet<u32>,
+}
+
+/// How the shapes of a holder are treated in the walk of [`deletable_with`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Frame {
+    /// The holder goes, as one named: its free shapes go with it.
+    Goes,
+    /// The holder goes, as one a kept holder gave up: its free shapes are given up with it.
+    GivenUp,
+    /// The holder stays for its own lock: its free shapes are given up.
+    Kept,
+}
+
+/// The shapes `ids` a delete or a cut names that it takes, and the ones the locks keep: [`split_deletable`],
+/// What the walk of [`walk`] finds: the shapes given up, the shapes held by what goes, and the shapes the locks keep.
+struct Taken {
+    given_up: Vec<u32>,
+    held: Vec<u32>,
+    passed: Vec<Passed>,
+}
+
+impl Lanes {
+    fn read(holders: &Holders<'_>, reader: &Reader<'_>, list: u32) -> Result<Lanes, Problem> {
+        let all = holders.list_members_of(list)?;
+        let (mut locked, mut covered, mut in_free) = (Vec::new(), HashSet::new(), HashSet::new());
+        for lane in &all {
+            if delete_locked(holders, reader, *lane) {
+                locked.push(*lane);
+                covered.extend(all_inside(holders, *lane)?);
+            } else {
+                in_free.extend(holders.parts(*lane)?);
+            }
         }
+        Ok(Lanes { all, locked, covered, in_free })
     }
+}
+
+/// Whether the shapes `selected` ask the flowchart of the frame `frame` **as one** (observed, census; owner ruling,
+/// 2026-12-03): the frame with nothing else of the flowchart (**the frame alone**, [`frame_alone`]), or with every shape inside it (**Select
+/// All**, [`whole_selected`]; what is selected outside every flowchart goes by its own rules beside it), or with its list of lanes and nothing else at all ([`frame_and_list`], census
+/// F882). Then the frame, its list of lanes and its list of phases go with all that is inside the frame but what is locked against deletion: a locked lane, phase or shape in a lane
+/// Whether `lock` is on for the shape `sheet` now: its value, its own or inherited, is not 0; a cell that holds none, and an error, read 0.
+pub(crate) fn is_on(reader: &Reader<'_>, sheet: &SheetRef, lock: Lock) -> bool {
+    let value = reader.number(sheet, lock.cell());
+    value != 0.0 && !value.is_nan()
+}
 }
 
 /// The shapes a route names one at a time, as `shape.move` names them: one shape by its name and why, and "so it was not `done`"; several, up to five named with why, and
@@ -193,22 +212,6 @@ pub(crate) fn passed_own(doc: &Document, page: u32, ids: &[u32], lock: Lock) -> 
         .collect())
 }
 
-/// Reads the locks of many shapes of one document, for a walk outside this module (`formatting`'s walk of a group's members).
-pub(crate) struct LockReader<'a> {
-    reader: Reader<'a>,
-}
-
-impl<'a> LockReader<'a> {
-    pub(crate) fn new(doc: &'a Document) -> LockReader<'a> {
-        LockReader { reader: Reader::new(doc) }
-    }
-
-    /// Whether `lock` is on for the shape at `at` ([`is_on`]).
-    pub(crate) fn on(&self, at: &ShapeRef, lock: Lock) -> bool {
-        is_on(&self.reader, &SheetRef::Shape(at.clone()), lock)
-    }
-}
-
 /// The group above the shape at `at`, at any depth, that holds `LockGroup` (its members are not deleted, cut, taken out or grouped apart):
 /// the nearest such group, by its name. `None` for a shape at the top of the page, and for one no group above holds the lock.
 pub(crate) fn locked_group_above(doc: &Document, reader: &Reader<'_>, at: &ShapeRef) -> Option<String> {
@@ -223,13 +226,6 @@ pub(crate) fn locked_group_above(doc: &Document, reader: &Reader<'_>, at: &Shape
     None
 }
 
-/// The most shapes inside one shape the delete's look at its members reads: a group's members to any depth, all on one budget for the call.
-const MAX_LOOKED_INSIDE: usize = 200_000;
-
-/// The first shape below `at` (its members, to any depth) whose `LockDelete` is on, by its name, charging `budget` for every shape looked at. `None` when none is, or the budget
-/// ran out (a group too big to look through is not refused for it: the delete goes on, as before).
-fn locked_member(doc: &Document, reader: &Reader<'_>, at: &ShapeRef, budget: &mut usize) -> Option<String> {
-    let shape = doc.shape(at)?;
     let mut stack: Vec<ShapeRef> = (0..shape.children.len()).filter_map(|i| u32::try_from(i).ok()).map(|i| at.child(i)).collect();
     while let Some(member) = stack.pop() {
         if *budget == 0 {
@@ -248,32 +244,9 @@ fn locked_member(doc: &Document, reader: &Reader<'_>, at: &ShapeRef, budget: &mu
 }
 
 /// What a delete or a cut of a group does when a member of it, at any depth, holds `LockDelete` (`unknown` in the spec until the owner's ruling on Q37).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GroupDelete {
-    /// The former project rule, "a group is deleted whole or not at all": the group is passed over, naming the member. Kept as a setting, tested, not used.
-    Refuse,
-    /// The group is deleted whole, the member with it; a locked shape selected by itself, a member inside its group or a shape at the top of the page, is not removed.
-    Whole,
-}
-
-/// **The setting the commands use: [`GroupDelete::Whole`]**, observed (census) plus owner ruling, 2026-11-30: "Deleting or cutting a whole group removes it with
-/// its members, even members with LockDelete = 1, in one undo step. A LockDelete = 1 shape selected on its own, whether a member inside its group or a top-level shape, is not
-/// removed and gets no undo step. In a mixed selection, the shapes that are not locked are removed, and the locked ones (a group with its own LockDelete = 1, plus its members)
-/// stay. Cut on a locked shape removes nothing, but still copies to the clipboard." And, the owner's own addition to the reference, which shows nothing: a short status-bar note
-/// names the locked shapes that stayed (the answer's `says`), with no dialog.
-pub const GROUP_DELETE: GroupDelete = GroupDelete::Whole;
-
-/// The shapes a delete or a cut names, split by what the locks let it take ([`split_deletable`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Split {
-    /// The free shapes, in the order named.
-    pub(crate) free: Vec<u32>,
-    /// The shapes passed over.
-    pub(crate) passed: Vec<Passed>,
-    /// Whether a free one holds members as a container does (only then is what it takes looked for: a walk of the page).
-    pub(crate) holders: bool,
-    /// The shapes passed over for their own `LockDelete` that hold members as a container or a list does: each still gives up the free shapes it holds.
-    pub(crate) kept_holders: Vec<u32>,
+    }
+    let named = scan::Named::of(doc, page, ids.iter().copied())?;
+    let reader = Reader::new(doc);
 }
 
 /// The shapes `ids` a delete or a cut names, split by what the locks let it take: a shape whose `LockDelete` is on and a member
@@ -483,49 +456,6 @@ fn lanes_kept_whole(holders: &Holders<'_>, reader: &Reader<'_>, id: u32, selecte
     Ok((lanes, covered))
 }
 
-/// A cross-functional flowchart's parts, as [`asked_as_one`] reads them.
-struct Flowchart {
-    frame: u32,
-    /// The list of lanes.
-    list: u32,
-    /// The list of phases, which a flowchart may lack.
-    phases: Option<u32>,
-    /// Every shape inside the frame, at any depth.
-    inside: Vec<u32>,
-}
-
-/// The lanes of a flowchart's list of lanes and what they hold, as [`asked_as_one`] reads them.
-struct Lanes {
-    /// The lanes, in the order the list names them.
-    all: Vec<u32>,
-    /// The lanes with `LockDelete`.
-    locked: Vec<u32>,
-    /// Everything a locked lane holds, at any depth.
-    covered: HashSet<u32>,
-    /// What a lane without `LockDelete` holds itself.
-    in_free: HashSet<u32>,
-}
-
-impl Lanes {
-    fn read(holders: &Holders<'_>, reader: &Reader<'_>, list: u32) -> Result<Lanes, Problem> {
-        let all = holders.list_members_of(list)?;
-        let (mut locked, mut covered, mut in_free) = (Vec::new(), HashSet::new(), HashSet::new());
-        for lane in &all {
-            if delete_locked(holders, reader, *lane) {
-                locked.push(*lane);
-                covered.extend(all_inside(holders, *lane)?);
-            } else {
-                in_free.extend(holders.parts(*lane)?);
-            }
-        }
-        Ok(Lanes { all, locked, covered, in_free })
-    }
-}
-
-/// Whether the shapes `selected` ask the flowchart of the frame `frame` **as one** (observed, census; owner ruling,
-/// 2026-12-03): the frame with nothing else of the flowchart (**the frame alone**, [`frame_alone`]), or with every shape inside it (**Select
-/// All**, [`whole_selected`]; what is selected outside every flowchart goes by its own rules beside it), or with its list of lanes and nothing else at all ([`frame_and_list`], census
-/// F882). Then the frame, its list of lanes and its list of phases go with all that is inside the frame but what is locked against deletion: a locked lane, phase or shape in a lane
 /// stays, and a locked lane keeps all it holds, at any depth, but a free shape that is selected itself. A BPMN pool is never asked so ([`Holders::flowchart_of`]).
 /// → `None` when the flowchart is not asked as one, so that each shape selected is asked by its own rule (the frame by [`goes_with_its_lists`]); else the locked lanes that stay with
 /// all they hold, which the caller keeps before it walks ([`keep_item`]). What no row reads stays as built, each case a small predicate for the seed that reads it to delete.
@@ -848,45 +778,9 @@ pub(crate) fn split_holders(
 }
 
 /// What a delete or a cut of the shapes named takes, and what the locks keep ([`deletable`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Deletable {
-    /// The shapes named that go, in the order named.
-    pub named: Vec<u32>,
-    /// The shapes that go that were not named and that a container or a list that stays gave up, with what those hold: one kept by its own `LockDelete`, and
     /// a list that a locked item keeps (census).
-    pub given_up: Vec<u32>,
-    /// The shapes that go that were not named because a container or a list that goes holds them, at any depth, with the frames of `frames` and what they hold.
-    pub held: Vec<u32>,
     /// The frames that a list of lanes selected takes with it ([`frame_along`]), also in `held`: a cut copies each with all it holds (`draw::cut_copy`), or
-    /// the frame and the phases would be lost.
-    pub frames: Vec<u32>,
-    /// The shapes passed over: the ones named that the locks keep, and the shapes a container or a list holds that their own locks keep, whether or not anybody named them.
-    pub passed: Vec<Passed>,
     /// The shapes to select after the delete or the cut: the one locked list item that stayed when a container round a classifier list went ([`select_after`]). Empty in every
-    /// other case, where nothing is selected after beyond what the person had selected and the locks kept.
-    pub select_after: Vec<u32>,
-}
-
-impl Deletable {
-    /// **Every shape that goes, exactly**: the ones named, the ones given up and the ones held. A delete takes these and nothing else, and a cut takes these off the page. Nobody
-    /// asks the container module again what they hold: that would take a locked member along.
-    pub fn taken(&self) -> Vec<u32> {
-        self.named.iter().chain(&self.given_up).chain(&self.held).copied().collect()
-    }
-}
-
-/// How the shapes of a holder are treated in the walk of [`deletable_with`].
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Frame {
-    /// The holder goes, as one named: its free shapes go with it.
-    Goes,
-    /// The holder goes, as one a kept holder gave up: its free shapes are given up with it.
-    GivenUp,
-    /// The holder stays for its own lock: its free shapes are given up.
-    Kept,
-}
-
-/// The shapes `ids` a delete or a cut names that it takes, and the ones the locks keep: [`split_deletable`],
 /// then the shapes that the containers and the lists among them hold, each by its own lock. What `shape.delete` and `edit.cut` ask. (A cut copies every shape named with all it
 /// holds, `draw::cut_copy`, and removes these.)
 ///
@@ -1083,13 +977,6 @@ fn keep_locked_lanes(
     Ok(())
 }
 
-/// What the walk of [`walk`] finds: the shapes given up, the shapes held by what goes, and the shapes the locks keep.
-struct Taken {
-    given_up: Vec<u32>,
-    held: Vec<u32>,
-    passed: Vec<Passed>,
-}
-
 /// Walks what the holders of `queue` hold, breadth first, each shape not yet `decided` once and by its own lock: a free one goes (held by what goes, or given up by what stays) and
 /// is looked into; a locked one stays and is listed, and gives up its free shapes if it is a frame that is not a locked container.
 fn walk(
@@ -1186,151 +1073,10 @@ pub(crate) fn split_members(doc: &Document, page: u32, ids: &[u32]) -> Result<(V
 
 // ---- size ---------------------------------------------------------------------------------------------------------------------------
 
-/// The size locks of a two-dimensional shape: `LockWidth`, `LockHeight`, `LockAspect`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SizeLocks {
-    pub width: bool,
-    pub height: bool,
-    pub aspect: bool,
-}
-
-/// Lengths closer than this, relative to the larger, are one length: a size the window sends back unchanged has gone through inches and back.
-const SAME_LENGTH: f64 = 1.0e-9;
-
-fn same_length(a: f64, b: f64) -> bool {
-    (a - b).abs() <= SAME_LENGTH * a.abs().max(b.abs()).max(1.0)
-}
-
-/// What the size locks make of a size asked for.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Sizes {
-    /// The size the shape takes (the one asked for, or with a kept axis or the proportions kept), and whether a lock changed it from the one asked for.
-    To { width: f64, height: f64, held: bool },
-    /// The locks keep the size whole (both size locks, or either with `LockAspect`) and the size asked for differs.
-    Refused,
-    /// A lock kept the one axis the size asked to change: nothing is left to change.
-    Kept,
-}
-
-impl SizeLocks {
-    /// The locks of the shape `sheet`.
-    pub(crate) fn of(reader: &Reader<'_>, sheet: &SheetRef) -> SizeLocks {
-        SizeLocks { width: is_on(reader, sheet, Lock::Width), height: is_on(reader, sheet, Lock::Height), aspect: is_on(reader, sheet, Lock::Aspect) }
-    }
-
-    /// Whether any is on.
-    pub fn any(self) -> bool {
-        self.width || self.height || self.aspect
-    }
-
-    /// Whether the sizing handle that moves the width (`x`), the height (`y`) or both (a corner) has nothing it can change, so that the window gives it no press:
-    /// each axis it moves is locked, or the locks keep the size whole (both size locks, or either with `LockAspect`).
-    pub fn bars_handle(self, x: bool, y: bool) -> bool {
-        let whole = (self.width && self.height) || (self.aspect && (self.width || self.height));
-        whole || !((x && !self.width) || (y && !self.height))
-    }
-
-    /// The size a shape `old` (width, height) is given for the size asked `want`, `None` on an axis not asked for:
-    /// a locked axis keeps its length and the other takes the one asked for (2 by 1 dragged to 3 by 4 comes to 2 by 4; to 3 by 1); with
-    /// `LockAspect` alone both axes go by one factor, the one of the axis that changes when only one does (2 by 1 dragged by a side to 3 wide comes to 3 by 1.5),
-    /// else the geometric mean of the two, as stretches a set; with both size locks, or either with `LockAspect`, a size that differs is refused.
-    pub fn size(self, old: (f64, f64), want: (Option<f64>, Option<f64>)) -> Sizes {
-        let asked = (want.0.unwrap_or(old.0), want.1.unwrap_or(old.1));
-        let changes = (!same_length(asked.0, old.0), !same_length(asked.1, old.1));
-        let whole = (self.width && self.height) || (self.aspect && (self.width || self.height));
-        if whole {
-            return if changes.0 || changes.1 { Sizes::Refused } else { Sizes::To { width: old.0, height: old.1, held: false } };
-        }
-        if self.aspect {
-            let factor = |new: f64, was: f64| if was.abs() > 0.0 { new / was } else { 1.0 };
-            let f = match changes {
-                (false, false) => return Sizes::To { width: old.0, height: old.1, held: false },
-                (true, false) => factor(asked.0, old.0),
-                (false, true) => factor(asked.1, old.1),
-                (true, true) => (factor(asked.0, old.0) * factor(asked.1, old.1)).abs().sqrt(),
-            };
-            let (width, height) = (old.0 * f, old.1 * f);
-            let held = !(same_length(width, asked.0) && same_length(height, asked.1));
-            // Twice as wide and half as high is one factor of 1: the proportions leave nothing to change.
-            if held && same_length(width, old.0) && same_length(height, old.1) {
-                return Sizes::Kept;
-            }
-            return Sizes::To { width, height, held };
-        }
-        let width = if self.width { old.0 } else { asked.0 };
-        let height = if self.height { old.1 } else { asked.1 };
-        let held = (self.width && changes.0) || (self.height && changes.1);
-        if held && same_length(width, old.0) && same_length(height, old.1) {
-            return Sizes::Kept;
-        }
-        Sizes::To { width, height, held }
-    }
-
-    /// The box a person's resize of one shape leaves, in the shape's own frame, where the old box is (0, 0) to `old` and `asked` is the box the drag asks for (lower left, upper right)
-    /// The rule `shape.resize` with `id` writes, for a window that shows the drag as the release leaves it. **A kept axis keeps the box's place and
-    /// length along it** (the cell is not written and the pin is held), the other is as asked; **`LockAspect` alone** sizes both axes by one factor, the side or corner pulled
     /// moving and an axis the box does not change growing about its middle ([`proportional_low`]); a size the locks keep whole, or leave nothing to change, is the old box.
-    pub fn frame_of(self, old: (f64, f64), asked: ((f64, f64), (f64, f64))) -> ((f64, f64), (f64, f64)) {
-        let want = (asked.1.0 - asked.0.0, asked.1.1 - asked.0.1);
-        match self.size(old, (Some(want.0), Some(want.1))) {
-            Sizes::Refused | Sizes::Kept => ((0.0, 0.0), old),
-            Sizes::To { width, height, .. } if self.aspect && !(self.width || self.height) => {
-                let lo = (proportional_low(asked.0.0, want.0, old.0, width), proportional_low(asked.0.1, want.1, old.1, height));
-                (lo, (lo.0 + width, lo.1 + height))
-            }
-            Sizes::To { width, height, .. } => {
-                let axis = |kept: bool, lo: f64, len: f64, was: f64| if kept { (0.0, was) } else { (lo, lo + len) };
-                let (x, y) = (axis(self.width, asked.0.0, width, old.0), axis(self.height, asked.0.1, height, old.1));
-                ((x.0, y.0), (x.1, y.1))
-            }
-        }
-    }
-
-    /// The lock the words name for a shape whose size it held: `LockAspect` when it is on, else the size lock of the axis held.
-    pub fn named(self) -> Lock {
-        match (self.aspect, self.width, self.height) {
-            (true, ..) => Lock::Aspect,
-            (false, true, false) => Lock::Width,
-            (false, false, true) => Lock::Height,
-            _ => Lock::Width,
-        }
-    }
-
-    /// The words of a size the locks keep whole: "locked against sizing (`LockWidth` and `LockHeight`)" and the like.
-    pub fn whole_words(self) -> &'static str {
-        match (self.width, self.height, self.aspect) {
-            (true, true, _) => "LockWidth and LockHeight",
-            (true, false, _) => "LockWidth and LockAspect",
-            _ => "LockHeight and LockAspect",
-        }
-    }
-}
-
 /// The words for one shape a size lock left nothing to change (the one axis asked for is locked).
 pub(crate) fn kept_refusal(doc: &Document, at: &ShapeRef, id: u32, locks: SizeLocks) -> Problem {
     refusal(&[Passed { id, name: name_of(doc, at, id), why: Why::Own(locks.named()) }], "sized")
-}
-
-/// The words for one shape whose size the locks kept whole.
-pub(crate) fn size_refusal(name: &str, locks: SizeLocks) -> Problem {
-    Problem::failed(format!(
-        "{name} is locked against sizing ({}), so it was not sized; a lock is cleared in the Protection dialog or the ShapeSheet",
-        locks.whole_words()
-    ))
-}
-
-/// Where the low edge of a box that `LockAspect` makes `new` long goes along one of the shape's own axes: the box asked for has its low edge at `lo`,
-/// is `len` long, and the shape was `was` long (its old box is 0 to `was`). An edge of the old box the asked box keeps stays, so the side or the corner pulled is the one that
-/// moves; an axis the box does not change grows about its middle; one whose two edges both move grows about the middle asked for.
-pub(crate) fn proportional_low(lo: f64, len: f64, was: f64, new: f64) -> f64 {
-    let close = |a: f64, b: f64| (a - b).abs() <= 1.0e-9 * a.abs().max(b.abs()).max(1.0);
-    let hi = lo + len;
-    match (close(lo, 0.0), close(hi, was)) {
-        (true, false) => lo,
-        (false, true) => hi - new,
-        (true, true) => (was - new) / 2.0,
-        (false, false) => (lo + hi - new) / 2.0,
-    }
 }
 
 // ---- line ends ----------------------------------------------------------------------------------------------------------------------
@@ -1362,12 +1108,6 @@ pub(crate) fn end_refusal(doc: &Document, page: u32, id: u32, begin: bool) -> Re
     }
     Ok(None)
 }
-
-// ---- selection ----------------------------------------------------------------------------------------------------------------------
-
-/// The name of the element of a drawing's settings that holds Protect Document's Shapes box.
-const SETTINGS: &str = "DocumentSettings";
-const PROTECT_SHAPES: &str = "ProtectShapes";
 
 fn local(name: &str) -> &str {
     name.rsplit_once(':').map_or(name, |(_, local)| local)
@@ -1404,52 +1144,4 @@ pub fn unselectable(doc: &Document, page: u32) -> Result<HashSet<u32>, Problem> 
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use super::*;
-
-    const NONE: SizeLocks = SizeLocks { width: false, height: false, aspect: false };
-    const WIDTH: SizeLocks = SizeLocks { width: true, height: false, aspect: false };
-    const HEIGHT: SizeLocks = SizeLocks { width: false, height: true, aspect: false };
-    const ASPECT: SizeLocks = SizeLocks { width: false, height: false, aspect: true };
-
-    fn to(width: f64, height: f64, held: bool) -> Sizes {
-        Sizes::To { width, height, held }
-    }
-
-    /// A kept axis keeps its length, `LockAspect` goes by the axis that changes, and two locks that keep the size whole refuse.
-    #[test]
-    fn the_size_locks_keep_an_axis_or_the_proportions_or_the_whole_size() {
-        assert_eq!(NONE.size((2.0, 1.0), (Some(3.0), Some(4.0))), to(3.0, 4.0, false));
-        assert_eq!(WIDTH.size((2.0, 1.0), (Some(3.0), Some(4.0))), to(2.0, 4.0, true));
-        assert_eq!(HEIGHT.size((2.0, 1.0), (Some(3.0), Some(4.0))), to(3.0, 1.0, true));
-        assert_eq!(ASPECT.size((2.0, 1.0), (Some(3.0), Some(1.0))), to(3.0, 1.5, true));
-        assert_eq!(ASPECT.size((2.0, 1.0), (None, Some(2.0))), to(4.0, 2.0, true));
-        assert_eq!(ASPECT.size((2.0, 1.0), (Some(4.0), Some(2.0))), to(4.0, 2.0, false), "a size in proportion is not held");
-        assert_eq!(ASPECT.size((2.0, 1.0), (Some(4.0), Some(0.5))), Sizes::Kept, "twice as wide and half as high is a factor of 1");
-        assert_eq!(WIDTH.size((2.0, 1.0), (None, Some(3.0))), to(2.0, 3.0, false), "an axis not asked for is not held");
-        assert_eq!(WIDTH.size((2.0, 1.0), (Some(3.0), None)), Sizes::Kept, "the one axis asked for is locked");
-        assert_eq!(WIDTH.size((2.0, 1.0), (Some(3.0), Some(1.0))), Sizes::Kept);
-        let both = SizeLocks { width: true, height: true, aspect: false };
-        assert_eq!(both.size((2.0, 1.0), (Some(3.0), None)), Sizes::Refused);
-        assert_eq!(both.size((2.0, 1.0), (Some(2.0), Some(1.0))), to(2.0, 1.0, false), "no change is no refusal");
-        assert_eq!(SizeLocks { width: true, height: false, aspect: true }.size((2.0, 1.0), (None, Some(3.0))), Sizes::Refused);
-    }
-
-    /// The words name the shape and why; several are named five at most and the rest counted.
-    #[test]
-    fn the_words_name_each_shape_and_why_it_was_passed_over() {
-        let one = Passed { id: 4, name: "Sheet.4".to_owned(), why: Why::Own(Lock::Delete) };
-        assert_eq!(passed_words(std::slice::from_ref(&one), "deleted").unwrap(), "Sheet.4 is locked against deletion, so it was not deleted");
-        let held = Passed { id: 2, name: "Group.2".to_owned(), why: Why::Holds { member: "Sheet.3".to_owned(), lock: Lock::Delete } };
-        assert_eq!(passed_words(&[held], "deleted").unwrap(), "Group.2 holds Sheet.3, which is locked against deletion, so it was not deleted");
-        let member = Passed { id: 3, name: "Sheet.3".to_owned(), why: Why::InGroup { group: "Group.2".to_owned() } };
-        assert_eq!(
-            passed_words(&[member], "deleted").unwrap(),
-            "Sheet.3 is in Group.2, which is locked against changes to its members, so it was not deleted"
-        );
-        assert_eq!(passed_words(&[], "deleted"), None);
-        let many: Vec<Passed> = (1..=7).map(|id| Passed { id, name: format!("Sheet.{id}"), why: Why::Own(Lock::Format) }).collect();
-        let words = passed_words(&many, "formatted").unwrap();
-        assert!(words.starts_with("7 shapes were not formatted, as their locks say: Sheet.1 (is locked against formatting)"), "{words}");
-        assert!(words.ends_with("Sheet.5 (is locked against formatting), and 2 more"), "{words}");
-    }
 }

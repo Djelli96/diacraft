@@ -16,21 +16,6 @@ const MOST_SHOWN: usize = 64;
 /// The most characters of a caught panic's message a reply repeats.
 const MOST_PANIC: usize = 400;
 
-/// What a tool is given: the `arguments` of the call.
-pub(crate) type Args = Map<String, Value>;
-
-/// One tool.
-pub(crate) struct Tool {
-    pub(crate) name: &'static str,
-    title: &'static str,
-    description: &'static str,
-    /// Whether it only looks. A tool that writes a file (a screenshot) does not, though it leaves the document alone.
-    read_only: bool,
-    schema: fn() -> Value,
-    /// Takes the arguments by value: they can be as big as a line may be, and the tool moves what it passes on.
-    run: fn(&mut Backend, Args) -> Result<Value, String>,
-}
-
 /// Every tool, in the order `tools/list` gives them.
 const TOOLS: &[Tool] = &[
     Tool {
@@ -91,6 +76,21 @@ const TOOLS: &[Tool] = &[
     },
 ];
 
+/// One tool.
+pub(crate) struct Tool {
+    pub(crate) name: &'static str,
+    title: &'static str,
+    description: &'static str,
+    /// Whether it only looks. A tool that writes a file (a screenshot) does not, though it leaves the document alone.
+    read_only: bool,
+    schema: fn() -> Value,
+    /// Takes the arguments by value: they can be as big as a line may be, and the tool moves what it passes on.
+    run: fn(&mut Backend, Args) -> Result<Value, String>,
+}
+
+/// What a tool is given: the `arguments` of the call.
+pub(crate) type Args = Map<String, Value>;
+
 impl Tool {
     /// The names of the arguments this tool takes.
     pub(crate) fn arguments(&self) -> Vec<String> {
@@ -132,21 +132,6 @@ pub fn tool_definitions() -> Vec<Value> {
         })
         .collect()
 }
-
-/// What a `tools/call` answers: a block of text, and whether it is an error. An error in the tool's own work (a
-/// command that fails, an argument of the wrong type, a bug) is this, with `isError`, so the model can read it
-/// and correct itself; it is not a protocol error.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ToolResult {
-    pub text: String,
-    pub is_error: bool,
-}
-
-impl ToolResult {
-    /// The result as a `tools/call` reply carries it.
-    pub fn to_value(&self) -> Value {
-        json!({"content": [{"type": "text", "text": self.text}], "isError": self.is_error})
-    }
 }
 
 /// Runs `tool` with `args`, which the protocol layer has checked for unknown keys.

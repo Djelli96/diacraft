@@ -29,24 +29,6 @@ use crate::draw::{Flow, Problem, RouteStyle, require_shape, settle, shape_mut};
 use crate::stencil::container::{HEADING_ROW, Side, StyleSpec, find_style, look};
 use crate::stencil::swimlane::{LIST_DIRECTION_ROW, RIGHT_TO_LEFT_ROW};
 
-/// Arrange > Direction: the structure that `target` is a part of (the page's first when none) runs from right to left when `to_the_left`, else from left to right, and, **when its lanes lie across
-/// the page**, the page's routing flows the same way. Standing lanes leave the routing as it is. → whether it changed: the direction it has already changes nothing.
-pub fn set_direction(doc: &mut Document, page: u32, target: Option<u32>, to_the_left: bool) -> Result<bool, Problem> {
-    let across = lies_across_the_page(doc, page, target)?;
-    let changed = mirror(doc, page, target, to_the_left)?;
-    if changed && across {
-        turn_page_routing(doc, page, to_the_left)?;
-    }
-    Ok(changed)
-}
-
-/// Whether the lanes of the structure `target` is a part of lie across the page, one under the next (horizontal lanes), and not side by side.
-fn lies_across_the_page(doc: &Document, page: u32, target: Option<u32>) -> Result<bool, Problem> {
-    let p = Page::read(doc, page)?;
-    let s = structure_for(&p, target)?;
-    Ok(direction(&p, s.lanes)? == Some(Dir::Down))
-}
-
 /// The label of a lane or of a phase to move to the other side.
 struct Heading {
     id: u32,
@@ -68,6 +50,24 @@ struct Mirrored {
     list: Option<usize>,
     /// Where the frame is, when the frame is to say the direction.
     frame: Option<usize>,
+/// Arrange > Direction: the structure that `target` is a part of (the page's first when none) runs from right to left when `to_the_left`, else from left to right, and, **when its lanes lie across
+/// the page**, the page's routing flows the same way. Standing lanes leave the routing as it is. → whether it changed: the direction it has already changes nothing.
+pub fn set_direction(doc: &mut Document, page: u32, target: Option<u32>, to_the_left: bool) -> Result<bool, Problem> {
+    let across = lies_across_the_page(doc, page, target)?;
+    let changed = mirror(doc, page, target, to_the_left)?;
+    if changed && across {
+        turn_page_routing(doc, page, to_the_left)?;
+    }
+    Ok(changed)
+}
+
+/// Whether the lanes of the structure `target` is a part of lie across the page, one under the next (horizontal lanes), and not side by side.
+fn lies_across_the_page(doc: &Document, page: u32, target: Option<u32>) -> Result<bool, Problem> {
+    let p = Page::read(doc, page)?;
+    let s = structure_for(&p, target)?;
+    Ok(direction(&p, s.lanes)? == Some(Dir::Down))
+}
+
 }
 
 /// The mirror of [`set_direction`] with the page's routing left as it is: what a turn of the orientation uses too.

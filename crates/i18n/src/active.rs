@@ -9,14 +9,14 @@ use craft_i18n::Lang;
 use crate::catalogs::Catalogs;
 use crate::lang::LangInfo;
 
+/// What the program has chosen; nothing before a choice (the built-in catalogs, English).
+static ACTIVE: RwLock<Option<Active>> = RwLock::new(None);
 #[derive(Clone, Copy)]
 struct Active {
     catalogs: &'static Catalogs,
     language: Lang,
 }
 
-/// What the program has chosen; nothing before a choice (the built-in catalogs, English).
-static ACTIVE: RwLock<Option<Active>> = RwLock::new(None);
 
 fn active() -> Active {
     let chosen = *ACTIVE.read().unwrap_or_else(PoisonError::into_inner);

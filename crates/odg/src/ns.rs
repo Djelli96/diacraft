@@ -32,9 +32,13 @@ pub(crate) struct Scopes<'t> {
     bound: HashMap<&'t str, Vec<&'t str>>,
 }
 
-/// A name as written, split at its first colon: `(prefix, local)`, with `""` for no prefix.
-fn split(name: &str) -> (&str, &str) {
-    name.split_once(':').unwrap_or(("", name))
+/// What a visit of an element tells the walk.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Flow {
+    /// Go on into the element's children.
+    Into,
+    /// End the walk.
+    Stop,
 }
 
 impl<'t> Scopes<'t> {
@@ -95,18 +99,14 @@ impl<'t> Scopes<'t> {
     }
 }
 
+/// A name as written, split at its first colon: `(prefix, local)`, with `""` for no prefix.
+fn split(name: &str) -> (&str, &str) {
+    name.split_once(':').unwrap_or(("", name))
 /// Whether an attribute written `key` declares a namespace.
 pub(crate) fn is_declaration(key: &str) -> bool {
     key == "xmlns" || key.starts_with("xmlns:")
 }
 
-/// What a visit of an element tells the walk.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Flow {
-    /// Go on into the element's children.
-    Into,
-    /// End the walk.
-    Stop,
 }
 
 /// Walks `root` and every element in it in document order, with the bindings in scope at each, and calls `visit` with the element, its

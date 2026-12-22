@@ -3,6 +3,19 @@
 use super::xml::{GROUP, USE_MASTER, attribute, root};
 use super::{SLIDE_HEIGHT, SLIDE_WIDTH};
 
+/// Where the title is.
+const TITLE: Area = Area { x: 457_200, y: 228_600, cx: 11_277_600, cy: 685_800 };
+/// What the picture is fitted into.
+pub(crate) const PICTURE: Area = Area { x: 457_200, y: 1_028_700, cx: 11_277_600, cy: 5_600_700 };
+
+const _: () = assert!(TITLE.y + TITLE.cy <= PICTURE.y, "the title is above the picture");
+const _: () = assert!(PICTURE.x + PICTURE.cx <= SLIDE_WIDTH && PICTURE.y + PICTURE.cy <= SLIDE_HEIGHT, "the picture is on the slide");
+
+/// The size of a title, in hundredths of a point.
+pub(crate) const TITLE_SIZE: u32 = 2800;
+/// The most characters of a picture's description.
+const MAX_DESCRIPTION_CHARS: usize = 2_000;
+
 /// A page as a slide shows it.
 #[derive(Clone, Copy, Debug)]
 pub struct Slide<'a> {
@@ -26,19 +39,6 @@ pub(crate) struct Area {
     pub(crate) cx: u32,
     pub(crate) cy: u32,
 }
-
-/// Where the title is.
-const TITLE: Area = Area { x: 457_200, y: 228_600, cx: 11_277_600, cy: 685_800 };
-/// What the picture is fitted into.
-pub(crate) const PICTURE: Area = Area { x: 457_200, y: 1_028_700, cx: 11_277_600, cy: 5_600_700 };
-
-const _: () = assert!(TITLE.y + TITLE.cy <= PICTURE.y, "the title is above the picture");
-const _: () = assert!(PICTURE.x + PICTURE.cx <= SLIDE_WIDTH && PICTURE.y + PICTURE.cy <= SLIDE_HEIGHT, "the picture is on the slide");
-
-/// The size of a title, in hundredths of a point.
-pub(crate) const TITLE_SIZE: u32 = 2800;
-/// The most characters of a picture's description.
-const MAX_DESCRIPTION_CHARS: usize = 2_000;
 
 /// Where the picture of a page of this size sits. `None` for a size that is not two positive numbers.
 pub(crate) fn fit((width, height): (f64, f64)) -> Option<Area> {

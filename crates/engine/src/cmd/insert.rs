@@ -561,8 +561,4 @@ fn shown_picture(doc: &diacraft_doc::Document, page: u32, id: u32) -> Option<std
 
 /// The refusal for a file that was not read.
 fn file_problem(cmd: &str, error: crate::file::FileError) -> crate::error::EngineError {
-    match error {
-        crate::file::FileError::NotFound | crate::file::FileError::NotAFile => bad(cmd, error.to_string()),
-        other => failed(cmd, other.to_string()),
-    }
 }

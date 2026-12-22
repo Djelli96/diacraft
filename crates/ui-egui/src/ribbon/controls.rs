@@ -48,6 +48,28 @@ const CHEVRON_W: f32 = 12.0;
 /// They are the connector menu's own rows, so they keep their commands and Reset Connector its enabling.
 const CONNECTOR_ROWS: [&str; 4] =
     ["ConnectorRightAngleConnector", "ConnectorStraightConnector", "ConnectorCurvedConnector", "ConnectorResetConnector"];
+/// The Insert tab's Text Box button: a split button whose own part is the row of its menu chosen last, Draw Horizontal Text Box or Vertical Text Box.
+const TEXT_BOX_SPLIT: &str = "TextBoxInsertMenu";
+
+/// The room a submenu's list leaves for its frame and a little air at the window's top and bottom edges, in points.
+const SUBMENU_MARGIN: f32 = 24.0;
+
+/// The least a submenu's list is tall, in points, in a window too short for more: four rows.
+pub(crate) const SUBMENU_MIN_HEIGHT: f32 = 112.0;
+
+/// The least a menu is wide, in points.
+const MENU_MIN_W: f32 = 170.0;
+
+/// The least a list is made to be wide where neither side of its parent menu has room for the whole of it, in points: the width it is cut to
+/// before it is allowed to come over the parent.
+const SUBMENU_MIN_WIDTH: f32 = 150.0;
+
+/// The tab name the mini toolbar's controls are drawn under: their elements are `ribbon.mini.<id>`.
+pub(crate) const MINI_TAB: &str = "mini";
+
+/// How wide the strip at the right of a small split button is: the arrow that opens its menu.
+const SPLIT_STRIP: f32 = 11.0;
+
 
 /// One column of a group.
 #[derive(Clone, Debug)]
@@ -69,6 +91,282 @@ pub struct GroupLayout {
     pub width: f32,
 }
 
+/// What a draw call needs to know about where it is.
+#[derive(Clone, Copy)]
+pub struct Cx {
+    pub t: Tokens,
+    /// The tab's label, for the names controls are known by to tests and agents.
+    pub tab: &'static str,
+}
+
+/// The side of its row a menu inside a menu opens on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Side {
+    Right,
+    Left,
+}
+
+impl DiacraftApp {
+    /// A row of a menu was chosen: a split button whose own part is the row chosen last remembers it (`own_part`). The Drawing Tools buttons read the tool
+    /// the window is on instead.
+    fn keep_split_choice(&mut self, item: &Ctl) {
+        match item.id {
+            "TextBoxInsertHorizontal" => self.ui.edit.vertical_text_box = false,
+            "TextBoxInsertVertical" => self.ui.edit.vertical_text_box = true,
+            _ => {}
+        }
+    }
+
+    /// The card of the folded group that is open, if one is: it counts as open only while the last pass or this one drew it, so a card whose button is not
+    /// drawn any more (another tab, a window with room for the group, the File view) is closed (`UiState::fold_card`).
+    pub(crate) fn open_fold_card(&self, ctx: &egui::Context) -> Option<egui::Id> {
+        let (card, pass) = self.ui.fold_card?;
+        (ctx.cumulative_pass_nr().saturating_sub(pass) <= 1).then_some(card)
+    }
+
+    /// Whether a menu is open, or the card of a folded group: the keys of the drawing stand aside, as Escape closes it first. (The card is not in egui's
+    /// memory of open popups: a menu over it must be.)
+    pub(crate) fn menu_open(&self, ctx: &egui::Context) -> bool {
+        egui::Popup::is_any_open(ctx) || self.open_fold_card(ctx).is_some()
+    }
+
+    /// A check box's state: whether what its command toggles is on.
+    pub(crate) fn check_state(&self, ctl: &Ctl) -> bool {
+        match ctl.command {
+            Some("view.rulers") => self.ui.show_rulers,
+            Some("view.grid") => self.ui.show_grid,
+            Some("view.guides") => self.ui.show_guides,
+            Some("view.connectionPoints") => self.ui.show_connection_points,
+            // The drawing's AutoConnect box (the program's setting over it: off, the box is shown clear).
+            Some("view.autoConnect") => self.autoconnect_box(),
+            // The drawing's Page Breaks box, and the page's Avoid Page Breaks (`relayout_ui.rs`).
+            Some("view.pageBreaks") => self.page_breaks_box(),
+            Some("arrange.avoidPageBreaks") => self.avoid_breaks_checked(),
+            // A Snap & Glue option of the document (Dynamic Grid): the one its parameters name, as the document holds it now.
+            Some("snap.set") => self.snap_box_checked(ctl.args),
+            // Apply Theme to New Shapes: the person's setting (`theme.apply_to_new_shapes`).
+            Some("theme.apply_to_new_shapes") => self.session.apply_theme_to_new_shapes(),
+            // Allow Themes: ticked while no shape selected holds a theme lock (`format_fx.rs`).
+            Some("format.allowThemes") => self.themes_allowed(),
+            // Show Line Jumps: the page on view shows line jumps, read from the page as a press reads it (`ribbon/design.rs`).
+            Some("connector.line_jumps") => self.line_jumps_on(),
+            // A Reroute choice of a connector's menu: the one the connectors selected have (`edit/legs.rs`).
+            Some("connector.reroute") => {
+                serde_json::from_str::<Value>(ctl.args).ok().and_then(|v| v["mode"].as_str().map(str::to_owned)).as_deref() == self.selected_reroute()
+            }
+            // Lock Container: every container selected is locked (`container_ui.rs`).
+            Some("window.containerDo") => self.container_locked(),
+            // Hide Picture: the picture of the position selected is hidden (`org_ui.rs`).
+            Some("window.orgChartDo") => self.org_picture_hidden(),
+            // Change Style's Apply Automatic Layouts to Shape Styles: the window's own mark.
+            Some("window.orgChartAutoLayout") => self.ui.org_auto_layout,
+            Some("window.shapes") => !self.ui.shapes_collapsed,
+            Some("window.fullScreen") => self.is_full_screen(),
+            Some("window.pane") => self.pane_checked(ctl.args),
+            // External Data Window: whether the window is open, below the drawing or in the right dock (`external_data/`).
+            Some("window.externalData") => self.external_data_shown(),
+            // Autolink After Refresh: the refreshes the window makes link the rows they add (`refresh_data.rs`).
+            Some("window.autolinkAfterRefresh") => self.ui.refresh.autolink,
+            // The View group of the ShapeSheet Design tab: Formulas and Values (`sheet/mod.rs`).
+            Some("window.sheetView") => self.sheet_view_checked(ctl.args),
+            // Reveal Tags (the pane's Show Markup box): the markers of the comments show on the page (`comments_ui.rs`).
+            Some("comment.markers") => self.comment_markers_on(),
+            // Apply after Linking Data to Shapes: the drawing's own setting, on when it says nothing.
+            Some("data_graphic.after_link") => self.session.document().is_none_or(diacraft_engine::graphic_after_link),
+            _ => false,
+        }
+    }
+
+    /// The window's context menu of the drawing area: the rows a right click offers (`spec::CANVAS_MENU`), the short menu of a click on no shape
+    /// (`spec::EMPTY_CANVAS_MENU`), and when the shapes selected are connectors the connector's own (`spec::CONNECTOR_MENU`).
+    /// A selection that holds a connector and another shape keeps the shape menu, which ends with the connector's routing rows.
+    pub(crate) fn canvas_menu_rows(&mut self, ui: &mut Ui) {
+        let cx = Cx { t: crate::theme::Tokens::get(ui.ctx()), tab: "canvas" };
+        // The menu of an open text has its own rows and nothing of a shape (`edit/text_menu.rs`).
+        let words = self.text_menu_shown();
+        let (rows, connector_rows) = if words {
+            (super::spec::TEXT_MENU, false)
+        } else if self.ui.edit.context_hit().is_none() {
+            (super::spec::EMPTY_CANVAS_MENU, false)
+        } else if self.selection_is_connectors() {
+            (super::spec::CONNECTOR_MENU, false)
+        } else if self.selection_has_lane() {
+            (super::spec::LANE_MENU, false)
+        } else if self.selection_is_swimlane_part() {
+            (super::spec::PHASE_MENU, false)
+        } else {
+            // A connector selected beside another shape adds the connector menu's routing rows to the shape menu's end.
+            (super::spec::CANVAS_MENU, self.selection_kinds() == (true, true))
+        };
+        // While the Developer tab is on, the menu's first row is Show ShapeSheet: the shape's sheet, or the page's where the click was on no shape.
+        let mut all: Vec<Ctl> = Vec::with_capacity(rows.len() + CONNECTOR_ROWS.len() + 1);
+        if self.ui.developer_tab && !words {
+            all.push(super::spec::CANVAS_SHOW_SHEET);
+        }
+        all.extend_from_slice(rows);
+        if connector_rows {
+            all.extend(super::spec::CONNECTOR_MENU.iter().filter(|c| CONNECTOR_ROWS.contains(&c.id)).copied());
+        }
+        // The shape under the click puts its own items above the usual rows, and those at the bottom of its menu below them (`shape_actions.rs`).
+        let own = self.current_page().zip(self.ui.edit.context_hit()).filter(|_| !words);
+        // Paste Special... is on the menu of an empty part of the page (its own short menu) and of a picture, after Paste, and not on a plain shape's (
+        // as the census saw them).
+        if own.is_some_and(|(page, id)| self.shape_is_picture(page, id))
+            && !all.iter().any(|ctl| ctl.id == super::spec::CANVAS_PASTE_SPECIAL.id)
+            && let Some(at) = all.iter().position(|ctl| ctl.id == "CanvasPaste")
+        {
+            all.insert(at + 1, super::spec::CANVAS_PASTE_SPECIAL);
+        }
+        let actions = own.map_or_else(Vec::new, |(page, id)| shape_actions::read(self, page, id));
+        // A shape with links, right-clicked alone, lists them by name in place of Hyperlink..., and Edit Hyperlinks... follows them (`link_rows.rs`).
+        let links = own.filter(|(_, id)| self.selection().iter().all(|s| s == id)).and_then(|(page, id)| link_rows::read(self, page, id));
+        if links.is_some() {
+            for item in all.iter_mut().filter(|item| item.id == "CanvasHyperlink") {
+                *item = super::spec::CANVAS_EDIT_HYPERLINKS;
+            }
+        }
+        // A menu taller than the window scrolls inside it.
+        let width =
+            menu_width(ui, &all, false).max(shape_actions::width(ui, &actions)).max(links.as_deref().map_or(0.0, |rows| link_rows::width(ui, rows)));
+        let cap = self.mini_menu_cap(ui.ctx().content_rect(), egui::Frame::popup(ui.style()).total_margin().sum().y);
+        menu_scroll::tall_menu_capped(ui, &cx.t, width, cap, |ui| {
+            if words {
+                self.text_menu_word_rows(ui, cx);
+            }
+            if let Some((page, id)) = own {
+                shape_actions::rows(self, ui, cx, page, id, &actions, false);
+            }
+            for item in &all {
+                if item.id == "CanvasHyperlink"
+                    && let (Some((page, id)), Some(links)) = (own, links.as_deref())
+                {
+                    link_rows::rows(self, ui, cx, page, id, links);
+                }
+                menu_row(self, ui, cx, item);
+            }
+            if let Some((page, id)) = own {
+                shape_actions::rows(self, ui, cx, page, id, &actions, true);
+            }
+        });
+    }
+
+    /// How far the control is pressed: the tool in use, or the style or alignment the selection has (`format.rs`).
+    pub(crate) fn ctl_pressed(&self, ctl: &Ctl) -> Pressed {
+        if self.is_current_tool(ctl.command) { Pressed::On } else { self.press_state(ctl.press) }
+    }
+
+    /// Runs the command a ribbon control names with the parameters it carries, and tells the person if it fails.
+    pub(crate) fn run_ribbon_command(&mut self, ctx: &egui::Context, ctl: &Ctl) {
+        let Some(command) = ctl.command else { return };
+        // The open text's Paste goes into the box, and the text strip's own buttons do what they do (`edit/text_menu.rs`, `mini_toolbar/text.rs`).
+        if self.text_menu_run(ctx, ctl) || self.mini_text_run(ctx, ctl) {
+            return;
+        }
+            self.open_employee_import();
+            return;
+        }
+        if command == "file.export" {
+            self.export_dialog(ctx);
+            return;
+        }
+            && let Some((x, y)) = self.ui.edit.context_at()
+        {
+            self.run_ribbon_params(ctx, command, &json!({"x": x, "y": y}));
+            return;
+        }
+            let params = self.sheet_view_press(ctl.args);
+            self.run_ribbon_params(ctx, command, &params);
+            return;
+            let params = self.ui.edit.context_hit().map_or_else(|| json!({}), |id| json!({ "id": id }));
+            self.run_ribbon_params(ctx, command, &params);
+            return;
+        }
+        if ctl.id == "CanvasShowShapeSheet" {
+            let params = match self.ui.edit.context_hit() {
+                Some(id) => json!({"of": "shape", "id": id}),
+                None => json!({"of": "page"}),
+            };
+            self.run_ribbon_params(ctx, command, &params);
+            return;
+        }
+        // Delete acts on the selection and takes the connectors glued to it along (`edit/keys.rs`).
+        if command == "shape.delete" {
+            self.delete_selection();
+            return;
+        }
+            let on = !self.auto_size_on();
+            self.run_ribbon_params(ctx, command, &json!({"on": on}));
+            return;
+            self.run_pages_control(ctx, ctl.id);
+            return;
+        }
+            let on = !self.session.apply_theme_to_new_shapes();
+            self.run_ribbon_params(ctx, command, &json!({"on": on}));
+            return;
+        if matches!(
+            command,
+            "connector.style" | "connector.line_jumps" | "connector.reroute" | "connector.reset" | "theme.apply" | "theme.embellishment"
+        ) {
+            match self.design_params(ctl) {
+                Ok(params) => self.run_ribbon_params(ctx, command, &params),
+                Err(why) => self.set_notice(&why),
+            }
+            return;
+        }
+            match self.snap_box_toggle(ctl.args) {
+                Some(params) => self.run_ribbon_params(ctx, command, &params),
+                None => self.set_notice(&format!("internal error: `{}` names no Snap & Glue option; please report this bug", ctl.id)),
+            }
+            return;
+        }
+        let params = if ctl.args.is_empty() {
+            json!({})
+        } else {
+            match serde_json::from_str::<Value>(ctl.args) {
+                Ok(params) => params,
+                Err(e) => {
+                    self.set_notice(&format!("internal error: the parameters of `{}` are not JSON ({e}); please report this bug", ctl.id));
+                    return;
+                }
+            }
+        };
+        self.run_ribbon_params(ctx, command, &params);
+    }
+
+    /// Runs `command` with `params` for a ribbon control, and tells the person if it fails.
+    pub(crate) fn run_ribbon_params(&mut self, ctx: &egui::Context, command: &str, params: &Value) {
+        // The page commands of the Design tab's Page Setup group work on the page in view, as the marks of their menus read it: left to the engine they would work on the first page
+        // that is not a background, and a background page is set up by showing it.
+        let named;
+        let params = match self.current_page() {
+            Some(page)
+                if matches!(command, "page.size" | "page.orientation" | "page.auto_size" | "page.fit_to_drawing") && params.get("page").is_none() =>
+            {
+                let mut with_page = params.clone();
+                if let Some(map) = with_page.as_object_mut() {
+                    map.insert("page".to_owned(), json!(page));
+                }
+                named = with_page;
+                &named
+            }
+            _ => params,
+        };
+        match self.execute(command, params) {
+            // Fit to Drawing on a page that shows no shape changes nothing: the engine's words say why.
+            Ok(answer) if command == "page.fit_to_drawing" && answer["fitted"] == json!(false) => {
+                if let Some(says) = answer["says"].as_str() {
+                    self.set_notice(says);
+                }
+            }
+            // A size or an orientation chosen by hand, or a page fitted to its drawing: the whole page is put in view.
+            Ok(_) if matches!(command, "page.size" | "page.orientation" | "page.fit_to_drawing") => self.fit_page_to_window(),
+            Ok(_) => {}
+            Err(e) => self.set_notice(&e.to_string()),
+        }
+        ctx.request_repaint();
+    }
+}
+
 fn label_font() -> FontId {
     theme::font(size::LABEL)
 }
@@ -82,9 +380,6 @@ fn group_font() -> FontId {
 fn follows_last_tool(ctl: &Ctl) -> bool {
     matches!(ctl.id, "DrawingToolsMenu" | "DeveloperDrawingTools")
 }
-
-/// The Insert tab's Text Box button: a split button whose own part is the row of its menu chosen last, Draw Horizontal Text Box or Vertical Text Box.
-const TEXT_BOX_SPLIT: &str = "TextBoxInsertMenu";
 
 /// The row of its menu a split button's own part runs now: the window's drawing tool for a Drawing Tools button ([`DiacraftApp::drawing_tools_tool`]: the one
 /// used last, Rectangle in a new window), and the row chosen last for the Text Box button, Draw Horizontal Text Box in a new window. Every other control runs
@@ -455,14 +750,6 @@ pub fn widths(ui: &Ui, group: &Group, kinds: Kinds) -> Widths {
     }
 }
 
-/// What a draw call needs to know about where it is.
-#[derive(Clone, Copy)]
-pub struct Cx {
-    pub t: Tokens,
-    /// The tab's label, for the names controls are known by to tests and agents.
-    pub tab: &'static str,
-}
-
 /// Draws `group` at `level` with its top left at `origin`: the controls, the label under them and the group's divider.
 pub fn draw_group(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, group: &Group, level: Level, origin: Pos2) -> f32 {
     let kinds = app.language_kinds();
@@ -663,12 +950,6 @@ fn menu_body(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, control: &Ctl) {
     }
 }
 
-/// The room a submenu's list leaves for its frame and a little air at the window's top and bottom edges, in points.
-const SUBMENU_MARGIN: f32 = 24.0;
-
-/// The least a submenu's list is tall, in points, in a window too short for more: four rows.
-pub(crate) const SUBMENU_MIN_HEIGHT: f32 = 112.0;
-
 /// How tall a submenu's list may be in a window `window_h` points tall before it scrolls: as tall as the window less [`SUBMENU_MARGIN`], and
 /// never less than [`SUBMENU_MIN_HEIGHT`]. **The longest list, the 23 dashes, is all on the screen in a window 800 points tall or more**: the menu moves up
 /// to fit, as every menu does. A fixed 330 points hid rows 13 to 23 of it in a window of any size.
@@ -676,9 +957,6 @@ pub(crate) fn submenu_height(window_h: f32) -> f32 {
     let room = window_h - SUBMENU_MARGIN;
     if room.is_finite() { room.max(SUBMENU_MIN_HEIGHT) } else { SUBMENU_MIN_HEIGHT }
 }
-
-/// The least a menu is wide, in points.
-const MENU_MIN_W: f32 = 170.0;
 
 /// How wide the menu of `items` is: its widest row (room for an icon or a sample, the label, and a chevron), or the palette over it. **A menu is
 /// as wide as this and no wider**: a row that took all the width there is would make the menu as wide as the screen.
@@ -696,17 +974,6 @@ pub(crate) fn menu_width(ui: &Ui, items: &[Ctl], palette: bool) -> f32 {
         .fold(0.0_f32, f32::max);
     rows.max(if palette { super::palette::WIDTH } else { 0.0 }).max(MENU_MIN_W)
 }
-
-/// The side of its row a menu inside a menu opens on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Side {
-    Right,
-    Left,
-}
-
-/// The least a list is made to be wide where neither side of its parent menu has room for the whole of it, in points: the width it is cut to
-/// before it is allowed to come over the parent.
-const SUBMENU_MIN_WIDTH: f32 = 150.0;
 
 /// Which side of its row a menu inside a menu opens on, and how wide it is there. `room_right` and `room_left` are the points between the
 /// parent menu's edge and the window's on each side, and `need` is the width the list wants, its frame and scroll bar in. **The right side if the whole list
@@ -772,60 +1039,12 @@ pub(crate) fn menu_row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl) {
     }
     // A divider between two groups of rows: the line egui draws, recorded under the row's name so that a test can tell where the group begins and ends.
     if item.kind == Kind::Separator {
-        let line = ui.separator();
-        app.note(format!("menu.{}", item.id), line.rect, false);
         return;
     }
     let item = &menu_item_now(app, item);
-    // Paste as Hyperlink is quiet for a clipboard that holds nothing it links to: the open menu lists the clipboard's formats (`paste_hyperlink.rs`).
-    if item.command == Some("window.pasteAsHyperlink") {
-        app.keep_link_probe(ui.ctx());
-    }
-    let enabled = ctl_enabled(app, item);
-    let checked = item.kind == Kind::Check && app.check_state(item);
-    // A row that stands for a style or an alignment of the text (the mini toolbar's Align Text menu) is marked as the ribbon's button is pressed.
-    let current = pickers::is_current(app, item) || (item.press != Press::None && app.ctl_pressed(item) == Pressed::On);
     let key = item.command.and_then(|command| crate::shortcuts::hint_for(ui.ctx(), command));
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), if enabled { Sense::click() } else { Sense::hover() });
-    let words = item.caption();
-    if item.kind == Kind::Check {
-        widgets::name_check(&resp, enabled, checked, words);
-    } else if current {
-        widgets::name_toggle(&resp, enabled, true, words);
-    } else {
-        widgets::name_button(&resp, enabled, words);
-    }
-    paint_button_bg(ui, rect, &resp, enabled, current, &cx.t, 3);
-    let painter = ui.painter();
-    let mut text_x = rect.left() + 30.0;
-    if item.kind == Kind::Check {
-        let b = Rect::from_center_size(pos2(rect.left() + 12.0, rect.center().y), vec2(13.0, 13.0));
-        // The box of the ribbon's check boxes (`draw_small`): the accent filled with a tick when it is on.
-        painter.rect(
-            b,
-            CornerRadius::same(2),
-            if checked { cx.t.accent } else { cx.t.input_fill },
-            Stroke::new(1.0, if enabled { cx.t.input_border } else { cx.t.text_disabled }),
-            StrokeKind::Inside,
-        );
-        if checked {
-            let (a, m, z) = (b.left_top() + vec2(2.5, 6.5), b.left_top() + vec2(5.5, 9.5), b.left_top() + vec2(10.5, 3.5));
-            painter.line_segment([a, m], Stroke::new(1.6, cx.t.accent_text));
-            painter.line_segment([m, z], Stroke::new(1.6, cx.t.accent_text));
-        }
-    } else if item.sample != Sample::Icon {
-        let area = Rect::from_min_size(pos2(rect.left() + 8.0, rect.top()), vec2(pickers::SAMPLE_W, rect.height()));
-        pickers::paint_sample(painter, area, item.sample, &cx.t, enabled);
-        text_x = area.right() + 10.0;
-    } else {
-        icons::paint(painter, Rect::from_center_size(pos2(rect.left() + 14.0, rect.center().y), Vec2::splat(16.0)), item.icon, &cx.t, enabled);
-    }
     // A row with a palette (Background Color) opens the colours beside it, as a row with items opens them.
     let opens_menu = !item.items.is_empty()
-        || matches!(
-            item.body,
-            Body::VariantColours | Body::ThemeEffects | Body::ThemeConnectors | Body::RuleSets | Body::RuleSources | Body::LinkedRows
-        )
         || item.palette.is_some();
     // A row in a list cut to the room beside its parent (`submenu_placement`) shows as much of its label as fits, and an ellipsis for the rest.
     let label = elided(ui, words, &label_font(), rect.right() - text_x - if opens_menu { 22.0 } else { 6.0 });
@@ -842,22 +1061,12 @@ pub(crate) fn menu_row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl) {
     let element = format!("menu.{}", item.id);
     app.keytips_row(&element, resp.id, enabled);
     app.note(element, rect, enabled);
-    // The page shows what the row would do while the pointer rests on it (`gallery_preview.rs`).
-    if let Some(command) = item.command {
         app.offer_preview(ui.ctx(), &resp, enabled, command, || serde_json::from_str(item.args).unwrap_or_else(|_| json!({})));
     }
     // A live row that opens a list beside it shows none: the tip would lie over the list.
     if !(enabled && opens_menu) {
         row_tip(app, ui, cx, &resp, item, enabled);
-    }
-    if opens_menu {
-        // A menu inside a menu opens beside its row. It is as tall as the window lets it be, and in a window too short for it, it scrolls with a bar that
-        // is always drawn: egui's own bar shows only under the pointer, so a person saw no sign of the rows below.
         if enabled {
-            // The list opens on the side of its parent that has room for it, never over the parent (`submenu_placement`). egui opens a submenu to the right of its row (to the
-            // left in a right-to-left interface) and falls back by whether the whole popup fits the window: the interface's direction is turned for this one popup to say which
-            // side is wanted, and put back, and the arrow keys then open and close it by the side it is on.
-            let wanted = menu_width(ui, item.items, false).max(match (item.body, item.palette) {
                 (Body::VariantColours, _) => super::color_sets::WIDTH,
                 (Body::ThemeEffects | Body::ThemeConnectors, _) => super::scheme_tiles::WIDTH,
                 (Body::RuleSets | Body::RuleSources, _) => super::rule_rows::WIDTH,
@@ -866,22 +1075,7 @@ pub(crate) fn menu_row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl) {
                 _ => 0.0,
             });
             let (side, popup_w) = submenu_side(ui, &resp, wanted);
-            let (scroll, margin) = (egui::style::ScrollStyle::solid().allocated_width(), egui::Frame::menu(ui.style()).total_margin().sum().x);
-            let native = ui.style().right_to_left;
-            ui.style_mut().right_to_left = side == Side::Left;
             egui::containers::menu::SubMenu::new().show(ui, &resp, |ui| {
-                ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
-                // egui paints the bar's handle in the fill of an idle widget, which the theme makes the list's own white: the handle takes the input border's
-                // grey, so that it shows. (The rows paint themselves from the tokens and use no egui widget.)
-                ui.visuals_mut().widgets.inactive.bg_fill = cx.t.input_border;
-                // (Room for the scroll bar a long list has.) A list cut to the room beside its parent keeps the rows' labels inside it (`menu_row` elides them).
-                let wide = wanted.min((popup_w - scroll - margin).max(0.0));
-                ui.set_width(wide + ui.spacing().scroll.allocated_width());
-                // As tall as its rows, up to `height`. Not cut to the room under the row the menu opened from (what the popup's last size leaves it): a
-                // list taller than that is moved up to fit the window, as any menu is.
-                let height = submenu_height(ui.ctx().content_rect().height());
-                egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).auto_shrink([true, true]).show(ui, |ui| {
-                    if item.body == Body::VariantColours {
                         design::colour_rows(app, ui, cx);
                         ui.separator();
                         super::color_sets::rows(app, ui, cx);
@@ -901,18 +1095,7 @@ pub(crate) fn menu_row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl) {
                     }
                     for sub in item.items {
                         menu_row(app, ui, cx, sub);
-                    }
-                    // The arrow keys bring the row the focus comes to into view.
-                    menu_scroll::follow_focus(ui);
-                });
-            });
-            ui.style_mut().right_to_left = native;
-        }
     } else if resp.clicked() && enabled {
-        app.keep_split_choice(item);
-        app.run_ribbon_command(ui.ctx(), item);
-        chosen(app, ui);
-    }
 }
 
 /// Runs what a press on `ctl` does: its command, if it has one. A command run from the card of a folded group closes the card, as a row chosen in
@@ -936,9 +1119,6 @@ fn open_if_asked(app: &mut DiacraftApp, ui: &Ui, cx: Cx, ctl: &Ctl, resp: &egui:
         egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(resp));
     }
 }
-
-/// The tab name the mini toolbar's controls are drawn under: their elements are `ribbon.mini.<id>`.
-pub(crate) const MINI_TAB: &str = "mini";
 
 /// A control of the mini toolbar in `rect`: a button of its two bands, or Styles, the large button as tall as both. → the response of its own part, and the id of the arrow that opens its
 /// menu when it is a split button.
@@ -1026,99 +1206,10 @@ fn draw_big(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, rect: Rect) -
     resp
 }
 
-/// How wide the strip at the right of a small split button is: the arrow that opens its menu.
-const SPLIT_STRIP: f32 = 11.0;
-
 fn draw_small(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, rect: Rect, labels: bool) -> egui::Response {
-    // A Drawing Tools button's arrow is its menu, Drawing Tools, and its own part is the tool used last (`own_part`); another split's arrow is its options.
-    let menu_name = if follows_last_tool(ctl) { ctl.caption().to_owned() } else { tc!("ribbon", "{name} options").replace("{name}", ctl.caption()) };
-    let name = own_part_name(app, ctl);
     let ctl = &own_part(app, ctl);
-    // A small split button (Bullets): its icon runs the command, a narrow strip at its right opens the menu, and each is quiet by itself. A strip's order button has the mini toolbar's say as well.
-    let split = ctl.kind == Kind::Split && ctl.command.is_some();
-    let strip_allows = app.mini_verdict(ctl).is_none_or(|verdict| verdict.is_ok());
-    let main_on = ctl.command.is_some_and(|c| app.command_enabled(c).is_ok()) && strip_allows;
-    let enabled = if split { main_on } else { ctl_enabled(app, ctl) };
-    let strip = Rect::from_min_max(pos2(rect.right() - SPLIT_STRIP, rect.min.y), rect.max);
-    let main = if split { Rect::from_min_max(rect.min, pos2(strip.left(), rect.max.y)) } else { rect };
-    let checked = ctl.kind == Kind::Check && app.check_state(ctl);
-    let resp = ui.interact(main, ui.scope_id().with(("small", cx.tab, ctl.id)), if enabled { Sense::click() } else { Sense::hover() });
-    let menu_on = split && strip_allows && (ctl.items.iter().any(|item| ctl_enabled(app, item)) || ctl.palette.is_some() && ctl_enabled(app, ctl));
-    let menu_resp = split.then(|| {
-        let r = ui.interact(strip, ui.scope_id().with(("small-menu", cx.tab, ctl.id)), if menu_on { Sense::click() } else { Sense::hover() });
-        widgets::name_button(&r, menu_on, &menu_name);
-        r
-    });
-    let pressed = app.ctl_pressed(ctl);
     let words = ctl.caption();
-    if ctl.kind == Kind::Check {
-        widgets::name_check(&resp, enabled, checked, name);
     } else if ctl.press != super::spec::Press::None {
-        widgets::name_toggle(&resp, enabled, pressed == Pressed::On, name);
-    } else {
-        widgets::name_button(&resp, enabled, name);
-    }
-    paint_button_bg(ui, rect, &resp, enabled, pressed == Pressed::On, &cx.t, 3);
-    if pressed == Pressed::Part {
-        // Some of the shapes have it: the outline of a pressed button, and none of its fill.
-        ui.painter().rect_stroke(rect, CornerRadius::same(3), Stroke::new(1.0, cx.t.accent), StrokeKind::Inside);
-    }
-    // The mini toolbar's colour buttons show the colour their left part gives, and the ribbon's the selection's.
-    let bar = app.mini_bar_colour(ctl).or_else(|| pickers::bar_colour(app, ctl));
-    let painter = ui.painter();
-    let colour = label_colour(&cx.t, enabled);
-    if ctl.kind == Kind::Check {
-        let b = Rect::from_center_size(pos2(rect.left() + 13.0, rect.center().y), vec2(14.0, 14.0));
-        let border = if enabled { cx.t.input_border } else { cx.t.text_disabled };
-        painter.rect(b, CornerRadius::same(2), if checked { cx.t.accent } else { cx.t.input_fill }, Stroke::new(1.0, border), StrokeKind::Inside);
-        if checked {
-            let (a, m, z) = (b.left_top() + vec2(3.0, 7.0), b.left_top() + vec2(6.0, 10.0), b.left_top() + vec2(11.0, 4.0));
-            painter.line_segment([a, m], Stroke::new(1.6, cx.t.accent_text));
-            painter.line_segment([m, z], Stroke::new(1.6, cx.t.accent_text));
-        }
-        painter.text(pos2(rect.left() + 26.0, rect.center().y), Align2::LEFT_CENTER, words, label_font(), colour);
-    } else if labels {
-        let icon_c = pos2(rect.left() + 6.0 + SMALL_ICON / 2.0, rect.center().y);
-        icons::paint(painter, Rect::from_center_size(icon_c, Vec2::splat(SMALL_ICON)), ctl.icon, &cx.t, enabled);
-        if let Some(mix) = &bar {
-            pickers::paint_bar(painter, Rect::from_min_max(icon_c + vec2(-7.0, 6.0), icon_c + vec2(7.0, 9.5)), mix, &cx.t, enabled);
-        }
-        painter.text(pos2(rect.left() + 6.0 + SMALL_ICON + 6.0, rect.center().y), Align2::LEFT_CENTER, words, label_font(), colour);
-        if matches!(ctl.kind, Kind::Menu | Kind::Split) {
-            icons::chevron(painter, pos2(rect.right() - 9.0, rect.center().y), 2.5, colour);
-        }
-    } else {
-        let icon_c = pos2(rect.left() + ICON_BTN / 2.0, rect.center().y);
-        icons::paint(painter, Rect::from_center_size(icon_c, Vec2::splat(SMALL_ICON + 2.0)), ctl.icon, &cx.t, enabled);
-        if let Some(mix) = &bar {
-            pickers::paint_bar(painter, Rect::from_min_max(icon_c + vec2(-7.0, 6.5), icon_c + vec2(7.0, 10.0)), mix, &cx.t, enabled);
-        }
-        if matches!(ctl.kind, Kind::Menu | Kind::Split) {
-            icons::chevron(painter, pos2(rect.right() - 7.0, rect.center().y), 2.0, colour);
-        }
-    }
-    tip_of(app, cx, &resp, ctl, enabled);
-    app.note(format!("ribbon.{}.{}", cx.tab, ctl.id), rect, enabled || menu_on);
-    if let Some(menu_resp) = menu_resp {
-        app.note(format!("ribbon.{}.{}.main", cx.tab, ctl.id), main, enabled);
-        app.note(format!("ribbon.{}.{}.menu", cx.tab, ctl.id), strip, menu_on);
-        arrow_tip(app, cx, &menu_resp, ctl, &menu_name, menu_on);
-        if resp.clicked() && enabled {
-            press(app, ui, ctl);
-        }
-        open_if_asked(app, ui, cx, ctl, &menu_resp);
-        menu_popup(app, ui, cx, &menu_resp, ctl);
-    } else if matches!(ctl.kind, Kind::Menu | Kind::Split) {
-        open_if_asked(app, ui, cx, ctl, &resp);
-        menu_popup(app, ui, cx, &resp, ctl);
-    } else if resp.double_clicked() && enabled && ctl.command == Some("format.painter") {
-        // A double click on the Format Painter keeps it on until Escape (`painter.rs`).
-        app.run_ribbon_params(ui.ctx(), "format.painter", &json!({"on": true, "keep": true}));
-        close_fold_card(app, ui.ctx());
-    } else if (key_asked(app, cx, ctl) || resp.clicked()) && enabled {
-        press(app, ui, ctl);
-    }
-    resp
 }
 
 fn draw_row_item(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, rect: Rect) -> egui::Response {
@@ -1307,354 +1398,9 @@ fn close_fold_card(app: &mut DiacraftApp, ctx: &egui::Context) {
     ctx.request_repaint();
 }
 
-impl DiacraftApp {
-    /// A row of a menu was chosen: a split button whose own part is the row chosen last remembers it (`own_part`). The Drawing Tools buttons read the tool
-    /// the window is on instead.
-    fn keep_split_choice(&mut self, item: &Ctl) {
-        match item.id {
-            "TextBoxInsertHorizontal" => self.ui.edit.vertical_text_box = false,
-            "TextBoxInsertVertical" => self.ui.edit.vertical_text_box = true,
-            _ => {}
-        }
-    }
-
-    /// The card of the folded group that is open, if one is: it counts as open only while the last pass or this one drew it, so a card whose button is not
-    /// drawn any more (another tab, a window with room for the group, the File view) is closed (`UiState::fold_card`).
-    pub(crate) fn open_fold_card(&self, ctx: &egui::Context) -> Option<egui::Id> {
-        let (card, pass) = self.ui.fold_card?;
-        (ctx.cumulative_pass_nr().saturating_sub(pass) <= 1).then_some(card)
-    }
-
-    /// Whether a menu is open, or the card of a folded group: the keys of the drawing stand aside, as Escape closes it first. (The card is not in egui's
-    /// memory of open popups: a menu over it must be.)
-    pub(crate) fn menu_open(&self, ctx: &egui::Context) -> bool {
-        egui::Popup::is_any_open(ctx) || self.open_fold_card(ctx).is_some()
-    }
-
-    /// A check box's state: whether what its command toggles is on.
-    pub(crate) fn check_state(&self, ctl: &Ctl) -> bool {
-        match ctl.command {
-            Some("view.rulers") => self.ui.show_rulers,
-            Some("view.grid") => self.ui.show_grid,
-            Some("view.guides") => self.ui.show_guides,
-            Some("view.connectionPoints") => self.ui.show_connection_points,
-            // The drawing's AutoConnect box (the program's setting over it: off, the box is shown clear).
-            Some("view.autoConnect") => self.autoconnect_box(),
-            // The drawing's Page Breaks box, and the page's Avoid Page Breaks (`relayout_ui.rs`).
-            Some("view.pageBreaks") => self.page_breaks_box(),
-            Some("arrange.avoidPageBreaks") => self.avoid_breaks_checked(),
-            // A Snap & Glue option of the document (Dynamic Grid): the one its parameters name, as the document holds it now.
-            Some("snap.set") => self.snap_box_checked(ctl.args),
-            // Apply Theme to New Shapes: the person's setting (`theme.apply_to_new_shapes`).
-            Some("theme.apply_to_new_shapes") => self.session.apply_theme_to_new_shapes(),
-            // Allow Themes: ticked while no shape selected holds a theme lock (`format_fx.rs`).
-            Some("format.allowThemes") => self.themes_allowed(),
-            // Show Line Jumps: the page on view shows line jumps, read from the page as a press reads it (`ribbon/design.rs`).
-            Some("connector.line_jumps") => self.line_jumps_on(),
-            // A Reroute choice of a connector's menu: the one the connectors selected have (`edit/legs.rs`).
-            Some("connector.reroute") => {
-                serde_json::from_str::<Value>(ctl.args).ok().and_then(|v| v["mode"].as_str().map(str::to_owned)).as_deref() == self.selected_reroute()
-            }
-            // Lock Container: every container selected is locked (`container_ui.rs`).
-            Some("window.containerDo") => self.container_locked(),
-            // Hide Picture: the picture of the position selected is hidden (`org_ui.rs`).
-            Some("window.orgChartDo") => self.org_picture_hidden(),
-            // Change Style's Apply Automatic Layouts to Shape Styles: the window's own mark.
-            Some("window.orgChartAutoLayout") => self.ui.org_auto_layout,
-            Some("window.shapes") => !self.ui.shapes_collapsed,
-            Some("window.fullScreen") => self.is_full_screen(),
-            Some("window.pane") => self.pane_checked(ctl.args),
-            // External Data Window: whether the window is open, below the drawing or in the right dock (`external_data/`).
-            Some("window.externalData") => self.external_data_shown(),
-            // Autolink After Refresh: the refreshes the window makes link the rows they add (`refresh_data.rs`).
-            Some("window.autolinkAfterRefresh") => self.ui.refresh.autolink,
-            // The View group of the ShapeSheet Design tab: Formulas and Values (`sheet/mod.rs`).
-            Some("window.sheetView") => self.sheet_view_checked(ctl.args),
-            // Reveal Tags (the pane's Show Markup box): the markers of the comments show on the page (`comments_ui.rs`).
-            Some("comment.markers") => self.comment_markers_on(),
-            // Apply after Linking Data to Shapes: the drawing's own setting, on when it says nothing.
-            Some("data_graphic.after_link") => self.session.document().is_none_or(diacraft_engine::graphic_after_link),
-            _ => false,
-        }
-    }
-
-    /// The window's context menu of the drawing area: the rows a right click offers (`spec::CANVAS_MENU`), the short menu of a click on no shape
-    /// (`spec::EMPTY_CANVAS_MENU`), and when the shapes selected are connectors the connector's own (`spec::CONNECTOR_MENU`).
-    /// A selection that holds a connector and another shape keeps the shape menu, which ends with the connector's routing rows.
-    pub(crate) fn canvas_menu_rows(&mut self, ui: &mut Ui) {
-        let cx = Cx { t: crate::theme::Tokens::get(ui.ctx()), tab: "canvas" };
-        // The menu of an open text has its own rows and nothing of a shape (`edit/text_menu.rs`).
-        let words = self.text_menu_shown();
-        let (rows, connector_rows) = if words {
-            (super::spec::TEXT_MENU, false)
-        } else if self.ui.edit.context_hit().is_none() {
-            (super::spec::EMPTY_CANVAS_MENU, false)
-        } else if self.selection_is_connectors() {
-            (super::spec::CONNECTOR_MENU, false)
-        } else if self.selection_has_lane() {
-            (super::spec::LANE_MENU, false)
-        } else if self.selection_is_swimlane_part() {
-            (super::spec::PHASE_MENU, false)
-        } else {
-            // A connector selected beside another shape adds the connector menu's routing rows to the shape menu's end.
-            (super::spec::CANVAS_MENU, self.selection_kinds() == (true, true))
-        };
-        // While the Developer tab is on, the menu's first row is Show ShapeSheet: the shape's sheet, or the page's where the click was on no shape.
-        let mut all: Vec<Ctl> = Vec::with_capacity(rows.len() + CONNECTOR_ROWS.len() + 1);
-        if self.ui.developer_tab && !words {
-            all.push(super::spec::CANVAS_SHOW_SHEET);
-        }
-        all.extend_from_slice(rows);
-        if connector_rows {
-            all.extend(super::spec::CONNECTOR_MENU.iter().filter(|c| CONNECTOR_ROWS.contains(&c.id)).copied());
-        }
-        // The shape under the click puts its own items above the usual rows, and those at the bottom of its menu below them (`shape_actions.rs`).
-        let own = self.current_page().zip(self.ui.edit.context_hit()).filter(|_| !words);
-        // Paste Special... is on the menu of an empty part of the page (its own short menu) and of a picture, after Paste, and not on a plain shape's (
-        // as the census saw them).
-        if own.is_some_and(|(page, id)| self.shape_is_picture(page, id))
-            && !all.iter().any(|ctl| ctl.id == super::spec::CANVAS_PASTE_SPECIAL.id)
-            && let Some(at) = all.iter().position(|ctl| ctl.id == "CanvasPaste")
-        {
-            all.insert(at + 1, super::spec::CANVAS_PASTE_SPECIAL);
-        }
-        let actions = own.map_or_else(Vec::new, |(page, id)| shape_actions::read(self, page, id));
-        // A shape with links, right-clicked alone, lists them by name in place of Hyperlink..., and Edit Hyperlinks... follows them (`link_rows.rs`).
-        let links = own.filter(|(_, id)| self.selection().iter().all(|s| s == id)).and_then(|(page, id)| link_rows::read(self, page, id));
-        if links.is_some() {
-            for item in all.iter_mut().filter(|item| item.id == "CanvasHyperlink") {
-                *item = super::spec::CANVAS_EDIT_HYPERLINKS;
-            }
-        }
-        // A menu taller than the window scrolls inside it.
-        let width =
-            menu_width(ui, &all, false).max(shape_actions::width(ui, &actions)).max(links.as_deref().map_or(0.0, |rows| link_rows::width(ui, rows)));
-        let cap = self.mini_menu_cap(ui.ctx().content_rect(), egui::Frame::popup(ui.style()).total_margin().sum().y);
-        menu_scroll::tall_menu_capped(ui, &cx.t, width, cap, |ui| {
-            if words {
-                self.text_menu_word_rows(ui, cx);
-            }
-            if let Some((page, id)) = own {
-                shape_actions::rows(self, ui, cx, page, id, &actions, false);
-            }
-            for item in &all {
-                if item.id == "CanvasHyperlink"
-                    && let (Some((page, id)), Some(links)) = (own, links.as_deref())
-                {
-                    link_rows::rows(self, ui, cx, page, id, links);
-                }
-                menu_row(self, ui, cx, item);
-            }
-            if let Some((page, id)) = own {
-                shape_actions::rows(self, ui, cx, page, id, &actions, true);
-            }
-        });
-    }
-
-    /// How far the control is pressed: the tool in use, or the style or alignment the selection has (`format.rs`).
-    pub(crate) fn ctl_pressed(&self, ctl: &Ctl) -> Pressed {
-        if self.is_current_tool(ctl.command) { Pressed::On } else { self.press_state(ctl.press) }
-    }
-
-    /// Runs the command a ribbon control names with the parameters it carries, and tells the person if it fails.
-    pub(crate) fn run_ribbon_command(&mut self, ctx: &egui::Context, ctl: &Ctl) {
-        let Some(command) = ctl.command else { return };
-        // The open text's Paste goes into the box, and the text strip's own buttons do what they do (`edit/text_menu.rs`, `mini_toolbar/text.rs`).
-        if self.text_menu_run(ctx, ctl) || self.mini_text_run(ctx, ctl) {
-            return;
-        }
-        // A command that needs a file (`file.export` takes a path) asks for one with the native dialog first, as the File view does.
-        if command == "orgchart.import" {
-            self.open_employee_import();
-            return;
-        }
-        if command == "file.export" {
-            self.export_dialog(ctx);
-            return;
-        }
-        // Paste in the context menu goes where the right click was; from the ribbon and the keys the copies land a step from the originals.
-        if matches!(ctl.id, "CanvasPaste" | "ConnectorPaste" | "CanvasPasteSpecial")
-            && let Some((x, y)) = self.ui.edit.context_at()
-        {
-            self.run_ribbon_params(ctx, command, &json!({"x": x, "y": y}));
-            return;
-        }
-        // A box of the ShapeSheet window's View group sends the other way from how it is; the right-click row opens the sheet of the shape under the click, or the page's.
-        if command == "window.sheetView" {
-            let params = self.sheet_view_press(ctl.args);
-            self.run_ribbon_params(ctx, command, &params);
-            return;
-        }
-        // Edit Text in the shape's or a connector's menu opens the text of the shape right-clicked, and Show Linked Row goes to that shape's row.
-        if names_the_shape_clicked(ctl) {
-            let params = self.ui.edit.context_hit().map_or_else(|| json!({}), |id| json!({ "id": id }));
-            self.run_ribbon_params(ctx, command, &params);
-            return;
-        }
-        if ctl.id == "CanvasShowShapeSheet" {
-            let params = match self.ui.edit.context_hit() {
-                Some(id) => json!({"of": "shape", "id": id}),
-                None => json!({"of": "page"}),
-            };
-            self.run_ribbon_params(ctx, command, &params);
-            return;
-        }
-        // Delete acts on the selection and takes the connectors glued to it along (`edit/keys.rs`).
-        if command == "shape.delete" {
-            self.delete_selection();
-            return;
-        }
-        // Auto Size is a toggle of the page on view: the control sends the state it is not in.
-        if ctl.press == Press::AutoSize {
-            let on = !self.auto_size_on();
-            self.run_ribbon_params(ctx, command, &json!({"on": on}));
-            return;
-        }
-        // The Insert tab's Pages group works on the page on view (`page_tabs.rs`), New Page's own part as its Blank Page does; Background Page... opens Page Setup with the parameters it carries.
-        if matches!(ctl.id, "BlankPageInsertMenu" | "BlankPageInsert" | "DuplicateThisPage" | "InsertPage") {
-            self.run_pages_control(ctx, ctl.id);
-            return;
-        }
-        // Apply Theme to New Shapes is the person's setting: the box sends the state it is not in.
-        if command == "theme.apply_to_new_shapes" {
-            let on = !self.session.apply_theme_to_new_shapes();
-            self.run_ribbon_params(ctx, command, &json!({"on": on}));
-            return;
-        }
-        // The Design tab's connector and theme commands name the page on view, and a style the connectors selected (`ribbon/design.rs`).
-        if matches!(
-            command,
-            "connector.style" | "connector.line_jumps" | "connector.reroute" | "connector.reset" | "theme.apply" | "theme.embellishment"
-        ) {
-            match self.design_params(ctl) {
-                Ok(params) => self.run_ribbon_params(ctx, command, &params),
-                Err(why) => self.set_notice(&why),
-            }
-            return;
-        }
-        // So is a check box of a Snap & Glue option (Dynamic Grid): it sends `snap.set` with the option the other way from how the document has it.
-        if ctl.kind == Kind::Check && command == "snap.set" {
-            match self.snap_box_toggle(ctl.args) {
-                Some(params) => self.run_ribbon_params(ctx, command, &params),
-                None => self.set_notice(&format!("internal error: `{}` names no Snap & Glue option; please report this bug", ctl.id)),
-            }
-            return;
-        }
-        let params = if ctl.args.is_empty() {
-            json!({})
-        } else {
-            match serde_json::from_str::<Value>(ctl.args) {
-                Ok(params) => params,
-                Err(e) => {
-                    self.set_notice(&format!("internal error: the parameters of `{}` are not JSON ({e}); please report this bug", ctl.id));
-                    return;
-                }
-            }
-        };
-        self.run_ribbon_params(ctx, command, &params);
-    }
-
-    /// Runs `command` with `params` for a ribbon control, and tells the person if it fails.
-    pub(crate) fn run_ribbon_params(&mut self, ctx: &egui::Context, command: &str, params: &Value) {
-        // The page commands of the Design tab's Page Setup group work on the page in view, as the marks of their menus read it: left to the engine they would work on the first page
-        // that is not a background, and a background page is set up by showing it.
-        let named;
-        let params = match self.current_page() {
-            Some(page)
-                if matches!(command, "page.size" | "page.orientation" | "page.auto_size" | "page.fit_to_drawing") && params.get("page").is_none() =>
-            {
-                let mut with_page = params.clone();
-                if let Some(map) = with_page.as_object_mut() {
-                    map.insert("page".to_owned(), json!(page));
-                }
-                named = with_page;
-                &named
-            }
-            _ => params,
-        };
-        match self.execute(command, params) {
-            // Fit to Drawing on a page that shows no shape changes nothing: the engine's words say why.
-            Ok(answer) if command == "page.fit_to_drawing" && answer["fitted"] == json!(false) => {
-                if let Some(says) = answer["says"].as_str() {
-                    self.set_notice(says);
-                }
-            }
-            // A size or an orientation chosen by hand, or a page fitted to its drawing: the whole page is put in view.
-            Ok(_) if matches!(command, "page.size" | "page.orientation" | "page.fit_to_drawing") => self.fit_page_to_window(),
-            Ok(_) => {}
-            Err(e) => self.set_notice(&e.to_string()),
-        }
-        ctx.request_repaint();
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    /// The row that adds and removes the paper reads what a press on it does; the row of another command keeps its caption.
-    #[test]
-    fn menu_item_now_reads_remove_paper_on_a_page_that_has_the_paper() {
-        let mut session = diacraft_engine::Session::new();
-        session.execute("file.new", &json!({})).unwrap();
         let mut app = DiacraftApp::new(session, None);
         let paper =
             Ctl { label: "Add Paper", command: Some("format.paper"), ..super::super::spec::c("AddPaper", icons::Icon::of(icons::Base::Rect)) };
-        let other = Ctl { command: Some("format.backgroundColor"), label: "Background Color", ..paper };
-        assert_eq!(menu_item_now(&app, &paper).label, "Add Paper");
-        app.execute("page.design_background", &json!({ "design": "sketch-paper" })).unwrap();
-        assert_eq!(menu_item_now(&app, &paper).label, "Remove Paper");
-        assert_eq!(menu_item_now(&app, &paper).command, Some("format.paper"));
-        assert_eq!(menu_item_now(&app, &other).label, "Background Color");
-    }
-
-    /// The Insert tab's Text Box button keeps the table's caption "Text Box" as its face after Vertical Text Box is chosen, while its own part runs the
-    /// vertical tool and its name and tip follow the row chosen last.
-    #[test]
-    fn the_text_box_button_keeps_its_caption_after_vertical_is_chosen() {
-        let mut session = diacraft_engine::Session::new();
-        session.execute("file.new", &json!({})).unwrap();
-        let mut app = DiacraftApp::new(session, None).with_language_override("en");
-        app.follow_display_language();
-        let split = spec::tab_by_label("Insert")
-            .and_then(|tab| tab.groups.iter().flat_map(|group| group.top_level()).find(|ctl| ctl.id == TEXT_BOX_SPLIT))
-            .expect("the Insert tab holds the Text Box button");
-        assert_eq!(own_part(&app, split).label, "Text Box", "a new window's face");
-        assert_eq!(own_part_name(&app, split), "Draw Horizontal Text Box", "a new window's name and tip");
-        app.ui.edit.vertical_text_box = true;
-        let face = own_part(&app, split);
-        assert_eq!(face.label, "Text Box", "the face keeps the table's caption");
-        assert_eq!(face.command, Some("tool.vertical_text"), "and runs the row chosen last");
-        assert_eq!(own_part_name(&app, split), "Vertical Text Box", "while its name and tip follow the row");
-    }
-
-    #[test]
-    fn a_submenu_is_as_tall_as_the_window_lets_it_be_and_never_less_than_four_rows() {
-        assert_eq!(submenu_height(900.0), 876.0);
-        assert_eq!(submenu_height(800.0), 776.0);
-        assert_eq!(submenu_height(320.0), 296.0, "the app's least window");
-        assert_eq!(submenu_height(100.0), SUBMENU_MIN_HEIGHT);
-        for odd in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1.0, 0.0] {
-            assert_eq!(submenu_height(odd), SUBMENU_MIN_HEIGHT, "{odd}");
-        }
-    }
-
-    /// The right if the whole list fits there, else the left if it does, else the side with more room, cut to that room and never to less than the least.
-    #[test]
-    fn a_list_opens_on_the_side_with_room_for_it_and_is_cut_only_where_neither_has() {
-        assert_eq!(submenu_placement(400.0, 100.0, 300.0), (Side::Right, 300.0), "room on the right: the right, whole");
-        assert_eq!(submenu_placement(300.0, 900.0, 300.0), (Side::Right, 300.0), "just enough on the right");
-        assert_eq!(submenu_placement(120.0, 400.0, 300.0), (Side::Left, 300.0), "the right is too narrow, the left is not");
-        assert_eq!(submenu_placement(120.0, 260.0, 300.0), (Side::Left, 260.0), "neither: the side with more room, cut to it");
-        assert_eq!(submenu_placement(260.0, 120.0, 300.0), (Side::Right, 260.0), "neither: the right has more");
-        assert_eq!(submenu_placement(200.0, 200.0, 300.0), (Side::Right, 200.0), "a tie goes to the right");
-        assert_eq!(submenu_placement(40.0, 60.0, 300.0), (Side::Left, SUBMENU_MIN_WIDTH), "no room to speak of: the least a list is cut to");
-        assert_eq!(submenu_placement(40.0, 60.0, 100.0), (Side::Left, 100.0), "never wider than it wants");
-        for odd in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -50.0] {
-            let (_, width) = submenu_placement(odd, odd, 300.0);
-            assert!(width.is_finite() && (0.0..=300.0).contains(&width), "{odd}: {width}");
-            let (_, width) = submenu_placement(100.0, 100.0, odd);
-            assert!(width.is_finite() && width >= 0.0, "{odd}: {width}");
-        }
-    }
 }

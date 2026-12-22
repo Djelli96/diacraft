@@ -1,37 +1,14 @@
 //! A new one-dimensional shape of a geometry of its own that is glued at no end, written as the polyline or the path it draws ([`crate::write::poly`] says which shapes, and how the
-//! points are placed). **A glued one is a connector** (a polyline has no glue another program keeps; [`super::Editor::connector_text`]).
-//!
-//! The element is a `draw:polyline` of `draw:points` (a `draw:path` of `svg:d` when a row is a curve) in a view box of the box of its outline, with the style of the segment as a `draw:line`
-//! has it (its stroke, its dash, its line ends: [`super::Editor::line_text`] writes the same style), its layer, its name, its text and its alt text. **What the element cannot say is tier 2**:
-//! the reader gives it back as a 2-D shape of its box, and DiaCraft's data carries the segment's frame (its ends, the pose they work out) and its geometry over that shape
-//! ([`native::Frame::Segment`]), with the fingerprint of the outline written, so that a polyline another program edits is told and the markup then stands (`ext::tier3`).
-
-use super::{Editor, Element, NewShape, NewWrote, TierCtx, WriteError, native, refuse, standard_connection};
 use crate::ext::fingerprint::{Outline, OutlineKind, outline_fp};
 use crate::read::names::Ns;
 use crate::write::compare::PageDiff;
 use crate::write::emit::Pfx;
 use crate::write::poly::{Placed, inches};
-
-impl Editor<'_, '_> {
-    /// A new segment written as its outline: the element `placed` says, in the page's coordinates. See the module documentation.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn poly_text(
         &mut self,
-        n: &NewShape,
-        diff: &PageDiff,
-        pfx: &Pfx,
-        id: Option<&str>,
-        z: Option<i64>,
-        tc: &TierCtx<'_>,
         placed: &Placed,
     ) -> Result<Element, WriteError> {
-        let sheet = &*n.shape.sheet;
-        if n.shape.name_u.as_deref().is_some_and(crate::write::splice::has_bad_char)
-            || n.shape.name.as_deref().is_some_and(crate::write::splice::has_bad_char)
-        {
-            return refuse(crate::write::splice::WORDS_XML_CHAR);
-        }
         let parent = self.parent_of(sheet)?;
         let kept_body = std::mem::take(&mut self.kept.body);
         let kept_before = std::mem::take(&mut self.kept.before);
@@ -61,25 +38,12 @@ impl Editor<'_, '_> {
             frame: native::Frame::Segment,
             style: &style_names,
             display: Some(&display),
-            geometry: false,
-            outline_sections: 1,
-            picture: false,
-            // (The reader gives a polyline the four standard connection rows, as it gives every shape: a segment that holds none has them said gone.)
-            connection: !sheet.sections.iter().any(|s| s.name.as_str() == "Connection") || standard_connection(sheet),
-            connector: false,
-            route: None,
-            glued: [false, false],
             text: &plain,
             text_native,
             format: self.format_written(diff, n, &plain, text_native),
-            picture_bytes: None,
-            expected: diacraft_doc::ShapeType::Shape,
             name: n.shape.name_u.as_deref(),
             layer: layer_row,
             outline: Some(outline_fp(&outline)),
-            object: false,
-        };
-        // (It is glued at no end: the caller wrote a glued segment as a connector.)
         let (tier2, dia) = self.extension_of(n, &native, tc)?;
         let (graphic, paragraph) = match &asread {
             Some(_) => (self.graphic_style((asread.as_ref(), &n.shape), ops, &dia, parent.as_deref())?, None),

@@ -14,8 +14,6 @@ use crate::report::{ELEMENT_UNKNOWN, TEXT_CUT, TEXT_MARKER_INVALID};
 use crate::sheet::SheetRows;
 use crate::values::{text_of, whole};
 
-/// The line break of the model's text.
-const LINE_BREAK: char = '\u{2028}';
 
 /// The rows a text's markers may name: its shape's own, and those of the master's shape it stands for.
 #[derive(Clone, Copy)]
@@ -24,8 +22,6 @@ pub(crate) struct TextRows<'r> {
     pub master: Option<&'r SheetRows>,
 }
 
-/// The kinds of marker, by the section each names a row of.
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum Marker {
     Character,
     Paragraph,
@@ -34,31 +30,8 @@ enum Marker {
 
 impl Marker {
     fn of(local: &str) -> Option<Marker> {
-        match local {
-            "cp" => Some(Marker::Character),
-            "pp" => Some(Marker::Paragraph),
-            "tp" => Some(Marker::Tabs),
-            _ => None,
-        }
-    }
-
     fn part(self, ix: u32) -> TextPart {
-        match self {
-            Marker::Character => TextPart::Cp(ix),
-            Marker::Paragraph => TextPart::Pp(ix),
-            Marker::Tabs => TextPart::Tp(ix),
-        }
-    }
-
     fn rows(self, of: &SheetRows) -> &[u32] {
-        match self {
-            Marker::Character => &of.character,
-            Marker::Paragraph => &of.paragraph,
-            Marker::Tabs => &of.tabs,
-        }
-    }
-}
-
 impl TextRows<'_> {
     /// Whether the shape has the row `ix`. Row 0 is always there: a style gives it.
     fn has(&self, marker: Marker, ix: u32) -> bool {
@@ -86,21 +59,7 @@ struct Made {
     /// A paragraph starts here: at the start of the text and after each paragraph's end.
     at_start: bool,
     cut: bool,
-}
-
-impl Made {
-    /// Adds characters, as many as the limit leaves.
     fn add(&mut self, text: &str) {
-        for c in text.chars() {
-            if self.characters >= self.most {
-                self.cut = true;
-                return;
-            }
-            self.characters = self.characters.saturating_add(1);
-            self.at_start = c == '\n';
-            // A carriage return survives the parser only where the file wrote it as a reference: a line break.
-            self.run.push(if c == '\r' { LINE_BREAK } else { c });
-        }
     }
 }
 

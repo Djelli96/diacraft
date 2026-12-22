@@ -23,57 +23,28 @@ use super::save::written_len;
 use super::weigh::Weigh;
 use super::{BlobId, BlobSink, CodecError};
 
-/// A cap of the model a drawing is past: what, in the words the save uses of it, and the most there may be.
-pub type Broken = (&'static str, u64);
 
-/// The figures of a drawing that its save is held to ([the module](self)). Each is at the least what the save makes, and saturating.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SaveFigures {
-    /// Bytes the open of the file is charged, at the least as far as the price of each element goes: [`held_bytes_of`](super::held_bytes_of)'s prices for each place a file says an
-    /// object, the characters of the strings, and a formula's parsed nodes. An open is charged some times this, which the guard's factor covers.
-    pub charge: u64,
-    /// Bytes of the largest XML part.
-    pub part_bytes: u64,
-    /// Bytes of every XML part.
-    pub package_bytes: u64,
-    /// XML items of every part.
-    pub items: u64,
-    /// XML items of the largest page or master part.
-    pub part_items: u64,
-    /// XML items of the largest top-level shape, with what it holds.
-    pub child_items: u64,
-    /// XML items of the document part.
-    pub document_items: u64,
-    /// Bytes of the blobs: the pictures, the themes, the parts of another format and the fill images, each allocation once.
-    pub blob_bytes: u64,
-    /// How many blobs.
-    pub blobs: u64,
-    /// The parts of the package besides the blobs: the document part, the pages and the masters.
-    pub parts: u64,
-    /// A cap of the model the drawing is past, the first the walk met.
-    pub broken: Option<Broken>,
+/// What the overhead of the XML of an element is at the most, besides its attributes and its text: the name, with the prefix, opened and closed.
+pub(super) const ELEMENT_XML: u64 = 48;
+/// What an attribute's name, its quotes and its blank are at the most.
+pub(super) const ATTR_XML: u64 = 16;
+/// What the record of a blob in the document part's list is, in bytes of XML and in items, at the most.
+const BLOB_XML: u64 = 256;
+const BLOB_ITEMS: u64 = 8;
+
+thread_local! {
+    static SCANNED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
-impl SaveFigures {
-    /// The figures of the drawing an edit of this one made, which added `growth`: these, and the growth, with nothing taken away.
-    #[must_use]
-    pub fn after(&self, growth: &SaveGrowth) -> SaveFigures {
-        let add = u64::saturating_add;
-        SaveFigures {
-            charge: add(self.charge, growth.charge),
-            part_bytes: add(self.part_bytes, growth.bytes),
-            package_bytes: add(self.package_bytes, growth.bytes),
-            items: add(self.items, growth.items),
-            part_items: add(self.part_items, growth.items),
-            child_items: add(self.child_items, growth.items),
-            document_items: add(self.document_items, growth.items),
-            blob_bytes: add(self.blob_bytes, growth.blob_bytes),
-            blobs: add(self.blobs, growth.blobs),
-            parts: growth.parts,
-            broken: self.broken.or(growth.broken),
-        }
-    }
-}
+/// A string of this many bytes or more is measured once for the places that share it: a walk reads what the drawing holds, and not each place that says it.
+const LONG: usize = 1 << 10;
+
+/// The names a cap of a list of cells is said by.
+pub(super) const CELLS_MOST: (usize, &str) = (MAX_CELLS_PER_CONTAINER, "cells in one place");
+/// The most sections a sheet holds.
+pub(super) const SECTIONS_MOST: (usize, &str) = (MAX_SECTIONS_PER_SHEET, "sections in a sheet");
+/// The most rows a section holds.
+pub(super) const ROWS_MOST: (usize, &str) = (MAX_ROWS_PER_SECTION, "rows in a section");
 
 /// What an edit added to a drawing, at the most ([`save_growth`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -115,55 +86,18 @@ pub(super) struct Gauge {
     pub part_seen: HashSet<usize>,
     pub broken: Option<Broken>,
 }
-
-/// What the overhead of the XML of an element is at the most, besides its attributes and its text: the name, with the prefix, opened and closed.
-pub(super) const ELEMENT_XML: u64 = 48;
-/// What an attribute's name, its quotes and its blank are at the most.
-pub(super) const ATTR_XML: u64 = 16;
-/// What the record of a blob in the document part's list is, in bytes of XML and in items, at the most.
-const BLOB_XML: u64 = 256;
-const BLOB_ITEMS: u64 = 8;
-
-fn long(s: &str) -> u64 {
-    u64::try_from(s.len()).unwrap_or(u64::MAX)
+/// What the gauge of a walk and its price hold at a moment, so that what a part or a child adds is the difference.
+#[derive(Clone, Copy)]
+struct Mark {
+    bytes: u64,
+    items: u64,
 }
 
-fn count(n: usize) -> u64 {
-    u64::try_from(n).unwrap_or(u64::MAX)
-}
+/// A cap of the model a drawing is past: what, in the words the save uses of it, and the most there may be.
+pub type Broken = (&'static str, u64);
 
-thread_local! {
-    static SCANNED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
-
-/// How many bytes of text the calling thread's gauges have read to measure its XML: the tests hold the work of a walk to the bytes the drawing holds, and not the places that share them.
-#[must_use]
-pub fn gauge_bytes_read() -> u64 {
-    SCANNED.with(std::cell::Cell::get)
-}
-
-/// A string of this many bytes or more is measured once for the places that share it: a walk reads what the drawing holds, and not each place that says it.
-const LONG: usize = 1 << 10;
-
-/// The bytes `text` is as the XML writes it, at the most: its escapes (the longest spelling of a character is six bytes), or base64 when it has a character XML forbids.
-pub(super) fn written(text: &str) -> u64 {
-    SCANNED.with(|c| c.set(c.get().saturating_add(long(text))));
-    let (mut escaped, mut forbidden) = (0u64, false);
-    for c in text.chars() {
-        let n = match c {
-            '"' => 6,
-            '&' | '\n' | '\r' => 5,
-            '<' | '>' | '\t' => 4,
-            '\u{0}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => {
-                forbidden = true;
-                1
-            }
-            other => other.len_utf8() as u64,
-        };
-        escaped = escaped.saturating_add(n);
-    }
-    if forbidden { escaped.max(long(text).saturating_mul(4) / 3 + 4) } else { escaped }
-}
+/// The figures of a drawing that its save is held to ([the module](self)). Each is at the least what the save makes, and saturating.
+    /// Bytes the open of the file is charged, at the least as far as the price of each element goes: [`held_bytes_of`](super::held_bytes_of)'s prices for each place a file says an
 
 impl Gauge {
     /// An element with `attrs` attributes, and its text apart.
@@ -257,15 +191,40 @@ impl Gauge {
     }
 }
 
-/// A sink that numbers each byte string by its allocation, and keeps and reads none of it.
-#[derive(Default)]
 struct Numbered(HashMap<(usize, usize), u32>);
+fn long(s: &str) -> u64 {
+    u64::try_from(s.len()).unwrap_or(u64::MAX)
+}
 
-impl BlobSink for Numbered {
-    fn put(&mut self, bytes: &Arc<[u8]>, _media_type: &str) -> Result<BlobId, CodecError> {
-        let next = u32::try_from(self.0.len()).unwrap_or(u32::MAX);
-        Ok(BlobId(*self.0.entry((Arc::as_ptr(bytes).cast::<u8>().addr(), bytes.len())).or_insert(next)))
+fn count(n: usize) -> u64 {
+    u64::try_from(n).unwrap_or(u64::MAX)
+}
+
+/// How many bytes of text the calling thread's gauges have read to measure its XML: the tests hold the work of a walk to the bytes the drawing holds, and not the places that share them.
+#[must_use]
+pub fn gauge_bytes_read() -> u64 {
+    SCANNED.with(std::cell::Cell::get)
+}
+
+/// The bytes `text` is as the XML writes it, at the most: its escapes (the longest spelling of a character is six bytes), or base64 when it has a character XML forbids.
+pub(super) fn written(text: &str) -> u64 {
+    SCANNED.with(|c| c.set(c.get().saturating_add(long(text))));
+    let (mut escaped, mut forbidden) = (0u64, false);
+    for c in text.chars() {
+        let n = match c {
+            '"' => 6,
+            '&' | '\n' | '\r' => 5,
+            '<' | '>' | '\t' => 4,
+            '\u{0}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => {
+                forbidden = true;
+                1
+            }
+            other => other.len_utf8() as u64,
+        };
+        escaped = escaped.saturating_add(n);
     }
+    if forbidden { escaped.max(long(text).saturating_mul(4) / 3 + 4) } else { escaped }
+}
 }
 
 /// The bytes and the items of the document part of `doc`, as the save makes it ([`Encoder::document_part`] and [`Encoder::finish_document`]), but for the list of its blobs, which is counted with the blobs. It
@@ -351,13 +310,6 @@ fn document_blobs(gauge: &mut Gauge, doc: &Document, before: Option<&Document>) 
     for bytes in definitions.filter_map(|d| d.bytes.as_ref()).filter(|b| new(b)) {
         gauge.blob(bytes);
     }
-}
-
-/// What the gauge of a walk and its price hold at a moment, so that what a part or a child adds is the difference.
-#[derive(Clone, Copy)]
-struct Mark {
-    bytes: u64,
-    items: u64,
 }
 
 fn mark(w: &Weigh) -> Mark {
@@ -477,9 +429,3 @@ pub fn save_growth(before: &Document, next: &Document) -> SaveGrowth {
     }
 }
 
-/// The names a cap of a list of cells is said by.
-pub(super) const CELLS_MOST: (usize, &str) = (MAX_CELLS_PER_CONTAINER, "cells in one place");
-/// The most sections a sheet holds.
-pub(super) const SECTIONS_MOST: (usize, &str) = (MAX_SECTIONS_PER_SHEET, "sections in a sheet");
-/// The most rows a section holds.
-pub(super) const ROWS_MOST: (usize, &str) = (MAX_ROWS_PER_SECTION, "rows in a section");

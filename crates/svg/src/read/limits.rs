@@ -27,6 +27,23 @@ pub struct Limits {
     pub max_walked_bytes: u64,
 }
 
+/// What a read cost, in the units its loops walk.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Work {
+    /// Elements drawn, copies of a `use` counted.
+    pub elements: u64,
+    /// Shapes made, members counted.
+    pub shapes: u64,
+    /// Path segments after arcs become curves.
+    pub path_segments: u64,
+    /// Characters of text.
+    pub text_chars: u64,
+    /// The cost of the tests of selectors' compounds against elements.
+    pub css_tests: u64,
+    /// Bytes of elements read as they were drawn.
+    pub walked_bytes: u64,
+    /// Children looked at for the title and the description of an element.
+    pub alt_children: u64,
 impl Limits {
     /// The ceilings, which are also the defaults.
     pub const CEILING: Limits = Limits {
@@ -66,21 +83,4 @@ impl Default for Limits {
     }
 }
 
-/// What a read cost, in the units its loops walk.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Work {
-    /// Elements drawn, copies of a `use` counted.
-    pub elements: u64,
-    /// Shapes made, members counted.
-    pub shapes: u64,
-    /// Path segments after arcs become curves.
-    pub path_segments: u64,
-    /// Characters of text.
-    pub text_chars: u64,
-    /// The cost of the tests of selectors' compounds against elements.
-    pub css_tests: u64,
-    /// Bytes of elements read as they were drawn.
-    pub walked_bytes: u64,
-    /// Children looked at for the title and the description of an element.
-    pub alt_children: u64,
 }

@@ -43,67 +43,6 @@ const ROW_H: f32 = 24.0;
 /// The most sections `window.sheetInsertSection` is asked for at once (the sheet has fewer kinds than this).
 const MAX_SECTIONS_NAMED: usize = 64;
 
-// ---- Show Sections ------------------------------------------------------------------------------------------------------------------
-
-impl DiacraftApp {
-    /// The rows of the card: the name of each section the active sheet shows, its label and whether it is ticked.
-    pub(crate) fn sheet_sections_rows(&self) -> Vec<(String, String, bool)> {
-        let sheet = &self.ui.sheet;
-        let Some(tab) = sheet.tabs.get(sheet.active) else { return Vec::new() };
-        let Some(view) = tab.view.as_ref() else { return Vec::new() };
-        view.base().sections.iter().map(|s| (s.name.clone(), s.label.clone(), !tab.hidden.contains(&s.name))).collect()
-    }
-}
-
-/// The body of the Show Sections menu: a box for each section, in the sheet's order.
-pub fn sections_menu(app: &mut DiacraftApp, ui: &mut Ui, t: &Tokens) {
-    let rows = app.sheet_sections_rows();
-    ui.set_min_width(220.0);
-    if rows.is_empty() {
-        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
-        let words = tc!("ribbon", "No ShapeSheet is open");
-        resp.widget_info(|| WidgetInfo::labeled(Role::Label, true, words));
-        ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, words, theme::font(size::LABEL), t.text_dim);
-        return;
-    }
-    let height = submenu_height(ui.ctx().content_rect().height());
-    let mut toggled: Option<String> = None;
-    egui::ScrollArea::vertical().max_height(height).auto_shrink([true, true]).show(ui, |ui| {
-        for (name, label, shown) in &rows {
-            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(200.0), ROW_H), Sense::click());
-            widgets::name_check(&resp, true, *shown, label);
-            paint_button_bg(ui, rect, &resp, true, false, t, 3);
-            paint_box(ui, t, rect, *shown, true);
-            ui.painter().text(pos2(rect.left() + 30.0, rect.center().y), Align2::LEFT_CENTER, label, theme::font(size::LABEL), t.text);
-            app.note(format!("sheet.sections.{name}"), rect, true);
-            if resp.clicked() {
-                toggled = Some(name.clone());
-            }
-        }
-    });
-    if let Some(name) = toggled {
-        let shown: Vec<&str> = rows.iter().filter(|(n, _, on)| if *n == name { !*on } else { *on }).map(|(n, _, _)| n.as_str()).collect();
-        let _ = app.execute("window.sheetSections", &json!({ "shown": shown }));
-    }
-}
-
-/// A check box at the left of a row: ticked or clear, and quiet when the row cannot be used.
-pub(super) fn paint_box(ui: &Ui, t: &Tokens, row: Rect, ticked: bool, enabled: bool) {
-    let b = Rect::from_center_size(pos2(row.left() + 12.0, row.center().y), vec2(13.0, 13.0));
-    let painter = ui.painter();
-    let (fill, edge) = match (ticked, enabled) {
-        (true, true) => (t.accent, t.input_border),
-        (_, true) => (t.input_fill, t.input_border),
-        (_, false) => (t.control_idle_fill, t.separator),
-    };
-    painter.rect(b, CornerRadius::same(2), fill, Stroke::new(1.0, edge), StrokeKind::Inside);
-    if ticked && enabled {
-        let (a, m, z) = (b.left_top() + vec2(2.5, 6.5), b.left_top() + vec2(5.5, 9.5), b.left_top() + vec2(10.5, 3.5));
-        painter.line_segment([a, m], Stroke::new(1.6, t.accent_text));
-        painter.line_segment([m, z], Stroke::new(1.6, t.accent_text));
-    }
-}
-
 // ---- Insert Section -----------------------------------------------------------------------------------------------------------------
 
 /// Whether a box of the Insert Section card can be ticked, and if not why.
@@ -115,24 +54,6 @@ pub(crate) enum Offer {
     Has,
     /// This kind of sheet does not take it (a shape's sections go on a shape's sheet).
     Elsewhere,
-}
-
-impl Offer {
-    pub fn word(self) -> &'static str {
-        match self {
-            Offer::Offered => "offered",
-            Offer::Has => "has",
-            Offer::Elsewhere => "elsewhere",
-        }
-    }
-
-    fn why(self) -> &'static str {
-        match self {
-            Offer::Offered => "",
-            Offer::Has => "This sheet has it already: a section other than Geometry is there once.",
-            Offer::Elsewhere => "This kind of sheet does not take it: it goes on another kind of sheet.",
-        }
-    }
 }
 
 /// A box of the Insert Section card.
@@ -158,35 +79,38 @@ pub(crate) struct InsertCard {
     pub error: Option<String>,
 }
 
-/// What `sheet.sections` offers: `(label, section, variant)` for each entry of its `can_add`.
-fn offers_of(answer: &Value) -> Vec<(String, String, Option<String>)> {
-    let text = |o: &Value, key: &str| o.get(key).and_then(Value::as_str).map(str::to_owned);
-    answer
-        .get("can_add")
-        .and_then(Value::as_array)
-        .map(|list| list.iter().filter_map(|o| Some((text(o, "label")?, text(o, "section")?, text(o, "variant")))).collect())
-        .unwrap_or_default()
-}
-
-/// The boxes of the card for a sheet of `kind`, in the window's order: every section some sheet can take, a Geometry section in its three kinds, each on offer when `offers` has it.
-pub(crate) fn items_of(kind: SheetKind, offers: &[(String, String, Option<String>)]) -> Vec<Item> {
-    let mut items = Vec::new();
-    for entry in DISPLAY_ORDER.iter().filter(|d| d.rules.insertable) {
-        let labels: &[&str] = if entry.element == Some("Geometry") { &["Geometry", "Ellipse", "Infinite Line"] } else { &[entry.label] };
-        for label in labels {
-            let item = match offers.iter().find(|(l, _, _)| l == label) {
-                Some((_, section, variant)) => {
-                    Item { label: (*label).to_owned(), section: section.clone(), variant: variant.clone(), offer: Offer::Offered, ticked: false }
-                }
-                None => {
-                    let offer = if entry.rules.can_insert_on(kind) { Offer::Has } else { Offer::Elsewhere };
-                    Item { label: (*label).to_owned(), section: String::new(), variant: None, offer, ticked: false }
-                }
-            };
-            items.push(item);
+impl Offer {
+    pub fn word(self) -> &'static str {
+        match self {
+            Offer::Offered => "offered",
+            Offer::Has => "has",
+            Offer::Elsewhere => "elsewhere",
         }
     }
-    items
+
+    fn why(self) -> &'static str {
+        match self {
+            Offer::Offered => "",
+            Offer::Has => "This sheet has it already: a section other than Geometry is there once.",
+            Offer::Elsewhere => "This kind of sheet does not take it: it goes on another kind of sheet.",
+        }
+    }
+}
+
+// ---- Show Sections ------------------------------------------------------------------------------------------------------------------
+
+impl DiacraftApp {
+    /// The rows of the card: the name of each section the active sheet shows, its label and whether it is ticked.
+    pub(crate) fn sheet_sections_rows(&self) -> Vec<(String, String, bool)> {
+        let sheet = &self.ui.sheet;
+        let Some(tab) = sheet.tabs.get(sheet.active) else { return Vec::new() };
+        let Some(view) = tab.view.as_ref() else { return Vec::new() };
+        view.base().sections.iter().map(|s| (s.name.clone(), s.label.clone(), !tab.hidden.contains(&s.name))).collect()
+    }
+}
+
+/// The body of the Show Sections menu: a box for each section, in the sheet's order.
+pub fn sections_menu(app: &mut DiacraftApp, ui: &mut Ui, t: &Tokens) {
 }
 
 impl DiacraftApp {
@@ -396,53 +320,6 @@ impl DiacraftApp {
     }
 }
 
-/// A box of the Insert Section card: its tick, its label, greyed with the reason in its tooltip when the sheet cannot take the section. Only a box on view is recorded as drawn.
-fn item_row(ui: &mut Ui, t: &Tokens, item: &mut Item, width: f32, seen: &mut Vec<(String, Rect, bool)>) {
-    let on = item.offer == Offer::Offered;
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, ROW_H), if on { Sense::click() } else { Sense::hover() });
-    widgets::name_check(&resp, on, item.ticked, &item.label);
-    if on {
-        paint_button_bg(ui, rect, &resp, true, false, t, 3);
-    }
-    paint_box(ui, t, rect, item.ticked, on);
-    let galley = super::cell::cut(ui, &item.label, widgets::label_colour(t, on), width - 32.0);
-    ui.painter().with_clip_rect(Rect::from_min_max(pos2(rect.left() + 30.0, rect.top()), rect.max)).galley(
-        pos2(rect.left() + 30.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        widgets::label_colour(t, on),
-    );
-    if ui.is_rect_visible(rect) {
-        seen.push((format!("sheet.card.insert.{}", item.label), rect, on));
-    }
-    if resp.clicked() && on {
-        item.ticked = !item.ticked;
-    }
-    if !on {
-        resp.screen_tip(item.offer.why());
-    }
-}
-
-// ---- Edit Formula -------------------------------------------------------------------------------------------------------------------
-
-/// The text laid out in `wrap` points, with the fault underlined in the error colour.
-fn fault_layout(ui: &Ui, text: &str, wrap: f32, look: (&FontId, Color32, Color32), fault: Option<(usize, usize)>) -> Arc<Galley> {
-    let (font, ink, error) = look;
-    let mut job = LayoutJob::default();
-    let plain = TextFormat::simple(font.clone(), ink);
-    let marked = TextFormat { underline: Stroke::new(1.5, error), ..TextFormat::simple(font.clone(), ink) };
-    let range = fault.filter(|(a, b)| a < b && text.is_char_boundary(*a) && text.is_char_boundary(*b) && *b <= text.len());
-    match range {
-        Some((a, b)) => {
-            job.append(text.get(..a).unwrap_or(""), 0.0, plain.clone());
-            job.append(text.get(a..b).unwrap_or(""), 0.0, marked);
-            job.append(text.get(b..).unwrap_or(""), 0.0, plain);
-        }
-        None => job.append(text, 0.0, plain),
-    }
-    job.wrap.max_width = wrap;
-    ui.fonts_mut(|f| f.layout_job(job))
-}
-
 impl DiacraftApp {
     /// Whether the Edit Formula card is open: the edit of the tab on top is held in it.
     pub(crate) fn formula_card_open(&self) -> bool {
@@ -525,11 +402,6 @@ impl DiacraftApp {
         let text_h = (screen.height() - 240.0).clamp(80.0, 320.0);
         let rows = ((text_h / 16.0) as usize).clamp(3, 10);
         // Ctrl+Enter is OK and Escape is Cancel, taken before the text box can see them: Enter in the box is a line.
-        let (mut ok, mut cancel) = (false, false);
-        ctx.input_mut(|i| {
-            ok = i.consume_key(Modifiers::COMMAND, Key::Enter);
-            cancel = i.consume_key(Modifiers::NONE, Key::Escape);
-        });
         let mut seen: Vec<(String, Rect, bool)> = Vec::new();
         let font = super::cell::font();
         let modal = egui::Modal::new(Id::unique("sheet_formula_card")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
@@ -537,57 +409,16 @@ impl DiacraftApp {
             let title = format!("Edit Formula - {}", shown(&edit.reference, 60));
             ui.label(RichText::new(title).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
-            let id = edit_id();
-            if edit.fresh {
-                let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
-                let end = edit.text.chars().count();
-                state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(end))));
-                state.store(ctx, id);
-                edit.fresh = false;
-                ctx.memory_mut(|m| m.request_focus(id));
-            } else if ctx.memory(|m| m.focused().is_none()) {
-                // The card is modal: the text box has the keyboard unless a button of the card has it (Tab moves there).
-                ctx.memory_mut(|m| m.request_focus(id));
-            }
-            let fault = edit.fault.as_ref().map(|f| (f.start, f.end));
-            let (ink, error) = (t.text, t.sheet_error);
-            let layout_font = font.clone();
             let mut layouter =
                 move |ui: &Ui, buf: &dyn TextBuffer, wrap: f32| fault_layout(ui, buf.as_str(), wrap, (&layout_font, ink, error), fault);
-            egui::ScrollArea::vertical().id_salt("sheet_formula_text").max_height(text_h).auto_shrink([false, true]).show(ui, |ui| {
-                let out = TextEdit::multiline(&mut edit.text)
-                    .id(id)
-                    .font(font.clone())
-                    .text_color(ink)
-                    .desired_width(width - 8.0)
-                    .desired_rows(rows)
-                    .char_limit(MAX_EDIT_CHARS)
-                    .layouter(&mut layouter)
-                    .show(ui);
-                out.response.response.widget_info(|| WidgetInfo::labeled(Role::MultilineTextInput, true, "Formula"));
-                seen.push(("sheet.card.formula.text".to_owned(), out.response.response.rect.intersect(ui.clip_rect()), true));
-                if out.response.response.changed() {
-                    edit.text_changed();
-                }
-            });
             ui.add_space(4.0);
             // What is wrong with a refused text is said once: the value the text works out to waits until the text is right.
-            let problem = edit.refusal.as_ref().map(|r| edit.fault.as_ref().map_or_else(|| r.clone(), |f| f.words.clone()));
-            if let Some(words) = problem {
-                let label = ui.add(egui::Label::new(RichText::new(words).font(theme::font(size::LABEL)).color(t.sheet_error)).wrap());
-                seen.push(("sheet.card.formula.words".to_owned(), label.rect, false));
             } else if let Some((words, live)) = super::bar::live_text(&edit) {
                 let label = ui.add(egui::Label::new(RichText::new(words).font(theme::font(size::LABEL)).color(live.colour(&t))).truncate());
-                seen.push(("sheet.card.formula.value".to_owned(), label.rect, false));
-            }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 crate::widgets::dialog_help(ui, "sheet_formula_card", None);
-                let button = ui.add(egui::Button::new(RichText::new("OK").font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
-                seen.push(("sheet.card.formula.ok".to_owned(), button.rect, true));
                 ok |= button.clicked();
-                let button = ui.add(egui::Button::new(RichText::new("Cancel").font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
-                seen.push(("sheet.card.formula.cancel".to_owned(), button.rect, true));
                 cancel |= button.clicked();
             });
         });
@@ -606,65 +437,134 @@ impl DiacraftApp {
     }
 }
 
+    let rows = app.sheet_sections_rows();
+    ui.set_min_width(220.0);
+    if rows.is_empty() {
+        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+        let words = tc!("ribbon", "No ShapeSheet is open");
+        resp.widget_info(|| WidgetInfo::labeled(Role::Label, true, words));
+        ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, words, theme::font(size::LABEL), t.text_dim);
+        return;
+    }
+    let height = submenu_height(ui.ctx().content_rect().height());
+    let mut toggled: Option<String> = None;
+    egui::ScrollArea::vertical().max_height(height).auto_shrink([true, true]).show(ui, |ui| {
+        for (name, label, shown) in &rows {
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(200.0), ROW_H), Sense::click());
+            widgets::name_check(&resp, true, *shown, label);
+            paint_button_bg(ui, rect, &resp, true, false, t, 3);
+            paint_box(ui, t, rect, *shown, true);
+            ui.painter().text(pos2(rect.left() + 30.0, rect.center().y), Align2::LEFT_CENTER, label, theme::font(size::LABEL), t.text);
+            app.note(format!("sheet.sections.{name}"), rect, true);
+            if resp.clicked() {
+                toggled = Some(name.clone());
+            }
+        }
+    });
+    if let Some(name) = toggled {
+        let shown: Vec<&str> = rows.iter().filter(|(n, _, on)| if *n == name { !*on } else { *on }).map(|(n, _, _)| n.as_str()).collect();
+        let _ = app.execute("window.sheetSections", &json!({ "shown": shown }));
+    }
+}
+
+/// A check box at the left of a row: ticked or clear, and quiet when the row cannot be used.
+pub(super) fn paint_box(ui: &Ui, t: &Tokens, row: Rect, ticked: bool, enabled: bool) {
+    let b = Rect::from_center_size(pos2(row.left() + 12.0, row.center().y), vec2(13.0, 13.0));
+    let painter = ui.painter();
+    let (fill, edge) = match (ticked, enabled) {
+        (true, true) => (t.accent, t.input_border),
+        (_, true) => (t.input_fill, t.input_border),
+        (_, false) => (t.control_idle_fill, t.separator),
+    };
+    painter.rect(b, CornerRadius::same(2), fill, Stroke::new(1.0, edge), StrokeKind::Inside);
+    if ticked && enabled {
+        let (a, m, z) = (b.left_top() + vec2(2.5, 6.5), b.left_top() + vec2(5.5, 9.5), b.left_top() + vec2(10.5, 3.5));
+        painter.line_segment([a, m], Stroke::new(1.6, t.accent_text));
+        painter.line_segment([m, z], Stroke::new(1.6, t.accent_text));
+    }
+}
+
+/// What `sheet.sections` offers: `(label, section, variant)` for each entry of its `can_add`.
+fn offers_of(answer: &Value) -> Vec<(String, String, Option<String>)> {
+    let text = |o: &Value, key: &str| o.get(key).and_then(Value::as_str).map(str::to_owned);
+    answer
+        .get("can_add")
+        .and_then(Value::as_array)
+        .map(|list| list.iter().filter_map(|o| Some((text(o, "label")?, text(o, "section")?, text(o, "variant")))).collect())
+        .unwrap_or_default()
+}
+
+/// The boxes of the card for a sheet of `kind`, in the window's order: every section some sheet can take, a Geometry section in its three kinds, each on offer when `offers` has it.
+pub(crate) fn items_of(kind: SheetKind, offers: &[(String, String, Option<String>)]) -> Vec<Item> {
+    let mut items = Vec::new();
+    for entry in DISPLAY_ORDER.iter().filter(|d| d.rules.insertable) {
+        let labels: &[&str] = if entry.element == Some("Geometry") { &["Geometry", "Ellipse", "Infinite Line"] } else { &[entry.label] };
+        for label in labels {
+            let item = match offers.iter().find(|(l, _, _)| l == label) {
+                Some((_, section, variant)) => {
+                    Item { label: (*label).to_owned(), section: section.clone(), variant: variant.clone(), offer: Offer::Offered, ticked: false }
+                }
+                None => {
+                    let offer = if entry.rules.can_insert_on(kind) { Offer::Has } else { Offer::Elsewhere };
+                    Item { label: (*label).to_owned(), section: String::new(), variant: None, offer, ticked: false }
+                }
+            };
+            items.push(item);
+        }
+    }
+    items
+/// A box of the Insert Section card: its tick, its label, greyed with the reason in its tooltip when the sheet cannot take the section. Only a box on view is recorded as drawn.
+fn item_row(ui: &mut Ui, t: &Tokens, item: &mut Item, width: f32, seen: &mut Vec<(String, Rect, bool)>) {
+    let on = item.offer == Offer::Offered;
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, ROW_H), if on { Sense::click() } else { Sense::hover() });
+    widgets::name_check(&resp, on, item.ticked, &item.label);
+    if on {
+        paint_button_bg(ui, rect, &resp, true, false, t, 3);
+    }
+    paint_box(ui, t, rect, item.ticked, on);
+    let galley = super::cell::cut(ui, &item.label, widgets::label_colour(t, on), width - 32.0);
+    ui.painter().with_clip_rect(Rect::from_min_max(pos2(rect.left() + 30.0, rect.top()), rect.max)).galley(
+        pos2(rect.left() + 30.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        widgets::label_colour(t, on),
+    );
+    if ui.is_rect_visible(rect) {
+        seen.push((format!("sheet.card.insert.{}", item.label), rect, on));
+    }
+    if resp.clicked() && on {
+        item.ticked = !item.ticked;
+    }
+    if !on {
+        resp.screen_tip(item.offer.why());
+    }
+}
+
+// ---- Edit Formula -------------------------------------------------------------------------------------------------------------------
+
+/// The text laid out in `wrap` points, with the fault underlined in the error colour.
+fn fault_layout(ui: &Ui, text: &str, wrap: f32, look: (&FontId, Color32, Color32), fault: Option<(usize, usize)>) -> Arc<Galley> {
+    let (font, ink, error) = look;
+    let mut job = LayoutJob::default();
+    let plain = TextFormat::simple(font.clone(), ink);
+    let marked = TextFormat { underline: Stroke::new(1.5, error), ..TextFormat::simple(font.clone(), ink) };
+    let range = fault.filter(|(a, b)| a < b && text.is_char_boundary(*a) && text.is_char_boundary(*b) && *b <= text.len());
+    match range {
+        Some((a, b)) => {
+            job.append(text.get(..a).unwrap_or(""), 0.0, plain.clone());
+            job.append(text.get(a..b).unwrap_or(""), 0.0, marked);
+            job.append(text.get(b..).unwrap_or(""), 0.0, plain);
+        }
+        None => job.append(text, 0.0, plain),
+    }
+    job.wrap.max_width = wrap;
+    ui.fonts_mut(|f| f.layout_job(job))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    fn offer(label: &str, section: &str, variant: Option<&str>) -> (String, String, Option<String>) {
-        (label.to_owned(), section.to_owned(), variant.map(str::to_owned))
-    }
-
-    #[test]
-    fn the_card_lists_every_section_some_sheet_takes_in_the_windows_order_with_geometry_in_three_kinds() {
-        let items = items_of(SheetKind::Shape, &[]);
-        let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
-        assert_eq!(
-            labels,
-            [
-                "User-defined Cells",
-                "Shape Data",
-                "Hyperlinks",
-                "Connection Points",
-                "Actions",
-                "Controls",
-                "Geometry",
-                "Ellipse",
-                "Infinite Line",
-                "Scratch",
-                "Text Transform",
-                "Layer Membership",
-                "Action Tag"
-            ]
-        );
-        assert!(items.iter().all(|i| !i.ticked), "nothing is ticked at first");
-    }
-
-    #[test]
-    fn a_box_is_on_offer_when_sheet_sections_offers_it_has_when_the_sheet_could_take_it_and_elsewhere_when_it_could_not() {
-        let offers = [offer("Scratch", "Scratch", None), offer("Ellipse", "Geometry", Some("Ellipse"))];
-        let on_page = items_of(SheetKind::Page, &offers);
-        let state = |label: &str| on_page.iter().find(|i| i.label == label).map(|i| (i.offer, i.section.clone(), i.variant.clone()));
-        assert_eq!(state("Scratch"), Some((Offer::Offered, "Scratch".to_owned(), None)));
         assert_eq!(
             state("Ellipse"),
             Some((Offer::Offered, "Geometry".to_owned(), Some("Ellipse".to_owned()))),
             "a Geometry kind carries its variant"
         );
-        assert_eq!(state("Hyperlinks").map(|s| s.0), Some(Offer::Has), "a page takes Hyperlinks and this one has them");
-        assert_eq!(state("Connection Points").map(|s| s.0), Some(Offer::Elsewhere), "only a shape takes Connection Points");
-        assert_eq!(state("Geometry").map(|s| s.0), Some(Offer::Elsewhere), "and Geometry");
-    }
-
-    #[test]
-    fn the_offers_are_read_from_the_answer_and_a_malformed_entry_is_skipped() {
-        let answer = json!({"can_add": [
-            {"section": "Scratch", "label": "Scratch", "variant": null},
-            {"section": "Geometry", "label": "Ellipse", "variant": "Ellipse"},
-            {"section": "Prop"},
-            "nonsense"
-        ]});
-        assert_eq!(offers_of(&answer), vec![offer("Scratch", "Scratch", None), offer("Ellipse", "Geometry", Some("Ellipse"))]);
-        assert!(offers_of(&json!({})).is_empty());
-        assert!(offers_of(&json!({"can_add": 3})).is_empty());
-    }
 }

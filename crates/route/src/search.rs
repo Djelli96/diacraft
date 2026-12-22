@@ -32,85 +32,11 @@ const BAD_END: &str = "an end is not a finite point within the limit";
 const SAME_POINT: &str = "the two ends are at one point";
 const TOO_MANY_POINTS: &str = "the route has more than 48 points";
 
-// ------------------------------------------------------------------------------------------------------------------------------------------------------------------
-// The small functions the proofs are about.
-
-/// The number of the state at line `line_x` of the x lines and `line_y` of `lines` y lines, arriving by `way`: `None` for a line or a way that is not one and when the number
-/// does not fit. Different states have different numbers.
-pub fn state_index(line_x: u32, line_y: u32, way: u8, lines: u32) -> Option<u32> {
-    if line_y >= lines || way >= 4 {
-        return None;
-    }
-    let cell = line_x.checked_mul(lines)?.checked_add(line_y)?;
-    cell.checked_mul(4)?.checked_add(u32::from(way))
-}
-
-/// The state numbered `id` when there are `lines` y lines: its x line, its y line and the way it arrived by, the inverse of [`state_index`].
-fn unpack_id(id: u32, lines: usize) -> (usize, usize, Dir) {
-    let ny = lines.max(1);
-    let (cell, way) = ((id / 4) as usize, (id % 4) as usize);
-    (cell / ny, cell % ny, Dir::from_index(way))
-}
-
 /// The most segments the table of forced bends tries.
 const MAX_SEGMENTS: u32 = 6;
 
 fn build_table() -> [u8; 144] {
     let mut table = [MAX_SEGMENTS as u8; 144];
-    for h in 0..4usize {
-        for a in 0..4usize {
-            for sx in -1i32..=1 {
-                for sy in -1i32..=1 {
-                    let mut best = MAX_SEGMENTS as u8;
-                    if h == a && sx == 0 && sy == 0 {
-                        best = 0;
-                    }
-                    for m in 1..=MAX_SEGMENTS {
-                        for code in 0..3u32.pow(m) {
-                            let (mut prev, mut c, mut bends, mut mask) = (h, code, 0u8, 0u8);
-                            for _ in 0..m {
-                                let rel = (c % 3) as usize;
-                                c /= 3;
-                                prev = (prev + [0usize, 1, 3].get(rel).copied().unwrap_or(0)) % 4;
-                                bends += u8::from(rel != 0);
-                                mask |= 1 << prev;
-                            }
-                            let xok = match (mask & 1 != 0, mask & 4 != 0) {
-                                (true, true) => true,
-                                (true, false) => sx == 1,
-                                (false, true) => sx == -1,
-                                (false, false) => sx == 0,
-                            };
-                            let yok = match (mask & 2 != 0, mask & 8 != 0) {
-                                (true, true) => true,
-                                (true, false) => sy == 1,
-                                (false, true) => sy == -1,
-                                (false, false) => sy == 0,
-                            };
-                            if prev == a && xok && yok {
-                                best = best.min(bends);
-                            }
-                        }
-                    }
-                    let i = ((h * 4 + a) * 3 + (sx + 1) as usize) * 3 + (sy + 1) as usize;
-                    if let Some(slot) = table.get_mut(i) {
-                        *slot = best;
-                    }
-                }
-            }
-        }
-    }
-    table
-}
-
-/// The fewest bends a route needs from a point where it arrived heading `from` to a point `(dx, dy)` away that it must arrive at heading `arrive`, on a plane with nothing
-/// in it: a lower bound on the bends of any route between them, however the boxes lie. It depends on the signs of `dx` and `dy` alone (with a dead band of a billionth).
-pub fn forced_bends(from: Dir, arrive: Dir, dx: f64, dy: f64) -> u8 {
-    static TABLE: OnceLock<[u8; 144]> = OnceLock::new();
-    let table = TABLE.get_or_init(build_table);
-    let i = ((from.index() * 4 + arrive.index()) * 3 + (sign(dx) + 1) as usize) * 3 + (sign(dy) + 1) as usize;
-    table.get(i).copied().unwrap_or(0)
-}
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------------
 // The first try's test.
@@ -118,62 +44,8 @@ pub fn forced_bends(from: Dir, arrive: Dir, dx: f64, dy: f64) -> u8 {
 /// How far a leg is taken in from a box's edge before it counts as inside, so that a leg along an edge or ending on one does not enter it (the first try's own number).
 const INSET: f64 = 1.0e-6;
 
-/// Whether the leg `a` to `b` goes into the inside of `r` taken in by [`INSET`] (Liang and Barsky's clipping).
-fn clip_enters(a: Point, b: Point, r: &Rect) -> bool {
-    let (x0, x1, y0, y1) = (r.x0 + INSET, r.x1 - INSET, r.y0 + INSET, r.y1 - INSET);
-    if x0 >= x1 || y0 >= y1 {
-        return false;
-    }
-    let (mut t0, mut t1) = (0.0f64, 1.0f64);
-    for (p, d, lo, hi) in [(a.x, b.x - a.x, x0, x1), (a.y, b.y - a.y, y0, y1)] {
-        if d.abs() < 1.0e-300 {
-            if p < lo || p > hi {
-                return false;
-            }
-            continue;
-        }
-        let (u, v) = ((lo - p) / d, (hi - p) / d);
-        let (near, far) = if u < v { (u, v) } else { (v, u) };
-        t0 = t0.max(near);
-        t1 = t1.min(far);
-        if t0 >= t1 {
-            return false;
-        }
-    }
-    t0 < t1
-}
-
-/// Whether a leg of the route `points` goes into the box of an obstacle that does not let it through: the test the first try is kept by. A box in `exempt` is none. A leg
-/// that cannot be tested (a number that is not a point, a query that was cut, work that ran out) counts as entering one, so that the router is asked.
-pub fn enters_any(obstacles: &Obstacles, points: &[Point], exempt: &[u32], work: &mut Work) -> bool {
-    let mut hits = Vec::new();
-    for pair in points.windows(2) {
-        let (Some(a), Some(b)) = (pair.first(), pair.get(1)) else { continue };
-        if !(a.is_ok() && b.is_ok()) {
-            return true;
-        }
-        let cut = obstacles.query_into(&Rect::of(*a, *b), work, &mut hits);
-        if cut || work.is_spent() {
-            return true;
-        }
-        if hits.iter().any(|o| !exempt.contains(&o.id) && enters(*a, *b, o)) {
-            return true;
-        }
-    }
-    false
-}
-
-/// Whether the leg `a` to `b` goes into the box of obstacle `o` and `o` does not let it through: the test of [`enters_any`] for one leg and one obstacle.
-pub fn enters(a: Point, b: Point, o: &Obstacle) -> bool {
-    let level = (a.y - b.y).abs() <= EPS;
-    let upright = (a.x - b.x).abs() <= EPS;
-    let passes = match (level, upright) {
-        (true, false) => o.pass_level,
-        (false, true) => o.pass_upright,
-        _ => o.pass_level && o.pass_upright,
-    };
-    !passes && clip_enters(a, b, &o.rect)
-}
+/// The parent of a state with none.
+const NONE: u32 = u32::MAX;
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------------
 // The route.
@@ -187,168 +59,6 @@ enum Attempt {
     /// No end can leave at this clearance: a larger area would not help.
     NoStart,
     NoRoute,
-}
-
-/// Routes `request` round the `obstacles`, keeping off the `wires` as the `settings` say, charging `work`. See the crate's words.
-pub fn route(obstacles: &Obstacles, wires: &Wires, request: &Request, settings: &Settings, work: &mut Work) -> Outcome {
-    let (b, e) = (request.begin.at, request.end.at);
-    if !(b.is_ok() && e.is_ok()) {
-        return Outcome::Refused(BAD_END);
-    }
-    if b == e {
-        return Outcome::Refused(SAME_POINT);
-    }
-    let s = Clean::of(settings);
-    // One route takes at most its own share, and the edit's work is charged what it took.
-    let share = work.left().min(MAX_ROUTE_WORK);
-    let from_edit = share == work.left();
-    let mut mine = Work::new(share);
-    let outcome = route_levels(obstacles, wires, request, &s, &mut mine);
-    let paid = work.absorb(&mine);
-    if (mine.is_spent() && from_edit) || !paid {
-        work.exhaust();
-    }
-    outcome
-}
-
-fn route_levels(obstacles: &Obstacles, wires: &Wires, request: &Request, s: &Clean, work: &mut Work) -> Outcome {
-    let mut expanded = 0u64;
-    let flat = s.clearance.0 <= 0.0 && s.clearance.1 <= 0.0 && s.stub.0 <= 0.0 && s.stub.1 <= 0.0;
-    let levels: &[(Clearance, f64)] = if flat {
-        &[(Clearance::Full, 1.0)]
-    } else {
-        &[(Clearance::Full, 1.0), (Clearance::Half, 0.5), (Clearance::Quarter, 0.25), (Clearance::None, 0.0)]
-    };
-    for (level, factor) in levels {
-        for area_try in 0..2 {
-            let mut sc = Sc::new(obstacles, wires, request, s, *factor);
-            match attempt(&mut sc, area_try, work, &mut expanded) {
-                Err(Spent) => return Outcome::OutOfWork,
-                Ok(Attempt::NoStart) => break,
-                Ok(Attempt::NoRoute) => {}
-                Ok(Attempt::Found { points, cut }) => {
-                    if points.len() > MAX_ROUTE_POINTS {
-                        return Outcome::Refused(TOO_MANY_POINTS);
-                    }
-                    return Outcome::Routed { points, clearance: *level, cut };
-                }
-            }
-        }
-    }
-    Outcome::NoWay
-}
-
-/// The box round some points.
-fn round(points: &[Point]) -> Rect {
-    let first = points.first().copied().unwrap_or_default();
-    let mut r = Rect::of(first, first);
-    for p in points {
-        r = r.union(&Rect::of(*p, *p));
-    }
-    r
-}
-
-fn attempt(sc: &mut Sc<'_>, area_try: usize, work: &mut Work, expanded: &mut u64) -> Result<Attempt, Spent> {
-    let req = sc.req;
-    let begins = sc.leaves(&req.begin, work)?;
-    let ends = sc.leaves(&req.end, work)?;
-    if begins.is_empty() || ends.is_empty() {
-        return Ok(Attempt::NoStart);
-    }
-    sc.trim(&begins, &ends);
-
-    // The area: the box round the ends and their stubs, grown, then grown again to take in the obstacles that meet it.
-    let mut key: Vec<Point> = vec![req.begin.at, req.end.at];
-    key.extend(begins.iter().chain(&ends).map(|l| l.vertex));
-    let bbox = round(&key);
-    let m = sc.s.margin;
-    let mut area = if area_try == 0 { bbox.grown(m, m) } else { bbox.grown(bbox.width() + 3.0 * m, bbox.height() + 3.0 * m) };
-    let mut hits: Vec<Obstacle> = Vec::new();
-    for round_ in 0..=GROWTHS {
-        // The window is the area grown by the clearance: an obstacle whose grown box reaches into the area is one of its obstacles, though its box does not.
-        let window = area.grown(sc.cx, sc.cy);
-        let cut = sc.obstacles.query_capped(&window, work, &mut hits, MAX_AREA_VISITS);
-        if work.is_spent() || cut || hits.len() > MAX_AREA_OBSTACLES {
-            return Err(Spent);
-        }
-        if round_ == GROWTHS {
-            break;
-        }
-        let mut next = area;
-        for o in hits.iter().filter(|o| !sc.is_exempt(o.id)) {
-            next = next.union(&sc.zone(o));
-        }
-        if next == area {
-            break;
-        }
-        area = next;
-    }
-    let mut legs: Vec<Leg> = Vec::new();
-    let cut = sc.wires.legs_capped(&area, work, &mut legs, MAX_AREA_VISITS);
-    let mut ids: Vec<u32> = legs.iter().map(|l| l.wire).collect();
-    ids.sort_unstable();
-    ids.dedup();
-    if work.is_spent() || cut || ids.len() > MAX_AREA_WIRES {
-        return Err(Spent);
-    }
-
-    // The lines: those of the ends and their stubs are pinned, so that a route leaves an end exactly.
-    let mut xs: Vec<(f64, bool)> = Vec::new();
-    let mut ys: Vec<(f64, bool)> = Vec::new();
-    let mut walked = 0u64;
-    for p in &key {
-        xs.push((p.x, true));
-        ys.push((p.y, true));
-        walked += 2;
-    }
-    for v in [area.x0, area.x1] {
-        xs.push((v, false));
-        walked += 1;
-    }
-    for v in [area.y0, area.y1] {
-        ys.push((v, false));
-        walked += 1;
-    }
-    for o in hits.iter().filter(|o| !sc.is_exempt(o.id) && !(o.pass_level && o.pass_upright)) {
-        let z = sc.zone(o);
-        for v in [z.x0, z.x1].into_iter().filter(|v| *v >= area.x0 && *v <= area.x1) {
-            xs.push((v, false));
-            walked += 1;
-        }
-        for v in [z.y0, z.y1].into_iter().filter(|v| *v >= area.y0 && *v <= area.y1) {
-            ys.push((v, false));
-            walked += 1;
-        }
-    }
-    let (mut wx, mut wy) = (Vec::new(), Vec::new());
-    sc.wire_lines(&legs, &mut wx, &mut wy);
-    for v in wx.into_iter().filter(|v| *v >= area.x0 && *v <= area.x1) {
-        xs.push((v, false));
-        walked += 1;
-    }
-    for v in wy.into_iter().filter(|v| *v >= area.y0 && *v <= area.y1) {
-        ys.push((v, false));
-        walked += 1;
-    }
-    let raw = (xs.len() + ys.len()) as u64;
-    if !work.charge_for(Step::Line, raw) {
-        return Err(Spent);
-    }
-    work.walk(Step::Line, walked);
-    let (xs, ys) = (merged(xs), merged(ys));
-    if xs.len() > MAX_GRID_LINES || ys.len() > MAX_GRID_LINES {
-        return Err(Spent);
-    }
-
-    let mut search = Search::new(xs, ys);
-    let Some(found) = search.run(sc, &begins, &ends, work, expanded)? else { return Ok(Attempt::NoRoute) };
-    let mut points = search.points(sc, &found);
-    let begin_stub = begins.iter().find(|l| l.way == found.begin_way).map_or(0.0, |l| l.stub);
-    let end_stub = search.goals.get(found.goal).map_or(0.0, |g| g.leave.stub);
-    tidy(&mut points);
-    centre(&mut points, sc, &hits, begin_stub, end_stub, work)?;
-    tidy(&mut points);
-    Ok(Attempt::Found { points, cut: sc.cut })
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -379,39 +89,14 @@ struct Found {
     goal: usize,
 }
 
-/// An entry of the heap: the smallest cost first, of equal ones the greatest cost so far (the deepest, nearest the goal), of those the first reached.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Item {
     f: i64,
     g: i64,
-    /// A key that turning and mirroring the scene leave as it is (how far the state is from the line between the ends, and from the begin), so that of equal states the
-    /// order does not favour a side.
     tie: (i64, i64, i64),
     seq: u64,
     id: u32,
-}
-
-impl Ord for Item {
-    fn cmp(&self, other: &Item) -> Ordering {
-        other.f.cmp(&self.f).then(self.g.cmp(&other.g)).then(other.tie.cmp(&self.tie)).then(other.seq.cmp(&self.seq))
-    }
-}
-
-impl PartialOrd for Item {
-    fn partial_cmp(&self, other: &Item) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
 fn quant(x: f64) -> i64 {
     (x * QUANTUM).round() as i64
-}
-
-/// The parent of a state with none.
-const NONE: u32 = u32::MAX;
-/// The numbers of the goals as states: `NONE - 1 - k`.
-fn goal_id(k: usize) -> u32 {
-    NONE - 1 - k as u32
 }
 
 struct Search {
@@ -640,6 +325,303 @@ impl Search {
         square(&mut line);
         line
     }
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------------------------------------
+// The small functions the proofs are about.
+
+/// The number of the state at line `line_x` of the x lines and `line_y` of `lines` y lines, arriving by `way`: `None` for a line or a way that is not one and when the number
+/// does not fit. Different states have different numbers.
+pub fn state_index(line_x: u32, line_y: u32, way: u8, lines: u32) -> Option<u32> {
+    if line_y >= lines || way >= 4 {
+        return None;
+    }
+    let cell = line_x.checked_mul(lines)?.checked_add(line_y)?;
+    cell.checked_mul(4)?.checked_add(u32::from(way))
+}
+
+/// The state numbered `id` when there are `lines` y lines: its x line, its y line and the way it arrived by, the inverse of [`state_index`].
+fn unpack_id(id: u32, lines: usize) -> (usize, usize, Dir) {
+    let ny = lines.max(1);
+    let (cell, way) = ((id / 4) as usize, (id % 4) as usize);
+    (cell / ny, cell % ny, Dir::from_index(way))
+}
+
+    for h in 0..4usize {
+        for a in 0..4usize {
+            for sx in -1i32..=1 {
+                for sy in -1i32..=1 {
+                    let mut best = MAX_SEGMENTS as u8;
+                    if h == a && sx == 0 && sy == 0 {
+                        best = 0;
+                    }
+                    for m in 1..=MAX_SEGMENTS {
+                        for code in 0..3u32.pow(m) {
+                            let (mut prev, mut c, mut bends, mut mask) = (h, code, 0u8, 0u8);
+                            for _ in 0..m {
+                                let rel = (c % 3) as usize;
+                                c /= 3;
+                                prev = (prev + [0usize, 1, 3].get(rel).copied().unwrap_or(0)) % 4;
+                                bends += u8::from(rel != 0);
+                                mask |= 1 << prev;
+                            }
+                            let xok = match (mask & 1 != 0, mask & 4 != 0) {
+                                (true, true) => true,
+                                (true, false) => sx == 1,
+                                (false, true) => sx == -1,
+                                (false, false) => sx == 0,
+                            };
+                            let yok = match (mask & 2 != 0, mask & 8 != 0) {
+                                (true, true) => true,
+                                (true, false) => sy == 1,
+                                (false, true) => sy == -1,
+                                (false, false) => sy == 0,
+                            };
+                            if prev == a && xok && yok {
+                                best = best.min(bends);
+                            }
+                        }
+                    }
+                    let i = ((h * 4 + a) * 3 + (sx + 1) as usize) * 3 + (sy + 1) as usize;
+                    if let Some(slot) = table.get_mut(i) {
+                        *slot = best;
+                    }
+                }
+            }
+        }
+    }
+    table
+}
+
+/// The fewest bends a route needs from a point where it arrived heading `from` to a point `(dx, dy)` away that it must arrive at heading `arrive`, on a plane with nothing
+/// in it: a lower bound on the bends of any route between them, however the boxes lie. It depends on the signs of `dx` and `dy` alone (with a dead band of a billionth).
+pub fn forced_bends(from: Dir, arrive: Dir, dx: f64, dy: f64) -> u8 {
+    static TABLE: OnceLock<[u8; 144]> = OnceLock::new();
+    let table = TABLE.get_or_init(build_table);
+    let i = ((from.index() * 4 + arrive.index()) * 3 + (sign(dx) + 1) as usize) * 3 + (sign(dy) + 1) as usize;
+    table.get(i).copied().unwrap_or(0)
+}
+/// Whether the leg `a` to `b` goes into the inside of `r` taken in by [`INSET`] (Liang and Barsky's clipping).
+fn clip_enters(a: Point, b: Point, r: &Rect) -> bool {
+    let (x0, x1, y0, y1) = (r.x0 + INSET, r.x1 - INSET, r.y0 + INSET, r.y1 - INSET);
+    if x0 >= x1 || y0 >= y1 {
+        return false;
+    }
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    for (p, d, lo, hi) in [(a.x, b.x - a.x, x0, x1), (a.y, b.y - a.y, y0, y1)] {
+        if d.abs() < 1.0e-300 {
+            if p < lo || p > hi {
+                return false;
+            }
+            continue;
+        }
+        let (u, v) = ((lo - p) / d, (hi - p) / d);
+        let (near, far) = if u < v { (u, v) } else { (v, u) };
+        t0 = t0.max(near);
+        t1 = t1.min(far);
+        if t0 >= t1 {
+            return false;
+        }
+    }
+    t0 < t1
+}
+
+/// Whether a leg of the route `points` goes into the box of an obstacle that does not let it through: the test the first try is kept by. A box in `exempt` is none. A leg
+/// that cannot be tested (a number that is not a point, a query that was cut, work that ran out) counts as entering one, so that the router is asked.
+pub fn enters_any(obstacles: &Obstacles, points: &[Point], exempt: &[u32], work: &mut Work) -> bool {
+    let mut hits = Vec::new();
+    for pair in points.windows(2) {
+        let (Some(a), Some(b)) = (pair.first(), pair.get(1)) else { continue };
+        if !(a.is_ok() && b.is_ok()) {
+            return true;
+        }
+        let cut = obstacles.query_into(&Rect::of(*a, *b), work, &mut hits);
+        if cut || work.is_spent() {
+            return true;
+        }
+        if hits.iter().any(|o| !exempt.contains(&o.id) && enters(*a, *b, o)) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether the leg `a` to `b` goes into the box of obstacle `o` and `o` does not let it through: the test of [`enters_any`] for one leg and one obstacle.
+pub fn enters(a: Point, b: Point, o: &Obstacle) -> bool {
+    let level = (a.y - b.y).abs() <= EPS;
+    let upright = (a.x - b.x).abs() <= EPS;
+    let passes = match (level, upright) {
+        (true, false) => o.pass_level,
+        (false, true) => o.pass_upright,
+        _ => o.pass_level && o.pass_upright,
+    };
+    !passes && clip_enters(a, b, &o.rect)
+}
+/// Routes `request` round the `obstacles`, keeping off the `wires` as the `settings` say, charging `work`. See the crate's words.
+pub fn route(obstacles: &Obstacles, wires: &Wires, request: &Request, settings: &Settings, work: &mut Work) -> Outcome {
+    let (b, e) = (request.begin.at, request.end.at);
+    if !(b.is_ok() && e.is_ok()) {
+        return Outcome::Refused(BAD_END);
+    }
+    if b == e {
+        return Outcome::Refused(SAME_POINT);
+    }
+    let s = Clean::of(settings);
+    // One route takes at most its own share, and the edit's work is charged what it took.
+    let share = work.left().min(MAX_ROUTE_WORK);
+    let from_edit = share == work.left();
+    let mut mine = Work::new(share);
+    let outcome = route_levels(obstacles, wires, request, &s, &mut mine);
+    let paid = work.absorb(&mine);
+    if (mine.is_spent() && from_edit) || !paid {
+        work.exhaust();
+    }
+    outcome
+}
+
+fn route_levels(obstacles: &Obstacles, wires: &Wires, request: &Request, s: &Clean, work: &mut Work) -> Outcome {
+    let mut expanded = 0u64;
+    let flat = s.clearance.0 <= 0.0 && s.clearance.1 <= 0.0 && s.stub.0 <= 0.0 && s.stub.1 <= 0.0;
+    let levels: &[(Clearance, f64)] = if flat {
+        &[(Clearance::Full, 1.0)]
+    } else {
+        &[(Clearance::Full, 1.0), (Clearance::Half, 0.5), (Clearance::Quarter, 0.25), (Clearance::None, 0.0)]
+    };
+    for (level, factor) in levels {
+        for area_try in 0..2 {
+            let mut sc = Sc::new(obstacles, wires, request, s, *factor);
+            match attempt(&mut sc, area_try, work, &mut expanded) {
+                Err(Spent) => return Outcome::OutOfWork,
+                Ok(Attempt::NoStart) => break,
+                Ok(Attempt::NoRoute) => {}
+                Ok(Attempt::Found { points, cut }) => {
+                    if points.len() > MAX_ROUTE_POINTS {
+                        return Outcome::Refused(TOO_MANY_POINTS);
+                    }
+                    return Outcome::Routed { points, clearance: *level, cut };
+                }
+            }
+        }
+    }
+    Outcome::NoWay
+}
+
+/// The box round some points.
+fn round(points: &[Point]) -> Rect {
+    let first = points.first().copied().unwrap_or_default();
+    let mut r = Rect::of(first, first);
+    for p in points {
+        r = r.union(&Rect::of(*p, *p));
+    }
+    r
+}
+
+fn attempt(sc: &mut Sc<'_>, area_try: usize, work: &mut Work, expanded: &mut u64) -> Result<Attempt, Spent> {
+    let req = sc.req;
+    let begins = sc.leaves(&req.begin, work)?;
+    let ends = sc.leaves(&req.end, work)?;
+    if begins.is_empty() || ends.is_empty() {
+        return Ok(Attempt::NoStart);
+    }
+    sc.trim(&begins, &ends);
+
+    // The area: the box round the ends and their stubs, grown, then grown again to take in the obstacles that meet it.
+    let mut key: Vec<Point> = vec![req.begin.at, req.end.at];
+    key.extend(begins.iter().chain(&ends).map(|l| l.vertex));
+    let bbox = round(&key);
+    let m = sc.s.margin;
+    let mut area = if area_try == 0 { bbox.grown(m, m) } else { bbox.grown(bbox.width() + 3.0 * m, bbox.height() + 3.0 * m) };
+    let mut hits: Vec<Obstacle> = Vec::new();
+    for round_ in 0..=GROWTHS {
+        // The window is the area grown by the clearance: an obstacle whose grown box reaches into the area is one of its obstacles, though its box does not.
+        let window = area.grown(sc.cx, sc.cy);
+        let cut = sc.obstacles.query_capped(&window, work, &mut hits, MAX_AREA_VISITS);
+        if work.is_spent() || cut || hits.len() > MAX_AREA_OBSTACLES {
+            return Err(Spent);
+        }
+        if round_ == GROWTHS {
+            break;
+        }
+        let mut next = area;
+        for o in hits.iter().filter(|o| !sc.is_exempt(o.id)) {
+            next = next.union(&sc.zone(o));
+        }
+        if next == area {
+            break;
+        }
+        area = next;
+    }
+    let mut legs: Vec<Leg> = Vec::new();
+    let cut = sc.wires.legs_capped(&area, work, &mut legs, MAX_AREA_VISITS);
+    let mut ids: Vec<u32> = legs.iter().map(|l| l.wire).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if work.is_spent() || cut || ids.len() > MAX_AREA_WIRES {
+        return Err(Spent);
+    }
+
+    // The lines: those of the ends and their stubs are pinned, so that a route leaves an end exactly.
+    let mut xs: Vec<(f64, bool)> = Vec::new();
+    let mut ys: Vec<(f64, bool)> = Vec::new();
+    let mut walked = 0u64;
+    for p in &key {
+        xs.push((p.x, true));
+        ys.push((p.y, true));
+        walked += 2;
+    }
+    for v in [area.x0, area.x1] {
+        xs.push((v, false));
+        walked += 1;
+    }
+    for v in [area.y0, area.y1] {
+        ys.push((v, false));
+        walked += 1;
+    }
+    for o in hits.iter().filter(|o| !sc.is_exempt(o.id) && !(o.pass_level && o.pass_upright)) {
+        let z = sc.zone(o);
+        for v in [z.x0, z.x1].into_iter().filter(|v| *v >= area.x0 && *v <= area.x1) {
+            xs.push((v, false));
+            walked += 1;
+        }
+        for v in [z.y0, z.y1].into_iter().filter(|v| *v >= area.y0 && *v <= area.y1) {
+            ys.push((v, false));
+            walked += 1;
+        }
+    }
+    let (mut wx, mut wy) = (Vec::new(), Vec::new());
+    sc.wire_lines(&legs, &mut wx, &mut wy);
+    for v in wx.into_iter().filter(|v| *v >= area.x0 && *v <= area.x1) {
+        xs.push((v, false));
+        walked += 1;
+    }
+    for v in wy.into_iter().filter(|v| *v >= area.y0 && *v <= area.y1) {
+        ys.push((v, false));
+        walked += 1;
+    }
+    let raw = (xs.len() + ys.len()) as u64;
+    if !work.charge_for(Step::Line, raw) {
+        return Err(Spent);
+    }
+    work.walk(Step::Line, walked);
+    let (xs, ys) = (merged(xs), merged(ys));
+    if xs.len() > MAX_GRID_LINES || ys.len() > MAX_GRID_LINES {
+        return Err(Spent);
+    }
+
+    let mut search = Search::new(xs, ys);
+    let Some(found) = search.run(sc, &begins, &ends, work, expanded)? else { return Ok(Attempt::NoRoute) };
+    let mut points = search.points(sc, &found);
+    let begin_stub = begins.iter().find(|l| l.way == found.begin_way).map_or(0.0, |l| l.stub);
+    let end_stub = search.goals.get(found.goal).map_or(0.0, |g| g.leave.stub);
+    tidy(&mut points);
+    centre(&mut points, sc, &hits, begin_stub, end_stub, work)?;
+    tidy(&mut points);
+    Ok(Attempt::Found { points, cut: sc.cut })
+}
+
+/// The numbers of the goals as states: `NONE - 1 - k`.
+fn goal_id(k: usize) -> u32 {
+    NONE - 1 - k as u32
 }
 
 /// Puts right the one thing the merging of lines can leave: a leg a billionth off level or upright where an end's own line was merged with another's. Legs are classified

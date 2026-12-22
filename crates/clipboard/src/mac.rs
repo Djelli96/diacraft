@@ -102,13 +102,4 @@ fn file_urls(pasteboard: &NSPasteboard, cap: usize, deadline: Instant) -> Result
 
 /// The data an item gave.
 struct Url(Retained<NSData>);
-
-impl UrlData for Url {
-    fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    fn copy(&self) -> Vec<u8> {
-        self.0.to_vec()
-    }
 }

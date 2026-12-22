@@ -7,9 +7,6 @@ use crate::Session;
 use crate::error::shown;
 use crate::stencil::Remade;
 
-/// Where the file at `path` is, links followed, as the open stencils name their files.
-fn place_of(path: &Path) -> PathBuf {
-    if crate::memfs::active() { path.to_path_buf() } else { std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()) }
 }
 
 impl Session {
@@ -64,5 +61,8 @@ impl Session {
     }
 }
 
+/// Where the file at `path` is, links followed, as the open stencils name their files.
+fn place_of(path: &Path) -> PathBuf {
+    if crate::memfs::active() { path.to_path_buf() } else { std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()) }
 #[cfg(test)]
 mod tests;

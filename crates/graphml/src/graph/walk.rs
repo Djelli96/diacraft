@@ -19,36 +19,6 @@ use crate::value::flag;
 const NODE_BYTES: usize = 768;
 const EDGE_BYTES: usize = 768;
 
-/// Reads the graphs of `root`.
-pub(crate) fn read(root: &At<'_>, budget: &mut Budget, notes: &mut Notes) -> Result<Vec<Graph>, Error> {
-    let keys = Keys::read(root, budget, notes)?;
-    let mut walk = Walk { data: Data::new(&keys), ids: HashSet::new(), nodes: 0, edges: 0, budget, notes };
-    let mut graphs = Vec::new();
-    for child in root.children() {
-        let child = child?;
-        match child.name() {
-            _ if child.space != Space::Graphml => {}
-            "graph" if graphs.len() >= MAX_GRAPHS => return Err(Error::too_many(MAX_GRAPHS, "graphs")),
-            "graph" => graphs.push(walk.top(&child)?),
-            "key" | "data" | "desc" => {}
-            name => walk.notes.add(class::ELEMENT_UNKNOWN, name),
-        }
-    }
-    walk.data.count_unplaced(root, Domain::Root, walk.notes)?;
-    if graphs.is_empty() {
-        return Err(Error::not_graphml("there is no graph in the file"));
-    }
-    notes.count(class::GRAPHS_PAGED, u64::try_from(graphs.len().saturating_sub(1)).unwrap_or(u64::MAX));
-    Ok(graphs)
-}
-
-/// An edge whose ends are still the names of its nodes: every node of the graph may come after it.
-struct Pending<'a> {
-    ends: [(&'a str, Option<&'a str>); 2],
-    id: &'a str,
-    edge: Edge,
-}
-
 /// The graph at the top being read.
 #[derive(Default)]
 struct Building<'a> {
@@ -78,6 +48,17 @@ struct Walk<'k, 'n> {
     notes: &'n mut Notes,
 }
 
+/// Which way an end of a hyperedge points.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    None,
+    In,
+    Out,
+}
+
+impl<'a> Pending<'a> {
+    fn new(id: Option<&'a str>, ends: [(Option<&'a str>, Option<&'a str>); 2], directed: Option<bool>, usual: bool) -> Pending<'a> {
+    fn name(&self) -> String {
 impl Walk<'_, '_> {
     fn top(&mut self, el: &At<'_>) -> Result<Graph, Error> {
         let mut building = Building::default();
@@ -291,23 +272,32 @@ impl Walk<'_, '_> {
     }
 }
 
-/// Which way an end of a hyperedge points.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Way {
-    None,
-    In,
-    Out,
+/// Reads the graphs of `root`.
+pub(crate) fn read(root: &At<'_>, budget: &mut Budget, notes: &mut Notes) -> Result<Vec<Graph>, Error> {
+    let keys = Keys::read(root, budget, notes)?;
+    let mut walk = Walk { data: Data::new(&keys), ids: HashSet::new(), nodes: 0, edges: 0, budget, notes };
+    let mut graphs = Vec::new();
+    for child in root.children() {
+        let child = child?;
+        match child.name() {
+            _ if child.space != Space::Graphml => {}
+            "graph" if graphs.len() >= MAX_GRAPHS => return Err(Error::too_many(MAX_GRAPHS, "graphs")),
+            "graph" => graphs.push(walk.top(&child)?),
+            "key" | "data" | "desc" => {}
+            name => walk.notes.add(class::ELEMENT_UNKNOWN, name),
+        }
+    }
+    walk.data.count_unplaced(root, Domain::Root, walk.notes)?;
+    if graphs.is_empty() {
+        return Err(Error::not_graphml("there is no graph in the file"));
+    }
+    notes.count(class::GRAPHS_PAGED, u64::try_from(graphs.len().saturating_sub(1)).unwrap_or(u64::MAX));
+    Ok(graphs)
+}
+struct Pending<'a> {
+    ends: [(&'a str, Option<&'a str>); 2],
+    id: &'a str,
+    edge: Edge,
 }
 
-impl<'a> Pending<'a> {
-    fn new(id: Option<&'a str>, ends: [(Option<&'a str>, Option<&'a str>); 2], directed: Option<bool>, usual: bool) -> Pending<'a> {
-        let end = End { node: 0, names_port: false };
-        let edge = Edge { source: end, target: end, is_directed: directed.unwrap_or(usual), look: None, label: None, values: Vec::new() };
-        Pending { ends: ends.map(|(node, port)| (node.unwrap_or_default(), port)), id: id.unwrap_or_default(), edge }
-    }
-
-    /// What the edge is called in a note: its id, else its two nodes.
-    fn name(&self) -> String {
-        if self.id.is_empty() { format!("{}->{}", self.ends[0].0, self.ends[1].0) } else { self.id.to_owned() }
-    }
 }

@@ -38,12 +38,32 @@ const START_TIMEOUT: Duration = Duration::from_secs(120);
 /// How long a step is looked at: the canvas is put right on the frame after a resize, and a canvas that is not right by then stays wrong.
 const SETTLE_TIMEOUT: Duration = Duration::from_secs(8);
 
-/// How long to wait for the browser to write its `DevToolsActivePort` file.
-const BROWSER_TIMEOUT: Duration = Duration::from_secs(30);
-
 /// The id of the page's canvas and of its loading text (`CANVAS_ID` and `LOADING_ID` of `apps/diacraft-web/src/page.rs`; a test holds them equal).
 pub(super) const CANVAS_ID: &str = "diacraft_canvas";
 pub(super) const LOADING_ID: &str = "diacraft_loading";
+
+/// The scenarios: the ratios the report named (1, 1.5, 2 and 3), the phone-sized page of it (390 by 844 at 3), and a running app that is resized and given another ratio.
+pub(super) const SCENARIOS: &[Scenario] = &[
+    Scenario { name: "desktop, ratio 1", mobile: false, steps: &[step(1200, 700, 1.0)] },
+    Scenario { name: "desktop, ratio 1.5", mobile: false, steps: &[step(1200, 700, 1.5)] },
+    Scenario { name: "desktop, ratio 2", mobile: false, steps: &[step(1200, 700, 2.0)] },
+    Scenario { name: "desktop, ratio 3", mobile: false, steps: &[step(1200, 700, 3.0)] },
+    Scenario { name: "phone, ratio 3", mobile: true, steps: &[step(390, 844, 3.0)] },
+    Scenario { name: "resized while running", mobile: false, steps: &[step(1200, 700, 2.0), step(800, 600, 3.0), step(1000, 650, 1.5)] },
+];
+
+// ---------------------------------------------------------------------------------------------------------------------------------- the browser
+
+/// The programs tried for a Chrome, in order, when `CHROME` names none.
+pub(super) const BROWSER_CANDIDATES: &[&str] = &[
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+    "chrome",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+];
 
 /// One size and ratio the page is emulated at.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,20 +82,6 @@ pub(super) struct Scenario {
     pub(super) steps: &'static [Step],
 }
 
-const fn step(width: u32, height: u32, ratio: f64) -> Step {
-    Step { width, height, ratio }
-}
-
-/// The scenarios: the ratios the report named (1, 1.5, 2 and 3), the phone-sized page of it (390 by 844 at 3), and a running app that is resized and given another ratio.
-pub(super) const SCENARIOS: &[Scenario] = &[
-    Scenario { name: "desktop, ratio 1", mobile: false, steps: &[step(1200, 700, 1.0)] },
-    Scenario { name: "desktop, ratio 1.5", mobile: false, steps: &[step(1200, 700, 1.5)] },
-    Scenario { name: "desktop, ratio 2", mobile: false, steps: &[step(1200, 700, 2.0)] },
-    Scenario { name: "desktop, ratio 3", mobile: false, steps: &[step(1200, 700, 3.0)] },
-    Scenario { name: "phone, ratio 3", mobile: true, steps: &[step(390, 844, 3.0)] },
-    Scenario { name: "resized while running", mobile: false, steps: &[step(1200, 700, 2.0), step(800, 600, 3.0), step(1000, 650, 1.5)] },
-];
-
 /// What the page says of its canvas.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Probe {
@@ -84,6 +90,10 @@ pub(super) struct Probe {
     pub(super) css: (f64, f64),
     /// The canvas's size in its own pixels.
     pub(super) canvas: (f64, f64),
+}
+
+const fn step(width: u32, height: u32, ratio: f64) -> Step {
+    Step { width, height, ratio }
 }
 
 /// The script that reads a [`Probe`]: the page's own numbers, as JSON.
@@ -239,19 +249,6 @@ pub(super) fn serve(root: PathBuf) -> Result<u16, String> {
     Ok(port)
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------------- the browser
-
-/// The programs tried for a Chrome, in order, when `CHROME` names none.
-pub(super) const BROWSER_CANDIDATES: &[&str] = &[
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-    "chrome",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-];
-
 /// The program that is the browser: `named` (the value of `CHROME`) when there is one, else the first of [`BROWSER_CANDIDATES`] that answers `--version`.
 pub(super) fn find_browser(named: Option<&str>) -> Result<String, String> {
     let works = |program: &str| {
@@ -267,173 +264,19 @@ pub(super) fn find_browser(named: Option<&str>) -> Result<String, String> {
         .ok_or_else(|| format!("no Chrome or Chromium was found (tried {}): install one, or name it in CHROME", BROWSER_CANDIDATES.join(", ")))
 }
 
-/// The arguments the browser is started with: headless, with a profile of its own, DevTools on a port the system chooses (it writes it in the profile's `DevToolsActivePort`), and software graphics
-/// (SwiftShader), so that a machine with no GPU runs the app's WebGL 2 as the browser version falls back to it. `extra` is the user's (`CHROME_ARGS`), split at spaces.
 pub(super) fn browser_args(profile: &Path, extra: &str) -> Vec<String> {
-    let mut args: Vec<String> = [
-        "--headless=new",
-        "--remote-debugging-port=0",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--disable-extensions",
-        "--disable-dev-shm-usage",
-        "--hide-scrollbars",
-        "--enable-unsafe-swiftshader",
-        "--use-angle=swiftshader",
-        "--ignore-gpu-blocklist",
-    ]
-    .iter()
-    .map(|a| (*a).to_owned())
-    .collect();
-    args.push(format!("--user-data-dir={}", profile.display()));
-    args.extend(extra.split_whitespace().map(str::to_owned));
-    args.push("about:blank".to_owned());
-    args
-}
-
-/// The most names tried for a profile folder before giving up: a random name of 128 bits is taken only by a folder that someone made on purpose.
-const PROFILE_TRIES: usize = 16;
-
-/// A random name for a profile folder: 128 bits that a program or a user on this machine cannot guess (`RandomState` is seeded by the operating system, and each state is hashed with the process, the time and
-/// a count). A name that could be guessed, such as one made from the process's number, is one that someone else could make before this does.
 pub(super) fn random_name() -> String {
-    use std::collections::hash_map::RandomState;
-    use std::hash::BuildHasher as _;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    static COUNT: AtomicU64 = AtomicU64::new(0);
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let salt = (std::process::id(), nanos, COUNT.fetch_add(1, Ordering::Relaxed));
-    format!("diacraft-web-dpr-{:016x}{:016x}", RandomState::new().hash_one(salt), RandomState::new().hash_one(salt))
-}
-
-/// Makes the folder `path`, which must not exist (its parent must): a folder that is already there, a link, or a file of that name is an error, never reused. On Unix its mode is 0700, so that no other
-/// user can read or write what a browser keeps in it.
 pub(super) fn create_private_dir(path: &Path) -> std::io::Result<()> {
-    let mut builder = fs::DirBuilder::new();
-    // Not recursive: that would make the parents, and accept a folder that is there already.
-    builder.recursive(false);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt as _;
-        builder.mode(0o700);
-    }
-    builder.create(path)
-}
-
-/// A new folder for a browser's profile, removed when it is dropped.
-#[derive(Debug)]
 pub(super) struct Profile(PathBuf);
 
 impl Profile {
     pub(super) fn path(&self) -> &Path {
-        &self.0
-    }
-
-    /// Makes a new folder under `base` with the names `next` gives, in turn: one that exists is skipped (it is someone's, not ours), and after [`PROFILE_TRIES`] of them it is an error. The folder is
-    /// empty when this returns, so nothing in it, a `DevToolsActivePort` file included, is anything but what the browser started afterwards put there.
     pub(super) fn create_with(base: &Path, mut next: impl FnMut() -> String) -> Result<Profile, String> {
-        for _ in 0..PROFILE_TRIES {
-            let path = base.join(next());
-            match create_private_dir(&path) {
-                Ok(()) => {
-                    let profile = Profile(path);
-                    let empty = fs::read_dir(profile.path()).is_ok_and(|mut entries| entries.next().is_none());
-                    return if empty {
-                        Ok(profile)
-                    } else {
-                        Err(format!("{} is not empty, and a browser's profile must start so", profile.path().display()))
-                    };
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(format!("could not make {}: {e}", path.display())),
-            }
-        }
-        Err(format!("could not make a profile folder of a name that was not taken under {} in {PROFILE_TRIES} tries", base.display()))
-    }
-}
-
-/// How many times, and how far apart, a profile folder is removed again when it is not removed the first time.
-const REMOVE_TRIES: usize = 40;
-const REMOVE_PAUSE: Duration = Duration::from_millis(250);
-
-/// Removes `path` with `remove`, again after `pause` while it fails with anything but "not found", up to `tries` times, and gives the last failure. A browser that has just been stopped has processes of
-/// its own (the renderers, the graphics process) that are still closing and still writing in its profile for a moment, and a removal that races with them fails or leaves the folder behind.
 pub(super) fn remove_folder(path: &Path, tries: usize, pause: Duration, mut remove: impl FnMut(&Path) -> std::io::Result<()>) -> std::io::Result<()> {
-    let mut last = Ok(());
-    for attempt in 0..tries {
-        match remove(path) {
-            Ok(()) => return Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => last = Err(e),
-        }
-        if attempt + 1 < tries {
-            thread::sleep(pause);
-        }
-    }
-    last
-}
-
-impl Drop for Profile {
-    fn drop(&mut self) {
-        // Best effort: a folder that cannot be removed in all those tries is left, and it is private to this user (mode 0700 on Unix).
-        let _ = remove_folder(&self.0, REMOVE_TRIES, REMOVE_PAUSE, |path| fs::remove_dir_all(path));
-    }
-}
-
 /// A browser this program started, and its profile folder. It is stopped, and the profile removed, when this is dropped.
 pub(super) struct Browser {
-    child: Child,
-    // After `child` in the struct, so that the browser is stopped before its folder is removed.
-    _profile: Profile,
-}
-
-impl Browser {
-    /// Starts `program` with a new profile folder under the system's temporary folder (`TMPDIR` on Unix) and waits for it to say where its DevTools are: the port and the path of its WebSocket.
     pub(super) fn start(program: &str, extra: &str) -> Result<(Browser, u16, String), String> {
-        Browser::start_in(&std::env::temp_dir(), program, extra)
-    }
-
-    /// [`Browser::start`] with the profile folder made under `base`. The folder is new, with a random name and private to this user, and what is read from it is only what the browser started here wrote: a
-    /// `DevToolsActivePort` file that was in a folder before is never trusted, since no folder of ours was there before.
     pub(super) fn start_in(base: &Path, program: &str, extra: &str) -> Result<(Browser, u16, String), String> {
-        let profile = Profile::create_with(base, random_name)?;
-        let child = Command::new(program)
-            .args(browser_args(profile.path(), extra))
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("could not start {program}: {e}"))?;
-        let port_file = profile.path().join("DevToolsActivePort");
-        let mut browser = Browser { child, _profile: profile };
-        let started = Instant::now();
-        loop {
-            if let Ok(text) = fs::read_to_string(&port_file)
-                && let Ok((port, path)) = parse_active_port(&text)
-            {
-                return Ok((browser, port, path));
-            }
-            if let Ok(Some(status)) = browser.child.try_wait() {
-                return Err(format!("{program} ended at once ({status}); in a container that runs as root, CHROME_ARGS=--no-sandbox may be needed"));
-            }
-            if started.elapsed() > BROWSER_TIMEOUT {
-                return Err(format!("{program} did not say where its DevTools are in {} seconds", BROWSER_TIMEOUT.as_secs()));
-            }
-            thread::sleep(Duration::from_millis(100));
-        }
-    }
-}
-
-impl Drop for Browser {
-    fn drop(&mut self) {
-        // Best effort: a browser that is already gone is what this wants. The profile folder is removed by its own drop, after this.
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
 // ------------------------------------------------------------------------------------------------------------------------------------ the run
 
 /// Runs `script` in the page of `session`, and the string it gives.

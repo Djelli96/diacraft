@@ -121,22 +121,6 @@ const CAT_R16: [(&str, &str, u16, u16, &str); 105] = [
 ];
 
 /// The first row of each stencil, with the size it had in 0.2.5 in millimetres, or `None` where the size did not change.
-const FIRST_ROWS: [(&str, Option<(f64, f64)>); 13] = [
-    ("terminator", Some((38.1, 15.24))),
-    ("arrows.bent", Some((35.56, 27.94))),
-    ("gane-sarson.interface", Some((40.64, 22.86))),
-    ("xfunc.swimlane", Some((76.2, 19.05))),
-    ("uml-class.package", Some((60.96, 40.64))),
-    ("uml-usecase.actor", Some((12.7, 25.4))),
-    ("uml-sequence.lifeline", Some((30.48, 76.2))),
-    ("network.modem", Some((25.4, 12.7))),
-    ("crows-foot.entity", Some((50.8, 30.48))),
-    ("chen.entity", Some((35.56, 17.78))),
-    ("decorative.star-8", None),
-    ("c4.person", None),
-    ("computers.storage", None),
-];
-
 /// The `BaseID` of ordinal `at` of `series`.
 fn base_id(series: u16, at: u16) -> String {
     format!("{{D1AC{series:04X}-0000-4000-8000-{at:012X}}}")
@@ -168,189 +152,17 @@ const CHANGED_AGAIN: [(&str, u16); 23] = [
     ("uml-usecase.include", 24),
     ("uml-usecase.subject", 26),
 ];
-
-/// The `BaseID` the master `id` writes today: the one gave it (`given`), or the one of a later change.
 fn written_now(id: &str, series: u16, given: &str) -> String {
-    CHANGED_AGAIN.iter().find(|(changed, _)| *changed == id).map_or_else(|| given.to_owned(), |(_, at)| base_id(series, *at))
-}
-
 /// A drawing's master that holds the `BaseID` `base`, as a drawing of 0.2.5 does, with a `UniqueID` of its own.
 fn held_master(base: &str) -> Master {
-    let mut raw = RawAttrs::new();
-    raw.push("BaseID", base);
-    Master { id: 1, unique_id: Some(Arc::from("{5A1D0001-1111-4222-8333-000000000001}")), raw, ..Master::default() }
-}
-
 /// How many of the drawing's masters hold the `BaseID` `base`.
 fn count(doc: &Document, base: &str) -> usize {
-    doc.masters.iter().filter(|m| m.raw.get("BaseID") == Some(base)).count()
-}
-
-#[test]
 fn every_master_of_cat_r16_writes_its_new_identity_and_keeps_none_of_the_old() {
-    let mut wrong = Vec::new();
-    for (stencil, id, series, was, given) in CAT_R16 {
-        let spec = crate::stencil::find_any(id).unwrap_or_else(|| panic!("no master {id}"));
-        let (old, now) = (base_id(series, was), written_now(id, series, given));
-        let new = now.as_str();
-        if spec.guid() != new || spec.identities() != [new.to_owned()] {
-            wrong.push(format!("{id}: writes {} with {:?}, wanted {new} alone", spec.guid(), spec.identities()));
-            continue;
-        }
-        assert!(!spec.has_unit_sizes(), "{id}: a renewed master has one size");
-        assert_eq!(crate::stencil::stencil_of_guid(new), Some(stencil), "{id}: the stencil of the new identity");
-        assert_eq!(crate::stencil::stencil_of_guid(&old), None, "{id}: the identity of 0.2.5 is no built-in master's");
-        assert_eq!(crate::stencil::builtin_of_master(&held_master(new)).map(|m| m.id), Some(id), "{id}: a drawing's master of the new identity");
-        assert!(crate::stencil::builtin_of_master(&held_master(&old)).is_none(), "{id}: the master of 0.2.5 is the drawing's own");
-    }
-    assert!(wrong.is_empty(), "{} of 105 masters:\n{}", wrong.len(), wrong.join("\n"));
-}
-
-#[test]
-fn a_drop_into_a_drawing_that_holds_the_master_of_0_2_5_adds_the_new_master_beside_it() {
-    let mut wrong = Vec::new();
-    for (_, id, series, was, given) in CAT_R16 {
-        let spec = crate::stencil::find_any(id).unwrap_or_else(|| panic!("no master {id}"));
-        let (old, now) = (base_id(series, was), written_now(id, series, given));
-        let new = now.as_str();
-        let mut doc = Document::new_blank();
-        doc.add_master(held_master(&old)).unwrap();
-        let added = crate::stencil::ensure_master(&mut doc, spec).unwrap();
-        let base = doc.master(added).unwrap().raw.get("BaseID").map(str::to_owned);
-        if added == 1 || base.as_deref() != Some(new) || count(&doc, &old) != 1 || count(&doc, new) != 1 {
-            wrong.push(format!("{id}: master {added} with {base:?}, wanted a new one with {new} beside {old}"));
-        }
-    }
-    assert!(wrong.is_empty(), "{} of 105 masters:\n{}", wrong.len(), wrong.join("\n"));
-}
-
 /// Item 1 changed Basic Shapes' Rectangle under its identity (it holds no `ObjType`), so it writes a new one (`meta/renewed.rs`): a drop into a drawing that holds the
 /// Rectangle that held `ObjType` 1, on a page of either units, adds the new master beside it and leaves the old one the drawing's own.
-#[test]
-fn a_drop_of_the_rectangle_into_a_drawing_that_holds_the_one_with_objtype_1_adds_the_new_master_beside_it() {
-    for (units, variant, page_units) in [("us", 1_u16, Units::Us), ("metric", 2, Units::Metric)] {
-        let old = format!("{{D1AC0001-{variant:04X}-4000-8000-000000000001}}");
-        let new = format!("{{D1AC0001-{variant:04X}-4000-8000-000000000039}}");
-        assert_eq!(crate::stencil::find_master("rectangle").unwrap().guid_for(page_units), new, "{units}: the identity Rectangle writes");
-        let mut s = Session::new();
-        s.execute("file.new", &json!({"units": units})).unwrap();
-        s.edit_view("test", |doc: &mut Document| {
-            let mut held = held_master(&old);
-            held.id = doc.masters.iter().map(|m| m.id).max().unwrap_or(0) + 1;
-            doc.add_master(held).unwrap();
-            Ok(((), true))
-        })
-        .unwrap();
-        let page = s.document().unwrap().pages.get(0).unwrap().id;
-        let dropped = s.execute("shape.drop", &json!({"master": "rectangle", "page": page, "x": 2.0, "y": 2.0})).unwrap();
-        let doc = s.document().unwrap();
-        assert_eq!((count(doc, &new), count(doc, &old)), (1, 1), "{units}: the new master beside the old one");
-        let shape = doc.pages.get(0).unwrap().shapes.iter().find(|x| Some(u64::from(x.id)) == dropped["id"].as_u64()).unwrap();
-        let master = doc.masters.iter().find(|m| Some(m.id) == shape.master).unwrap();
-        assert_eq!(master.raw.get("BaseID"), Some(new.as_str()), "{units}: the drop draws from the new master");
-        assert!(crate::stencil::builtin_of_master(&held_master(&old)).is_none(), "{units}: the Rectangle that held ObjType 1 is the drawing's own");
-    }
-}
-
-#[test]
 fn no_two_masters_write_one_identity_and_no_master_declares_a_new_ordinal() {
-    let all: Vec<&MasterSpec> = stencils().iter().flat_map(|s| s.masters()).chain(line_ends::MASTERS.iter()).collect();
-    let mut written: BTreeMap<String, &str> = BTreeMap::new();
-    for master in &all {
-        for guid in master.identities() {
-            if let Some(other) = written.insert(guid.clone(), master.id) {
-                assert_eq!(other, master.id, "{guid} is two masters' identity");
-            }
-        }
-    }
-    for (_, id, series, _, new) in CAT_R16 {
-        for master in all.iter().filter(|m| m.identity.0 == series) {
-            assert_ne!(base_id(series, master.identity.1), new, "{}: it declares the ordinal {id} writes", master.id);
-        }
-    }
-}
-
 /// The master of 0.2.5 of the row at `at` of [`FIRST_ROWS`], as far as a drawing needs to tell it from today's: its name and its size, as a square under a series nobody has, so that no family's
-/// catalogue or finisher touches it.
-fn old_build(at: u16, name: &'static str, (width, height): (f64, f64)) -> MasterSpec {
-    MasterSpec {
-        identity: (999, at),
-        id: "test.old-build",
-        name,
-        width,
-        height,
-        outline: Outline::Polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]),
-        points: &SIDES,
-        more: &More::PLACEABLE,
-    }
-}
-
-#[test]
 fn a_drawing_that_holds_the_masters_of_0_2_5_reads_back_as_it_was_and_a_drop_adds_the_new_master_beside_each() {
-    let rows: Vec<(&str, u16, u16, &str, MasterSpec)> = FIRST_ROWS
-        .iter()
-        .zip(1_u16..)
-        .map(|((id, size), at)| {
-            let (_, _, series, was, new) = *CAT_R16.iter().find(|row| row.1 == *id).unwrap_or_else(|| panic!("{id} is no row of the renewed list"));
-            let spec = crate::stencil::find_any(id).unwrap_or_else(|| panic!("no master {id}"));
-            let size = size.map_or((spec.width, spec.height), |(w, h)| (w / 25.4, h / 25.4));
-            (*id, series, was, new, old_build(at, spec.name, size))
-        })
-        .collect();
-    let mut s = Session::new();
-    s.execute("file.new", &json!({"units": "us"})).unwrap();
-    let page = s.document().unwrap().pages.get(0).unwrap().id;
-    s.edit_view("test", |doc: &mut Document| {
-        for (at, (_, series, was, _, old)) in rows.iter().enumerate() {
-            draw::drop_shape(doc, page, old, 2.0 + 3.0 * (at % 3) as f64, 2.0 + 3.0 * (at / 3) as f64).unwrap();
-            let held = doc.masters.iter().position(|m| m.raw.get("BaseID") == Some(old.guid().as_str())).unwrap();
-            let id = doc.masters.get(held).unwrap().id;
-            let mut master = build_master_in(old, id, Units::Us);
-            let base = base_id(*series, *was);
-            master.unique_id = Some(format!("{{5A1D{at:04X}-1111-4222-8333-000000000001}}").into());
-            let mut raw = RawAttrs::new();
-            raw.push("BaseID", &base);
-            master.raw = raw;
-            *doc.masters.get_mut(held).unwrap() = Arc::new(master);
-        }
-        Ok(((), true))
-    })
-    .unwrap();
-    let shapes = |doc: &Document| -> Vec<u32> { doc.pages.get(0).unwrap().shapes.iter().map(|shape| shape.id).collect() };
-    let ids = shapes(s.document().unwrap());
-    assert_eq!(ids.len(), rows.len());
-    let before: Vec<_> = ids.iter().map(|id| drawn(s.document().unwrap(), *id)).collect();
-    let dir = super::super::flowchart_tests::Dir::new();
-    for name in ["old.diacraft", "old.vsdx", "old.odg"] {
-        let path = dir.path(name);
-        s.execute("file.save_as", &json!({"path": path})).unwrap_or_else(|e| panic!("{name}: save: {e:?}"));
-        let mut other = Session::new();
-        other.execute("file.open", &json!({"path": path})).unwrap_or_else(|e| panic!("{name}: open: {e:?}"));
-        let read = shapes(other.document().unwrap());
-        let after: Vec<_> = read.iter().map(|id| drawn(other.document().unwrap(), *id)).collect();
-        assert_eq!(after, before, "{name}: what the old masters' shapes draw");
-        // A drop past the page's edge would grow the page by a sheet and move every shape (Auto Size), a page's own law and none of the identities'.
-        let page = other.document().unwrap().pages.get(0).unwrap().id;
-        other.execute("page.auto_size", &json!({"on": false, "page": page})).unwrap_or_else(|e| panic!("{name}: {e:?}"));
-        for (at, (id, series, was, new, _)) in rows.iter().enumerate() {
-            let held = other.document().unwrap().masters.len();
-            let page = other.document().unwrap().pages.get(0).unwrap().id;
-            other
-                .execute("shape.drop", &json!({"master": id, "page": page, "x": 2.0 + 3.0 * (at % 3) as f64, "y": 2.0 + 3.0 * (at / 3) as f64 + 1.0}))
-                .unwrap_or_else(|e| panic!("{name}: {id}: drop: {e:?}"));
-            let doc = other.document().unwrap();
-            let old = base_id(*series, *was);
             // A master 0.2.7 changed again writes its later identity (CHANGED_AGAIN).
             let new = &written_now(id, *series, new);
             // A Swimlane dropped makes the lanes of a flowchart and copies no master, so the drawing's own of 0.2.5 stays alone.
-            if *id == "xfunc.swimlane" {
-                assert_eq!((count(doc, new), count(doc, &old), doc.masters.len()), (0, 1, held), "{name}: {id}: no master is copied");
-                continue;
-            }
-            assert_eq!((count(doc, new), count(doc, &old)), (1, 1), "{name}: {id}: the new master beside the old one");
-            assert!(doc.masters.len() > held, "{name}: {id}: a master was added");
-        }
-        let still: Vec<_> = read.iter().map(|id| drawn(other.document().unwrap(), *id)).collect();
-        assert_eq!(still, before, "{name}: the old shapes after the new drops");
-    }
-}

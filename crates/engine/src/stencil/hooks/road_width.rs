@@ -32,15 +32,8 @@ const WIDTH_HANDLES: [(&str, u8, u8); 13] = [
 /// The width handle table of the hooks, for the tests that compare it with the family's facts.
 #[cfg(test)]
 pub(super) fn table() -> &'static [(&'static str, u8, u8)] {
-    &WIDTH_HANDLES
-}
-
-/// The bytes the roads' hook data takes in the program.
 #[cfg(test)]
 pub(super) fn table_bytes() -> usize {
-    size_of_val(&WIDTH_HANDLES) + WIDTH_HANDLES.iter().map(|(id, ..)| id.len()).sum::<usize>()
-}
-
 /// The writes of a drag of a road's width handle, as one `sheet.set_cells` request; `None` for any other handle.
 pub(super) fn control_drag_writes(master: &str, doc: &Document, page: u32, id: u32, row: &str, delta: (f64, f64)) -> Option<serde_json::Value> {
     let &(_, xcon, ycon) = WIDTH_HANDLES.iter().find(|(road, ..)| *road == master)?;

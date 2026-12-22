@@ -9,6 +9,9 @@
 //!
 //! Names are compared lower case with the spaces squeezed, which [`key`] does.
 
+/// The most characters of a name that [`key`] reads, and the most it gives back.
+const MAX_KEY_CHARS: usize = 256;
+
 /// The broad kind of a face, which picks the default stand-in when no name matches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GenericClass {
@@ -19,26 +22,6 @@ pub enum GenericClass {
     /// Faces whose letters share one width.
     Mono,
 }
-
-impl GenericClass {
-    /// The class a PANOSE number gives, from its first four digits: family kind, serif style, weight and proportion. A number
-    /// that isn't Latin text gives `None`. Serif styles 2 to 10 are serifed and 11 to 15 are not; proportion 9 is monospaced.
-    /// (OpenType `OS/2` table, PANOSE classification, read 2026-10-31; a `FaceName`'s `Panose` holds the ten digits.)
-    pub fn from_panose(panose: &[u8; 10]) -> Option<GenericClass> {
-        let [kind, serif, _weight, proportion, ..] = *panose;
-        if kind != 2 {
-            return None;
-        }
-        Some(match (proportion, serif) {
-            (9, _) => GenericClass::Mono,
-            (_, 2..=10) => GenericClass::Serif,
-            _ => GenericClass::Sans,
-        })
-    }
-}
-
-/// The most characters of a name that [`key`] reads, and the most it gives back.
-const MAX_KEY_CHARS: usize = 256;
 
 /// A name as compared: lower case, spaces squeezed, control characters dropped. At most 256 characters of the name are read and the
 /// key holds at most 256 characters, counted after the fold (a letter may lower-case to several: `İ` gives `i` and a combining dot),

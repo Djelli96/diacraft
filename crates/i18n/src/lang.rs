@@ -12,6 +12,8 @@ pub const DEFAULT_SETTING: &str = AUTO;
 /// The code of English, the language of the source text.
 pub const ENGLISH_CODE: &str = "en";
 
+/// English, which every list starts with.
+pub const ENGLISH: LangInfo = LangInfo { code: ENGLISH_CODE, name: "English", rtl: false, scripts: &["Latn"], ai: false };
 /// A language the window is offered in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LangInfo {
@@ -27,8 +29,6 @@ pub struct LangInfo {
     pub ai: bool,
 }
 
-/// English, which every list starts with.
-pub const ENGLISH: LangInfo = LangInfo { code: ENGLISH_CODE, name: "English", rtl: false, scripts: &["Latn"], ai: false };
 
 impl LangInfo {
     /// Whether the language is offered below the share the design asks for ([`OFFERED_BELOW_THE_SHARE`]): most of the window is still English in it.

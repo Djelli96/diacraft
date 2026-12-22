@@ -52,43 +52,6 @@ pub(super) struct HostStore<T: Prefs> {
     retry_at: Option<Instant>,
 }
 
-/// The wait after `failures` failed writes in a row: 1 s, 2 s, 4 s, up to 30 s.
-pub(super) fn retry_delay(failures: u32) -> Duration {
-    let doublings = failures.saturating_sub(1).min(16);
-    FIRST_RETRY.saturating_mul(2_u32.saturating_pow(doublings)).min(MAX_RETRY)
-}
-
-/// craft-settings recovers individual values. DiaCraft resets the top-level section that owns each bad value.
-/// Omit those sections from the typed settings so serde supplies their defaults, leaving the stored TOML and its unknown keys alone.
-pub(super) fn recover_sections<T: Prefs>(value: &T, errors: &[SectionError], source: &str, notes: &mut Vec<String>) -> Option<T> {
-    if errors.is_empty() {
-        return None;
-    }
-    let reset = toml_edit::ser::to_document(value).map_err(|e| e.to_string()).and_then(|mut typed| {
-        for error in errors {
-            // SectionError holds a dotted path. DiaCraft's top-level section names are bare identifiers.
-            let section = error.section.split('.').next().unwrap_or(&error.section);
-            typed.remove(section);
-        }
-        toml_edit::de::from_document(typed).map_err(|e| e.to_string())
-    });
-    let (value, defaults) = match reset {
-        Ok(value) => (Some(value), "the section's defaults are in use"),
-        Err(e) => {
-            notes.push(format!("the settings sections could not be reset ({})", shown(&e, 160)));
-            (None, "only invalid values use defaults")
-        }
-    };
-    for error in errors {
-        let target = match error.section.split_once('.') {
-            Some((section, key)) => format!("the setting {} in [{}]", shown(key, 80), shown(section, 40)),
-            None => format!("the [{}] section", shown(&error.section, 40)),
-        };
-        notes.push(format!("{target} of {source} does not fit ({}); {defaults}", shown(&error.message, 160)));
-    }
-    value
-}
-
 impl<T: Prefs> HostStore<T> {
     /// Reads the host's text. Never fails: what is wrong comes back as sentences for the person.
     pub(super) fn open(host: Arc<dyn PrefsHost>) -> (HostStore<T>, Vec<String>) {
@@ -281,4 +244,41 @@ impl<T: Prefs> HostStore<T> {
             }
         }
     }
+/// The wait after `failures` failed writes in a row: 1 s, 2 s, 4 s, up to 30 s.
+pub(super) fn retry_delay(failures: u32) -> Duration {
+    let doublings = failures.saturating_sub(1).min(16);
+    FIRST_RETRY.saturating_mul(2_u32.saturating_pow(doublings)).min(MAX_RETRY)
+}
+
+/// craft-settings recovers individual values. DiaCraft resets the top-level section that owns each bad value.
+/// Omit those sections from the typed settings so serde supplies their defaults, leaving the stored TOML and its unknown keys alone.
+pub(super) fn recover_sections<T: Prefs>(value: &T, errors: &[SectionError], source: &str, notes: &mut Vec<String>) -> Option<T> {
+    if errors.is_empty() {
+        return None;
+    }
+    let reset = toml_edit::ser::to_document(value).map_err(|e| e.to_string()).and_then(|mut typed| {
+        for error in errors {
+            // SectionError holds a dotted path. DiaCraft's top-level section names are bare identifiers.
+            let section = error.section.split('.').next().unwrap_or(&error.section);
+            typed.remove(section);
+        }
+        toml_edit::de::from_document(typed).map_err(|e| e.to_string())
+    });
+    let (value, defaults) = match reset {
+        Ok(value) => (Some(value), "the section's defaults are in use"),
+        Err(e) => {
+            notes.push(format!("the settings sections could not be reset ({})", shown(&e, 160)));
+            (None, "only invalid values use defaults")
+        }
+    };
+    for error in errors {
+        let target = match error.section.split_once('.') {
+            Some((section, key)) => format!("the setting {} in [{}]", shown(key, 80), shown(section, 40)),
+            None => format!("the [{}] section", shown(&error.section, 40)),
+        };
+        notes.push(format!("{target} of {source} does not fit ({}); {defaults}", shown(&error.message, 160)));
+    }
+    value
+}
+
 }

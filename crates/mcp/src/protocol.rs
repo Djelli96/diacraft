@@ -47,6 +47,8 @@ const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 const INTERNAL_ERROR: i64 = -32603;
 
+/// What a request's method answers: a result, or an error code and message.
+type Outcome = Result<Value, (i64, String)>;
 /// Serves the client at the other end of `input` and `output` until `input` ends, on `backend`. Logs go to the
 /// `log` crate, never to `output`: that carries the protocol and nothing else.
 ///
@@ -83,57 +85,8 @@ pub fn serve_with(mut input: impl BufRead, mut output: impl Write, backend: &mut
 
 /// What one read of the input came to.
 pub(crate) enum Next {
-    /// The input has ended.
-    End,
-    /// A line is in the buffer, without its line ending. `ended`: it had one, and was not cut off by the end of the input.
-    Line { ended: bool },
-    /// The line is longer than the limit. `rest_unread`: its end has not been read yet (see [`skip_line`]).
-    TooLong { rest_unread: bool },
-}
-
-/// Reads one line into `buf` (the `\n`, and a `\r` before it, taken off): at most `max` bytes of it, and no more
-/// than `max` plus its line ending is ever buffered however long the line is.
 pub(crate) fn read_line(input: &mut impl BufRead, buf: &mut Vec<u8>, max: usize) -> io::Result<Next> {
-    buf.clear();
-    // A line within the limit is at most `max` bytes and `\r\n`; one byte more shows a line over it.
-    let limit = u64::try_from(max).unwrap_or(u64::MAX).saturating_add(3);
-    let n = io::Read::take(&mut *input, limit).read_until(b'\n', buf)?;
-    if n == 0 {
-        return Ok(Next::End);
-    }
-    let ended = buf.last() == Some(&b'\n');
-    if ended {
-        buf.pop();
-        if buf.last() == Some(&b'\r') {
-            buf.pop();
-        }
-    }
-    if buf.len() > max {
-        // Unread: no line ending yet, and the input did not end (the limit, not the input, stopped the read).
-        return Ok(Next::TooLong { rest_unread: !ended && u64::try_from(n).is_ok_and(|n| n == limit) });
-    }
-    Ok(Next::Line { ended })
-}
-
-/// Reads and drops the rest of a line, a buffer at a time.
 fn skip_line(input: &mut impl BufRead) -> io::Result<()> {
-    loop {
-        let (used, done) = match input.fill_buf() {
-            Ok([]) => return Ok(()),
-            Ok(chunk) => match chunk.iter().position(|&b| b == b'\n') {
-                Some(end) => (end.saturating_add(1), true),
-                None => (chunk.len(), false),
-            },
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(e),
-        };
-        input.consume(used);
-        if done {
-            return Ok(());
-        }
-    }
-}
-
 /// `value` as one line of JSON, without the line ending. U+2028 and U+2029 are written as escapes: they are legal
 /// in JSON text, but some line readers split a line at them, so a value holding one (a page's name may) would
 /// arrive as two broken lines. Both spellings mean the same text.
@@ -272,8 +225,6 @@ fn notification(method: &str) {
     log::debug!("ignoring notification `{}`", shown(method, MOST_SHOWN));
 }
 
-/// What a request's method answers: a result, or an error code and message.
-type Outcome = Result<Value, (i64, String)>;
 
 fn request(backend: &mut Backend, method: &str, params: Map<String, Value>) -> Outcome {
     match method {

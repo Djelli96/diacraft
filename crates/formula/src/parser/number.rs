@@ -20,43 +20,6 @@ const MAX_POWER_DIGITS: usize = 9;
 /// The most digits in the numerator or the denominator of a mixed number: both are exact in a double.
 const MAX_FRACTION_DIGITS: usize = 15;
 
-/// The unit a suffix names in a formula: any spelling `parse_unit` knows but the `U` values that are not suffixes (the percent
-/// is the postfix operator, and `AD` and the like are not written after a number). `DATE` is read only with a power (`lettered`).
-fn literal_unit(text: &str) -> Option<Unit> {
-    let unit = parse_unit(text)?;
-    (unit.suffix().is_some() && unit != Unit::Percent).then_some(unit)
-}
-
-/// The index after the ASCII digits that start at `from`.
-fn digits(bytes: &[u8], from: usize) -> usize {
-    from + bytes.get(from..).map_or(0, |b| b.iter().take_while(|c| c.is_ascii_digit()).count())
-}
-
-/// The first exponent digit after a number, if an exponent starts at `end`. A bare E can instead begin a unit, as in `1EM`.
-fn exponent_start(bytes: &[u8], end: usize) -> Option<usize> {
-    if !matches!(bytes.get(end), Some(b'e' | b'E')) {
-        return None;
-    }
-    let start = end + 1 + usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
-    bytes.get(start).is_some_and(u8::is_ascii_digit).then_some(start)
-}
-
-/// How long the number at the start of `bytes` is, by R16: digits, a point and digits (`5.` and `.5` too), and an exponent. Also
-/// whether it is only digits. Nothing there that a number begins with is a length of 0.
-fn number_len(bytes: &[u8]) -> (usize, bool) {
-    let mut end = digits(bytes, 0);
-    let mut whole = true;
-    if bytes.get(end) == Some(&b'.') {
-        end = digits(bytes, end + 1);
-        whole = false;
-    }
-    if let Some(start) = exponent_start(bytes, end) {
-        end = digits(bytes, start);
-        whole = false;
-    }
-    (end, whole)
-}
-
 impl<'a> Parser<'a> {
     /// A number literal, with whatever unit follows it. The next character is a digit, or a point and a digit.
     pub(super) fn number(&mut self) -> Res<Node> {
@@ -318,6 +281,43 @@ impl<'a> Parser<'a> {
         }
         Some(Expr::Number(Number::Implicit { value, unit, measure }))
     }
+}
+
+/// The unit a suffix names in a formula: any spelling `parse_unit` knows but the `U` values that are not suffixes (the percent
+/// is the postfix operator, and `AD` and the like are not written after a number). `DATE` is read only with a power (`lettered`).
+fn literal_unit(text: &str) -> Option<Unit> {
+    let unit = parse_unit(text)?;
+    (unit.suffix().is_some() && unit != Unit::Percent).then_some(unit)
+}
+
+/// The index after the ASCII digits that start at `from`.
+fn digits(bytes: &[u8], from: usize) -> usize {
+    from + bytes.get(from..).map_or(0, |b| b.iter().take_while(|c| c.is_ascii_digit()).count())
+}
+
+/// The first exponent digit after a number, if an exponent starts at `end`. A bare E can instead begin a unit, as in `1EM`.
+fn exponent_start(bytes: &[u8], end: usize) -> Option<usize> {
+    if !matches!(bytes.get(end), Some(b'e' | b'E')) {
+        return None;
+    }
+    let start = end + 1 + usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+    bytes.get(start).is_some_and(u8::is_ascii_digit).then_some(start)
+}
+
+/// How long the number at the start of `bytes` is, by R16: digits, a point and digits (`5.` and `.5` too), and an exponent. Also
+/// whether it is only digits. Nothing there that a number begins with is a length of 0.
+fn number_len(bytes: &[u8]) -> (usize, bool) {
+    let mut end = digits(bytes, 0);
+    let mut whole = true;
+    if bytes.get(end) == Some(&b'.') {
+        end = digits(bytes, end + 1);
+        whole = false;
+    }
+    if let Some(start) = exponent_start(bytes, end) {
+        end = digits(bytes, start);
+        whole = false;
+    }
+    (end, whole)
 }
 
 #[cfg(kani)]

@@ -7,6 +7,12 @@
 /// The longest text of a chord that is read, in bytes.
 pub const MAX_CHORD_BYTES: usize = 64;
 
+/// The named keys.
+const NAMED: [&str; 15] =
+    ["Escape", "Tab", "Backspace", "Enter", "Space", "Insert", "Delete", "Home", "End", "PageUp", "PageDown", "Up", "Down", "Left", "Right"];
+
+/// The keys that are one punctuation character.
+const PUNCTUATION: &str = "-=+[]\\;'`,./";
 /// A platform's way of writing a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Platform {
@@ -33,12 +39,6 @@ pub struct Chord {
     pub key: String,
 }
 
-/// The named keys.
-const NAMED: [&str; 15] =
-    ["Escape", "Tab", "Backspace", "Enter", "Space", "Insert", "Delete", "Home", "End", "PageUp", "PageDown", "Up", "Down", "Left", "Right"];
-
-/// The keys that are one punctuation character.
-const PUNCTUATION: &str = "-=+[]\\;'`,./";
 
 impl Chord {
     /// Reads a chord such as `Cmd+Shift+Z`, `F1` or `Ctrl+Alt+Delete`. Anything that is not exactly the form above is `None`.

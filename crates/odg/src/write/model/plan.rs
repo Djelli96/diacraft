@@ -83,10 +83,6 @@ pub(super) fn of<'a>(
         return Err(crate::write::structure::too_many(limits));
     }
     // More style sheets than the reader reads are no file: refused before a package is made of them.
-    let most_styles = limits.max_styles.min(diacraft_doc::MAX_STYLES);
-    if doc.styles.len() > most_styles {
-        return Err(WriteError::Limit { what: "style sheets in the drawing", max: most_styles as u64 });
-    }
     if doc.parts.len() > MAX_PARTS {
         return Err(WriteError::Limit { what: "package entries", max: MAX_PARTS as u64 });
     }
@@ -98,6 +94,10 @@ pub(super) fn of<'a>(
     let layout = layout_of(first, variant)?;
     // The properties ODF has no field for (category, company, manager and the base of hyperlinks) ride in DiaCraft's document file, and so does everything the VSDX file held that no ODF markup says
     // The application version is the producer's, as the generator is.
+    let most_styles = limits.max_styles.min(diacraft_doc::MAX_STYLES);
+    if doc.styles.len() > most_styles {
+        return Err(WriteError::Limit { what: "style sheets in the drawing", max: most_styles as u64 });
+    }
     let _ = carried;
     let mut props = super::meta::odf_props(&doc.props);
     props.app_version = None;

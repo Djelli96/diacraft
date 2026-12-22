@@ -21,35 +21,6 @@ pub const STENCIL_DIR: &str = "stencils/";
 /// The extension of a stencil file.
 const EXTENSION: &str = ".diacraft-stencil";
 
-/// Whether `name` is a plain stencil file name: letters, digits, `.`, `-` and `_` and the extension, no folder, no name that starts with a dot, nothing that could leave the folder or name
-/// another site.
-pub fn is_stencil_file(name: &str) -> bool {
-    name.len() <= 128
-        && name.len() > EXTENSION.len()
-        && name.ends_with(EXTENSION)
-        && !name.starts_with('.')
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
-        && !name.contains("..")
-}
-
-/// The address of the file `want` names, from the page's folder: `stencils/<name>`. `None` when the name is not [`is_stencil_file`].
-pub fn address(want: &Want) -> Option<String> {
-    is_stencil_file(want.name).then(|| format!("{STENCIL_DIR}{}", want.name))
-}
-
-/// Whether what was fetched is the file the index holds: `got` bytes whose SHA-256 is `digest` (`None` where the browser has no `crypto.subtle`, and the size alone is checked). Any
-/// difference is [`Why::OtherVersion`].
-pub fn verdict(want: &Want, got: usize, digest: Option<[u8; 32]>) -> Result<(), Why> {
-    if u64::try_from(got).ok() != Some(want.bytes) {
-        return Err(Why::OtherVersion);
-    }
-    match (digest, crate::assets::hex32(want.sha256)) {
-        (Some(digest), Some(expected)) if digest != expected => Err(Why::OtherVersion),
-        (Some(_), None) => Err(Why::OtherVersion),
-        _ => Ok(()),
-    }
-}
-
 /// The fetches of the stencil files: at most [`MOST_AT_ONCE`] run, and the others wait in order.
 #[derive(Debug, Default)]
 pub struct Queue {
@@ -90,5 +61,34 @@ impl Queue {
     /// How many wait for a place.
     pub fn waiting(&self) -> usize {
         self.waiting.len()
+/// Whether `name` is a plain stencil file name: letters, digits, `.`, `-` and `_` and the extension, no folder, no name that starts with a dot, nothing that could leave the folder or name
+/// another site.
+pub fn is_stencil_file(name: &str) -> bool {
+    name.len() <= 128
+        && name.len() > EXTENSION.len()
+        && name.ends_with(EXTENSION)
+        && !name.starts_with('.')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        && !name.contains("..")
+}
+
+/// The address of the file `want` names, from the page's folder: `stencils/<name>`. `None` when the name is not [`is_stencil_file`].
+pub fn address(want: &Want) -> Option<String> {
+    is_stencil_file(want.name).then(|| format!("{STENCIL_DIR}{}", want.name))
+}
+
+/// Whether what was fetched is the file the index holds: `got` bytes whose SHA-256 is `digest` (`None` where the browser has no `crypto.subtle`, and the size alone is checked). Any
+/// difference is [`Why::OtherVersion`].
+pub fn verdict(want: &Want, got: usize, digest: Option<[u8; 32]>) -> Result<(), Why> {
+    if u64::try_from(got).ok() != Some(want.bytes) {
+        return Err(Why::OtherVersion);
+    }
+    match (digest, crate::assets::hex32(want.sha256)) {
+        (Some(digest), Some(expected)) if digest != expected => Err(Why::OtherVersion),
+        (Some(_), None) => Err(Why::OtherVersion),
+        _ => Ok(()),
+    }
+}
+
     }
 }

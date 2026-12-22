@@ -70,35 +70,6 @@ pub(crate) struct Budget {
     spent: OutlineWork,
 }
 
-impl Budget {
-    /// The whole budget of a query.
-    pub(crate) fn new() -> Budget {
-        Budget {
-            bytes: MAX_CONSTRUCTOR_BYTES,
-            points: MAX_BUILD_POINTS,
-            elements: MAX_BUILD_ELEMENTS,
-            work: MAX_BUILD_WORK,
-            spent: OutlineWork::default(),
-        }
-    }
-
-    /// The whole budget of a page, for the boxes round the paths of its turned shapes.
-    pub(crate) fn page() -> Budget {
-        Budget {
-            bytes: PAGE_BUILD_BYTES,
-            points: PAGE_BUILD_POINTS,
-            elements: PAGE_BUILD_ELEMENTS,
-            work: PAGE_BUILD_WORK,
-            spent: OutlineWork::default(),
-        }
-    }
-
-    /// What has been spent.
-    pub(crate) fn spent(&self) -> OutlineWork {
-        self.spent
-    }
-}
-
 /// What a query spent on the outlines of the shapes it looked at: the counts that its budget caps, for the tests and for a window that wants to say why an
 /// outline is missing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -126,6 +97,64 @@ pub(crate) struct Outline {
     pub paths: Vec<BezPath>,
     /// How many sections were left out because they had more than [`MAX_ROWS`] rows.
     pub too_big: usize,
+}
+
+/// What the paths are read for: the points other shapes snap to (a section whose `NoSnap` is 1 is left out), or the box round what the shape draws (a section whose
+/// `NoShow` is 1 is left out, and `NoSnap` does not matter: it stops snapping to the path's own points, not the shape's alignment).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    Snap,
+    Box,
+}
+
+/// What a section read by [`each_section`] was made into.
+pub(super) enum Section {
+    /// What it cost: the spline work, and the path elements (or steps) it made.
+    Built { curve_work: u64, elements: usize },
+    /// It would pass what is left of the budget, and gave nothing.
+    LeftOut,
+}
+
+/// What [`path_box`] made of a shape.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum PathBox {
+    /// The level and upright box round every path the shape draws.
+    Box(kurbo::Rect),
+    /// The shape draws no path (a picture or other embedded object, or only hidden sections): it keeps the box round its corners, which costs nothing.
+    Nothing,
+    /// A path was left out for what it costs (the budget, a section of too many rows, or a group of more than [`MAX_BOX_MEMBERS`] shapes): the shape keeps the box round
+    /// its corners, and a result that lines something up by it says so.
+    Cut,
+/// What [`each_section`] gives the rows of a section to: with the shape's size, the map to the page and the most the build may cost.
+type Build<'a> = dyn FnMut(&[GeomRow], Size, Affine, Bound) -> Section + 'a;
+
+impl Budget {
+    /// The whole budget of a query.
+    pub(crate) fn new() -> Budget {
+        Budget {
+            bytes: MAX_CONSTRUCTOR_BYTES,
+            points: MAX_BUILD_POINTS,
+            elements: MAX_BUILD_ELEMENTS,
+            work: MAX_BUILD_WORK,
+            spent: OutlineWork::default(),
+        }
+    }
+
+    /// The whole budget of a page, for the boxes round the paths of its turned shapes.
+    pub(crate) fn page() -> Budget {
+        Budget {
+            bytes: PAGE_BUILD_BYTES,
+            points: PAGE_BUILD_POINTS,
+            elements: PAGE_BUILD_ELEMENTS,
+            work: PAGE_BUILD_WORK,
+            spent: OutlineWork::default(),
+        }
+    }
+
+    /// What has been spent.
+    pub(crate) fn spent(&self) -> OutlineWork {
+        self.spent
+    }
 }
 
 /// The map from a shape's own frame (drawing units) to the page in paper inches: its pose and its groups' (three points carried through
@@ -168,14 +197,6 @@ fn cost_of(rows: &[EffectiveRow<'_>], bytes_left: usize) -> Option<(usize, usize
     Some((bytes, points))
 }
 
-/// What the paths are read for: the points other shapes snap to (a section whose `NoSnap` is 1 is left out), or the box round what the shape draws (a section whose
-/// `NoShow` is 1 is left out, and `NoSnap` does not matter: it stops snapping to the path's own points, not the shape's alignment).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Purpose {
-    Snap,
-    Box,
-}
-
 /// The outline of the shape `at`; `k` is the drawing units to a paper inch. `budget` is the query's, charged before each section is built.
 pub(crate) fn outline(reader: &Reader<'_>, at: &ShapeRef, k: f64, budget: &mut Budget) -> Outline {
     outline_for(reader, at, k, budget, Purpose::Snap)
@@ -196,17 +217,6 @@ pub(crate) fn outline_for(reader: &Reader<'_>, at: &ShapeRef, k: f64, budget: &m
     });
     Outline { paths, too_big }
 }
-
-/// What a section read by [`each_section`] was made into.
-pub(super) enum Section {
-    /// What it cost: the spline work, and the path elements (or steps) it made.
-    Built { curve_work: u64, elements: usize },
-    /// It would pass what is left of the budget, and gave nothing.
-    LeftOut,
-}
-
-/// What [`each_section`] gives the rows of a section to: with the shape's size, the map to the page and the most the build may cost.
-type Build<'a> = dyn FnMut(&[GeomRow], Size, Affine, Bound) -> Section + 'a;
 
 /// Reads the `Geometry` sections of the shape `at`, each charged to `budget` before it is merged and before it is built, and gives the rows of each to `build` with the shape's
 /// size, the map from its frame to the page in paper inches and the most the build may cost. → how many sections were left out, or built short, for what they cost.
@@ -285,16 +295,6 @@ pub(super) fn each_section(reader: &Reader<'_>, at: &ShapeRef, k: f64, budget: &
     too_big
 }
 
-/// What [`path_box`] made of a shape.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum PathBox {
-    /// The level and upright box round every path the shape draws.
-    Box(kurbo::Rect),
-    /// The shape draws no path (a picture or other embedded object, or only hidden sections): it keeps the box round its corners, which costs nothing.
-    Nothing,
-    /// A path was left out for what it costs (the budget, a section of too many rows, or a group of more than [`MAX_BOX_MEMBERS`] shapes): the shape keeps the box round
-    /// its corners, and a result that lines something up by it says so.
-    Cut,
 }
 
 /// The level and upright box round every path the shape `at` draws, in paper inches on the page, line weight ignored; a group's is round its members' paths. **The

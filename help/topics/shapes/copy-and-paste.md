@@ -27,6 +27,17 @@ To put a copy at a particular spot, click an empty part of the page and paste: w
 
 A right click on a blank part of the page has Cut, Copy, Paste and **Paste Special...** too, after a **Grid** menu for the grid (see [Use the drawing grid](topic:use-the-grid)). See [Choose what a paste takes with Paste Special](topic:paste-special).
 
+- Glue between the copied shapes stays. An end glued to a shape you did not copy becomes a plain point.
+- The masters, styles, colours, fonts and pictures the shapes use come with them. A master the drawing has already is used as it is.
+- A shape joins the layer of the same name, which is made when the page has none. A locked layer takes no new shape.
+- A formula that read a shape you did not copy holds its last value.
+
+## Where shapes stay {#limits}
+
+- A desktop whose system clipboard DiaCraft cannot reach pastes shapes only into the drawing they came from.
+
+1. Copy something in another program, or in DiaCraft.
+
 ## Diagram text {#diagram-text}
 
 A diagram copied in draw.io pastes as shapes you can edit. DiaCraft reads the diagram's text in the encoded form such a copy writes, as plain XML, and in HTML that holds it:

@@ -24,6 +24,15 @@ use crate::help::ScreenTips as _;
 use crate::measure::MAX_CHARS;
 use crate::theme::{self, Tokens, size};
 
+/// The width of the labels in front of the boxes of a pane, in points.
+pub const LABEL_W: f32 = 80.0;
+
+/// The most lines a label of the Shape Data window takes before it ends in an ellipsis.
+const LABEL_LINES: usize = 3;
+
+/// [`label_column`] for a label of any length, which the fields of a shape have (the owner's ruling of 2026-12-08): it breaks at spaces onto more lines in the same
+/// column, [`LABEL_LINES`] at most, and then ends in an ellipsis. The tip of the field holds the whole label.
+
 /// The shapes a field shows: what a value typed in it is sent to.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Target<'a> {
@@ -69,79 +78,12 @@ pub struct Refusal {
     ids: Vec<u32>,
 }
 
-/// The fields being typed in, and the words about the last value that was refused.
-#[derive(Default)]
 pub struct FieldState {
     edits: Vec<Edit>,
-    /// Why the last value was refused.
-    pub error: Option<Refusal>,
-    /// An Escape ended an edit in this frame: it was the box's, and the drawing's Escape (which clears the selection) stands aside.
     took_escape: bool,
     /// What each field showed in this frame so far, and in the last: `pane_field_text` answers from the last, as `elements` does.
     now: Vec<(String, String)>,
     last: Vec<(String, String)>,
-    /// The field that takes the keyboard when it is next drawn (a variable list row of the Shape Data window turned into a text box).
-    pub(crate) focus_next: Option<String>,
-}
-
-impl FieldState {
-    /// A new frame: what the last one drew is what can be asked about.
-    pub fn next_frame(&mut self) {
-        self.last = std::mem::take(&mut self.now);
-    }
-
-    /// How many fields hold an edit that is not finished. For tests.
-    pub fn open_edits(&self) -> usize {
-        self.edits.len()
-    }
-}
-
-/// The width of the labels in front of the boxes of a pane, in points.
-pub const LABEL_W: f32 = 80.0;
-
-/// A label in a column of the width every label of a pane has, so that the boxes, swatches and drop-downs of a pane line up.
-pub(crate) fn label_column(ui: &mut Ui, t: &Tokens, label: &str, enabled: bool) {
-    ui.allocate_ui_with_layout(vec2(LABEL_W, 22.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        ui.set_min_size(vec2(LABEL_W, 22.0));
-        ui.label(egui::RichText::new(label).font(theme::font(size::LABEL)).color(if enabled { t.text } else { t.text_disabled }));
-    });
-}
-
-/// The most lines a label of the Shape Data window takes before it ends in an ellipsis.
-const LABEL_LINES: usize = 3;
-
-/// [`label_column`] for a label of any length, which the fields of a shape have (the owner's ruling of 2026-12-08): it breaks at spaces onto more lines in the same
-/// column, [`LABEL_LINES`] at most, and then ends in an ellipsis. The tip of the field holds the whole label.
-pub(crate) fn label_column_lines(ui: &mut Ui, t: &Tokens, label: &str, enabled: bool) {
-    ui.allocate_ui_with_layout(vec2(LABEL_W, 22.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        ui.set_min_size(vec2(LABEL_W, 22.0));
-        let colour = if enabled { t.text } else { t.text_disabled };
-        let mut job = egui::text::LayoutJob::simple(label.to_owned(), theme::font(size::LABEL), colour, LABEL_W);
-        job.wrap.max_rows = LABEL_LINES;
-        job.break_on_newline = false;
-        ui.add(egui::Label::new(job).wrap());
-    });
-}
-
-/// How a box of a pane looks when it is not the one-line number box the panes mostly have (`DiacraftApp::pane_box`).
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct BoxLook<'a> {
-    /// `Some(rows)`: a box of several lines, `rows` tall, in which Enter is a line break (the value is sent when the box lets go of the focus). `None`: one line, ended by Enter.
-    pub rows: Option<usize>,
-    /// Ghost text shown while the box is empty.
-    pub hint: Option<&'a str>,
-    /// The most characters the box takes, typed or pasted.
-    pub limit: usize,
-    /// The caller draws the label above the box and the box takes the width of the pane.
-    pub stacked: bool,
-    /// The label in front breaks onto more lines ([`label_column_lines`]).
-    pub label_lines: bool,
-}
-
-impl BoxLook<'static> {
-    /// The common box: one line, no ghost text, the pane's usual limit, its label in front.
-    pub(crate) const LINE: BoxLook<'static> = BoxLook { rows: None, hint: None, limit: MAX_CHARS, stacked: false, label_lines: false };
-}
 
 /// What a field shows and whether it works.
 pub struct Field<'a> {
@@ -157,11 +99,6 @@ pub struct Field<'a> {
     pub target: Option<Target<'a>>,
 }
 
-/// Selects the whole of the text of the box `id`, which holds `chars` characters.
-fn select_all(ctx: &egui::Context, id: Id, chars: usize) {
-    let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
-    state.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(chars))));
-    state.store(ctx, id);
 }
 
 impl DiacraftApp {
@@ -198,115 +135,115 @@ impl DiacraftApp {
         let shown_text = shown.unwrap_or_default();
         let id = Id::unique(("pane_field", name));
         // Read before the box is added: the box takes the key for itself when it has the focus.
-        let escape = ui.input(|i| i.key_pressed(Key::Escape));
-        let held = self.ui.panes.fields.edits.iter().find(|e| e.name == name && e.typed).map(|e| e.text.clone());
-        // A box nothing was typed in follows the drawing.
-        let mut buffer = held.unwrap_or_else(|| shown_text.clone());
-        ui.horizontal(|ui| {
-            if !look.stacked {
-                if look.label_lines {
-                    label_column_lines(ui, t, label, enabled);
-                } else {
-                    label_column(ui, t, label, enabled);
-                }
-            }
-            let width = if look.stacked { ui.available_width() } else { (ui.available_width() - 6.0 - room).clamp(60.0, 170.0) };
-            let edit = match look.rows {
-                Some(rows) => egui::TextEdit::multiline(&mut buffer).desired_rows(rows),
-                None => egui::TextEdit::singleline(&mut buffer),
-            };
-            let edit = edit
-                .id(id)
-                .desired_width(width)
-                // A box that cannot be changed takes no keys, even while it still holds the focus from a frame in which it could (egui's `add_enabled` greys
-                // a box and leaves its keys on: a value typed in the frame the selection stopped being the page on view's reached the shapes it showed).
-                .interactive(enabled)
-                .char_limit(look.limit)
-                .font(theme::font(size::LABEL))
-                .text_color(t.text);
-            let edit = match look.hint {
-                Some(hint) => edit.hint_text(egui::RichText::new(hint).font(theme::font(size::LABEL)).color(t.text_dim)),
-                None => edit,
-            };
-            let out = ui.add_enabled(enabled, edit);
-            let role = if look.rows.is_some() { egui::Role::MultilineTextInput } else { egui::Role::TextInput };
-            out.widget_info(|| egui::WidgetInfo::labeled(role, enabled, label));
-            self.note(name.to_owned(), out.rect, enabled);
-            self.note_shown(name, &buffer);
-            let out = match why_not.filter(|_| !enabled) {
-                Some(why) => out.disabled_screen_tip(why),
-                None => out,
-            };
-            let out = match tip.filter(|_| enabled) {
-                Some(tip) => out.screen_tip(tip),
-                None => out,
-            };
-            // A box turned from a drop-down takes the keyboard at once.
-            if self.ui.panes.fields.focus_next.as_deref() == Some(name) {
-                self.ui.panes.fields.focus_next = None;
-                out.request_focus();
-            }
-            after(self, ui, &out);
-            // A box that has the focus has an edit: one that took the focus now, and one whose edit was finished or dropped while the box kept the focus (a click
-            // that egui did not count as leaving it, a drawing that replaced the open one).
-            let has_edit = self.ui.panes.fields.edits.iter().any(|e| e.name == name);
-            if out.gained_focus() || (out.has_focus() && !has_edit) {
-                if out.gained_focus() {
-                    select_all(ui.ctx(), id, shown_text.chars().count());
-                }
-                let (page, ids) = target.map_or((0, Vec::new()), |t| (t.page, t.ids.to_vec()));
-                let edits = &mut self.ui.panes.fields.edits;
-                edits.retain(|e| e.name != name);
-                edits.push(Edit {
-                    name: name.to_owned(),
-                    id,
-                    rect: out.rect,
-                    text: shown_text.clone(),
-                    current: shown_text.clone(),
-                    typed: false,
-                    left: false,
-                    page,
-                    ids,
-                });
-            }
-            let Some(edit) = self.ui.panes.fields.edits.iter_mut().find(|e| e.name == name) else { return };
-            edit.rect = out.rect;
-            if out.changed() {
-                // Everything typed up to now, in whatever frame the box lets go of the focus in.
-                edit.typed = true;
-                edit.text = buffer.clone();
-            }
-            let same_shapes = target.is_some_and(|t| t.page == edit.page && t.ids == edit.ids.as_slice());
-            if out.has_focus() && !edit.typed && (edit.current != shown_text || !same_shapes) {
-                // Nothing typed and the drawing changed under the box (a command, Undo, a drag, a Tab from a field that sent): it shows the new value with
-                // all of it selected, and is for the shapes that are shown now.
-                edit.current = shown_text.clone();
-                edit.text = shown_text.clone();
-                if let Some(t) = target {
-                    edit.page = t.page;
-                    edit.ids = t.ids.to_vec();
-                }
-                select_all(ui.ctx(), id, shown_text.chars().count());
-            } else if same_shapes {
-                edit.current = shown_text.clone();
-            }
-            if out.has_focus() {
-                edit.left = false;
-                if escape {
-                    // Esc leaves the old value in the box.
-                    edit.typed = false;
-                    ui.memory_mut(|m| m.surrender_focus(id));
-                }
-            } else {
-                // Let go of, by Enter, Tab, a click elsewhere or Esc: it is finished at the top of the next frame.
-                edit.left = true;
-                ui.ctx().request_repaint();
-            }
         });
         if let Some(refusal) = &self.ui.panes.fields.error
             && refusal.field == name
         {
             ui.add(egui::Label::new(egui::RichText::new(&refusal.words).font(theme::font(size::LABEL - 1.0)).color(t.notice_text)).wrap());
+        }
+        let escape = ui.input(|i| i.key_pressed(Key::Escape));
+        let held = self.ui.panes.fields.edits.iter().find(|e| e.name == name && e.typed).map(|e| e.text.clone());
+        // A box nothing was typed in follows the drawing.
+        let mut buffer = held.unwrap_or_else(|| shown_text.clone());
+        ui.horizontal(|ui| {
+        if !look.stacked {
+            if look.label_lines {
+                label_column_lines(ui, t, label, enabled);
+            } else {
+                label_column(ui, t, label, enabled);
+            }
+        }
+        let width = if look.stacked { ui.available_width() } else { (ui.available_width() - 6.0 - room).clamp(60.0, 170.0) };
+        let edit = match look.rows {
+                Some(rows) => egui::TextEdit::multiline(&mut buffer).desired_rows(rows),
+                None => egui::TextEdit::singleline(&mut buffer),
+        };
+        let edit = edit
+            .id(id)
+            .desired_width(width)
+            // A box that cannot be changed takes no keys, even while it still holds the focus from a frame in which it could (egui's `add_enabled` greys
+            // a box and leaves its keys on: a value typed in the frame the selection stopped being the page on view's reached the shapes it showed).
+            .interactive(enabled)
+            .char_limit(look.limit)
+            .font(theme::font(size::LABEL))
+            .text_color(t.text);
+        let edit = match look.hint {
+            Some(hint) => edit.hint_text(egui::RichText::new(hint).font(theme::font(size::LABEL)).color(t.text_dim)),
+            None => edit,
+        };
+        let out = ui.add_enabled(enabled, edit);
+        let role = if look.rows.is_some() { egui::Role::MultilineTextInput } else { egui::Role::TextInput };
+        out.widget_info(|| egui::WidgetInfo::labeled(role, enabled, label));
+        self.note(name.to_owned(), out.rect, enabled);
+            self.note_shown(name, &buffer);
+        let out = match why_not.filter(|_| !enabled) {
+            Some(why) => out.disabled_screen_tip(why),
+            None => out,
+        };
+        let out = match tip.filter(|_| enabled) {
+            Some(tip) => out.screen_tip(tip),
+            None => out,
+        };
+        // A box turned from a drop-down takes the keyboard at once.
+        if self.ui.panes.fields.focus_next.as_deref() == Some(name) {
+            self.ui.panes.fields.focus_next = None;
+            out.request_focus();
+        }
+        after(self, ui, &out);
+            // A box that has the focus has an edit: one that took the focus now, and one whose edit was finished or dropped while the box kept the focus (a click
+            // that egui did not count as leaving it, a drawing that replaced the open one).
+        let has_edit = self.ui.panes.fields.edits.iter().any(|e| e.name == name);
+        if out.gained_focus() || (out.has_focus() && !has_edit) {
+            if out.gained_focus() {
+                    select_all(ui.ctx(), id, shown_text.chars().count());
+                }
+                let (page, ids) = target.map_or((0, Vec::new()), |t| (t.page, t.ids.to_vec()));
+            let edits = &mut self.ui.panes.fields.edits;
+            edits.retain(|e| e.name != name);
+            edits.push(Edit {
+                name: name.to_owned(),
+                id,
+                rect: out.rect,
+                    text: shown_text.clone(),
+                    current: shown_text.clone(),
+                typed: false,
+                left: false,
+                page,
+                ids,
+            });
+        }
+        let Some(edit) = self.ui.panes.fields.edits.iter_mut().find(|e| e.name == name) else { return };
+        edit.rect = out.rect;
+        if out.changed() {
+            // Everything typed up to now, in whatever frame the box lets go of the focus in.
+            edit.typed = true;
+                edit.text = buffer.clone();
+            }
+            let same_shapes = target.is_some_and(|t| t.page == edit.page && t.ids == edit.ids.as_slice());
+            if out.has_focus() && !edit.typed && (edit.current != shown_text || !same_shapes) {
+            // Nothing typed and the drawing changed under the box (a command, Undo, a drag, a Tab from a field that sent): it shows the new value with
+            // all of it selected, and is for the shapes that are shown now.
+                edit.current = shown_text.clone();
+                edit.text = shown_text.clone();
+                if let Some(t) = target {
+                edit.page = t.page;
+                edit.ids = t.ids.to_vec();
+            }
+                select_all(ui.ctx(), id, shown_text.chars().count());
+        } else if same_shapes {
+                edit.current = shown_text.clone();
+        }
+        if out.has_focus() {
+            edit.left = false;
+            if escape {
+                // Esc leaves the old value in the box.
+                edit.typed = false;
+                ui.memory_mut(|m| m.surrender_focus(id));
+            }
+        } else {
+            // Let go of, by Enter, Tab, a click elsewhere or Esc: it is finished at the top of the next frame.
+            edit.left = true;
+            ui.ctx().request_repaint();
         }
     }
 
@@ -415,8 +352,29 @@ impl DiacraftApp {
         self.ui.panes.fields.error.as_ref().filter(|r| r.field == name).map(|r| r.words.as_str())
     }
 
-    /// How many fields are held in an edit: one has the focus, or has lost it and not been finished. For tests.
-    pub fn pane_edits_open(&self) -> usize {
-        self.ui.panes.fields.open_edits()
-    }
+
+/// A label in a column of the width every label of a pane has, so that the boxes, swatches and drop-downs of a pane line up.
+pub(crate) fn label_column(ui: &mut Ui, t: &Tokens, label: &str, enabled: bool) {
+    ui.allocate_ui_with_layout(vec2(LABEL_W, 22.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.set_min_size(vec2(LABEL_W, 22.0));
+        ui.label(egui::RichText::new(label).font(theme::font(size::LABEL)).color(if enabled { t.text } else { t.text_disabled }));
+    });
+}
+pub(crate) fn label_column_lines(ui: &mut Ui, t: &Tokens, label: &str, enabled: bool) {
+    ui.allocate_ui_with_layout(vec2(LABEL_W, 22.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.set_min_size(vec2(LABEL_W, 22.0));
+        let colour = if enabled { t.text } else { t.text_disabled };
+        let mut job = egui::text::LayoutJob::simple(label.to_owned(), theme::font(size::LABEL), colour, LABEL_W);
+        job.wrap.max_rows = LABEL_LINES;
+        job.break_on_newline = false;
+        ui.add(egui::Label::new(job).wrap());
+    });
+}
+
+    /// The label in front breaks onto more lines ([`label_column_lines`]).
+/// Selects the whole of the text of the box `id`, which holds `chars` characters.
+fn select_all(ctx: &egui::Context, id: Id, chars: usize) {
+    let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(chars))));
+    state.store(ctx, id);
 }

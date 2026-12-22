@@ -3,6 +3,11 @@
 use crate::error::Error;
 use crate::limits::{MAX_HELD_TEXT, MAX_POINTS, MAX_VALUES};
 
+/// What a data value holds beside its text.
+const VALUE_BYTES: usize = 48;
+
+/// What a control point holds, and a list that grows over it.
+const POINT_BYTES: usize = 32;
 pub(crate) struct Budget {
     /// Bytes of memory.
     bytes: usize,
@@ -12,11 +17,6 @@ pub(crate) struct Budget {
     points: usize,
 }
 
-/// What a data value holds beside its text.
-const VALUE_BYTES: usize = 48;
-
-/// What a control point holds, and a list that grows over it.
-const POINT_BYTES: usize = 32;
 
 impl Budget {
     pub(crate) fn new(bytes: usize) -> Budget {

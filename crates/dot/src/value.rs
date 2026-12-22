@@ -9,6 +9,13 @@ pub struct Point {
     pub y: f64,
 }
 
+/// A box by its lower left and upper right corners: `llx,lly,urx,ury`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds {
+    pub low: Point,
+    pub high: Point,
+}
+
 /// The decimal number `text` starts with, and the text after it: `30pt` is 30 and `pt`. White space before it is skipped. `None` when it starts with no number, or with one that is
 /// not finite.
 pub(crate) fn leading_number(text: &str) -> Option<(f64, &str)> {
@@ -89,13 +96,6 @@ pub(crate) fn point(text: &str) -> Option<Point> {
     let point = Point { x: coordinate(parts.next()?)?, y: coordinate(parts.next()?)? };
     let height = parts.next().is_none_or(|z| coordinate(z).is_some());
     (height && parts.next().is_none()).then_some(point)
-}
-
-/// A box by its lower left and upper right corners: `llx,lly,urx,ury`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Bounds {
-    pub low: Point,
-    pub high: Point,
 }
 
 /// The box `text` says, `None` when it is none or its corners are the wrong way round.

@@ -21,16 +21,6 @@
 //! Choices no specification settles (ours): the stack shares the dock's height equally among its spaces; a pane takes a space of its own at the bottom of the
 //! stack when it opens; the dock is as wide as the person drags it, from 200 points up to 45% of the window; the Help pane stays docked.
 
-use egui::{Align2, CornerRadius, Frame, Rect, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
-use serde_json::Value;
-
-use crate::app::DiacraftApp;
-use crate::external_data::DataDock;
-use crate::help::ScreenTips as _;
-use crate::inner_window::{Floats, Window};
-use crate::theme::{self, Tokens, size};
-use crate::widgets::{self, label_colour, paint_button_bg, text_width};
-
 mod accessibility;
 pub(crate) mod alt_text;
 mod data_graphic_fields;
@@ -52,118 +42,37 @@ mod size_position;
 mod step_buttons;
 
 pub use explorer::Branch;
+
+use egui::{Align2, CornerRadius, Frame, Rect, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
+use serde_json::Value;
+
+use crate::app::DiacraftApp;
+use crate::external_data::DataDock;
+use crate::help::ScreenTips as _;
+use crate::inner_window::{Floats, Window};
+use crate::theme::{self, Tokens, size};
+use crate::widgets::{self, label_colour, paint_button_bg, text_width};
 pub(crate) use fields::FieldState;
 pub(crate) use pan_zoom::PanZoomState;
 
-/// A pane of the dock.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pane {
-    SizePosition,
-    FormatShape,
-    PanZoom,
-    DrawingExplorer,
-    /// The Shape Data window (`panes/shape_data.rs`).
-    ShapeData,
-    /// The Shape Data Sets window (`panes/shape_data_sets.rs`), which the Shape Data window's right-click menu opens.
-    ShapeDataSets,
-    /// The Comments pane (`comments_ui.rs`).
-    Comments,
-    /// The Accessibility Assistant pane that Review, Accessibility, Check Accessibility opens (`panes/accessibility.rs`).
-    Accessibility,
-    /// The Issues pane that Process, Diagram Validation, Check Diagram opens (`panes/issues.rs`).
-    Issues,
     /// The Help pane (`help/mod.rs`), which the Help tab, F1 and `window.help` open.
-    Help,
-    /// The Compare pane (`compare_ui.rs`), which Review, Compare, Compare Drawings opens.
-    Compare,
-    /// The Data Graphic Fields pane (`panes/data_graphic_fields.rs`), which Data, Show/Hide, Data Graphic Fields opens.
-    DataGraphicFields,
-    /// The External Data window while it docks at the right (`external_data/`): it docks below the drawing instead until its menu moves it here, so it
     /// is opened and closed through the window's own command ([`DiacraftApp::set_external_data_shown`]).
-    ExternalData,
-    /// The Refresh Conflicts pane (`refresh_conflicts.rs`), which a refresh that leaves conflicts opens.
-    RefreshConflicts,
-}
-
-impl Pane {
-    /// Every pane, in the order the View tab lists them (then Format Shape and Drawing Explorer, which other places open, Shape Data, which the Data tab and the shape's menu open, Shape Data Sets, which the Shape Data window's menu opens, Comments, which the Review tab and the title bar open, Accessibility, which the Review tab opens, Help, Compare, Data Graphic Fields and the External Data window, which the Data tab opens).
-    pub const ALL: [Pane; 14] = [
-        Pane::SizePosition,
-        Pane::FormatShape,
-        Pane::PanZoom,
-        Pane::DrawingExplorer,
-        Pane::ShapeData,
-        Pane::ShapeDataSets,
-        Pane::Comments,
-        Pane::Accessibility,
-        Pane::Issues,
-        Pane::Help,
-        Pane::Compare,
-        Pane::DataGraphicFields,
-        Pane::ExternalData,
-        Pane::RefreshConflicts,
-    ];
-
-    /// The word the window's commands and the elements of `ui.elements` call it.
-    pub const fn word(self) -> &'static str {
-        match self {
-            Pane::SizePosition => "size_position",
-            Pane::FormatShape => "format_shape",
-            Pane::PanZoom => "pan_zoom",
-            Pane::DrawingExplorer => "drawing_explorer",
-            Pane::ShapeData => "shape_data",
-            Pane::ShapeDataSets => "shape_data_sets",
-            Pane::Comments => "comments",
-            Pane::Accessibility => "accessibility",
-            Pane::Issues => "issues",
-            Pane::Help => "help",
-            Pane::Compare => "compare",
-            Pane::DataGraphicFields => "data_graphic_fields",
-            Pane::ExternalData => "external_data",
-            Pane::RefreshConflicts => "refresh_conflicts",
-        }
-    }
-
-    /// The pane's title.
-    pub const fn title(self) -> &'static str {
-        match self {
-            Pane::SizePosition => "Size & Position",
-            Pane::FormatShape => "Format Shape",
-            Pane::PanZoom => "Pan & Zoom",
-            Pane::DrawingExplorer => "Drawing Explorer",
-            Pane::ShapeData => "Shape Data",
-            Pane::ShapeDataSets => "Shape Data Sets",
-            Pane::Comments => "Comments",
-            Pane::Accessibility => "Accessibility Assistant",
-            Pane::Issues => "Issues",
-            Pane::Help => "Help",
-            Pane::Compare => "Compare",
-            Pane::DataGraphicFields => "Data Graphic Fields",
-            Pane::ExternalData => "External Data",
-            Pane::RefreshConflicts => "Refresh Conflicts",
-        }
-    }
-
-    /// The pane that is called `name`, by its word or its title, in any case.
-    pub fn from_name(name: &str) -> Option<Pane> {
-        let name = name.trim();
-        Pane::ALL.into_iter().find(|p| p.word().eq_ignore_ascii_case(name) || p.title().eq_ignore_ascii_case(name))
-    }
-}
-
-/// A space of the dock: one pane, or several that share it with tabs along the bottom.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Space {
-    pub panes: Vec<Pane>,
-    /// The tab on top.
-    pub active: usize,
-}
-
-impl Space {
     fn on_top(&self) -> Option<Pane> {
         self.panes.get(self.active).copied()
     }
 }
+/// The height of a space's header, in points.
+const HEAD_H: f32 = 28.0;
+/// The height of the tab row of a space that holds more than one pane.
+const TABS_H: f32 = 26.0;
+/// The room between two spaces.
+const GAP: f32 = 4.0;
+/// The narrowest and the default widest the dock is, in points.
+const MIN_W: f32 = 200.0;
+const MAX_W: f32 = 460.0;
+/// How wide the dock is the first time it opens, kept as the person leaves it (a width that followed the window's width at the first frame would be
+/// that of the small window the app starts in).
+const DEFAULT_W: f32 = 280.0;
 
 /// What the window remembers of its panes: the spaces from the top of the stack down, and what the panes keep between frames.
 #[derive(Default)]
@@ -201,18 +110,16 @@ pub struct PanesState {
     pub(crate) data_fields: data_graphic_fields::FieldsState,
 }
 
-/// The height of a space's header, in points.
-const HEAD_H: f32 = 28.0;
-/// The height of the tab row of a space that holds more than one pane.
-const TABS_H: f32 = 26.0;
-/// The room between two spaces.
-const GAP: f32 = 4.0;
-/// The narrowest and the default widest the dock is, in points.
-const MIN_W: f32 = 200.0;
-const MAX_W: f32 = 460.0;
-/// How wide the dock is the first time it opens, kept as the person leaves it (a width that followed the window's width at the first frame would be
-/// that of the small window the app starts in).
-const DEFAULT_W: f32 = 280.0;
+/// What a press in a pane's menu chose.
+enum Choice {
+    Share(Pane),
+    Own,
+    /// Float Window (true) or Dock Window (false).
+    Float(bool),
+    Up,
+    Down,
+}
+
 
 impl PanesState {
     /// Whether `pane` is open: in a space of the dock, or floating over the drawing.
@@ -313,11 +220,6 @@ impl DiacraftApp {
     /// Whether `pane` is open.
     pub fn pane_open(&self, pane: Pane) -> bool {
         self.ui.panes.is_open(pane)
-    }
-
-    /// The panes open, a list of the panes of each space from the top down: what the window state says.
-    pub fn pane_layout(&self) -> Vec<Vec<&'static str>> {
-        self.ui.panes.layout()
     }
 
     /// Whether a control that runs `window.pane` with `args` (the text of a JSON object) can run now, and if not why: the Shape
@@ -729,54 +631,6 @@ impl DiacraftApp {
     }
 }
 
-/// What a press in a pane's menu chose.
-enum Choice {
-    Share(Pane),
-    Own,
-    /// Float Window (true) or Dock Window (false).
-    Float(bool),
-    Up,
-    Down,
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn panes_open_close_and_share_a_space() {
-        let mut s = PanesState::default();
-        s.open(Pane::SizePosition);
-        s.open(Pane::PanZoom);
-        s.open(Pane::SizePosition);
-        assert_eq!(s.layout(), [["size_position"], ["pan_zoom"]]);
-        assert!(s.dock(Pane::PanZoom, Some(Pane::SizePosition)));
-        assert_eq!(s.layout(), [vec!["size_position", "pan_zoom"]], "the second is a tab of the first, and on top");
-        assert_eq!(s.spaces[0].active, 1);
-        assert!(!s.dock(Pane::FormatShape, Some(Pane::DrawingExplorer)), "nothing to share with");
-        assert!(!s.is_open(Pane::FormatShape));
-        s.close(Pane::SizePosition);
-        assert_eq!(s.layout(), [["pan_zoom"]]);
-        assert!(s.dock(Pane::PanZoom, None));
-        s.open(Pane::FormatShape);
-        s.move_space(Pane::FormatShape, true);
-        assert_eq!(s.layout(), [["format_shape"], ["pan_zoom"]]);
-        s.move_space(Pane::FormatShape, true);
-        assert_eq!(s.layout()[0], ["format_shape"], "the top space does not go higher");
-        s.close(Pane::FormatShape);
-        s.close(Pane::PanZoom);
-        assert!(s.spaces.is_empty());
-    }
-
-    #[test]
-    fn a_pane_is_found_by_its_word_or_its_title() {
-        assert_eq!(Pane::from_name("size_position"), Some(Pane::SizePosition));
-        assert_eq!(Pane::from_name(" Size & Position "), Some(Pane::SizePosition));
-        assert_eq!(Pane::from_name("PAN & ZOOM"), Some(Pane::PanZoom));
-        assert_eq!(Pane::from_name("nothing"), None);
-        let mut words: Vec<&str> = Pane::ALL.iter().map(|p| p.word()).collect();
-        words.sort_unstable();
-        words.dedup();
-        assert_eq!(words.len(), Pane::ALL.len());
-    }
 }

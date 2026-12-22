@@ -42,11 +42,6 @@ pub trait Storage: Send + Sync {
     fn keys(&self) -> Result<Vec<String>, String>;
 }
 
-/// The key a file has in the storage.
-pub fn file_key(file: &FileName) -> String {
-    format!("{FILE_PREFIX}{}", file.key())
-}
-
 /// A [`PrefsHost`] over a [`Storage`]: the text of `config.toml` and the files, as keys, within the budget.
 pub struct StorageHost<S: Storage> {
     storage: S,
@@ -92,17 +87,6 @@ impl<S: Storage> StorageHost<S> {
             )));
         }
         self.storage.set(key, value).map_err(Self::io)
-    }
-}
-
-/// `1 MiB`, `64 KiB`, `300 bytes`.
-pub(crate) fn size_words(bytes: usize) -> String {
-    if bytes >= 1 << 20 && bytes.is_multiple_of(1 << 20) {
-        format!("{} MiB", bytes >> 20)
-    } else if bytes >= 1 << 10 && bytes.is_multiple_of(1 << 10) {
-        format!("{} KiB", bytes >> 10)
-    } else {
-        format!("{bytes} bytes")
     }
 }
 
@@ -159,5 +143,21 @@ impl<S: Storage> PrefsHost for StorageHost<S> {
     fn keep_broken(&self, text: &str) -> Result<String, PrefsError> {
         self.set_within_budget(BROKEN_KEY, text)?;
         Ok(BROKEN_KEY.to_owned())
+/// The key a file has in the storage.
+pub fn file_key(file: &FileName) -> String {
+    format!("{FILE_PREFIX}{}", file.key())
+}
+
+/// `1 MiB`, `64 KiB`, `300 bytes`.
+pub(crate) fn size_words(bytes: usize) -> String {
+    if bytes >= 1 << 20 && bytes.is_multiple_of(1 << 20) {
+        format!("{} MiB", bytes >> 20)
+    } else if bytes >= 1 << 10 && bytes.is_multiple_of(1 << 10) {
+        format!("{} KiB", bytes >> 10)
+    } else {
+        format!("{bytes} bytes")
+    }
+}
+
     }
 }

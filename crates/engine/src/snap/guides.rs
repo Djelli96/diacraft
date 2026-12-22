@@ -41,32 +41,24 @@ pub struct GuideInfo {
     pub at: f64,
 }
 
-impl From<GuideLine> for GuideInfo {
-    fn from(g: GuideLine) -> GuideInfo {
-        GuideInfo { id: g.id, axis: g.axis, at: g.at }
-    }
-}
-
-/// A guide point, for the commands: its `ID` and its place in paper inches.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct GuidePointInfo {
-    pub id: u32,
-    pub x: f64,
-    pub y: f64,
-}
-
-impl From<GuidePoint> for GuidePointInfo {
-    fn from(p: GuidePoint) -> GuidePointInfo {
-        GuidePointInfo { id: p.id, x: p.at.0, y: p.at.1 }
-    }
-}
-
 /// The guides of a page: the lines that lie along an axis, the points, and how many guides were left out (not along an axis, or past the cap).
 #[derive(Clone, Debug, PartialEq)]
 pub struct PageGuides {
     pub lines: Vec<GuideInfo>,
     pub points: Vec<GuidePointInfo>,
     pub left_out: usize,
+}
+
+/// A guide of a page: a line or a point.
+enum Found {
+    Line(GuideLine),
+    Point(GuidePoint),
+}
+
+impl From<GuideLine> for GuideInfo {
+    fn from(g: GuideLine) -> GuideInfo {
+        GuideInfo { id: g.id, axis: g.axis, at: g.at }
+    }
 }
 
 fn length(n: f64) -> Cell {
@@ -188,12 +180,6 @@ pub fn add_guide_point(doc: &mut Document, page: u32, x: f64, y: f64, above: u32
     let id = new_guide_id(doc, page, above)?;
     page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?.push_shape(Arc::new(guide_point_shape(id, drawing)));
     Ok(GuidePointInfo { id, x, y })
-}
-
-/// A guide of a page: a line or a point.
-enum Found {
-    Line(GuideLine),
-    Point(GuidePoint),
 }
 
 /// The top-level guide `id` of a page: its path, and what it is.

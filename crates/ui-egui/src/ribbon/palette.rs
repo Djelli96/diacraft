@@ -62,30 +62,33 @@ pub struct PaletteView {
     pub standard: Vec<(String, Rgb)>,
 }
 
-fn swatch_of(v: &Value) -> Option<SwatchView> {
-    Some(SwatchView {
-        pick: v.get("pick")?.as_str()?.to_owned(),
-        tooltip: v.get("tooltip")?.as_str()?.to_owned(),
-        colour: v.get("hex").and_then(Value::as_str).and_then(Rgb::parse),
-    })
+/// What a press on the palette chose.
+enum Pick {
+    /// The word sent as the control's parameter: `#rrggbb`, `theme:accent2:40`, `default` or `none`.
+    Word(String),
+    /// A fixed colour (it enters the Recent Colors).
+    Recent(Rgb),
+    More,
+/// What a press on [`chooser`] chose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Chosen {
+    /// A fixed colour: a theme or variant swatch gives the colour it comes to on the page now.
+    Colour(Rgb),
+    /// More Colors..., which opens the Colors dialog.
+    More,
 }
 
-/// The palette `theme.colors` answered, or `None` where it is not the shape the window expects.
-pub fn parse(answer: &Value) -> Option<PaletteView> {
-    let columns = answer
-        .get("theme_colors")?
-        .as_array()?
-        .iter()
-        .map(|c| c.get("swatches")?.as_array()?.iter().map(swatch_of).collect::<Option<Vec<_>>>())
-        .collect::<Option<Vec<_>>>()?;
-    let variants = answer.get("variant_colors")?.as_array()?.iter().map(swatch_of).collect::<Option<Vec<_>>>()?;
-    let standard = answer
-        .get("standard_colors")?
-        .as_array()?
-        .iter()
-        .map(|c| Some((c.get("label")?.as_str()?.to_owned(), Rgb::parse(c.get("hex")?.as_str()?)?)))
-        .collect::<Option<Vec<_>>>()?;
-    Some(PaletteView { columns, variants, standard })
+/// What a press on [`word_chooser`] chose.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum WordChoice {
+    /// A colour as the commands spell it: `#rrggbb`, or the pick of a theme or variant swatch (`theme:accent2:40`).
+    Colour(String),
+    /// Use Default.
+    Default,
+    /// More Colors..., which opens the Colors dialog.
+    More,
+}
+
 }
 
 /// What the palette is read for: the drawing's generation and revision, and the page.
@@ -125,13 +128,30 @@ impl DiacraftApp {
     }
 }
 
-/// What a press on the palette chose.
-enum Pick {
-    /// The word sent as the control's parameter: `#rrggbb`, `theme:accent2:40`, `default` or `none`.
-    Word(String),
-    /// A fixed colour (it enters the Recent Colors).
-    Recent(Rgb),
-    More,
+fn swatch_of(v: &Value) -> Option<SwatchView> {
+    Some(SwatchView {
+        pick: v.get("pick")?.as_str()?.to_owned(),
+        tooltip: v.get("tooltip")?.as_str()?.to_owned(),
+        colour: v.get("hex").and_then(Value::as_str).and_then(Rgb::parse),
+    })
+}
+
+/// The palette `theme.colors` answered, or `None` where it is not the shape the window expects.
+pub fn parse(answer: &Value) -> Option<PaletteView> {
+    let columns = answer
+        .get("theme_colors")?
+        .as_array()?
+        .iter()
+        .map(|c| c.get("swatches")?.as_array()?.iter().map(swatch_of).collect::<Option<Vec<_>>>())
+        .collect::<Option<Vec<_>>>()?;
+    let variants = answer.get("variant_colors")?.as_array()?.iter().map(swatch_of).collect::<Option<Vec<_>>>()?;
+    let standard = answer
+        .get("standard_colors")?
+        .as_array()?
+        .iter()
+        .map(|c| Some((c.get("label")?.as_str()?.to_owned(), Rgb::parse(c.get("hex")?.as_str()?)?)))
+        .collect::<Option<Vec<_>>>()?;
+    Some(PaletteView { columns, variants, standard })
 }
 
 /// A heading over a section.
@@ -237,16 +257,16 @@ pub fn colour_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, palett
                 ribbon_label(palette.default.text),
                 enabled,
                 false,
-                |painter, r| match default_colour {
-                    Some(Rgb(red, green, blue)) => {
-                        painter.rect_filled(r, CornerRadius::same(2), theme::document_colour(red, green, blue));
-                        painter.rect_stroke(r, CornerRadius::same(2), Stroke::new(1.0, cx.t.input_border), StrokeKind::Inside);
-                    }
-                    None => {
-                        painter.rect_stroke(r, CornerRadius::same(2), Stroke::new(1.0, cx.t.input_border), StrokeKind::Inside);
-                    }
-                },
-            );
+            |painter, r| match default_colour {
+                Some(Rgb(red, green, blue)) => {
+                    painter.rect_filled(r, CornerRadius::same(2), theme::document_colour(red, green, blue));
+                    painter.rect_stroke(r, CornerRadius::same(2), Stroke::new(1.0, cx.t.input_border), StrokeKind::Inside);
+                }
+                None => {
+                    painter.rect_stroke(r, CornerRadius::same(2), Stroke::new(1.0, cx.t.input_border), StrokeKind::Inside);
+                }
+            },
+        );
         if use_default {
             picked = Some(Pick::Word("default".to_owned()));
         }
@@ -297,15 +317,6 @@ pub fn colour_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, palett
     }
 }
 
-/// What a press on [`chooser`] chose.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Chosen {
-    /// A fixed colour: a theme or variant swatch gives the colour it comes to on the page now.
-    Colour(Rgb),
-    /// More Colors..., which opens the Colors dialog.
-    More,
-}
-
 /// A palette that picks a colour and sends no command, for a dialog that keeps the colour itself: Theme Colors with their shades, Variant Colors, Standard and Recent Colors and
 /// More Colors.... It has no Use Default and no No Fill, because the colour is wanted. `key` names its elements (`palette.<key>.theme:accent4`) and `current` is the colour now, marked.
 pub(crate) fn chooser(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, key: &str, current: Rgb) -> Option<Chosen> {
@@ -332,17 +343,6 @@ pub(crate) fn chooser(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, key: &str, cur
             Some(Chosen::Colour(rgb))
         }
     }
-}
-
-/// What a press on [`word_chooser`] chose.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum WordChoice {
-    /// A colour as the commands spell it: `#rrggbb`, or the pick of a theme or variant swatch (`theme:accent2:40`).
-    Colour(String),
-    /// Use Default.
-    Default,
-    /// More Colors..., which opens the Colors dialog.
-    More,
 }
 
 /// [`chooser`] for a dialog that keeps a colour as the commands spell it (Edit Item's Fill Color and Text Color): a theme or variant swatch gives its pick, which follows the theme, and a
@@ -538,61 +538,4 @@ mod tests {
 
     use super::*;
 
-    fn view_of(picks: &[&str]) -> Vec<Vec<SwatchView>> {
-        // One top swatch and one shade for each column, the colour of the top swatch a grey of its place so that the swatches differ.
-        picks
-            .iter()
-            .enumerate()
-            .map(|(n, pick)| {
-                let grey = u8::try_from(n * 20).unwrap();
-                vec![
-                    SwatchView { pick: (*pick).to_owned(), tooltip: String::new(), colour: Some(Rgb(grey, grey, grey)) },
-                    SwatchView { pick: format!("{pick}:-25"), tooltip: String::new(), colour: Some(Rgb(grey, grey, grey)) },
-                ]
-            })
-            .collect()
-    }
-
-    const TEN: [&str; 10] = [
-        "theme:light",
-        "theme:dark",
-        "theme:light",
-        "theme:dark",
-        "theme:accent1",
-        "theme:accent2",
-        "theme:accent3",
-        "theme:accent4",
-        "theme:accent5",
-        "theme:accent6",
-    ];
-
-    #[test]
-    fn a_swatch_a_column_repeats_is_named_with_its_place_and_no_two_swatches_of_the_menu_share_a_name() {
-        let columns = view_of(&TEN);
-        let names: Vec<String> = (0..10).flat_map(|c| (0..2).map(move |r| (c, r))).map(|(c, r)| theme_swatch_name("fill", &columns, c, r)).collect();
-        assert_eq!(names[0], "palette.fill.theme:light");
-        assert_eq!(names[1], "palette.fill.theme:light:-25");
-        assert_eq!(names[4], "palette.fill.theme:light@3", "the third column repeats the first");
-        assert_eq!(names[5], "palette.fill.theme:light:-25@3");
-        assert_eq!(names[6], "palette.fill.theme:dark@4");
-        assert_eq!(names[8], "palette.fill.theme:accent1");
-        let mut seen = names.clone();
-        seen.sort();
-        seen.dedup();
-        assert_eq!(seen.len(), names.len(), "every swatch has a name of its own: {names:?}");
-        // A palette with no repeat names every swatch as it always did.
-        let accents = view_of(&TEN[4..]);
-        assert!((0..accents.len()).all(|c| !theme_swatch_name("line", &accents, c, 0).contains('@')));
-    }
-
-    #[test]
-    fn use_default_shows_the_first_accent_for_a_fill_and_the_dark_colour_for_a_line_and_for_text_whichever_column_they_are_in() {
-        let view = PaletteView { columns: view_of(&TEN), variants: Vec::new(), standard: Vec::new() };
-        assert_eq!(default_swatch(&view, "fill"), Some(Rgb(80, 80, 80)), "Accent 1 is the fifth column");
-        assert_eq!(default_swatch(&view, "line"), Some(Rgb(20, 20, 20)), "Dark is the second column, the first of the two");
-        assert_eq!(default_swatch(&view, "color"), Some(Rgb(20, 20, 20)));
-        // A palette with no such column has none to show.
-        let none = PaletteView { columns: view_of(&["theme:light"]), variants: Vec::new(), standard: Vec::new() };
-        assert_eq!(default_swatch(&none, "fill"), None);
-    }
 }

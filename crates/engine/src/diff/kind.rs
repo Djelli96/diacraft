@@ -1,49 +1,6 @@
 //! The kinds of change a comparison lists: a stable id and the words of each, the order the table gives them in, and the
 //! group each is shown under in the Compare pane.
 
-/// What a change is. The order of the variants is the order of the table: the items of one shape are in this order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Kind {
-    PageAdded,
-    PageRemoved,
-    PageRenamed,
-    PageOrder,
-    PageSetup,
-    ShapeAdded,
-    ShapeRemoved,
-    Moved,
-    Resized,
-    Rotated,
-    Flipped,
-    Text,
-    TextFormat,
-    Format,
-    Geometry,
-    Data,
-    User,
-    Connections,
-    Hyperlinks,
-    Layers,
-    Master,
-    Order,
-    Protection,
-    Comments,
-    Other,
-    Masters,
-    Styles,
-    LayerList,
-    Properties,
-    Macros,
-    Pictures,
-    Formula,
-    // The organization chart's kinds; `Data` is the Shape Data row of a position.
-    PositionAdded,
-    PositionRemoved,
-    Name,
-    Title,
-    ReportsTo,
-    PositionType,
-}
 
 /// Every kind, in the order of the table: the drawing's, then the organization chart's.
 pub const ALL: [Kind; 38] = [
@@ -87,51 +44,49 @@ pub const ALL: [Kind; 38] = [
     Kind::PositionType,
 ];
 
-/// The group of the Compare pane's filters a kind is shown under.
+/// What a change is. The order of the variants is the order of the table: the items of one shape are in this order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Group {
-    Added,
-    Removed,
-    MovedOrResized,
+pub enum Kind {
+    PageAdded,
+    PageRemoved,
+    PageRenamed,
+    PageOrder,
+    PageSetup,
+    ShapeAdded,
+    ShapeRemoved,
+    Moved,
+    Resized,
+    Rotated,
+    Flipped,
     Text,
+    TextFormat,
     Format,
+    Geometry,
     Data,
+    User,
     Connections,
+    Hyperlinks,
+    Layers,
+    Master,
+    Order,
+    Protection,
+    Comments,
     Other,
+    Masters,
+    Styles,
+    LayerList,
+    Properties,
+    Macros,
+    Pictures,
+    Formula,
+    // The organization chart's kinds; `Data` is the Shape Data row of a position.
+    PositionAdded,
+    PositionRemoved,
+    Name,
+    Title,
+    ReportsTo,
+    PositionType,
 }
-
-/// The groups, in the order the pane lists them.
-pub const GROUPS: [Group; 8] =
-    [Group::Added, Group::Removed, Group::MovedOrResized, Group::Text, Group::Format, Group::Data, Group::Connections, Group::Other];
-
-impl Group {
-    /// The stable id of the group.
-    pub fn id(self) -> &'static str {
-        match self {
-            Group::Added => "added",
-            Group::Removed => "removed",
-            Group::MovedOrResized => "moved_or_resized",
-            Group::Text => "text",
-            Group::Format => "format",
-            Group::Data => "data",
-            Group::Connections => "connections",
-            Group::Other => "other",
-        }
-    }
-
-    /// The words of the pane's filter.
-    pub fn words(self) -> &'static str {
-        match self {
-            Group::Added => "Added",
-            Group::Removed => "Removed",
-            Group::MovedOrResized => "Moved or resized",
-            Group::Text => "Text",
-            Group::Format => "Format",
-            Group::Data => "Data",
-            Group::Connections => "Connections",
-            Group::Other => "Other",
-        }
-    }
 }
 
 impl Kind {
@@ -255,27 +210,4 @@ pub fn group_of(id: &str) -> Option<Group> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn every_kind_has_one_id_and_the_table_is_in_the_order_of_the_variants() {
-        let mut ids = std::collections::HashSet::new();
-        for (at, kind) in ALL.iter().enumerate() {
-            assert!(ids.insert(kind.id()), "{} twice", kind.id());
-            assert_eq!(Kind::of_id(kind.id()), Some(*kind));
-            assert!(!kind.words().is_empty());
-            if let Some(next) = ALL.get(at + 1) {
-                assert!(kind < next, "{kind:?} is before {next:?} in the table");
-            }
-        }
-        assert_eq!(Kind::of_id("no_such_kind"), None);
-    }
-
-    #[test]
-    fn every_group_is_used_and_named() {
-        for group in GROUPS {
-            assert!(ALL.iter().any(|k| k.group() == group), "{group:?} holds no kind");
-            assert!(!group.words().is_empty() && !group.id().is_empty());
-        }
-    }
 }

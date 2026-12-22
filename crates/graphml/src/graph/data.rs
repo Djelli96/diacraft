@@ -119,7 +119,7 @@ impl<'k> Data<'k> {
                     for list in child.looks()? {
                         let pictures = list.looks()?.iter().filter(|picture| picture.name() == "Resource").count();
                         for _ in 0..pictures {
-                            notes.add(class::IMAGE_DROPPED, "Resource");
+                                notes.add(class::IMAGE_DROPPED, "Resource");
                         }
                     }
                 }

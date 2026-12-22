@@ -58,6 +58,13 @@ pub fn make(args: &ExportArgs) -> Result<(Value, Option<String>), Failure> {
     let limits = Limits::default();
     let (bytes, _) = read_drawing_stamped(Path::new(&args.file), package_file_cap(&limits))
         .map_err(|e| Failure::Message(format!("cannot read the drawing: {e}")))?;
+    drop(bytes);
+    // An SVG or WebP picture is drawn through the PNG that stands for it, which a session makes at its open.
+    diacraft_engine::draw_stand_ins(&mut doc);
+    // A web page is every page, not one: its own path.
+    if args.format == Format::Html {
+        refuse_the_drawing_itself(&args.file, &args.out)?;
+        return make_web_page(args, &doc).map(|mut line| {
     let cannot = |e: &dyn std::fmt::Display| Failure::Message(format!("cannot open the drawing: {}", shown(&e.to_string(), MOST_SHOWN)));
     // The file's own bytes decide, as for `file.open`, and in its order: a `.diacraft` file is read by its own reader (within what the process leaves of the memory budget), then an
     // OpenDocument drawing, then a draw.io file (finished as `file.open` finishes it), then a scene JSON file and a legacy XML drawing (finished the same way), then an SVG or SVGZ (the new drawing `file.open` makes of it), then a DOT graph, then a GraphML graph, then a BPMN process model, then a Mermaid flowchart, then a VSDX package.
@@ -102,25 +109,18 @@ pub fn make(args: &ExportArgs) -> Result<(Value, Option<String>), Failure> {
         })?;
         (doc, report.variant.map(|variant| variant.extension()))
     };
-    drop(bytes);
-    // An SVG or WebP picture is drawn through the PNG that stands for it, which a session makes at its open.
-    diacraft_engine::draw_stand_ins(&mut doc);
-    // A web page is every page, not one: its own path.
-    if args.format == Format::Html {
-        refuse_the_drawing_itself(&args.file, &args.out)?;
-        return make_web_page(args, &doc).map(|mut line| {
-            if let Some(imported) = &imported_notes {
-                line["imported"] = imported.to_json();
-            }
+    if let Some(imported) = &imported_notes {
+        line["imported"] = imported.to_json();
+    }
             (line, input.map(str::to_owned))
         });
     }
     if args.format == Format::Pptx {
         refuse_the_drawing_itself(&args.file, &args.out)?;
         let mut line = make_presentation(args, &doc)?;
-        if let Some(imported) = &imported_notes {
-            line["imported"] = imported.to_json();
-        }
+    if let Some(imported) = &imported_notes {
+        line["imported"] = imported.to_json();
+    }
         return Ok((line, input.map(str::to_owned)));
     }
     let count = doc.pages.len();

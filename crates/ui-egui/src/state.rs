@@ -3,9 +3,6 @@
 //! None of it is the document. It is the window's, so it is changed by the window's commands (`commands.rs`), not
 //! by the engine's, and nothing here is saved: the View settings it draws from (the grid, the rulers, the guides, the connection points) are the drawing's
 //! And are here as the drawing showed them when a command last ended (`window_settings.rs`).
-
-use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
@@ -15,63 +12,16 @@ use crate::canvas::picture::Pictures;
 use crate::canvas::view::View;
 use crate::edit::EditState;
 use crate::file_open::FilePicker;
-use crate::stencils::cache::{Figures, Icons};
-use crate::stencils::{AvailableStencil, Scratch, StencilInfo};
 
 /// The ribbon tab open when the window starts.
 pub const FIRST_TAB: &str = "Home";
 
 /// The pages of the File view.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BackstagePage {
-    Home,
-    New,
-    /// The Open page: its places Recent, This PC and Browse, and the list of recent drawings. Not in the browser version.
-    Open,
-    /// The Info page: the drawing's summary fields, edited in place, and a button for its custom properties. Needs a drawing.
-    Info,
-    Print,
-}
+/// The View tab's toggles a new drawing starts with (what a drawing with no windows part shows): the grid and the rulers on
+/// (on for a new drawing), the guides on, the connection points off. The engine's
+/// ([`diacraft_engine::view::NEW_DRAWING`]); a drawing that holds a windows part shows its own (`window_settings.rs`).
+pub const NEW_DRAWING_VIEW: crate::window_settings::ViewSettings = crate::window_settings::NEW_DRAWING;
 
-impl BackstagePage {
-    /// The page's name, as the rail shows it and as `window.backstage` takes it.
-    pub const fn name(self) -> &'static str {
-        match self {
-            BackstagePage::Home => "Home",
-            BackstagePage::New => "New",
-            BackstagePage::Open => "Open",
-            BackstagePage::Info => "Info",
-            BackstagePage::Print => "Print",
-        }
-    }
-
-    /// The page named `name`, in any case.
-    pub fn from_name(name: &str) -> Option<BackstagePage> {
-        [BackstagePage::Home, BackstagePage::New, BackstagePage::Open, BackstagePage::Info, BackstagePage::Print]
-            .into_iter()
-            .find(|p| p.name().eq_ignore_ascii_case(name))
-    }
-}
-
-/// The places of the Open page: Browse is a button, not a place.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum OpenPlace {
-    /// The list of recent drawings, its Drawings tab.
-    #[default]
-    Recent,
-    /// This computer: a word and the Open dialog.
-    ThisPc,
-}
-
-impl OpenPlace {
-    /// The place's name, as the page shows it and as `window.state` says it.
-    pub const fn name(self) -> &'static str {
-        match self {
-            OpenPlace::Recent => "Recent",
-            OpenPlace::ThisPc => "This PC",
-        }
-    }
-}
 
 /// The window's own state.
 pub struct UiState {
@@ -354,129 +304,14 @@ pub struct UiState {
     pub(crate) presentation: Option<crate::presentation::Presentation>,
     /// What the window asks of the system on its next pass for Presentation Mode: full screen as it starts, the window as it was as it ends (`presentation.rs`).
     pub(crate) presentation_ask: Option<crate::presentation::Ask>,
-}
-
-/// What the minimised strip's menu remembers of its list of open stencils while it is open. The list keeps the height it had when the menu opened, as far as its rows reach, so that the
-/// rows under it and the submenus anchored to them keep their places while a stencil opens or closes; and a row that was not in the last frame is scrolled to.
-#[derive(Clone, Debug, Default)]
-pub struct StripList {
-    /// The height of the rows at the first frame the menu was drawn.
-    pub height: f32,
-    /// The ids of the stencils that had a row in the last frame.
-    pub rows: Vec<String>,
-}
-
-/// What the Shapes window remembers.
-#[derive(Default)]
-pub struct StencilState {
-    /// The engine's `stencil.list`, read when the window first needs it and again when the stencils opened change.
-    pub list: Option<Arc<Vec<StencilInfo>>>,
-    /// The built-in stencils that were not open when `list` was read (`stencil.list`'s `available`): More Shapes offers them, and a choice opens one.
-    pub available: Arc<Vec<AvailableStencil>>,
-    /// The stencils that were open when `list` was read: the built-in ones that were (they change with a template), then the stencil files
-    /// opened. A different set is a list to read again.
-    pub listed_for: Vec<String>,
-    /// The list was given (`with_stencil_list`) and is not read from the engine.
-    pub fixed: bool,
-    /// The id of the stencil whose masters show; the first when none is chosen.
-    pub current: Option<String>,
-    /// Local master-name filter, bounded to 128 Unicode characters by the shared UI/API setter.
-    pub filter: String,
-    /// The actual selected stencil when this filter was last synchronized (including fallback).
-    pub filter_stencil: Option<String>,
-    /// Focus from the last drawn filter, needed because egui drops it before an Escape frame.
-    pub filter_focus: Option<egui::Id>,
-    /// The filter owns this frame's keyboard, including the Escape that leaves it.
-    pub filter_keys_held: bool,
-    /// Reset the one gallery scroll state when the query or stencil changes.
-    pub reset_scroll: bool,
-    /// The figures read from masters' outlines, by [`crate::stencils::MasterInfo::key`] (`None`: the engine could not give one). Held within a number and a number of bytes
-    /// (`stencils::cache`): a master looked at long ago is read again when it comes back into view.
-    pub figures: Figures,
-    /// The pictures of masters' icons, by the same key (`None`: the icon is not one the window reads), held the same way.
-    pub icons: Icons,
-    /// The files the window opened stencils from, by the stencil's id: what is opened again in a drawing that is read from a file (the session is a new one then). A figure is not drawn
-    /// from the file again: the session that draws it takes the model the window's session holds.
-    /// With the scope each was opened in (`diacraft_engine::file_access`): a stencil a request opened is read again under that request's roots, and one the person opened under none.
-    pub files: Vec<(String, PathBuf, diacraft_engine::file_access::ScopeHandle)>,
     /// The sessions the figures of stencils are drawn in, by the stencil's id (`None`: it could not be opened). Each holds its stencil's model, shared with the window's session (a bundled one; a stencil file),
     /// so they are let go when the stencils opened change or a drawing replaces the old one ([`StencilState::forget_scratch`]).
-    pub scratch: HashMap<String, Option<Scratch>>,
-    /// The bundled stencils (by id) that the window's session does not hold, whose bytes were read for their tiles while a read held the budget and were refused room: **not asked for again until
-    /// no read holds the budget** (a stencil past the room it is given beside a read that runs was parsed on the window's thread for every tile in every frame).
-    pub deferred: HashSet<String>,
-    /// The bundled stencils (by id) whose files could not be read for the tiles of a search result: **not read again** until the stencils opened change.
-    pub unreadable: HashSet<String>,
-    /// How many times a session was made to draw a stencil's tiles (`Scratch::open_file` and `Scratch::open_bundled` take the model the window has): the work that a frame must not repeat
-    /// (for a test and `ui.inspect`).
-    pub scratch_opens: usize,
-    /// The chooser of the stencil file: the desktop app's native dialog (`with_stencil_picker`).
-    pub picker: Option<FilePicker>,
-    /// The dialog on its thread, until it answers.
-    pub pick: Option<Receiver<Option<PathBuf>>>,
-    /// A command asked for the chooser: the next frame shows it.
-    pub want_dialog: bool,
-    /// The results of the last search for shapes (`shapes.search`), kept as the stencil `search` until the box is cleared or another search is made.
-    pub search: Option<crate::stencils::Found>,
-    /// Whether a search takes any of the words (OR) and not all of them (AND, the default).
-    pub search_any: bool,
-    /// The stencil that was shown when the search began: where clearing the search goes back to.
-    pub before_search: Option<String>,
-    /// Where the Quick Shapes group and the rest of the masters stood in the last frame, for a master that is dragged across the divider.
-    pub zones: Option<Zones>,
-    /// The order the person gave the stencils in the title list (`stencils/stack.rs`); empty while they have given none. The window's own: no
-    /// drawing and no stencil file holds it.
-    pub order: Vec<String>,
     /// The order of More Shapes' stencils taken when the menu opened (`stencils::tree::Tree::order`): while the menu stays open after a choice its rows keep their places
-    /// `None` while it is closed. The window's own, never kept.
-    pub more_order: Option<Vec<String>>,
-    /// The list of open stencils at the top of the minimised strip's More Shapes menu, as the menu opened and as the last frame drew it (`StripList`). `None` while the menu is closed.
-    /// The window's own, never kept.
-    pub strip_list: Option<StripList>,
-    /// The pane's own look and keyboard (`shapes_window.rs`).
     pub pane: crate::shapes_window::PaneState,
 }
-
-/// The two parts of a stencil's gallery, in points on the screen, and where each tile of the Quick Shapes group stood.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Zones {
-    /// The id of the stencil the gallery shows.
-    pub stencil: String,
-    /// Above the divider: the Quick Shapes group.
-    pub quick: egui::Rect,
-    /// Below it: the other masters.
-    pub rest: egui::Rect,
-    /// Each tile of the group, in order.
-    pub tiles: Vec<egui::Rect>,
-}
-
-impl StencilState {
-    /// Forgets the list that was read, so that the next frame reads it again: a new drawing has the stencils its template opened.
     pub fn forget_list(&mut self) {
-        if !self.fixed {
-            self.list = None;
-            self.listed_for.clear();
-        }
-    }
-
-    /// Forgets what was read of the stencils opened, so that the next frame reads it again.
     pub fn forget_opened(&mut self) {
-        if !self.fixed {
-            self.list = None;
-            self.listed_for.clear();
-        }
-        self.figures.retain(|key| !key.contains('\u{1}'));
-        self.icons.clear();
-        self.forget_scratch();
-    }
-
-    /// Lets go of the sessions the figures of stencils are drawn in, and of what was put off for them: a drawing that replaced the old one has closed stencils they hold the models of, and a
-    /// session made for a figure asked for later takes the model the window has then. The figures read stay: a master does not change.
     pub fn forget_scratch(&mut self) {
-        self.scratch.clear();
-        self.deferred.clear();
-        self.unreadable.clear();
-    }
 }
 
 /// What the drawing area drew in a frame: for tests and for `ui.inspect`.
@@ -509,11 +344,6 @@ pub struct PictureReport {
     /// It was drawn within the short limits of a view that was moving, and is to be drawn again at rest.
     pub rough: bool,
 }
-
-/// The View tab's toggles a new drawing starts with (what a drawing with no windows part shows): the grid and the rulers on
-/// (on for a new drawing), the guides on, the connection points off. The engine's
-/// ([`diacraft_engine::view::NEW_DRAWING`]); a drawing that holds a windows part shows its own (`window_settings.rs`).
-pub const NEW_DRAWING_VIEW: crate::window_settings::ViewSettings = crate::window_settings::NEW_DRAWING;
 
 impl Default for UiState {
     fn default() -> Self {

@@ -10,16 +10,6 @@ use crate::panes::Pane;
 use crate::splash::SplashKind;
 use crate::theme::Tokens;
 
-/// The area the pane is drawn in over a dialog.
-fn area_id() -> Id {
-    Id::unique("help.over_dialog")
-}
-
-/// The layer of that area.
-pub(super) fn layer() -> LayerId {
-    LayerId::new(Order::Foreground, area_id())
-}
-
 /// How wide the pane is over the File view, which has no dock to take its width from, and how far below the top of the window it starts.
 const FILE_VIEW_WIDTH: f32 = 300.0;
 const FILE_VIEW_TOP: f32 = 34.0;
@@ -85,4 +75,14 @@ impl DiacraftApp {
         self.ui.panes.open(Pane::Help);
         self.ui.panes.raise(Pane::Help);
     }
+
+/// The area the pane is drawn in over a dialog.
+fn area_id() -> Id {
+    Id::unique("help.over_dialog")
+}
+
+/// The layer of that area.
+pub(super) fn layer() -> LayerId {
+    LayerId::new(Order::Foreground, area_id())
+}
 }

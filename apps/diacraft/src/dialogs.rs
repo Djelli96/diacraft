@@ -22,18 +22,12 @@ const OTHER_EXTENSIONS: [&str; 9] = ["vsdx", "vsdm", "vssx", "vssm", "vstx", "vs
 /// The extensions of a draw.io diagram: `.drawio` and `.dio` only, as the owner ruled on 2026-11-26. `file.open` reads a diagram by its bytes whatever it is called, a `.xml`
 /// that draw.io's export writes among them, so the dialog does not list that name (it would list every XML file there is), and "All files" shows it.
 const DRAWIO_EXTENSIONS: [&str; 2] = ["drawio", "dio"];
-
-/// The extensions of an SVG: File, Open of one starts a new drawing holding one picture.
 const SVG_EXTENSIONS: [&str; 2] = ["svg", "svgz"];
 const DOT_EXTENSIONS: [&str; 2] = ["dot", "gv"];
 const GRAPHML_EXTENSIONS: [&str; 1] = ["graphml"];
 const BPMN_EXTENSIONS: [&str; 1] = ["bpmn"];
 const MERMAID_EXTENSIONS: [&str; 2] = ["mmd", "mermaid"];
-
-/// Scene drawings and saved clipboard payloads, recognized by their JSON contents.
 const SCENE_EXTENSIONS: [&str; 2] = ["excalidraw", "json"];
-
-/// The legacy XML drawing format's drawing, which opens as a new drawing.
 const LEGACY_DRAWING_EXTENSIONS: [&str; 1] = ["vdx"];
 /// Its stencil, which opens as a new stencil.
 const LEGACY_STENCIL_EXTENSIONS: [&str; 1] = ["vsx"];
@@ -43,20 +37,31 @@ const LEGACY_TEMPLATE_EXTENSIONS: [&str; 1] = ["vtx"];
 /// The filters of the Open dialog, in the order it lists them, the first the one it selects: DiaCraft's own files, then the other formats as they were before 0.2 (named by
 /// the product of the VSDX types, as the Save dialog's labels are: owner, 2026-11-23), then draw.io diagrams (the label is the owner's, 2026-11-26, once the terms of the name were read),
 /// then SVG, which opens as a new drawing holding one picture, then scene JSON, then DOT graphs, then GraphML graphs, then BPMN process models, then Mermaid flowcharts, then the three types of the legacy XML drawing format under their own labels, then every file so a file with another name can be tried (the window says plainly if it is not a drawing).
+/// The title of the chooser of the file a hyperlink points at ((c)).
+const LINK_FILE_TITLE: &str = "Link to File";
+
+/// The title of the Export dialog: it writes a picture of a page or a copy of the drawing.
+const EXPORT_TITLE: &str = "Export";
+
+/// The filters of the Export dialog, in the order it lists them: the three pictures of a page, a web page of the whole drawing (`.htm` is its other name), a presentation
+/// of its pages, then a diagram of the whole drawing, alone and inside a picture of a page, then one page as a scene (the label is the owner's).
+const EXPORT_FILTERS: [(&str, &[&str]); 11] = [
+    ("PNG image (.png)", &["png"]),
+    ("SVG drawing (.svg)", &["svg"]),
+    ("PDF document (.pdf)", &["pdf"]),
+    ("Web page (.html)", &["html", "htm"]),
+    ("Presentation (.pptx)", &["pptx"]),
+    ("draw.io diagram (.drawio)", &["drawio"]),
+    ("draw.io diagram in an SVG image (.drawio.svg)", &["drawio.svg"]),
+    ("draw.io diagram in a PNG image (.drawio.png)", &["drawio.png"]),
+    (diacraft_engine::file::ExcalidrawExport::Scene.label(), &["excalidraw"]),
+    (diacraft_engine::file::ExcalidrawExport::Png.label(), &["excalidraw.png"]),
+    (diacraft_engine::file::ExcalidrawExport::Svg.label(), &["excalidraw.svg"]),
+];
+
+/// The chooser for File, Export: a name to start with (the drawing's, as a PNG) and the kinds the engine writes as the filters ([`EXPORT_FILTERS`]). As in [`save_picker`], the dialog gives the name
 fn open_filters() -> [(&'static str, &'static [&'static str]); 13] {
     [
-        ("DiaCraft drawings", &DIACRAFT_EXTENSIONS),
-        ("Visio and OpenDocument drawings, stencils and templates", &OTHER_EXTENSIONS),
-        ("draw.io diagrams (*.drawio, *.dio)", &DRAWIO_EXTENSIONS),
-        ("SVG drawings (*.svg, *.svgz)", &SVG_EXTENSIONS),
-        ("Excalidraw scenes (*.excalidraw, *.json)", &SCENE_EXTENSIONS),
-        ("DOT graphs (*.dot, *.gv)", &DOT_EXTENSIONS),
-        ("GraphML graphs (*.graphml)", &GRAPHML_EXTENSIONS),
-        ("BPMN process models (*.bpmn)", &BPMN_EXTENSIONS),
-        ("Mermaid flowcharts (*.mmd, *.mermaid)", &MERMAID_EXTENSIONS),
-        ("Visio 2003-2010 XML Drawing (.vdx)", &LEGACY_DRAWING_EXTENSIONS),
-        ("Visio 2003-2010 XML Stencil (.vsx)", &LEGACY_STENCIL_EXTENSIONS),
-        ("Visio 2003-2010 XML Template (.vtx)", &LEGACY_TEMPLATE_EXTENSIONS),
         ("All files", &["*"]),
     ]
 }
@@ -128,9 +133,6 @@ pub fn dictionary_picker() -> FilePicker {
     })
 }
 
-/// The title of the chooser of the file a hyperlink points at ((c)).
-const LINK_FILE_TITLE: &str = "Link to File";
-
 /// The chooser for the Hyperlinks dialog's Local File: every file, with no filter. The window puts the path chosen into the link's address and opens nothing.
 pub fn link_file_picker() -> FilePicker {
     Arc::new(|| rfd::FileDialog::new().set_title(LINK_FILE_TITLE).pick_file())
@@ -183,26 +185,6 @@ pub fn save_picker() -> SavePicker {
     })
 }
 
-/// The title of the Export dialog: it writes a picture of a page or a copy of the drawing.
-const EXPORT_TITLE: &str = "Export";
-
-/// The filters of the Export dialog, in the order it lists them: the three pictures of a page, a web page of the whole drawing (`.htm` is its other name), a presentation
-/// of its pages, then a diagram of the whole drawing, alone and inside a picture of a page, then one page as a scene (the label is the owner's).
-const EXPORT_FILTERS: [(&str, &[&str]); 11] = [
-    ("PNG image (.png)", &["png"]),
-    ("SVG drawing (.svg)", &["svg"]),
-    ("PDF document (.pdf)", &["pdf"]),
-    ("Web page (.html)", &["html", "htm"]),
-    ("Presentation (.pptx)", &["pptx"]),
-    ("draw.io diagram (.drawio)", &["drawio"]),
-    ("draw.io diagram in an SVG image (.drawio.svg)", &["drawio.svg"]),
-    ("draw.io diagram in a PNG image (.drawio.png)", &["drawio.png"]),
-    (diacraft_engine::file::ExcalidrawExport::Scene.label(), &["excalidraw"]),
-    (diacraft_engine::file::ExcalidrawExport::Png.label(), &["excalidraw.png"]),
-    (diacraft_engine::file::ExcalidrawExport::Svg.label(), &["excalidraw.svg"]),
-];
-
-/// The chooser for File, Export: a name to start with (the drawing's, as a PNG) and the kinds the engine writes as the filters ([`EXPORT_FILTERS`]). As in [`save_picker`], the dialog gives the name
 /// the extension of the kind chosen; a name that comes back without an extension gets `.png` from the window, and one with another extension is told so in words.
 pub fn export_picker() -> ExportPicker {
     Arc::new(|suggestion: String| {
@@ -248,143 +230,8 @@ pub fn failure_box(title: &str, body: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    /// Whether the params doc of a command names the type `.extension` as a whole word (`.diacraft` is not found in `.diacraft-stencil`, and `.vss` in `.vssx`).
-    fn names(doc: &str, extension: &str) -> bool {
-        let needle = format!(".{extension}");
-        doc.match_indices(&needle).any(|(at, _)| !doc[at + needle.len()..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-'))
-    }
-
-    #[test]
-    fn the_filter_names_exactly_the_extensions_file_open_takes() {
-        // The engine's command lists them in its parameter doc; a change in one must be a change in both.
-        let command = diacraft_engine::find_command("file.open").map(|c| c.params).unwrap_or_default();
-        let filters = open_filters();
-        let listed: Vec<&str> = filters.iter().flat_map(|(_, extensions)| extensions.iter().copied()).filter(|e| *e != "*").collect();
-        for extension in &listed {
-            assert!(names(command, extension), ".{extension} is not in the engine's doc of file.open: {command}");
-        }
         // The two types of a draw.io diagram are listed and the engine's doc names them; `.xml`, which `file.open` reads by its bytes, is not listed (owner, 2026-11-26).
-        for extension in ["drawio", "dio"] {
-            assert!(listed.contains(&extension), ".{extension} is in the Open dialog");
-        }
-        assert!(!listed.contains(&"xml"), "the dialog lists only .drawio and .dio of the draw.io types");
-        assert!(command.contains("a .xml among them"), "the engine's doc says a .xml opens by its bytes: {command}");
-        assert!(OTHER_EXTENSIONS.contains(&"odg"), "the Open filter accepts an .odg");
-        assert!(OTHER_EXTENSIONS.contains(&"otg"), "and an .otg, the drawing template: the engine opens it, and the dialog must list it");
-        assert!(OTHER_EXTENSIONS.contains(&"fodg"), "and a flat .fodg, which the engine opens by what the file is");
-    }
-
-    /// The Open dialog lists "DiaCraft drawings" first (the filter it selects), with the three types of DiaCraft's own format, then the formats as they were,
-    /// then draw.io diagrams, then every file; and between them the filters hold every type `file.open` takes, none twice.
-    #[test]
-    fn the_open_filter_lists_diacraft_drawings_first() {
-        let filters = open_filters();
-        assert_eq!(
-            filters.len(),
-            13,
-            "DiaCraft's own, the other formats, draw.io diagrams, SVG, scene JSON drawings, DOT graphs, GraphML graphs, BPMN process models, Mermaid flowcharts, the three legacy XML types, and every file"
-        );
-        assert_eq!(filters[0], ("DiaCraft drawings", &["diacraft", "diacraft-template", "diacraft-stencil"][..]));
-        assert_eq!(
-            filters[1].1,
-            ["vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "fodg"],
-            "the formats as today, and the OpenDocument template"
-        );
         // The owner, 2026-11-23: the filter names the VSDX types by their product, as the Save dialog's labels do.
         assert_eq!(filters[1].0, "Visio and OpenDocument drawings, stencils and templates");
         // The owner, 2026-11-26 (done, Q1 settled): the label and its two types, between the other formats and "All files".
-        assert_eq!(filters.get(2), Some(&("draw.io diagrams (*.drawio, *.dio)", &["drawio", "dio"][..])), "draw.io diagrams: those two types only");
-        assert_eq!(filters.get(3), Some(&("SVG drawings (*.svg, *.svgz)", &["svg", "svgz"][..])), "SVG in a filter of its own");
-        assert_eq!(filters.get(4), Some(&("Excalidraw scenes (*.excalidraw, *.json)", &["excalidraw", "json"][..])));
-        assert_eq!(filters.get(5), Some(&("DOT graphs (*.dot, *.gv)", &["dot", "gv"][..])), "DOT in a filter of its own");
-        assert_eq!(filters.get(6), Some(&("GraphML graphs (*.graphml)", &["graphml"][..])), "GraphML in a filter of its own");
-        assert_eq!(filters.get(7), Some(&("BPMN process models (*.bpmn)", &["bpmn"][..])), "BPMN in a filter of its own");
-        assert_eq!(filters.get(8), Some(&("Mermaid flowcharts (*.mmd, *.mermaid)", &["mmd", "mermaid"][..])), "Mermaid in a filter of its own");
-        let legacy: Vec<(&str, &[&str])> = filters.iter().skip(9).take(3).copied().collect();
-        for ((label, extensions), (kind, extension)) in legacy.into_iter().zip([("Drawing", "vdx"), ("Stencil", "vsx"), ("Template", "vtx")]) {
-            assert!(label.ends_with(&format!(" 2003-2010 XML {kind} (.{extension})")), "{label}");
-            assert_eq!(extensions, [extension]);
-        }
-        assert_eq!(filters.get(12), Some(&("All files", &["*"][..])), "and every file last");
-        let mut listed: Vec<&str> = filters.iter().take(12).flat_map(|(_, extensions)| extensions.iter().copied()).collect();
-        let count = listed.len();
-        listed.sort_unstable();
-        listed.dedup();
-        assert_eq!(listed.len(), count, "no type is in two filters");
-        assert_eq!(count, 27, "every extension the chooser names is unique");
-    }
-
-    /// The Open Stencil dialog takes DiaCraft's stencil beside the VSDX ones, and these are exactly the types `stencil.open` takes.
-    #[test]
-    fn the_stencil_filter_names_exactly_the_extensions_stencil_open_takes() {
-        let command = diacraft_engine::find_command("stencil.open").map(|c| c.params).unwrap_or_default();
-        for extension in STENCIL_EXTENSIONS {
-            assert!(names(command, extension), ".{extension} is not in the engine's doc of stencil.open: {command}");
-        }
-        assert_eq!(STENCIL_EXTENSIONS[0], "diacraft-stencil", "DiaCraft's own first");
-    }
-
-    /// The Insert Pictures dialog lists the formats the engine takes, by their usual extensions, and the engine's own doc names each of them.
-    #[test]
-    fn the_picture_filter_names_the_formats_insert_picture_takes() {
-        let command = diacraft_engine::find_command("insert.picture").map(|c| c.params).unwrap_or_default();
-        for (format, extensions) in [
-            ("PNG", &["png"][..]),
-            ("JPEG", &["jpg", "jpeg"]),
-            ("GIF", &["gif"]),
-            ("BMP", &["bmp"]),
-            ("TIFF", &["tif", "tiff"]),
-            ("EMF", &["emf"]),
-            ("WMF", &["wmf"]),
-            ("SVG", &["svg"]),
-            ("SVGZ", &["svgz"]),
-        ] {
-            assert!(command.contains(format), "{format} is not in the engine's doc of insert.picture: {command}");
-            assert!(extensions.iter().all(|e| PICTURE_EXTENSIONS.contains(e)), "{format}");
-        }
-        assert_eq!(PICTURE_EXTENSIONS.len(), 11);
-    }
-
-    /// The Export dialog is called "Export" and lists the diagram type after PNG, SVG and PDF; each of its extensions is one the engine's `file.export` takes.
-    #[test]
-    fn the_export_filters_list_the_diagram_after_the_pictures() {
-        assert_eq!(EXPORT_TITLE, "Export");
-        let extensions: Vec<&str> = EXPORT_FILTERS.iter().flat_map(|(_, e)| e.iter().copied()).collect();
-        assert_eq!(
-            extensions,
-            ["png", "svg", "pdf", "html", "htm", "pptx", "drawio", "drawio.svg", "drawio.png", "excalidraw", "excalidraw.png", "excalidraw.svg"]
-        );
-        assert_eq!(EXPORT_FILTERS.get(3).map(|f| f.0), Some("Web page (.html)"));
-        assert_eq!(EXPORT_FILTERS.get(4).map(|f| f.0), Some("Presentation (.pptx)"));
-        assert_eq!(EXPORT_FILTERS.get(5).map(|f| f.0), Some("draw.io diagram (.drawio)")); // brand-ok: a test names the label to hold it
-        assert_eq!(EXPORT_FILTERS.get(6).map(|f| f.0), Some("draw.io diagram in an SVG image (.drawio.svg)")); // brand-ok: a test names the label to hold it
-        assert_eq!(EXPORT_FILTERS.get(7).map(|f| f.0), Some("draw.io diagram in a PNG image (.drawio.png)")); // brand-ok: a test names the label to hold it
-        let command = diacraft_engine::find_command("file.export").map(|c| c.params).unwrap_or_default();
-        for extension in extensions {
-            assert!(names(command, extension), ".{extension} is not in the engine's doc of file.export: {command}");
-        }
-    }
-
-    /// The XDG portal's fallback replaces the last part of a name whose extension the chosen filter does not list: the filter of the kind the name starts as lists the picture's own too.
-    #[test]
-    fn the_filter_of_the_kind_an_images_name_starts_as_lists_the_pictures_extension() {
-        assert_eq!(filter_extensions("flow.drawio.svg", "drawio.svg"), ["drawio.svg", "svg"]);
-        assert_eq!(filter_extensions("FLOW.DRAWIO.PNG", "drawio.png"), ["drawio.png", "png"]);
-        assert_eq!(filter_extensions("flow.drawio.svg", "drawio.png"), ["drawio.png"]);
-        assert_eq!(filter_extensions("flow.diacraft", "drawio.svg"), ["drawio.svg"]);
-        assert_eq!(filter_extensions("flow.diacraft", "diacraft"), ["diacraft"]);
-        assert_eq!(filter_extensions("a.drawio", "drawio"), ["drawio"]);
-    }
-
-    /// The words check themselves: a type is found as a whole word only.
-    #[test]
-    fn a_type_is_found_as_a_whole_word_only() {
-        assert!(names("opens .diacraft-stencil or .vssx", "vssx"));
-        assert!(!names("opens .diacraft-stencil", "diacraft"), "`.diacraft` is not `.diacraft-stencil`");
-        assert!(names("opens .diacraft, .vsdx", "diacraft"));
-        assert!(!names("opens .vssx", "vss"));
-        assert!(names("a drawing (.vsdx)", "vsdx"));
-    }
 }

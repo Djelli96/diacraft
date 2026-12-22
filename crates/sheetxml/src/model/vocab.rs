@@ -17,47 +17,6 @@
 //! `page-ref` and `master-ref`, which only the document part holds. **Unique within each kind of part, not over every part a package has**: the package's own
 //! manifest part, which this table does not hold, uses the names `manifest` and `part` for elements of its own.
 
-/// What an attribute holds, as the table says it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    /// Text: any string, escaped as the module says.
-    Text,
-    /// An unsigned 32-bit number in decimal.
-    U32,
-    /// An unsigned 64-bit number in decimal.
-    U64,
-    /// A flag: `1` for true, and absent for false (`0` and the words `true` and `false` are read, and never written).
-    Flag,
-    /// A blob's number.
-    Blob,
-    /// A stamp: 16 lowercase hex digits.
-    Stamp,
-}
-
-/// An attribute of an element.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AttrDef {
-    pub name: &'static str,
-    pub kind: Kind,
-    /// The value the decoder assumes when the attribute is absent, and which the encoder then does not write. `None`: optional, and absent means
-    /// the field is `None`.
-    pub default: Option<&'static str>,
-    /// Whether the decoder refuses an element that has none: the attribute is required, and has no default (`default` is `None`, and absent does not mean
-    /// that the field is `None`). The encoder always writes it. A table that said otherwise would be the public spec's misstatement.
-    pub required: bool,
-    pub about: &'static str,
-}
-
-/// An element and what it may hold.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ElDef {
-    pub name: &'static str,
-    /// The elements it stands in, by local name (`part root` for the root of a part).
-    pub inside: &'static [&'static str],
-    pub attrs: &'static [AttrDef],
-    /// What it holds besides its attributes: its children and text, in words.
-    pub holds: &'static str,
-}
 
 /// The local names of the elements.
 pub mod el {
@@ -307,23 +266,6 @@ pub mod at {
     /// The suffix of a text attribute whose text is base64.
     pub const B64_SUFFIX: &str = "-b64";
 }
-
-const fn text(name: &'static str, default: Option<&'static str>, about: &'static str) -> AttrDef {
-    AttrDef { name, kind: Kind::Text, default, required: false, about }
-}
-const fn u32_(name: &'static str, default: Option<&'static str>, about: &'static str) -> AttrDef {
-    AttrDef { name, kind: Kind::U32, default, required: false, about }
-}
-const fn flag(name: &'static str, about: &'static str) -> AttrDef {
-    AttrDef { name, kind: Kind::Flag, default: Some("0"), required: false, about }
-}
-/// A text attribute the decoder refuses an element without.
-const fn required_text(name: &'static str, about: &'static str) -> AttrDef {
-    AttrDef { name, kind: Kind::Text, default: None, required: true, about }
-}
-/// An attribute of another kind that the decoder refuses an element without.
-const fn required(name: &'static str, kind: Kind, about: &'static str) -> AttrDef {
-    AttrDef { name, kind, default: None, required: true, about }
 }
 
 const ROOT: &[&str] = &["part root"];
@@ -1209,6 +1151,64 @@ pub const ELEMENTS: &[ElDef] = &[
     },
 ];
 
+/// What an attribute holds, as the table says it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Text: any string, escaped as the module says.
+    Text,
+    /// An unsigned 32-bit number in decimal.
+    U32,
+    /// An unsigned 64-bit number in decimal.
+    U64,
+    /// A flag: `1` for true, and absent for false (`0` and the words `true` and `false` are read, and never written).
+    Flag,
+    /// A blob's number.
+    Blob,
+    /// A stamp: 16 lowercase hex digits.
+    Stamp,
+}
+
+/// An attribute of an element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AttrDef {
+    pub name: &'static str,
+    pub kind: Kind,
+    /// The value the decoder assumes when the attribute is absent, and which the encoder then does not write. `None`: optional, and absent means
+    /// the field is `None`.
+    pub default: Option<&'static str>,
+    /// Whether the decoder refuses an element that has none: the attribute is required, and has no default (`default` is `None`, and absent does not mean
+    /// that the field is `None`). The encoder always writes it. A table that said otherwise would be the public spec's misstatement.
+    pub required: bool,
+    pub about: &'static str,
+}
+
+/// An element and what it may hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ElDef {
+    pub name: &'static str,
+    /// The elements it stands in, by local name (`part root` for the root of a part).
+    pub inside: &'static [&'static str],
+    pub attrs: &'static [AttrDef],
+    /// What it holds besides its attributes: its children and text, in words.
+    pub holds: &'static str,
+}
+
+const fn text(name: &'static str, default: Option<&'static str>, about: &'static str) -> AttrDef {
+    AttrDef { name, kind: Kind::Text, default, required: false, about }
+}
+const fn u32_(name: &'static str, default: Option<&'static str>, about: &'static str) -> AttrDef {
+    AttrDef { name, kind: Kind::U32, default, required: false, about }
+}
+const fn flag(name: &'static str, about: &'static str) -> AttrDef {
+    AttrDef { name, kind: Kind::Flag, default: Some("0"), required: false, about }
+}
+/// A text attribute the decoder refuses an element without.
+const fn required_text(name: &'static str, about: &'static str) -> AttrDef {
+    AttrDef { name, kind: Kind::Text, default: None, required: true, about }
+}
+/// An attribute of another kind that the decoder refuses an element without.
+const fn required(name: &'static str, kind: Kind, about: &'static str) -> AttrDef {
+    AttrDef { name, kind, default: None, required: true, about }
 /// The definition of the element called `local`.
 pub fn element(local: &str) -> Option<&'static ElDef> {
     ELEMENTS.iter().find(|e| e.name == local)
@@ -1219,4 +1219,12 @@ pub fn attribute(local: &str, name: &str) -> Option<&'static AttrDef> {
     let def = element(local)?;
     let base = name.strip_suffix(at::B64_SUFFIX).unwrap_or(name);
     def.attrs.iter().find(|a| a.name == name).or_else(|| def.attrs.iter().find(|a| a.name == base && a.kind == Kind::Text))
+}
+
+/// 1 or 0 (`true` and `false` are read); any other text is no setting.
+    match text {
+        "1" | "true" => Some(true),
+        "0" | "false" => Some(false),
+        _ => None,
+    }
 }

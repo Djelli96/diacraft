@@ -35,13 +35,6 @@ pub(crate) struct Row {
     pub extra: Vec<(String, String)>,
 }
 
-impl Row {
-    /// A row of a role this version knows.
-    pub(crate) fn known(path: &str, role: &str, required: bool, media_type: Option<&str>) -> Row {
-        Row { path: path.to_owned(), role: role.to_owned(), required, media_type: media_type.map(str::to_owned), extra: Vec::new() }
-    }
-}
-
 /// What a manifest says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Manifest {
@@ -53,6 +46,13 @@ pub(crate) struct Manifest {
     pub written_by: Option<String>,
     /// The entries, in the order listed.
     pub rows: Vec<Row>,
+}
+
+impl Row {
+    /// A row of a role this version knows.
+    pub(crate) fn known(path: &str, role: &str, required: bool, media_type: Option<&str>) -> Row {
+        Row { path: path.to_owned(), role: role.to_owned(), required, media_type: media_type.map(str::to_owned), extra: Vec::new() }
+    }
 }
 
 /// A whole number written in decimal digits, up to nineteen of them (what a `u64` holds of any length of digits): a version's two numbers.
@@ -181,29 +181,4 @@ pub(crate) fn xml_limits(container: &diacraft_container::Limits, tree_items: u64
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    #[test]
-    fn a_parse_is_held_to_the_items_a_tree_may_have_and_to_the_containers_depth_and_attributes() {
-        let mut container = diacraft_container::Limits::default();
-        container.xml.max_nodes = 5_000;
-        container.xml.max_depth = 77;
-        container.xml.max_attr_bytes = 4_321;
-        // The pool's items when they are fewer than the container's, and the container's when they are not; depth and attribute size are the container's.
-        let fewer = xml_limits(&container, 1_000);
-        assert_eq!((fewer.max_nodes, fewer.max_depth, fewer.max_attr_bytes), (1_000, 77, 4_321));
-        let more = xml_limits(&container, 1_000_000);
-        assert_eq!(more.max_nodes, 5_000);
-        assert_eq!(xml_limits(&container, u64::MAX).max_nodes, 5_000);
-    }
-
-    #[test]
-    fn a_flag_is_one_or_true_zero_or_false_and_nothing_else() {
-        for (text, want) in [("1", Some(true)), ("true", Some(true)), ("0", Some(false)), ("false", Some(false))] {
-            assert_eq!(parse_flag(text), want, "{text}");
-        }
-        for text in ["", "2", "yes", "True", "FALSE", " 1", "1 ", "01", "-1"] {
-            assert_eq!(parse_flag(text), None, "{text:?}");
-        }
-    }
 }

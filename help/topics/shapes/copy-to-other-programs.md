@@ -23,8 +23,6 @@ Paste takes what the system clipboard holds: shapes you copied before are not pa
 ## The text of a label {#label-text}
 
 While you edit a shape's text, select some of it and press [Copy](key:Cmd+C) or [Cut](key:Cmd+X), or choose [Copy](ctl:Copy) or [Cut](ctl:Cut) on the Home tab. The text stays open for you to go on typing. With no words selected, the two buttons are greyed. DiaCraft puts the words on the clipboard with their formatting, and as plain text beside it, so that a word processor keeps the formatting and a plain editor takes the words. The desktop app writes Rich Text Format; the web app writes HTML, because browsers carry no rich text format.
-
-- The formatting kept is each run's font, size, colour, bold, italic and underline, and each line's alignment and reading direction. Bullets, indents, tab stops, strikethrough and the letter case are not kept.
 - A field's value is copied when your selection covers its place. Selecting the whole text copies what the label shows.
 - Cut takes the words out of the text you are editing. Undo brings them back with the rest of what you changed in that edit.
 - For a very long selection, or one with very many formats, only the plain text is copied, and DiaCraft says why.

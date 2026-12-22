@@ -25,6 +25,8 @@ const MAX_STOPS: usize = 256;
 /// The most stops a shape's gradient holds.
 const SHAPE_STOPS: usize = 10;
 
+/// A gradient's coordinates in the units of the element's box: shares of 1.
+const SHARE: Measure = Measure { percent_of: 1.0, font_size: 0.0 };
 /// What a paint is resolved against.
 pub(super) struct Target<'a> {
     pub style: &'a Style,
@@ -46,15 +48,6 @@ pub(super) struct Servers<'a, 't> {
     pub walked: &'a mut Budget,
     pub notes: &'a mut Vec<Note>,
     pub unsupported: &'a mut Vec<Feature>,
-}
-
-fn tint(t: Tint, alpha: f64) -> Colour {
-    Colour { rgb: t.0, trans: 1.0 - (t.1 * alpha).clamp(0.0, 1.0) }
-}
-
-/// Whether the colour shows at all.
-fn seen(c: &Colour) -> bool {
-    c.trans < 1.0 - 1.0e-9
 }
 
 impl<'t> Servers<'_, 't> {
@@ -261,5 +254,12 @@ impl<'t> Servers<'_, 't> {
     }
 }
 
-/// A gradient's coordinates in the units of the element's box: shares of 1.
-const SHARE: Measure = Measure { percent_of: 1.0, font_size: 0.0 };
+fn tint(t: Tint, alpha: f64) -> Colour {
+    Colour { rgb: t.0, trans: 1.0 - (t.1 * alpha).clamp(0.0, 1.0) }
+}
+
+/// Whether the colour shows at all.
+fn seen(c: &Colour) -> bool {
+    c.trans < 1.0 - 1.0e-9
+}
+

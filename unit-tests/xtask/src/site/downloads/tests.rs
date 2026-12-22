@@ -1,0 +1,196 @@
+use super::{check, listed};
+use crate::site::settings::{DOWNLOADS, Settings, direct_address};
+use std::fs;
+use std::path::PathBuf;
+
+/// The checksums job of a workflow, as the repository's has it in short.
+const WORKFLOW: &str = r#"
+  checksums:
+    steps:
+      - run: |
+          expected=$(printf '%s\n' \
+            "diacraft-$VERSION-linux-x86_64.tar.gz" "diacraft-$VERSION-linux-aarch64.tar.gz" \
+            "diacraft-$VERSION-macos-arm64.dmg" "diacraft-$VERSION-macos-x86_64.dmg" \
+            "diacraft-mcp-$VERSION-linux-x86_64.mcpb" | sort | tr '\n' ' ' | sed 's/ $//')
+          found=$(cd downloads && ls | sort)
+"#;
+
+struct Root(PathBuf);
+
+impl Root {
+    fn new(workflow: &str) -> Self {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let path = std::env::temp_dir().join(format!("diacraft-site-downloads-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        fs::create_dir_all(path.join(".github/workflows")).unwrap();
+        fs::create_dir_all(path.join("site")).unwrap();
+        fs::write(path.join(".github/workflows/release.yml"), workflow).unwrap();
+        Root(path)
+    }
+}
+
+impl Drop for Root {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+/// Settings whose four downloads are the four files of [`WORKFLOW`], and the other eight have no name yet.
+fn settings() -> Settings {
+    let mut assets: std::collections::BTreeMap<String, String> = DOWNLOADS.iter().map(|id| ((*id).to_owned(), String::new())).collect();
+    for (id, name) in [
+        ("linux-x86_64-targz", "diacraft-{version}-linux-x86_64.tar.gz"),
+        ("linux-arm64-targz", "diacraft-{version}-linux-aarch64.tar.gz"),
+        ("macos-arm64-dmg", "diacraft-{version}-macos-arm64.dmg"),
+        ("macos-x86_64-dmg", "diacraft-{version}-macos-x86_64.dmg"),
+    ] {
+        assets.insert(id.to_owned(), name.to_owned());
+    }
+    Settings {
+        domain: "https://d.example".into(),
+        app_url: "https://a.example".into(),
+        repository: "owner/drawing".into(),
+        assets,
+        version: "0.2.0".into(),
+        licences: Vec::new(),
+        comparison: None,
+    }
+}
+
+fn link(settings: &Settings, id: &str) -> String {
+    let asset = settings.asset(id).unwrap();
+    format!(r#"<a data-repo="/releases/download" href="{}" data-download="{id}" data-asset="{asset}">x</a>"#, direct_address(settings, asset))
+}
+
+fn pages(root: &Root, body: &str) -> Vec<String> {
+    fs::write(root.0.join("site/index.html"), format!("<html><body>{body}</body></html>")).unwrap();
+    vec!["index.html".to_owned()]
+}
+
+#[test]
+fn the_list_is_the_words_of_the_checksums_job_with_the_version_left_open() {
+    assert_eq!(
+        listed(WORKFLOW).unwrap(),
+        [
+            "diacraft-{version}-linux-x86_64.tar.gz",
+            "diacraft-{version}-linux-aarch64.tar.gz",
+            "diacraft-{version}-macos-arm64.dmg",
+            "diacraft-{version}-macos-x86_64.dmg"
+        ]
+    );
+    // An MCP bundle of the list is a file of the release and no download of the site: the four are all the list gives.
+    assert!(!listed(WORKFLOW).unwrap().iter().any(|name| name.contains("mcp")));
+    for bad in [
+        "",
+        "expected=$(printf '%s\\n' \"diacraft-$VERSION-a\"",
+        "expected=$(printf '%s\\n' \"a\" \"b\" | sort",
+        "expected=$(printf | sort",
+        "expected=$(printf '%s\\n' \"diacraft-$NAME-a\" | sort",
+    ] {
+        assert!(listed(bad).is_err(), "{bad:?}");
+    }
+}
+
+#[test]
+fn every_link_is_a_file_of_the_release_of_the_version_that_the_workflow_lists() {
+    let root = Root::new(WORKFLOW);
+    let settings = settings();
+    let body: String =
+        ["linux-x86_64-targz", "linux-arm64-targz", "macos-arm64-dmg", "macos-x86_64-dmg"].iter().map(|id| link(&settings, id)).collect();
+    let pages = pages(&root, &body);
+    check(&root.0, &root.0.join("site"), &settings, &pages).unwrap();
+}
+
+#[test]
+fn an_asset_the_workflow_does_not_list_is_refused_where_site_json_names_it() {
+    let root = Root::new(WORKFLOW);
+    let mut settings = settings();
+    settings.assets.insert("linux-arm64-deb".into(), "diacraft-{version}-linux-aarch64.deb".into());
+    let error = check(&root.0, &root.0.join("site"), &settings, &pages(&root, "")).unwrap_err();
+    assert!(error.contains("assets.linux-arm64-deb") && error.contains("does not list"), "{error}");
+    // A name made with the tag, which has the `v`, is another file than the one made with the version; so is the CPU in the words the names had before.
+    settings.assets.insert("linux-arm64-deb".into(), String::new());
+    settings.assets.insert("linux-arm64-targz".into(), "diacraft-{tag}-linux-aarch64.tar.gz".into());
+    let error = check(&root.0, &root.0.join("site"), &settings, &pages(&root, "")).unwrap_err();
+    assert!(error.contains("assets.linux-arm64-targz"), "{error}");
+    settings.assets.insert("linux-arm64-targz".into(), "diacraft-{version}-linux-arm64.tar.gz".into());
+    let error = check(&root.0, &root.0.join("site"), &settings, &pages(&root, "")).unwrap_err();
+    assert!(error.contains("assets.linux-arm64-targz"), "{error}");
+}
+
+#[test]
+fn a_link_that_is_not_a_file_of_the_release_of_the_version_is_refused() {
+    let root = Root::new(WORKFLOW);
+    let settings = settings();
+    let good = link(&settings, "linux-arm64-targz");
+    for (bad, said) in [
+            "not a file of the release v0.2.0",
+        ),
+        // A file of an older release.
+        (good.replace("/v0.2.0/", "/v0.1.0/"), "not a file of the release v0.2.0"),
+        // Another repository.
+        (good.replace("owner/drawing", "other/drawing"), "not a file of the release v0.2.0"),
+        // A file the workflow does not list.
+        (good.replace("linux-aarch64.tar.gz", "linux-aarch64.tar.xz"), "does not list"),
+        (good.replace("diacraft-0.2.0-linux-aarch64.tar.gz", "diacraft-v0.2.0-linux-arm64.tar.gz"), "does not list"),
+        // A file in a folder under the release's, a query and a fragment.
+        (good.replace("/diacraft-0.2.0-linux", "/x/diacraft-0.2.0-linux"), "not a file of the release v0.2.0"),
+        (good.replace(".tar.gz\"", ".tar.gz?raw=1\""), "not a file of the release v0.2.0"),
+        (good.replace(".tar.gz\"", ".tar.gz#x\""), "not a file of the release v0.2.0"),
+        // No file name at all.
+        (good.replace("diacraft-0.2.0-linux-aarch64.tar.gz", ""), "not a file of the release v0.2.0"),
+    ] {
+        let error = check(&root.0, &root.0.join("site"), &settings, &pages(&root, &bad)).unwrap_err();
+        assert!(error.contains(said), "{bad}: {error}");
+    }
+    // A link with no href is an error and not a panic.
+    let error = check(&root.0, &root.0.join("site"), &settings, &pages(&root, r#"<a data-download="linux-arm64-targz">x</a>"#)).unwrap_err();
+    assert!(error.contains("no href"), "{error}");
+    // A link that names no download of the list.
+    assert!(error.contains("not one of the downloads"), "{error}");
+}
+
+/// A file that came with a later release (the `.rpm`, with 0.2.4) is linked as a file only by the pages made for that release or a later one: before it, the link is the page of the
+/// release, and a link that names the file would be a dead download, which the check refuses.
+#[test]
+fn a_file_that_came_with_a_later_release_is_not_linked_by_the_pages_made_for_an_earlier_one() {
+    let root = Root::new(
+        "name: Release\n  checksums:\n    steps:\n      - run: |\n          expected=$(printf '%s\\n' \"diacraft-$VERSION-linux-x86_64.rpm\" | sort | tr '\\n' ' ')\n",
+    );
+    let mut settings = settings();
+    settings.assets.values_mut().for_each(String::clear);
+    let rpm = "diacraft-{version}-linux-x86_64.rpm";
+    settings.assets.insert("linux-x86_64-rpm".into(), rpm.into());
+    let site = root.0.join("site");
+    // Before 0.2.4 the link is the page of the release, and the file is a dead download.
+    let before = Settings { version: "0.2.3".into(), ..settings.clone() };
+    check(&root.0, &site, &before, &pages(&root, &anchor(&direct_address(&before, "")))).unwrap();
+    let error = check(&root.0, &site, &before, &pages(&root, &anchor(&direct_address(&before, rpm)))).unwrap_err();
+    assert!(error.contains("linux-x86_64-rpm") && error.contains("first came with v0.2.4"), "{error}");
+    // From 0.2.4 the link is the file, and the page of the release is no file.
+    for version in ["0.2.4-rc.1", "0.2.4", "0.3.0"] {
+        let from = Settings { version: version.into(), ..settings.clone() };
+        check(&root.0, &site, &from, &pages(&root, &anchor(&direct_address(&from, rpm)))).unwrap();
+        let error = check(&root.0, &site, &from, &pages(&root, &anchor(&direct_address(&from, "")))).unwrap_err();
+        assert!(error.contains(&format!("not a file of the release v{version}")), "{error}");
+    }
+}
+
+#[test]
+fn a_draft_link_with_no_file_name_is_not_held_to_the_list() {
+    let root = Root::new(WORKFLOW);
+    let settings = settings();
+    let draft = link(&settings, "linux-x86_64-deb");
+    assert!(draft.contains("/releases/tag/v0.2.0"), "{draft}");
+    check(&root.0, &root.0.join("site"), &settings, &pages(&root, &draft)).unwrap();
+}
+
+#[test]
+fn a_missing_or_listless_workflow_is_an_error_naming_it() {
+    let root = Root::new("name: Release\n");
+    let error = check(&root.0, &root.0.join("site"), &settings(), &pages(&root, "")).unwrap_err();
+    assert!(error.contains("release.yml") && error.contains("no list of the files"), "{error}");
+    fs::remove_file(root.0.join(".github/workflows/release.yml")).unwrap();
+    let error = check(&root.0, &root.0.join("site"), &settings(), &pages(&root, "")).unwrap_err();
+    assert!(error.contains("release.yml"), "{error}");
+}

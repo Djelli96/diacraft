@@ -16,12 +16,6 @@ pub(super) struct Sink {
     cut: bool,
 }
 
-impl Default for Sink {
-    fn default() -> Self {
-        Self { done: Vec::new(), text: String::new(), reference: String::new(), left: MAX_LABEL_CHARS, cut: false }
-    }
-}
-
 impl Sink {
     /// Whether the label is full, so that nothing more is worth reading.
     pub(super) fn is_cut(&self) -> bool {
@@ -117,5 +111,11 @@ impl Sink {
     pub(super) fn finish(mut self) -> (Vec<Paragraph>, bool) {
         self.end_block();
         (self.done, self.cut)
+impl Default for Sink {
+    fn default() -> Self {
+        Self { done: Vec::new(), text: String::new(), reference: String::new(), left: MAX_LABEL_CHARS, cut: false }
+    }
+}
+
     }
 }

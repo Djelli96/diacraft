@@ -1126,6 +1126,94 @@ impl EmfTarget {
     }
 }
 
+impl Target for EmfTarget {
+    fn to_px(&self) -> Affine {
+        self.to_px
+    }
+
+    fn size(&self) -> (f64, f64) {
+        let (w, h) = self.twips();
+        (f64::from(w), f64::from(h))
+    }
+
+    fn fill(&mut self, path: &BezPath, paint: &Paint, even_odd: bool) {
+        self.fill_target(path, paint, even_odd, Affine::IDENTITY);
+    }
+
+    fn fill_with_paint_transform(&mut self, path: &BezPath, paint: &Paint, even_odd: bool, paint_transform: Affine) {
+        self.fill_target(path, paint, even_odd, paint_transform);
+    }
+
+    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint) {
+        self.stroke_target(path, stroke, paint);
+    }
+
+    fn blurred<F: FnOnce(&mut Self)>(&mut self, _sigma: f64, draw: F) {
+        // Never asked ([`Target::can_blur`] is false); drawn hard-edged if it were.
+        draw(self);
+    }
+
+    fn can_blur(&self) -> bool {
+        false
+    }
+
+    fn push_clip(&mut self, path: &BezPath) {
+        self.push_clip_target(path);
+    }
+
+    fn pop_clip(&mut self) {
+        self.flush();
+        self.pop_top();
+    }
+
+    fn image(&mut self, image: &Arc<Pixmap>, place: Affine) {
+        self.flush();
+        if self.drawing() {
+            // A picture is GDI only, in a GetDC section.
+            self.gdi_only();
+            let m = self.to_px * place;
+            crate::picture::image(self, image, m);
+            // The picture's corners: a layer with no one colour under a see-through fill.
+            let (w, h) = (f64::from(image.width()), f64::from(image.height()));
+            let mut quad = BezPath::new();
+            quad.move_to(m * kurbo::Point::ZERO);
+            quad.line_to(m * kurbo::Point::new(w, 0.0));
+            quad.line_to(m * kurbo::Point::new(w, h));
+            quad.line_to(m * kurbo::Point::new(0.0, h));
+            quad.close_path();
+            self.scene.fill(quad, false, Under::Picture);
+        }
+    }
+
+    fn mark(&self) -> usize {
+        self.clips.len()
+    }
+
+    fn rewind(&mut self, mark: usize) {
+        self.flush();
+        while self.clips.len() > mark {
+            self.pop_top();
+        }
+    }
+
+    fn wants_text(&self) -> bool {
+        self.text == TextMode::AsText
+    }
+
+    fn text_run(&mut self, run: &TextRun<'_>) -> bool {
+        self.flush();
+        if self.text != TextMode::AsText {
+            return false;
+        }
+        if !self.drawing() {
+            // Nothing can be seen (or the picture is refused), and nothing is left to draw.
+            return true;
+        }
+        crate::text::write_run(self, run, self.to_px)
+    }
+}
+
+#[cfg(kani)]
 /// `path` dashed by `pattern` from `offset` (SVG's meaning: the pattern starts again at each figure), as open figures in the order they lie
 /// along each figure, or `None` past `limit` elements. kurbo holds a figure's first dash back to its end (to join it with a dash through the
 /// close): on a figure that does not join it, the dash is put back first.
@@ -1268,29 +1356,8 @@ fn kept_stroke(stroke: &Stroke, key: PenKey) -> Stroke {
     Stroke::new(f64::from(key.width)).with_join(stroke.join).with_caps(stroke.start_cap)
 }
 
-/// How the GDI records draw a line.
-#[derive(Clone, Copy, Debug, PartialEq)]
 enum LineKind {
-    /// An opaque solid colour, no dashes, round caps and a round join: its LOGPEN.
-    Pen(Rgba),
-    /// Any other opaque line of one colour: its filled outline in one polygon record.
-    Outline(Rgba),
-    /// A see-through or gradient line: the area it covers, filled.
-    Area,
-}
-
-impl LineKind {
     fn of(stroke: &Stroke, paint: &Paint, dashing: &Dashing) -> LineKind {
-        match paint {
-            Paint::Solid(c) if c.a == 255 => {
-                let round = stroke.start_cap == Cap::Round && stroke.end_cap == Cap::Round && stroke.join == Join::Round;
-                if round && matches!(dashing, Dashing::Solid) { LineKind::Pen(*c) } else { LineKind::Outline(*c) }
-            }
-            _ => LineKind::Area,
-        }
-    }
-}
-
 /// The bytes after the type and size of a polypolygon record of `figures` and `points`, each point `step` bytes: the box, the two counts,
 /// each figure's count and the points; `None` past `usize`.
 fn polypolygon_fields(figures: usize, points: usize, step: usize) -> Option<usize> {
@@ -1322,94 +1389,6 @@ fn text_extent(width: u32, height: u32, twips: u32) -> [u32; 2] {
     [width.saturating_mul(twips), height.saturating_mul(twips)]
 }
 
-impl Target for EmfTarget {
-    fn to_px(&self) -> Affine {
-        self.to_px
-    }
-
-    fn size(&self) -> (f64, f64) {
-        let (w, h) = self.twips();
-        (f64::from(w), f64::from(h))
-    }
-
-    fn fill(&mut self, path: &BezPath, paint: &Paint, even_odd: bool) {
-        self.fill_target(path, paint, even_odd, Affine::IDENTITY);
-    }
-
-    fn fill_with_paint_transform(&mut self, path: &BezPath, paint: &Paint, even_odd: bool, paint_transform: Affine) {
-        self.fill_target(path, paint, even_odd, paint_transform);
-    }
-
-    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint) {
-        self.stroke_target(path, stroke, paint);
-    }
-
-    fn blurred<F: FnOnce(&mut Self)>(&mut self, _sigma: f64, draw: F) {
-        // Never asked ([`Target::can_blur`] is false); drawn hard-edged if it were.
-        draw(self);
-    }
-
-    fn can_blur(&self) -> bool {
-        false
-    }
-
-    fn push_clip(&mut self, path: &BezPath) {
-        self.push_clip_target(path);
-    }
-
-    fn pop_clip(&mut self) {
-        self.flush();
-        self.pop_top();
-    }
-
-    fn image(&mut self, image: &Arc<Pixmap>, place: Affine) {
-        self.flush();
-        if self.drawing() {
-            // A picture is GDI only, in a GetDC section.
-            self.gdi_only();
-            let m = self.to_px * place;
-            crate::picture::image(self, image, m);
-            // The picture's corners: a layer with no one colour under a see-through fill.
-            let (w, h) = (f64::from(image.width()), f64::from(image.height()));
-            let mut quad = BezPath::new();
-            quad.move_to(m * kurbo::Point::ZERO);
-            quad.line_to(m * kurbo::Point::new(w, 0.0));
-            quad.line_to(m * kurbo::Point::new(w, h));
-            quad.line_to(m * kurbo::Point::new(0.0, h));
-            quad.close_path();
-            self.scene.fill(quad, false, Under::Picture);
-        }
-    }
-
-    fn mark(&self) -> usize {
-        self.clips.len()
-    }
-
-    fn rewind(&mut self, mark: usize) {
-        self.flush();
-        while self.clips.len() > mark {
-            self.pop_top();
-        }
-    }
-
-    fn wants_text(&self) -> bool {
-        self.text == TextMode::AsText
-    }
-
-    fn text_run(&mut self, run: &TextRun<'_>) -> bool {
-        self.flush();
-        if self.text != TextMode::AsText {
-            return false;
-        }
-        if !self.drawing() {
-            // Nothing can be seen (or the picture is refused), and nothing is left to draw.
-            return true;
-        }
-        crate::text::write_run(self, run, self.to_px)
-    }
-}
-
-#[cfg(kani)]
 mod kani_k10;
 #[cfg(kani)]
 mod kani_k13;

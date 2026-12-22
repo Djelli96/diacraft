@@ -60,3 +60,8 @@ Drop a space inside a room and right-click it, then choose **Auto Size**: the sp
 ## What is not built yet
 
 Curved walls, curtain walls, window walls and cubicle panels do not join other walls or hold doors. **Convert to Walls**, **Add a Guide** and **Set Display Options** are greyed. A wall's justification is kept as data only: walls are drawn centred on the line between their ends.
+
+A duct's width, depth and length in its Shape Data follow its size: drag its handles and the rows change with it.
+
+Drag a duct so that one of its ends lands on the end of another duct. It turns into line with the other duct, takes its width and stays glued to it: move the first duct and the second follows. Move the second duct away to let go.
+

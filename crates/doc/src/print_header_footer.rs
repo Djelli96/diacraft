@@ -44,6 +44,104 @@ pub struct PrintHeaderFooter {
     pub color: Rgba,
 }
 
+impl Document {
+    /// Namespace declarations preserved from the document part: a foreign lookalike is not print settings.
+    pub(crate) fn header_root_attrs(&self) -> Option<&RawAttrs> {
+        root_attrs(&self.ext)
+    }
+
+    /// The editable settings held by the document's retained HeaderFooter element.
+    pub fn print_header_footer(&self) -> PrintHeaderFooter {
+        let root = self.header_root_attrs();
+        let el = self.passthrough.iter().find_map(|p| match &p.node {
+            RawNode::Element(el) if name_is(el, ELEMENT, None, root) => Some(el),
+            _ => None,
+        });
+        let mut settings = PrintHeaderFooter::default();
+        let Some(el) = el else { return settings };
+        for (office_row, row) in SLOT_NAMES.iter().zip(&mut settings.text) {
+            for (name, value) in office_row.iter().zip(row) {
+                if let Some(slot) = find(el, name, root) {
+                    *value = text(slot, MAX_SLOT_CHARS);
+                }
+            }
+        }
+        for (name, margin) in MARGINS.iter().zip(&mut settings.margins) {
+            if let Some(value) =
+                find(el, name, root).and_then(|el| text(el, 48).trim().parse::<f64>().ok()).filter(|v| (0.0..=MAX_MARGIN).contains(v))
+            {
+                *margin = value;
+            }
+        }
+        if let Some(font) = find(el, FONT, root) {
+            if let Some(family) = font.attrs.get("FaceName") {
+                settings.font_family = family.chars().take(MAX_FACE_CHARS).collect();
+            }
+            if let Some(points) = font.attrs.get("Height").and_then(|raw| raw.parse::<i32>().ok()).and_then(points_of_height) {
+                settings.font_points = points;
+            }
+            settings.bold = font.attrs.get("Weight").and_then(|v| v.parse::<i32>().ok()).is_some_and(|weight| weight >= 600);
+            settings.italic = font.attrs.get("Italic").and_then(|v| v.parse::<u8>().ok()).is_some_and(|italic| italic > 0);
+        }
+        if let Some(color) = el.attrs.get(COLOR).and_then(Rgba::from_hex) {
+            settings.color = color;
+        }
+        settings
+    }
+
+    /// Applies a validated edit, retaining the siblings, foreign children and untouched parts in place.
+    pub fn edit_print_header_footer(&mut self, edit: &HeaderFooterEdit) -> bool {
+        let before = self.print_header_footer();
+        if !edit.changes(&before) {
+            return false;
+        }
+        let root = root_attrs(&self.ext);
+        let nodes = self.passthrough.nodes_mut();
+        let made = !nodes.iter().any(|entry| is_header_footer(&entry.node, root));
+        let position = header_footer_at(nodes, root);
+        let Some(Placed { node: RawNode::Element(el), .. }) = nodes.get_mut(position) else { return false };
+        let unit = edit.unit.as_deref().unwrap_or(INCHES);
+        for ((names, row), old) in SLOT_NAMES.iter().zip(&edit.text).zip(&before.text) {
+            for ((name, value), old) in names.iter().zip(row).zip(old) {
+                if let Some(value) = value.as_deref().filter(|v| *v != old.as_str()) {
+                    replace_text(el, name, value, root);
+                }
+            }
+        }
+        // A HeaderFooter DiaCraft makes holds both margins, the one not set as shown; in one read from a file, a margin
+        // not set stays as read, or absent.
+        for ((name, value), old) in MARGINS.iter().zip(edit.margins).zip(before.margins) {
+            match value.filter(|v| *v != old) {
+                Some(value) => set_margin(el, name, value, unit, root),
+                None if made => set_margin(el, name, old, unit, root),
+                None => {}
+            }
+        }
+        if let Some(color) = edit.color.filter(|color| *color != before.color) {
+            replace_attr(el, COLOR, &rgb_hex(color));
+        }
+        let family = edit.font_family.as_deref().filter(|v| *v != before.font_family);
+        let points = edit.font_points.filter(|v| *v != before.font_points);
+        let bold = edit.bold.filter(|v| *v != before.bold);
+        let italic = edit.italic.filter(|v| *v != before.italic);
+        if (family.is_some() || points.is_some() || bold.is_some() || italic.is_some())
+            && let Some(font) = get_or_make(el, FONT, root)
+        {
+            if let Some(family) = family {
+                replace_attr(font, "FaceName", family);
+            }
+            if let Some(points) = points {
+                replace_attr(font, "Height", &height_of_points(points));
+            }
+            if let Some(bold) = bold {
+                replace_attr(font, "Weight", if bold { "700" } else { "400" });
+            }
+            if let Some(italic) = italic {
+                replace_attr(font, "Italic", if italic { "1" } else { "0" });
+            }
+        }
+        true
+    }
 impl Default for PrintHeaderFooter {
     fn default() -> Self {
         Self {
@@ -58,32 +156,7 @@ impl Default for PrintHeaderFooter {
     }
 }
 
-/// A partial edit; absent settings and other raw attributes and children stay as the file holds them.
-#[derive(Clone, Debug, Default)]
-pub struct HeaderFooterEdit {
-    pub text: [[Option<String>; 3]; 2],
-    pub margins: [Option<f64>; 2],
-    pub font_family: Option<String>,
-    pub font_points: Option<u32>,
-    pub bold: Option<bool>,
-    pub italic: Option<bool>,
-    pub color: Option<Rgba>,
-    /// The unit code (`MM`, `IN`) the drawing measures in, which a margin DiaCraft writes names when the file gave it no `Unit`; none is inches.
-    pub unit: Option<String>,
-}
-
-impl HeaderFooterEdit {
     fn changes(&self, before: &PrintHeaderFooter) -> bool {
-        self.text.iter().flatten().zip(before.text.iter().flatten()).any(|(a, b)| a.as_ref().is_some_and(|a| a != b))
-            || self.margins.iter().zip(before.margins).any(|(a, b)| a.is_some_and(|a| a != b))
-            || self.font_family.as_ref().is_some_and(|name| name != &before.font_family)
-            || self.font_points.is_some_and(|points| points != before.font_points)
-            || self.bold.is_some_and(|bold| bold != before.bold)
-            || self.italic.is_some_and(|italic| italic != before.italic)
-            || self.color.is_some_and(|color| color != before.color)
-    }
-}
-
 fn name_is(el: &RawElement, name: &str, parent: Option<&RawAttrs>, root: Option<&RawAttrs>) -> bool {
     if el.name.rsplit(':').next() != Some(name) {
         return false;
@@ -211,104 +284,6 @@ fn root_attrs(ext: &crate::Ext<crate::OdfDoc>) -> Option<&RawAttrs> {
     ext.get()?.vsdx.0.iter().find(|(name, _)| name.as_ref() == ROOT).map(|(_, kept)| &kept.raw)
 }
 
-impl Document {
-    /// Namespace declarations preserved from the document part: a foreign lookalike is not print settings.
-    pub(crate) fn header_root_attrs(&self) -> Option<&RawAttrs> {
-        root_attrs(&self.ext)
-    }
-
-    /// The editable settings held by the document's retained HeaderFooter element.
-    pub fn print_header_footer(&self) -> PrintHeaderFooter {
-        let root = self.header_root_attrs();
-        let el = self.passthrough.iter().find_map(|p| match &p.node {
-            RawNode::Element(el) if name_is(el, ELEMENT, None, root) => Some(el),
-            _ => None,
-        });
-        let mut settings = PrintHeaderFooter::default();
-        let Some(el) = el else { return settings };
-        for (office_row, row) in SLOT_NAMES.iter().zip(&mut settings.text) {
-            for (name, value) in office_row.iter().zip(row) {
-                if let Some(slot) = find(el, name, root) {
-                    *value = text(slot, MAX_SLOT_CHARS);
-                }
-            }
-        }
-        for (name, margin) in MARGINS.iter().zip(&mut settings.margins) {
-            if let Some(value) =
-                find(el, name, root).and_then(|el| text(el, 48).trim().parse::<f64>().ok()).filter(|v| (0.0..=MAX_MARGIN).contains(v))
-            {
-                *margin = value;
-            }
-        }
-        if let Some(font) = find(el, FONT, root) {
-            if let Some(family) = font.attrs.get("FaceName") {
-                settings.font_family = family.chars().take(MAX_FACE_CHARS).collect();
-            }
-            if let Some(points) = font.attrs.get("Height").and_then(|raw| raw.parse::<i32>().ok()).and_then(points_of_height) {
-                settings.font_points = points;
-            }
-            settings.bold = font.attrs.get("Weight").and_then(|v| v.parse::<i32>().ok()).is_some_and(|weight| weight >= 600);
-            settings.italic = font.attrs.get("Italic").and_then(|v| v.parse::<u8>().ok()).is_some_and(|italic| italic > 0);
-        }
-        if let Some(color) = el.attrs.get(COLOR).and_then(Rgba::from_hex) {
-            settings.color = color;
-        }
-        settings
-    }
-
-    /// Applies a validated edit, retaining the siblings, foreign children and untouched parts in place.
-    pub fn edit_print_header_footer(&mut self, edit: &HeaderFooterEdit) -> bool {
-        let before = self.print_header_footer();
-        if !edit.changes(&before) {
-            return false;
-        }
-        let root = root_attrs(&self.ext);
-        let nodes = self.passthrough.nodes_mut();
-        let made = !nodes.iter().any(|entry| is_header_footer(&entry.node, root));
-        let position = header_footer_at(nodes, root);
-        let Some(Placed { node: RawNode::Element(el), .. }) = nodes.get_mut(position) else { return false };
-        let unit = edit.unit.as_deref().unwrap_or(INCHES);
-        for ((names, row), old) in SLOT_NAMES.iter().zip(&edit.text).zip(&before.text) {
-            for ((name, value), old) in names.iter().zip(row).zip(old) {
-                if let Some(value) = value.as_deref().filter(|v| *v != old.as_str()) {
-                    replace_text(el, name, value, root);
-                }
-            }
-        }
-        // A HeaderFooter DiaCraft makes holds both margins, the one not set as shown; in one read from a file, a margin
-        // not set stays as read, or absent.
-        for ((name, value), old) in MARGINS.iter().zip(edit.margins).zip(before.margins) {
-            match value.filter(|v| *v != old) {
-                Some(value) => set_margin(el, name, value, unit, root),
-                None if made => set_margin(el, name, old, unit, root),
-                None => {}
-            }
-        }
-        if let Some(color) = edit.color.filter(|color| *color != before.color) {
-            replace_attr(el, COLOR, &rgb_hex(color));
-        }
-        let family = edit.font_family.as_deref().filter(|v| *v != before.font_family);
-        let points = edit.font_points.filter(|v| *v != before.font_points);
-        let bold = edit.bold.filter(|v| *v != before.bold);
-        let italic = edit.italic.filter(|v| *v != before.italic);
-        if (family.is_some() || points.is_some() || bold.is_some() || italic.is_some())
-            && let Some(font) = get_or_make(el, FONT, root)
-        {
-            if let Some(family) = family {
-                replace_attr(font, "FaceName", family);
-            }
-            if let Some(points) = points {
-                replace_attr(font, "Height", &height_of_points(points));
-            }
-            if let Some(bold) = bold {
-                replace_attr(font, "Weight", if bold { "700" } else { "400" });
-            }
-            if let Some(italic) = italic {
-                replace_attr(font, "Italic", if italic { "1" } else { "0" });
-            }
-        }
-        true
-    }
 }
 
 /// The format's RGB spelling.

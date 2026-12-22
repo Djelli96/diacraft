@@ -63,6 +63,39 @@ const LOOK_CELLS: [&str; 15] = [
     "FillGradientEnabled",
 ];
 
+/// The words of a container's heading, wherever they are, and what formats them.
+#[derive(Default)]
+struct Words {
+    text: Option<Arc<Text>>,
+    text_sections: Vec<Arc<Section>>,
+    cells: Vec<(CellName, Cell)>,
+}
+
+/// What a design is put on or taken off: the container's place in the page's list, its `ID`, its size and the heading's side it will have.
+#[derive(Clone, Copy)]
+pub(super) struct Place {
+    pub page: u32,
+    pub at: usize,
+    pub id: u32,
+    pub size: (f64, f64),
+    pub side: Side,
+    /// Drawing units to a paper inch.
+    pub scale: f64,
+}
+
+impl Words {
+    /// What `holder` holds of a heading. Cells that are `design`'s own defaults are left out, so that the next look says its own.
+    fn of(holder: &Shape, design: Option<&Design>) -> Words {
+        let text_sections = holder.sheet.sections.iter().filter(|s| TEXT_SECTIONS.contains(&s.name.as_str())).cloned().collect();
+        let cells = TEXT_CELLS
+            .iter()
+            .filter_map(|name| holder.sheet.cell(name).map(|c| (CellName::new(name), c.clone())))
+            .filter(|(name, cell)| design.is_none_or(|d| !is_default(d, name.as_str(), cell)))
+            .collect();
+        Words { text: holder.text.clone(), text_sections, cells }
+    }
+}
+
 /// The design a container's own style row names, if it names one.
 pub(crate) fn design_of(shape: &Shape) -> Option<&'static Design> {
     user_text(shape, STYLE_ROW).and_then(|id| designs::find(id.trim()))
@@ -101,27 +134,6 @@ pub fn title_member(doc: &Document, page: u32, id: u32) -> Option<u32> {
         return None;
     }
     title_place(shape).and_then(|n| shape.children.get(n)).map(|m| m.id)
-}
-
-/// The words of a container's heading, wherever they are, and what formats them.
-#[derive(Default)]
-struct Words {
-    text: Option<Arc<Text>>,
-    text_sections: Vec<Arc<Section>>,
-    cells: Vec<(CellName, Cell)>,
-}
-
-impl Words {
-    /// What `holder` holds of a heading. Cells that are `design`'s own defaults are left out, so that the next look says its own.
-    fn of(holder: &Shape, design: Option<&Design>) -> Words {
-        let text_sections = holder.sheet.sections.iter().filter(|s| TEXT_SECTIONS.contains(&s.name.as_str())).cloned().collect();
-        let cells = TEXT_CELLS
-            .iter()
-            .filter_map(|name| holder.sheet.cell(name).map(|c| (CellName::new(name), c.clone())))
-            .filter(|(name, cell)| design.is_none_or(|d| !is_default(d, name.as_str(), cell)))
-            .collect();
-        Words { text: holder.text.clone(), text_sections, cells }
-    }
 }
 
 /// Whether the cell holds a formula of its own, which a person wrote: a design writes constants.
@@ -315,41 +327,7 @@ impl Ids {
     }
 
     fn next(&mut self) -> Result<u32, Problem> {
-        self.last = self.last.checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
-        Ok(self.last)
-    }
-}
-
-/// A new container of a design, empty: the group `parts.group`, its members drawn with `ID`s from `ids`, and `heading` on its title member.
 pub(super) fn new_container(parts: &Parts<'_>, centre: (f64, f64), margin: f64, resize: u8, heading: &str, ids: &mut Ids) -> Result<Shape, Problem> {
-    let names = designs::part_names(parts.design);
-    let mut taken = Vec::with_capacity(names.len());
-    for _ in &names {
-        taken.push(ids.next()?);
-    }
-    let mut members = designs::members(&Parts { ids: &taken, ..*parts });
-    if !heading.is_empty()
-        && let Some(title) = members.last_mut()
-    {
-        title.text = Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(heading))], ..Default::default() }));
-    }
-    let sheet = designs::group_sheet(parts.design, parts.side, parts.size, centre, margin, resize);
-    let children = ShapeList::from_vec(members.into_iter().map(Arc::new).collect());
-    Ok(Shape { kind: ShapeType::Group, sheet: Arc::new(sheet), children, ..Shape::new(parts.group) })
-}
-
-/// What a design is put on or taken off: the container's place in the page's list, its `ID`, its size and the heading's side it will have.
-#[derive(Clone, Copy)]
-pub(super) struct Place {
-    pub page: u32,
-    pub at: usize,
-    pub id: u32,
-    pub size: (f64, f64),
-    pub side: Side,
-    /// Drawing units to a paper inch.
-    pub scale: f64,
-}
-
 /// The members of the design container `container` that are not parts of a design: a person's own.
 fn own_members(container: &Shape) -> Vec<Arc<Shape>> {
     container.children.iter().filter(|m| part_of(m).is_none()).cloned().collect()
@@ -502,28 +480,4 @@ pub(super) fn side_after(now: Side, old: Option<&Design>, new: Option<&Design>) 
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    #[test]
-    fn a_field_reads_its_own_cells_when_a_reference_has_no_sheet_before_it() {
-        for own in ["Width", "Prop.Cost", "ROUND(Height*2,1)", "User.x+1", "NOW()+Width", "not a formula ("] {
-            assert!(reads_own_cell(own), "{own}");
-        }
-        for other in ["NOW()", "PAGENUMBER()", "Sheet.4!Width", "ThePage!PageWidth", "TheDoc!User.x", "\"Width\""] {
-            assert!(!reads_own_cell(other), "{other}");
-        }
-    }
-
-    #[test]
-    fn a_heading_side_follows_the_looks_own_side_and_keeps_a_chosen_one() {
-        let left = designs::find("reed-sleeve");
-        let top = designs::find("marsh-header");
-        assert_eq!(side_after(Side::Top, None, left), Side::Left);
-        assert_eq!(side_after(Side::Left, left, None), Side::Top);
-        assert_eq!(side_after(Side::Left, left, top), Side::Top);
-        assert_eq!(side_after(Side::Bottom, None, left), Side::Bottom);
-        assert_eq!(side_after(Side::Right, left, top), Side::Right);
-        assert_eq!(side_after(Side::Top, left, top), Side::Top);
-        assert_eq!(side_after(Side::Top, None, None), Side::Top);
-    }
 }

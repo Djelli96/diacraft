@@ -1,5 +1,11 @@
 //! The header of a flowchart: the line that says what the diagram is and which way it runs.
 
+/// The words a flowchart starts with.
+const WORDS: [&[u8]; 3] = [b"flowchart", b"graph", b"flowchart-elk"];
+
+/// Most characters of the name of another type of diagram.
+const WORD_CHARS: usize = 40;
+
 /// The way a flowchart runs: where the node a link leads to stands from the one it leaves.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Direction {
@@ -8,6 +14,19 @@ pub enum Direction {
     BottomToTop,
     LeftToRight,
     RightToLeft,
+}
+
+/// What the first line of a diagram is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Header {
+    /// A flowchart's, with the byte its statements start at.
+    Flowchart { direction: Direction, rest: usize },
+    /// A line that starts with a flowchart's word and is no header.
+    Broken,
+    /// The header of another type of diagram, by its name.
+    Other(String),
+    /// No diagram's.
+    Missing,
 }
 
 impl Direction {
@@ -21,25 +40,6 @@ impl Direction {
             _ => None,
         }
     }
-}
-
-/// The words a flowchart starts with.
-const WORDS: [&[u8]; 3] = [b"flowchart", b"graph", b"flowchart-elk"];
-
-/// Most characters of the name of another type of diagram.
-const WORD_CHARS: usize = 40;
-
-/// What the first line of a diagram is.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Header {
-    /// A flowchart's, with the byte its statements start at.
-    Flowchart { direction: Direction, rest: usize },
-    /// A line that starts with a flowchart's word and is no header.
-    Broken,
-    /// The header of another type of diagram, by its name.
-    Other(String),
-    /// No diagram's.
-    Missing,
 }
 
 /// What `line` is, the first line that is neither blank nor taken away before the parse.

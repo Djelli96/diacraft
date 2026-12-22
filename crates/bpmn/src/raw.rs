@@ -157,17 +157,6 @@ pub(crate) struct Bounds {
     pub(crate) height: f64,
 }
 
-impl RawBounds {
-    pub(crate) fn valid(&self) -> Option<Bounds> {
-        let (x, y, width, height) = (self.x?, self.y?, self.width?, self.height?);
-        (width > 0.0 && height > 0.0).then_some(Bounds { x, y, width, height })
-    }
-
-    pub(crate) fn corner(&self) -> Option<Point> {
-        self.x.zip(self.y)
-    }
-}
-
 #[derive(Debug)]
 pub(crate) struct RawShape<'a> {
     pub(crate) id: &'a str,
@@ -223,4 +212,15 @@ pub(crate) struct Raw<'a> {
     pub(crate) diagrams: Vec<RawDiagram<'a>>,
     pub(crate) drawn: HashMap<&'a str, Drawn>,
     pub(crate) notes: Notes,
+impl RawBounds {
+    pub(crate) fn valid(&self) -> Option<Bounds> {
+        let (x, y, width, height) = (self.x?, self.y?, self.width?, self.height?);
+        (width > 0.0 && height > 0.0).then_some(Bounds { x, y, width, height })
+    }
+
+    pub(crate) fn corner(&self) -> Option<Point> {
+        self.x.zip(self.y)
+    }
+}
+
 }

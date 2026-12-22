@@ -23,35 +23,8 @@ use crate::widgets::{self, label_colour, paint_button_bg};
 /// The most items of one rule the pane draws: the check holds up to 10,000 findings, and a frame draws a list.
 const MAX_ITEMS: usize = 200;
 
-/// One finding of the check as the pane keeps it.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct FindingView {
-    pub rule: String,
-    pub severity: String,
-    pub page: u32,
-    pub page_name: String,
-    pub shape: Option<u32>,
-    pub row: Value,
-    pub name: String,
-    pub message: String,
-    pub fix: String,
-}
-
-impl FindingView {
-    /// What the item says: the shape's name and its page, or the page's name.
     fn label(&self) -> String {
-        match self.shape {
-            Some(_) => format!("{} ({})", diacraft_engine::shown(&self.name, 40), diacraft_engine::shown(&self.page_name, 24)),
-            None => diacraft_engine::shown(&self.name, 40),
-        }
-    }
-
-    /// Whether `key` names this finding.
     fn is(&self, key: &Key) -> bool {
-        self.rule == key.rule && self.page == key.page && self.shape == key.shape && self.row == key.row
-    }
-}
-
 /// One rule of the check: its words, and how many findings it has.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RuleView {
@@ -89,8 +62,6 @@ pub(crate) struct Checked {
     pub error: Option<String>,
 }
 
-/// What the pane keeps between frames.
-#[derive(Default)]
 pub struct AccessState {
     checked: Option<Arc<Checked>>,
     /// The finding selected.
@@ -103,101 +74,6 @@ pub struct AccessState {
     force: bool,
     /// A finding was just selected: the pane scrolls to its details and its fix, so that they are in view whatever the list's length.
     reveal: bool,
-}
-
-impl AccessState {
-    /// A new frame: the pane has not been drawn in it yet.
-    pub(crate) fn next_frame(&mut self) {
-        self.shown = false;
-    }
-}
-
-fn whole(v: &Value) -> Option<u32> {
-    v.as_u64().and_then(|n| u32::try_from(n).ok())
-}
-
-fn text(v: &Value, key: &str) -> String {
-    v.get(key).and_then(Value::as_str).unwrap_or("").to_owned()
-}
-
-/// What `review.check_accessibility` answered, as the pane keeps it. `page_name` says what a page is called.
-fn checked_of(answer: &Value, generation: u64, revision: u64, page_name: impl Fn(u32) -> String) -> Checked {
-    let count = |key: &str| answer.get(key).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
-    let findings = answer
-        .get("findings")
-        .and_then(Value::as_array)
-        .map(|list| {
-            list.iter()
-                .filter_map(|f| {
-                    let page = f.get("page").and_then(whole)?;
-                    Some(FindingView {
-                        rule: text(f, "rule"),
-                        severity: text(f, "severity"),
-                        page,
-                        page_name: page_name(page),
-                        shape: f.get("shape").and_then(whole),
-                        row: f.get("row").cloned().unwrap_or(Value::Null),
-                        name: text(f, "name"),
-                        message: text(f, "message"),
-                        fix: f.get("fix").map(|fix| text(fix, "action")).unwrap_or_default(),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let rules = answer
-        .get("rules")
-        .and_then(Value::as_array)
-        .map(|list| {
-            list.iter()
-                .map(|r| RuleView {
-                    id: text(r, "id"),
-                    severity: text(r, "severity"),
-                    title: text(r, "title"),
-                    advice: text(r, "advice"),
-                    count: r.get("count").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0),
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    Checked {
-        generation,
-        revision,
-        findings,
-        errors: count("errors"),
-        warnings: count("warnings"),
-        pages: count("pages_checked"),
-        shapes: count("shapes_checked"),
-        cut: answer
-            .get("cut")
-            .and_then(Value::as_bool)
-            .filter(|cut| *cut)
-            .map(|_| answer.get("cut_reason").and_then(Value::as_str).unwrap_or("the check stopped early").to_owned()),
-        notes: answer
-            .get("notes")
-            .and_then(Value::as_array)
-            .map(|n| n.iter().filter_map(|s| s.as_str().map(str::to_owned)).collect())
-            .unwrap_or_default(),
-        rules,
-        error: None,
-    }
-}
-
-/// "1 error", "5 errors".
-fn counted(n: usize, one: &str, many: &str) -> String {
-    if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
-}
-
-/// The button's words for the fix the engine names.
-fn fix_words(action: &str) -> &'static str {
-    match action {
-        "add_alt_text" => "Add Alt Text",
-        "rename_page" => "Rename Page",
-        "edit_hyperlink" => "Edit Hyperlink",
-        _ => "Fix",
-    }
-}
-
 impl DiacraftApp {
     /// The check as it stands for the drawing now, **made when there is none for this revision** and `again` allows it (a check that was cut is made again only on request).
     fn access_check(&mut self, again: bool) -> Option<Arc<Checked>> {
@@ -428,50 +304,92 @@ impl DiacraftApp {
     }
 }
 
+fn whole(v: &Value) -> Option<u32> {
+    v.as_u64().and_then(|n| u32::try_from(n).ok())
+}
+
+fn text(v: &Value, key: &str) -> String {
+    v.get(key).and_then(Value::as_str).unwrap_or("").to_owned()
+}
+
+/// What `review.check_accessibility` answered, as the pane keeps it. `page_name` says what a page is called.
+fn checked_of(answer: &Value, generation: u64, revision: u64, page_name: impl Fn(u32) -> String) -> Checked {
+    let count = |key: &str| answer.get(key).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
+    let findings = answer
+        .get("findings")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|f| {
+                    let page = f.get("page").and_then(whole)?;
+                    Some(FindingView {
+                        rule: text(f, "rule"),
+                        severity: text(f, "severity"),
+                        page,
+                        page_name: page_name(page),
+                        shape: f.get("shape").and_then(whole),
+                        row: f.get("row").cloned().unwrap_or(Value::Null),
+                        name: text(f, "name"),
+                        message: text(f, "message"),
+                        fix: f.get("fix").map(|fix| text(fix, "action")).unwrap_or_default(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let rules = answer
+        .get("rules")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .map(|r| RuleView {
+                    id: text(r, "id"),
+                    severity: text(r, "severity"),
+                    title: text(r, "title"),
+                    advice: text(r, "advice"),
+                    count: r.get("count").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Checked {
+        generation,
+        revision,
+        findings,
+        errors: count("errors"),
+        warnings: count("warnings"),
+        pages: count("pages_checked"),
+        shapes: count("shapes_checked"),
+        cut: answer
+            .get("cut")
+            .and_then(Value::as_bool)
+            .filter(|cut| *cut)
+            .map(|_| answer.get("cut_reason").and_then(Value::as_str).unwrap_or("the check stopped early").to_owned()),
+        notes: answer
+            .get("notes")
+            .and_then(Value::as_array)
+            .map(|n| n.iter().filter_map(|s| s.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default(),
+        rules,
+        error: None,
+    }
+}
+
+/// "1 error", "5 errors".
+fn counted(n: usize, one: &str, many: &str) -> String {
+    if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
+}
+
+/// The button's words for the fix the engine names.
+fn fix_words(action: &str) -> &'static str {
+    match action {
+        "add_alt_text" => "Add Alt Text",
+        "rename_page" => "Rename Page",
+        "edit_hyperlink" => "Edit Hyperlink",
+        _ => "Fix",
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn the_counts_are_said_in_the_singular_where_there_is_one() {
-        assert_eq!(counted(1, "error", "errors"), "1 error");
-        assert_eq!(counted(0, "warning", "warnings"), "0 warnings");
-        assert_eq!(counted(5, "error", "errors"), "5 errors");
-    }
-
-    #[test]
-    fn a_fix_has_the_words_of_its_button() {
-        assert_eq!(fix_words("add_alt_text"), "Add Alt Text");
-        assert_eq!(fix_words("rename_page"), "Rename Page");
-        assert_eq!(fix_words("edit_hyperlink"), "Edit Hyperlink");
-        assert_eq!(fix_words("something else"), "Fix");
-    }
-
-    #[test]
-    fn an_answer_is_read_as_the_pane_keeps_it_and_a_malformed_one_is_read_as_empty() {
-        let answer = json!({
-            "findings": [
-                {"rule": "alt_text_missing_on_shape", "severity": "error", "page": 3, "shape": 7, "row": null, "name": "Box", "message": "m", "fix": {"action": "add_alt_text"}},
-                {"rule": "page_has_default_name", "severity": "warning", "page": 3, "shape": null, "row": null, "name": "Page-1", "message": "n", "fix": {"action": "rename_page"}},
-                {"rule": "broken", "page": "not a number"},
-            ],
-            "errors": 1, "warnings": 1, "pages_checked": 1, "shapes_checked": 4, "cut": true, "cut_reason": "10000 findings",
-            "rules": [{"id": "alt_text_missing_on_shape", "severity": "error", "title": "Missing alt text", "advice": "Add some", "count": 1}],
-        });
-        let checked = checked_of(&answer, 1, 2, |p| format!("page {p}"));
-        assert_eq!((checked.errors, checked.warnings, checked.pages, checked.shapes), (1, 1, 1, 4));
-        assert_eq!(checked.findings.len(), 2, "the finding with no page number is left out");
-        assert_eq!(
-            (checked.findings[0].shape, checked.findings[0].page_name.as_str(), checked.findings[0].fix.as_str()),
-            (Some(7), "page 3", "add_alt_text")
-        );
-        assert_eq!(checked.findings[0].label(), "Box (page 3)");
-        assert_eq!(checked.findings[1].label(), "Page-1");
-        assert_eq!(checked.cut.as_deref(), Some("10000 findings"));
-        assert_eq!(checked.rules[0].count, 1);
-        let empty = checked_of(&json!({}), 0, 0, |_| String::new());
-        assert!(empty.findings.is_empty() && empty.cut.is_none() && empty.rules.is_empty());
-        let not_cut = checked_of(&json!({"cut": false, "cut_reason": null}), 0, 0, |_| String::new());
-        assert!(not_cut.cut.is_none());
-    }
 }

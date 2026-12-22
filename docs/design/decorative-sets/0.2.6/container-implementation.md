@@ -38,20 +38,13 @@ cells were resized for display. Where a recipe is silent on a proportion, it is 
 | Design | The code | The picture |
 |---|---|---|
 | Every design | the nominal box is 240 by 130 units | boxes drawn about 2.0 wide for 1 high |
-| Marsh Header | an 18 % header (the recipe) | about 19 % |
-| Folio Tab | a 32 % tab, 20 % high | a tab about 34 % wide and 17 % high |
 | Quarry Lane | 20 % label column | about 21 % |
 | Lacuna Rim | the rule 20 % down, 1 unit | the same place |
 | Pier Posts | the rails 1 unit, flush with the posts | posts a little past the rails |
-| Dune Pocket | a 42 % tab, 20 % high | a tab about 17 % high |
-| Sounding Bay | a header a quarter high (the recipe) | about 32 % |
 | Elm Ledger | a 1 unit underline 20 % down | a heavier underline about 26 % down |
 | Harbor Hinge | rivets near the ends of the stripe, the title between them | rivets at about a fifth and three quarters of the way up |
 | Tern Nest | the header divider 20 % down | about 27 % down |
 | Coil Frame | a 1 unit header rule 20 % down; the inner arc concentric with the corner | a heavier rule about 27 % down; the inner arc a little larger |
-| Silt Terrace | the bay from the middle, 20 % high | the bay from about 51 %, about 16 % high |
-| Polder Rail | rails and end caps of 2 units | rails about twice as heavy |
-
 The fixed lengths a recipe does not state, taken from the picture: Reed Sleeve's right corners 14 units; Lacuna Rim's pill 30; Sail Canopy's bevel 16 each side; Pier Posts' posts 5 (the recipe);
 Dune Pocket's clipped corner 24; Elm Ledger's ticks 5 wide at 8, 21 and 34; Harbor Hinge's rivets of radius 6, at 88 % and 12 % up the stripe (nearer its ends than the picture's 80 % and 24 %, so that a title has the stripe between them); Tern Nest's nest 5 inside, radius 10 (the recipe);
 Coil Frame's corners 17 and 36 with an inner arc of 30; Polder Rail's end caps 9 each way. A fixed length shrinks in a container whose shorter side is under 130 units.

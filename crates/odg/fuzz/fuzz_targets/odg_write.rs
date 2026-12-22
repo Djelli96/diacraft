@@ -270,8 +270,6 @@ fn with_sheets(common: &str) -> String {
     }
 }
 
-/// An honest package around the page body `body`, as `flags` says, of the kind `kind` says.
-fn package(body: &[u8], flags: Flags, kind: Kind) -> Option<Vec<u8>> {
     // The style sheets and a fill image, for a body 3 bytes long modulo 4.
     let sheets = body.len() % 4 == 3;
     // With an automatic style that the page's shapes may share, so that a restyle clones, edits in place and orphans (or with none at all).
@@ -311,6 +309,16 @@ fn package(body: &[u8], flags: Flags, kind: Kind) -> Option<Vec<u8>> {
             r#"<style:style style:name="gr4" style:family="graphic" style:parent-style-name="Filled"><style:graphic-properties draw:fill="bitmap" draw:fill-image-name="Img1"/></style:style></office:automatic-styles>"#
         )
     };
+    // A drawing of more than one page, so that the page edits have pages to take away, move and rename: up to two more, of no shape, one of them an empty element.
+    for k in 0..body.len() % 3 {
+        if k == 0 {
+            content.extend_from_slice(b"<draw:page draw:name=\"q0\" draw:master-page-name=\"Default\"/>");
+        } else {
+            content.extend_from_slice(b"<draw:page draw:name=\"q1\" draw:master-page-name=\"Default\"></draw:page>");
+        }
+    }
+/// An honest package around the page body `body`, as `flags` says, of the kind `kind` says.
+fn package(body: &[u8], flags: Flags, kind: Kind) -> Option<Vec<u8>> {
     let version = flags.version();
     let fonts = if flags.empty_font_decls() { "<office:font-face-decls/>" } else { "" };
     let mut content = format!(
@@ -331,14 +339,6 @@ fn package(body: &[u8], flags: Flags, kind: Kind) -> Option<Vec<u8>> {
         }
         content.extend_from_slice(body);
         content.extend_from_slice(b"</draw:page>");
-    }
-    // A drawing of more than one page, so that the page edits have pages to take away, move and rename: up to two more, of no shape, one of them an empty element.
-    for k in 0..body.len() % 3 {
-        if k == 0 {
-            content.extend_from_slice(b"<draw:page draw:name=\"q0\" draw:master-page-name=\"Default\"/>");
-        } else {
-            content.extend_from_slice(b"<draw:page draw:name=\"q1\" draw:master-page-name=\"Default\"></draw:page>");
-        }
     }
     content.extend_from_slice(b"\n</office:drawing></office:body></office:document-content>");
     let common = if sheets { with_sheets(flags.common_styles()) } else { flags.common_styles().to_owned() };
@@ -1198,21 +1198,104 @@ fn edit(doc: &mut Document, (op, which, amount): (u8, u8, u8), next_id: u32) {
     // An `ID` above every top-level one and the index's, which a new shape of an earlier edit of this run took.
     let next_id = next_id.max(page.shapes.iter().map(|s| s.id).max().unwrap_or(0).saturating_add(1));
     match op % 16 {
-        // A line end on a shape: the number from the byte, 0 to 49 (those the writer has no art for are refused in words, 46 to 49 are no number), a size
-        // class that may be one past what has a base, the weight of the line, and the begin too when the byte says so.
-        14 => {
+        // A turn: the angle in radians from the byte.
+        10 => {
             let Some(shape) = page.shapes.get_mut(at) else { return };
             let sheet = Arc::make_mut(&mut Arc::make_mut(shape).sheet);
-            let number = |v: f64| Value::from_number(v).unwrap_or_else(|| Value::from_text("0"));
-            sheet.cells.insert(CellName::new("EndArrow"), Cell::constant(number(f64::from(amount % 50))));
-            // The size class from the byte that names the shape too (0 to 7, so that 6 is written and 7 refused): the shapes are few.
-            sheet.cells.insert(CellName::new("EndArrowSize"), Cell::constant(number(f64::from((which / 32 + amount / 50) % 8))));
-            if amount & 1 == 1 {
-                sheet.cells.insert(CellName::new("BeginArrow"), Cell::constant(number(f64::from(amount / 2 % 50))));
-                sheet.cells.insert(CellName::new("BeginArrowSize"), Cell::constant(number(f64::from(which / 16 % 8))));
-            }
-            sheet.cells.insert(CellName::new("LineWeight"), Cell::constant(number(f64::from(amount % 20) / 72.0)));
+            let angle = f64::from(amount) * 0.0245;
+            sheet
+                .cells
+                .insert(CellName::new("Angle"), Cell::constant(Value::from_number(angle).unwrap_or_else(|| Value::from_text("0"))).with_unit("RAD"));
         }
+        // A flip, on either axis or both, with the turn beside it (milestone-1 class F5).
+        11 => {
+            let Some(shape) = page.shapes.get_mut(at) else { return };
+            let sheet = Arc::make_mut(&mut Arc::make_mut(shape).sheet);
+            for (name, on) in [("FlipX", amount & 1 != 0), ("FlipY", amount & 2 != 0)] {
+                if on {
+                    sheet.cells.insert(CellName::new(name), Cell::constant(Value::from_text("1")));
+                }
+            }
+        }
+        // A new connector from this shape to the next one, glued at both ends (class F1: a part of ODF 1.0 or 1.1 has no `svg:d` and no `xml:id`).
+        12 => {
+        0 | 3 => {
+            let Some(shape) = page.shapes.get_mut(at) else { return };
+            let shape = Arc::make_mut(shape);
+            let sheet = Arc::make_mut(&mut shape.sheet);
+            let name = if op % 10 == 0 { "PinX" } else { "Width" };
+            if let Some(cell) = sheet.cells.get_mut(name)
+                && let Some(v) = cell.value.as_ref().and_then(Value::number)
+            {
+                cell.value = Value::from_number(v + f64::from(amount) / 7.0);
+            }
+        }
+        1 => {
+            page.shapes.remove(at);
+        }
+        2 => {
+            if let Some(shape) = page.shapes.remove(at) {
+                page.shapes.push(shape);
+            }
+        }
+        // A point of the first row of the first outline of a shape: a share of the frame.
+        8 => {
+            let Some(shape) = page.shapes.get_mut(at) else { return };
+            let sheet = Arc::make_mut(&mut Arc::make_mut(shape).sheet);
+            if let Some(section) = sheet.sections.iter_mut().find(|s| s.name.as_str() == "Geometry")
+                && let Some(row) = Arc::make_mut(section).rows.get_mut(1)
+            {
+                let row = Arc::make_mut(row);
+                row.cells.insert(CellName::new("X"), Cell::constant(Value::from_text(&format!("{}", f64::from(amount) / 8.0))));
+            }
+        }
+        // A new rectangle after the last shape (op 9).
+        _ => {
+    let (Some(from), Some(to)) = (page.shapes.get(at).map(|s| s.id), page.shapes.get((at + 1) % count).map(|s| s.id)) else { return };
+    let mut shape = Shape::new(next_id);
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    let (x1, y1, x2, y2) = (1.0, 1.0 + f64::from(amount) / 32.0, 3.0 + f64::from(amount) / 16.0, 2.0);
+    let length = ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)).sqrt();
+    let number = |v: f64| Value::from_number(v).unwrap_or_else(|| Value::from_text("0"));
+            for (name, v) in [
+                ("BeginX", x1),
+                ("BeginY", y1),
+                ("EndX", x2),
+                ("EndY", y2),
+                ("Width", length),
+                ("Height", 0.0),
+                ("LocPinX", length / 2.0),
+                ("LocPinY", 0.0),
+            ] {
+        sheet.cells.insert(CellName::new(name), Cell::constant(number(v)).with_unit("IN"));
+    }
+    sheet.cells.insert(CellName::new("PinX"), Cell::constant(number((x1 + x2) / 2.0)).with_unit("IN"));
+    sheet.cells.insert(CellName::new("PinY"), Cell::constant(number((y1 + y2) / 2.0)).with_unit("IN"));
+    sheet.cells.insert(CellName::new("Angle"), Cell::constant(number((y2 - y1).atan2(x2 - x1))));
+    sheet.cells.insert(CellName::new("ShapeRouteStyle"), Cell::constant(number(1.0)));
+    sheet.cells.insert(CellName::new("ConLineRouteExt"), Cell::constant(number(1.0)));
+    let mut geometry = Section::new("Geometry", Some(0));
+    for (i, (kind, x)) in [("MoveTo", 0.0), ("LineTo", length)].into_iter().enumerate() {
+        let mut row = Row { row_type: Some(Arc::from(kind)), ix: Some(i as u32 + 1), ..Row::default() };
+        row.cells.insert(CellName::new("X"), Cell::constant(number(x)).with_unit("IN"));
+        row.cells.insert(CellName::new("Y"), Cell::constant(number(0.0)).with_unit("IN"));
+        geometry.rows.push(Arc::new(row));
+    }
+    sheet.sections.push(Arc::new(geometry));
+    page.shapes.push(Arc::new(shape));
+    let mut rows: Vec<Connect> = page.connects.iter().cloned().collect();
+    for (begin, target) in [(true, from), (false, to)] {
+        rows.push(Connect {
+            from_sheet: next_id,
+            from_cell: Some(Arc::from(if begin { "BeginX" } else { "EndX" })),
+            from_part: Some(if begin { 9 } else { 12 }),
+            to_sheet: target,
+            to_cell: Some(Arc::from("PinX")),
+            to_part: Some(if amount & 1 == 0 { 3 } else { 100 + u32::from(amount % 4) }),
+            ..Connect::default()
+        });
+    }
+    page.connects = Connects::from_vec(rows);
         // A text edit across runs and paragraphs: by the byte, a line feed added as a part of its own, a `cp` with a new row of cells and a few characters
         // after it, a `pp` with a new row, or the first line feed taken out (two paragraphs made one).
         15 => {
@@ -1275,72 +1358,32 @@ fn edit(doc: &mut Document, (op, which, amount): (u8, u8, u8), next_id: u32) {
                 sec.rows.push(Arc::new(row));
             }
         }
-        // A turn: the angle in radians from the byte.
-        10 => {
             let Some(shape) = page.shapes.get_mut(at) else { return };
-            let sheet = Arc::make_mut(&mut Arc::make_mut(shape).sheet);
-            let angle = f64::from(amount) * 0.0245;
-            sheet
-                .cells
-                .insert(CellName::new("Angle"), Cell::constant(Value::from_number(angle).unwrap_or_else(|| Value::from_text("0"))).with_unit("RAD"));
-        }
-        // A flip, on either axis or both, with the turn beside it (milestone-1 class F5).
-        11 => {
-            let Some(shape) = page.shapes.get_mut(at) else { return };
-            let sheet = Arc::make_mut(&mut Arc::make_mut(shape).sheet);
-            for (name, on) in [("FlipX", amount & 1 != 0), ("FlipY", amount & 2 != 0)] {
-                if on {
-                    sheet.cells.insert(CellName::new(name), Cell::constant(Value::from_text("1")));
+            let shape = Arc::make_mut(shape);
+            if let Some(text) = shape.text.as_mut() {
+                let text = Arc::make_mut(text);
+                if let Some(TextPart::Chars(c)) = text.parts.iter_mut().find(|p| matches!(p, TextPart::Chars(_))) {
+                    *c = Arc::from(format!("{c}{}", char::from(b'a' + amount % 26)));
                 }
             }
         }
-        // A new connector from this shape to the next one, glued at both ends (class F1: a part of ODF 1.0 or 1.1 has no `svg:d` and no `xml:id`).
-        12 => {
-            let (Some(from), Some(to)) = (page.shapes.get(at).map(|s| s.id), page.shapes.get((at + 1) % count).map(|s| s.id)) else { return };
-            let mut shape = Shape::new(next_id);
-            let sheet = Arc::make_mut(&mut shape.sheet);
-            let (x1, y1, x2, y2) = (1.0, 1.0 + f64::from(amount) / 32.0, 3.0 + f64::from(amount) / 16.0, 2.0);
-            let length = ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)).sqrt();
+        // A page's height.
+        7 => {
+        // A line end on a shape: the number from the byte, 0 to 49 (those the writer has no art for are refused in words, 46 to 49 are no number), a size
+        // class that may be one past what has a base, the weight of the line, and the begin too when the byte says so.
+        14 => {
+            let Some(shape) = page.shapes.get_mut(at) else { return };
+            let sheet = Arc::make_mut(&mut Arc::make_mut(shape).sheet);
             let number = |v: f64| Value::from_number(v).unwrap_or_else(|| Value::from_text("0"));
-            for (name, v) in [
-                ("BeginX", x1),
-                ("BeginY", y1),
-                ("EndX", x2),
-                ("EndY", y2),
-                ("Width", length),
-                ("Height", 0.0),
-                ("LocPinX", length / 2.0),
-                ("LocPinY", 0.0),
-            ] {
-                sheet.cells.insert(CellName::new(name), Cell::constant(number(v)).with_unit("IN"));
+            sheet.cells.insert(CellName::new("EndArrow"), Cell::constant(number(f64::from(amount % 50))));
+            // The size class from the byte that names the shape too (0 to 7, so that 6 is written and 7 refused): the shapes are few.
+            sheet.cells.insert(CellName::new("EndArrowSize"), Cell::constant(number(f64::from((which / 32 + amount / 50) % 8))));
+            if amount & 1 == 1 {
+                sheet.cells.insert(CellName::new("BeginArrow"), Cell::constant(number(f64::from(amount / 2 % 50))));
+                sheet.cells.insert(CellName::new("BeginArrowSize"), Cell::constant(number(f64::from(which / 16 % 8))));
             }
-            sheet.cells.insert(CellName::new("PinX"), Cell::constant(number((x1 + x2) / 2.0)).with_unit("IN"));
-            sheet.cells.insert(CellName::new("PinY"), Cell::constant(number((y1 + y2) / 2.0)).with_unit("IN"));
-            sheet.cells.insert(CellName::new("Angle"), Cell::constant(number((y2 - y1).atan2(x2 - x1))));
-            sheet.cells.insert(CellName::new("ShapeRouteStyle"), Cell::constant(number(1.0)));
-            sheet.cells.insert(CellName::new("ConLineRouteExt"), Cell::constant(number(1.0)));
-            let mut geometry = Section::new("Geometry", Some(0));
-            for (i, (kind, x)) in [("MoveTo", 0.0), ("LineTo", length)].into_iter().enumerate() {
-                let mut row = Row { row_type: Some(Arc::from(kind)), ix: Some(i as u32 + 1), ..Row::default() };
-                row.cells.insert(CellName::new("X"), Cell::constant(number(x)).with_unit("IN"));
-                row.cells.insert(CellName::new("Y"), Cell::constant(number(0.0)).with_unit("IN"));
-                geometry.rows.push(Arc::new(row));
-            }
-            sheet.sections.push(Arc::new(geometry));
-            page.shapes.push(Arc::new(shape));
-            let mut rows: Vec<Connect> = page.connects.iter().cloned().collect();
-            for (begin, target) in [(true, from), (false, to)] {
-                rows.push(Connect {
-                    from_sheet: next_id,
-                    from_cell: Some(Arc::from(if begin { "BeginX" } else { "EndX" })),
-                    from_part: Some(if begin { 9 } else { 12 }),
-                    to_sheet: target,
-                    to_cell: Some(Arc::from("PinX")),
-                    to_part: Some(if amount & 1 == 0 { 3 } else { 100 + u32::from(amount % 4) }),
-                    ..Connect::default()
-                });
-            }
-            page.connects = Connects::from_vec(rows);
+            sheet.cells.insert(CellName::new("LineWeight"), Cell::constant(number(f64::from(amount % 20) / 72.0)));
+        }
         }
         // A colour on a shape that may hold a gradient, a hatch or a bitmap, or no fill mode at all: the gradient flag turned off (class F4).
         13 => {
@@ -1351,25 +1394,6 @@ fn edit(doc: &mut Document, (op, which, amount): (u8, u8, u8), next_id: u32) {
                 CellName::new("FillForegnd"),
                 Cell::constant(Value::from_text(&format!("#{amount:02X}{:02X}{:02X}", amount.wrapping_mul(5), amount.wrapping_mul(11)))),
             );
-        }
-        0 | 3 => {
-            let Some(shape) = page.shapes.get_mut(at) else { return };
-            let shape = Arc::make_mut(shape);
-            let sheet = Arc::make_mut(&mut shape.sheet);
-            let name = if op % 10 == 0 { "PinX" } else { "Width" };
-            if let Some(cell) = sheet.cells.get_mut(name)
-                && let Some(v) = cell.value.as_ref().and_then(Value::number)
-            {
-                cell.value = Value::from_number(v + f64::from(amount) / 7.0);
-            }
-        }
-        1 => {
-            page.shapes.remove(at);
-        }
-        2 => {
-            if let Some(shape) = page.shapes.remove(at) {
-                page.shapes.push(shape);
-            }
         }
         // A restyle: a colour from the bytes, or the fill's pattern toggled; and a rename and a link to a master, which are tier 2 on a shape of the
         // file and make the save stamp the fingerprint of the file's own `draw:name` and outline: a save that is refused by the check of its own bytes is a crash.
@@ -1392,117 +1416,93 @@ fn edit(doc: &mut Document, (op, which, amount): (u8, u8, u8), next_id: u32) {
         }
         // A retext: a letter at the end of the first characters of the shape's text.
         6 => {
-            let Some(shape) = page.shapes.get_mut(at) else { return };
-            let shape = Arc::make_mut(shape);
-            if let Some(text) = shape.text.as_mut() {
-                let text = Arc::make_mut(text);
-                if let Some(TextPart::Chars(c)) = text.parts.iter_mut().find(|p| matches!(p, TextPart::Chars(_))) {
-                    *c = Arc::from(format!("{c}{}", char::from(b'a' + amount % 26)));
-                }
-            }
-        }
-        // A page's height.
-        7 => {
-            let sheet = Arc::make_mut(&mut page.sheet);
-            if let Some(cell) = sheet.cells.get_mut("PageHeight")
-                && let Some(v) = cell.value.as_ref().and_then(Value::number)
-            {
-                cell.value = Value::from_number(v + f64::from(amount % 16) / 4.0);
-            }
-        }
-        // A point of the first row of the first outline of a shape: a share of the frame.
-        8 => {
-            let Some(shape) = page.shapes.get_mut(at) else { return };
-            let sheet = Arc::make_mut(&mut Arc::make_mut(shape).sheet);
-            if let Some(section) = sheet.sections.iter_mut().find(|s| s.name.as_str() == "Geometry")
-                && let Some(row) = Arc::make_mut(section).rows.get_mut(1)
-            {
-                let row = Arc::make_mut(row);
-                row.cells.insert(CellName::new("X"), Cell::constant(Value::from_text(&format!("{}", f64::from(amount) / 8.0))));
-            }
-        }
-        // A new rectangle after the last shape (op 9).
-        _ => {
-            let mut shape = Shape::new(next_id);
-            let sheet = Arc::make_mut(&mut shape.sheet);
+    let sheet = Arc::make_mut(&mut page.sheet);
+    if let Some(cell) = sheet.cells.get_mut("PageHeight")
+        && let Some(v) = cell.value.as_ref().and_then(Value::number)
+    {
+        cell.value = Value::from_number(v + f64::from(amount % 16) / 4.0);
+    }
+}
+    let mut shape = Shape::new(next_id);
+    let sheet = Arc::make_mut(&mut shape.sheet);
             for (name, v) in
                 [("Width", 1.0), ("Height", 1.0), ("LocPinX", 0.5), ("LocPinY", 0.5), ("PinX", f64::from(amount) / 16.0 + 1.0), ("PinY", 5.0)]
             {
-                sheet.cells.insert(CellName::new(name), Cell::constant(Value::from_number(v).unwrap_or_else(|| Value::from_text("0"))));
-            }
-            let mut geometry = Section::new("Geometry", Some(0));
-            for (i, kind) in ["MoveTo", "LineTo", "LineTo", "LineTo", "LineTo"].iter().enumerate() {
-                let mut row = Row { row_type: Some(Arc::from(*kind)), ix: Some(i as u32 + 1), ..Row::default() };
-                let (x, y) = [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)][i];
-                for (cell, share) in [("X", x), ("Y", y)] {
-                    let axis = if cell == "X" { "Width" } else { "Height" };
-                    let formula = if share == 1 { Some(axis) } else { None };
-                    row.cells.insert(CellName::new(cell), Cell::read(formula, Some(&share.to_string()), Some("IN"), None, &mut 100));
-                }
-                geometry.rows.push(Arc::new(row));
-            }
-            sheet.sections.push(Arc::new(geometry));
-            // The four connection points at the middles of the sides, as DiaCraft's basic shapes have them: without them a new shape is not tier 1, and the
-            // writer refuses it (a rectangle that is always refused explores nothing of the way a new shape is written).
-            let mut connection = Section::new("Connection", None);
-            for (i, (xf, xv, yf, yv)) in [
-                (Some("Width*0.5"), 0.5, Some("Height"), 1.0),
-                (None, 0.0, Some("Height*0.5"), 0.5),
-                (Some("Width*0.5"), 0.5, None, 0.0),
-                (Some("Width"), 1.0, Some("Height*0.5"), 0.5),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let mut row = Row { ix: Some(i as u32), ..Row::default() };
-                row.cells.insert(CellName::new("X"), Cell::read(xf, Some(&xv.to_string()), Some("IN"), None, &mut 100));
-                row.cells.insert(CellName::new("Y"), Cell::read(yf, Some(&yv.to_string()), Some("IN"), None, &mut 100));
-                connection.rows.push(Arc::new(row));
-            }
-            sheet.sections.push(Arc::new(connection));
+        sheet.cells.insert(CellName::new(name), Cell::constant(Value::from_number(v).unwrap_or_else(|| Value::from_text("0"))));
+    }
+    let mut geometry = Section::new("Geometry", Some(0));
+    for (i, kind) in ["MoveTo", "LineTo", "LineTo", "LineTo", "LineTo"].iter().enumerate() {
+        let mut row = Row { row_type: Some(Arc::from(*kind)), ix: Some(i as u32 + 1), ..Row::default() };
+        let (x, y) = [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)][i];
+        for (cell, share) in [("X", x), ("Y", y)] {
+            let axis = if cell == "X" { "Width" } else { "Height" };
+            let formula = if share == 1 { Some(axis) } else { None };
+            row.cells.insert(CellName::new(cell), Cell::read(formula, Some(&share.to_string()), Some("IN"), None, &mut 100));
+        }
+        geometry.rows.push(Arc::new(row));
+    }
+    sheet.sections.push(Arc::new(geometry));
+    // The four connection points at the middles of the sides, as DiaCraft's basic shapes have them: without them a new shape is not tier 1, and the
+    // writer refuses it (a rectangle that is always refused explores nothing of the way a new shape is written).
+    let mut connection = Section::new("Connection", None);
+    for (i, (xf, xv, yf, yv)) in [
+        (Some("Width*0.5"), 0.5, Some("Height"), 1.0),
+        (None, 0.0, Some("Height*0.5"), 0.5),
+        (Some("Width*0.5"), 0.5, None, 0.0),
+        (Some("Width"), 1.0, Some("Height*0.5"), 0.5),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut row = Row { ix: Some(i as u32), ..Row::default() };
+        row.cells.insert(CellName::new("X"), Cell::read(xf, Some(&xv.to_string()), Some("IN"), None, &mut 100));
+        row.cells.insert(CellName::new("Y"), Cell::read(yf, Some(&yv.to_string()), Some("IN"), None, &mut 100));
+        connection.rows.push(Arc::new(row));
+    }
+    sheet.sections.push(Arc::new(connection));
             // A new picture, when the high bit of the amount says so. The type is the one of eight the byte `which` picks (the five the reader draws, a Windows
             // metafile, an SVG, and nothing: those the reader does not draw are refused in words); the bytes after the signature come from the amount; bit 6 shows the
             // bytes of the last new picture again (in an `Arc` of its own, or the same `Arc` when bit 5 is set); bit 4 takes the outline away, as a picture has none.
             if amount & 0x80 != 0 {
-                shape.kind = ShapeType::Foreign;
+    shape.kind = ShapeType::Foreign;
                 let earlier =
                     page.shapes.iter().rev().find_map(|s| s.foreign.as_ref().and_then(|f| f.picture.clone()).filter(|m| &*m.part == "fuzz-picture"));
-                let media = match earlier {
-                    Some(previous) if amount & 0x40 != 0 && amount & 0x20 != 0 => previous,
+    let media = match earlier {
+        Some(previous) if amount & 0x40 != 0 && amount & 0x20 != 0 => previous,
                     Some(previous) if amount & 0x40 != 0 => Arc::new(Media {
                         part: Arc::from("fuzz-picture"),
                         content_type: Arc::from("image/png"),
                         bytes: Arc::from(&previous.bytes[..]),
                     }),
-                    _ => {
-                        let head: &[u8] = match which % 8 {
-                            0 => &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A],
-                            1 => &[0xFF, 0xD8, 0xFF],
-                            2 => b"GIF89a",
-                            3 => b"BM",
-                            4 => &[0; 40],
-                            5 => &[0xD7, 0xCD, 0xC6, 0x9A],
-                            6 => b"<svg",
-                            _ => b"",
-                        };
-                        let mut bytes = head.to_vec();
-                        if which % 8 == 4 {
-                            bytes.extend_from_slice(b" EMF");
-                        }
-                        bytes.extend((0..usize::from(amount % 32)).map(|i| (i as u8).wrapping_mul(which | 1).wrapping_add(amount)));
-                        Arc::new(Media { part: Arc::from("fuzz-picture"), content_type: Arc::from("image/png"), bytes: Arc::from(bytes) })
-                    }
-                };
-                shape.foreign = Some(Arc::new(ForeignData {
-                    attrs: RawAttrs::from_pairs([("ForeignType", "Bitmap"), ("CompressionType", "PNG")]),
-                    rel_id: Some(Arc::from("rId1")),
-                    picture: Some(media),
-                    ..ForeignData::default()
-                }));
-                if amount & 0x10 != 0 {
-                    Arc::make_mut(&mut shape.sheet).sections.retain(|s| s.name.as_str() != "Geometry");
-                }
+        _ => {
+            let head: &[u8] = match which % 8 {
+                0 => &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A],
+                1 => &[0xFF, 0xD8, 0xFF],
+                2 => b"GIF89a",
+                3 => b"BM",
+                4 => &[0; 40],
+                5 => &[0xD7, 0xCD, 0xC6, 0x9A],
+                6 => b"<svg",
+                _ => b"",
+            };
+            let mut bytes = head.to_vec();
+            if which % 8 == 4 {
+                bytes.extend_from_slice(b" EMF");
             }
+            bytes.extend((0..usize::from(amount % 32)).map(|i| (i as u8).wrapping_mul(which | 1).wrapping_add(amount)));
+            Arc::new(Media { part: Arc::from("fuzz-picture"), content_type: Arc::from("image/png"), bytes: Arc::from(bytes) })
+        }
+    };
+    shape.foreign = Some(Arc::new(ForeignData {
+        attrs: RawAttrs::from_pairs([("ForeignType", "Bitmap"), ("CompressionType", "PNG")]),
+        rel_id: Some(Arc::from("rId1")),
+        picture: Some(media),
+        ..ForeignData::default()
+    }));
+    if amount & 0x10 != 0 {
+        Arc::make_mut(&mut shape.sheet).sections.retain(|s| s.name.as_str() != "Geometry");
+    }
+}
             page.shapes.push(Arc::new(shape));
         }
     }

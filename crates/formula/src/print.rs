@@ -15,6 +15,11 @@ const SIGN: u8 = 7;
 /// An atom, and a percent, which is read after an atom.
 const ATOM: u8 = 8;
 
+/// From this size a number is written with an exponent: its digits would run on (`1e308` is 309), and a formula of such numbers
+/// would print much longer than it was.
+const EXPONENT_FROM: f64 = 1e16;
+/// Below this size, too.
+const EXPONENT_BELOW: f64 = 1e-5;
 pub(crate) fn print(expr: &Expr) -> String {
     let mut out = String::new();
     expression(&mut out, expr, 0, 1);
@@ -90,11 +95,6 @@ fn binary(out: &mut String, op: BinaryOp, a: &Expr, b: &Expr, depth: usize) {
     expression(out, b, tight + 1, depth + 1);
 }
 
-/// From this size a number is written with an exponent: its digits would run on (`1e308` is 309), and a formula of such numbers
-/// would print much longer than it was.
-const EXPONENT_FROM: f64 = 1e16;
-/// Below this size, too.
-const EXPONENT_BELOW: f64 = 1e-5;
 
 /// A number as text that reads back exactly: the shortest digits that parse to the same double, in full between 1e-5 and 1e16
 /// and with an exponent beyond. One a literal cannot hold (not finite) gives 0.

@@ -36,15 +36,6 @@ impl Extras {
     }
 }
 
-/// Keeps the text of a `NextRowID` that is no number on `set`, whose rows give the number the model takes in its place.
-pub(super) fn keep_next_row_text(set: &mut DataSet, text: &str) {
-    let mut markup = Extras::default();
-    markup.number_is_none("NextRowID", text, set.next_row_id());
-    let mut record = set.file_record().cloned().unwrap_or_default();
-    record.records.extend(markup.of(DataRecord::Set));
-    set.set_file_record(Some(record));
-}
-
 impl Reader<'_> {
     /// What `e`, entered as `sc`, holds beside the attributes `fields` names, a relationship id and a declaration of the list's own namespaces, and beside the children `typed` says the model has.
     pub(super) fn extras(&mut self, e: &El, sc: &Scope, fields: &[&str], typed: impl Fn(&El) -> bool) -> Result<Extras, Held> {
@@ -81,4 +72,13 @@ impl Reader<'_> {
         keep(kept, place, raw_node(node));
         Ok(())
     }
+/// Keeps the text of a `NextRowID` that is no number on `set`, whose rows give the number the model takes in its place.
+pub(super) fn keep_next_row_text(set: &mut DataSet, text: &str) {
+    let mut markup = Extras::default();
+    markup.number_is_none("NextRowID", text, set.next_row_id());
+    let mut record = set.file_record().cloned().unwrap_or_default();
+    record.records.extend(markup.of(DataRecord::Set));
+    set.set_file_record(Some(record));
+}
+
 }

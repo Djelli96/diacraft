@@ -23,29 +23,6 @@ use diacraft_engine::proof::{ProfileSink, ProofingSetup, installed_packs_dir};
 
 use crate::args::{Action, Mode};
 
-/// Whether `action` runs a session of this process, which reads the person's settings.
-pub fn wants_profile(action: &Action) -> bool {
-    matches!(action, Action::Run(_) | Action::Mcp(Mode::Headless | Mode::Auto))
-}
-
-/// The profile of a process, shared by the session's saves and the end of the command.
-pub type Shared = Arc<Mutex<Profile<EnginePrefs>>>;
-
-/// The profile of this process's environment, and what is wrong with it, one sentence each, for standard error.
-pub fn open() -> (Shared, Vec<String>) {
-    let (profile, report) = Profile::<EnginePrefs>::open_from_env();
-    (Arc::new(Mutex::new(profile)), report.notes)
-}
-
-/// Saves each change of the proofing settings at once.
-pub fn sink_of(profile: Shared) -> ProfileSink {
-    Arc::new(move |change| {
-        let mut profile = profile.lock().unwrap_or_else(PoisonError::into_inner);
-        profile.save_change(change).map_err(|e| e.to_string())?;
-        profile.flush().map_err(|e| e.to_string())
-    })
-}
-
 /// What a session of this process takes from the person's settings and, for the theme settings, leaves in them.
 #[derive(Default)]
 pub struct Person {
@@ -63,16 +40,39 @@ pub struct Person {
 /// What a command's session starts with: the profile's, or the defaults for a command that opened none.
 pub fn person_of(shared: Option<&Shared>) -> Person {
     person_with(shared, dictionaries_dir_from_env())
+/// The profile of a process, shared by the session's saves and the end of the command.
+pub type Shared = Arc<Mutex<Profile<EnginePrefs>>>;
+
+/// Whether `action` runs a session of this process, which reads the person's settings.
+pub fn wants_profile(action: &Action) -> bool {
+    matches!(action, Action::Run(_) | Action::Mcp(Mode::Headless | Mode::Auto))
+}
+
+/// The profile of this process's environment, and what is wrong with it, one sentence each, for standard error.
+pub fn open() -> (Shared, Vec<String>) {
+    let (profile, report) = Profile::<EnginePrefs>::open_from_env();
+    (Arc::new(Mutex::new(profile)), report.notes)
+}
+
+/// Saves each change of the proofing settings at once.
+pub fn sink_of(profile: Shared) -> ProfileSink {
+    Arc::new(move |change| {
+        let mut profile = profile.lock().unwrap_or_else(PoisonError::into_inner);
+        profile.save_change(change).map_err(|e| e.to_string())?;
+        profile.flush().map_err(|e| e.to_string())
+    })
+}
+
 }
 
 /// [`person_of`] with the folder of the dictionaries the person adds, when the settings are kept.
 fn person_with(shared: Option<&Shared>, dictionaries: Option<PathBuf>) -> Person {
     let Some(shared) = shared else { return Person::default() };
-    let profile = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut proofing = ProofingSetup::from_profile(&*profile);
-    proofing.person_dictionaries = dictionaries.filter(|_| profile.is_persistent());
-    // The packs a download holds beside the program are read whether or not the person's settings are kept.
-    proofing.shipped_dictionaries = installed_packs_dir();
+        let profile = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut proofing = ProofingSetup::from_profile(&*profile);
+        proofing.person_dictionaries = dictionaries.filter(|_| profile.is_persistent());
+        // The packs a download holds beside the program are read whether or not the person's settings are kept.
+        proofing.shipped_dictionaries = installed_packs_dir();
     Person {
         themes: profile.get().themes.clone(),
         languages: profile.session_languages(),

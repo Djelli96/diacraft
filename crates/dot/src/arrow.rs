@@ -1,12 +1,5 @@
 //! The marks at the ends of an edge.
 
-/// A mark as the model numbers it, and whether the model's is only near to it, or none at all.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Mark {
-    pub code: u8,
-    pub approximate: bool,
-}
-
 /// Most shapes one arrow name holds.
 const MOST_SHAPES: usize = 4;
 
@@ -24,6 +17,13 @@ const SHAPES: [(&str, u8, u8, bool, bool); 11] = [
     ("icurve", 0, 0, true, true),
     ("none", 0, 0, false, false),
 ];
+
+/// A mark as the model numbers it, and whether the model's is only near to it, or none at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark {
+    pub code: u8,
+    pub approximate: bool,
+}
 
 /// One shape of a name, with its modifiers.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]

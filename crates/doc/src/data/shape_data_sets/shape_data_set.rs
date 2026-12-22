@@ -1,0 +1,28 @@
+/// One set: a `Set` element.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ShapeDataSet {
+    /// `name`.
+    pub name: Arc<str>,
+    pub fields: Vec<SetField>,
+    /// The other attributes and the elements inside.
+    pub kept: Kept,
+}
+
+        let mut fields = Vec::new();
+        let kept = read_children(el, |child| {
+            if local(&child.name) != CUST_PROP {
+                return Ok(false);
+            }
+            if fields.len() >= MAX_SET_FIELDS {
+                return Err(ShapeDataSetsError::TooManyFields);
+            }
+            fields.push(SetField::read(child)?);
+            Ok(true)
+        })?;
+        Ok(ShapeDataSet { name: Arc::from(el.attrs.get(NAME).unwrap_or_default()), fields, kept: Kept { raw: other_attrs(el, &[NAME]), kept } })
+    }
+
+        element(SET, attrs_with(&[(NAME, &self.name)], &self.kept.raw), self.fields.iter().map(SetField::write).collect(), &self.kept.kept)
+    }
+}
+

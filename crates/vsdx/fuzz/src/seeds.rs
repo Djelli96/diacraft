@@ -154,18 +154,18 @@ fn shape_mut(doc: &mut Document, page: usize, id: u32) -> Option<&mut Shape> {
 pub fn carried_model() -> Option<Document> {
     let (mut doc, _) = read(&base_bytes(), &Limits::default()).ok()?;
     {
-        let slot = doc.ext.make_mut();
-        slot.odf.mimetype = Some(Arc::from("application/vnd.oasis.opendocument.graphics"));
-        slot.odf.roots = vec![(Arc::from("content.xml"), RawAttrs::from_pairs([("office:version", "1.3")]))];
-        slot.odf.layers = vec![Arc::new(raw("draw:layer", &[("draw:name", "layout")]))];
-        slot.odf.definitions = vec![Definition {
-            family: DefFamily::FillImage,
-            name: Arc::from("img"),
-            element: Arc::new(raw("draw:fill-image", &[("draw:name", "img")])),
-            bytes: Some(Arc::from(&b"fill image bytes"[..])),
-        }];
-        slot.native = kept(&[("later", "1")]);
-    }
+    let slot = doc.ext.make_mut();
+    slot.odf.mimetype = Some(Arc::from("application/vnd.oasis.opendocument.graphics"));
+    slot.odf.roots = vec![(Arc::from("content.xml"), RawAttrs::from_pairs([("office:version", "1.3")]))];
+    slot.odf.layers = vec![Arc::new(raw("draw:layer", &[("draw:name", "layout")]))];
+    slot.odf.definitions = vec![Definition {
+        family: DefFamily::FillImage,
+        name: Arc::from("img"),
+        element: Arc::new(raw("draw:fill-image", &[("draw:name", "img")])),
+        bytes: Some(Arc::from(&b"fill image bytes"[..])),
+    }];
+    slot.native = kept(&[("later", "1")]);
+}
     doc.parts.push(part(Format::Odf, "Object 1/content.xml", "text/xml", PartRole::ObjectFile, b"<office:document-content/>"));
     doc.parts.push(part(Format::Odf, "Object 1/", "", PartRole::ObjectFile, b""));
     doc.parts.push(part(Format::Odf, "Basic/Standard/script-lb.xml", "text/xml", PartRole::MacroProject, b"<ooo:library/>"));
@@ -178,12 +178,12 @@ pub fn carried_model() -> Option<Document> {
         raw: RawAttrs::new(),
     });
     {
-        let fonts = Arc::make_mut(&mut doc.fonts);
-        fonts.get_mut(1)?.ext.make_mut().odf = kept(&[("svg:font-family", "Noto Sans")]);
+    let fonts = Arc::make_mut(&mut doc.fonts);
+    fonts.get_mut(1)?.ext.make_mut().odf = kept(&[("svg:font-family", "Noto Sans")]);
     }
     {
-        let page = Arc::make_mut(doc.pages.get_mut(0)?);
-        page.ext.make_mut().odf = OdfPage { master_page: Some(Arc::from("Default")), layout: Some(Arc::from("PM1")), ..OdfPage::default() };
+    let page = Arc::make_mut(doc.pages.get_mut(0)?);
+    page.ext.make_mut().odf = OdfPage { master_page: Some(Arc::from("Default")), layout: Some(Arc::from("PM1")), ..OdfPage::default() };
     }
     Arc::make_mut(doc.masters.get_mut(0)?).ext.make_mut().native = kept(&[("later-master", "1")]);
     let fancy = doc.styles.iter().position(|s| s.name.as_deref() == Some("Fancy"))?;
@@ -202,37 +202,37 @@ pub fn carried_model() -> Option<Document> {
     };
     {
         let two = shape_mut(&mut doc, 0, 2)?;
-        two.ext.make_mut().odf.style_name = Some(Arc::from("gr2"));
-        two.ext.make_mut().native = kept(&[("later-shape", "x")]);
-        let sheet = Arc::make_mut(&mut two.sheet);
-        let section = Arc::make_mut(sheet.sections.iter_mut().find(|s| s.name.as_str() == "Connection")?);
-        let row = Arc::make_mut(section.rows.get_mut(0)?);
-        row.ext.make_mut().odf = OdfRow {
-            held: Some(Held {
-                group: HeldGroup::Glue,
-                stamp: None,
-                attrs: RawAttrs::from_pairs([("draw:escape-direction", "horizontal")]),
-                kept: Passthrough::new(),
-            }),
-            ..OdfRow::default()
-        };
-        two.text = Some(Arc::new(Text {
-            parts: vec![
-                TextPart::Chars(Arc::from("ab")),
-                TextPart::OdfRaw(Box::new(RawNode::Element(raw("text:bookmark", &[("text:name", "b")])))),
-                TextPart::Chars(Arc::from("cd")),
-            ],
-            ext: {
-                let mut ext = diacraft_doc::Ext::default();
-                ext.make_mut().odf = OdfText { kept: kept(&[("text:style-name", "P1")]), ..OdfText::default() };
-                ext
-            },
-        }));
+    two.ext.make_mut().odf.style_name = Some(Arc::from("gr2"));
+    two.ext.make_mut().native = kept(&[("later-shape", "x")]);
+    let sheet = Arc::make_mut(&mut two.sheet);
+    let section = Arc::make_mut(sheet.sections.iter_mut().find(|s| s.name.as_str() == "Connection")?);
+    let row = Arc::make_mut(section.rows.get_mut(0)?);
+    row.ext.make_mut().odf = OdfRow {
+        held: Some(Held {
+            group: HeldGroup::Glue,
+            stamp: None,
+            attrs: RawAttrs::from_pairs([("draw:escape-direction", "horizontal")]),
+            kept: Passthrough::new(),
+        }),
+        ..OdfRow::default()
+    };
+    two.text = Some(Arc::new(Text {
+        parts: vec![
+            TextPart::Chars(Arc::from("ab")),
+            TextPart::OdfRaw(Box::new(RawNode::Element(raw("text:bookmark", &[("text:name", "b")])))),
+            TextPart::Chars(Arc::from("cd")),
+        ],
+        ext: {
+            let mut ext = diacraft_doc::Ext::default();
+            ext.make_mut().odf = OdfText { kept: kept(&[("text:style-name", "P1")]), ..OdfText::default() };
+            ext
+        },
+    }));
     }
     {
         let group = shape_mut(&mut doc, 0, 3)?;
-        let child = Arc::make_mut(group.children.get_mut(0)?);
-        child.ext.make_mut().odf.style_name = Some(Arc::from("gr9"));
+    let child = Arc::make_mut(group.children.get_mut(0)?);
+    child.ext.make_mut().odf.style_name = Some(Arc::from("gr9"));
     }
     Some(doc)
 }

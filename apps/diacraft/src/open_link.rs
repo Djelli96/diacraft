@@ -30,6 +30,27 @@ use diacraft_engine::draw::links::check_opening;
 use diacraft_engine::draw::links::{MAX_OPEN_BYTES, OPEN_SCHEMES};
 use diacraft_ui_egui::{FileOpener, OpenError, UrlOpener};
 
+/// The argument that starts DiaCraft as the helper that opens one address (Linux).
+#[cfg(target_os = "linux")]
+pub const HELPER_ARGUMENT: &str = "--internal-open-address";
+/// The helper's exit status when it started no browser.
+#[cfg(target_os = "linux")]
+pub const HELPER_NOT_STARTED: u8 = 3;
+/// The helper's exit status when it refused the address or its arguments.
+#[cfg(target_os = "linux")]
+pub const HELPER_REFUSED: u8 = 4;
+
+/// What an opener hands on once `url` has read an address.
+#[derive(Clone, Copy, Debug)]
+pub struct Handover<'a> {
+    /// The address as the window gave it: the helper reads it again by the same rules.
+    pub address: &'a str,
+    /// The text `url` wrote: what the browser is handed.
+    pub written: &'a str,
+    /// The activation token the window got for this click (Linux), if any.
+    pub token: Option<&'a str>,
+}
+
 /// The text `webbrowser` is handed for `url`: `url` as `url::Url` reads and writes it. Refused in words: an address longer than [`MAX_OPEN_BYTES`] (as given or as written), one with a space,
 /// a control character or a backslash, one `Url` does not read, a scheme not in [`OPEN_SCHEMES`], and a web or FTP address with no host.
 pub fn address_to_hand_over(url: &str) -> Result<String, String> {
@@ -64,17 +85,6 @@ fn read_listed(text: &str) -> Result<url::Url, String> {
         return Err("it names no host".to_owned());
     }
     Ok(url)
-}
-
-/// What an opener hands on once `url` has read an address.
-#[derive(Clone, Copy, Debug)]
-pub struct Handover<'a> {
-    /// The address as the window gave it: the helper reads it again by the same rules.
-    pub address: &'a str,
-    /// The text `url` wrote: what the browser is handed.
-    pub written: &'a str,
-    /// The activation token the window got for this click (Linux), if any.
-    pub token: Option<&'a str>,
 }
 
 /// The window's opener: the address read by `url`, then the system's browser started by `webbrowser` (on Linux, with the click's activation token, through the helper).
@@ -144,16 +154,6 @@ pub fn opener_with(open: impl Fn(Handover<'_>) -> Result<(), String> + Send + Sy
         open(Handover { address: url, written: &written, token }).map_err(OpenError::NotStarted)
     })
 }
-
-/// The argument that starts DiaCraft as the helper that opens one address (Linux).
-#[cfg(target_os = "linux")]
-pub const HELPER_ARGUMENT: &str = "--internal-open-address";
-/// The helper's exit status when it started no browser.
-#[cfg(target_os = "linux")]
-pub const HELPER_NOT_STARTED: u8 = 3;
-/// The helper's exit status when it refused the address or its arguments.
-#[cfg(target_os = "linux")]
-pub const HELPER_REFUSED: u8 = 4;
 
 /// The command that starts the helper: the program again, with the address as the window gave it, and the token in its environment and in no other.
 #[cfg(target_os = "linux")]

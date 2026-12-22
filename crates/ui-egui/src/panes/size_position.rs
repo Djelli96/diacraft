@@ -82,50 +82,9 @@ struct Place {
     length: Option<f64>,
 }
 
-/// What `shape.placement` answered for a selection.
-#[derive(Debug)]
 pub(super) struct Placements {
     shapes: Vec<Place>,
-}
-
-fn number(v: &Value, key: &str) -> Option<f64> {
-    v.get(key).and_then(Value::as_f64).filter(|n| n.is_finite())
-}
-
-fn end_of(v: Option<&Value>) -> Option<End> {
-    let v = v.filter(|v| v.is_object())?;
-    let glued_to =
-        v.get("glued").filter(|g| g.is_object()).map(|g| g.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0));
-    Some(End { x: number(v, "x")?, y: number(v, "y")?, glued_to })
-}
-
-impl Placements {
-    /// Reads the answer. `None` where it does not have the shape.
     fn read(answer: &Value) -> Option<Placements> {
-        let shapes = answer.get("shapes")?.as_array()?;
-        let mut read = Vec::with_capacity(shapes.len());
-        for s in shapes {
-            read.push(Place {
-                id: u32::try_from(s.get("id")?.as_u64()?).ok()?,
-                name: s.get("name").and_then(Value::as_str).unwrap_or_default().to_owned(),
-                one_d: s.get("one_d").and_then(Value::as_bool).unwrap_or(false),
-                x: number(s, "x")?,
-                y: number(s, "y")?,
-                width: number(s, "width")?,
-                height: number(s, "height")?,
-                angle: number(s, "angle")?,
-                pin_at: s.get("pin_at").and_then(Value::as_str).map(str::to_owned),
-                begin: end_of(s.get("begin")),
-                end: end_of(s.get("end")),
-                length: number(s, "length"),
-            });
-        }
-        Some(Placements { shapes: read })
-    }
-}
-
-/// What the window keeps of the last `shape.placement` it asked: for which revision, page and shapes, and the answer.
-#[derive(Default)]
 pub struct PlacementCache {
     /// The drawing's generation and revision, the page and the shapes the answer is for.
     key: Option<(u64, u64, u32, Vec<u32>)>,
@@ -175,19 +134,6 @@ enum Agree<T> {
 
 impl<T> Agree<T> {
     fn shown(&self, text: impl Fn(&T) -> String) -> Option<String> {
-        match self {
-            Agree::One(v) => Some(text(v)),
-            Agree::Mixed => None,
-        }
-    }
-}
-
-fn agree(values: impl Iterator<Item = f64>) -> Agree<f64> {
-    let mut all = values;
-    let Some(first) = all.next() else { return Agree::Mixed };
-    if all.all(|v| (v - first).abs() <= SAME) { Agree::One(first) } else { Agree::Mixed }
-}
-
 impl DiacraftApp {
     /// The shapes `wanted` of `page`: what each can do, what `shape.placement` says of them, and the page's settings. `None` when the engine does not answer
     /// for them (a shape that has gone).
@@ -656,6 +602,12 @@ impl DiacraftApp {
     }
 }
 
+fn agree(values: impl Iterator<Item = f64>) -> Agree<f64> {
+    let mut all = values;
+    let Some(first) = all.next() else { return Agree::Mixed };
+    if all.all(|v| (v - first).abs() <= SAME) { Agree::One(first) } else { Agree::Mixed }
+}
+
 /// Which of the nine places a shape's pin is at, as the answer's `pin_at` says: the index into `PIN_PLACES`. `None` for a point of its own and for a line.
 fn pin_place(place: &Place) -> Option<usize> {
     let at = place.pin_at.as_deref()?;
@@ -666,44 +618,4 @@ fn pin_place(place: &Place) -> Option<usize> {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use super::*;
-
-    #[test]
-    fn the_answer_of_shape_placement_is_read_for_a_box_and_for_a_line() {
-        let answer = json!({"page": 1, "units_per_inch": 1.0, "shapes": [
-            {"id": 2, "name": "Rectangle.2", "one_d": false, "group": false, "x": 5.0, "y": 7.0, "width": 1.5, "height": 1.0, "angle": 30.0,
-             "pin": {"x": 0.75, "y": 0.5}, "pin_at": "center", "flip_x": false, "flip_y": false},
-            {"id": 7, "name": "Dynamic connector.7", "one_d": true, "group": false, "x": 3.0, "y": 7.0, "width": 2.0, "height": 0.0, "angle": 0.0,
-             "pin": {"x": 1.0, "y": 0.0}, "pin_at": null, "flip_x": false, "flip_y": false,
-             "begin": {"x": 2.0, "y": 7.0, "glued": {"id": 1, "point": 3}}, "end": {"x": 4.0, "y": 7.0, "glued": null}, "length": 2.0}
-        ]});
-        let read = Placements::read(&answer).unwrap();
-        assert_eq!(read.shapes.len(), 2);
-        assert_eq!(read.shapes[0].name, "Rectangle.2");
-        assert_eq!(pin_place(&read.shapes[0]), Some(4), "the centre is the fifth place");
-        assert!(pin_place(&read.shapes[1]).is_none(), "a line has none");
-        let line = &read.shapes[1];
-        assert_eq!(line.begin.as_ref().unwrap().glued_to, Some(1));
-        assert_eq!(line.end.as_ref().unwrap().glued_to, None);
-        assert_eq!(line.length, Some(2.0));
-        assert!(Placements::read(&json!({"shapes": [{"id": 1}]})).is_none(), "an entry without its numbers is not read");
-        assert!(Placements::read(&json!({})).is_none());
-    }
-
-    #[test]
-    fn a_custom_pin_is_at_none_of_the_nine_places() {
-        let mut place =
-            Placements::read(&json!({"shapes": [{"id": 1, "x": 1.0, "y": 1.0, "width": 1.0, "height": 1.0, "angle": 0.0, "pin_at": "custom"}]}))
-                .unwrap()
-                .shapes
-                .remove(0);
-        assert_eq!(pin_place(&place), None);
-        place.pin_at = Some("bottom-right".to_owned());
-        assert_eq!(pin_place(&place), Some(8));
-    }
-
-    #[test]
-    fn the_window_takes_as_many_shapes_as_one_engine_command_does() {
-        assert_eq!(MAX_SHAPES, 4_096);
-    }
 }

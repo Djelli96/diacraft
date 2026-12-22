@@ -11,8 +11,6 @@ A BPMN 2.0 model (`.bpmn`) opens as a new drawing, on the desktop and in the bro
 
 1. Choose [Open](cmd:file.open).
 2. On the desktop, choose **BPMN process models** in the list of types. In the browser, choose the file.
-3. Read the card over the drawing. It counts what was approximated or left out.
-
 DiaCraft tells a BPMN model by the end of its name, `.bpmn`. A model in a file with another name opens once the name ends that way.
 
 ## Where the shapes go {#layout}
@@ -24,17 +22,7 @@ A diagram counts in units, and says how many make an inch. When it says nothing,
 A model with no diagram is laid out when it opens, and the card says so. The page leaves half an inch of white space on every side. Steps run from left to right in the order of the flows. With pools and lanes, each step stands in its own lane. You can lay a page out again with [Re-Layout Page](cmd:page.relayout).
 
 ## What is kept {#kept}
-
-| In the model | In the drawing |
-|---|---|
-| Tasks, sub-processes and call activities | The shapes of the BPMN stencil, with their type, loop and other markers in Shape Data. |
 | Events and gateways | The event or gateway with its trigger or type. An event on the edge of an activity stands there, and stays behind when you move the activity. |
-| Pools and lanes | Pools whose lanes hold their shapes. A pool with no process of its own is as long as the longest pool of the page. |
-| Data objects, data stores, messages, groups and notes | Their BPMN shapes, with the text. |
-| Sequence flows, message flows and associations | The BPMN connectors, with their names, conditions and the mark of a default flow. |
-
-The id, the documentation and other details of an element are in the Shape Data of its shape.
-
 ## What is left out {#left-out}
 
 When lanes hold other lanes, the innermost ones become the lanes of the pool. The card names the others. A sub-process that the diagram shows closed opens closed, without the steps inside it. Conditions of loops, the settings of other programs and diagrams of a choreography are left out and counted. Files that a model names are never opened.

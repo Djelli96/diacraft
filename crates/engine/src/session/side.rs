@@ -17,9 +17,6 @@ use diacraft_doc::Document;
 
 use super::held::Held;
 use super::{Session, State};
-use crate::calc_index::KeptIndex;
-use crate::draw::page_index::KeptPageIndex;
-use crate::draw::route_scene::KeptScenes;
 use crate::error::{Result, failed, shown};
 use crate::file::OpenFile;
 use crate::history::History;
@@ -49,25 +46,11 @@ pub(crate) const ACTIVE_WORDS: &str = "A master window is active: close it with 
 /// Why a page command is refused in a master window.
 pub(crate) const PAGES_WORDS: &str = "A master window has exactly one page: add, copy, move and delete pages in the drawing.";
 
-/// What a document that is not active keeps besides its state.
-pub(super) struct Caches {
     calc_index: KeptIndex,
     route_scenes: KeptScenes,
     page_index: KeptPageIndex,
-}
-
-impl Caches {
-    /// Empty caches. The page index holds on the budget that is current, so a session makes them under its own.
     fn fresh() -> Caches {
-        Caches { calc_index: KeptIndex::default(), route_scenes: KeptScenes::default(), page_index: KeptPageIndex::default() }
-    }
-
-    /// What the session's hold on the process's ledger counts of them: the readers of the cells and the routing scenes.
     fn held_bytes(&self) -> u64 {
-        self.calc_index.held_bytes().saturating_add(self.route_scenes.held_bytes())
-    }
-}
-
 /// What a side document is called and where it came from.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SideInfo {
@@ -137,61 +120,6 @@ pub(crate) struct DocEntry {
     pub unsaved: bool,
     pub owner: Option<DocId>,
     pub master: Option<u32>,
-}
-
-impl State {
-    /// The state of a document that no file holds: no history, and the document counted whole.
-    pub(crate) fn fresh(doc: Arc<Document>) -> State {
-        let held = Held::of([&*doc]);
-        State {
-            doc: Arc::clone(&doc),
-            history: History::default(),
-            source: None,
-            clean: doc,
-            baseline: None,
-            given_ids: BTreeMap::new(),
-            clipboard: None,
-            incoming: None,
-            linked: None,
-            held,
-            opened: 0,
-            baseline_extra: 0,
-            read_counted: false,
-            untitled_stencil: false,
-        }
-    }
-
-    /// This state with the shapes of `page` counted as given up to `highest`: no shape the document gets later has an `ID` of `highest` or below (the `ID`s a master window gives start
-    /// above the master's highest).
-    pub(crate) fn with_ids_above(mut self, page: u32, highest: u32) -> State {
-        self.given_ids.insert(page, highest);
-        self
-    }
-
-    /// The state of a document read from `source`.
-    pub(crate) fn read_from(doc: Arc<Document>, source: OpenFile) -> State {
-        let mut state = State::fresh(doc);
-        state.attach(source);
-        state
-    }
-
-    /// Makes `source` the file the document was read from: the model a save compares with is the document as it is, and what the count was now is what the file holds already.
-    pub(super) fn attach(&mut self, source: OpenFile) {
-        self.baseline = Some(Arc::clone(&self.doc));
-        // A stamp that is pending keeps the document the drawing is read as: the same allocation, which the session counts already (it is the drawing, and the baseline, and the clean one).
-        // It is a document the session holds from here on, until the stamp is made.
-        if source.content_stamp_cell().is_pending() {
-            source.content_stamp_cell().keep(Arc::clone(&self.doc));
-            self.read_counted = true;
-        }
-        self.source = Some(source);
-        self.opened = self.held.bytes;
-    }
-
-    /// What this document adds to the session's hold on the process's ledger, as the session publishes it: its count less what the open file holds and the model a save keeps.
-    fn published(&self) -> u64 {
-        self.held.bytes.saturating_sub(self.opened).saturating_sub(self.baseline_extra)
-    }
 }
 
 impl Side {
@@ -281,9 +209,61 @@ impl Side {
     }
 }
 
-/// The words for a document that is not open.
-fn no_such(cmd: &str, id: &DocId) -> crate::EngineError {
-    failed(cmd, format!("No document {id} is open: see document.list."))
+impl State {
+    /// The state of a document that no file holds: no history, and the document counted whole.
+    pub(crate) fn fresh(doc: Arc<Document>) -> State {
+        let held = Held::of([&*doc]);
+        State {
+            doc: Arc::clone(&doc),
+            history: History::default(),
+            source: None,
+            clean: doc,
+            baseline: None,
+            given_ids: BTreeMap::new(),
+            clipboard: None,
+            incoming: None,
+            linked: None,
+            held,
+            opened: 0,
+            baseline_extra: 0,
+            read_counted: false,
+            untitled_stencil: false,
+        }
+    }
+
+    /// This state with the shapes of `page` counted as given up to `highest`: no shape the document gets later has an `ID` of `highest` or below (the `ID`s a master window gives start
+    /// above the master's highest).
+    pub(crate) fn with_ids_above(mut self, page: u32, highest: u32) -> State {
+        self.given_ids.insert(page, highest);
+        self
+    }
+
+    /// The state of a document read from `source`.
+    pub(crate) fn read_from(doc: Arc<Document>, source: OpenFile) -> State {
+        let mut state = State::fresh(doc);
+        state.attach(source);
+        state
+    }
+
+    /// Makes `source` the file the document was read from: the model a save compares with is the document as it is, and what the count was now is what the file holds already.
+    pub(super) fn attach(&mut self, source: OpenFile) {
+        self.baseline = Some(Arc::clone(&self.doc));
+        // A stamp that is pending keeps the document the drawing is read as: the same allocation, which the session counts already (it is the drawing, and the baseline, and the clean one).
+        // It is a document the session holds from here on, until the stamp is made.
+        if source.content_stamp_cell().is_pending() {
+            source.content_stamp_cell().keep(Arc::clone(&self.doc));
+            self.read_counted = true;
+        }
+        self.source = Some(source);
+        self.opened = self.held.bytes;
+    }
+
+    /// What this document adds to the session's hold on the process's ledger, as the session publishes it: its count less what the open file holds and the model a save keeps.
+    fn published(&self) -> u64 {
+        self.held.bytes.saturating_sub(self.opened).saturating_sub(self.baseline_extra)
+    }
+}
+
 }
 
 impl Session {
@@ -563,3 +543,6 @@ impl Session {
         self.replace_refusal().map_or(Ok(()), |words| Err(failed(cmd, words)))
     }
 }
+/// The words for a document that is not open.
+fn no_such(cmd: &str, id: &DocId) -> crate::EngineError {
+    failed(cmd, format!("No document {id} is open: see document.list."))

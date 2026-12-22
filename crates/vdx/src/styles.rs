@@ -16,37 +16,6 @@ use crate::values::whole;
 /// The families a style links by.
 const FAMILIES: [&str; 3] = ["LineStyle", "FillStyle", "TextStyle"];
 
-/// The end of the chain of links that starts at `from`, where `up` gives the next place of each. Every place passed on the way is moved nearer the end,
-/// so that many chains cost little more than one step a link.
-pub(crate) fn end_of(up: &mut [usize], from: usize) -> usize {
-    let mut at = from;
-    // A chain has no circle, so it is shorter than the list: the count only bounds a list that breaks that.
-    for _ in 0..up.len() {
-        let Some(next) = up.get(at).copied().filter(|next| *next != at) else { break };
-        let after = up.get(next).copied().unwrap_or(next);
-        if let Some(place) = up.get_mut(at) {
-            *place = after;
-        }
-        at = next;
-    }
-    at
-}
-
-/// Links the place `from`, which links nowhere yet, to `to`, unless that would close a circle: whether it did.
-pub(crate) fn link(up: &mut [usize], from: usize, to: usize) -> bool {
-    let end = end_of(up, to);
-    if end == from {
-        return false;
-    }
-    match up.get_mut(from) {
-        Some(place) => {
-            *place = end;
-            true
-        }
-        None => false,
-    }
-}
-
 impl Reader<'_> {
     /// Reads `StyleSheets` after the drawing's own style 0. The file's style 0 is ignored, as the format's own application ignores it.
     pub(crate) fn styles(&mut self, el: &El, sc: &Scope, into: &mut Vec<Arc<Style>>) -> Result<(), Error> {
@@ -110,6 +79,37 @@ impl Reader<'_> {
                 }
             }
         }
+    }
+}
+
+/// The end of the chain of links that starts at `from`, where `up` gives the next place of each. Every place passed on the way is moved nearer the end,
+/// so that many chains cost little more than one step a link.
+pub(crate) fn end_of(up: &mut [usize], from: usize) -> usize {
+    let mut at = from;
+    // A chain has no circle, so it is shorter than the list: the count only bounds a list that breaks that.
+    for _ in 0..up.len() {
+        let Some(next) = up.get(at).copied().filter(|next| *next != at) else { break };
+        let after = up.get(next).copied().unwrap_or(next);
+        if let Some(place) = up.get_mut(at) {
+            *place = after;
+        }
+        at = next;
+    }
+    at
+}
+
+/// Links the place `from`, which links nowhere yet, to `to`, unless that would close a circle: whether it did.
+pub(crate) fn link(up: &mut [usize], from: usize, to: usize) -> bool {
+    let end = end_of(up, to);
+    if end == from {
+        return false;
+    }
+    match up.get_mut(from) {
+        Some(place) => {
+            *place = end;
+            true
+        }
+        None => false,
     }
 }
 

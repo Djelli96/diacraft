@@ -10,28 +10,6 @@ use crate::limits::{MAX_PREFERRED, MAX_TAG_BYTES};
 /// The most subtags of a tag that are read; the rest are left out.
 const MAX_SUBTAGS: usize = 8;
 
-/// The index in `offered` (codes in lower case) of the language that fits the first of the `preferred` tags that any offered language fits, or `None` when none does. At
-/// most [`MAX_PREFERRED`] tags are looked at, and a tag past [`MAX_TAG_BYTES`] or with a character no tag has names no language.
-pub fn best_match(preferred: &[&str], offered: &[&str]) -> Option<usize> {
-    for text in preferred.iter().take(MAX_PREFERRED) {
-        let found = match Tag::read(text) {
-            Some(Tag::C) => position(offered, ENGLISH_CODE),
-            Some(Tag::Language { language, script, region }) => {
-                candidates(&language, script.as_deref(), region.as_deref()).iter().find_map(|code| position(offered, code))
-            }
-            None => None,
-        };
-        if found.is_some() {
-            return found;
-        }
-    }
-    None
-}
-
-fn position(offered: &[&str], code: &str) -> Option<usize> {
-    offered.iter().position(|o| o.eq_ignore_ascii_case(code))
-}
-
 /// A tag, read: the C locale, or a language with the script and the region it names, in lower case.
 #[derive(Debug, PartialEq, Eq)]
 enum Tag {
@@ -72,6 +50,28 @@ impl Tag {
         }
         Some(Tag::Language { language, script, region })
     }
+/// The index in `offered` (codes in lower case) of the language that fits the first of the `preferred` tags that any offered language fits, or `None` when none does. At
+/// most [`MAX_PREFERRED`] tags are looked at, and a tag past [`MAX_TAG_BYTES`] or with a character no tag has names no language.
+pub fn best_match(preferred: &[&str], offered: &[&str]) -> Option<usize> {
+    for text in preferred.iter().take(MAX_PREFERRED) {
+        let found = match Tag::read(text) {
+            Some(Tag::C) => position(offered, ENGLISH_CODE),
+            Some(Tag::Language { language, script, region }) => {
+                candidates(&language, script.as_deref(), region.as_deref()).iter().find_map(|code| position(offered, code))
+            }
+            None => None,
+        };
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}
+
+fn position(offered: &[&str], code: &str) -> Option<usize> {
+    offered.iter().position(|o| o.eq_ignore_ascii_case(code))
+}
+
 }
 
 /// The codes to look for, most wanted first.

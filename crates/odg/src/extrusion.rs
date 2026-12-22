@@ -46,9 +46,6 @@ pub const CELLS: [&str; 13] = [
 /// The cells that say whether there is an extrusion at all.
 pub(crate) const SWITCHES: [&str; 3] = ["BevelTopType", "BevelBottomType", "RotationType"];
 
-/// An attribute, by its namespace and local name.
-pub(crate) type Name = (Ns, &'static str);
-
 const ON: [Name; 1] = [(Ns::Draw, "extrusion")];
 const DEPTH: [Name; 1] = [(Ns::Draw, "extrusion-depth")];
 const TURN: [Name; 4] =
@@ -91,12 +88,6 @@ pub(crate) const JUDGED: [(&str, &[Name]); 11] = [
     ("BevelBottomType", &ON),
 ];
 
-/// Every attribute of the geometry element the cells make: what a write of the extrusion may change. What a file holds beside them (`draw:extrusion-allowed`, `-origin`,
-/// `-rotation-center`, `-number-of-line-segments`, `-second-light-harsh`, ...) is no cell's and stays.
-pub(crate) fn made_names() -> impl Iterator<Item = Name> {
-    ON.iter().chain(&DEPTH).chain(&TURN).chain(&COLOUR[..1]).chain(&LIGHT).chain(&MATERIAL).copied()
-}
-
 /// The cells a shape must hold one of for DiaCraft to say these attributes of an extrusion the file already has: the cell that chooses the turn, the light or the material (an angle alone chooses
 /// none), one of the three lengths the depth is the sum of (a bevel's type alone gives no length).
 const SAYS: [(&[&str], &[Name]); 6] = [
@@ -107,6 +98,119 @@ const SAYS: [(&[&str], &[Name]); 6] = [
     (&["BevelLightingType"], &LIGHT),
     (&["BevelMaterialType"], &MATERIAL),
 ];
+
+/// Every part, in the order a record holds their fingerprints.
+pub(crate) const PARTS: [Part; 6] = [Part::On, Part::Depth, Part::Turn, Part::Colour, Part::Light, Part::Material];
+
+    fn at(self) -> usize {
+/// The most a depth is written as, in points, and a viewpoint's distance, in inches: far past any drawing, and short in text.
+const MOST: f64 = 1_000_000.0;
+
+/// From here on a number is far past any drawing, and [`decimal`] gives its short form: as a plain decimal a few characters of a file (`1e308`) would be 309 digits, and slow to make.
+const PLAIN_BELOW: f64 = 1e15;
+
+/// The extrusion a shape's cells make.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Extrusion {
+    /// The attributes of `draw:enhanced-geometry`, in the order they are written.
+    pub attrs: Vec<(Name, String)>,
+    /// `draw:secondary-fill-color` of the shape's style, `None` when the cells give no colour as ODF writes one.
+    pub colour: Option<String>,
+}
+
+/// An attribute, by its namespace and local name.
+pub(crate) type Name = (Ns, &'static str);
+
+/// What a save that wrote an extrusion says of a cell's fingerprint: the new one, or `None` to take it out.
+pub(crate) type Stamped = (&'static str, Option<Fp>);
+
+/// A cell a read gives.
+pub(crate) type Read = (&'static str, Cell);
+
+impl Extrusion {
+    /// The extrusion of a shape with the cells of `sheet`, `None` when it has no active bevel and no 3-D turn. `held_viewpoint` is the viewpoint the file's element
+    /// holds, whose x and y are kept.
+    pub(crate) fn of(sheet: &Sheet, held_viewpoint: Option<&str>) -> Option<Extrusion> {
+        let (top, bottom, turn) = (kind(sheet, "BevelTopType"), kind(sheet, "BevelBottomType"), kind(sheet, "RotationType"));
+        if top == 0 && bottom == 0 && turn == 0 {
+            return None;
+        }
+        let mut attrs: Vec<(Name, String)> = Vec::with_capacity(20);
+        let mut put = |ns: Ns, local: &'static str, value: String| attrs.push(((ns, local), value));
+        put(Ns::Draw, "extrusion", "true".to_owned());
+        // The solid's thickness: the depth and the heights of the bevels that are on, in points, none of it in front of the shape.
+        let height = |on: i64, name: &str| if on == 0 { 0.0 } else { number(sheet, name).max(0.0) };
+        let thickness = number(sheet, "BevelDepthSize").max(0.0) + height(top, "BevelTopHeight") + height(bottom, "BevelBottomHeight");
+        put(Ns::Draw, "extrusion-depth", format!("{}pt 0", decimal((thickness * 72.0).min(MOST), 4)));
+        // The turn: none for a bevel with no turn, whose cells' angles do not apply.
+        let angle = |name: &str, sign: f64| if turn == 0 { 0.0 } else { degrees(sheet, name) * sign };
+        let [about_x, about_y] = provisional::ROTATION_SIGNS;
+        put(
+            Ns::Draw,
+            "extrusion-rotation-angle",
+            format!("{} {}", decimal(angle("RotationYAngle", about_x), 4), decimal(angle("RotationXAngle", about_y), 4)),
+        );
+        match (turn == 2).then(|| distance(sheet)).flatten() {
+            Some(d) => {
+                put(Ns::Dr3d, "projection", "perspective".to_owned());
+                put(Ns::Draw, "extrusion-viewpoint", viewpoint(d, held_viewpoint));
+            }
+            None => {
+                put(Ns::Dr3d, "projection", "parallel".to_owned());
+                // An oblique turn's corner; every other parallel view is straight on (ODF's default `50 45` would shear it).
+                let corner = usize::try_from(turn.saturating_sub(3)).ok().and_then(|i| provisional::SKEW_ANGLES.get(i));
+                let skew = match corner {
+                    Some(angle) => format!("{} {angle}", provisional::SKEW_AMOUNT),
+                    None => "0 45".to_owned(),
+                };
+                put(Ns::Draw, "extrusion-skew", skew);
+            }
+        }
+        let colour = sheet
+            .cell("BevelDepthColor")
+            .and_then(|c| c.value.as_ref())
+            .map(|v| v.text().to_ascii_lowercase())
+            .filter(|c| crate::write::is_colour(c));
+        put(Ns::Draw, "extrusion-color", colour.is_some().to_string());
+        // The light and the material; a shape that names none says none, and ODF's own hold.
+        let lighting = kind(sheet, "BevelLightingType");
+        if let Some(rig) = bevel::rig(lighting) {
+            let turned = lighting_angle(sheet);
+            // A rig with no key light still says a direction, for its level of 0.
+            let first = rig.key.unwrap_or(bevel::KeyLight { azimuth: -45.0, share: 0.0 });
+            put(Ns::Draw, "extrusion-first-light-direction", direction(first.azimuth + turned));
+            put(Ns::Draw, "extrusion-first-light-level", percent(first.share));
+            // Harsh, the fourth rig.
+            put(Ns::Draw, "extrusion-first-light-harsh", (lighting == 4).to_string());
+            if let Some(second) = rig.second {
+                put(Ns::Draw, "extrusion-second-light-direction", direction(second.azimuth + turned));
+            }
+            put(Ns::Draw, "extrusion-second-light-level", percent(rig.second.map_or(0.0, |s| s.share)));
+            put(Ns::Draw, "extrusion-brightness", percent(rig.ambient));
+        }
+        if let Some(material) = bevel::material(kind(sheet, "BevelMaterialType")) {
+            put(Ns::Draw, "extrusion-metal", material.metal.to_string());
+            put(Ns::Draw, "extrusion-diffusion", percent(material.diffuse));
+            put(Ns::Draw, "extrusion-specularity", percent(material.specular));
+            put(Ns::Draw, "extrusion-shininess", percent(material.shininess / 100.0));
+            put(Ns::Draw, "extrusion-light-face", (material.surface != bevel::Surface::Unshaded).to_string());
+            let shade = if material.surface == bevel::Surface::Wireframe { "draft" } else { "flat" };
+            put(Ns::Dr3d, "shade-mode", shade.to_owned());
+        }
+        Some(Extrusion { attrs, colour })
+    }
+
+    /// The value the extrusion gives the attribute `name`.
+    pub(crate) fn value(&self, name: Name) -> Option<&str> {
+        self.attrs.iter().find(|(n, _)| *n == name).map(|(_, v)| v.as_str())
+    }
+}
+
+/// Every attribute of the geometry element the cells make: what a write of the extrusion may change. What a file holds beside them (`draw:extrusion-allowed`, `-origin`,
+/// `-rotation-center`, `-number-of-line-segments`, `-second-light-harsh`, ...) is no cell's and stays.
+pub(crate) fn made_names() -> impl Iterator<Item = Name> {
+    ON.iter().chain(&DEPTH).chain(&TURN).chain(&COLOUR[..1]).chain(&LIGHT).chain(&MATERIAL).copied()
+}
 
 /// Whether `sheet` says nothing of the attribute `name` ([`SAYS`]). In an extrusion a file holds that is on, such an attribute is the file's own and stays.
 pub(crate) fn is_the_files_own(sheet: &Sheet, name: Name) -> bool {
@@ -155,9 +259,6 @@ fn canonical(value: &str) -> String {
     out
 }
 
-/// What a save that wrote an extrusion says of a cell's fingerprint: the new one, or `None` to take it out.
-pub(crate) type Stamped = (&'static str, Option<Fp>);
-
 /// The fingerprint of each cell of [`JUDGED`] over the attributes an element now has, as `value` gives them.
 pub(crate) fn stamped(value: impl Fn(Name) -> Option<String>) -> Vec<Stamped> {
     JUDGED.iter().map(|(cell, names)| (*cell, Some(fingerprint(names, &value)))).collect()
@@ -171,63 +272,6 @@ pub(crate) fn stamped_off() -> Vec<Stamped> {
 /// The fingerprints of the turn's cells only, over the attributes `value` gives: for a save that wrote the viewpoint alone.
 pub(crate) fn stamped_turn(value: impl Fn(Name) -> Option<String>) -> Vec<Stamped> {
     JUDGED.iter().filter(|(_, names)| *names == TURN.as_slice()).map(|(cell, names)| (*cell, Some(fingerprint(names, &value)))).collect()
-}
-
-/// **The six parts of an extrusion that are judged and read each on its own**.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Part {
-    /// Whether there is a solid at all.
-    On,
-    Depth,
-    Turn,
-    Colour,
-    Light,
-    Material,
-}
-
-/// Every part, in the order a record holds their fingerprints.
-pub(crate) const PARTS: [Part; 6] = [Part::On, Part::Depth, Part::Turn, Part::Colour, Part::Light, Part::Material];
-
-impl Part {
-    /// The attributes of the part.
-    pub(crate) fn names(self) -> &'static [Name] {
-        match self {
-            Part::On => &ON,
-            Part::Depth => &DEPTH,
-            Part::Turn => &TURN,
-            Part::Colour => &COLOUR,
-            Part::Light => &LIGHT,
-            Part::Material => &MATERIAL,
-        }
-    }
-
-    /// The cells DiaCraft's data judges by the part's attributes.
-    pub(crate) fn cells(self) -> &'static [&'static str] {
-        match self {
-            Part::On => &["BevelTopType", "BevelBottomType"],
-            Part::Depth => &["BevelDepthSize"],
-            Part::Turn => &["RotationType", "RotationXAngle", "RotationYAngle", "Perspective"],
-            Part::Colour => &["BevelDepthColor"],
-            Part::Light => &["BevelLightingType", "BevelLightingAngle"],
-            Part::Material => &["BevelMaterialType"],
-        }
-    }
-
-    /// The part the attribute `name` is of.
-    pub(crate) fn of(name: Name) -> Option<Part> {
-        PARTS.into_iter().find(|part| part.names().contains(&name))
-    }
-
-    fn at(self) -> usize {
-        match self {
-            Part::On => 0,
-            Part::Depth => 1,
-            Part::Turn => 2,
-            Part::Colour => 3,
-            Part::Light => 4,
-            Part::Material => 5,
-        }
-    }
 }
 
 /// The heights of the bevels that are on, which are in a written depth with `BevelDepthSize`, in inches.
@@ -285,51 +329,6 @@ pub(crate) fn part_unchanged(held: &str, part: Part, sheet: &Sheet) -> bool {
     held.split_ascii_whitespace().nth(part.at()).and_then(Fp::parse) == Some(cells_digest(part, sheet))
 }
 
-/// The most bytes a record's text may hold: six fingerprints and one number.
-pub(crate) const MOST_RECORD_BYTES: usize = 160;
-
-/// **The record of an extrusion made from inherited values**: the fingerprint of each part over the attributes written, and the bevel heights that are in the depth. Its text is `1`, the
-/// six fingerprints in the order of [`PARTS`] and the heights in points.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Record {
-    parts: [Fp; 6],
-    /// In inches.
-    pub heights: f64,
-}
-
-impl Record {
-    /// The record of an element whose attributes are as `value` gives them, made from a sheet whose bevel heights are `heights` inches.
-    pub(crate) fn of(value: impl Fn(Name) -> Option<String>, heights: f64) -> Record {
-        Record { parts: PARTS.map(|part| fingerprint(part.names(), &value)), heights }
-    }
-
-    pub(crate) fn text(&self) -> String {
-        format!("1 {} {}", self.parts.map(Fp::text).join(" "), decimal((self.heights * 72.0).clamp(0.0, MOST), 4))
-    }
-
-    /// The record `text` holds; `None` for one that is not this build's.
-    pub(crate) fn parse(text: &str) -> Option<Record> {
-        if text.len() > MOST_RECORD_BYTES {
-            return None;
-        }
-        let mut words = text.split_ascii_whitespace();
-        if words.next()? != "1" {
-            return None;
-        }
-        let mut parts = [Fp::parse("0000000000000000")?; 6];
-        for part in &mut parts {
-            *part = Fp::parse(words.next()?)?;
-        }
-        let heights = plain_number(words.next()?)?.clamp(0.0, MOST) / 72.0;
-        words.next().is_none().then_some(Record { parts, heights })
-    }
-
-    /// Whether the part's attributes, as `value` gives them, are the ones the record was made over.
-    pub(crate) fn matches(&self, part: Part, value: impl Fn(Name) -> Option<String>) -> bool {
-        self.parts.get(part.at()) == Some(&fingerprint(part.names(), value))
-    }
-}
-
 /// ODF's defaults for the attributes a read needs when the file says none (ODF 1.4 Part 3 §19.148 to §19.169).
 mod odf_default {
     pub(super) const DEPTH_INCHES: f64 = 0.5;
@@ -337,18 +336,6 @@ mod odf_default {
     /// The distance along z of `(3.5cm -3.5cm 25cm)`.
     pub(super) const VIEWPOINT_INCHES: f64 = 25.0 / 2.54;
     pub(super) const FIRST_LIGHT: [f64; 3] = [5.0, 0.0, 1.0];
-}
-
-/// What the markup of one shape says, for [`cells_of`].
-pub(crate) struct Said<'a> {
-    /// The value of an attribute of the geometry, or of the style's `draw:secondary-fill-color`.
-    pub value: &'a dyn Fn(Name) -> Option<String>,
-    /// The shape's fill colour, for sides that have none of their own.
-    pub fill: Option<&'a str>,
-    /// The shape's larger side, in inches.
-    pub side: f64,
-    /// The bevel heights that are in the depth, in inches.
-    pub heights: f64,
 }
 
 /// The numbers of a value such as `10 30` or `(5 0 1)`.
@@ -377,9 +364,6 @@ fn nearest_corner(angle: f64) -> f64 {
     best.0
 }
 
-/// A cell a read gives.
-pub(crate) type Read = (&'static str, Cell);
-
 /// The cell `name` of the number `value`, in `unit` when it has one.
 fn read_cell(name: &'static str, value: f64, unit: &str) -> Option<Read> {
     let cell = Cell::constant(Value::from_number(value)?);
@@ -397,10 +381,6 @@ impl Said<'_> {
 
     /// A percentage, as its number.
     fn share(&self, local: &'static str) -> Option<f64> {
-        self.get(Ns::Draw, local).and_then(|text| plain_number(text.trim().trim_end_matches('%')))
-    }
-}
-
 /// **The cells the markup's attributes of `part` give**, each with its value and unit.
 pub(crate) fn cells_of(part: Part, said: &Said<'_>) -> Vec<Read> {
     let cells = match part {
@@ -525,18 +505,6 @@ pub(crate) fn stamp(sheet: &Sheet) -> Stamp {
     stamp_cells(sheet, &CELLS)
 }
 
-/// The most a depth is written as, in points, and a viewpoint's distance, in inches: far past any drawing, and short in text.
-const MOST: f64 = 1_000_000.0;
-
-/// The extrusion a shape's cells make.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Extrusion {
-    /// The attributes of `draw:enhanced-geometry`, in the order they are written.
-    pub attrs: Vec<(Name, String)>,
-    /// `draw:secondary-fill-color` of the shape's style, `None` when the cells give no colour as ODF writes one.
-    pub colour: Option<String>,
-}
-
 fn number(sheet: &Sheet, name: &str) -> f64 {
     sheet.cell(name).and_then(|c| c.value.as_ref()?.number()).filter(|n| n.is_finite()).unwrap_or(0.0)
 }
@@ -546,9 +514,6 @@ fn kind(sheet: &Sheet, name: &str) -> i64 {
     // (A cast of a float saturates.)
     number(sheet, name).round() as i64
 }
-
-/// From here on a number is far past any drawing, and [`decimal`] gives its short form: as a plain decimal a few characters of a file (`1e308`) would be 309 digits, and slow to make.
-const PLAIN_BELOW: f64 = 1e15;
 
 /// `value` to `places` decimals as a plain decimal, with no exponent, no trailing zero and no `-0`; from [`PLAIN_BELOW`] on with an exponent, which nothing that is written has (the caller of
 /// a text to write bounds the value).
@@ -609,167 +574,6 @@ fn viewpoint(d: f64, held: Option<&str>) -> String {
     format!("({x} {y} {}in)", decimal(d * along, 6))
 }
 
-impl Extrusion {
-    /// The extrusion of a shape with the cells of `sheet`, `None` when it has no active bevel and no 3-D turn. `held_viewpoint` is the viewpoint the file's element
-    /// holds, whose x and y are kept.
-    pub(crate) fn of(sheet: &Sheet, held_viewpoint: Option<&str>) -> Option<Extrusion> {
-        let (top, bottom, turn) = (kind(sheet, "BevelTopType"), kind(sheet, "BevelBottomType"), kind(sheet, "RotationType"));
-        if top == 0 && bottom == 0 && turn == 0 {
-            return None;
-        }
-        let mut attrs: Vec<(Name, String)> = Vec::with_capacity(20);
-        let mut put = |ns: Ns, local: &'static str, value: String| attrs.push(((ns, local), value));
-        put(Ns::Draw, "extrusion", "true".to_owned());
-        // The solid's thickness: the depth and the heights of the bevels that are on, in points, none of it in front of the shape.
-        let height = |on: i64, name: &str| if on == 0 { 0.0 } else { number(sheet, name).max(0.0) };
-        let thickness = number(sheet, "BevelDepthSize").max(0.0) + height(top, "BevelTopHeight") + height(bottom, "BevelBottomHeight");
-        put(Ns::Draw, "extrusion-depth", format!("{}pt 0", decimal((thickness * 72.0).min(MOST), 4)));
-        // The turn: none for a bevel with no turn, whose cells' angles do not apply.
-        let angle = |name: &str, sign: f64| if turn == 0 { 0.0 } else { degrees(sheet, name) * sign };
-        let [about_x, about_y] = provisional::ROTATION_SIGNS;
-        put(
-            Ns::Draw,
-            "extrusion-rotation-angle",
-            format!("{} {}", decimal(angle("RotationYAngle", about_x), 4), decimal(angle("RotationXAngle", about_y), 4)),
-        );
-        match (turn == 2).then(|| distance(sheet)).flatten() {
-            Some(d) => {
-                put(Ns::Dr3d, "projection", "perspective".to_owned());
-                put(Ns::Draw, "extrusion-viewpoint", viewpoint(d, held_viewpoint));
-            }
-            None => {
-                put(Ns::Dr3d, "projection", "parallel".to_owned());
-                // An oblique turn's corner; every other parallel view is straight on (ODF's default `50 45` would shear it).
-                let corner = usize::try_from(turn.saturating_sub(3)).ok().and_then(|i| provisional::SKEW_ANGLES.get(i));
-                let skew = match corner {
-                    Some(angle) => format!("{} {angle}", provisional::SKEW_AMOUNT),
-                    None => "0 45".to_owned(),
-                };
-                put(Ns::Draw, "extrusion-skew", skew);
-            }
-        }
-        let colour = sheet
-            .cell("BevelDepthColor")
-            .and_then(|c| c.value.as_ref())
-            .map(|v| v.text().to_ascii_lowercase())
-            .filter(|c| crate::write::is_colour(c));
-        put(Ns::Draw, "extrusion-color", colour.is_some().to_string());
-        // The light and the material; a shape that names none says none, and ODF's own hold.
-        let lighting = kind(sheet, "BevelLightingType");
-        if let Some(rig) = bevel::rig(lighting) {
-            let turned = lighting_angle(sheet);
-            // A rig with no key light still says a direction, for its level of 0.
-            let first = rig.key.unwrap_or(bevel::KeyLight { azimuth: -45.0, share: 0.0 });
-            put(Ns::Draw, "extrusion-first-light-direction", direction(first.azimuth + turned));
-            put(Ns::Draw, "extrusion-first-light-level", percent(first.share));
-            // Harsh, the fourth rig.
-            put(Ns::Draw, "extrusion-first-light-harsh", (lighting == 4).to_string());
-            if let Some(second) = rig.second {
-                put(Ns::Draw, "extrusion-second-light-direction", direction(second.azimuth + turned));
-            }
-            put(Ns::Draw, "extrusion-second-light-level", percent(rig.second.map_or(0.0, |s| s.share)));
-            put(Ns::Draw, "extrusion-brightness", percent(rig.ambient));
-        }
-        if let Some(material) = bevel::material(kind(sheet, "BevelMaterialType")) {
-            put(Ns::Draw, "extrusion-metal", material.metal.to_string());
-            put(Ns::Draw, "extrusion-diffusion", percent(material.diffuse));
-            put(Ns::Draw, "extrusion-specularity", percent(material.specular));
-            put(Ns::Draw, "extrusion-shininess", percent(material.shininess / 100.0));
-            put(Ns::Draw, "extrusion-light-face", (material.surface != bevel::Surface::Unshaded).to_string());
-            let shade = if material.surface == bevel::Surface::Wireframe { "draft" } else { "flat" };
-            put(Ns::Dr3d, "shade-mode", shade.to_owned());
-        }
-        Some(Extrusion { attrs, colour })
-    }
-
-    /// The value the extrusion gives the attribute `name`.
-    pub(crate) fn value(&self, name: Name) -> Option<&str> {
-        self.attrs.iter().find(|(n, _)| *n == name).map(|(_, v)| v.as_str())
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use diacraft_doc::{Cell, CellName, Value};
-
-    use super::*;
-
-    fn sheet(cells: &[(&str, &str)]) -> Sheet {
-        let mut sheet = Sheet::default();
-        for (name, value) in cells {
-            sheet.cells.insert(CellName::new(name), Cell::constant(Value::from_text(value)));
-        }
-        sheet
-    }
-
-    fn value<'a>(e: &'a Extrusion, local: &str) -> Option<&'a str> {
-        e.attrs.iter().find(|((_, l), _)| *l == local).map(|(_, v)| v.as_str())
-    }
-
-    #[test]
-    fn a_plain_decimal_has_no_exponent_no_trailing_zero_and_no_negative_zero() {
-        assert_eq!(decimal(18.000_000_000_1, 4), "18");
-        assert_eq!(decimal(-0.000_000_1, 4), "0");
-        assert_eq!(decimal(-0.5, 6), "-0.5");
-        assert_eq!(decimal(1.732_050_807_568_877, 6), "1.732051");
-        assert_eq!(decimal(f64::NAN, 4), "0");
-        assert_eq!(decimal(MOST, 4), "1000000");
-    }
-
-    /// A word of a few characters may be a number of 309 digits: it is counted in its short form, so that a value of many of them costs about what it is long.
-    #[test]
-    fn a_number_far_past_any_drawing_is_counted_in_a_few_characters() {
-        for word in ["1e308", "-1e308", "1e308%", "9e99"] {
-            let counted = canonical(&format!("{word} ").repeat(1_000));
-            assert!(counted.len() <= 8_000, "{word}: {} bytes for 1,000 words", counted.len());
-        }
-        assert!(canonical(&format!("1{}cm", "0".repeat(300))).len() <= 30, "a length of 301 digits");
-        assert!(decimal(f64::MIN, 6).len() <= 24);
-        // The numbers of a drawing are counted as they were.
-        assert_eq!(canonical("(50000 0 1000000.5) 45% 2cm"), "50000 0 1000000.5 45% 2000hmm");
-        assert_eq!(decimal(999_999_999_999_999.0, 2), "999999999999999");
-    }
-
-    /// The x and y of a viewpoint the file holds stay; any other form of text is left for the provisional ones.
-    #[test]
-    fn a_viewpoint_keeps_the_x_and_y_of_the_file() {
-        assert_eq!(viewpoint(2.0, None), "(0in 0in 2in)");
-        assert_eq!(viewpoint(2.0, Some("(1cm -2cm 25cm)")), "(1cm -2cm 2in)");
-        for odd in ["1cm -2cm 25cm", "(1cm 2cm)", "(1cm 2cm 3cm 4cm)", ""] {
-            assert_eq!(viewpoint(2.0, Some(odd)), "(0in 0in 2in)", "{odd:?}");
-        }
-    }
-
-    /// No bevel and no turn make none; a lighting angle that says its unit is degrees holds radians.
-    #[test]
-    fn the_switches_make_the_extrusion_and_the_lighting_angle_reads_its_unit() {
-        assert_eq!(Extrusion::of(&sheet(&[("BevelDepthSize", "1"), ("BevelTopType", "0")]), None), None);
-        for switch in SWITCHES {
-            assert!(Extrusion::of(&sheet(&[(switch, "1")]), None).is_some(), "{switch}");
-        }
-        let mut turned = sheet(&[("BevelTopType", "1"), ("BevelLightingType", "1")]);
-        turned
-            .cells
-            .insert(CellName::new("BevelLightingAngle"), Cell::constant(Value::from_text(&std::f64::consts::FRAC_PI_2.to_string())).with_unit("DEG"));
-        let radians = Extrusion::of(&turned, None).unwrap();
-        let degrees = Extrusion::of(&sheet(&[("BevelTopType", "1"), ("BevelLightingType", "1"), ("BevelLightingAngle", "90")]), None).unwrap();
-        assert_eq!(value(&radians, "extrusion-first-light-direction"), value(&degrees, "extrusion-first-light-direction"));
-        assert_eq!(value(&degrees, "extrusion-first-light-direction"), Some("(0.5 -0.5 0.707107)"));
-    }
-
-    /// Every attribute an extrusion makes is one a write takes out first, and every fingerprinted attribute but the style's colour is one of them.
-    #[test]
-    fn the_names_a_write_takes_out_cover_what_it_puts() {
-        let made: Vec<Name> = made_names().collect();
-        let all = sheet(&[("RotationType", "2"), ("Perspective", "1"), ("Width", "1"), ("BevelLightingType", "13"), ("BevelMaterialType", "4")]);
-        for (name, _) in Extrusion::of(&all, None).unwrap().attrs {
-            assert!(made.contains(&name), "{}", name.1);
-        }
-        for (cell, names) in JUDGED {
-            assert!(CELLS.contains(&cell), "{cell}");
-            for name in names {
-                assert!(made.contains(name) || name.1 == SECONDARY, "{}", name.1);
-            }
-        }
-    }
 }

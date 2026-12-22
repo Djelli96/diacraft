@@ -44,62 +44,6 @@ const FO_URI: &str = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.
 const SVG_URI: &str = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
 const TEXT_URI: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
 
-/// The local name of a name as written.
-fn local(name: &str) -> &str {
-    name.split_once(':').map_or(name, |(_, l)| l)
-}
-
-/// The ODF data of a style sheet the `.odg` reader made, of a family a style sheet is made of.
-fn odf_of(style: &Style) -> Option<&OdfStyle> {
-    style.ext.get().map(|d| &d.odf).filter(|o| matches!(o.family.as_deref(), Some("graphic" | "paragraph")) && o.name.is_some())
-}
-
-/// How many of the model's style sheets after the root this step writes: the run of those the `.odg` reader made, each with a name, and each numbered by its place (the `ID` the reader gives the
-/// style it reads in that place). A name a container holds twice is the file's own and does not end the run.
-pub(crate) fn count(doc: &Document) -> usize {
-    let mut n = 0usize;
-    for (at, style) in doc.styles.iter().enumerate().skip(1) {
-        let Some(odf) = odf_of(style) else { break };
-        let (Some(_), Some(name)) = (odf.family.as_deref(), odf.name.as_deref()) else { break };
-        // A name a container holds twice is the file's own (the first is the one a reference finds): the style that repeats it is written under it again, as read.
-        if u32::try_from(at).ok() != Some(style.id) || name.is_empty() {
-            break;
-        }
-        n += 1;
-    }
-    n
-}
-
-/// The attributes the cells of `sheet` write for the group `Style` of a style's text properties (row 0 of `Character`): the namespace, the local name and the value of each, as the writer of a
-/// style sheet says them. `None` for a sheet whose row says nothing the writer can write. The reader compares them with what the file spelled.
-pub(crate) fn style_group_of_cells(sheet: &Sheet) -> Option<Vec<(Ns, &'static str, String)>> {
-    let mut steps = 0u64;
-    let no_palette = |_: i64| None;
-    let mut rows = crate::write::runs::Rows::of(sheet, false, &no_palette, &mut steps);
-    let props = rows.props(0).ok().flatten()?;
-    let part = props.parts.iter().find(|p| p.id == "Style")?;
-    Some(
-        part.ops
-            .iter()
-            .filter_map(|op| match &op.val {
-                Val::Text(text) => Some((op.ns, op.local, text.clone())),
-                _ => None,
-            })
-            .collect(),
-    )
-}
-
-/// The standard prefix this step writes a namespace under, for the vocabularies of a style's properties.
-fn prefix_of(ns: Ns) -> Option<(&'static str, &'static str)> {
-    Some(match ns {
-        Ns::Style => ("style", STYLE_URI),
-        Ns::Draw => ("draw", DRAW_URI),
-        Ns::Fo => ("fo", FO_URI),
-        Ns::Svg => ("svg", SVG_URI),
-        Ns::Text => ("text", TEXT_URI),
-        _ => return None,
-    })
-}
 
 /// The attributes of one properties element, by the namespace and local name each stands for, in the order they are first given: **a later source does not replace an earlier one** unless it
 /// is given with `over`.
@@ -110,6 +54,20 @@ struct Props {
     carried: Vec<(&'static str, String)>,
 }
 
+/// What this step wrote and left out.
+#[derive(Default)]
+pub(crate) struct Written {
+    /// The style sheets written natively.
+    pub styles: usize,
+    /// The pieces of them left out, whose prefix nothing binds in `office:styles` (an attribute or a child of the style or of its properties).
+    pub left: usize,
+    /// The dashes of DiaCraft's own name that the styles written name, once each: a style sheet's line pattern is a dash its cells write, and the definition is put in
+    /// `office:styles` when the model's own definitions (as they were read) hold none of that name.
+    pub dashes: Vec<crate::write::dash::DashKey>,
+}
+
+/// The common styles of the model's style sheets this step writes (see the [module documentation](self)), to be put at the end of `office:styles`, where `bindings` are in force. `budget` is
+/// what is left of the part's cap, which each child kept whole is taken from.
 impl Props {
     /// Gives the attribute `name` (as it is written) of the namespace `uri` the value `value`: over one of the same namespace and local name when `over`, else only when there is none. A
     /// property no cell reads that a cell has written with the same value moves to its own place among them (the reader keeps them in the order the file wrote them).
@@ -177,6 +135,62 @@ impl Props {
     }
 }
 
+/// The local name of a name as written.
+fn local(name: &str) -> &str {
+    name.split_once(':').map_or(name, |(_, l)| l)
+}
+
+/// The ODF data of a style sheet the `.odg` reader made, of a family a style sheet is made of.
+fn odf_of(style: &Style) -> Option<&OdfStyle> {
+    style.ext.get().map(|d| &d.odf).filter(|o| matches!(o.family.as_deref(), Some("graphic" | "paragraph")) && o.name.is_some())
+}
+
+/// How many of the model's style sheets after the root this step writes: the run of those the `.odg` reader made, each with a name, and each numbered by its place (the `ID` the reader gives the
+/// style it reads in that place). A name a container holds twice is the file's own and does not end the run.
+pub(crate) fn count(doc: &Document) -> usize {
+    let mut n = 0usize;
+    for (at, style) in doc.styles.iter().enumerate().skip(1) {
+        let Some(odf) = odf_of(style) else { break };
+        let (Some(_), Some(name)) = (odf.family.as_deref(), odf.name.as_deref()) else { break };
+        // A name a container holds twice is the file's own (the first is the one a reference finds): the style that repeats it is written under it again, as read.
+        if u32::try_from(at).ok() != Some(style.id) || name.is_empty() {
+            break;
+        }
+        n += 1;
+    }
+    n
+}
+
+/// The attributes the cells of `sheet` write for the group `Style` of a style's text properties (row 0 of `Character`): the namespace, the local name and the value of each, as the writer of a
+/// style sheet says them. `None` for a sheet whose row says nothing the writer can write. The reader compares them with what the file spelled.
+pub(crate) fn style_group_of_cells(sheet: &Sheet) -> Option<Vec<(Ns, &'static str, String)>> {
+    let mut steps = 0u64;
+    let no_palette = |_: i64| None;
+    let mut rows = crate::write::runs::Rows::of(sheet, false, &no_palette, &mut steps);
+    let props = rows.props(0).ok().flatten()?;
+    let part = props.parts.iter().find(|p| p.id == "Style")?;
+    Some(
+        part.ops
+            .iter()
+            .filter_map(|op| match &op.val {
+                Val::Text(text) => Some((op.ns, op.local, text.clone())),
+                _ => None,
+            })
+            .collect(),
+    )
+}
+
+/// The standard prefix this step writes a namespace under, for the vocabularies of a style's properties.
+fn prefix_of(ns: Ns) -> Option<(&'static str, &'static str)> {
+    Some(match ns {
+        Ns::Style => ("style", STYLE_URI),
+        Ns::Draw => ("draw", DRAW_URI),
+        Ns::Fo => ("fo", FO_URI),
+        Ns::Svg => ("svg", SVG_URI),
+        Ns::Text => ("text", TEXT_URI),
+        _ => return None,
+    })
+}
 /// The unit a length of the attribute `local` is written in: the unit of the cell it comes from, as the reader set it, else the one a file most often says it in.
 fn unit_for(local: &str, sheet: &Sheet, row: Option<&Row>) -> LenUnit {
     let direct = |name: &str| sheet.cell(name).and_then(|c| c.unit.as_deref()).and_then(unit_of_word);
@@ -239,20 +253,6 @@ pub(in crate::write) fn face_named(doc: &Document, family: &str) -> Option<Strin
     })
 }
 
-/// What this step wrote and left out.
-#[derive(Default)]
-pub(crate) struct Written {
-    /// The style sheets written natively.
-    pub styles: usize,
-    /// The pieces of them left out, whose prefix nothing binds in `office:styles` (an attribute or a child of the style or of its properties).
-    pub left: usize,
-    /// The dashes of DiaCraft's own name that the styles written name, once each: a style sheet's line pattern is a dash its cells write, and the definition is put in
-    /// `office:styles` when the model's own definitions (as they were read) hold none of that name.
-    pub dashes: Vec<crate::write::dash::DashKey>,
-}
-
-/// The common styles of the model's style sheets this step writes (see the [module documentation](self)), to be put at the end of `office:styles`, where `bindings` are in force. `budget` is
-/// what is left of the part's cap, which each child kept whole is taken from.
 pub(crate) fn common_styles(
     doc: &Document,
     bindings: &Bindings,
@@ -308,19 +308,27 @@ fn one(
     doc: &Document,
     style: &Style,
     odf: &OdfStyle,
-    kept: &Passthrough,
-    bindings: &Bindings,
-    limits: &Limits,
-    work: &mut WriteWork,
-    budget: &mut usize,
-    left: &mut usize,
-) -> Result<El, WriteError> {
     let sheet = &*style.sheet;
     let family = odf.family.as_deref().unwrap_or("graphic");
     let mut attrs: Vec<(String, String)> = Vec::new();
     let name = odf.name.as_deref().unwrap_or_default();
     attrs.push(("style:name".to_owned(), name.to_owned()));
     // The name a person sees is the model's (the reader gives a style the display name, else its name): written when it is not the name.
+    // The group `Style` the schema of the version written lists no value of is written in the value it lists nearest, the file's carried.
+    text.in_1_4_form(work)?;
+    let mut children: Vec<Node> = Vec::new();
+    for (props, name, kids) in [
+        (graphic, "style:graphic-properties", in_graphic),
+        (paragraph, "style:paragraph-properties", in_paragraph),
+        (text, "style:text-properties", in_text),
+    ] {
+        work.charge_steps(props.attrs.len())?;
+        if let Some(el) = props.element(name, kids, left) {
+            children.push(Node::El(el));
+        }
+    }
+    children.extend(after);
+    Ok(El { name: "style:style".to_owned(), attrs, children })
     if let Some(shown) = style.name.as_deref().filter(|shown| *shown != name) {
         attrs.push(("style:display-name".to_owned(), shown.to_owned()));
     }
@@ -422,6 +430,13 @@ fn one(
         }
     }
     // The children the style held: those of its properties elements go back in them, the others after them.
+    kept: &Passthrough,
+    bindings: &Bindings,
+    limits: &Limits,
+    work: &mut WriteWork,
+    budget: &mut usize,
+    left: &mut usize,
+) -> Result<El, WriteError> {
     let (mut in_graphic, mut in_paragraph, mut in_text, mut after) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     // `kept` is in ODF 1.4's form: a list style named, a label width brought to 0; the source's form rides in the document file (`ext::odf14`).
     for placed in kept.iter() {
@@ -452,19 +467,4 @@ fn one(
             }
         }
     }
-    // The group `Style` the schema of the version written lists no value of is written in the value it lists nearest, the file's carried.
-    text.in_1_4_form(work)?;
-    let mut children: Vec<Node> = Vec::new();
-    for (props, name, kids) in [
-        (graphic, "style:graphic-properties", in_graphic),
-        (paragraph, "style:paragraph-properties", in_paragraph),
-        (text, "style:text-properties", in_text),
-    ] {
-        work.charge_steps(props.attrs.len())?;
-        if let Some(el) = props.element(name, kids, left) {
-            children.push(Node::El(el));
-        }
-    }
-    children.extend(after);
-    Ok(El { name: "style:style".to_owned(), attrs, children })
 }

@@ -18,8 +18,6 @@ const MAX_POSITIONS: usize = 100_000;
 /// The line height of a label of one line, in sizes (`SpLine` -1.2).
 pub(super) const LINE: f64 = 1.2;
 
-/// A position a run asks for, as far as it says.
-#[derive(Clone, Copy, Debug, Default)]
 struct Ask {
     x: Option<f64>,
     y: Option<f64>,
@@ -32,15 +30,7 @@ struct Ask {
 
 impl Ask {
     fn moves(&self) -> bool {
-        self.x.is_some() || self.y.is_some() || [self.dx, self.dy].into_iter().flatten().any(|d| d != 0.0)
-    }
-
-    /// `inner`'s positions over these.
     fn then(self, inner: Ask) -> Ask {
-        Ask { x: inner.x.or(self.x), y: inner.y.or(self.y), dx: inner.dx.or(self.dx), dy: inner.dy.or(self.dy), last: inner.last.or(self.last) }
-    }
-}
-
 /// A run as the walk finds it, in user units.
 struct Found {
     text: String,
@@ -53,8 +43,6 @@ struct Piece {
     runs: Vec<Found>,
 }
 
-/// What the walk of one `text` element gathers.
-#[derive(Default)]
 struct Gathered {
     pieces: Vec<Piece>,
     pending: Ask,
@@ -66,104 +54,6 @@ struct Gathered {
 
 impl Gathered {
     fn push(&mut self, text: String, style: &Style) {
-        if text.is_empty() {
-            return;
-        }
-        if self.pieces.is_empty() || self.pending.moves() {
-            self.pieces.push(Piece { ask: std::mem::take(&mut self.pending), runs: Vec::new() });
-        }
-        self.pending = Ask::default();
-        if let Some(piece) = self.pieces.last_mut() {
-            piece.runs.push(Found { text, style: style.clone() });
-        }
-    }
-}
-
-/// The white space of `text` as the element keeps it: every tab and line break a space, and (unless the space is preserved) runs of them
-/// one, with none at the start.
-fn spaced(text: &str, preserve: bool, after_space: &mut bool) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        let c = if matches!(c, '\t' | '\n' | '\r') { ' ' } else { c };
-        if c.is_control() {
-            continue;
-        }
-        if c == ' ' && !preserve && *after_space {
-            continue;
-        }
-        *after_space = c == ' ';
-        out.push(c);
-    }
-    out
-}
-
-/// How wide a letter is likely to be, in sizes. It only places the next piece and sizes the box of a label, which the layout then sets with
-/// the face's own widths.
-fn advance(c: char, mono: bool) -> f64 {
-    use unicode_width::UnicodeWidthChar as _;
-    match c.width() {
-        Some(0) => 0.0,
-        Some(2) => 1.05,
-        _ if mono => 0.62,
-        _ if "iIjl.,:;|!'`".contains(c) => 0.33,
-        _ if "fjrt()[]{}- /\\\"".contains(c) => 0.42,
-        _ if "mwMW@%".contains(c) => 0.98,
-        _ if c.is_uppercase() => 0.76,
-        _ if c.is_ascii() => 0.6,
-        _ => 0.68,
-    }
-}
-
-/// The likely width of `text` at `size`.
-pub(super) fn width(text: &str, size: f64, bold: bool, family: Option<&str>) -> f64 {
-    let mono = family.is_some_and(|f| {
-        let f = f.to_ascii_lowercase();
-        ["mono", "courier", "consol", "typewriter"].iter().any(|m| f.contains(m))
-    });
-    text.chars().map(|c| advance(c, mono)).sum::<f64>() * size * if bold { 1.08 } else { 1.0 }
-}
-
-/// The width of a line of runs.
-pub(super) fn line_width(line: &TextLine) -> f64 {
-    line.runs.iter().map(|r| width(&r.text, r.size, r.bold, r.family.as_deref())).sum()
-}
-
-/// The size of a line: its largest run's.
-pub(super) fn line_size(line: &TextLine) -> f64 {
-    line.runs.iter().map(|r| r.size).fold(0.0, f64::max)
-}
-
-/// The box a label is likely to cover, in viewport pixels.
-pub(super) fn bounds(t: &TextItem) -> Rect {
-    let size = t.lines.iter().map(line_size).fold(0.0, f64::max);
-    let wide = t.lines.iter().map(line_width).fold(0.0, f64::max);
-    let below = t.lines.last().map_or(0.0, |l| l.below);
-    let x = t.axes.x / t.axes.x.hypot().max(f64::MIN_POSITIVE);
-    let down = Vec2::new(-x.y, x.x) * if t.axes.mirrored { -1.0 } else { 1.0 };
-    let start = match t.anchor {
-        Anchor::Start => 0.0,
-        Anchor::Middle => -wide / 2.0,
-        Anchor::End => -wide,
-    };
-    let corners = [(start, -size), (start + wide, -size), (start + wide, below + size * 0.3), (start, below + size * 0.3)];
-    corners
-        .into_iter()
-        .map(|(a, d)| t.origin + x * a + down * d)
-        .fold(None, |r: Option<Rect>, p| Some(r.map_or(Rect::from_points(p, p), |r| r.union_pt(p))))
-        .unwrap_or(Rect::ZERO)
-}
-
-/// How far down from the y of a run its baseline is, in sizes.
-fn baseline_drop(baseline: Baseline) -> f64 {
-    match baseline {
-        Baseline::Alphabetic => 0.0,
-        Baseline::Middle => 0.3,
-        Baseline::Central => 0.35,
-        Baseline::Hanging => 0.8,
-        Baseline::Bottom => -0.2,
-    }
-}
-
 /// A block of lines being put together, in the element's user units.
 struct Block {
     x: f64,
@@ -171,29 +61,6 @@ struct Block {
     anchor: Anchor,
     lines: Vec<(f64, Vec<Found>)>,
     letters: Option<(f64, bool)>,
-}
-
-/// Pieces set at the same x, one below another, are the lines of one block.
-fn blocks(pieces: Vec<Piece>) -> Vec<Block> {
-    let mut out: Vec<Block> = Vec::new();
-    let (mut x, mut y) = (0.0, 0.0);
-    for piece in pieces {
-        let anchor = piece.runs.first().map_or(Anchor::Start, |r| r.style.anchor);
-        let size = piece.runs.iter().map(|r| r.style.font_size).fold(0.0, f64::max);
-        let px = piece.ask.x.unwrap_or(x) + piece.ask.dx.unwrap_or(0.0);
-        let py = piece.ask.y.unwrap_or(y) + piece.ask.dy.unwrap_or(0.0);
-        x = px + piece.runs.iter().map(|r| width(&r.text, r.style.font_size, r.style.weight >= 600, r.style.family.as_deref())).sum::<f64>();
-        y = py;
-        let joins = out.last().is_some_and(|b| {
-            let last = b.lines.last().map_or(b.y, |l| l.0);
-            piece.ask.x.is_some() && (px - b.x).abs() < 0.01 * size.max(1.0) && b.anchor == anchor && py - last >= 0.5 * size && size > 0.0
-        });
-        match out.last_mut() {
-            Some(block) if joins => block.lines.push((py, piece.runs)),
-            _ => out.push(Block { x: px, y: py, anchor, lines: vec![(py, piece.runs)], letters: piece.ask.last }),
-        }
-    }
-    out
 }
 
 impl<'t> Walker<'t> {
@@ -426,6 +293,114 @@ impl<'t> Walker<'t> {
         Self::within_reach(&[Point::new(covered.x0, covered.y0), Point::new(covered.x1, covered.y1)], "text")?;
         Ok(Some(label))
     }
+}
+
+/// The white space of `text` as the element keeps it: every tab and line break a space, and (unless the space is preserved) runs of them
+/// one, with none at the start.
+fn spaced(text: &str, preserve: bool, after_space: &mut bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        let c = if matches!(c, '\t' | '\n' | '\r') { ' ' } else { c };
+        if c.is_control() {
+            continue;
+        }
+        if c == ' ' && !preserve && *after_space {
+            continue;
+        }
+        *after_space = c == ' ';
+        out.push(c);
+    }
+    out
+}
+
+/// How wide a letter is likely to be, in sizes. It only places the next piece and sizes the box of a label, which the layout then sets with
+/// the face's own widths.
+fn advance(c: char, mono: bool) -> f64 {
+    use unicode_width::UnicodeWidthChar as _;
+    match c.width() {
+        Some(0) => 0.0,
+        Some(2) => 1.05,
+        _ if mono => 0.62,
+        _ if "iIjl.,:;|!'`".contains(c) => 0.33,
+        _ if "fjrt()[]{}- /\\\"".contains(c) => 0.42,
+        _ if "mwMW@%".contains(c) => 0.98,
+        _ if c.is_uppercase() => 0.76,
+        _ if c.is_ascii() => 0.6,
+        _ => 0.68,
+    }
+}
+
+/// The likely width of `text` at `size`.
+pub(super) fn width(text: &str, size: f64, bold: bool, family: Option<&str>) -> f64 {
+    let mono = family.is_some_and(|f| {
+        let f = f.to_ascii_lowercase();
+        ["mono", "courier", "consol", "typewriter"].iter().any(|m| f.contains(m))
+    });
+    text.chars().map(|c| advance(c, mono)).sum::<f64>() * size * if bold { 1.08 } else { 1.0 }
+}
+
+/// The width of a line of runs.
+pub(super) fn line_width(line: &TextLine) -> f64 {
+    line.runs.iter().map(|r| width(&r.text, r.size, r.bold, r.family.as_deref())).sum()
+}
+
+/// The size of a line: its largest run's.
+pub(super) fn line_size(line: &TextLine) -> f64 {
+    line.runs.iter().map(|r| r.size).fold(0.0, f64::max)
+}
+
+/// The box a label is likely to cover, in viewport pixels.
+pub(super) fn bounds(t: &TextItem) -> Rect {
+    let size = t.lines.iter().map(line_size).fold(0.0, f64::max);
+    let wide = t.lines.iter().map(line_width).fold(0.0, f64::max);
+    let below = t.lines.last().map_or(0.0, |l| l.below);
+    let x = t.axes.x / t.axes.x.hypot().max(f64::MIN_POSITIVE);
+    let down = Vec2::new(-x.y, x.x) * if t.axes.mirrored { -1.0 } else { 1.0 };
+    let start = match t.anchor {
+        Anchor::Start => 0.0,
+        Anchor::Middle => -wide / 2.0,
+        Anchor::End => -wide,
+    };
+    let corners = [(start, -size), (start + wide, -size), (start + wide, below + size * 0.3), (start, below + size * 0.3)];
+    corners
+        .into_iter()
+        .map(|(a, d)| t.origin + x * a + down * d)
+        .fold(None, |r: Option<Rect>, p| Some(r.map_or(Rect::from_points(p, p), |r| r.union_pt(p))))
+        .unwrap_or(Rect::ZERO)
+}
+
+/// How far down from the y of a run its baseline is, in sizes.
+fn baseline_drop(baseline: Baseline) -> f64 {
+    match baseline {
+        Baseline::Alphabetic => 0.0,
+        Baseline::Middle => 0.3,
+        Baseline::Central => 0.35,
+        Baseline::Hanging => 0.8,
+        Baseline::Bottom => -0.2,
+    }
+}
+
+/// Pieces set at the same x, one below another, are the lines of one block.
+fn blocks(pieces: Vec<Piece>) -> Vec<Block> {
+    let mut out: Vec<Block> = Vec::new();
+    let (mut x, mut y) = (0.0, 0.0);
+    for piece in pieces {
+        let anchor = piece.runs.first().map_or(Anchor::Start, |r| r.style.anchor);
+        let size = piece.runs.iter().map(|r| r.style.font_size).fold(0.0, f64::max);
+        let px = piece.ask.x.unwrap_or(x) + piece.ask.dx.unwrap_or(0.0);
+        let py = piece.ask.y.unwrap_or(y) + piece.ask.dy.unwrap_or(0.0);
+        x = px + piece.runs.iter().map(|r| width(&r.text, r.style.font_size, r.style.weight >= 600, r.style.family.as_deref())).sum::<f64>();
+        y = py;
+        let joins = out.last().is_some_and(|b| {
+            let last = b.lines.last().map_or(b.y, |l| l.0);
+            piece.ask.x.is_some() && (px - b.x).abs() < 0.01 * size.max(1.0) && b.anchor == anchor && py - last >= 0.5 * size && size > 0.0
+        });
+        match out.last_mut() {
+            Some(block) if joins => block.lines.push((py, piece.runs)),
+            _ => out.push(Block { x: px, y: py, anchor, lines: vec![(py, piece.runs)], letters: piece.ask.last }),
+        }
+    }
+    out
 }
 
 /// Takes the white space off the end of the last run, where the space is not preserved.

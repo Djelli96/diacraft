@@ -8,9 +8,6 @@ site: no
 A theme has parts that a drawing selects one by one. The **effects** are how a theme paints shapes: their fills, their line styles and their shadows. The **connectors** are how it paints connectors. You can give a themed page the effects or the connectors of another scheme, and keep everything else of its own theme.
 
 ## In the window
-
-1. Open the menu of the [Variants](ctl:ThemeVariantsGallery) gallery with the arrow at its end.
-2. Choose [Effects](ctl:ThemeEffectsGallery) or [Connectors](ctl:ThemeConnectorsGallery).
 3. Click a tile.
 
 Each tile is a small drawing in the page's own colours: a rectangle for effects, and two squares with a connector for connectors. The tile of the page's own scheme is marked. A page whose scheme is not in the list marks none. Point at another tile to see it on the page before you choose it. The click is one step.

@@ -38,6 +38,9 @@ const COPY_BYTES: u64 = 128;
 /// The bytes of a text's characters that make one step of the judge's work: a copy of characters is a copy of bytes, which costs less than a node.
 const TEXT_BYTES_PER_STEP: u64 = 64;
 
+/// The bytes a decode of a fragment may spend on blobs: the pool is charged for them where they are copied, so the codec's own budget is not the limit of anything.
+const BLOBS_UNLIMITED: u64 = u64::MAX / 2;
+
 /// What an item's put copies, which it is charged for first.
 #[derive(Default)]
 struct Copies<'a> {
@@ -51,63 +54,12 @@ struct Copies<'a> {
     slots: u64,
 }
 
-/// What an item's put costs in copies: **the steps taken from the judge's budget, and the bytes taken from the pool**. The sheet (`SheetStamps::copy_steps`), the connects, the text (its parts
-/// and the nodes of the markup they keep, the lists of its slot, and the bytes of its characters at a step for each [`TEXT_BYTES_PER_STEP`]) and the slots, each sized by `size::slot`.
-fn copy_cost(stamps: &mut SheetStamps, copies: &Copies<'_>) -> (u64, u64) {
-    let (text_nodes, text_bytes) = copies.text.map_or((0, 0), |(text, parts, ext)| {
-        let cost = stamps.text_cost(text);
-        (if parts { cost.parts } else { 0 }.saturating_add(if ext { cost.ext } else { 0 }), if parts { cost.bytes } else { 0 })
-    });
-    let steps = copies
-        .sheet
-        .map_or(0, |s| stamps.copy_steps(s))
-        .saturating_add(copies.connects as u64)
-        .saturating_add(text_nodes)
-        .saturating_add(text_bytes / TEXT_BYTES_PER_STEP)
-        .saturating_add(copies.slots);
-    let bytes = steps.saturating_sub(text_bytes / TEXT_BYTES_PER_STEP).saturating_mul(COPY_BYTES).saturating_add(text_bytes);
-    (steps, bytes)
-}
-
-/// What putting `shell` on the shape `target` copies: its sheet when the shell has places in it, its text (the parts when the shell puts parts among them, the slot when it puts data in it),
-/// the slot of the shape when the shell has data for it, the slot of its foreign data when the shell has some, and the shape itself. **The one place that says it**, so that a slot a put
-/// copies is charged by the size function of its type (`size::slot`) and no other count.
-fn shape_copies<'a>(target: &'a Shape, shell: &Shape) -> Copies<'a> {
-    let sheet = shell::touches(&shell.sheet).then_some(&target.sheet);
-    let text = target.text.as_ref().and_then(|t| shell.text.as_ref().map(|put| (t, !put.parts.is_empty(), shell::rides(&put.ext))));
-    let own = if shell::rides(&shell.ext) { super::size::slot(&target.ext) } else { 0 };
-    let foreign = match (&shell.foreign, &target.foreign) {
-        (Some(put), Some(f)) if shell::rides(&put.ext) => 1 + super::size::slot(&f.ext),
-        _ => 0,
-    };
-    Copies { sheet, connects: 0, text, slots: 1 + own + foreign }
-}
-
-/// The bytes a decode of a fragment may spend on blobs: the pool is charged for them where they are copied, so the codec's own budget is not the limit of anything.
-const BLOBS_UNLIMITED: u64 = u64::MAX / 2;
-
 /// An item: its kind, its wrapper and the element of the codec's vocabulary it holds.
 #[derive(Clone, Copy)]
 pub(crate) struct Item<'e> {
     pub kind: Kind,
     pub wrapper: &'e El,
     pub fragment: &'e El,
-}
-
-/// The items of the data that this build reads, by their place among the children of the `Data` element. An element of the carrier that is none (a kind this build does not know, a
-/// wrapper with no fragment) is not here, and is kept with the settings.
-pub(crate) fn known_items<'e>(data: &'e El, scope: &crate::ns::Scope) -> Vec<(usize, Item<'e>)> {
-    let mut out = Vec::new();
-    for (at, node) in data.children.iter().enumerate() {
-        let diacraft_opc::xml::Node::El(child) = node else { continue };
-        if !child.is(super::ITEM) || scope.enter(child).uri_of_element(child).as_deref() != Some(diacraft_doc::DIACRAFT_URN) {
-            continue;
-        }
-        let Some(kind) = child.attr("kind").and_then(Kind::of) else { continue };
-        let Some(fragment) = child.elements().find(|e| e.is(kind.fragment())) else { continue };
-        out.push((at, Item { kind, wrapper: child, fragment }));
-    }
-    out
 }
 
 /// The parts the item list may name: the relationships of the solution part that lead to a part of the package, by `Id`.
@@ -119,13 +71,6 @@ struct Parts<'r> {
 
 /// The source of the bytes a decode asks for, by the number of the blob in the item that is decoded.
 struct Blobs(HashMap<u32, Arc<[u8]>>);
-
-impl BlobSource for Blobs {
-    fn get(&self, id: BlobId) -> Option<Arc<[u8]>> {
-        self.0.get(&id.0).cloned()
-    }
-}
-
 /// What a decode gave.
 enum Decoded<T> {
     /// The fragment as a shell.
@@ -135,9 +80,6 @@ enum Decoded<T> {
     /// The pool cannot pay for it: the reading of items ends.
     Unaffordable,
 }
-
-/// The shapes of a page or master that have items, by `ID`: how many shapes have it, and the place of the first, as the indexes down through the groups.
-type Places = HashMap<u32, (u32, Vec<u32>)>;
 
 /// A picture read back from one PNG part and one original, and the stamp of the PNG: every item that names the two passes its own checks against these.
 struct Made {
@@ -158,14 +100,17 @@ struct State {
     macros: bool,
 }
 
-/// Content of a thread record, ignoring XML formatting, comments and processing instructions.
-fn comment_nodes(el: &El) -> impl Iterator<Item = &Node> {
-    el.children.iter().filter(|node| match node {
-        Node::El(_) => true,
-        Node::Text(s) | Node::CData(s) => !s.trim().is_empty(),
-        Node::Comment(_) | Node::Pi { .. } => false,
-    })
+/// Why an item was dropped without a word.
+enum Drop {
+    Stale,
+    Gone,
 }
+
+/// A source with no bytes: the items of a page, master, style or shape hold none.
+struct NoBlobs;
+/// The shapes of a page or master that have items, by `ID`: how many shapes have it, and the place of the first, as the indexes down through the groups.
+type Places = HashMap<u32, (u32, Vec<u32>)>;
+
 
 impl<'p> Reader<'p> {
     /// Judges the items and puts the good ones in the model. `rels` are the relationships of the solution part (empty when it has none); `part` is its name.
@@ -463,9 +408,6 @@ impl<'p> Reader<'p> {
         let lists = part_lists(fragment).ok()?;
         let mut skip: HashSet<u32> = HashSet::new();
         if !macros {
-            let (mut of_macros, mut of_others): (HashSet<u32>, HashSet<u32>) = (HashSet::new(), HashSet::new());
-            for part in fragment.children_named("part") {
-                let Some(blob) = part.attr("blob").and_then(|v| v.parse::<u32>().ok()) else { continue };
                 let name = get_text(part, "name").unwrap_or_default();
                 let by_role = matches!(part.attr("role"), Some("macro-project" | "macro-signature" | "macro-data"));
                 let macro_part = part.attr("format") != Some("vsdx") && (by_role || super::odf_macro_name(&name));
@@ -484,71 +426,21 @@ impl<'p> Reader<'p> {
         let mut out: HashMap<u32, Arc<[u8]>> = HashMap::new();
         let (mut missing, mut twice, mut unaffordable, mut macro_skipped) = (0u64, 0u64, 0u64, 0u64);
         for record in &lists.blobs {
-            crate::work::carry_part_read(1);
-            self.notes.report.carry.parts_seen = self.notes.report.carry.parts_seen.saturating_add(1);
-            if skip.contains(&record.id.0) {
                 macro_skipped += 1;
                 continue;
-            }
-            if named.get(record.path.as_str()).copied().unwrap_or(0) > 1 {
                 twice += 1;
                 continue;
-            }
-            let Some(row) = parts.by_id.get(record.path.as_str()) else {
                 missing += 1;
                 continue;
-            };
-            let Some(bytes) = row.target.as_deref().and_then(|target| self.bytes_of(target)) else {
                 missing += 1;
                 continue;
-            };
-            // What the record says it is: the size first, which costs nothing; the stamp of the bytes is the codec's to check as it takes them.
-            if u64::try_from(bytes.len()).ok() != Some(record.size) {
                 missing += 1;
                 continue;
-            }
-            let copy = match parts.copies.get(&record.path) {
-                Some(copy) => copy.clone(),
-                None => {
-                    // Charged first, as every byte the model keeps is.
-                    let made = if self.take_exact(arc_str(bytes.len())).is_ok() {
-                        crate::work::carry_blob_bytes(bytes.len());
-                        Some(Arc::<[u8]>::from(bytes))
-                    } else {
-                        unaffordable += 1;
-                        None
-                    };
-                    parts.copies.insert(record.path.clone(), made.clone());
-                    made
-                }
-            };
-            if let Some(copy) = copy
-                && stamp_of_bytes(&copy) == record.stamp
-            {
+                    unaffordable += 1;
                 out.insert(record.id.0, copy);
             } else {
                 missing += 1;
             }
-        }
-        if macro_skipped > 0 {
-            self.notes.warn("diacraft_macro_refused", || {
-                format!("{macro_skipped} parts of a macro project that DiaCraft's part carries are left out: the type of the file allows no macros")
-            });
-        }
-        if missing > 0 {
-            self.notes.warn("diacraft_part_missing", || {
-                format!("{missing} parts that DiaCraft's part names are not in the file, or are not what the item says, and are left out")
-            });
-        }
-        if twice > 0 {
-            self.notes.warn("diacraft_part_twice", || {
-                format!("{twice} parts that DiaCraft's part carries are named by more than one record of one item, and are left out")
-            });
-        }
-        if unaffordable > 0 {
-            self.notes.warn("diacraft_items_not_read", || {
-                format!("{unaffordable} parts that DiaCraft's part carries are left out: the memory a read may hold is spent")
-            });
         }
         Some(Blobs(out))
     }
@@ -1182,24 +1074,65 @@ impl<'p> Reader<'p> {
     }
 }
 
+/// What an item's put costs in copies: **the steps taken from the judge's budget, and the bytes taken from the pool**. The sheet (`SheetStamps::copy_steps`), the connects, the text (its parts
+/// and the nodes of the markup they keep, the lists of its slot, and the bytes of its characters at a step for each [`TEXT_BYTES_PER_STEP`]) and the slots, each sized by `size::slot`.
+fn copy_cost(stamps: &mut SheetStamps, copies: &Copies<'_>) -> (u64, u64) {
+    let (text_nodes, text_bytes) = copies.text.map_or((0, 0), |(text, parts, ext)| {
+        let cost = stamps.text_cost(text);
+        (if parts { cost.parts } else { 0 }.saturating_add(if ext { cost.ext } else { 0 }), if parts { cost.bytes } else { 0 })
+    });
+    let steps = copies
+        .sheet
+        .map_or(0, |s| stamps.copy_steps(s))
+        .saturating_add(copies.connects as u64)
+        .saturating_add(text_nodes)
+        .saturating_add(text_bytes / TEXT_BYTES_PER_STEP)
+        .saturating_add(copies.slots);
+    let bytes = steps.saturating_sub(text_bytes / TEXT_BYTES_PER_STEP).saturating_mul(COPY_BYTES).saturating_add(text_bytes);
+    (steps, bytes)
+}
+
+/// What putting `shell` on the shape `target` copies: its sheet when the shell has places in it, its text (the parts when the shell puts parts among them, the slot when it puts data in it),
+/// the slot of the shape when the shell has data for it, the slot of its foreign data when the shell has some, and the shape itself. **The one place that says it**, so that a slot a put
+/// copies is charged by the size function of its type (`size::slot`) and no other count.
+fn shape_copies<'a>(target: &'a Shape, shell: &Shape) -> Copies<'a> {
+    let sheet = shell::touches(&shell.sheet).then_some(&target.sheet);
+    let text = target.text.as_ref().and_then(|t| shell.text.as_ref().map(|put| (t, !put.parts.is_empty(), shell::rides(&put.ext))));
+    let own = if shell::rides(&shell.ext) { super::size::slot(&target.ext) } else { 0 };
+    let foreign = match (&shell.foreign, &target.foreign) {
+        (Some(put), Some(f)) if shell::rides(&put.ext) => 1 + super::size::slot(&f.ext),
+        _ => 0,
+    };
+    Copies { sheet, connects: 0, text, slots: 1 + own + foreign }
+}
+
+/// The items of the data that this build reads, by their place among the children of the `Data` element. An element of the carrier that is none (a kind this build does not know, a
+/// wrapper with no fragment) is not here, and is kept with the settings.
+pub(crate) fn known_items<'e>(data: &'e El, scope: &crate::ns::Scope) -> Vec<(usize, Item<'e>)> {
+    let mut out = Vec::new();
+    for (at, node) in data.children.iter().enumerate() {
+        let diacraft_opc::xml::Node::El(child) = node else { continue };
+        if !child.is(super::ITEM) || scope.enter(child).uri_of_element(child).as_deref() != Some(diacraft_doc::DIACRAFT_URN) {
+            continue;
+        }
+        let Some(kind) = child.attr("kind").and_then(Kind::of) else { continue };
+        let Some(fragment) = child.elements().find(|e| e.is(kind.fragment())) else { continue };
+        out.push((at, Item { kind, wrapper: child, fragment }));
+    }
+    out
+}
+
+/// Content of a thread record, ignoring XML formatting, comments and processing instructions.
+fn comment_nodes(el: &El) -> impl Iterator<Item = &Node> {
+    el.children.iter().filter(|node| match node {
+        Node::El(_) => true,
+        Node::Text(s) | Node::CData(s) => !s.trim().is_empty(),
+        Node::Comment(_) | Node::Pi { .. } => false,
+    })
+}
 /// The original a picture item's `type` names.
 fn original_of(media_type: &str) -> Option<Original> {
     [Original::Svg, Original::Webp].into_iter().find(|o| o.media_type() == media_type)
-}
-
-/// Why an item was dropped without a word.
-enum Drop {
-    Stale,
-    Gone,
-}
-
-/// A source with no bytes: the items of a page, master, style or shape hold none.
-struct NoBlobs;
-
-impl BlobSource for NoBlobs {
-    fn get(&self, _: BlobId) -> Option<Arc<[u8]>> {
-        None
-    }
 }
 
 /// The shape at a place: the index in the list, then in the shape's children, and so on down.
@@ -1224,75 +1157,6 @@ fn shape_at_mut<'a>(list: &'a mut diacraft_doc::ShapeList, place: &[u32]) -> Opt
 
 #[cfg(test)]
 mod tests {
-    use diacraft_doc::{Ext, ForeignData, HeldStyleValue, Kept, OdfParagraph, OdfText, OdfTextStyle, Text, TextPart};
-
-    use super::*;
-
-    /// A shape whose text holds `paragraphs` paragraphs of the other format's data, two values each: a text a crafted model makes dear to copy.
-    fn shape_with_a_text_of(paragraphs: usize) -> Shape {
-        let mut text = Text::default();
-        text.parts.push(TextPart::Chars(Arc::from("a")));
-        let value = HeldStyleValue { group: diacraft_doc::TextGroup::Size, stamp: None, attrs: Default::default(), kept: Default::default() };
-        let paragraph = OdfParagraph { style: OdfTextStyle { held: vec![value; 2], ..OdfTextStyle::default() }, ..OdfParagraph::default() };
-        text.ext.make_mut().odf = OdfText { paragraphs: vec![paragraph; paragraphs], ..OdfText::default() };
-        let mut shape = Shape::new(1);
-        shape.text = Some(Arc::new(text));
-        shape
-    }
-
-    /// The shell of an item that puts a part among the parts of the text and data in the slot of the text.
-    fn shell_that_puts_on_the_text() -> Shape {
-        let mut text = Text { parts: vec![TextPart::OdfRaw(Box::new(diacraft_doc::RawNode::Text(Arc::from("x"))))], ext: Ext::default() };
-        text.ext.make_mut().odf.kept = Kept { raw: diacraft_doc::RawAttrs::from_pairs([("a", "1")]), ..Kept::default() };
-        let mut shell = Shape::new(1);
-        shell.text = Some(Arc::new(text));
-        shell
-    }
-
-    #[test]
-    fn every_item_that_puts_on_a_big_shared_text_is_charged_its_parts_and_the_paragraphs_of_its_slot() {
-        let target = shape_with_a_text_of(1_000);
-        let shell = shell_that_puts_on_the_text();
-        let mut stamps = SheetStamps::default();
-        // One item: the part, the 1,000 paragraphs of 1 + (1 + 2) each, the slot's other sides, and the shape.
-        let copies = shape_copies(&target, &shell);
-        let (steps, bytes) = copy_cost(&mut stamps, &copies);
-        let paragraphs = 1_000 * 4 + 1 + 1 + 1;
-        assert!(steps >= paragraphs && steps <= paragraphs + 8, "{steps}");
-        assert!(bytes >= steps * COPY_BYTES, "each node is charged to the pool: {bytes}");
-        // The text is walked once, and every item is charged its copy: fifty items are fifty times the steps.
-        let before = stamp::steps();
-        let total: u64 = (0..50).map(|_| copy_cost(&mut stamps, &shape_copies(&target, &shell)).0).sum();
-        assert_eq!(total, 50 * steps);
-        assert_eq!(stamp::steps(), before, "the cost of the text is known: it is not walked again for each item");
-    }
-
-    #[test]
-    fn a_put_that_adds_nothing_to_the_text_or_the_foreign_data_is_charged_nothing_for_them() {
-        let target = shape_with_a_text_of(1_000);
-        // A shell with no text, no foreign data and no slot of the shape: the shape alone.
-        let (steps, _) = copy_cost(&mut SheetStamps::default(), &shape_copies(&target, &Shape::new(1)));
-        assert_eq!(steps, 1);
-        // A shell with a text whose slot carries data and no part: the slot is copied, and the parts are not.
-        let mut shell = Shape::new(1);
-        let mut text = Text::default();
-        text.ext.make_mut().odf.kept = Kept { raw: diacraft_doc::RawAttrs::from_pairs([("a", "1")]), ..Kept::default() };
-        shell.text = Some(Arc::new(text));
-        let (steps, _) = copy_cost(&mut SheetStamps::default(), &shape_copies(&target, &shell));
-        assert!(steps > 4_000, "the slot's paragraphs: {steps}");
-        // Foreign data: its slot is charged by the same function, when the shell has data for it.
-        let mut foreign_target = Shape::new(1);
-        let mut foreign = ForeignData::default();
-        for i in 0..300 {
-            foreign.ext.make_mut().vsdx.0.push((Arc::from(format!("k{i}")), Kept::default()));
-        }
-        foreign_target.foreign = Some(Arc::new(foreign));
-        let mut put = ForeignData::default();
-        put.ext.make_mut().odf.raw = diacraft_doc::RawAttrs::from_pairs([("a", "1")]);
-        let mut shell = Shape::new(1);
-        shell.foreign = Some(Arc::new(put));
-        let (steps, _) = copy_cost(&mut SheetStamps::default(), &shape_copies(&foreign_target, &shell));
-        assert!(steps >= 300, "the entries of the foreign data's slot: {steps}");
         assert_eq!(
             copy_cost(&mut SheetStamps::default(), &shape_copies(&foreign_target, &Shape::new(1))).0,
             1,

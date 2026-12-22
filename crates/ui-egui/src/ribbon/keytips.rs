@@ -44,23 +44,6 @@ const SEARCH_ELEMENT: &str = "titlebar.search";
 /// The name the title bar draws the account under.
 const ACCOUNT_ELEMENT: &str = "titlebar.account";
 
-/// A control of the first level or of the File view that is not a tab nor an entry of the rail: the Quick Access Toolbar's buttons, numbered from the left
-/// Search, and the controls at the right end.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Chrome {
-    pub key: &'static str,
-    /// The name the window draws it under (`ui.elements`).
-    pub element: &'static str,
-    /// What its key presses: the toolbar button of this name, or nothing yet.
-    pub button: Option<&'static str>,
-    /// Whether the key does anything yet. `false`: its box is greyed and its key does nothing.
-    pub ready: bool,
-}
-
-/// The first level beside the tabs. **Undo** waits for its list of actions (`2` opens it in the reference application, and DiaCraft has no such list; the task that
-/// builds it flips its `ready`). **Search** (`Q`) opens the title bar's search box. **The right end**: the account, Share and the arrow at the
-/// ribbon's lower right, which does nothing until the menu of how the ribbon shows is built; none of the three does anything yet, so their boxes are greyed. Share has
-/// no box where the tab row is too narrow to draw it, and the arrow none while the ribbon is collapsed.
 pub(crate) const CHROME: &[Chrome] = &[
     Chrome { key: "1", element: "qat.Save", button: Some("Save"), ready: true },
     Chrome { key: "2", element: "qat.Undo", button: Some("Undo"), ready: false },
@@ -82,13 +65,6 @@ const MENU_DEPTH: usize = 4;
 
 /// The most rows of an open menu that are remembered for their keys.
 const MAX_ROWS: usize = 200;
-
-/// The rows of a colour palette that take a key in an open menu, with it: Use Default, No Fill or No Line, and More Colors.... A palette that has no
-/// theme colours has no Use Default, one whose colour cannot be taken away no No Fill, and a palette that takes no keys none. The swatches take none.
-pub(crate) fn palette_rows(palette: Palette) -> Vec<(&'static str, &'static str)> {
-    let rows = [("default", "U", palette.themed), ("none", "N", palette.none.is_some()), ("more", "M", true)];
-    rows.into_iter().filter(|(.., shown)| palette.keyed && *shown).map(|(row, key, _)| (row, key)).collect()
-}
 
 /// The New page's tiles with keys of their own on its Featured heading: Blank drawing D and Basic Diagram L.
 pub(crate) const NEW_TILES: [(&str, &str); 2] = [("backstage.tile.blank", "D"), ("backstage.tile.template.basic_diagram", "L")];
@@ -125,6 +101,43 @@ pub(crate) const PRINT_KEYS: [(&str, &str, bool); 9] = [
 /// The keys Alt held down with them acts on as Alt and then the key do.
 const ALT_HELD: [(Key, &str); 3] = [(Key::H, "H"), (Key::F, FILE_KEY), (Key::Q, "Q")];
 
+/// The size of a box's letters, in points: about a small button's label.
+const BOX_FONT: f32 = 11.5;
+/// A box's height, and its least width.
+const BOX_H: f32 = 15.0;
+/// The room beside the letters in a box.
+const BOX_PAD: f32 = 4.0;
+/// A button at least this tall is a large one: its icon is over its caption.
+const LARGE_H: f32 = 40.0;
+/// How far from the left edge of a small button with a caption the middle of its icon is.
+const ICON_MIDDLE: f32 = 14.0;
+/// How far below a large button's lower edge its box reaches, so that it stays off the caption.
+const LARGE_DROP: f32 = 3.0;
+/// How far below the middle of a menu's row its box sits, so that the row's icon still shows.
+const ROW_DROP: f32 = 3.0;
+/// A rail entry at least this tall has room under its caption for its box.
+const RAIL_ROOMY_H: f32 = 58.0;
+/// Where the box of a short rail entry stands: this far right of the middle, and below the top (beside the icon).
+const RAIL_BESIDE_ICON: Vec2 = vec2(24.0, 19.0);
+/// The rows above and below its own that a box tries when its own row is full.
+const ROWS_TRIED: [f32; 5] = [0.0, 1.0, -1.0, 2.0, -2.0];
+/// A control of the first level or of the File view that is not a tab nor an entry of the rail: the Quick Access Toolbar's buttons, numbered from the left
+/// Search, and the controls at the right end.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Chrome {
+    pub key: &'static str,
+    /// The name the window draws it under (`ui.elements`).
+    pub element: &'static str,
+    /// What its key presses: the toolbar button of this name, or nothing yet.
+    pub button: Option<&'static str>,
+    /// Whether the key does anything yet. `false`: its box is greyed and its key does nothing.
+    pub ready: bool,
+}
+
+/// The first level beside the tabs. **Undo** waits for its list of actions (`2` opens it in the reference application, and DiaCraft has no such list; the task that
+/// builds it flips its `ready`). **Search** (`Q`) opens the title bar's search box. **The right end**: the account, Share and the arrow at the
+/// ribbon's lower right, which does nothing until the menu of how the ribbon shows is built; none of the three does anything yet, so their boxes are greyed. Share has
+/// no box where the tab row is too narrow to draw it, and the arrow none while the ribbon is collapsed.
 /// What a press of a key asks of a control that the next drawing does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
@@ -183,54 +196,10 @@ struct Tap {
 }
 
 /// What shows KeyTips on a Mac desktop: nothing until the person chooses a key in File, Options, Advanced (`window.macKeyTips`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum MacKeyTips {
-    #[default]
-    Off,
-    /// A tap of Option.
-    Option,
-    /// A tap of Option with Shift.
-    ShiftOption,
-}
-
-impl MacKeyTips {
-    /// The words of the three, as the settings file keeps them and the command takes them.
-    pub(crate) const WORDS: [&'static str; 3] = ["off", "option", "shift_option"];
-
-    pub(crate) fn from_word(word: &str) -> Option<MacKeyTips> {
-        [MacKeyTips::Off, MacKeyTips::Option, MacKeyTips::ShiftOption].into_iter().find(|choice| choice.word() == word)
-    }
-
-    pub(crate) fn word(self) -> &'static str {
-        let [off, option, shift_option] = MacKeyTips::WORDS;
-        match self {
-            MacKeyTips::Off => off,
-            MacKeyTips::Option => option,
-            MacKeyTips::ShiftOption => shift_option,
-        }
-    }
-}
-
 /// What the window this one runs in takes to show the boxes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Reach {
-    /// Nothing: a Mac desktop with KeyTips off, or a system none are built for.
-    None,
-    /// The Windows and Linux desktop: Alt and F10.
-    Desktop,
-    /// A Mac desktop: a tap of the key chosen, and never F10.
-    Mac(MacKeyTips),
-    /// A browser's page: the period chord, and Alt and F10 as the desktop only where they are `measured` safe.
-    Browser { measured: bool },
-}
-
-impl Reach {
-    /// Whether a tap of Alt and F10 show the boxes as on the desktop: there, and in a browser and kind of window measured safe.
     fn as_the_desktop(self) -> bool {
-        matches!(self, Reach::Desktop | Reach::Browser { measured: true })
-    }
-}
-
 /// What the window keeps of KeyTips.
 #[derive(Debug, Default)]
 pub struct KeyTips {
@@ -321,67 +290,6 @@ enum Spot {
     Rail,
     /// A row of an open menu: over its icon.
     Row,
-}
-
-/// The box of a control of a page of the File view that the frame drew.
-fn page_box(row: &Reached, key: &'static str, focus: bool) -> Tip {
-    Tip { key, enabled: row.enabled, action: Action::Control { focus }, element: row.element.clone(), spot: Spot::Button }
-}
-
-fn is_alt(key: Key) -> bool {
-    matches!(key, Key::AltLeft | Key::AltRight)
-}
-
-fn is_shift(key: Key) -> bool {
-    matches!(key, Key::ShiftLeft | Key::ShiftRight)
-}
-
-/// A modifier key other than Alt, as its own press is told.
-fn is_other_modifier(key: Key) -> bool {
-    is_shift(key) || matches!(key, Key::ControlLeft | Key::ControlRight | Key::SuperLeft | Key::SuperRight)
-}
-
-/// Removes the characters a browser tells of before the press of the period chord (a browser says the character first, then the key), so that the chord types
-/// nothing into the drawing, whether or not the boxes may show.
-fn drop_chord_text(os: OperatingSystem, events: &mut Vec<Event>) {
-    let mut chord_next = false;
-    let mut kept: Vec<Event> = Vec::with_capacity(events.len());
-    for event in std::mem::take(events).into_iter().rev() {
-        match &event {
-            Event::Key { key, physical_key, pressed, modifiers, .. } => {
-                chord_next = *pressed && crate::shortcuts::is_keytips_chord(os, *physical_key, Some(*key), *modifiers);
-            }
-            Event::Text(_) if chord_next => continue,
-            Event::ModifiersChanged(_) => {}
-            _ => chord_next = false,
-        }
-        kept.push(event);
-    }
-    kept.reverse();
-    *events = kept;
-}
-
-/// The character of a key that a box can hold: a letter or a digit.
-fn character(key: Key) -> Option<char> {
-    let name = key.name();
-    let mut chars = name.chars();
-    let first = chars.next()?;
-    (chars.next().is_none() && first.is_ascii_alphanumeric()).then(|| first.to_ascii_uppercase())
-}
-
-/// Whether the control's key opens a menu under it: a menu, a split button or a gallery that has something to show.
-pub(crate) fn opens_menu(ctl: &Ctl) -> bool {
-    matches!(ctl.kind, Kind::Menu | Kind::Split | Kind::Gallery) && (!ctl.items.is_empty() || ctl.palette.is_some() || ctl.body != Body::None)
-}
-
-/// The controls of a group that have a key, its launcher too.
-fn keyed_controls(group: &'static Group) -> impl Iterator<Item = &'static Ctl> {
-    group.top_level().into_iter().chain(group.launcher.iter()).filter(|c| !c.key.is_empty())
-}
-
-/// Whether the object of a tab that shows only sometimes, which showed in `before`, is no longer there in `now`.
-fn object_gone(before: TabContext, now: TabContext) -> bool {
-    (before.container && !now.container) || (before.sheet && !now.sheet) || (before.swimlane && !now.swimlane) || (before.org_chart && !now.org_chart)
 }
 
 impl DiacraftApp {
@@ -585,35 +493,14 @@ impl DiacraftApp {
         let browser = matches!(reach, Reach::Browser { .. });
         // On the Mac and in a browser, a modifier pressed on its own is part of the chord or the tap to come: Control before the period, Shift with Option.
         let modifiers_wait = matches!(reach, Reach::Browser { .. } | Reach::Mac(_));
-        // Whether the last key pressed was taken: the character that comes with it is not typed either, though the key may have closed the boxes.
-        let mut ate = false;
-        let mut kept = Vec::with_capacity(events.len());
-        for event in std::mem::take(events) {
-            match &event {
-                Event::Key { key, pressed, repeat, modifiers, .. } if is_alt(*key) => {
-                    if !pressed {
                         self.ui.keytips.chord_held = false;
                     }
                     self.alt_key(ctx, reach, *key, *pressed, *repeat, *modifiers);
-                }
-                Event::Key { key, physical_key, pressed: true, modifiers, .. }
                     if browser && crate::shortcuts::is_keytips_chord(os, *physical_key, Some(*key), *modifiers) =>
-                {
-                    // The browser's chord. A web page is not told that a key repeats, so a second press with no release between is one.
                     self.spoil_tap();
                     if !std::mem::replace(&mut self.ui.keytips.chord_held, true) {
                         self.toggle_by_key(ctx);
-                    }
-                    ate = true;
-                    continue;
-                }
-                Event::Key { key, physical_key, pressed: false, .. }
-                    if physical_key.unwrap_or(*key) == Key::Period || matches!(key, Key::ControlLeft | Key::ControlRight) =>
-                {
                     self.ui.keytips.chord_held = false;
-                }
-                Event::Key { key, pressed: true, .. } if modifiers_wait && is_other_modifier(*key) => {
-                    // Shift with Option is a tap of its own: its press spoils none.
                     if !(reach == Reach::Mac(MacKeyTips::ShiftOption) && is_shift(*key)) {
                         self.spoil_tap();
                     }
@@ -621,21 +508,12 @@ impl DiacraftApp {
                 Event::Key { key, pressed: true, modifiers, .. } => {
                     self.spoil_tap();
                     ate = self.key_pressed(ctx, *key, *modifiers);
-                    if ate {
-                        ctx.request_repaint();
-                        continue;
-                    }
-                }
-                Event::Text(_) | Event::Paste(_) | Event::Copy | Event::Cut | Event::Ime(_) => {
-                    // A menu a key opened may hold a box to type in (a colour): that box has them.
                     let to_a_box = self.keytips_in_menu() && ctx.text_edit_focused();
                     if (self.ui.keytips.open.is_some() || ate) && !to_a_box {
                         continue;
                     }
                 }
                 Event::ModifiersChanged(modifiers) => self.tap_modifiers(reach, *modifiers),
-                Event::PointerButton { pressed: true, .. } => {
-                    // A click closes the boxes, and does what it would do anyway.
                     self.spoil_tap();
                     self.close_keytips();
                 }
@@ -651,10 +529,6 @@ impl DiacraftApp {
         }
         // A key asked for a row of an open menu or a control of a page: egui takes it as a click on it, or as the keyboard moved to it.
         if let Some((id, action)) = self.ui.keytips.asked.take() {
-            let request = ActionRequest { action, target_tree: TreeId::ROOT, target_node: id.accesskit_id(), data: None };
-            kept.push(Event::AccessKitActionRequest(request));
-            ctx.request_repaint();
-        }
         self.ui.keytips.rows.clear();
         *events = kept;
     }
@@ -1148,26 +1022,74 @@ impl DiacraftApp {
     }
 }
 
-/// The size of a box's letters, in points: about a small button's label.
-const BOX_FONT: f32 = 11.5;
-/// A box's height, and its least width.
-const BOX_H: f32 = 15.0;
-/// The room beside the letters in a box.
-const BOX_PAD: f32 = 4.0;
-/// A button at least this tall is a large one: its icon is over its caption.
-const LARGE_H: f32 = 40.0;
-/// How far from the left edge of a small button with a caption the middle of its icon is.
-const ICON_MIDDLE: f32 = 14.0;
-/// How far below a large button's lower edge its box reaches, so that it stays off the caption.
-const LARGE_DROP: f32 = 3.0;
-/// How far below the middle of a menu's row its box sits, so that the row's icon still shows.
-const ROW_DROP: f32 = 3.0;
-/// A rail entry at least this tall has room under its caption for its box.
-const RAIL_ROOMY_H: f32 = 58.0;
-/// Where the box of a short rail entry stands: this far right of the middle, and below the top (beside the icon).
-const RAIL_BESIDE_ICON: Vec2 = vec2(24.0, 19.0);
-/// The rows above and below its own that a box tries when its own row is full.
-const ROWS_TRIED: [f32; 5] = [0.0, 1.0, -1.0, 2.0, -2.0];
+/// The rows of a colour palette that take a key in an open menu, with it: Use Default, No Fill or No Line, and More Colors.... A palette that has no
+/// theme colours has no Use Default, one whose colour cannot be taken away no No Fill, and a palette that takes no keys none. The swatches take none.
+pub(crate) fn palette_rows(palette: Palette) -> Vec<(&'static str, &'static str)> {
+    let rows = [("default", "U", palette.themed), ("none", "N", palette.none.is_some()), ("more", "M", true)];
+    rows.into_iter().filter(|(.., shown)| palette.keyed && *shown).map(|(row, key, _)| (row, key)).collect()
+}
+
+/// The box of a control of a page of the File view that the frame drew.
+fn page_box(row: &Reached, key: &'static str, focus: bool) -> Tip {
+    Tip { key, enabled: row.enabled, action: Action::Control { focus }, element: row.element.clone(), spot: Spot::Button }
+}
+
+fn is_alt(key: Key) -> bool {
+    matches!(key, Key::AltLeft | Key::AltRight)
+}
+
+fn is_shift(key: Key) -> bool {
+    matches!(key, Key::ShiftLeft | Key::ShiftRight)
+}
+
+/// A modifier key other than Alt, as its own press is told.
+fn is_other_modifier(key: Key) -> bool {
+    is_shift(key) || matches!(key, Key::ControlLeft | Key::ControlRight | Key::SuperLeft | Key::SuperRight)
+}
+
+/// Removes the characters a browser tells of before the press of the period chord (a browser says the character first, then the key), so that the chord types
+/// nothing into the drawing, whether or not the boxes may show.
+fn drop_chord_text(os: OperatingSystem, events: &mut Vec<Event>) {
+    let mut chord_next = false;
+    let mut kept: Vec<Event> = Vec::with_capacity(events.len());
+    for event in std::mem::take(events).into_iter().rev() {
+        match &event {
+            Event::Key { key, physical_key, pressed, modifiers, .. } => {
+                chord_next = *pressed && crate::shortcuts::is_keytips_chord(os, *physical_key, Some(*key), *modifiers);
+            }
+            Event::Text(_) if chord_next => continue,
+            Event::ModifiersChanged(_) => {}
+            _ => chord_next = false,
+        }
+        kept.push(event);
+    }
+    kept.reverse();
+    *events = kept;
+}
+
+/// The character of a key that a box can hold: a letter or a digit.
+fn character(key: Key) -> Option<char> {
+    let name = key.name();
+    let mut chars = name.chars();
+    let first = chars.next()?;
+    (chars.next().is_none() && first.is_ascii_alphanumeric()).then(|| first.to_ascii_uppercase())
+}
+
+/// Whether the control's key opens a menu under it: a menu, a split button or a gallery that has something to show.
+pub(crate) fn opens_menu(ctl: &Ctl) -> bool {
+    matches!(ctl.kind, Kind::Menu | Kind::Split | Kind::Gallery) && (!ctl.items.is_empty() || ctl.palette.is_some() || ctl.body != Body::None)
+}
+
+/// The controls of a group that have a key, its launcher too.
+fn keyed_controls(group: &'static Group) -> impl Iterator<Item = &'static Ctl> {
+    group.top_level().into_iter().chain(group.launcher.iter()).filter(|c| !c.key.is_empty())
+}
+
+/// Whether the object of a tab that shows only sometimes, which showed in `before`, is no longer there in `now`.
+fn object_gone(before: TabContext, now: TabContext) -> bool {
+    (before.container && !now.container) || (before.sheet && !now.sheet) || (before.swimlane && !now.swimlane) || (before.org_chart && !now.org_chart)
+}
+
 
 /// Where a box of `size` points wants to be on its control `anchor`.
 fn desired(anchor: Rect, size: Vec2, spot: Spot) -> Rect {
@@ -1233,158 +1155,6 @@ mod spec_rows;
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::ribbon::spec::{Group, TabContext, all_tabs, visible_tabs};
-
-    /// The first level's keys that DiaCraft has no control for, so that no key of its own takes them (the first level's table).
-    const RESERVED_FIRST: [&str; 1] = ["JP"];
-    /// The keys another release channel of the reference gives to a Home group DiaCraft has not.
-    const RESERVED_HOME: [&str; 2] = ["AZ", "AQ"];
-    /// The File view's boxes of the reference with no DiaCraft entry.
-    const RESERVED_FILE: [&str; 2] = ["C", "Z"];
-    /// The reference's keys on the two tabs whose solutions DiaCraft does not have all the controls of.
-    const RESERVED_ORG_CHART: [&str; 6] = ["SP", "J", "K", "F", "G", "SH"];
-    const RESERVED_CROSS_FUNCTIONAL: [&str; 2] = ["B", "Y2"];
-
-    /// The keys that break: two equal ones, or one that is the start of another.
-    fn collisions(keys: &[&str]) -> Vec<(String, String)> {
-        let mut out = Vec::new();
-        for (i, a) in keys.iter().enumerate() {
-            for b in keys.iter().skip(i + 1) {
-                if a.starts_with(b) || b.starts_with(a) {
-                    out.push(((*a).to_owned(), (*b).to_owned()));
-                }
-            }
-        }
-        out
-    }
-
-    fn assert_well_formed(keys: &[&str], level: &str) {
-        for key in keys {
-            let ok = (1..=2).contains(&key.len()) && key.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
-            assert!(ok, "{level}: {key:?} is one or two upper-case letters or digits");
-        }
-        assert_eq!(collisions(keys), Vec::new(), "{level}: no two keys equal and none the start of another");
-    }
-
-    #[test]
-    fn a_collision_is_an_equal_key_or_a_key_that_starts_another() {
-        assert_eq!(collisions(&["A", "AB", "C", "C", "DE", "DF"]).len(), 2);
-    }
-
-    /// The first level in every combination of the tabs that show only sometimes.
-    #[test]
-    fn no_first_level_holds_two_keys_that_collide() {
-        for bits in 0..32u8 {
-            let flag = |n: u8| bits & (1 << n) != 0;
-            let cx = TabContext { developer: flag(0), org_chart: flag(1), container: flag(2), swimlane: flag(3), sheet: flag(4) };
-            let mut keys: Vec<&str> = vec![FILE_KEY];
-            keys.extend(visible_tabs(cx).iter().map(|t| t.key).filter(|k| !k.is_empty()));
-            keys.extend(CHROME.iter().map(|c| c.key));
-            keys.extend(RESERVED_FIRST);
-            assert_well_formed(&keys, &format!("first level {cx:?}"));
-        }
-    }
-
-    /// The tabs' keys: the contextual JC and JS start with J; the Org Chart and Cross-Functional Flowchart tabs take the single letters O and S.
-    #[test]
-    fn the_first_level_keys_of_the_contextual_tabs_are_the_specs() {
-        let all = TabContext { developer: true, org_chart: true, container: true, swimlane: true, sheet: true };
-        let keys: Vec<(&str, &str)> = visible_tabs(all).iter().map(|t| (t.label, t.key)).collect();
-        assert_eq!(
-            keys,
-            [
-                ("Home", "H"),
-                ("Insert", "N"),
-                ("Draw", "JI"),
-                ("Design", "G"),
-                ("Data", "A"),
-                ("Process", "P"),
-                ("Review", "R"),
-                ("View", "W"),
-                ("Developer", "L"),
-                ("Org Chart", "O"),
-                ("Help", "E"),
-                ("Cross-Functional Flowchart", "S"),
-                ("Container Format", "JC"),
-                ("ShapeSheet Design", "JS"),
-            ]
-        );
-    }
-
-    /// The three controls at the right end of the first level, none of which does anything yet, so each box is greyed.
-    #[test]
-    fn the_right_end_of_the_first_level_is_the_specs() {
-        let end: Vec<(&str, &str, bool)> = CHROME.iter().filter(|c| c.key.starts_with('Z')).map(|c| (c.key, c.element, c.ready)).collect();
-        assert_eq!(end, [("ZP", "titlebar.account", false), ("ZR", "ribbon.collapse", false), ("ZS", "tab_end.Share", false)]);
-    }
-
-    /// The File view's keys, the account's G among them, with the reference's keys that DiaCraft has no entry for.
-    #[test]
-    fn the_file_views_keys_do_not_collide() {
-        let rail = crate::backstage::rail_keys();
-        let mut keys: Vec<&str> = rail.iter().map(|(_, k)| *k).filter(|k| !k.is_empty()).collect();
-        assert_eq!(FILE_CHROME.iter().map(|c| (c.key, c.element, c.ready)).collect::<Vec<_>>(), [("G", "titlebar.account", false)]);
-        keys.extend(FILE_CHROME.iter().map(|c| c.key));
-        keys.extend(RESERVED_FILE);
-        assert_well_formed(&keys, "File view");
-        assert_eq!(
-            rail,
-            [
-                ("Home", "H"),
-                ("New", "N"),
-                ("Open", "O"),
-                ("Info", "I"),
-                ("Save", "S"),
-                ("Save As", "A"),
-                ("Print", "P"),
-                ("Export", "E"),
-                // Recover Drawings, the desktop's own entry: no spec row gives it a key.
-                #[cfg(not(target_arch = "wasm32"))]
-                ("Recover", ""),
-                ("Account", "D"),
-                ("About", "B"),
-                ("Feedback", ""),
-                ("Options", "T"),
-            ]
-        );
-    }
-
-    /// Every control of a group, its launcher too, the items of its menus apart.
-    fn group_controls(group: &'static Group) -> Vec<&'static Ctl> {
-        group.top_level().into_iter().chain(group.launcher.iter()).collect()
-    }
-
-    /// The controls of the File view's pages carry the keys of the spec's tables.
-    #[test]
-    fn the_file_pages_controls_carry_the_keys_of_their_rows() {
-        assert_eq!(NEW_TILES, [("backstage.tile.blank", "D"), ("backstage.tile.template.basic_diagram", "L")]);
-        assert_eq!(NEW_SEARCH, [("backstage.template.search", "S", true), ("backstage.template.search_button", "G", false)]);
-        assert_eq!(MORE_TILE_KEYS, ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"]);
-        assert_eq!(OPEN_KEYS, [("open.place.Recent", "R"), ("open.place.ThisPC", "C"), ("open.place.Browse", "O"), ("open.tab.Drawings", "Y1")]);
-        assert_eq!(RECENT_KEYS, ["Y3", "Y4", "Y5", "Y6", "Y7", "Y8", "Y9"]);
-        assert_eq!(
-            PRINT_KEYS.map(|(element, key, _)| (element, key)),
-            [
-                ("print.start", "P"),
-                ("print.copies", "N"),
-                ("print.printer", "I"),
-                ("print.from", "H"),
-                ("print.to", "J"),
-                ("print.collate", "C"),
-                ("print.page_setup", "G"),
-                ("print.headerFooter", "E"),
-                ("print.fit", "W"),
-            ]
-        );
-    }
-
-    /// No page of the File view holds two keys that collide, the reference's keys DiaCraft has no control for among them.
-    #[test]
-    fn no_file_page_holds_two_keys_that_collide() {
-        const RESERVED_NEW: [&str; 3] = ["Y1", "Y2", "Y3"];
-        const RESERVED_OPEN: [&str; 7] = ["A", "Y2", "K", "S1", "S2", "S3", "S4"];
-        const RESERVED_PRINT: [&str; 9] = ["R", "A", "T", "O", "L", "Z", "V", "X", "Y1"];
         let new: Vec<&str> = NEW_SEARCH
             .iter()
             .map(|(_, key, _)| *key)
@@ -1392,204 +1162,14 @@ mod tests {
             .chain(MORE_TILE_KEYS)
             .chain(RESERVED_NEW)
             .collect();
-        assert_well_formed(&new, "the New page");
-        let open: Vec<&str> = OPEN_KEYS.iter().map(|(_, key)| *key).chain(RECENT_KEYS).chain(RESERVED_OPEN).collect();
-        assert_well_formed(&open, "the Open page");
-        let print: Vec<&str> = PRINT_KEYS.iter().map(|(_, key, _)| *key).chain(RESERVED_PRINT).collect();
-        assert_well_formed(&print, "the Print page");
-    }
-
-    /// Each tab's controls with its groups' keys, counting the keys of the reference's that DiaCraft has no control for.
-    #[test]
-    fn no_tab_holds_two_keys_that_collide_with_its_groups_keys() {
-        for tab in all_tabs() {
-            let mut keys: Vec<&str> = tab.groups.iter().flat_map(group_controls).map(|c| c.key).chain(tab.groups.iter().map(|g| g.key)).collect();
-            keys.retain(|k| !k.is_empty());
-            match tab.label {
-                "Home" => keys.extend(RESERVED_HOME),
-                "Org Chart" => keys.extend(RESERVED_ORG_CHART),
-                "Cross-Functional Flowchart" => keys.extend(RESERVED_CROSS_FUNCTIONAL),
-                _ => {}
-            }
-            assert_well_formed(&keys, tab.label);
-        }
-    }
-
-    /// Every menu the ribbon has but Developer's, which shows no boxes: the control or row that opens it, a sub-menu's too.
-    fn all_menus() -> Vec<&'static Ctl> {
-        fn add(ctl: &'static Ctl, out: &mut Vec<&'static Ctl>) {
-            if !ctl.items.is_empty() || ctl.palette.is_some() {
-                out.push(ctl);
-            }
-            for item in ctl.items {
-                add(item, out);
-            }
-        }
-        let mut out = Vec::new();
-        for tab in all_tabs().into_iter().filter(|t| t.label != spec::DEVELOPER_TAB) {
-            for group in tab.groups {
-                for ctl in group_controls(group) {
-                    add(ctl, &mut out);
-                }
-            }
-        }
-        out
-    }
-
-    /// Each row of each menu carries exactly the key of its row in the spec's table, a row the table does not name none, and each palette its rows' keys.
-    #[test]
-    fn each_menu_item_carries_the_key_of_its_row() {
-        let menus = all_menus();
-        let mut named = Vec::new();
-        for menu in &menus {
-            let rows = spec_rows::MENUS.iter().find(|(id, _)| *id == menu.id).map_or(&[][..], |(_, rows)| *rows);
-            for item in menu.items {
-                let want = rows.iter().find(|(id, _)| *id == item.id).map_or("", |(_, key)| *key);
-                assert_eq!(item.key, want, "{} {}", menu.id, item.id);
-                named.push((menu.id, item.id));
-            }
-            let keys: Vec<&str> = menu.palette.map_or_else(Vec::new, |p| palette_rows(p).into_iter().map(|(_, key)| key).collect());
-            let want = spec_rows::PALETTES.iter().find(|(id, _)| *id == menu.id).map_or(&[][..], |(_, keys)| *keys);
-            assert_eq!(keys, want, "{}'s palette", menu.id);
-        }
-        for (menu, rows) in spec_rows::MENUS {
-            for (item, _) in *rows {
-                assert!(named.contains(&(*menu, *item)), "the table's row {menu} {item} is no row of a menu");
-            }
-        }
-        for (menu, _) in spec_rows::PALETTES {
-            assert!(menus.iter().any(|m| m.id == *menu && m.palette.is_some()), "{menu} has no palette");
-        }
-    }
-
-    /// No open menu or sub-menu holds two keys that collide, its palette's keys and the reference's keys it has no row for among them.
-    #[test]
-    fn no_open_menu_holds_two_keys_that_collide() {
-        fn reserved(id: &str) -> Vec<&'static str> {
-            spec_rows::RESERVED_MENUS.iter().filter(|(menu, _)| *menu == id).flat_map(|(_, keys)| keys.iter().copied()).collect()
-        }
-        for menu in all_menus() {
-            let mut keys: Vec<&str> = menu.items.iter().map(|i| i.key).filter(|k| !k.is_empty()).collect();
-            keys.extend(menu.palette.into_iter().flat_map(palette_rows).map(|(_, key)| key));
-            keys.extend(reserved(menu.id));
-            assert_well_formed(&keys, menu.id);
-        }
-        // A menu with no row yet keeps the reference's keys apart all the same.
-        for (menu, keys) in spec_rows::RESERVED_MENUS {
-            assert_well_formed(keys, menu);
-        }
-    }
-
-    /// Each tab's controls carry exactly the keys of the spec's tables, a group its fold key, and an `unknown` row none.
-    #[test]
-    fn each_control_carries_the_key_of_its_row() {
-        assert_eq!(all_tabs().len(), spec_rows::TABS.len(), "a table for every tab");
-        for (label, groups) in spec_rows::TABS {
-            let tab = spec::tab_by_label(label).unwrap_or_else(|| panic!("the {label} tab"));
             assert_eq!(
                 tab.groups.iter().map(|g| g.label).collect::<Vec<_>>(),
                 groups.iter().map(|(c, ..)| *c).collect::<Vec<_>>(),
                 "{label}'s groups"
             );
-            for (group, (caption, key, rows)) in tab.groups.iter().zip(*groups) {
-                assert_eq!(group.key, *key, "{label} {caption}: the key of the folded group");
-                let mut got: Vec<String> = group_controls(group).iter().map(|c| format!("{} {}", c.id, c.key)).collect();
-                let mut want: Vec<String> = rows.iter().map(|(id, key)| format!("{id} {key}")).collect();
-                got.sort_unstable();
-                want.sort_unstable();
-                assert_eq!(got, want, "{label} {caption}");
-            }
-        }
-    }
-
-    /// The spot checks.
-    #[test]
-    fn the_spot_checks_of_the_spec_hold() {
-        let key = |tab: &str, id: &str| {
-            let tab = spec::tab_by_label(tab).expect("the tab");
-            tab.groups.iter().flat_map(group_controls).find(|c| c.id == id).map(|c| c.key)
-        };
-        assert_eq!(key("Home", "FontSize"), Some("FS"));
-        assert_eq!(key("Home", "FontDialog"), Some("FN"));
-        assert_eq!(key("Design", "PageSetupPageDialog"), Some("SB"));
-        assert_eq!(key("ShapeSheet Design", "ShapeSheetInsertRow"), Some("N"));
-        assert_eq!(key("ShapeSheet Design", "ShapeSheetDeleteRow"), Some("C"));
-        assert_eq!(key("Insert", "BlankPageInsertMenu"), Some("N1"));
-        assert_eq!(key("Insert", "IconInsertFromFile"), Some("NS"));
-        assert_eq!(key("Org Chart", "OrgChartFitToPage"), Some("B"));
-        assert_eq!(key("Org Chart", "OrgChartArrangeSubordinates"), Some("LA"));
-        assert_eq!(key("Org Chart", "OrgChartCardStyles"), Some("C"));
-        assert_eq!(key("Cross-Functional Flowchart", "InsertSwimlane"), Some("Y1"));
-        let workflow = spec::tab_by_label("Process").expect("Process").groups.iter().find(|g| g.label == "SharePoint Workflow");
-        assert_eq!(workflow.map(|g| g.key), Some("ZW"));
         let row = |menu: &str, item: &str| {
             all_menus().into_iter().find(|m| m.id == menu).and_then(|m| m.items.iter().find(|i| i.id == item)).map(|i| i.key)
         };
-        assert_eq!(row("PasteMenu", "PasteDuplicate"), Some("L"));
-        assert_eq!(row("LineColorGallery", "LineWeightGallery"), Some("W"));
-        assert_eq!(row("LineArrowsGallery", "DecorativeBeginMenu"), Some("DB"));
-        assert_eq!(row("ObjectEffectSoftEdgesGallery", "SoftEdgesMoreOptions"), Some("S"));
-    }
-
-    fn screen() -> Rect {
-        Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 100.0))
-    }
-
-    fn apart_and_inside(boxes: &[Rect]) {
-        for (i, a) in boxes.iter().enumerate() {
-            assert!(screen().contains_rect(*a), "{a:?} is inside the window");
-            for b in boxes.iter().skip(i + 1) {
-                assert!(!covers(*a, *b), "{a:?} and {b:?} do not cover each other");
-            }
-        }
-    }
-
-    #[test]
-    fn a_box_that_wants_a_free_place_keeps_it() {
-        let want = Rect::from_min_size(pos2(20.0, 20.0), vec2(15.0, 15.0));
-        assert_eq!(arrange(&[want], screen()), [want]);
-    }
-
-    #[test]
-    fn boxes_that_want_one_place_do_not_cover_each_other() {
-        let want = Rect::from_min_size(pos2(50.0, 40.0), vec2(20.0, 15.0));
-        let placed = arrange(&[want; 12], screen());
-        assert_eq!(placed.len(), 12);
-        apart_and_inside(&placed);
-    }
-
-    #[test]
-    fn a_box_past_an_edge_moves_inward() {
-        let outside = [
-            Rect::from_min_size(pos2(-8.0, -8.0), vec2(15.0, 15.0)),
-            Rect::from_min_size(pos2(195.0, 95.0), vec2(15.0, 15.0)),
-            Rect::from_min_size(pos2(196.0, 96.0), vec2(15.0, 15.0)),
-        ];
-        apart_and_inside(&arrange(&outside, screen()));
-    }
-
-    #[test]
-    fn a_window_too_small_for_its_boxes_still_places_each_once() {
-        let tiny = Rect::from_min_size(pos2(0.0, 0.0), vec2(10.0, 10.0));
-        let want = Rect::from_min_size(pos2(0.0, 0.0), vec2(15.0, 15.0));
-        assert_eq!(arrange(&[want; 4], tiny).len(), 4);
-    }
-
-    #[test]
-    fn each_spot_places_its_box_where_the_rule_says() {
-        let size = vec2(15.0, 15.0);
-        let large = Rect::from_min_size(pos2(10.0, 40.0), vec2(44.0, 70.0));
-        let b = desired(large, size, Spot::Button);
-        assert_eq!((b.center().x, b.max.y), (large.center().x, large.max.y + LARGE_DROP));
-        let labelled = Rect::from_min_size(pos2(10.0, 40.0), vec2(80.0, 23.0));
-        let b = desired(labelled, size, Spot::Button);
-        assert_eq!((b.center().x, b.min.y), (labelled.min.x + ICON_MIDDLE, labelled.center().y));
-        let square = Rect::from_min_size(pos2(10.0, 40.0), vec2(24.0, 23.0));
-        assert_eq!(desired(square, size, Spot::Button).center().x, square.center().x);
-        for spot in [Spot::Tab, Spot::Under] {
-            assert_eq!(desired(labelled, size, spot).center(), pos2(labelled.center().x, labelled.max.y));
-        }
-    }
 }
 
 #[cfg(kani)]

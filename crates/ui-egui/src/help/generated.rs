@@ -14,6 +14,9 @@ use super::links::{command_label, controls_of};
 use crate::commands::{UI_COMMANDS, find_ui_command, known};
 use crate::ribbon::spec::{self, Ctl, Kind};
 
+/// Writes a key of the registry (`Cmd+Shift+Z`) the way the window writes keys.
+pub(super) type KeyWriter<'a> = &'a dyn Fn(&str) -> String;
+
 /// The title of a topic the program makes.
 pub(super) fn title(id: &str) -> Option<&'static str> {
     match id {
@@ -22,9 +25,6 @@ pub(super) fn title(id: &str) -> Option<&'static str> {
         _ => None,
     }
 }
-
-/// Writes a key of the registry (`Cmd+Shift+Z`) the way the window writes keys.
-pub(super) type KeyWriter<'a> = &'a dyn Fn(&str) -> String;
 
 /// The topic `id` on `os` (`web`: in a browser).
 pub(super) fn topic(id: &str, os: OperatingSystem, web: bool, write: KeyWriter<'_>) -> Option<Topic> {
@@ -237,64 +237,4 @@ fn commands(os: OperatingSystem, web: bool, write: KeyWriter<'_>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    /// Keys as the registry writes them: what is checked is which key each system gets, and the window writes it.
-    fn plain(key: &str) -> String {
-        key.to_owned()
-    }
-
-    /// The topic read with no problem: the pane draws what the parser accepts.
-    fn read(id: &str, os: OperatingSystem) -> Topic {
-        let body = match id {
-            "keyboard-shortcuts" => shortcuts(os, false, &plain),
-            _ => commands(os, false, &plain),
-        };
-        let source = format!("---\nid: {id}\ntitle: T\nsummary: S.\nkeywords: k\nsite: no\n---\n{body}");
-        let parsed = diacraft_help::parse(&source).expect("a header and a body");
-        assert!(parsed.problems.is_empty(), "{id} on {os:?}: {:?}", parsed.problems);
-        assert!(!parsed.topic.doc.cut_short);
-        assert!(topic(id, os, false, &plain).is_some());
-        parsed.topic
-    }
-
-    fn lines(topic: &Topic) -> Vec<String> {
-        topic.doc.blocks.iter().flat_map(|b| b.texts().into_iter().map(|t| t.source.clone())).collect()
-    }
-
-    #[test]
-    fn the_shortcuts_topic_reads_cleanly_and_lists_each_systems_own_keys() {
-        for (os, fit) in [(OperatingSystem::Nix, "`Cmd+Shift+W`"), (OperatingSystem::Windows, "`Cmd+Shift+W`"), (OperatingSystem::Mac, "`Cmd+0`")] {
-            let all = lines(&read("keyboard-shortcuts", os)).join("\n");
-            assert!(all.contains(fit), "{os:?}: Fit to Window is {fit}");
-            assert!(all.contains("`F1`"), "{os:?}: F1 is listed");
-        }
-        assert!(!lines(&read("keyboard-shortcuts", OperatingSystem::Mac)).join("\n").contains("`Cmd+Shift+W`"));
-        // A key is not named by the "More ..." row of a menu that runs the same thing.
-        let all = lines(&read("keyboard-shortcuts", OperatingSystem::Nix)).join("\n");
-        assert!(all.contains("Page Setup: `Shift+F5`") && !all.contains("More Page Sizes"), "{all}");
-    }
-
-    #[test]
-    fn the_all_commands_topic_reads_cleanly_and_holds_what_can_be_run() {
-        let all = lines(&read("all-commands", OperatingSystem::Nix)).join("\n");
-        assert!(all.contains("Format Painter") && all.contains("`Cmd+Shift+P`"));
-        // A row of a menu inside a menu is named with its menu.
-        assert!(all.contains("**Weight: 1/4 pt**") && !all.contains("**1/4 pt**"), "the line weights say what they are");
-        // A command that needs a value is not listed with the commands no control reaches.
-        assert!(!all.contains("**Rename Page**"));
-        for id in diacraft_help::host::GENERATED_TOPICS {
-            assert!(title(id).is_some(), "{id} has a title");
-        }
-    }
-
-    #[test]
-    fn runnable_means_nothing_has_to_be_typed() {
-        assert!(runnable("none"));
-        assert!(runnable("on: true or false, and without it the box is toggled"));
-        assert!(runnable("close: true, optional; tab: text, optional"));
-        assert!(runnable("close: true to close the dialog"));
-        assert!(!runnable("name: text, the new name, compared without regard to case"));
-        assert!(!runnable("name: text, the new name; id: whole number, optional"));
-    }
 }

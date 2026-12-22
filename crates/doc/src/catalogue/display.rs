@@ -38,87 +38,6 @@ use std::sync::OnceLock;
 
 use crate::sheet_ref::SheetRef;
 
-/// What a section of the index is to a sheet: a display group, whose cells sit directly under the sheet, or a section of rows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SectionKind {
-    /// A display group: one line a cell, the cells directly under the sheet (the index's rows `one`).
-    Cells,
-    /// A section of rows: a table, one line a row, in a `Section` element of a file.
-    Rows,
-}
-
-/// The kinds of sheet a section can be inserted on and deleted from. A master's page sheet holds what a page's does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SheetKind {
-    /// A shape: a group, a guide, a foreign object, a master's shape.
-    Shape,
-    /// A page, or a master's page sheet.
-    Page,
-    /// The document.
-    Document,
-    /// A style.
-    Style,
-}
-
-impl SheetKind {
-    /// The kind of the sheet `sheet` names.
-    pub fn of(sheet: &SheetRef) -> SheetKind {
-        match sheet {
-            SheetRef::Shape(_) => SheetKind::Shape,
-            SheetRef::Page(_) | SheetRef::Master(_) => SheetKind::Page,
-            SheetRef::Document => SheetKind::Document,
-            SheetRef::Style(_) => SheetKind::Style,
-        }
-    }
-}
-
-/// What a section allows. The design gives one column for the rows added and deleted and one for the section inserted and deleted,
-/// so [`SectionRules::insertable`] and [`SectionRules::deletable`] are equal in every section today; they are two fields so that a ruling can
-/// split them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SectionRules {
-    /// Rows can be added to the section, and deleted from it. `false` where the text makes the rows, or the section is one row of cells.
-    pub rows_addable: bool,
-    /// The section can be inserted, on the kinds of sheet in `kinds`.
-    pub insertable: bool,
-    /// The section can be deleted, on the kinds of sheet in `kinds`. `false` for Shape Transform: a shape always has one.
-    pub deletable: bool,
-    /// The kinds of sheet the section can be inserted on and deleted from; empty where it cannot be.
-    pub kinds: &'static [SheetKind],
-    /// Rows past this many are ignored by whatever reads the section (the index says so of the two gradients' tenth stop). A row can still be
-    /// added past it, and the answer says so.
-    pub row_limit: Option<u32>,
-}
-
-impl SectionRules {
-    /// Whether the section can be inserted on a sheet of `kind`.
-    pub fn can_insert_on(&self, kind: SheetKind) -> bool {
-        self.insertable && self.kinds.contains(&kind)
-    }
-
-    /// Whether the section can be deleted from a sheet of `kind`.
-    pub fn can_delete_on(&self, kind: SheetKind) -> bool {
-        self.deletable && self.kinds.contains(&kind)
-    }
-}
-
-/// One section of the index's Sections table.
-#[derive(Debug)]
-pub struct DisplaySection {
-    /// The index's name for the section (`Shape Transform`, `Shape Data`): what a window titles it.
-    pub label: &'static str,
-    /// The `N` of the `Section` element a file holds its rows in (`Property` for Shape Data, `Annotation` for the indexed rows of the comments kept for
-    /// `.vsd`, the index's D17); `None` for a display group.
-    pub element: Option<&'static str>,
-    /// A display group or a section of rows.
-    pub kind: SectionKind,
-    /// What may be added to it and deleted from it.
-    pub rules: SectionRules,
-    /// Its cells in the window's order (the cells the window lays out first, in its order) and the index's for the rest: for a display group
-    /// the cells directly under the sheet, for a section of rows the cells a row holds (and a Geometry section's own five, which come first).
-    pub cells: &'static [&'static str],
-}
-
 /// The most rows of a gradient the application reads (the index: "rows past the tenth are ignored").
 const MAX_GRADIENT_STOPS: u32 = 10;
 
@@ -773,6 +692,34 @@ pub const SECTION_SPELLINGS: &[(&str, &str)] = &[
     ("Tabs", "Tabs"),
     ("User", "User"),
 ];
+
+/// What a section of the index is to a sheet: a display group, whose cells sit directly under the sheet, or a section of rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SectionKind {
+    /// A display group: one line a cell, the cells directly under the sheet (the index's rows `one`).
+    Cells,
+    /// A section of rows: a table, one line a row, in a `Section` element of a file.
+    Rows,
+}
+
+/// so [`SectionRules::insertable`] and [`SectionRules::deletable`] are equal in every section today; they are two fields so that a ruling can
+/// split them.
+/// One section of the index's Sections table.
+#[derive(Debug)]
+pub struct DisplaySection {
+    /// The index's name for the section (`Shape Transform`, `Shape Data`): what a window titles it.
+    pub label: &'static str,
+    /// The `N` of the `Section` element a file holds its rows in (`Property` for Shape Data, `Annotation` for the indexed rows of the comments kept for
+    /// `.vsd`, the index's D17); `None` for a display group.
+    pub element: Option<&'static str>,
+    /// A display group or a section of rows.
+    pub kind: SectionKind,
+    /// What may be added to it and deleted from it.
+    pub rules: SectionRules,
+    /// Its cells in the window's order (the cells the window lays out first, in its order) and the index's for the rest: for a display group
+    /// the cells directly under the sheet, for a section of rows the cells a row holds (and a Geometry section's own five, which come first).
+    pub cells: &'static [&'static str],
+}
 
 /// The spelling a reference uses for the section whose element is `element`: `Char` for `Character`. `None` for `Geometry` (its number follows
 /// the name) and for a section with no spelling of its own, which a reference names by its own name.

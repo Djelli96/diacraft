@@ -14,18 +14,6 @@ use crate::reader::Reader;
 use crate::report::{ELEMENT_UNKNOWN, PART_LEFT_OUT};
 use crate::values::{text_of, whole};
 
-/// An element that is carried: the attributes it keeps, and the elements in it.
-struct Carried {
-    name: &'static str,
-    attributes: &'static [&'static str],
-    children: &'static [Carried],
-}
-
-/// An element that holds only text.
-const fn leaf(name: &'static str) -> Carried {
-    Carried { name, attributes: &[], children: &[] }
-}
-
 const SNAP_ANGLES: Carried = Carried { name: "SnapAngles", attributes: &[], children: &[leaf("SnapAngle")] };
 
 const SETTINGS: Carried = Carried {
@@ -114,6 +102,13 @@ const WINDOW: Carried = Carried {
     ],
 };
 
+/// An element that is carried: the attributes it keeps, and the elements in it.
+struct Carried {
+    name: &'static str,
+    attributes: &'static [&'static str],
+    children: &'static [Carried],
+}
+
 /// The numbers the carried parts name things by.
 pub(crate) struct Named<'a> {
     pub pages: &'a HashSet<u32>,
@@ -190,4 +185,9 @@ impl Reader<'_> {
             _ => true,
         }
     }
+/// An element that holds only text.
+const fn leaf(name: &'static str) -> Carried {
+    Carried { name, attributes: &[], children: &[] }
+}
+
 }

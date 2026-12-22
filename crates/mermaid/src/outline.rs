@@ -8,6 +8,22 @@ use crate::label::Written;
 
 pub(crate) use named::named;
 
+/// The pairs, a longer opening before one it starts with.
+const BRACKETS: [Brackets; 12] = [
+    Brackets { open: "(((", closes: &[(")))", Asked::approximate(Outline::DoubleCircle, "double circle"))] },
+    Brackets { open: "((", closes: &[("))", Asked::exact(Outline::Circle))] },
+    Brackets { open: "([", closes: &[("])", Asked::exact(Outline::Terminator))] },
+    Brackets { open: "(", closes: &[(")", Asked::approximate(Outline::Rounded, "round"))] },
+    Brackets { open: "[[", closes: &[("]]", Asked::exact(Outline::Subroutine))] },
+    Brackets { open: "[(", closes: &[(")]", Asked::exact(Outline::Cylinder))] },
+    Brackets { open: "[/", closes: &[("/]", Asked::exact(Outline::LeanRight)), ("\\]", Asked::exact(Outline::Trapezoid))] },
+    Brackets { open: "[\\", closes: &[("\\]", Asked::exact(Outline::LeanLeft)), ("/]", Asked::exact(Outline::ManualOperation))] },
+    Brackets { open: "[", closes: &[("]", Asked::exact(Outline::Process))] },
+    Brackets { open: "{{", closes: &[("}}", Asked::exact(Outline::Hexagon))] },
+    Brackets { open: "{", closes: &[("}", Asked::exact(Outline::Decision))] },
+    Brackets { open: ">", closes: &[("]", Asked::approximate(Outline::Asymmetric, "odd"))] },
+];
+
 /// The outline of a node.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Outline {
@@ -53,6 +69,12 @@ pub(crate) struct Asked<'a> {
     pub(crate) stands_for: Option<&'a str>,
 }
 
+/// A way to write a node's brackets: the opening one, and each closing one with the outline the pair asks for.
+struct Brackets {
+    open: &'static str,
+    closes: &'static [(&'static str, Asked<'static>)],
+}
+
 impl Asked<'_> {
     const fn exact(outline: Outline) -> Asked<'static> {
         Asked { outline, stands_for: None }
@@ -62,28 +84,6 @@ impl Asked<'_> {
         Asked { outline, stands_for: Some(name) }
     }
 }
-
-/// A way to write a node's brackets: the opening one, and each closing one with the outline the pair asks for.
-struct Brackets {
-    open: &'static str,
-    closes: &'static [(&'static str, Asked<'static>)],
-}
-
-/// The pairs, a longer opening before one it starts with.
-const BRACKETS: [Brackets; 12] = [
-    Brackets { open: "(((", closes: &[(")))", Asked::approximate(Outline::DoubleCircle, "double circle"))] },
-    Brackets { open: "((", closes: &[("))", Asked::exact(Outline::Circle))] },
-    Brackets { open: "([", closes: &[("])", Asked::exact(Outline::Terminator))] },
-    Brackets { open: "(", closes: &[(")", Asked::approximate(Outline::Rounded, "round"))] },
-    Brackets { open: "[[", closes: &[("]]", Asked::exact(Outline::Subroutine))] },
-    Brackets { open: "[(", closes: &[(")]", Asked::exact(Outline::Cylinder))] },
-    Brackets { open: "[/", closes: &[("/]", Asked::exact(Outline::LeanRight)), ("\\]", Asked::exact(Outline::Trapezoid))] },
-    Brackets { open: "[\\", closes: &[("\\]", Asked::exact(Outline::LeanLeft)), ("/]", Asked::exact(Outline::ManualOperation))] },
-    Brackets { open: "[", closes: &[("]", Asked::exact(Outline::Process))] },
-    Brackets { open: "{{", closes: &[("}}", Asked::exact(Outline::Hexagon))] },
-    Brackets { open: "{", closes: &[("}", Asked::exact(Outline::Decision))] },
-    Brackets { open: ">", closes: &[("]", Asked::approximate(Outline::Asymmetric, "odd"))] },
-];
 
 /// Reads the brackets of a node at `cursor`, with the label in them. `None` when no bracket stands there.
 pub(crate) fn bracketed<'a>(cursor: &mut Cursor<'a>) -> Result<Option<(Asked<'static>, Written<'a>)>, Refusal> {

@@ -54,6 +54,241 @@ use crate::stencil::{MasterSpec, Units};
 /// The room between the border and the items, in units of a design.
 const BORDER_GAP: f64 = 2.0;
 
+/// What kind of field an item's field is, for the text of a Color by Value row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FieldKind {
+    /// A number or a currency field.
+    Number,
+    /// Any other field.
+    Other,
+    /// No shape of the drawing holds the field, or the field is no label in braces.
+    Unknown,
+}
+
+/// A value of a data bar after its first.
+struct Further<'a> {
+    /// Which value it is, 2 to 5.
+    number: usize,
+    /// The field it reads, as Field 2 to Field 5 say it.
+    text: String,
+    source: String,
+    field: Option<&'a Field>,
+}
+
+/// How an item is drawn.
+enum Look {
+    /// One of DiaCraft's designs, with what it reads.
+    Design(&'static Design, Linked),
+    /// A Text style or a Progress bar.
+    Board(Box<Board>),
+    /// An icon set, as its style master draws it.
+    Icons(&'static MasterSpec),
+    /// An icon set that is not in the stencil, drawn here, as its style master draws it.
+    OwnIcons,
+}
+
+// ---- the members a definition asks for, and the ones a shape holds -------------------------------------------------------------
+
+/// What a member stands for from one drawing of a graphic to the next: the border, or the item of a number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Key {
+    Border,
+    Item(u32),
+}
+
+/// A member a definition asks of a shape, in the order the definition master saves them.
+#[derive(Clone, Copy, Debug)]
+struct Slot {
+    key: Key,
+    /// The item it draws, by its place in the list; `None` for the border.
+    item: Option<usize>,
+    /// The master it is an instance of.
+    master: Option<u32>,
+}
+
+// ---- the members a shape held --------------------------------------------------------------------------------------------------
+
+/// Where a member's pins say it stands.
+enum Pins {
+    /// As DiaCraft writes them, or not at all.
+    Ours,
+    /// Moved by hand: kept.
+    Hand(Box<(Cell, Cell)>),
+    /// Formulas over the shape or its members that DiaCraft did not write: kept until an edit changes the item's position or style.
+    Theirs(Box<(Cell, Cell)>),
+}
+
+/// A member a shape held before it is drawn again.
+struct Old {
+    id: u32,
+    key: Option<Key>,
+    master: Option<u32>,
+    pins: Pins,
+    name: Option<Arc<str>>,
+    name_u: Option<Arc<str>>,
+    /// The number of the member's own `visDGField` row, kept when the member stays.
+    suffix: Option<u32>,
+}
+
+/// Where the item of a member stands, and how far a Callout Offset or a Heading's Vertical Offset moves it, in drawing units: what its pins are told by.
+#[derive(Clone, Copy)]
+struct Stands {
+    position: Position,
+    step: f64,
+}
+
+// ---- planning ------------------------------------------------------------------------------------------------------------------
+
+/// An item a shape draws.
+struct Drawn {
+    slot: Slot,
+    master: u32,
+    look: Look,
+    position: Position,
+    default: bool,
+    /// Which way it stands from its place up and down, in steps of [`settings::offset_amount`]: 1 above it, -1 under it, 0 for none (a Heading's Vertical Offset).
+    lift: f64,
+    /// Whether its width is the shape's, a formula over it (a Text callout whose Callout Width is 0).
+    wide: bool,
+    /// The formula that reads its value, what it is now, and the field's label.
+    source: String,
+    value: Option<String>,
+    label: String,
+    /// The first id its shapes take.
+    first: u32,
+    /// What decides how an icon set's rules compare the field; `None` for any other item.
+    basis: Option<icon_set::Basis>,
+    /// The rows an icon set's member holds of its own.
+    own_rows: Vec<(String, Cell)>,
+}
+
+/// What one shape is given.
+struct Plan {
+    at: ShapeRef,
+    /// The `User` rows that work the expressions and the values Color by Value compares out, each with its formula.
+    values: Vec<(String, String)>,
+    /// The members, in the order the shape holds them.
+    members: Vec<Shape>,
+    /// For each part of a member that shows a field's text: the member's place among the members, the part's name, the formula of the text and its picture.
+    tags: Vec<(usize, &'static str, String, Option<String>)>,
+}
+
+/// What every shape of one drawing of a graphic is drawn with.
+struct Drawing<'a> {
+    page: u32,
+    definition: &'a Definition,
+    /// The definition as it was before the change that draws it again.
+    was: &'a Definition,
+    slots: Vec<Slot>,
+    units: Units,
+    /// Drawing units to a paper inch.
+    k: f64,
+    /// The page's `Data Graphic` layer.
+    layer: u32,
+    /// The room between a shape and an item outside it: the page's `msvDGCalloutGap`.
+    gap: Gap,
+}
+
+/// What a change of a shape's graphic needs: the shape's members it held, and what is going.
+struct Before<'a> {
+    old: &'a [Old],
+    gone: &'a HashSet<u32>,
+}
+
+/// The shape being drawn on, and what its members are placed by.
+struct Around<'a> {
+    doc: &'a Document,
+    drawing: &'a Drawing<'a>,
+    held: &'a Before<'a>,
+    host: u32,
+    /// The shape's width and height.
+    size: (f64, f64),
+    /// The items that draw, in list order, and the box of each.
+    drawn: &'a [Drawn],
+    boxes: &'a [Boxed],
+}
+
+// ---- drawing -------------------------------------------------------------------------------------------------------------------
+
+/// A shape to draw a graphic on, with the members it holds of the same graphic.
+struct Job {
+    host: u32,
+    old: Vec<Old>,
+}
+
+/// What the members the shapes of `jobs` hold become when the definition is drawn on them again.
+struct Leaving {
+    /// The members that go, and those that stay.
+    gone: HashSet<u32>,
+    stay: HashSet<u32>,
+    /// Whether any of the shapes draws a member.
+    anything: bool,
+}
+
+/// What [`apply_definition`] did.
+#[derive(Debug, Default)]
+pub(crate) struct Given {
+    /// The shapes given the graphic, in the order named.
+    pub shapes: Vec<u32>,
+    /// The highest `ID` given.
+    pub highest: u32,
+}
+
+/// The name of a part of a member that shows a field's text, and the formula and picture of the field.
+type Tag = (&'static str, String, Option<String>);
+
+impl Look {
+    /// How many ids its shapes take as a member of the style master `master`.
+    fn ids(&self, doc: &Document, master: u32) -> usize {
+        match self {
+            Look::Design(design, _) => item_parts(design) + 1,
+            Look::Board(board) => board.ids(),
+            Look::Icons(_) | Look::OwnIcons => instance::icon_ids(doc, master),
+        }
+    }
+
+    /// Its width and height in the drawing units of a page of `units`, `k` of them to a paper inch.
+    fn size(&self, units: Units, k: f64) -> (f64, f64) {
+        match self {
+            Look::Design(design, _) => size_of(design, k),
+            Look::Board(board) => board.size_on(k),
+            Look::Icons(master) => {
+                let (width, height) = master.size_in(units);
+                (width * k, height * k)
+            }
+            Look::OwnIcons => own_sets::size(k),
+        }
+    }
+
+    /// Which way it moves sideways from its place, in steps of [`settings::offset_amount`]: 1 to the right, -1 to the left, 0 for none.
+    fn way(&self) -> f64 {
+        match self {
+            Look::Board(board) => board.way,
+            Look::Design(..) | Look::Icons(_) | Look::OwnIcons => 0.0,
+        }
+    }
+
+    /// The member that draws it, numbered from `id`, as an instance of the style master `master`, `size` big. Its place is the caller's.
+    fn shape(&self, doc: &Document, id: u32, k: f64, master: u32, size: (f64, f64)) -> Result<Shape, Problem> {
+        let mut shape = match self {
+            Look::Design(design, linked) => item_group(id, design, k, linked),
+            Look::Board(board) => board.shape(id, k),
+            Look::Icons(_) | Look::OwnIcons => return instance::icons(doc, id, master, size),
+        };
+        instance::link(doc, &mut shape, master);
+        Ok(shape)
+    }
+
+    /// The fields its parts show: the part's name, and the formula and picture of the field.
+    fn tags(&self) -> Vec<Tag> {
+        match self {
+            Look::Design(_, Linked::Text { source, format, kind, .. }) => vec![(TAG_PART, text_formula(source, *kind), format.clone())],
+            Look::Design(..) | Look::Icons(_) | Look::OwnIcons => Vec::new(),
+            Look::Board(board) => board.tags.clone(),
+        }
+    }
+}
+
 fn same_name(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
@@ -67,17 +302,6 @@ pub(super) fn braced(field: &str) -> Option<&str> {
 pub(super) fn field_named<'a>(fields: &'a [Field], label: &str) -> Option<&'a Field> {
     let wanted = label.to_lowercase();
     fields.iter().find(|f| if f.label.is_empty() { f.row.to_lowercase() == wanted } else { f.label.to_lowercase() == wanted })
-}
-
-/// What kind of field an item's field is, for the text of a Color by Value row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum FieldKind {
-    /// A number or a currency field.
-    Number,
-    /// Any other field.
-    Other,
-    /// No shape of the drawing holds the field, or the field is no label in braces.
-    Unknown,
 }
 
 /// What kind of field `field` (a label in braces) is on the shapes of the drawing: the first shape that holds a field of that label says. The character after the field in the text of a
@@ -139,16 +363,6 @@ fn source_of<'a>(host: u32, row: &str, text: &str, fields: &'a [Field]) -> Optio
     }
 }
 
-/// A value of a data bar after its first.
-struct Further<'a> {
-    /// Which value it is, 2 to 5.
-    number: usize,
-    /// The field it reads, as Field 2 to Field 5 say it.
-    text: String,
-    source: String,
-    field: Option<&'a Field>,
-}
-
 /// The values after the first that item `n` (counted from 1) draws on shape `host`, where its style draws several: those of Field 2 to Field 5 that name a field the shape has, or an expression,
 /// which gets a row of the shape's to be worked out in (added to `values`).
 fn further_values<'a>(host: u32, n: usize, item: &Item, fields: &'a [Field], values: &mut Vec<(String, String)>) -> Vec<Further<'a>> {
@@ -178,14 +392,6 @@ fn setting(item: &Item, name: &str, otherwise: f64) -> f64 {
 
 /// The picture the value of a field is shown by: the one `asked` names, else the field's own, else its kind's.
 fn picture_of(asked: Option<&str>, field: Option<&Field>) -> String {
-    if let Some(asked) = asked.filter(|a| !a.is_empty()) {
-        return asked.to_owned();
-    }
-    let own = field.filter(|f| !f.kind.is_list() && !f.format.trim().is_empty()).map(|f| f.format.clone());
-    let code = field.and_then(|f| f.type_code).map(|c| c as f64);
-    own.unwrap_or_else(|| fields::default_format(fields::prop_kind(code)).to_owned())
-}
-
 /// What an item that shows a field's text reads, its value through the picture `asked` names.
 fn text_link(asked: Option<&str>, source: String, field: Option<&Field>) -> Linked {
     let row = field.map(|f| f.row.clone());
@@ -223,70 +429,6 @@ fn label_of(item: &Item, field: Option<&Field>) -> String {
     name_of(&item.field, field).to_owned()
 }
 
-/// How an item is drawn.
-enum Look {
-    /// One of DiaCraft's designs, with what it reads.
-    Design(&'static Design, Linked),
-    /// A Text style or a Progress bar.
-    Board(Box<Board>),
-    /// An icon set, as its style master draws it.
-    Icons(&'static MasterSpec),
-    /// An icon set that is not in the stencil, drawn here, as its style master draws it.
-    OwnIcons,
-}
-
-impl Look {
-    /// How many ids its shapes take as a member of the style master `master`.
-    fn ids(&self, doc: &Document, master: u32) -> usize {
-        match self {
-            Look::Design(design, _) => item_parts(design) + 1,
-            Look::Board(board) => board.ids(),
-            Look::Icons(_) | Look::OwnIcons => instance::icon_ids(doc, master),
-        }
-    }
-
-    /// Its width and height in the drawing units of a page of `units`, `k` of them to a paper inch.
-    fn size(&self, units: Units, k: f64) -> (f64, f64) {
-        match self {
-            Look::Design(design, _) => size_of(design, k),
-            Look::Board(board) => board.size_on(k),
-            Look::Icons(master) => {
-                let (width, height) = master.size_in(units);
-                (width * k, height * k)
-            }
-            Look::OwnIcons => own_sets::size(k),
-        }
-    }
-
-    /// Which way it moves sideways from its place, in steps of [`settings::offset_amount`]: 1 to the right, -1 to the left, 0 for none.
-    fn way(&self) -> f64 {
-        match self {
-            Look::Board(board) => board.way,
-            Look::Design(..) | Look::Icons(_) | Look::OwnIcons => 0.0,
-        }
-    }
-
-    /// The member that draws it, numbered from `id`, as an instance of the style master `master`, `size` big. Its place is the caller's.
-    fn shape(&self, doc: &Document, id: u32, k: f64, master: u32, size: (f64, f64)) -> Result<Shape, Problem> {
-        let mut shape = match self {
-            Look::Design(design, linked) => item_group(id, design, k, linked),
-            Look::Board(board) => board.shape(id, k),
-            Look::Icons(_) | Look::OwnIcons => return instance::icons(doc, id, master, size),
-        };
-        instance::link(doc, &mut shape, master);
-        Ok(shape)
-    }
-
-    /// The fields its parts show: the part's name, and the formula and picture of the field.
-    fn tags(&self) -> Vec<Tag> {
-        match self {
-            Look::Design(_, Linked::Text { source, format, kind, .. }) => vec![(TAG_PART, text_formula(source, *kind), format.clone())],
-            Look::Design(..) | Look::Icons(_) | Look::OwnIcons => Vec::new(),
-            Look::Board(board) => board.tags.clone(),
-        }
-    }
-}
-
 /// What a data bar draws of a value: its name, the words that show it and what it reads between the ends.
 fn reading_of(item: &Item, number: usize, text: &str, source: String, field: Option<&Field>) -> bar_styles::Reading {
     let asked = settings::text(item, "Value Format");
@@ -322,25 +464,6 @@ fn look_of(item: &Item, source: String, field: Option<&Field>, further: Vec<Furt
         (ItemType::IconSet, style) => icon_set::master_of(style).map(Look::Icons).or_else(|| own_sets::find(style).map(|_| Look::OwnIcons)),
         _ => drawer(item).map(|design| Look::Design(design, linked_of(item, design, source, field))),
     }
-}
-
-// ---- the members a definition asks for, and the ones a shape holds -------------------------------------------------------------
-
-/// What a member stands for from one drawing of a graphic to the next: the border, or the item of a number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Key {
-    Border,
-    Item(u32),
-}
-
-/// A member a definition asks of a shape, in the order the definition master saves them.
-#[derive(Clone, Copy, Debug)]
-struct Slot {
-    key: Key,
-    /// The item it draws, by its place in the list; `None` for the border.
-    item: Option<usize>,
-    /// The master it is an instance of.
-    master: Option<u32>,
 }
 
 fn border_in(doc: &Document) -> Option<u32> {
@@ -418,30 +541,6 @@ fn tie(doc: &Document, host: &Shape, definition: &Definition, slots: &[Slot], li
     members.iter().enumerate().map(|(k, (at, member))| (*at, order.get(k).copied().filter(|slot| agrees(doc, definition, member, slot)))).collect()
 }
 
-// ---- the members a shape held --------------------------------------------------------------------------------------------------
-
-/// Where a member's pins say it stands.
-enum Pins {
-    /// As DiaCraft writes them, or not at all.
-    Ours,
-    /// Moved by hand: kept.
-    Hand(Box<(Cell, Cell)>),
-    /// Formulas over the shape or its members that DiaCraft did not write: kept until an edit changes the item's position or style.
-    Theirs(Box<(Cell, Cell)>),
-}
-
-/// A member a shape held before it is drawn again.
-struct Old {
-    id: u32,
-    key: Option<Key>,
-    master: Option<u32>,
-    pins: Pins,
-    name: Option<Arc<str>>,
-    name_u: Option<Arc<str>>,
-    /// The number of the member's own `visDGField` row, kept when the member stays.
-    suffix: Option<u32>,
-}
-
 /// The formula of a cell with no space, in capitals.
 fn formula_of(cell: &Cell) -> Option<String> {
     match &cell.formula {
@@ -468,13 +567,6 @@ fn written_by_us(host: u32, x: &str, y: &str, border: bool) -> bool {
         return false;
     }
     if border { x.contains("+MAX(") && without_gap(y).ends_with(")*0.5") } else { x.contains("+WIDTH*") && y.ends_with("-HEIGHT*0.5") }
-}
-
-/// Where the item of a member stands, and how far a Callout Offset or a Heading's Vertical Offset moves it, in drawing units: what its pins are told by.
-#[derive(Clone, Copy)]
-struct Stands {
-    position: Position,
-    step: f64,
 }
 
 /// Where the pins of the member `member` of the shape `host`, whose members are `members`, say it stands. `stands` is where its item stands, which tells the forms DiaCraft writes for it.
@@ -567,58 +659,6 @@ fn without_gone(cell: &Cell, gone: &HashSet<u32>) -> Cell {
     }
 }
 
-// ---- planning ------------------------------------------------------------------------------------------------------------------
-
-/// An item a shape draws.
-struct Drawn {
-    slot: Slot,
-    master: u32,
-    look: Look,
-    position: Position,
-    default: bool,
-    /// Which way it stands from its place up and down, in steps of [`settings::offset_amount`]: 1 above it, -1 under it, 0 for none (a Heading's Vertical Offset).
-    lift: f64,
-    /// Whether its width is the shape's, a formula over it (a Text callout whose Callout Width is 0).
-    wide: bool,
-    /// The formula that reads its value, what it is now, and the field's label.
-    source: String,
-    value: Option<String>,
-    label: String,
-    /// The first id its shapes take.
-    first: u32,
-    /// What decides how an icon set's rules compare the field; `None` for any other item.
-    basis: Option<icon_set::Basis>,
-    /// The rows an icon set's member holds of its own.
-    own_rows: Vec<(String, Cell)>,
-}
-
-/// What one shape is given.
-struct Plan {
-    at: ShapeRef,
-    /// The `User` rows that work the expressions and the values Color by Value compares out, each with its formula.
-    values: Vec<(String, String)>,
-    /// The members, in the order the shape holds them.
-    members: Vec<Shape>,
-    /// For each part of a member that shows a field's text: the member's place among the members, the part's name, the formula of the text and its picture.
-    tags: Vec<(usize, &'static str, String, Option<String>)>,
-}
-
-/// What every shape of one drawing of a graphic is drawn with.
-struct Drawing<'a> {
-    page: u32,
-    definition: &'a Definition,
-    /// The definition as it was before the change that draws it again.
-    was: &'a Definition,
-    slots: Vec<Slot>,
-    units: Units,
-    /// Drawing units to a paper inch.
-    k: f64,
-    /// The page's `Data Graphic` layer.
-    layer: u32,
-    /// The room between a shape and an item outside it: the page's `msvDGCalloutGap`.
-    gap: Gap,
-}
-
 /// How far one step of an offset (a Callout Offset of Left or Right, a Heading's Horizontal or Vertical Offset) moves an item on a page of `units`, `k` drawing units to a paper inch, in
 /// drawing units: 1/8 in on a drawing in US units and 3 mm on a metric one.
 fn offset_step(units: Units, k: f64) -> f64 {
@@ -630,28 +670,8 @@ struct Ids {
     next: u32,
     /// The suffixes of the `visDGField` rows the drawing holds, and those this drawing gives.
     suffixes: HashSet<u32>,
-}
-
-impl Ids {
-    /// The lowest suffix of a `visDGField` row that no data graphic of the drawing has; it is taken.
     fn suffix(&mut self) -> u32 {
-        saved::lowest_free(&mut self.suffixes)
-    }
-
-    /// Takes `count` ids in a row and gives the first.
     fn take(&mut self, count: usize) -> Result<u32, Problem> {
-        let first = self.next.checked_add(1);
-        let last = u32::try_from(count).ok().and_then(|n| self.next.checked_add(n));
-        match (first, last) {
-            (Some(first), Some(last)) => {
-                self.next = last;
-                Ok(first)
-            }
-            _ => Err(Problem::failed("no shape ids are left on the page")),
-        }
-    }
-}
-
 fn number_cell(formula: String, value: f64) -> Cell {
     Cell::with_formula(&formula, Some(Value::from_text(&crate::stencil::number_text(value)))).with_unit("IN")
 }
@@ -687,12 +707,6 @@ fn name_member(doc: &Document, page: u32, member: &mut Shape, style: &str, old: 
         member.name = Some(Arc::from(format!("{style}.{}", member.id).as_str()));
         member.name_u = None;
     }
-}
-
-/// What a change of a shape's graphic needs: the shape's members it held, and what is going.
-struct Before<'a> {
-    old: &'a [Old],
-    gone: &'a HashSet<u32>,
 }
 
 /// The `User` rows that work out what item `n` (counted from 1) compares: its value, for an expression, a Color by Value and an icon set, and an icon set's operands.
@@ -747,19 +761,6 @@ fn items_on(host: u32, drawing: &Drawing<'_>, listed: &[Field]) -> (Vec<(String,
     (values, drawn)
 }
 
-/// The shape being drawn on, and what its members are placed by.
-struct Around<'a> {
-    doc: &'a Document,
-    drawing: &'a Drawing<'a>,
-    held: &'a Before<'a>,
-    host: u32,
-    /// The shape's width and height.
-    size: (f64, f64),
-    /// The items that draw, in list order, and the box of each.
-    drawn: &'a [Drawn],
-    boxes: &'a [Boxed],
-}
-
 /// Writes on `member` the pins the member of `key` keeps, if it keeps them. → whether it did.
 fn put_kept_pins(on: &Around<'_>, member: &mut Shape, key: Key) -> Result<bool, Problem> {
     let Some((x, y)) = kept_pins(on.held.old, key, on.drawing.was, on.drawing.definition) else { return Ok(false) };
@@ -793,9 +794,6 @@ fn border_member(on: &Around<'_>, slot: &Slot, ids: &mut Ids, given: &mut HashSe
     page::put_on_layer(&mut member, drawing.layer)?;
     Ok(Some(member))
 }
-
-/// The name of a part of a member that shows a field's text, and the formula and picture of the field.
-type Tag = (&'static str, String, Option<String>);
 
 /// The member that draws item `n` of the list, with what its parts show; `None` for an item that draws nothing on the shape.
 fn item_member(on: &Around<'_>, n: usize, given: &mut HashSet<String>) -> Result<Option<(Shape, Vec<Tag>)>, Problem> {
@@ -904,14 +902,6 @@ fn plan(
     Ok(Plan { at: at.clone(), values, members, tags })
 }
 
-// ---- drawing -------------------------------------------------------------------------------------------------------------------
-
-/// A shape to draw a graphic on, with the members it holds of the same graphic.
-struct Job {
-    host: u32,
-    old: Vec<Old>,
-}
-
 /// Where the shapes `ids` of a page are, in the order named.
 fn places_of(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<ShapeRef>, Problem> {
     let named = scan::Named::of(doc, page, ids.iter().copied())?;
@@ -982,15 +972,6 @@ fn draw(doc: &mut Document, page_id: u32, jobs: &[Job], definition: &Definition,
     crate::draw::settle::settle(doc, &before, page_id, &made, &[])?;
     finish(doc, page_id, &plans, definition)?;
     Ok(ids.next)
-}
-
-/// What the members the shapes of `jobs` hold become when the definition is drawn on them again.
-struct Leaving {
-    /// The members that go, and those that stay.
-    gone: HashSet<u32>,
-    stay: HashSet<u32>,
-    /// Whether any of the shapes draws a member.
-    anything: bool,
 }
 
 fn leaving(doc: &Document, page_id: u32, jobs: &[Job], definition: &Definition, slots: &[Slot]) -> Result<Leaving, Problem> {
@@ -1118,15 +1099,6 @@ pub(super) fn strip(doc: &mut Document, page_id: u32, hosts: &[u32]) -> Result<V
         unwrite(doc, page_id, &at)?;
     }
     Ok(members)
-}
-
-/// What [`apply_definition`] did.
-#[derive(Debug, Default)]
-pub(crate) struct Given {
-    /// The shapes given the graphic, in the order named.
-    pub shapes: Vec<u32>,
-    /// The highest `ID` given.
-    pub highest: u32,
 }
 
 /// The shapes the `ids` of a page stand for, each once, in the order named: a member of a data graphic, or what is inside one, stands for its shape, and a design graphic for the shape it
@@ -1371,13 +1343,6 @@ pub(crate) fn bring_definitions(doc: &mut Document, carried: &[Arc<Master>], sha
 
 #[cfg(kani)]
 mod kani_proofs {
-    //! Kani and a redraw's ids and pins. **Not proved here:**
-    //!
-    //! * that pins DiaCraft writes for a member of a shape are told from others (`written_by_us`), and that no pair of texts panics. With `std::fmt::format` put out of
-    //!   the way by a stand-in giving the two prefixes `format!` makes for one shape, pins picked from lists of four ran past 600 s, and an item's pins and a border's
-    //!   apart, over lists of three, also did: the needle searches of `contains` and `ends_with` over texts picked symbolically are the cost. Every operation it does
-    //!   (`starts_with`, `contains`, `ends_with`, `format!` of a `u32`) is total, so it cannot panic;
-    //! * `Ids::take` (ids given once, none past `u32::MAX`). An `Ids` holds the field suffixes in a `HashSet`, and making one draws its random keys by
     //!   a system call, which Kani does not model: the harness failed at once. `take` is two `checked_add`s on a `u32` and keeps `next` when it refuses, as reading it
     //!   shows.
 }

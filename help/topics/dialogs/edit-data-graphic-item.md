@@ -30,6 +30,8 @@ Shape Data lists the fields of the selected shape. With no shape selected, it li
 
 Choose a **Style**. Text has 24 styles, such as Text callout, Bubble callout, Mobile callout and Heading 1, and DiaCraft's own Sail Tag; see [Show a shape's data as a graphic](topic:data-graphics#text-styles). Under **Details**, press a value to change it. Some values are a list, such as **Label Position**, and the others take what you type. Each style has its own settings. When you choose another style, a setting that you changed stays, and the others start as the new style has them.
 
+A text callout's **Label Position** puts the name left or right of the value, above it, below it, or leaves it out. A **Label** of **\[Default\]** is the name of the field. **Border Type** draws a line under the item or a box round it, and **Fill Type** is **None** or **Filled**.
+
 A data bar has these styles:
 
 - **Progress bar**, and **Data bar 1** to **Data bar 4**: a bar, a slim bar with a big number, a row of ten blocks, or a marker on a line;
@@ -44,8 +46,6 @@ A bar is empty at **Minimum Value** and full at **Maximum Value**. A value past 
 ## Several values in one bar {#several-values}
 
 **People rating**, **Thermometer**, **Multi-bar graph** and the two stacked bars show up to five fields. The field of the item is the first. In **Details**, choose **Field 2** to **Field 5** from the fields of the page, or leave **\[Not used\]**. **Label 1** to **Label 5** name them. The values of a Multi-bar graph run from **Minimum Value** to **Maximum Value**; the values of the other four run from 0 to 100.
-
-A text callout's **Label Position** puts the name left or right of the value, above it, below it, or leaves it out. A **Label** of **\[Default\]** is the name of the field. **Border Type** draws a line under the item or a box round it, and **Fill Type** is **None** or **Filled**.
 
 ## Icon sets {#icon-set}
 

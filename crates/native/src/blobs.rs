@@ -22,15 +22,6 @@ use std::sync::Arc;
 use diacraft_container::limits::MAX_PARTS;
 use diacraft_sheetxml::model::{BlobId, BlobSink, BlobSource, CodecError, Stamp, StampBucket, stamp_of_bytes};
 
-/// Whether a blob is stored and not deflated: its first bytes are a PNG signature, a JPEG signature, a GIF signature, or `PK\x03\x04`.
-pub fn stored(bytes: &[u8]) -> bool {
-    bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A])
-        || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
-        || bytes.starts_with(b"GIF87a")
-        || bytes.starts_with(b"GIF89a")
-        || bytes.starts_with(b"PK\x03\x04")
-}
-
 /// The blobs of a model being written: each distinct byte string once, in the order of first use, and the numbers the codec names them by. Both the sink the codec
 /// puts byte strings into and the source its check of the save reads them from.
 pub struct BlobTable {
@@ -38,12 +29,6 @@ pub struct BlobTable {
     by_stamp: HashMap<(usize, Stamp), StampBucket>,
     by_pointer: HashMap<(usize, usize), u32>,
     hash: fn(&[u8]) -> Stamp,
-}
-
-impl Default for BlobTable {
-    fn default() -> BlobTable {
-        BlobTable::new()
-    }
 }
 
 impl BlobTable {
@@ -80,10 +65,6 @@ impl BlobTable {
     }
 }
 
-fn pointer_key(bytes: &Arc<[u8]>) -> (usize, usize) {
-    (Arc::as_ptr(bytes).cast::<u8>().addr(), bytes.len())
-}
-
 impl BlobTable {
     /// [`BlobSink::put`], where `same` says whether two byte strings are equal: the one place the table reads two blobs together.
     fn put_by(&mut self, bytes: &Arc<[u8]>, media_type: &str, same: &mut impl FnMut(&[u8], &[u8]) -> bool) -> Result<BlobId, CodecError> {
@@ -111,6 +92,12 @@ impl BlobTable {
     }
 }
 
+impl Default for BlobTable {
+    fn default() -> BlobTable {
+        BlobTable::new()
+    }
+}
+
 impl BlobSink for BlobTable {
     fn put(&mut self, bytes: &Arc<[u8]>, media_type: &str) -> Result<BlobId, CodecError> {
         self.put_by(bytes, media_type, &mut |held, new| held == new)
@@ -121,6 +108,19 @@ impl BlobSource for BlobTable {
     fn get(&self, id: BlobId) -> Option<Arc<[u8]>> {
         self.arc(id.0).cloned()
     }
+}
+
+/// Whether a blob is stored and not deflated: its first bytes are a PNG signature, a JPEG signature, a GIF signature, or `PK\x03\x04`.
+pub fn stored(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A])
+        || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+        || bytes.starts_with(b"GIF87a")
+        || bytes.starts_with(b"GIF89a")
+        || bytes.starts_with(b"PK\x03\x04")
+}
+
+fn pointer_key(bytes: &Arc<[u8]>) -> (usize, usize) {
+    (Arc::as_ptr(bytes).cast::<u8>().addr(), bytes.len())
 }
 
 #[cfg(test)]

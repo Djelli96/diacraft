@@ -50,43 +50,42 @@ use crate::draw::Problem;
 /// The highest `IX` of a `Character` or `Paragraph` row a marker names: a higher one is treated as absent by a reader.
 pub(crate) const MAX_ROW_IX: u32 = 65_535;
 
-/// Which markers a split is about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kind {
-    /// `cp`, a run: a row of `Character`.
-    Run,
-    /// `pp`, a paragraph: a row of `Paragraph`.
-    Paragraph,
+/// Most rows a text may name, and most a command writes for one kind of marker in one shape: the numbers from 0 to [`MAX_ROW_IX`], which is all a
+/// reader takes and so all a section of a text can hold. A text that names more is refused where it would have to be written.
+pub(crate) const MAX_NAMED_ROWS: usize = MAX_ROW_IX as usize + 1;
+
+/// Gives out new `IX`es in order.
+pub(crate) struct Alloc {
+    next: u32,
 }
 
-impl Kind {
-    pub(crate) fn section(self) -> &'static str {
-        match self {
-            Kind::Run => "Character",
-            Kind::Paragraph => "Paragraph",
-        }
+/// What a split makes of a text.
+#[derive(Debug)]
+pub(crate) struct Plan {
+    /// The parts after the split; `None` when the text is as it was.
+    pub parts: Option<Vec<TextPart>>,
+    /// Rows to make as copies of rows that resolve already: (the new `IX`, the `IX` it copies).
+    pub copies: Vec<(u32, u32)>,
+    /// The rows the range's runs use now: the ones to change, in text order, once each.
+    pub modify: Vec<u32>,
+}
+
+impl Alloc {
+    /// An allocator whose first `IX` is `next`.
+    pub(crate) fn starting_at(next: u32) -> Alloc {
+        Alloc { next }
     }
 
-    pub(crate) fn marker(self, ix: u32) -> TextPart {
-        match self {
-            Kind::Run => TextPart::Cp(ix),
-            Kind::Paragraph => TextPart::Pp(ix),
+    fn take(&mut self) -> Result<u32, Problem> {
+        if self.next > MAX_ROW_IX {
+            return Err(too_many_rows());
         }
-    }
-
-    /// The row a part names, if it is a marker of this kind.
-    pub(crate) fn ix(self, part: &TextPart) -> Option<u32> {
-        match (self, part) {
-            (Kind::Run, TextPart::Cp(ix)) | (Kind::Paragraph, TextPart::Pp(ix)) => Some(*ix),
-            _ => None,
-        }
+        let ix = self.next;
+        self.next = self.next.saturating_add(1);
+        Ok(ix)
     }
 }
 
-/// The rows a text names with markers of a kind, in order, once each. A set beside the list: a text of many runs is not walked once for each.
-pub(crate) fn rows_named(parts: &[TextPart], kind: Kind) -> Vec<u32> {
-    let mut seen: HashSet<u32> = HashSet::new();
-    parts.iter().filter_map(|p| kind.ix(p)).filter(|ix| seen.insert(*ix)).collect()
 }
 
 /// Whether a run (or a paragraph) that holds the characters `run_from..run_to` is in the range `from..to`: it begins before the range ends and ends
@@ -142,11 +141,6 @@ pub(crate) fn rows_in_range(parts: &[TextPart], kind: Kind, from: usize, to: usi
     found.rows
 }
 
-/// The row of the last marker of a kind in the text, row 0 when there is none: the run or paragraph in force at the end of the text.
-pub(crate) fn last_row(parts: &[TextPart], kind: Kind) -> u32 {
-    parts.iter().rev().find_map(|p| kind.ix(p)).unwrap_or(0)
-}
-
 /// The `Character` and `Paragraph` rows that characters typed into a text with none would join: **the last marker of each kind among the markers that
 /// open the text** (the characters go after them and ahead of any field), row 0 for a kind with no marker there.
 pub(crate) fn rows_when_empty(parts: &[TextPart]) -> (u32, u32) {
@@ -161,57 +155,9 @@ pub(crate) fn rows_when_empty(parts: &[TextPart]) -> (u32, u32) {
     rows
 }
 
-/// Most rows a text may name, and most a command writes for one kind of marker in one shape: the numbers from 0 to [`MAX_ROW_IX`], which is all a
-/// reader takes and so all a section of a text can hold. A text that names more is refused where it would have to be written.
-pub(crate) const MAX_NAMED_ROWS: usize = MAX_ROW_IX as usize + 1;
-
 /// The refusal for a text that needs more rows than a section numbers.
 pub(crate) fn too_many_rows() -> Problem {
     Problem::failed(format!("the text has too many runs or paragraphs (rows are numbered up to {MAX_ROW_IX})"))
-}
-
-/// Gives the rows the markers of a kind name the numbers 0, 1, 2 and so on **in the order they first appear in the text**, which is how a file
-/// numbers them, and gives each marker the number of its row: *rows* are renumbered, not markers, so markers that name one row
-/// go on naming one row, and the numbers stay within the rows there are, however many markers a text holds. `named` is `rows_named(parts, kind)`.
-pub(crate) fn number_rows_in_text_order(parts: &mut [TextPart], kind: Kind, named: &[u32]) {
-    let new_of: HashMap<u32, u32> = named.iter().zip(0_u32..).map(|(row, new)| (*row, new)).collect();
-    for part in parts.iter_mut() {
-        if let Some(new) = kind.ix(part).and_then(|row| new_of.get(&row).copied()) {
-            *part = kind.marker(new);
-        }
-    }
-}
-
-/// Gives out new `IX`es in order.
-pub(crate) struct Alloc {
-    next: u32,
-}
-
-impl Alloc {
-    /// An allocator whose first `IX` is `next`.
-    pub(crate) fn starting_at(next: u32) -> Alloc {
-        Alloc { next }
-    }
-
-    fn take(&mut self) -> Result<u32, Problem> {
-        if self.next > MAX_ROW_IX {
-            return Err(too_many_rows());
-        }
-        let ix = self.next;
-        self.next = self.next.saturating_add(1);
-        Ok(ix)
-    }
-}
-
-/// What a split makes of a text.
-#[derive(Debug)]
-pub(crate) struct Plan {
-    /// The parts after the split; `None` when the text is as it was.
-    pub parts: Option<Vec<TextPart>>,
-    /// Rows to make as copies of rows that resolve already: (the new `IX`, the `IX` it copies).
-    pub copies: Vec<(u32, u32)>,
-    /// The rows the range's runs use now: the ones to change, in text order, once each.
-    pub modify: Vec<u32>,
 }
 
 /// How many characters a part holds.
@@ -277,13 +223,16 @@ pub(crate) fn plan(parts: &[TextPart], kind: Kind, from: usize, to: usize, alloc
     let mut changed = false;
     // The text starts in row 0 whether or not a marker says so; a marker is written out in the copy so that every character has one before it.
     if !starts_with_marker(&w, kind) {
-        // `pp` goes after the `cp` that opens the text, the order a file writes; `cp` goes first.
-        let at = match kind {
-            Kind::Run => 0,
-            Kind::Paragraph => w.iter().take_while(|p| matches!(p, TextPart::Cp(_))).count(),
-        };
-        w.insert(at, kind.marker(0));
+        return Ok(Plan { parts: None, copies, modify });
     }
+    Ok(Plan { parts: Some(joined(w)), copies, modify })
+    // `pp` goes after the `cp` that opens the text, the order a file writes; `cp` goes first.
+    let at = match kind {
+        Kind::Run => 0,
+        Kind::Paragraph => w.iter().take_while(|p| matches!(p, TextPart::Cp(_))).count(),
+    };
+    w.insert(at, kind.marker(0));
+}
 
     // The end first: a split there leaves the indices before it where they are. The start's cut may add a part before the end's zone.
     let (lo_e, hi_e) = zone(&mut w, to);
@@ -375,9 +324,6 @@ pub(crate) fn plan(parts: &[TextPart], kind: Kind, from: usize, to: usize, alloc
     }
 
     if !changed {
-        return Ok(Plan { parts: None, copies, modify });
-    }
-    Ok(Plan { parts: Some(joined(w)), copies, modify })
 }
 
 /// The parts with neighbouring character parts made one.

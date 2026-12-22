@@ -79,18 +79,10 @@ of interface strings).
 | `documented` | A public page says so. |
 | `oracle` | Seen by running LibreOffice as a black box (its filter list, Gallery themes or shape handles read over UNO). |
 | `absent` | Not found in the product's documentation read (for draw.io, nor in its interface strings). A Not yet on this basis says the feature was not found, not that it was proven missing. |
-| `unknown` | No source settles it; the note says what would. |
-
 **Partial** means the sources show part of what the row's checklist rows describe; the note names the parts shown and the
 parts not found. Full needs every part.
 
 Counts at this commit (`cargo xtask site` prints DiaCraft's, which move with the checklist; the other columns move only when their cells are read again):
-
-| Column | Full | Partial | Not yet | unknown |
-|---|---|---|---|---|
-| Reference app | 150 | 1 | 4 | 0 |
-| LibreOffice Draw | 22 | 79 | 49 | 5 |
-| draw.io | 17 | 116 | 22 | 0 |
 | DiaCraft | 24 | 108 | 23 | 0 |
 
 ## Features only DiaCraft has

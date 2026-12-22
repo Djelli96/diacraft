@@ -27,14 +27,6 @@ pub(crate) const OPEN_BUDGET: Duration = WRITE_BUDGET;
 pub const CLOSE_WAIT: Duration = Duration::from_millis(1_000);
 
 /// How long the client's close may take on the thread: less than [`CLOSE_WAIT`], so that a drop sees it end.
-const CLOSE_BUDGET: Duration = Duration::from_millis(800);
-
-/// The least time between two tries to open a client.
-const RETRY: Duration = Duration::from_secs(1);
-
-/// The longest a client serves before the thread looks for a request again, whether or not its waker was called.
-const SERVE_SLICE: Duration = Duration::from_millis(500);
-
 /// The most requests that may wait for the thread at once.
 pub const MAX_PENDING: usize = 8;
 
@@ -45,61 +37,13 @@ pub struct Pending<T> {
     cancelled: Arc<AtomicBool>,
     deadline: Option<Instant>,
     taken: bool,
-}
 
-impl<T> Pending<T> {
-    /// The answer, once: `None` while the request waits or runs, and after the answer was given. It makes up no timeout of its own: how a request that runs ends is
-    /// not known until it does.
-    pub fn poll(&mut self) -> Option<Result<T, ClipboardError>> {
-        if self.taken {
-            return None;
-        }
-        let answer = match self.answered.try_recv() {
-            Ok(answer) => answer,
-            Err(TryRecvError::Empty) => return None,
-            // The thread dropped the request without an answer: the client broke while it ran, and was dropped, so nothing of it is claimed later.
-            Err(TryRecvError::Disconnected) => Err(ClipboardError::Failed("the clipboard client broke while answering".to_owned())),
-        };
-        self.taken = true;
-        Some(answer)
-    }
-
-    /// Gives up a request that has not begun: the client never sees it. One that runs, or has run, goes on.
-    pub fn cancel(&self) {
-        self.cancelled.store(true, Ordering::SeqCst);
-    }
-
-    /// Whether the time the request was given has passed since it was started. The request may still run.
-    pub fn overdue(&self) -> bool {
-        self.deadline.is_some_and(|deadline| Instant::now() >= deadline)
-    }
-}
-
-/// Says a request is answered when it is let go, an answer or none.
 struct Told(Option<Box<dyn FnOnce() + Send>>);
-
-impl Drop for Told {
-    fn drop(&mut self) {
-        if let Some(done) = self.0.take() {
-            // A caller's word that panics is the caller's.
-            let _ = catch_unwind(AssertUnwindSafe(done));
-        }
-    }
-}
-
-/// Opens a client of the system clipboard.
-pub type Opener = Box<dyn FnMut() -> Result<Box<dyn Backend>, ClipboardError> + Send>;
-
-/// One request: run it with the client, or with why there is none. It sends its own answer.
-type Run = Box<dyn FnOnce(Result<&mut dyn Backend, ClipboardError>) + Send>;
-
 struct Job {
     number: u64,
     run: Run,
 }
 
-/// What the caller's side and the thread share.
-#[derive(Default)]
 struct Shared {
     /// The number of the last request answered or given up by the thread.
     done: AtomicU64,
@@ -109,17 +53,7 @@ struct Shared {
 
 impl Shared {
     fn wake(&self) {
-        let waker = self.waker.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        if let Some(wake) = waker {
-            wake();
-        }
-    }
-
     fn set_waker(&self, waker: Option<Waker>) {
-        *self.waker.lock().unwrap_or_else(PoisonError::into_inner) = waker;
-    }
-}
-
 /// The clipboard of a program.
 pub struct Service {
     /// `None` once the service is closing: the thread then ends.
@@ -132,6 +66,14 @@ pub struct Service {
     /// Heard from when the thread has ended.
     ended: mpsc::Receiver<()>,
 }
+}
+
+/// Opens a client of the system clipboard.
+pub type Opener = Box<dyn FnMut() -> Result<Box<dyn Backend>, ClipboardError> + Send>;
+
+/// One request: run it with the client, or with why there is none. It sends its own answer.
+type Run = Box<dyn FnOnce(Result<&mut dyn Backend, ClipboardError>) + Send>;
+
 
 impl Service {
     /// A service whose client is made by `open`, on the service's thread, when first asked for.
@@ -283,102 +225,17 @@ impl Drop for Service {
 /// The thread's client, and the failure to open one.
 struct Link {
     open: Opener,
-    client: Option<Box<dyn Backend>>,
-    /// When the last try to open failed, and why.
-    failed: Option<(Instant, ClipboardError)>,
-    /// Whether the last outage was logged.
-    logged: bool,
-}
-
-impl Link {
     fn new(open: Opener) -> Link {
         Link { open, client: None, failed: None, logged: false }
     }
 
     fn serving(&self) -> bool {
-        self.client.as_ref().is_some_and(|client| client.needs_serving())
-    }
-
-    /// Drops the client, which the next request opens again.
-    fn drop_client(&mut self, shared: &Shared) {
-        shared.set_waker(None);
-        let old = self.client.take();
-        // A broken client may break again while it is dropped.
-        let _ = catch_unwind(AssertUnwindSafe(move || drop(old)));
-    }
-
-    /// The client, opened if there is none and the last failure is old enough.
-    fn client(&mut self, shared: &Shared) -> Result<&mut dyn Backend, ClipboardError> {
-        if self.client.is_none() {
             if let Some((at, why)) = &self.failed
                 && at.elapsed() < RETRY
-            {
-                return Err(why.clone());
-            }
-            let open = &mut self.open;
-            let opened =
-                catch_unwind(AssertUnwindSafe(open)).unwrap_or_else(|_| Err(ClipboardError::Failed("opening the clipboard broke".to_owned())));
-            match opened {
-                Ok(client) => {
-                    if std::mem::take(&mut self.logged) {
-                        log::info!("the system clipboard is available again: {}", client.capabilities().name);
-                    } else {
-                        log::debug!("system clipboard: {}", client.capabilities().name);
-                    }
-                    shared.set_waker(client.waker());
-                    self.failed = None;
-                    self.client = Some(client);
-                }
-                Err(why) => {
-                    if !std::mem::replace(&mut self.logged, true) {
-                        log::warn!("the system clipboard is unavailable: {why}");
-                    }
                     self.failed = Some((Instant::now(), why.clone()));
-                    return Err(why);
-                }
-            }
-        }
-        match self.client.as_mut() {
-            Some(client) => Ok(client.as_mut()),
-            None => Err(ClipboardError::Failed("no clipboard client".to_owned())),
-        }
-    }
-
     fn run(&mut self, job: Job, shared: &Shared) {
-        let Job { number, run } = job;
-        let broke = catch_unwind(AssertUnwindSafe(|| run(self.client(shared)))).is_err();
-        if broke {
-            log::error!("the system clipboard client broke");
-            self.drop_client(shared);
-        }
-        shared.done.store(number, Ordering::SeqCst);
-    }
-
     fn serve(&mut self, shared: &Shared) {
-        let Some(client) = self.client.as_mut() else { return };
-        let until = Instant::now() + SERVE_SLICE;
-        let served = catch_unwind(AssertUnwindSafe(|| client.serve(until)));
-        match served {
-            Ok(Ok(())) => {}
-            Ok(Err(why)) => {
-                log::warn!("the system clipboard stopped serving: {why}");
-                self.drop_client(shared);
-            }
-            Err(_) => {
-                log::error!("the system clipboard client broke while serving");
-                self.drop_client(shared);
-            }
-        }
-    }
-
     fn close(&mut self, shared: &Shared) {
-        shared.set_waker(None);
-        let Some(client) = self.client.as_mut() else { return };
-        let deadline = Instant::now() + CLOSE_BUDGET;
-        let closed = catch_unwind(AssertUnwindSafe(|| client.close(deadline)));
-        if let Ok(Err(why)) = closed {
-            log::warn!("the clipboard was not handed over: {why}");
-        }
     }
 }
 

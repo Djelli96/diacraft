@@ -581,10 +581,6 @@ rule below that no specification settles is **ours** and is listed in the report
 | X, Y of a 2-D shape | `shape.place {ids, x?, y?}`, the place typed, for any number of shapes at different places. (The Size & Position pane sends one `shape.place` with the place typed.) |
 | Width, Height | `shape.size` (several shapes selected: all of them, `ids`) |
 | Angle | `shape.rotate {angle}`; a line takes it too (ROTATE-1D-1) |
-| Pin Pos | `shape.pin` |
-| Begin X, Begin Y, End X, End Y | `shape.set_end`, one field at a time |
-| Length | `shape.set_length` |
-
 * Our rule ("the pin sets the point X and Y refer to and the centre of rotation"). `shape.pin` puts the
   pin of each shape at `at`, **and the shape stays where it is on the page**: `LocPinX` and `LocPinY` change, and `PinX` and `PinY` follow by the change of the local pin carried through the shape's turn
   and flips (`Pose::up_vector`), so every point of the shape lands where it did. `at` is one of nine places, `top-left`, `top-center`, `top-right`, `middle-left`, `center`, `middle-right`, `bottom-left`,
@@ -681,24 +677,11 @@ inches on paper, `0.01041666666666667` for 0.75 point; a size the same, `0.16666
 `GUARD` cell is a `Failed` error and nothing changes. A cell that holds what would be written already is not written, and a call that changes nothing
 is no undo step (`formatted` is 0). A recalculation follows: the cells written and what reads them, not the page, and no connector is routed
 again (nothing moves). Connectors take the same cells as any shape.
-
-| Parameter | Cells written |
-|---|---|
-| `fill` `#RRGGBB` | `FillForegnd`; `FillPattern` 1 unless it is 1 to 40 already; `FillGradientEnabled` 0 unless it is 0 |
-| `fill` `none` | `FillPattern` 0; the colours are not touched |
-| `line` `#RRGGBB` | `LineColor`; `LinePattern` 1 unless it is 1 to 23 already; `LineGradientEnabled` 0 unless it is 0 |
-| `line` `none` | `LinePattern` 0 |
 | `weight` (points, more than 0 and at most 1000) | `LineWeight` = points over 72 (on paper, whatever the page's scale) |
-| `pattern` (0 to 23) | `LinePattern`; written after a `line` colour in the same call, so it wins |
-| `begin_arrow`, `end_arrow` (0 to 45) | `BeginArrow`, `EndArrow` (254 names a master by `USE` and is not taken as a number) |
-| `begin_marker`, `end_marker` (DiaCraft's line ends) | the design's master, and `BeginArrow` or `EndArrow` as `USE` with the value 254 |
-| `dash_style` (DiaCraft's dash styles) | `LinePattern`, `LineCap` and the `User` row `DiaCraftDash` |
 | `rounding` (paper inches, 0 to 100) | `Rounding` in drawing units, the inches times the page's drawing units per paper inch |
 | `font` | `Character` `Font`: the face's `NameU`; see the font rule below |
 | `size` (points, more than 0 and at most 1000) | `Size` = points over 72 |
 | `bold`, `italic`, `underline` | bits 1, 2 and 4 of `Style` one at a time, the other bits kept; see the style bits rule below |
-| `strike` | `Strikethru` 1 or 0 |
-| `color` `#RRGGBB` | `Character` `Color` as `RGB(r,g,b)` |
 | `align` `left`, `center`, `right`, `justify` | `Paragraph` `HorzAlign` 0, 1, 2, 3 |
 | `valign` `top`, `middle`, `bottom` | the shape's `VerticalAlign` 0, 1, 2 |
 | `bullet` (0 to 7) | `Paragraph` `Bullet` (0 none, 1 to 7 the marks of the table) |
@@ -1405,17 +1388,7 @@ Home, Arrange, Group, **Convert to Group**, also in Developer, Shape Design, Gro
 * **What is left.** A bitmap, a connector and a shape in a group are not converted (gap U20).
 
 ### The shapes of a metafile (META-GROUP)
-
-| Rule | What it says |
-|---|---|
-| | Each item is one shape, the back one first, with no groups inside. A fill and the line drawn round it at once, with the same path and clip, are one shape. |
-| | A path is a shape with the box of the path and no turn, made by the maker the SVG reader uses. Four curves round an upright ellipse are one `Ellipse` row. Lines, dashes and letters take the smaller of the two scales of a stretched picture. |
-| | A run of text is a text shape at the place, size, colour and turn the file gives. It keeps the family the file names, and its lines never break. A background is a rectangle behind it. |
-| | A bitmap is a picture shape. A PNG, JPEG, BMP or GIF keeps its bytes, and raw pixels and a TIFF become a PNG. The part of the bitmap shown is held as a crop. |
-| | A clip, or the edge of the frame, cuts a fill to the area both cover and hides what is wholly outside. Anything else it cuts stays whole and is counted. |
 | | The answer's `notes` count what differs, once for each kind: a clip dropped, letters moved, text with no letters, a picture that cannot be read, a fill rule, a line's gradient, a slanted picture, and what the reader of the file left out. |
-| | A file with no picture to give, one that draws nothing and one past the budgets are refused. Beside the shapes and segments, one call takes 100,000 characters and 256 million pixels out of metafiles. |
-
 An item reaches past a clip when it does so by more than one unit of the frame (a device pixel), or half a hundredth of the frame's larger side when that is less. The code is `crates/engine/src/draw/convert_group/metafile.rs` and its folder; the tests are `crates/engine/tests/it/metafile_convert.rs`.
 
 ## Add to Group and Remove from Group
@@ -1426,19 +1399,6 @@ Home, Arrange: **Add to Group** and **Remove from Group** are in the Group menu,
 * What becomes of them. They become the group's front members, after the ones it has, in their drawing order; the group keeps its place in its list. Each draws where it did, in a turned or flipped group too. An instance is given a local copy of its master's geometry and holds its width, height and pin as formulas of the group. The group's frame is fitted to its members. No `ID` changes, so glue stays. What is held to a guide that goes into the group is released first. A save into an `.odg` writes the change, as it does after Group and Ungroup.
 * Refusals. Refused whole: a group with `LockGroup`, and a group inside one; a group that is a container of a design; a shape or a member of the group on a locked layer; a connector or a line into a flipped group; nesting past the group depth limit.
 * The Behavior tab; `shape.behavior`, `shape.set_behavior`, `window.behavior`. Each box is one cell of the shape's own. A box that no sheet on the way holds reads the root style's value, which the tab shows.
-
-  | Box | Cell | Reads and writes | Fits |
-  |---|---|---|---|
-  | Show shape handles, Show control handles, Show alignment box | `NoObjHandles`, `NoCtlHandles`, `NoAlignBox` | ticked is 0 | every shape |
-  | Resize behavior | `ResizeMode` | `group` 0, `reposition` 1, `scale` 2 | a two-dimensional shape |
-  | Connector can be split by shapes | `ShapeSplittable` | ticked is 1 | a connector or a line |
-  | Shape can split connectors | `ShapeSplit` | ticked is 1 | a two-dimensional shape |
-  | Non-printing shape, Add shape to groups on drop | `NonPrinting`, `IsDropSource` | ticked is 1 | every shape |
-  | Selection | `SelectMode` | `group_only` 0, `group_first` 1 (a cell nobody holds), `members_first` 2 | a group |
-  | Group data | `DisplayMode` | `hide` 0, `behind` 1, `front` 2 (a cell nobody holds) | a group |
-  | Edit text of group, Snap to member shapes | `IsTextEditTarget`, `IsSnapTarget` | ticked is 1, a cell nobody holds reads 1 | a group |
-  | Accept dropped shapes | `IsDropTarget` | ticked is 1, a cell nobody holds reads 0 | a group |
-
   Every shape but a guide is "every shape". A box asked of a shape it does not fit is refused in words. `shape.behavior` lists the boxes that fit each shape under `fits`. The dialog greys a box that fits none of the shapes selected and sends each changed box to the shapes it fits that do not hold the value: one `shape.set_behavior`, or one `command.batch` of them when the boxes fit different shapes, named Shape behavior. The Interaction style boxes show what the shape is and are always grey. The Double-Click tab is grey.
 * A click; `SelectMode`. Group only: a click selects the group, and no click reaches a member. Group first: the group, then a second click the member. Members first: the first click selects the member under the pointer, a second click on that member selects its group, and a click on the group's box or its own paths, where no member is, selects the group at once.
 * Members that a drag does not move; `DontMoveChildren`. A drag that starts on a selected member whose nearest group has the cell on moves nothing. The member stays selected and the status bar says why once. The arrow keys, Size & Position, Align and every command move the member as ever, and a drag that starts while the group is selected moves the group with its members. A group inside a held group is a member of it, and its own cell is for its own members. The dialog has no box for this cell.
@@ -1518,8 +1478,6 @@ The window sends the commands of "Page setup" and of "Text boxes and the text bl
 | Insert, New Page, Duplicate This Page | `page.duplicate {id}` with the page on view; the window shows the copy, in one undo step, "Duplicate Page". The copy stands right after its source with the name a new page takes, or, for a background page, after the last background page as `Background-N` |
 | Text tool, the edit ends with characters in it | `text.box {page, x, y, text}` and, for a drag, `width` and `height` (all in paper inches, the middle of the box); a click on a shape sends `shape.set_text` as the Pointer Tool's edit does |
 | Text Block tool, a drag released | `text.block_move {id, dx, dy}`, `text.block_resize {id, x, y, width, height}` (the corner at (0, 0) of the block's frame and its sides along its axes), `text.block_rotate {id, by}`; the block drawn is read from `draw::text_block_place` |
-| Home, Paragraph, Rotate Text | `text.block_rotate {id, by: 90}` for every shape selected (one `command.batch`, one undo step, for several) |
-
 * Our rule (the style goes to the connectors selected and, with the page itself selected, to the default for new connectors). The window sends the connectors among the shapes selected (`ShapePlacement.one_d`), and the page's default when it finds none, including with shapes selected that are no connectors. Show Line Jumps is the page's and never a selected connector's. The marks on Right Angle, Straight Lines and Curved Lines are the page's default and are shown only while no connector is selected: the engine has no reader for a selected connector's own style (`connector_path` answers for a path of lines only, and a curve is not one).
 * Our rule (describe the reference application's galleries). The Themes strip shows the first three themes of `theme.list` and the arrow the whole list under a **Built-In** heading; the Variants strip shows the four variants of the page's built-in theme, or of the colour set it has. A theme or variant applies to the page on view and not to the first page. **A tile under the pointer is previewed** on the page (the page is drawn from a copy of the drawing with the theme applied, and nothing is edited); a tile's tooltip is its name. A right click on a tile of the Themes menu shows the two rows under the tiles (a context menu cannot open inside a menu in egui, as the card of a folded group found: `controls.rs`, `fold_card`). The **Colors** menu lists the four colour variants (`theme.variant {colors}`), the drawing's own sets under **Custom**, the 24 sets under **Built-In** and Create New Theme Colors..., so the variants stay quiet until the page has a built-in theme or a colour set. Under Variants, **Effects** and **Connectors** open the tiles of and **Embellishment** the four levels, all three greyed while the page has no theme ("the page has no theme: apply one first"). The Themes menu ends with the check item **Apply Theme to New Shapes**.
 * The design's to 4; the layout is ours. Each of the two menus is a grid of up to four columns (fewer where there is less room beside the row) under a **Built-In** heading, one tile for each scheme of `theme.list`'s `schemes`, in its order, with the scheme's name under it. A tile's picture is the sample of drawn by the renderer that draws the page. The window makes the picture the first time the tile is on the screen and keeps it until the page's theme cells, theme parts or custom colour set change, so a scheme added to the list needs no change of the window. The tile of the page's scheme is marked; a page whose number is none of the list marks none. A tile under the pointer previews its scheme on the page, except the page's own. A press sends the command for the page on view and closes the menus; a press on the page's own tile changes nothing and makes no undo step.
@@ -2439,9 +2397,6 @@ The list is the window's and is no engine command: the command line and the MCP 
   changed into something else, or does not fit the memory a read may use beside the drawing just read, is not in the list afterwards, **and is said**: by name in the status bar, and in
   `stencil_notes` of the answer of the open; the ids are numbered again from `file-1`); a stencil that a program opened through the control channel is
   noted by its path as well, since the window runs every command it is sent.
-
-## Dropping a master on a page of another drawing scale
-
 A master carries a drawing scale of its own on its page sheet (`PageScale` over `DrawingScale`, both in inches), and the page it is dropped on carries another. (31 rules, 23 vectors; the sources are the reference app's documentation, read 2026-11-26, and the public corpus) settles what a drop does, and **points to it: the earlier project rule, which wrote the ratio at every difference of scale, is withdrawn.** A master built into DiaCraft is drawn at 1:1 (its page sheet holds one inch to one inch), except a master of a stencil the scale table holds, which is drawn at that stencil's scale (**The scale of a built-in master**, below); a master of a stencil file has the scale its file gave it. The reference app was never taken apart (AGENTS.md); the rules marked **ours** are where the sources are silent.
 
 **The rule, the "range of eight"**. *r* is the master's scale over the page's, and *k* the greater of *r* and 1/*r*.
@@ -3578,9 +3533,6 @@ stops: [{position, color, transparency}]}`) and `shadow` (`null` or `{color, tra
   `format.shadow` (also `shadow_color`) and `format.quickStyle`, each the engine's command with the shapes selected on the page on view. Our rule: **a slider that is dragged shows its value on the page as it
   goes and is one undo step**: each frame of the drag takes back the step the last frame made and makes it again with the new value, while the drawing is as the last frame left it. A frame whose value changes nothing (a drag back to where it began) makes no step, and the next frame then has none to take back. Home's Quick Styles opens the two grids (the
   tile the first shape has is marked, and the page shows a tile while the pointer rests on it); Fill has Gradient, Pattern and Transparency submenus and Line a Transparency one, and Effects has six sub-menus. **The Format Painter carries the transparency, the pattern, the cap, the compound type, the gradients, the shadow, the reflection, the glow, the soft edges, the bevel and the 3-D rotation**, and a source with no shadow or no effect of one of the five takes that away from the shape painted, in the same undo step; the cells a theme answers are carried as theme links. The sketch is carried: a source that draws no sketch and holds no sketch cell leaves the sketch of the shape painted as it is.
-
-## Reflection, glow, soft edges, bevel and 3-D rotation
-
 The five effects of the reference's Effects menu beside the shadow.
  The commands write the cells. The page, PNG, SVG, PDF and print draw a glow, soft edges and a reflection (to B3), and a 3-D rotation with its depth, parallel, oblique or in perspective, with its lift and its text (and B6), and a bevel with its twelve profiles and its contour, every face lit by the lighting, the angle and the material of its cells. In the window the Effects menu's "No ..." items send all five, and the sections of the Format Shape pane send each of the five. Code: `crates/engine/src/formatting/`
 (`fx.rs`, `fx_read.rs`), `cmd/shape_effects.rs`. Tests: `tests/it/effects_commands.rs`.
@@ -4345,8 +4297,6 @@ A Data Bar item takes one of the 13 styles of the reference (the [Progress bar](
 **Saved form**. A style's Details are hidden Shape Data rows `msvCalloutProp…` of its member in the data graphic's master and of its style master, in the order below, so a `.vsdx` save and a reopen give them back. Progress bar's ten rows have the names the reference saves, and the other styles use them for the Details they share with it. The rows the others add, which no reading named, are DiaCraft's own: `msvCalloutPropHeight` (Callout Height), `msvCalloutPropLabel1` to `msvCalloutPropLabel5` and `msvCalloutPropField2` to `msvCalloutPropField5`. The style master holds DiaCraft's drawing of the style at a sample value, and a member is an instance of it.
 
 Code: `crates/engine/src/draw/data_graphic/bar_styles/` (the Details of each style in `settings.rs`, where labels and values stand in `layout.rs`, the drawings in `bars.rs`, `dials.rs`, `ratings.rs` and `columns.rs`).
-
-| Style | Details, in order (default) | DiaCraft's drawing |
 |---|---|---|
 | Data bar 1 | Minimum Value (0), Maximum Value (100), Value Format, Value Font Size (8 pt), Label, Label Font Size (8 pt), Callout Offset (None), Callout Width (0), Value Position (Interior), Label Position (Top) | an ochre bar on a pale track |
 | Speedometer | as Data bar 1 | a half dial filled from its left, with a needle |
@@ -4358,9 +4308,6 @@ Code: `crates/engine/src/draw/data_graphic/bar_styles/` (the Details of each sty
 | People rating | Value Format, Value Font Size (8 pt), Label Font Size (8 pt), Callout Offset, Label 1, Field 2 ([Not used]), Label 2, Field 3, Label 3, Field 4, Label 4, Field 5, Label 5, Value Position (Interior), Label Position (Not Shown), Callout Width (0) | a row of five figures for each value |
 | Stacked bar 1 | as People rating | one lying bar of all the values |
 | Multi-bar graph | Minimum Value, Maximum Value, Value Format, Value Font Size (8 pt), Label Font Size (8 pt), Callout Height (0), Value Position (Interior), Label Position (Not Shown), Callout Offset, Label 1, Field 2, Label 2, Field 3, Label 3, Field 4, Label 4, Field 5, Label 5 | a column for each value |
-| Thermometer | Value Format, Value Font Size, Label Font Size, Label 1, Field 2, Label 2, Field 3, Label 3, Field 4, Label 4, Field 5, Label 5, Value Position, Label Position, Callout Offset, Callout Height (0) | a thermometer for each value |
-| Stacked bar 2 | as Thermometer | one standing bar of all the values |
-
 The Details of Progress bar are above.
 
 * Our rule. People rating, Thermometer, Multi-bar graph and the stacked bars draw up to five values: the item's own `field`, then the fields `Field 2` to `Field 5` name, each with its own label (`Label 1` to `Label 5`; `Default` is the field's name). A field that is `[Not used]` or that a shape lacks draws nothing. The values of Multi-bar graph run between its `Minimum Value` and `Maximum Value`; the other four have no ends in their Details, so theirs run from 0 to 100.
@@ -4393,20 +4340,10 @@ A Text item draws each of the 24 styles of the reference. The Details of each, i
 Code: `crates/engine/src/draw/data_graphic/text_styles/` (the Details and the drawing; `icons.rs` the pictures, `shapes.rs` the shapes the words stand on) and `callout.rs` (the label and the value).
 
 The rows are `Show Value`, `Value Format`, `Value Font Size`, `Label Position`, `Label`, `Label Font Size`, `Border Type`, `Fill Type`, `Callout Offset`, `Callout Width` (all ten on Text callout), and `Value Length`, `Horizontal Offset` and `Vertical Offset`.
-
-| Style | Details, in order (starting value where it is not Text callout's) | Drawing |
 |---|---|---|
 | Text callout | Show Value, Value Format, Value Font Size, Label Position, Label, Label Font Size, Border Type, Fill Type, Callout Offset, Callout Width | |
-| Text callout 2 | Show Value, Value Format, Value Font Size, Label, Label Font Size, Callout Offset, Callout Width, Label Position | a bar at the left |
-| Text callout 3 | as Text callout, with Border Type `None` and Fill Type `Filled` | a tinted box |
 | Mobile, Email, Phone, Location, Dollar, Euro, Date and Currency callout, Icon callout 1 to 4 | Show Value, Value Format, Value Font Size, Label, Label Font Size `6 pt`, Border Type, Fill Type, Callout Offset, Callout Width, Label Position `Not Shown` | a picture of its own left of the words |
-| Time callout | as Mobile callout, with Value Font Size `6` | a clock left of the words |
-| Value label | Show Value, Value Format, Value Font Size, Label, Label Font Size, Callout Offset, Callout Width, Label Position `Not Shown` | a tinted pill |
-| Bubble callout | Show Value, Value Format, Value Font Size, Label, Label Font Size, Callout Offset, Callout Width, Label Position, Border Type `None`, Fill Type `Filled` | a speech bubble |
-| Oval callout | Value Format, Value Font Size, Callout Offset, Border Type `None`, Fill Type `Filled`, Show Value, Label Position, Label, Label Font Size, Callout Width | an oval |
 | Circle callout, Triangle callout | Value Format, Value Font Size, Callout Offset, Border Type `None`, Fill Type `Filled`, Value Length `1` | the value alone, in a circle or a triangle |
-| Heading 1 | Value Format, Value Font Size, Horizontal Offset `Left`, Border Type `None`, Fill Type `Filled`, Callout Width, Vertical Offset `Up` | a solid band with pale letters |
-| Heading 2 | Value Format, Value Font Size, Horizontal Offset `None`, Border Type `Bottom`, Fill Type `None`, Callout Width, Vertical Offset `None` | the value over a thick line |
 | Heading 3 | Value Format, Value Font Size, Horizontal Offset `None`, Border Type `None`, Fill Type `Filled`, Callout Width, Vertical Offset `None` | a tinted band with a mark at its left |
 
 * Our rule. A setting does what its name says on every style that lists it. `Border Type` `Bottom` is a line under the item and `Outline` a line round it, round the shape itself on a bubble, an oval, a circle and a triangle. `Fill Type` `Filled` fills the item: white, or the style's own colour where white would not show. `Callout Width` is the width of the whole item; `0` draws 1.25 in.
@@ -4653,18 +4590,6 @@ written as is CSV: no workbook, web page or XML. Code: `crates/engine/src/report
 | `report.run` | `report`, `page`?, `place`?, `at`? | `{report, name, page, matched, columns, rows, read, cut, notes?, message?, id?, width?, height?}`: `report` is an id or a name in any letter case; the page read is `page` or the first page that is not a background. `rows` hold each match's cells as plain text in the order of `columns` (a process list's first column, `text`, labelled Displayed Text, is always there, and its rows go by it); for Inventory a row `[Master Name, Quantity]` for each kind, and `matched` the shapes counted. With `place: true` the table is placed centred at `at` ([x, y] paper inches) or at the page's centre, as one undo step, and the answer adds its `id` and its size in inches. A run that matches nothing answers `matched: 0` and `message` (Inventory's goes on to say what it counts when the walk read shapes), places nothing and records no undo step |
 | `report.export` | `report`, `path`, `scope`?, `page`?, `separator`? | `{report, name, path, bytes, scope, pages, matched, rows, read, cut, notes, message?}`: runs the report as `report.run` does and writes a CSV file at `path` (a name that ends in `.csv` in any letter case, judged before anything is read, and never the drawing's own file), whole or not at all (a temporary file beside it, then a rename: `file.export`'s write). `scope` is `page` (the default: `page`, or the first page that is not a background) or `all` (every foreground page in order, a **Page** column first, background pages not read; `page` goes with `page` alone), `separator` is `comma` (the default), `semicolon` or `tab`. For Inventory a record for each kind, and with `all` one for each page and kind. It changes nothing in the drawing and is no undo step. A run that matches nothing answers `matched: 0` and `message` (`No shape on the page matches the report "<name>", so no file was written.`, with `all` `No shape on any page ...`, and for Inventory alone a second sentence when the walk read shapes) and **writes no file**. It is a write: the automation roots keep it to the folders granted for writing |
 | `shape.drop` of a report master | as `shape.drop` | the answer of `report.run` with `place` at the drop point, and `master` null |
-
-| Report (id) | Class read | Columns after the text |
-|---|---|---|
-| Inventory (`inventory`) | every shape of the page that comes from a master, and the connectors of the Connector tool | Master Name, Quantity: no text column, a row for each kind |
-| Door schedule (`door-schedule`) | `Prop.ShapeType` Door | Door height, Door width, Door open percentage, Fire rating, Door number, Base elevation |
-| Window schedule (`window-schedule`) | `Prop.ShapeType` Window | Window height, Window width, Window header height, Window within wall offset, Fire rating, Window number |
-| Space report (`space-report`) | `Prop.ShapeType` Space | Name, Space ID, Department, Space use, Phone number, Occupancy, Capacity, Space height, Zones, Calculated area, Base elevation |
-| Asset report (`asset-report`) | `Prop.ShapeClass` Asset, or `Prop.ShapeType` Asset, Computer or Printer | Name, Department, Asset number, Serial number, Manufacturer, Product number, Product description, Purchase date, Base elevation |
-| Move report (`move-report`) | as the Asset report | Name, Department, Belongs to (read although the masters hold it hidden), Asset number |
-| Equipment list (`equipment-list`) | `User.ShapeClass` Equipment | Description, Manufacturer, Material, Model; Displayed Text is the shape's text, else its tag |
-| Pipeline list (`pipeline-list`) | `User.ShapeClass` Pipelines | Description, Line Size, Schedule, Design Pressure, Design Temperature, Quantity (1 for each row); Displayed Text is the shape's text, else its tag |
-| Valve list (`valve-list`) | `User.ShapeClass` Valve | Description, Line Size, Valve Class, Manufacturer, Model; Displayed Text is the shape's text, else its tag, and nothing for the tag `V-0` |
 | Instrument list (`instrument-list`) | `User.ShapeClass` Instrument | Description, Connection Size, Service, Manufacturer, Model (an instrument holds no Shape Data, so these are empty until a person adds rows of those names); Displayed Text is the shape's text, else its tag |
 
 * Our rule, provisional. The ten definitions above, data in one table (`report/defs.rs`), Inventory first. Inventory's columns are the reference's; its counting
@@ -5173,10 +5098,6 @@ lookup and the count it shares with `custom_end.rs`), the declaration `crates/en
   shape selected has is marked (`shape.formatting`'s `fill_pattern_master`, `line_pattern_master`). A stencil opened from a file is not offered (the command names a built-in master).
 * **What is left.** The annotate mode (48) and what leave open wait for a source; the masters of a stencil opened from a file are not offered; the ribbon's Home > Line dash menu does
   not list line patterns (the pane does); and an `.odg` line pattern is solid in other programs.
-
-## Comments
-
-Review, Comments: what a reviewer says about a shape or a page. A comment names its page and its shape by `ID`, so **it stays with the
 shape when the shape moves** and nothing is written to it by a move; a comment with no shape is the page's. A reply is a comment with a parent: a thread is one level deep. Every edit is one undo step, and a call that
 is refused changes nothing, in words. The reference app was never taken apart: the rules marked **ours** are DiaCraft's own.
 
@@ -5631,13 +5552,6 @@ the `lane` and `phase` of a `swimlane.*` command as shapes named), and **so is a
   change), held in the frame's `User.visMargins` and each lane's `User.msvSDContainerMargin`. **`swimlane.create` takes a `margin` in inches for the new frame and every new lane**, so that the tab's Page can give them the page on view's structure's margin (observed census); without one they take that starting margin. **The frame's heading height, its `User.visHeadingHeight`, is 0.5 in in a US-units drawing and 10 mm in a metric one** (0.5 in observed, census; 10 mm the reading, the metric stencil's own value); a pool's is BPMN's 12.7 mm. It holds no shape that lies under it: a shape joins a lane when it is dropped or moved inside one. At most 256 lanes and 256 phases a command makes, in words past it.
 * Our rule. The band of the phases' titles is 0.35 inch thick (`PHASE_BAND_INCHES`). A structure made with a `phase_band` of its own keeps it in a row of ours on its list of phases, `User.DiaCraftPhaseBand`, in drawing units, and every layout reads it. A row that holds no length from 0.1 to 4 inches of paper counts as none. A list of phases made later (a first separator on a structure with none) takes the usual band. A separator's title strip is no deeper than the band; with a band of the structure's own each separator keeps the depth of its strip (`User.DiaCraftContainerBand`), so that a layout that draws its outline again keeps it, and a separator inserted beside it takes the same.
 * Owner rulings (a), 2026-12-10, and (a), 2026-12-11; the sizes are the research census's, 2026-12-11, and the samples' words and places are ours. `file.new {template: "cross_functional_flowchart", variant}` takes `cross_functional` (the template's own drawing, unchanged), `horizontal`, `shared_process` or `vertical`. The last three are drawn by commands on the template's empty page, with Auto Size on, as a new drawing with nothing to undo: one structure with one separator, Style No Fill 2 (No Fill 1 without the edge band, which would lie outside the lanes), a band of 0.25 inch (5 mm in metric units), and a sample flowchart glued by its connectors.
-
-  | Variant | Lanes (US) | Lanes (metric) | Sample |
-  |---|---|---|---|
-  | Horizontal | 3 of 10.5 × 1.25 in, frame 10.5 × 4.5 in at (5.5, 6) in | 3 of 277 × 30 mm, frame 277 × 105 mm at (148.5, 147.5) mm | 2 start/end, 3 process, 1 decision, 6 connectors |
-  | Shared Process | as Horizontal | as Horizontal | 2 start/end, 4 process (one shared by two lanes), 1 decision, 1 document, 8 connectors |
-  | Vertical | 4 of 1.5 × 7.5 in, frame 6.25 × 8 in at (3.375, 4.245) in | 4 of 40 × 180 mm, frame 165 × 190 mm | 2 start/end, 7 process, 2 decision, 12 connectors |
-
   The census read the Horizontal drawing in metric units and the Shared Process and Vertical drawings in US units. The other sizes are ours.
 * ours: the specifications say a lane is added before or after one, from the header's menu, a corner arrow, the tab's Swimlane button or by dragging from the stencil, and at the end when none is selected.
   The new lane is as thick as the lane next to it (the one before it, for a new first lane), carries the label of its own kind and the heading side its neighbour has, and the lanes after it make room; **its margin is the structure's current one, the frame's `User.visMargins`, which the Margins menu marks** (observed census), or **a new lane's, 0.25 in in a US-units drawing and 7.5 mm in a metric one, where the frame holds none** (owner ruling, 2026-11-30, CFF Q2 (a); the metric value is our reading). **A BPMN pool's lanes are not changed.** **The corner arrow on a lane's
@@ -5848,11 +5762,6 @@ Home, Arrange, Position, **Rotate Diagram**: **Rotate Right**, **Rotate Left**, 
 ## The Organization Chart
 
 `orgchart.import` reads a CSV, TSV or XLSX employee table and creates positions, Shape Data and glued reporting connectors in one undo step. Give the same input to the Organization Chart Wizard through `file.new`.
-
-```json
-{"template":"organization_chart_wizard","units":"metric","wizard":{"input":{"path":"people.csv","mapping":{"identifier":0,"reports_to":1,"name":2,"title":3,"properties":[0,2,3,4]}}}}
-```
-
 The column and table indices start at zero. `choice` selects a worksheet or named range, defaulting to the first table. `headers` defaults to true. A .txt file uses commas by default. Specify `format` as `tsv` for tab-separated text. The table is read as the data crate reads every table: a text file that has no byte order mark and is not UTF-8 is read as Windows-1252; blank lines are skipped, a short record is filled with blank fields and a long one is refused with its line number; an empty heading is `F<n>` and a repeated one gets `1`, `2` after it (`Cost1`, `Cost2`); in a workbook a number whose cell style shows a date is a date (1900 or 1904 system), and a formula with no saved result is blank. A single compound column cannot supply the two relationship keys. A blank supervisor starts an executive page. A duplicate or empty employee key is an error. Missing supervisors and cycles require a decision. With `disconnected` set to `yes`, each missing supervisor starts a new branch at the employee, and employees in cycles and their descendants are omitted. The default rejects the import. On the disconnected prompt, `no` and `cancel` keep the current drawing. The accepted limits are 64 KiB of mapping parameters, 512 records, 32 selected properties and 64 executive pages, within the shared table intake budgets. The answer maps every placed zero-based data row to its page and shape ID. A position that is a group takes the Shape Data on the group, and its fields show it, on the group and on a nested `name` member alike; **a word's home that is a member and holds no field of that data row** (Compact's `name` and `title` members) gets the word as its text as well, at most 512 characters each, a longer one refused in words, and no plain text is ever written into a home that shows its word by a field. With one column for the name and the title, the title's field, found by its formula in the title's home, reads the name.
 
 The Organization Chart template, the Organization Chart Shapes, dropping a position on its manager, the layouts of a whole chart, Arrange Subordinates, Re-Layout and the picture on a position. **The specifications give this feature in sentences and not in cells**: they name the controls of the Org Chart tab and say in a line what each does, so the stencil, the cells, the layouts and the arrangement choices below are **ours**, each is a row for the check list. Every command is one undo step but `orgchart.change_family` with `layout` (two: "Apply Style", then "Layout"), and one that is refused changes nothing. Lengths are paper inches.
@@ -6624,20 +6533,6 @@ window's code is `crates/ui-egui/src/recent_menu.rs` and `crates/ui-egui/src/sys
   - **On Windows the adapter decides first**. The crate asks the shell to warn rather than delete outright, and that does not hold on a path with no Recycle
     Bin: measured on Windows (2026-12-03), a file named by its drive's administrative share (`\\localhost\C$\...`, or `\\?\UNC\localhost\C$\...`) was deleted for good while
     the crate answered that all was well, and a file of the same folder named `C:\...` went to the Recycle Bin. So, before the crate is asked:
-
-    | The file | What the window does | Why, in its words |
-    |---|---|---|
-    | on a network path (`\\server\share`, `\\?\UNC\...`), as chosen or once its folder is made whole, a mapped network drive among them | the second question | it is on a network path |
-    | named by a device or volume path, or one that does not lead to a drive letter | the second question | its path does not lead to a drive letter |
-    | on a path of 260 characters or more | the second question | its path is longer than 259 characters |
-    | on a drive whose root holds no `$Recycle.Bin` folder (often a removable drive, and perhaps a drive nothing was ever deleted from) | the second question | no Recycle Bin was found on drive E: |
-    | behind a folder that is still a link once the path is made whole, or cannot be read (a volume mounted in a folder) | the second question | a folder in its path leads to another volume |
-    | in a folder that cannot be made whole, or the top of a drive | a refusal, with no second question | its folder could not be reached; it is the top of a drive |
-    | under a policy that turns the Recycle Bin off (`NoRecycleFiles` 1) | the second question | a policy of this computer turns the Recycle Bin off |
-    | on a drive whose bin the current user set to remove files at once (`NukeOnDelete` not 0) | the second question | the Recycle Bin of drive C: is set to remove files at once |
-    | larger than the bin of its drive may hold (`MaxCapacity` MB, less 64 KB) | the second question | it is larger than the 16 MB the Recycle Bin of drive C: may hold |
-    | any other | the safety copy, then the Recycle Bin | |
-
   - **The current user's Recycle Bin settings** are read last, on the thread of the move, once the file has passed every look above. The values read, each a
     `DWORD`: `NoRecycleFiles` under `Software\Microsoft\Windows\CurrentVersion\Policies\Explorer`, in `HKEY_CURRENT_USER` and `HKEY_LOCAL_MACHINE`; `NukeOnDelete` and
     `MaxCapacity` (in MB) under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{GUID}`, the subkey whose volume path
@@ -6808,28 +6703,16 @@ in no menu. They answer from the help the program was built with, so they need n
   |---|---|---|---|
   | `process` | Process | 1 × 0.75 US, 25 × 15 mm metric | rectangle |
   | `decision` | Decision | 1 × 0.75 US, 25 × 15 mm metric | diamond; the text block is 0.833 of its width by 0.75 of its height |
-  | `terminator` | Start/End | 25 × 10 mm | stadium: half circles of radius half the height at the two ends |
-  | `data` | Data | 25 × 15 mm | parallelogram leaning right, the slant a quarter of the height; the side points on the box's sides |
-  | `document` | Document | 25 × 15 mm | rectangle with a wavy bottom through an eighth of the height |
   | `multiple_documents` | Multiple Documents (extra) | 1.5 × 1.0 | three stepped sheets: a document in front, and the two strips that show above and beside it |
   | `predefined_process` | Subprocess | 25 × 15 mm | rectangle with a line 0.12 of the width in from each end, which one control handle moves |
   | `manual_input` | Manual Input (extra) | 1.5 × 0.8 | rectangle whose top slopes up to the right from four fifths of the height |
   | `manual_operation` | Manual Operation (extra) | 1.5 × 0.8 | trapezoid, wide at the top, slanting in by a quarter of the height |
   | `preparation` | Preparation (extra) | 1.5 × 0.8 | elongated hexagon, points at the two ends |
-  | `on_page_reference` | On-Page Reference | 9 × 9 mm | circle, aspect locked |
-  | `off_page_reference` | Off-Page Reference | 12 × 12 mm | pentagon pointing down; `User.ShapeAppearance` (1 outgoing, 2 incoming, 3 circle, 4 arrow) chooses its form, as the menu's four rows declare |
-  | `database` | Database | 25 × 15 mm | cylinder on its side, ends an eighth of the height deep; five points, one 0.075 of the width outside the right side |
   | `internal_storage` | Internal Storage (extra) | 1.0 × 1.0 | rectangle with a vertical and a horizontal line, 0.15 in from the left and the top |
   | `delay` | Delay (extra) | 1.2 × 0.8 | rectangle with a half circle for its right end |
   | `display` | Display (extra) | 1.5 × 0.8 | a point at the left, a half circle at the right |
   | `summing_junction` | Summing Junction (extra) | 0.5 × 0.5 | circle crossed by its two diagonals |
   | `or` | Or (extra) | 0.5 × 0.5 | circle crossed by its horizontal and vertical diameters |
-  | `external_data` | External Data | 25 × 15 mm | left end bowed out, right end bowed in to 0.925 of the width |
-  | `custom_1` | Custom 1 | 25 × 15 mm | rectangle whose top dips to 0.8 of the height at its middle |
-  | `custom_2` | Custom 2 | 25 × 15 mm | box whose sides bow in to 0.12 and 0.88 of the width |
-  | `custom_3` | Custom 3 | 25 × 15 mm | rectangle with its top-right corner cut at 45 degrees, a fifth of the height deep |
-  | `custom_4` | Custom 4 | 25 × 15 mm | rectangle with a band across its top, a fifth of the height deep |
-
   Arcs are `EllipticalArcTo` rows through three points (a circle, or a half-ellipse whose ratio `D` is a formula of the box), so no sign
   convention for a bow is relied on. A slant or a round end is a share of the height, so widening a symbol keeps its angles and its round
   ends (`Width-Height*0.25`); narrowing a terminator, delay or display below its height turns its round ends past each other. A symbol with

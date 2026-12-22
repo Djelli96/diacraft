@@ -12,24 +12,10 @@ mod order;
 mod place;
 
 use std::fmt;
-
-use crate::Limits;
-use crate::scene::{Binding, Corner, Element};
-use crate::setting::Setting;
-use crate::tables;
-
 pub use identity::{Group, Kept, Stream};
 pub use json::SOURCE;
 pub use look::{Ink, Look, corner_is_kept};
 pub use place::{BoxKind, Place, is_a_dot, is_too_long};
-
-/// Why a scene is not written: the class of the reader's refusal of such a file, and the words.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WriteError {
-    pub class: &'static str,
-    pub words: String,
-}
-impl WriteError {
     fn complex(words: String) -> Self {
         Self { class: "scenejson_too_complex", words }
     }
@@ -37,18 +23,12 @@ impl WriteError {
         Self { class: "scenejson_too_large", words }
     }
     fn number() -> Self {
-        Self { class: "scenejson_bad_number", words: "a shape stands at a place the file cannot say".to_owned() }
-    }
     fn memory() -> Self {
-        Self { class: "scenejson_out_of_memory", words: "there is not enough memory to write the scene".to_owned() }
-    }
-}
-impl fmt::Display for WriteError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: {}", self.class, self.words)
-    }
-}
-impl std::error::Error for WriteError {}
+
+use crate::Limits;
+use crate::scene::{Binding, Corner, Element};
+use crate::setting::Setting;
+use crate::tables;
 
 /// An element of a [`Writer`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -99,27 +79,6 @@ pub struct Words {
     /// How wide the widest line is, px.
     pub width: f64,
     pub ink: Ink,
-}
-/// The number of the family that a text of the face `face` is written in, and whether it is the face's own.
-fn family_of(face: &str) -> (&'static tables::Family, bool) {
-    const OTHERWISE: &str = "Liberation Sans";
-    let called = |name: &str| tables::FAMILIES.iter().find(|family| family.name.eq_ignore_ascii_case(name.trim()));
-    match called(face) {
-        Some(family) => (family, true),
-        None => (called(OTHERWISE).unwrap_or(&tables::FAMILIES[0]), false),
-    }
-}
-/// The name of the family a text of the face `face` is written in: the face's own, or the one in its place.
-pub fn family_name(face: &str) -> &'static str {
-    family_of(face).0.name
-}
-/// Whether a scene has a family for the face `face`.
-pub fn has_family(face: &str) -> bool {
-    family_of(face).1
-}
-/// What draws the line end `end` of a drawing (`BeginArrow`, `EndArrow`), `None` for none, and whether that is only the nearest kind.
-pub fn arrowhead(end: f64) -> (Option<&'static str>, bool) {
-    tables::head_for(end)
 }
 
 /// A picture as its part holds it.
@@ -455,29 +414,31 @@ impl<'l> Writer<'l> {
     }
 }
 
-/// The elements of a page, ready to be written.
-pub struct Scene {
     elements: Vec<(Element, json::Written)>,
     files: json::Files,
     now: i64,
     most: usize,
+/// The number of the family that a text of the face `face` is written in, and whether it is the face's own.
+fn family_of(face: &str) -> (&'static tables::Family, bool) {
+    const OTHERWISE: &str = "Liberation Sans";
+    let called = |name: &str| tables::FAMILIES.iter().find(|family| family.name.eq_ignore_ascii_case(name.trim()));
+    match called(face) {
+        Some(family) => (family, true),
+        None => (called(OTHERWISE).unwrap_or(&tables::FAMILIES[0]), false),
+    }
 }
-impl Scene {
-    /// How many elements it has.
-    pub fn len(&self) -> usize {
-        self.elements.len()
-    }
-    pub fn is_empty(&self) -> bool {
-        self.elements.is_empty()
-    }
-    /// The text of a `.excalidraw` file of it on a page of the colour `paper`.
-    pub fn file(&self, paper: diacraft_color::Rgba) -> Result<Vec<u8>, WriteError> {
-        json::file(self, paper)
-    }
-    /// The text a copy puts on the clipboard.
-    pub fn clipboard(&self) -> Result<Vec<u8>, WriteError> {
-        json::clipboard(self)
-    }
+/// The name of the family a text of the face `face` is written in: the face's own, or the one in its place.
+pub fn family_name(face: &str) -> &'static str {
+    family_of(face).0.name
+}
+/// Whether a scene has a family for the face `face`.
+pub fn has_family(face: &str) -> bool {
+    family_of(face).1
+}
+/// What draws the line end `end` of a drawing (`BeginArrow`, `EndArrow`), `None` for none, and whether that is only the nearest kind.
+pub fn arrowhead(end: f64) -> (Option<&'static str>, bool) {
+    tables::head_for(end)
+}
 }
 
 /// A count with commas between its thousands, as a person reads it.

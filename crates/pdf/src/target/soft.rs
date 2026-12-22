@@ -67,8 +67,6 @@ impl Shot {
         u64::from(self.width) * u64::from(self.height)
     }
 }
-
-/// The whole samples of the picture that covers a box.
 struct Grid {
     /// The samples to a point, along each side.
     density: f64,
@@ -77,110 +75,7 @@ struct Grid {
     y0: f64,
     width: u16,
     height: u16,
-}
-
-impl Grid {
-    /// The samples that cover `seen`, a box in points that is not empty: [`PIXELS_PER_POINT`] to a point, or fewer.
     fn covering(seen: Rect) -> Grid {
-        // Coarser if it would be more than a frame's soft pixels or wider than the rasteriser takes; the walk's counts keep it under both.
-        let side = f64::from(MAX_VIEW_SIDE);
-        let (wide, high) = (seen.width() * PIXELS_PER_POINT, seen.height() * PIXELS_PER_POINT);
-        let fit = (MAX_BLUR_PIXELS_PER_FRAME as f64 / (wide * high)).sqrt().min(side / wide).min(side / high).min(1.0);
-        let density = PIXELS_PER_POINT * fit;
-        let (x0, y0) = ((seen.x0 * density).floor(), (seen.y0 * density).floor());
-        // Between 1 and the side, so the casts keep them.
-        let width = ((seen.x1 * density).ceil() - x0).clamp(1.0, side) as u16;
-        let height = ((seen.y1 * density).ceil() - y0).clamp(1.0, side) as u16;
-        Grid { density, x0, y0, width, height }
-    }
-}
-
-/// The most samples [`Grid::covering`] gives for `seen`, a box in points that is not empty.
-fn most_samples_covering(seen: Rect) -> u64 {
-    // Two more for the rounding to whole samples.
-    let samples = (seen.width() * PIXELS_PER_POINT + 2.0) * (seen.height() * PIXELS_PER_POINT + 2.0);
-    if samples.is_finite() { samples as u64 } else { u64::MAX }
-}
-
-/// A picture of samples: grey or RGB, with or without a soft mask of its own.
-#[derive(Clone, Hash)]
-struct Samples {
-    width: u32,
-    height: u32,
-    grey: bool,
-    color: Arc<Vec<u8>>,
-    alpha: Option<Arc<Vec<u8>>>,
-}
-
-impl CustomImage for Samples {
-    fn color_channel(&self) -> &[u8] {
-        &self.color
-    }
-
-    fn alpha_channel(&self) -> Option<&[u8]> {
-        self.alpha.as_ref().map(|a| a.as_slice())
-    }
-
-    fn bits_per_component(&self) -> BitsPerComponent {
-        BitsPerComponent::Eight
-    }
-
-    fn size(&self) -> (u32, u32) {
-        (self.width, self.height)
-    }
-
-    fn icc_profile(&self) -> Option<&[u8]> {
-        None
-    }
-
-    fn color_space(&self) -> ImageColorspace {
-        if self.grey { ImageColorspace::Luma } else { ImageColorspace::Rgb }
-    }
-}
-
-/// `grey` of alpha `a` (premultiplied by it) over the grey `under`.
-fn over(grey: u8, a: u8, under: u8) -> u8 {
-    // At most 255: the premultiplied grey is no more than `a`, and the rest no more than 255 - a.
-    let rest = (u16::from(under) * u16::from(255 - a) + 127) / 255;
-    u8::try_from(u16::from(grey) + rest).unwrap_or(u8::MAX)
-}
-
-/// The paint as a soft mask's content takes it: a gradient that is all of the mask (a reflection's fade) in opaque greys of what it covers
-/// over `backdrop`, so that the mask is one axial shading and needs no mask of its own. Any other paint is as it is.
-fn for_mask(paint: &Paint, backdrop: Option<u8>) -> Cow<'_, Paint> {
-    let (Paint::Gradient(g), Some(under)) = (paint, backdrop) else { return Cow::Borrowed(paint) };
-    let stops = g
-        .stops
-        .iter()
-        .map(|s| {
-            let a = s.color.a;
-            let covered = (u16::from(s.color.gray().r) * u16::from(a) + 127) / 255;
-            let v = over(u8::try_from(covered).unwrap_or(u8::MAX), a, under);
-            GradientStop { offset: s.offset, color: Rgba::rgb(v, v, v) }
-        })
-        .collect();
-    Cow::Owned(Paint::Gradient(Gradient { kind: g.kind, stops }))
-}
-
-/// The one colour every step paints in, if it is one; how see-through each is belongs to the picture of their cover.
-fn one_colour(nodes: &[Node]) -> Option<Rgba> {
-    fn all_in(nodes: &[Node], found: &mut Option<Rgba>) -> bool {
-        nodes.iter().all(|node| match &node.op {
-            Op::Fill { paint, .. } | Op::FillWithPaintTransform { paint, .. } | Op::Stroke { paint, .. } => match paint {
-                Paint::Solid(c) => {
-                    let opaque = Rgba { a: u8::MAX, ..*c };
-                    *found.get_or_insert(opaque) == opaque
-                }
-                Paint::Gradient(_) => false,
-            },
-            Op::Transform { inner, .. } | Op::Clip { inner, .. } => all_in(inner, found),
-            Op::Image { .. } | Op::Blur { .. } | Op::Masked { .. } => false,
-        })
-    }
-    let mut found = None;
-    if all_in(nodes, &mut found) { found } else { None }
-}
-
 impl PdfTarget<'_> {
     /// The recording of what is inside the blurs and layers, begun if there is none.
     pub(super) fn capturing(&mut self) -> &mut diacraft_render::Recorder {
@@ -422,6 +317,62 @@ impl PdfTarget<'_> {
         }
         most_samples_covering(seen)
     }
+}
+
+/// The most samples [`Grid::covering`] gives for `seen`, a box in points that is not empty.
+fn most_samples_covering(seen: Rect) -> u64 {
+    // Two more for the rounding to whole samples.
+    let samples = (seen.width() * PIXELS_PER_POINT + 2.0) * (seen.height() * PIXELS_PER_POINT + 2.0);
+    if samples.is_finite() { samples as u64 } else { u64::MAX }
+}
+
+struct Samples {
+    width: u32,
+    height: u32,
+    grey: bool,
+    color: Arc<Vec<u8>>,
+    alpha: Option<Arc<Vec<u8>>>,
+/// `grey` of alpha `a` (premultiplied by it) over the grey `under`.
+fn over(grey: u8, a: u8, under: u8) -> u8 {
+    // At most 255: the premultiplied grey is no more than `a`, and the rest no more than 255 - a.
+    let rest = (u16::from(under) * u16::from(255 - a) + 127) / 255;
+    u8::try_from(u16::from(grey) + rest).unwrap_or(u8::MAX)
+}
+
+/// The paint as a soft mask's content takes it: a gradient that is all of the mask (a reflection's fade) in opaque greys of what it covers
+/// over `backdrop`, so that the mask is one axial shading and needs no mask of its own. Any other paint is as it is.
+fn for_mask(paint: &Paint, backdrop: Option<u8>) -> Cow<'_, Paint> {
+    let (Paint::Gradient(g), Some(under)) = (paint, backdrop) else { return Cow::Borrowed(paint) };
+    let stops = g
+        .stops
+        .iter()
+        .map(|s| {
+            let a = s.color.a;
+            let covered = (u16::from(s.color.gray().r) * u16::from(a) + 127) / 255;
+            let v = over(u8::try_from(covered).unwrap_or(u8::MAX), a, under);
+            GradientStop { offset: s.offset, color: Rgba::rgb(v, v, v) }
+        })
+        .collect();
+    Cow::Owned(Paint::Gradient(Gradient { kind: g.kind, stops }))
+}
+
+/// The one colour every step paints in, if it is one; how see-through each is belongs to the picture of their cover.
+fn one_colour(nodes: &[Node]) -> Option<Rgba> {
+    fn all_in(nodes: &[Node], found: &mut Option<Rgba>) -> bool {
+        nodes.iter().all(|node| match &node.op {
+            Op::Fill { paint, .. } | Op::FillWithPaintTransform { paint, .. } | Op::Stroke { paint, .. } => match paint {
+                Paint::Solid(c) => {
+                    let opaque = Rgba { a: u8::MAX, ..*c };
+                    *found.get_or_insert(opaque) == opaque
+                }
+                Paint::Gradient(_) => false,
+            },
+            Op::Transform { inner, .. } | Op::Clip { inner, .. } => all_in(inner, found),
+            Op::Image { .. } | Op::Blur { .. } | Op::Masked { .. } => false,
+        })
+    }
+    let mut found = None;
+    if all_in(nodes, &mut found) { found } else { None }
 }
 
 #[cfg(kani)]

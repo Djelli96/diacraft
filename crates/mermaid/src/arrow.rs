@@ -19,6 +19,18 @@ pub enum Mark {
     Cross,
 }
 
+/// The first part of a link, as it is written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Opening {
+    /// A whole link: `-->`, `x--x`, `~~~`.
+    Whole { stroke: Stroke, begin: Option<Mark>, end: Option<Mark> },
+    /// The part before a text: `--`, `<==`, `-.`.
+    BeforeText { stroke: Stroke, begin: Option<Mark> },
+}
+
+/// A part of a link after its text: the mark at its end, and how many bytes it is long.
+pub(crate) type Closing = (Option<Mark>, usize);
+
 impl Mark {
     /// The mark the byte `byte` draws at the end of a link.
     fn at_end(byte: Option<&u8>) -> Option<Mark> {
@@ -35,18 +47,6 @@ impl Mark {
         if byte == Some(&b'<') { Some(Mark::Point) } else { Mark::at_end(byte).filter(|mark| *mark != Mark::Point) }
     }
 }
-
-/// The first part of a link, as it is written.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Opening {
-    /// A whole link: `-->`, `x--x`, `~~~`.
-    Whole { stroke: Stroke, begin: Option<Mark>, end: Option<Mark> },
-    /// The part before a text: `--`, `<==`, `-.`.
-    BeforeText { stroke: Stroke, begin: Option<Mark> },
-}
-
-/// A part of a link after its text: the mark at its end, and how many bytes it is long.
-pub(crate) type Closing = (Option<Mark>, usize);
 
 /// How many of `byte` stand in `bytes` from `at` on.
 fn run(bytes: &[u8], at: usize, byte: u8) -> usize {

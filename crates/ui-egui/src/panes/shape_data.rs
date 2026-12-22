@@ -31,6 +31,9 @@ use crate::help::ScreenTips as _;
 use crate::theme::{self, Tokens, size};
 use crate::work;
 
+/// The most characters of a label laid out: more than its three lines hold. A file's label may be far longer.
+const LABEL_CHARS: usize = 256;
+
 /// A field as the pane shows it: what `shapedata.list` says of it that the editors need.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FieldView {
@@ -77,50 +80,6 @@ enum Pick {
     Guides(usize),
     /// Shapes and guides selected together: how many of each.
     Mixed(usize, usize),
-}
-
-/// The most characters of a label laid out: more than its three lines hold. A file's label may be far longer.
-const LABEL_CHARS: usize = 256;
-
-fn cut(text: &str, most: usize) -> String {
-    if text.chars().count() <= most {
-        return text.to_owned();
-    }
-    let mut out: String = text.chars().take(most.saturating_sub(1)).collect();
-    out.push('\u{2026}');
-    out
-}
-
-/// The name a field is shown by: its label, or the row's name when the label is empty.
-fn shown_label(field: &FieldView) -> &str {
-    if field.label.is_empty() { field.row.as_str() } else { field.label.as_str() }
-}
-
-fn listing_of(answer: &Value) -> Listing {
-    let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
-    let fields = answer
-        .get("fields")
-        .and_then(Value::as_array)
-        .map(|list| {
-            list.iter()
-                .map(|f| FieldView {
-                    row: text(f, "row"),
-                    label: text(f, "label"),
-                    kind: text(f, "type"),
-                    shown: text(f, "shown"),
-                    value: text(f, "value"),
-                    unit: f.get("unit").and_then(Value::as_str).map(str::to_owned),
-                    prompt: text(f, "prompt"),
-                    items: f
-                        .get("items")
-                        .and_then(Value::as_array)
-                        .map(|i| i.iter().filter_map(|s| s.as_str().map(str::to_owned)).collect())
-                        .unwrap_or_default(),
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    Listing { name: text(answer, "name"), fields, error: None }
 }
 
 impl DiacraftApp {
@@ -281,8 +240,8 @@ impl DiacraftApp {
         }
         // A date's box has the button of the date picker at its right while its value has the keyboard (`date_picker.rs`).
         self.pane_box_then(ui, t, text_box, Some(&tip), look, crate::date_picker::BUTTON_ROOM, |app, ui, value_box| {
-            let date = DateValue { page, id, row: &field.row, name: &name, value: &field.value, unit: field.unit.as_deref() };
-            app.date_picker_button(ui, t, date, value_box, can_set);
+                let date = DateValue { page, id, row: &field.row, name: &name, value: &field.value, unit: field.unit.as_deref() };
+                app.date_picker_button(ui, t, date, value_box, can_set);
         });
     }
 
@@ -364,4 +323,45 @@ impl DiacraftApp {
     pub(super) fn forget_shape_data_pane(&mut self) {
         self.ui.panes.data = DataCache::default();
     }
+fn cut(text: &str, most: usize) -> String {
+    if text.chars().count() <= most {
+        return text.to_owned();
+    }
+    let mut out: String = text.chars().take(most.saturating_sub(1)).collect();
+    out.push('\u{2026}');
+    out
+}
+
+/// The name a field is shown by: its label, or the row's name when the label is empty.
+fn shown_label(field: &FieldView) -> &str {
+    if field.label.is_empty() { field.row.as_str() } else { field.label.as_str() }
+}
+
+fn listing_of(answer: &Value) -> Listing {
+    let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
+    let fields = answer
+        .get("fields")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .map(|f| FieldView {
+                    row: text(f, "row"),
+                    label: text(f, "label"),
+                    kind: text(f, "type"),
+                    shown: text(f, "shown"),
+                    value: text(f, "value"),
+                    unit: f.get("unit").and_then(Value::as_str).map(str::to_owned),
+                    prompt: text(f, "prompt"),
+                    items: f
+                        .get("items")
+                        .and_then(Value::as_array)
+                        .map(|i| i.iter().filter_map(|s| s.as_str().map(str::to_owned)).collect())
+                        .unwrap_or_default(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Listing { name: text(answer, "name"), fields, error: None }
+}
+
 }

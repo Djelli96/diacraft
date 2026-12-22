@@ -13,32 +13,7 @@ pub enum Step {
     Line,
 }
 
-/// A count for each kind of step.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Counts {
-    pub states: u64,
-    pub pushes: u64,
-    pub visits: u64,
-    pub lines: u64,
-}
-
-impl Counts {
-    /// All the steps of all the kinds, saturating.
-    pub fn total(&self) -> u64 {
-        self.states.saturating_add(self.pushes).saturating_add(self.visits).saturating_add(self.lines)
-    }
-
     fn add(&mut self, step: Step, n: u64) {
-        let slot = match step {
-            Step::State => &mut self.states,
-            Step::Push => &mut self.pushes,
-            Step::Visit => &mut self.visits,
-            Step::Line => &mut self.lines,
-        };
-        *slot = slot.saturating_add(n);
-    }
-}
-
 /// A budget of steps. Every loop of the router charges it **before** it runs (the whole of what it is about to walk), and a charge that would pass the budget is
 /// refused: the work then stays spent, and every later charge is refused too. The sum charged never passes the budget given.
 #[derive(Clone, Debug)]

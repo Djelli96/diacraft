@@ -22,6 +22,8 @@ use crate::prepare::{Paragraph, prepare};
 use crate::shape::{Shaping, shape_paragraph};
 use crate::vertical::lay_out_down;
 
+static DEFAULT_PARA: std::sync::LazyLock<ParaFormat> = std::sync::LazyLock::new(ParaFormat::default);
+
 /// A paragraph measured, with the numbers its lines are placed by.
 struct Planned {
     plan: ParaPlan,
@@ -30,6 +32,14 @@ struct Planned {
     gap: f64,
     /// Characters (cells) of the paragraph the line cap left unlaid.
     left_out: usize,
+}
+
+/// What a layout left out, by what cut it.
+#[derive(Clone, Copy, Debug, Default)]
+struct Cuts {
+    chars: usize,
+    runs: usize,
+    lines_chars: usize,
 }
 
 /// Measure one paragraph. `lines_left` bounds the lines it may make.
@@ -69,8 +79,6 @@ fn plan_paragraph<'r>(
     let left_out = shaped.clusters.get(next).map_or(0, |c| para.cells.len().saturating_sub(c.cells.start));
     Planned { plan: ParaPlan { shaped, style, tab_adv, lines, bullet, z, width }, a_first, a_rest, gap, left_out }
 }
-
-static DEFAULT_PARA: std::sync::LazyLock<ParaFormat> = std::sync::LazyLock::new(ParaFormat::default);
 
 /// How wide the block is when it is as wide as its widest line: the farthest a line reaches from its paragraph's near edge, whichever edge that is.
 fn natural_extent(planned: &[Planned]) -> f64 {
@@ -163,14 +171,6 @@ fn notes(sh: Shaping<'_, '_>, san: &Sanitizer, cut: Cuts) -> Vec<Note> {
         out.push(Note::BadNumber);
     }
     out
-}
-
-/// What a layout left out, by what cut it.
-#[derive(Clone, Copy, Debug, Default)]
-struct Cuts {
-    chars: usize,
-    runs: usize,
-    lines_chars: usize,
 }
 
 /// The one rectangle of a text background, hugging the lines, or none if there is no text to hug.

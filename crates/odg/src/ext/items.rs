@@ -73,6 +73,29 @@ pub(crate) const ITEM: &str = "vsdx";
 /// The most bytes a part's name (of either format) may have: the container's.
 const MAX_NAME_BYTES: usize = diacraft_container::limits::MAX_PART_NAME_BYTES;
 
+
+/// What a model carries in the file: the elements of the document file, the entries, and what was left out.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Built {
+    /// The `vsdx` elements, children of the document file's root, in the order: the document's, the parts', the pages', the styles', the groups'.
+    pub elements: Vec<El>,
+    /// The entries, in the order of their numbers.
+    pub blobs: Vec<Blob>,
+    /// What was left out at the caller's choice (`drop_macros`): the names of the parts of a macro project.
+    pub macros_dropped: Vec<String>,
+    /// The classes of data the file carries, for the note (the design's 5.6).
+    pub classes: Vec<&'static str>,
+    /// A macro project rides, embedded objects ride.
+    pub macros: bool,
+    pub objects: bool,
+}
+
+/// What a group's item holds, read before the pages are: its shell and its stamp, to be put on the group when it is built and judged against its members.
+pub(crate) struct GroupItem {
+    pub fp: Option<Fp>,
+    pub shell: diacraft_doc::Shape,
+}
+
 // ------------------------------------------------------------------------------------------------------------------ names
 
 /// Whether `name` is an entry name of DiaCraft's own: **under `DiaCraft/`** (compared ASCII case-insensitively), a file and no folder, in no deeper folder than the entries of the package are, the name of no
@@ -177,38 +200,6 @@ pub(crate) fn group_fp<'a>(members: impl Iterator<Item = Option<&'a str>>) -> Fp
 }
 
 // ------------------------------------------------------------------------------------------------------------------ writing
-
-/// A byte string that rides in an entry of its own.
-#[derive(Clone)]
-pub(crate) struct Blob {
-    /// The entry's name, `DiaCraft/blob<n>.<ext>`.
-    pub name: String,
-    pub media_type: String,
-    pub bytes: Arc<[u8]>,
-}
-
-impl std::fmt::Debug for Blob {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Blob({}, {} bytes)", self.name, self.bytes.len())
-    }
-}
-
-/// What a model carries in the file: the elements of the document file, the entries, and what was left out.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Built {
-    /// The `vsdx` elements, children of the document file's root, in the order: the document's, the parts', the pages', the styles', the groups'.
-    pub elements: Vec<El>,
-    /// The entries, in the order of their numbers.
-    pub blobs: Vec<Blob>,
-    /// What was left out at the caller's choice (`drop_macros`): the names of the parts of a macro project.
-    pub macros_dropped: Vec<String>,
-    /// The classes of data the file carries, for the note (the design's 5.6).
-    pub classes: Vec<&'static str>,
-    /// A macro project rides, embedded objects ride.
-    pub macros: bool,
-    pub objects: bool,
-}
-
 /// Why a model's data cannot be carried: the codec's refusal, in the writer's words.
 fn refused(e: CodecError) -> WriteError {
     match e {
@@ -284,126 +275,16 @@ pub(crate) fn build(doc: &Document, drop_macros: bool) -> Result<Built, WriteErr
     }
     // The document's own data.
     let mut sink = MemBlobs::new();
-    if let Some(shell) = shell::document_shell(doc) {
-        let encoded = encode(&shell, &mut NoSink).map_err(refused)?;
-        b.elements.push(item("document", Vec::new(), Some(document_fp(doc)), encoded.document));
-        b.classes.push("document data");
-    }
     // The parts and the custom properties of the other formats: one item, with no stamp.
-    let custom: Vec<_> = doc.props.custom.iter().filter(|c| c.format != Format::Odf).cloned().collect();
-    if !parts.is_empty() || !custom.is_empty() {
-        let mut shell = Document::empty();
         shell.parts = diacraft_doc::SharedVec::from_vec(parts.clone());
         shell.props = Arc::new(diacraft_doc::DocProps { custom, ..diacraft_doc::DocProps::default() });
         let mut encoded = encode(&shell, &mut sink).map_err(refused)?;
-        // The records of the list name each entry by the path of its entry in the package.
-        for node in &mut encoded.document.children {
-            if let Node::El(record) = node
-                && record.name.rsplit(':').next() == Some("blob")
-            {
-                let id: u32 = record.attrs.iter().find(|(k, _)| k == "id").and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
-                let media = sink.entry(BlobId(id)).map(|(_, m)| m.to_owned()).unwrap_or_default();
-                let path = format!("{FOLDER}blob{id}.{}", diacraft_sheetxml::model::blob_extension(&media));
-                match record.attrs.iter_mut().find(|(k, _)| k == "path") {
-                    Some(slot) => slot.1 = path,
-                    None => record.attrs.push(("path".to_owned(), path)),
-                }
-            }
-        }
-        for id in 0..sink.len() {
-            let Some((bytes, media)) = u32::try_from(id).ok().and_then(|id| sink.entry(BlobId(id))) else { continue };
-            b.blobs.push(Blob {
-                name: format!("{FOLDER}blob{id}.{}", diacraft_sheetxml::model::blob_extension(media)),
-                media_type: media.to_owned(),
-                bytes: Arc::clone(bytes),
-            });
-        }
-        if b.blobs.len() > MAX_CARRIED_ENTRIES {
-            return Err(WriteError::Limit { what: "entries of DiaCraft's own that one .odg can carry", max: MAX_CARRIED_ENTRIES as u64 });
-        }
-        b.macros = parts.iter().any(|p| is_macro_part(p));
-        b.objects = parts.iter().any(|p| p.role == PartRole::Embedding || p.role == PartRole::ObjectFile);
-        if parts.iter().any(|p| !is_macro_part(p) && p.role != PartRole::Embedding && p.role != PartRole::ObjectFile)
-            || !shell.props.custom.is_empty()
-        {
-            b.classes.push("package parts");
-        }
-        if b.macros {
-            b.classes.push("macro project");
-        }
-        if b.objects {
-            b.classes.push("embedded objects");
-        }
-        b.elements.push(item("parts", Vec::new(), None, encoded.document));
-    }
     // The validation: an item of its own, with no stamp, as the parts are.
-    if !doc.validation.is_empty() || doc.validation.part.is_some() {
-        let mut shell = Document::empty();
-        shell.validation = Arc::clone(&doc.validation);
-        let encoded = encode(&shell, &mut NoSink).map_err(refused)?;
-        b.elements.push(item("validation", Vec::new(), None, encoded.document));
-        b.classes.push("diagram validation");
-    }
     // The shape data sets (OpenDocument has no place for them): an item of its own, with no stamp. They are data of the drawing, and the
     // note names them so.
-    if !doc.shape_data_sets.is_empty() {
-        let mut shell = Document::empty();
-        shell.shape_data_sets = Arc::clone(&doc.shape_data_sets);
-        let encoded = encode(&shell, &mut NoSink).map_err(refused)?;
-        b.elements.push(item("shape-data-sets", Vec::new(), None, encoded.document));
-        if !b.classes.contains(&"document data") {
-            b.classes.push("document data");
-        }
-    }
     // The data sets, which an `.odg` has no place for: an item of their own, with no stamp, as the validation is.
-    if !doc.data_sets.is_unused() {
-        let mut shell = Document::empty();
-        shell.data_sets = Arc::clone(&doc.data_sets);
-        let encoded = encode(&shell, &mut NoSink).map_err(refused)?;
-        b.elements.push(item("data-recordsets", Vec::new(), None, encoded.document));
-        if !b.classes.contains(&"document data") {
-            b.classes.push("document data");
-        }
-    }
     // The pages, by name and number among the pages of the name.
-    let mut seen: HashMap<&str, u32> = HashMap::new();
-    for page in doc.pages.iter() {
-        let count = seen.entry(&*page.name).or_insert(0);
-        *count = count.saturating_add(1);
-        let nth = *count;
-        if let Some(shell) = shell::page_shell(page) {
-            let fragment = encode_page(&shell, &mut NoSink).map_err(refused)?;
-            let mut keys = vec![("name".to_owned(), page.name.to_string())];
-            if nth > 1 {
-                keys.push(("nth".to_owned(), nth.to_string()));
-            }
-            b.elements.push(item("page", keys, None, fragment));
-            if !b.classes.contains(&"page data") {
-                b.classes.push("page data");
-            }
-        }
-    }
     // The style sheets, by the name the file holds them by, else by their number.
-    let mut names: HashMap<&str, u32> = HashMap::new();
-    for style in doc.styles.iter() {
-        if let Some(n) = style.name_u.as_deref() {
-            *names.entry(n).or_insert(0) += 1;
-        }
-    }
-    for (at, style) in doc.styles.iter().enumerate() {
-        let Some(shell) = shell::style_shell(style) else { continue };
-        let fragment = encode_style(&shell, &mut NoSink).map_err(refused)?;
-        // The root has no element of its own: it is keyed by its place (what the element of a VSDX file's root held that no field reads rides like any other style's).
-        let keys = match style.name_u.as_deref() {
-            _ if at == 0 => vec![("root".to_owned(), "1".to_owned())],
-            Some(n) if names.get(n) == Some(&1) => vec![("name".to_owned(), n.to_owned())],
-            _ => vec![("id".to_owned(), style.id.to_string())],
-        };
-        b.elements.push(item("style", keys, None, fragment));
-        if !b.classes.contains(&"style data") {
-            b.classes.push("style data");
-        }
-    }
     Ok(b)
 }
 
@@ -429,13 +310,6 @@ pub(crate) fn same(doc: &Document, base: &Document, drop_macros: bool) -> bool {
 
 /// A sink for a fragment that holds no bytes: a shell never holds a picture or a part.
 struct NoSink;
-
-impl diacraft_sheetxml::model::BlobSink for NoSink {
-    fn put(&mut self, _: &Arc<[u8]>, _: &str) -> Result<BlobId, CodecError> {
-        Err(CodecError::Malformed { part: "item".to_owned(), why: "a fragment that holds bytes" })
-    }
-}
-
 /// The element of a group's item: its shell and its stamp, under the key the group's entry has (`page`, `page-nth`, `name`, and `nth` for a group whose name is not its alone).
 pub(crate) fn group_item(
     keys: Vec<(String, String)>,
@@ -452,13 +326,6 @@ pub(crate) fn group_item(
 
 /// The source of the bytes a decode asks for, by the number of the blob.
 struct Blobs(HashMap<u32, Arc<[u8]>>);
-
-impl BlobSource for Blobs {
-    fn get(&self, id: BlobId) -> Option<Arc<[u8]>> {
-        self.0.get(&id.0).cloned()
-    }
-}
-
 /// The `vsdx` children of the root of the document file, and the key an item names its object by.
 pub(crate) fn elements_of<'e>(root: &'e El, sc: &body::Sc) -> Vec<&'e El> {
     root.elements().filter(|e| sc.enter(e).is(e, ITEM)).collect()
@@ -727,8 +594,6 @@ fn put_parts(r: &mut Reader<'_>, doc: &mut Document, shell: &Document, keep: boo
 /// The items of one kind whose key is theirs alone, by `key`: two items for one object name nothing and are all left out, with a note.
 fn unique<'e>(r: &mut Reader<'_>, list: Vec<&'e El>, what: &str, key: impl Fn(&El) -> Option<String>) -> Vec<(&'e El, String)> {
     let keys: Vec<Option<String>> = list.iter().map(|e| key(e)).collect();
-    let mut count: HashMap<&str, u32> = HashMap::with_capacity(keys.len());
-    for k in keys.iter().flatten() {
         *count.entry(k.as_str()).or_insert(0) += 1;
     }
     let (mut damaged_n, mut twice) = (0u64, 0u64);
@@ -835,12 +700,6 @@ fn styles_items(r: &mut Reader<'_>, doc: &mut Document, list: &[&El]) -> Result<
         }
     }
     Ok(())
-}
-
-/// What a group's item holds, read before the pages are: its shell and its stamp, to be put on the group when it is built and judged against its members.
-pub(crate) struct GroupItem {
-    pub fp: Option<Fp>,
-    pub shell: diacraft_doc::Shape,
 }
 
 /// Reads the shell of a group's item (a `vsdx` element of `of="group"`), within the room the reader has left. `None` for an item that is damaged, with a note.

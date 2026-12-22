@@ -26,65 +26,6 @@ pub(crate) enum Binding {
     Bound,
 }
 
-/// A row of a section, in the shape's own frame.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Vr {
-    /// The row's `IX`.
-    pub ix: u32,
-    /// The row type `T` as the shape holds it.
-    pub kind: String,
-    /// Whether the row is one of the relative kinds (`RelMoveTo`, `RelLineTo`, `RelEllipticalArcTo`), which stay relative when written.
-    pub rel: bool,
-    /// The row, in absolute coordinates of the shape's own frame (`shape_ops::carry`).
-    pub row: CRow,
-    /// The cells of the row that hold a `GUARD` or a formula of another cell: (cell, what).
-    pub held: Vec<(&'static str, Binding)>,
-    /// The cells of the row that hold a formula of its own, neither a number nor a share of `Width` or `Height`: a fit of the frame leaves them.
-    pub own: Vec<&'static str>,
-    /// The cells (`X`, `Y`) that hold the reference of a closing row to the same cell of the section's first row (`Geometry1.X1`): the vertex goes where the first one goes,
-    /// by itself, so an edit keeps the reference and is not refused for it.
-    pub tied: Vec<&'static str>,
-}
-
-impl Vr {
-    /// The first of `cells` this row holds a `GUARD` or a binding in, if any.
-    pub(crate) fn held_in(&self, cells: &[&str]) -> Option<(&'static str, Binding)> {
-        self.held.iter().find(|(name, _)| cells.contains(name)).copied()
-    }
-
-    /// Where the row ends, in the shape's frame.
-    pub(crate) fn end(&self) -> Option<Point> {
-        end_of(&self.row)
-    }
-}
-
-/// A `Geometry` section.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Sec {
-    /// The section's `IX`.
-    pub ix: u32,
-    pub no_show: bool,
-    /// A row the section holds is one this edit cannot read or keep (an `InfiniteLine`, a row of a type it does not know): the section is shown and not edited.
-    pub unkept: Option<String>,
-    pub rows: Vec<Vr>,
-}
-
-impl Sec {
-    /// Whether the path ends where it began: a closing row on the first vertex (an `Ellipse` is whole).
-    pub(crate) fn closed(&self) -> bool {
-        if matches!(self.rows.as_slice(), [only] if matches!(only.row, CRow::Ellipse { .. })) {
-            return true;
-        }
-        let (Some(first), Some(last)) = (self.rows.first().and_then(Vr::end), self.rows.last().and_then(Vr::end)) else { return false };
-        let scale = 1.0 + first.x.abs().max(first.y.abs());
-        self.rows.len() > 2 && first.distance(last) <= 1.0e-9 * scale
-    }
-
-    pub(crate) fn position(&self, row: u32) -> Option<usize> {
-        self.rows.iter().position(|r| r.ix == row)
-    }
-}
-
 /// What an edit reads of one shape.
 #[derive(Clone, Debug)]
 pub(crate) struct Model {
@@ -105,6 +46,13 @@ pub(crate) struct Model {
     pub reason: Option<String>,
 }
 
+/// What reading one row gave.
+enum Read {
+    Row(Box<Vr>),
+    /// An `InfiniteLine`: read, and carried to no row.
+    Infinite,
+    /// A row the renderer leaves out, or one keyed by name.
+    Unreadable,
 impl Model {
     pub(crate) fn size(&self) -> Size {
         Size::new(self.size.0, self.size.1)
@@ -337,13 +285,6 @@ fn tied_cells(row: &EffectiveRow<'_>, section: u32, first: u32) -> Vec<&'static 
         .collect()
 }
 
-/// What reading one row gave.
-enum Read {
-    Row(Box<Vr>),
-    /// An `InfiniteLine`: read, and carried to no row.
-    Infinite,
-    /// A row the renderer leaves out, or one keyed by name.
-    Unreadable,
 }
 
 /// A row as the shape's own frame has it. `first` is the `IX` of the first row of its section, when the row is not that one.

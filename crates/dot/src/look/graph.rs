@@ -8,6 +8,15 @@ use crate::limits::MAX_INCHES;
 use crate::notes::{Notes, class};
 use crate::value::{Bounds, Point, boolean, bounds, leading_number};
 
+/// Points in an inch.
+const PER_INCH: f64 = 72.0;
+
+/// The space round a graph whose file gives none, in points.
+const USUAL_PAD: f64 = 4.0;
+
+/// Least space between nodes or ranks, in inches.
+const LEAST_GAP: f64 = 0.02;
+
 /// Which way the ranks of a graph follow each other.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Direction {
@@ -32,41 +41,12 @@ pub enum Routes {
     /// Not at all: the edges are there and do not show.
     Hidden,
 }
-
-/// The layout a file carries.
-#[derive(Clone, Debug, PartialEq)]
-pub struct FileLayout {
     bounds: Bounds,
     /// The space round the graph, across and up and down, in points.
     pad: (f64, f64),
     /// The centre of each node, in the order of the graph's nodes.
     places: Vec<Point>,
 }
-
-/// Points in an inch.
-const PER_INCH: f64 = 72.0;
-
-/// The space round a graph whose file gives none, in points.
-const USUAL_PAD: f64 = 4.0;
-
-/// Least space between nodes or ranks, in inches.
-const LEAST_GAP: f64 = 0.02;
-
-impl FileLayout {
-    /// The point of the page, in inches from its lower left corner, where the layout's `at` is.
-    pub fn on_page(&self, at: Point) -> (f64, f64) {
-        ((at.x - self.bounds.low.x + self.pad.0) / PER_INCH, (at.y - self.bounds.low.y + self.pad.1) / PER_INCH)
-    }
-
-    /// The width and height of the page, in inches.
-    pub fn page_size(&self) -> (f64, f64) {
-        self.on_page(Point { x: self.bounds.high.x + self.pad.0, y: self.bounds.high.y + self.pad.1 })
-    }
-
-    /// The centre of node `at` on the page.
-    pub fn centre(&self, at: usize) -> Option<(f64, f64)> {
-        self.places.get(at).map(|place| self.on_page(*place))
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

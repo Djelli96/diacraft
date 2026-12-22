@@ -19,6 +19,25 @@ use super::settle::settle;
 use super::{Problem, Which, checked, page_mut, require_page, require_shape, shape_mut, walkglue, write_cells, write_length};
 use crate::stencil::link_frame::Frame;
 use crate::stencil::{self, MasterSpec};
+/// The cells of a connector's frame and text block that a link whose master holds them itself takes from its master.
+const LINK_FRAME: [&str; 13] =
+    ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY", "Angle", "TxtPinX", "TxtPinY", "TxtLocPinX", "TxtLocPinY", "TxtWidth", "TxtHeight"];
+
+/// The five routed dynamic connector masters whose drop keeps the master's fill cell (the owner's ruling of 2026-12-07, Q-CONNFILL (a)): an instance of one takes `FillPattern` from its master and
+/// holds no cell of its own. The masters keep `FillPattern` 1 and their identities; a routed connector's geometry holds `NoFill` 1, so the page draws the same. Every other master keeps the drop
+/// rule's No Fill.
+const KEEPS_THE_MASTERS_FILL: [&str; 5] = [
+    "brainstorming.dynamic-connector",
+    "marketing.dynamic-connector",
+    "gantt.dynamic-connector",
+    "pert.dynamic-connector",
+    "timeline.dynamic-connector",
+];
+
+/// The most connectors a delete takes along with the shapes it names: as many as a command takes shape `ID`s, so that what a call takes out stays as small as what a call
+/// could name. A shape with more connectors glued to it is refused in words (the connectors can be deleted first, or left with `connectors: false`).
+pub const MAX_CONNECTORS_ALONG: usize = 4_096;
+
 
 /// What a drop made.
 #[derive(Debug, Clone, PartialEq)]
@@ -39,6 +58,31 @@ pub struct DropInfo {
     pub page_sized: bool,
 }
 
+/// What a move a person asks for did ([`move_shapes_leaving`]): how many of the shapes named moved, and the shapes that follow them that were left where they were, each with the
+/// first cell of its move that a `GUARD` protects.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ShapesMoved {
+    pub moved: usize,
+    pub left: Vec<(u32, &'static str)>,
+    /// The shapes named that their `LockMoveX` or `LockMoveY` held on an axis the move asked for (`move_lock.rs`).
+    pub locked: Vec<super::move_lock::Held>,
+}
+
+/// What [`resize_cells`] wrote: where the shape is, whether it is a group (its members are then not scaled: that is for [`resize_shape`]), its old size, and which sizes it keeps
+/// (width, height: [`keeps`]).
+pub(super) struct Resized {
+    pub(super) at: ShapeRef,
+    pub(super) group: bool,
+    pub(super) old_size: (f64, f64),
+    pub(super) kept: (bool, bool),
+    /// For a person's resize: the size locks, when they changed the size from the one asked for.
+    pub(super) held: Option<super::protect::SizeLocks>,
+    /// The size the shape was given, the locks' if they changed it (a kept axis is read from `old_size`).
+    pub(super) size: (f64, f64),
+}
+
+/// The writes of [`resize_shape`] and no recalculation after them: the cells of the frame (`Width`, `Height` and the pin, which is placed with the local pin the new size
+/// gives), for a caller that sizes many shapes and settles once (a fit of containers, `draw/container/fit.rs`).
 /// The highest `ID` on a page, nested shapes counted, and how many shapes it holds, no deeper than the model allows. Asked of the index of the page's chunks that the session keeps
 /// ([`super::page_index`]), so that a drop reads the chunks an edit replaced and not the whole list.
 pub(crate) fn page_stats(doc: &Document, page: u32) -> Option<(u32, usize)> {
@@ -203,21 +247,6 @@ fn master_text(doc: &Document, master: u32) -> Option<Arc<diacraft_doc::Text>> {
     doc.master(master)?.shapes.get(0)?.text.clone()
 }
 
-/// The cells of a connector's frame and text block that a link whose master holds them itself takes from its master.
-const LINK_FRAME: [&str; 13] =
-    ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY", "Angle", "TxtPinX", "TxtPinY", "TxtLocPinX", "TxtLocPinY", "TxtWidth", "TxtHeight"];
-
-/// The five routed dynamic connector masters whose drop keeps the master's fill cell (the owner's ruling of 2026-12-07, Q-CONNFILL (a)): an instance of one takes `FillPattern` from its master and
-/// holds no cell of its own. The masters keep `FillPattern` 1 and their identities; a routed connector's geometry holds `NoFill` 1, so the page draws the same. Every other master keeps the drop
-/// rule's No Fill.
-const KEEPS_THE_MASTERS_FILL: [&str; 5] = [
-    "brainstorming.dynamic-connector",
-    "marketing.dynamic-connector",
-    "gantt.dynamic-connector",
-    "pert.dynamic-connector",
-    "timeline.dynamic-connector",
-];
-
 /// What a one-dimensional master's own cells say of a drop (ours), for a master whose ends span a vector that is not a plain line to the right (slanted,
 /// upright or leftward) or whose frame reads its ends: the vector from its begin to its end, and whether the frame reads them. `None` for any other, which drops level, its length apart, with
 /// the connector tool's frame.
@@ -236,9 +265,6 @@ fn own_link(doc: &Document, master: u32) -> Option<((f64, f64), bool)> {
 /// whose frame reads its ends keeps that frame, text block and all. One whose master's shape is a group lists a member for each member of it (**GEN-1D-2**).
 fn drop_connector(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f64, f64), above: u32, follow: Follow) -> Result<DropInfo, Problem> {
     // A master with a US and a metric length is the one of the units of the page it is dropped on.
-    let units = stencil::Units::of_page(doc, page);
-    let master = stencil::ensure_master_in(doc, spec, units)?;
-    let (length, height) = spec.size_in(units);
     // The ends lie along the master's direction: a line of its length to the right, or the slant or leftward span its own ends are written with, or the vector of
     // a master whose frame reads its ends. Beyond the range of eight the ends are that span times the ratio apart (`drop_scale.rs`, DROPSCALE-1D-1); a length or an end
     // that would not be a usable number makes it a drop within the range, with words.
@@ -247,15 +273,6 @@ fn drop_connector(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f64
     let span = own.map(|(vector, _)| vector).or_else(|| master_span(doc, master)).unwrap_or((length, 0.0));
     let unscaled = (span.0 / 2.0, span.1 / 2.0);
     let scaling = if follow == Follow::Never { Scaling::none() } else { Scaling::read(doc, page, master) };
-    let usable = |(hx, hy): &(f64, f64)| {
-        let ends = [("begin x", x - hx), ("end x", x + hx), ("begin y", y - hy), ("end y", y + hy)];
-        ends.iter().all(|(name, at)| checked(name, *at).is_ok())
-    };
-    let scaled = scaling.scale(unscaled.0).zip(scaling.scale(unscaled.1)).filter(|half| !scaling.beyond() || usable(half));
-    let (scaling, half) = match scaled {
-        Some(half) => (scaling, half),
-        None => (scaling.too_big(), unscaled),
-    };
     let begin = super::End::Point { x: checked("begin x", x - half.0)?, y: checked("begin y", y - half.1)? };
     let end = super::End::Point { x: checked("end x", x + half.0)?, y: checked("end y", y + half.1)? };
     let before = doc.clone();
@@ -263,9 +280,6 @@ fn drop_connector(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f64
         super::attach_connector_above(doc, page, &begin, &end, above)?
     } else {
         super::add_connector_above(doc, page, &begin, &end, above)?
-    };
-    let at = require_shape(doc, page, info.id)?;
-    let master_says_no_fill =
         doc.master(master).and_then(|m| m.shapes.get(0)).and_then(|shape| shape.sheet.cell("FillPattern")?.value.as_ref()?.number()) == Some(0.0);
     let own_text = own.and_then(|_| master_text(doc, master));
     // The instance's name (`names.rs`): the connector it stands for is not counted among those that hold it.
@@ -276,11 +290,6 @@ fn drop_connector(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f64
     // A master whose text holds fields (a relationship's description over its technology: C4) or that carries a placeholder text (a message's `message()`: UML sequence) keeps a text of its own on the line, as a
     // dropped shape's is (`stencil::hooks::dropped_text`): the shown form of a field lives in the text that holds it, and an `.odg` holds no master to take a text from.
     if let Some(text) = stencil::hooks::dropped_text(spec) {
-        shape.text = Some(Arc::new(text));
-    } else if own_text.is_some() {
-        shape.text = own_text;
-    }
-    let mut counted = shape.counted_sheet();
     counted.remove_cell(&diacraft_doc::CellAddr::direct("EndArrow"));
     // **No style link of its own**: the connector tool links the root style for the three families, as a shape with no master needs, and an instance takes its styles
     // from its master shape (the instances of files carry none). The VSDX application reads an instance's own link before the master's cells of that family, so a link
@@ -309,51 +318,19 @@ fn drop_connector(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f64
     let routed_row = row.filter(|_| !spec.is_fixed_1d());
     let by_ratio = |mm: f64| scaling.factor().and_then(|_| scaling.scale(mm / 25.4));
     let height_cell = diacraft_doc::CellAddr::direct("Height");
-    if matches!(routed_row, Some(Frame::Run | Frame::Level(_) | Frame::Rise(_))) {
-        for cell in LINK_FRAME {
             counted.remove_cell(&diacraft_doc::CellAddr::direct(cell));
-        }
-    }
-    let own_length = match routed_row {
-        Some(Frame::Thick(mm)) => Some(("Height", by_ratio(mm).unwrap_or(mm / 25.4))),
-        Some(Frame::Rise(mm)) => Some(("Width", by_ratio(mm).unwrap_or(mm / 25.4))),
-        Some(Frame::Level(mm)) => by_ratio(mm).map(|inches| ("Height", inches)),
-        _ => None,
-    };
-    if let Some((name, inches)) = own_length {
         let held = diacraft_doc::CellAddr::direct(name);
-        counted.set_cell(&held, drop_scale::exact_length(inches)).map_err(|e| Problem::failed(e.to_string()))?;
-    }
     if spec.is_fixed_1d() {
-        // No route marker, and no route section: the geometry is the master's. And no routable flag or dynamic glue: a figure no one routes is no connector to the VSDX
-        // application either, which would lay a route over its geometry.
-        counted.remove_sections(|section| matches!(section.name.as_str(), "User" | "Geometry"));
         // A figure with a thickness of its own and the connector's frame keeps its master's `Height` and not the connector's 0, beyond the range of eight that times the ratio
         // A frame that reads the ends is the master's whole, its height with it.
         if height > 0.0 && !keeps_frame {
             let held = diacraft_doc::CellAddr::direct("Height");
             match scaling.factor().and_then(|_| scaling.scale(height)) {
-                Some(scaled) => {
-                    counted.set_cell(&held, drop_scale::exact_length(scaled)).map_err(|e| Problem::failed(e.to_string()))?;
-                }
-                None => {
-                    counted.remove_cell(&held);
-                }
-            }
-        }
         counted.remove_cell(&diacraft_doc::CellAddr::direct(super::routable::OBJ_TYPE));
         counted.remove_cell(&diacraft_doc::CellAddr::direct(super::routable::GLUE_TYPE));
         if keeps_frame {
             for cell in LINK_FRAME {
                 counted.remove_cell(&diacraft_doc::CellAddr::direct(cell));
-            }
-            if let Some(Frame::Raised(mm)) = row
-                && let Some(inches) = by_ratio(mm)
-            {
-                counted.set_cell(&height_cell, drop_scale::exact_length(inches)).map_err(|e| Problem::failed(e.to_string()))?;
-            }
-        }
-        // A master whose one shape is a group gives the line its members, whose formulas follow the line's (GEN-1D-2); a page with no room for them takes nothing.
         if let Err(refused) = stencil::attach_members(doc, page, info.id, master, above) {
             *doc = before;
             return Err(refused);
@@ -375,8 +352,6 @@ fn drop_connector(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f64
     Ok(DropInfo {
         id: info.id,
         master,
-        name: name.to_string(),
-        // A line's width is the distance between its ends.
         width: half.0.hypot(half.1) * 2.0,
         height,
         drop_scale: factor,
@@ -415,16 +390,6 @@ pub fn move_shapes(doc: &mut Document, page: u32, ids: &[u32], dx: f64, dy: f64)
     let ids: BTreeSet<u32> = ids.iter().copied().collect();
     let moves: Vec<(u32, P)> = ids.into_iter().map(|id| (id, (dx, dy))).collect();
     move_each(doc, page, &moves)
-}
-
-/// What a move a person asks for did ([`move_shapes_leaving`]): how many of the shapes named moved, and the shapes that follow them that were left where they were, each with the
-/// first cell of its move that a `GUARD` protects.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct ShapesMoved {
-    pub moved: usize,
-    pub left: Vec<(u32, &'static str)>,
-    /// The shapes named that their `LockMoveX` or `LockMoveY` held on an axis the move asked for (`move_lock.rs`).
-    pub locked: Vec<super::move_lock::Held>,
 }
 
 /// [`move_shapes`] for a move a person asks for (`shape.move`), **which leaves a follower whose move a `GUARD` refuses**: a shape that
@@ -503,19 +468,6 @@ pub(crate) fn left_words(left: &[(u32, &'static str)]) -> Option<String> {
 
 #[cfg(test)]
 mod left_words_tests {
-    use super::left_words;
-
-    /// The note names what was left and why first, five shapes at most, and counts the rest.
-    #[test]
-    fn the_note_names_the_shapes_left_and_their_cells_and_counts_past_five() {
-        assert_eq!(left_words(&[]), None);
-        let one = left_words(&[(3, "BeginX")]).unwrap();
-        assert!(one.starts_with("shape 3 was left where it was: a GUARD protects its cell `BeginX`"), "{one}");
-        let many: Vec<(u32, &'static str)> = (1..=7).map(|id| (id, "PinX")).collect();
-        let words = left_words(&many).unwrap();
-        assert!(words.starts_with("7 shapes were left where they were: a GUARD protects"), "{words}");
-        assert!(words.contains("shape 5 (`PinX`), and 2 more") && !words.contains("shape 6"), "{words}");
-    }
 }
 
 /// [`move_shapes`] with a distance of its own for each shape (`shape.align`): each `(id, (dx, dy))` moves that shape by that distance
@@ -625,205 +577,21 @@ fn write_moves_counting(
     Ok((moved, true))
 }
 
-// Owner-local text pins already receive the owner's translation through PAR. Writing
-// them as well would detach the label. Generic formulas and explicit label-only moves
-// keep their existing write semantics.
 fn co_moved_labels(doc: &Document, page: u32, paths: &[(u32, ShapeRef, P)]) -> Result<HashSet<usize>, Problem> {
-    let mut work = Budget::DEFAULT_STEPS;
-    let mut candidates = Vec::new();
-    for (i, (_, at, _)) in paths.iter().enumerate() {
-        if let Some(shape) = doc.shape(at)
-            && let Some(owner) = local_label_owner(shape, &mut work)?
-        {
-            candidates.push((i, owner));
-        }
-    }
-    if candidates.is_empty() {
-        return Ok(HashSet::new());
-    }
-    let owner_ids: HashSet<u32> = candidates.iter().map(|(_, id)| *id).collect();
-    let mut wanted = owner_ids.clone();
-    let mut endpoints = BTreeMap::new();
-    let mut uncertain = HashSet::new();
-    if let Some(p) = doc.page(page) {
-        for connection in p.connects.iter() {
             work = work.checked_sub(1).ok_or_else(|| Problem::failed("too many label movement references"))?;
-            if !owner_ids.contains(&connection.from_sheet) {
-                continue;
-            }
-            let end = match connection.from_cell.as_deref() {
-                Some("BeginX") => false,
-                Some("EndX") => true,
-                _ => {
-                    uncertain.insert(connection.from_sheet);
-                    continue;
-                }
-            };
-            wanted.insert(connection.to_sheet);
-            endpoints
-                .entry((connection.from_sheet, end))
-                .and_modify(|target| {
-                    if *target != Some(connection.to_sheet) {
-                        *target = None;
-                    }
-                })
-                .or_insert(Some(connection.to_sheet));
-        }
-    }
     let owners = scan::find_named(doc, page, &wanted)?;
     let mut moves = BTreeMap::new();
-    for (_, at, delta) in paths {
-        if *delta != (0., 0.) {
-            moves.entry(at.path.as_slice()).and_modify(|d| *d = None).or_insert(Some(*delta));
-        }
-    }
-    let depths: BTreeSet<usize> = moves.keys().map(|path| path.len()).collect();
-    let levels = u64::from(moves.len().max(1).ilog2()) + 1;
     let mut total = |at: &ShapeRef| -> Result<Option<P>, Problem> {
-        if at.path.len() > MAX_SHAPE_DEPTH {
-            return Ok(None);
-        }
-        let mut delta = (0., 0.);
-        // Only prefixes at depths that actually moved can contribute a translation.
         for &n in depths.range(..=at.path.len()) {
             work = work.checked_sub(n as u64 * levels * 8).ok_or_else(|| Problem::failed("too many label movement references"))?;
             let Some(prefix) = at.path.get(..n) else {
                 return Ok(None);
             };
             if let Some(d) = moves.get(prefix) {
-                let Some(d) = d else {
-                    return Ok(None);
-                };
-                delta.0 += d.0;
-                delta.1 += d.1;
-            }
-        }
-        Ok(Some(delta))
     };
-    let mut carried = HashSet::new();
-    let reader = Reader::new(doc);
-    let same = |a: P, b: P| (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9;
-    for (i, owner_id) in candidates {
-        let Some(owner) = owners.get(&owner_id) else {
-            continue;
-        };
-        let Some((_, label, _)) = paths.get(i) else {
-            continue;
-        };
         let (Some(owner_delta), Some(label_delta)) = (total(owner)?, total(label)?) else {
-            continue;
-        };
-        let follows = if reader.is_one_d(&SheetRef::Shape(owner.clone())) {
-            if uncertain.contains(&owner_id) {
-                continue;
-            }
-            let mut follows = true;
-            for end in [false, true] {
-                let delta = match endpoints.get(&(owner_id, end)) {
-                    None => Some(owner_delta),
-                    Some(Some(target)) => {
-                        if let Some(target) = owners.get(target) {
                             total(target)?
-                        } else {
-                            None
-                        }
-                    }
-                    Some(None) => None,
-                };
-                follows &= delta.is_some_and(|d| same(d, label_delta));
-            }
-            follows
-        } else {
-            same(owner_delta, label_delta)
-        };
-        if follows {
-            carried.insert(i);
-        }
-    }
-    Ok(carried)
-}
-
-// Recognize only small, paired owner-local geometry points, not arbitrary scalar
-// references to an owner's pin. Every AST node is charged and the walk is iterative.
-fn local_label_owner(shape: &Shape, work: &mut u64) -> Result<Option<u32>, Problem> {
-    use diacraft_formula::{Expr, Qualifier};
-    if shape.text.is_none() {
-        return Ok(None);
-    }
-    let points = ["PinX", "PinY"].map(|key| {
-        let cell = shape.sheet.cells.get(key)?;
-        if cell.formula.text()?.len() > 2048 {
-            return None;
-        }
         super::lift::parent_coordinate_point(&cell.formula, key)
-    });
-    let [Some(x), Some(y)] = points else {
-        return Ok(None);
-    };
-    let mut stack = vec![x];
-    let mut nodes = 0;
-    let mut owner = None;
-    while let Some(e) = stack.pop() {
-        *work = work.checked_sub(2).ok_or_else(|| Problem::failed("too many label movement references"))?;
-        nodes += 1;
-        if nodes > 128 {
-            return Ok(None);
-        }
-        match e {
-            Expr::Number(_) => {}
-            Expr::Unary(_, e) => stack.push(e),
-            Expr::Binary(_, a, b) => {
-                stack.push(a);
-                stack.push(b);
-            }
-            Expr::Call(c)
-                if c.qualifiers.is_empty()
-                    && ["PNT", "PNTX", "PNTY", "POINTALONGPATH", "ANGLEALONGPATH", "COS", "SIN"].iter().any(|name| c.is(name)) =>
-            {
-                if stack.len().saturating_add(c.args.len()) > 128 {
-                    return Ok(None);
-                }
-                for arg in &c.args {
-                    let Some(arg) = arg else {
-                        return Ok(None);
-                    };
-                    stack.push(arg);
-                }
-            }
-            Expr::Ref(r) => {
-                let [Qualifier::Path(q)] = r.qualifiers.as_slice() else {
-                    return Ok(None);
-                };
-                let [sheet, id] = q.as_slice() else {
-                    return Ok(None);
-                };
-                if !sheet.name.eq_ignore_ascii_case("Sheet") || sheet.index.is_some() || id.index.is_some() {
-                    return Ok(None);
-                }
-                let Ok(id) = id.name.parse::<u32>() else {
-                    return Ok(None);
-                };
-                let geometry = match r.path.as_slice() {
-                    [field] => field.index.is_none() && (field.name.eq_ignore_ascii_case("Width") || field.name.eq_ignore_ascii_case("Height")),
-                    [section, field] => {
-                        section.name.eq_ignore_ascii_case("Geometry1")
-                            && section.index.is_none()
-                            && field.name.eq_ignore_ascii_case("Path")
-                            && field.index.is_none()
-                    }
-                    _ => false,
-                };
-                if !geometry || id == shape.id || owner.is_some_and(|old| old != id) {
-                    return Ok(None);
-                }
-                owner = Some(id);
-            }
-            _ => return Ok(None),
-        }
-    }
-    Ok(if x == y { owner } else { None })
-}
-
 /// The pairs of cells a move of the shape `id` (at `sheet`) writes, each moved by the distance on its axis: its pin, or for a one-dimensional shape the ends that are not glued
 /// (**MOVE-1D**).
 fn moved_cells(doc: &Document, page: u32, reader: &Reader<'_>, id: u32, sheet: &SheetRef) -> Vec<(&'static str, &'static str)> {
@@ -870,21 +638,6 @@ pub fn resize_shape(
     Ok(held.map(|locks| super::protect::Passed { id, name: super::protect::name_of(doc, &at, id), why: super::protect::Why::Own(locks.named()) }))
 }
 
-/// What [`resize_cells`] wrote: where the shape is, whether it is a group (its members are then not scaled: that is for [`resize_shape`]), its old size, and which sizes it keeps
-/// (width, height: [`keeps`]).
-pub(super) struct Resized {
-    pub(super) at: ShapeRef,
-    pub(super) group: bool,
-    pub(super) old_size: (f64, f64),
-    pub(super) kept: (bool, bool),
-    /// For a person's resize: the size locks, when they changed the size from the one asked for.
-    pub(super) held: Option<super::protect::SizeLocks>,
-    /// The size the shape was given, the locks' if they changed it (a kept axis is read from `old_size`).
-    pub(super) size: (f64, f64),
-}
-
-/// The writes of [`resize_shape`] and no recalculation after them: the cells of the frame (`Width`, `Height` and the pin, which is placed with the local pin the new size
-/// gives), for a caller that sizes many shapes and settles once (a fit of containers, `draw/container/fit.rs`).
 pub(super) fn resize_cells(doc: &mut Document, page: u32, id: u32, x: f64, y: f64, width: f64, height: f64) -> Result<Resized, Problem> {
     resize_cells_with(doc, page, id, x, y, width, height, false)
 }
@@ -1031,10 +784,6 @@ pub fn delete_shapes(doc: &mut Document, page: u32, ids: &[u32]) -> Result<usize
     delete_paths_with_callouts(doc, page, paths, &gone)?;
     Ok(ids.len())
 }
-
-/// The most connectors a delete takes along with the shapes it names: as many as a command takes shape `ID`s, so that what a call takes out stays as small as what a call
-/// could name. A shape with more connectors glued to it is refused in words (the connectors can be deleted first, or left with `connectors: false`).
-pub const MAX_CONNECTORS_ALONG: usize = 4_096;
 
 /// The connectors a delete of the shapes `ids` takes along: every shape outside `ids` (and outside what `ids` hold) that a `Connect` row glues, by its begin or its end, to
 /// one of the shapes `ids` or to a shape inside one, in ascending `ID` order, **but not one that the pointer cannot pick** (on a locked layer, or on hidden ones only: the window leaves
@@ -1191,171 +940,20 @@ pub(super) fn remove_at(doc: &mut Document, page: u32, path: &[u32]) {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use diacraft_doc::{CellName, Connect, Connects, Sheet};
-
     use super::super::read::FINDS;
-    use super::*;
-
-    /// A page holding a box (`ID` 1) and `n` connectors (`ID` 2 up) glued at their begin to it, each by a `Connect` row, with plain ends.
-    fn document_with_connectors_glued_to_a_box(n: u32) -> Document {
-        let number = |text: &str| Cell::constant(Value::from_text(text));
-        let mut doc = Document::new_blank();
-        let mut shapes: Vec<Arc<Shape>> = vec![Arc::new(Shape::new(1))];
-        let mut connects: Vec<Connect> = Vec::with_capacity(n as usize);
-        for i in 0..n {
-            let mut sheet = Sheet::default();
-            for (name, value) in [("BeginX", "1"), ("BeginY", "2"), ("EndX", "3"), ("EndY", "4")] {
-                sheet.cells.insert(CellName::new(name), number(value));
-            }
-            let mut shape = Shape::new(i + 2);
-            shape.sheet = Arc::new(sheet);
-            shapes.push(Arc::new(shape));
-            connects.push(Connect {
-                from_sheet: i + 2,
-                from_cell: Some(Arc::from("BeginX")),
-                from_part: Some(9),
-                to_sheet: 1,
-                to_cell: Some(Arc::from("PinX")),
-                to_part: Some(3),
-                ..Connect::default()
-            });
-        }
-        if let Some(page) = page_mut(&mut doc, 1) {
-            page.shapes = diacraft_doc::ShapeList::from_vec(shapes);
-            page.connects = Connects::from_vec(connects);
-        }
-        doc
-    }
-
-    #[test]
-    fn the_connectors_glued_to_a_shape_that_goes_are_found_in_one_walk_of_the_page_and_not_one_search_each() {
-        // 100,000 connectors glued to one shape: a search from the top of the page for each row is about 5e9 visits, which takes tens of seconds.
-        let n = 100_000_u32;
-        let mut doc = document_with_connectors_glued_to_a_box(n);
         FINDS.with(|f| f.set(0));
         let started = std::time::Instant::now();
-        let gone: BTreeSet<u32> = [1].into_iter().collect();
-        let ids = unglue_connectors(&mut doc, 1, &gone).unwrap();
         let took = started.elapsed();
         eprintln!("unglueing {n} connectors on a page of {n}: {took:?}");
         assert_eq!(FINDS.with(|f| f.get()), 0, "no connector was looked for by itself");
         assert_eq!(ids.len(), n as usize);
         // A hang guard and no measure of cost: the count above (no search for a connector) is the claim.
         assert!(took < std::time::Duration::from_secs(60), "{took:?}");
-        // Each begin is the constant of the value it held, with the unit a plain point has.
-        let at = doc.find_shape(diacraft_doc::Owner::Page(1), 50_000).unwrap();
-        let shape = doc.shape(&at).unwrap();
-        let begin = shape.sheet.cell("BeginX").unwrap();
-        assert_eq!((begin.formula.text(), begin.value.as_ref().map(|v| v.text()), begin.unit.as_deref()), (None, Some("1"), Some("IN")));
-    }
-
-    /// How many shapes the walks of the page have visited since [`reset_walks`].
-    fn walked() -> usize {
         super::super::NODES_WALKED.with(std::cell::Cell::get)
     }
 
     fn reset_walks() {
         super::super::NODES_WALKED.with(|c| c.set(0));
-    }
-
-    #[test]
-    fn a_page_with_no_row_that_glues_a_shape_that_stays_costs_no_walk() {
-        // The box alone, and a box whose connectors are among the shapes that go.
-        let doc = document_with_connectors_glued_to_a_box(0);
-        reset_walks();
-        assert!(glued_connectors(&doc, 1, &[1]).unwrap().is_empty());
-        assert_eq!(walked(), 0);
-        let doc = document_with_connectors_glued_to_a_box(3);
-        reset_walks();
-        assert!(glued_connectors(&doc, 1, &[1, 2, 3, 4]).unwrap().is_empty(), "the connectors named go as named, not along");
-        assert_eq!(walked(), 0, "every row begins at a shape that goes");
-        assert!(glued_connectors(&doc, 7, &[1]).unwrap().is_empty(), "a page that is not there has none");
-    }
-
-    #[test]
-    fn the_connectors_glued_to_a_shape_are_found_in_a_few_walks_of_the_page_and_not_one_search_each() {
-        // 4,000 connectors glued to one shape: a search of the page for each would be 8e6 visits; the walks are three at most (what is inside the shapes named, the connectors; the walk
-        // that finds the shapes named stops at the first).
-        let n = MAX_CONNECTORS_ALONG as u32 - 96;
-        let doc = document_with_connectors_glued_to_a_box(n);
         FINDS.with(|f| f.set(0));
-        reset_walks();
-        let along = glued_connectors(&doc, 1, &[1]).unwrap();
-        assert_eq!(along, (2..n + 2).collect::<Vec<u32>>(), "in ascending order");
         assert_eq!(FINDS.with(|f| f.get()), 0, "no connector was looked for by itself");
-        assert!(walked() <= 3 * (n as usize + 1), "{} shapes walked on a page of {}", walked(), n + 1);
-    }
-
-    #[test]
-    fn more_connectors_than_a_delete_takes_are_refused_in_words() {
-        let n = MAX_CONNECTORS_ALONG as u32;
-        let doc = document_with_connectors_glued_to_a_box(n);
-        assert_eq!(glued_connectors(&doc, 1, &[1]).unwrap().len(), MAX_CONNECTORS_ALONG, "the most that go");
-        let doc = document_with_connectors_glued_to_a_box(n + 1);
-        let words = glued_connectors(&doc, 1, &[1]).unwrap_err().message;
-        assert!(words.contains("4097 connectors") && words.contains("4096") && words.contains("connectors: false"), "{words}");
-    }
-
-    #[test]
-    fn a_row_that_names_a_connector_the_page_does_not_hold_is_passed_over() {
-        let mut doc = document_with_connectors_glued_to_a_box(2);
-        if let Some(page) = page_mut(&mut doc, 1) {
-            let mut rows: Vec<Connect> = page.connects.iter().cloned().collect();
-            // Connector 99 is nowhere; connector 3 is named by two rows (a begin and an end), and shape 1 twice among the shapes asked about.
-            rows.push(Connect { from_sheet: 99, from_cell: Some(Arc::from("EndX")), to_sheet: 1, ..Connect::default() });
-            rows.push(Connect { from_sheet: 3, from_cell: Some(Arc::from("EndX")), to_sheet: 1, ..Connect::default() });
-            page.connects = Connects::from_vec(rows);
-        }
-        assert_eq!(glued_connectors(&doc, 1, &[1, 1]).unwrap(), [2, 3]);
-    }
-
-    #[test]
-    fn a_connector_glued_to_a_shape_inside_a_group_goes_with_the_group() {
-        let mut doc = document_with_connectors_glued_to_a_box(1);
-        // Shape 1 becomes the member of a group, shape 50.
-        if let Some(page) = page_mut(&mut doc, 1) {
-            let mut shapes: Vec<Arc<Shape>> = page.shapes.iter().cloned().collect();
-            let member = shapes.remove(0);
-            let mut group = Shape::new(50);
-            group.children = ShapeList::from_vec(vec![member]);
-            shapes.insert(0, Arc::new(group));
-            page.shapes = ShapeList::from_vec(shapes);
-        }
-        assert_eq!(glued_connectors(&doc, 1, &[50]).unwrap(), [2], "the connector is glued to a member of the group");
-        assert_eq!(glued_connectors(&doc, 1, &[1]).unwrap(), [2], "and to the member itself");
-        assert!(glued_connectors(&doc, 1, &[2]).unwrap().is_empty());
-    }
-
-    #[test]
-    fn a_row_names_the_first_shape_of_its_id_so_a_twin_in_the_group_that_goes_takes_a_connector_only_when_it_is_first() {
-        // A file may hold two shapes of one `ID`; the row finds the first in document order (as `delete_shapes` reads it).
-        for (group_first, along) in [(false, Vec::<u32>::new()), (true, vec![2])] {
-            let mut doc = document_with_connectors_glued_to_a_box(1);
-            if let Some(page) = page_mut(&mut doc, 1) {
-                let mut shapes: Vec<Arc<Shape>> = page.shapes.iter().cloned().collect();
-                let mut group = Shape::new(50);
-                group.children = ShapeList::from_vec(vec![Arc::new(Shape::new(1))]);
-                if group_first {
-                    shapes.insert(0, Arc::new(group));
-                } else {
-                    shapes.push(Arc::new(group));
-                }
-                page.shapes = ShapeList::from_vec(shapes);
-            }
-            assert_eq!(glued_connectors(&doc, 1, &[50]).unwrap(), along, "the group first: {group_first}");
-        }
-    }
-
-    #[test]
-    fn a_connect_row_that_names_no_end_cell_leaves_its_connector_alone() {
-        let mut doc = document_with_connectors_glued_to_a_box(3);
-        if let Some(page) = page_mut(&mut doc, 1) {
-            let rows: Vec<Connect> = page.connects.iter().cloned().map(|c| Connect { from_cell: Some(Arc::from("PinX")), ..c }).collect();
-            page.connects = Connects::from_vec(rows);
-        }
-        let before = doc.clone();
-        let gone: BTreeSet<u32> = [1].into_iter().collect();
-        assert!(unglue_connectors(&mut doc, 1, &gone).unwrap().is_empty());
-        assert_eq!(doc, before);
-    }
 }

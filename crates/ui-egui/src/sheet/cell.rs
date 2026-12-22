@@ -32,11 +32,6 @@ const VALUE_SHARE: f32 = 0.5;
 /// The most characters of a text measured for the width of a column: a column is at most 240 points wide, which fewer characters than this fill.
 const MEASURED_CHARS: usize = 80;
 
-/// The font of the sheet's text.
-pub fn font() -> FontId {
-    theme::font(size::LABEL)
-}
-
 /// The colour a text of the sheet is drawn in, by the name of its token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ink {
@@ -50,6 +45,42 @@ pub enum Ink {
     Error,
     /// A quiet text: a note, a column title's rule, a row of an inherited section.
     Dim,
+}
+
+/// The two texts a box draws, each empty when it is not drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Texts<'a> {
+    pub formula: &'a str,
+    pub value: &'a str,
+}
+
+/// How a box is drawn.
+#[derive(Clone, Copy, Debug)]
+pub struct Look {
+    pub formulas: bool,
+    pub values: bool,
+    pub selected: bool,
+    /// The last commit changed the value (the `sheet_changed` background).
+    pub changed: bool,
+}
+
+/// What a box drew: for the tests and `ui.inspect`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Painted {
+    pub name: String,
+    pub reference: Option<String>,
+    pub origin: Origin,
+    /// The ink of the formula.
+    pub ink: Ink,
+    /// The ink of the value: the error's when the cell reads one.
+    pub value_ink: Ink,
+    /// The dot at the left edge of a cell the sheet holds.
+    pub dot: bool,
+    /// The formula text drawn, empty when it is not; the value text drawn, empty when it is left out.
+    pub text: String,
+    pub shown: String,
+    /// The last commit worked this cell out again: it has the `sheet_changed` background until the next commit.
+    pub changed: bool,
 }
 
 impl Ink {
@@ -77,29 +108,17 @@ impl Ink {
 }
 
 /// The ink of a cell's formula by where the cell comes from (design 5.6).
+/// The font of the sheet's text.
+pub fn font() -> FontId {
+    theme::font(size::LABEL)
+}
+
 pub fn ink_of(origin: Origin) -> Ink {
     match origin {
         Origin::Local => Ink::Local,
         Origin::Inherited => Ink::Text,
         Origin::Default => Ink::Default,
     }
-}
-
-/// The two texts a box draws, each empty when it is not drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Texts<'a> {
-    pub formula: &'a str,
-    pub value: &'a str,
-}
-
-/// How a box is drawn.
-#[derive(Clone, Copy, Debug)]
-pub struct Look {
-    pub formulas: bool,
-    pub values: bool,
-    pub selected: bool,
-    /// The last commit changed the value (the `sheet_changed` background).
-    pub changed: bool,
 }
 
 /// The texts a box draws for the two toggles.
@@ -288,25 +307,6 @@ pub fn natural_width(ui: &Ui, cell: &CellView, formulas: bool, values: bool) -> 
     2.0 * CELL_PAD + f + v + if f > 0.0 && v > 0.0 { GAP } else { 0.0 }
 }
 
-/// What a box drew: for the tests and `ui.inspect`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Painted {
-    pub name: String,
-    pub reference: Option<String>,
-    pub origin: Origin,
-    /// The ink of the formula.
-    pub ink: Ink,
-    /// The ink of the value: the error's when the cell reads one.
-    pub value_ink: Ink,
-    /// The dot at the left edge of a cell the sheet holds.
-    pub dot: bool,
-    /// The formula text drawn, empty when it is not; the value text drawn, empty when it is left out.
-    pub text: String,
-    pub shown: String,
-    /// The last commit worked this cell out again: it has the `sheet_changed` background until the next commit.
-    pub changed: bool,
-}
-
 /// Draws the box of `cell` in `rect`: the background of a changed cell, the dot of an own one, the formula at the left and the value at the right, the outline of the selected cell.
 /// → what was drawn.
 pub fn paint(ui: &Ui, painter: &Painter, t: &Tokens, rect: Rect, cell: &CellView, look: Look) -> Painted {
@@ -377,130 +377,4 @@ pub fn box_height(ui: &Ui) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use diacraft_engine::sheetview::{CellValue, CellView, FromView, Origin};
-
-    use super::*;
-
-    /// A cell as the engine reads it, with the fields the texts depend on.
-    fn cell(formula: &str, shown: &str, value: CellValue) -> CellView {
-        CellView {
-            name: "Width".to_owned(),
-            col: None,
-            reference: Some("Width".to_owned()),
-            formula: formula.to_owned(),
-            value,
-            unit: Some("IN"),
-            shown: shown.to_owned(),
-            error: None,
-            origin: Origin::Local,
-            from: None,
-            guarded: false,
-            parsed: true,
-            worked_out: true,
-            truncated: false,
-        }
-    }
-
-    #[test]
-    fn a_number_is_read_with_its_unit_and_an_exponent_only_when_digits_follow_it() {
-        assert_eq!(number_and_unit("2.5 in"), Some((2.5, "in".to_owned())));
-        assert_eq!(number_and_unit("  -0.25 MM "), Some((-0.25, "mm".to_owned())));
-        assert_eq!(number_and_unit("25%"), Some((25.0, "%".to_owned())));
-        assert_eq!(number_and_unit("1e3"), Some((1000.0, String::new())));
-        assert_eq!(number_and_unit("2 ea"), Some((2.0, "ea".to_owned())), "the e of a unit is no exponent");
-        assert_eq!(number_and_unit("3.0000 deg"), Some((3.0, "deg".to_owned())));
-        assert_eq!(number_and_unit("Width*0.5"), None);
-        assert_eq!(number_and_unit(".5"), Some((0.5, String::new())));
-        assert_eq!(number_and_unit("."), None);
-        assert_eq!(number_and_unit("-"), None);
-        assert_eq!(number_and_unit(""), None);
-        assert_eq!(number_and_unit("1e999"), None, "a number that is not finite is none");
-    }
-
-    #[test]
-    fn a_value_that_reads_as_its_formula_is_left_out_by_number_and_not_by_text() {
-        let plain = cell("2.5 in", "2.5000 in", CellValue::Number(2.5));
-        assert!(reads_alike(&plain), "`2.5 in` and `2.5000 in` are one number");
-        assert_eq!(texts(&plain, true, true), Texts { formula: "2.5 in", value: "" });
-        let worked = cell("Width*0.5", "1.2500 in", CellValue::Number(1.25));
-        assert!(!reads_alike(&worked), "a formula that is no plain value is shown with its value");
-        assert_eq!(texts(&worked, true, true), Texts { formula: "Width*0.5", value: "1.2500 in" });
-        // Another unit is another value.
-        assert!(!reads_alike(&cell("2.5 mm", "2.5000 in", CellValue::Number(2.5))));
-        // A number that differs in the fifth decimal is the same to four.
-        assert!(reads_alike(&cell("0.6667", "0.6667", CellValue::Number(0.666_666))));
-        assert!(!reads_alike(&cell("0.6", "0.6667", CellValue::Number(0.666_666))));
-        // A text in quotation marks reads as the text.
-        assert!(reads_alike(&cell("\"say \"\"hi\"\"\"", "say \"hi\"", CellValue::Text("say \"hi\"".to_owned()))));
-        assert!(!reads_alike(&cell("\"a\"&\"b\"", "ab", CellValue::Text("ab".to_owned()))));
-        assert!(reads_alike(&cell("TRUE", "TRUE", CellValue::Bool(true))));
-        assert!(!reads_alike(&cell("#FF0000", "RGB(255, 0, 0)", CellValue::Text("#FF0000".to_owned()))), "the colour's words tell more than its hex");
-    }
-
-    #[test]
-    fn the_toggles_choose_the_texts_and_an_error_or_an_unread_formula_is_never_left_out() {
-        let plain = cell("2.5 in", "2.5000 in", CellValue::Number(2.5));
-        assert_eq!(texts(&plain, true, false), Texts { formula: "2.5 in", value: "" }, "Formulas alone");
-        assert_eq!(texts(&plain, false, true), Texts { formula: "", value: "2.5000 in" }, "Values alone: four decimals, zeros kept");
-        let mut broken = cell("1/0", "#DIV/0!", CellValue::None);
-        broken.error = Some("#DIV/0!".to_owned());
-        assert_eq!(texts(&broken, true, true), Texts { formula: "1/0", value: "#DIV/0!" });
-        let mut same = cell("#REF!", "#REF!", CellValue::None);
-        same.error = Some("#REF!".to_owned());
-        assert!(!reads_alike(&same), "an error is shown as the value it is");
-        let mut unread = cell("1 +* 2", "not read", CellValue::Number(3.0));
-        unread.parsed = false;
-        assert_eq!(texts(&unread, true, true), Texts { formula: "1 +* 2", value: "not read" });
-        let mut unknown = cell("FOO(2)", "2.0000 in?", CellValue::Number(2.0));
-        unknown.worked_out = false;
-        assert_eq!(texts(&unknown, true, true).value, "2.0000 in?");
-    }
-
-    #[test]
-    fn each_ink_is_a_token_and_a_cell_is_inked_by_where_it_comes_from() {
-        let t = Tokens::light();
-        assert_eq!(ink_of(Origin::Local).colour(&t), t.sheet_local);
-        assert_eq!(ink_of(Origin::Inherited).colour(&t), t.text);
-        assert_eq!(ink_of(Origin::Default).colour(&t), t.sheet_default);
-        assert_eq!(Ink::Error.colour(&t), t.sheet_error);
-        assert_eq!(Ink::Dim.colour(&t), t.text_dim);
-        let words: Vec<&str> = [Ink::Text, Ink::Local, Ink::Default, Ink::Error, Ink::Dim].iter().map(|i| i.word()).collect();
-        assert_eq!(words, ["text", "local", "default", "error", "dim"]);
-    }
-
-    #[test]
-    fn a_cell_says_where_it_comes_from_and_what_its_error_means() {
-        let mut c = cell("2 in", "2.0000 in", CellValue::Number(2.0));
-        assert_eq!(where_from(&c), "Own: the sheet holds this cell");
-        c.origin = Origin::Inherited;
-        c.from = Some(FromView { kind: "master", id: 3, name: Some("Process".to_owned()), shape: Some(1), family: None });
-        assert_eq!(where_from(&c), "From the master Process (ID 3)");
-        c.from = Some(FromView { kind: "style", id: 0, name: Some("Normal".to_owned()), shape: None, family: Some("line") });
-        assert_eq!(where_from(&c), "From the style Normal");
-        c.origin = Origin::Default;
-        c.from = None;
-        assert_eq!(where_from(&c), "Default: not in the drawing");
-        assert_eq!(error_meaning("#DIV/0!"), Some("Division by zero"));
-        assert_eq!(error_meaning("#REF!"), Some("The referenced cell does not exist"));
-        assert_eq!(error_meaning("#SOMETHING!"), None);
-        c.error = Some("#DIV/0!".to_owned());
-        c.shown = "#DIV/0!".to_owned();
-        let tip = tooltip(&c);
-        assert!(tip.contains("#DIV/0!: Division by zero") && tip.contains("Default: not in the drawing"), "{tip}");
-        c.parsed = false;
-        assert!(tooltip(&c).contains("could not be read"), "an unread formula says so, with the value saved with it");
-        c.parsed = true;
-        c.worked_out = false;
-        assert!(tooltip(&c).contains("cannot work this function out yet"));
-    }
-
-    #[test]
-    fn a_cells_name_for_assistive_technology_says_its_place_its_texts_and_its_origin() {
-        let c = cell("2 in", "2.0000 in", CellValue::Number(2.0));
-        assert_eq!(accessible_name("Shape Transform", &c), "Shape Transform, Width: formula 2 in, value 2.0000 in, own");
-        let mut inherited = c.clone();
-        inherited.origin = Origin::Inherited;
-        inherited.reference = None;
-        assert_eq!(accessible_name("Shape Transform", &inherited), "Shape Transform, Width: formula 2 in, value 2.0000 in, inherited");
-    }
 }

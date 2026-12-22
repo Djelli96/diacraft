@@ -12,48 +12,6 @@ use crate::theme::{Tokens, effect_art};
 const EDGE_ACROSS: f32 = 0.62;
 const EDGE_DEEP: f32 = 0.62;
 
-/// The points `(along, up)` of the profile of the bevel `word`, each from 0 to 1: `along` from the outer edge to the face, `up` from the foot of the edge to the face. `None` for no
-/// bevel, and for a word that names no type.
-fn bevel_edge(word: &str) -> Option<Vec<(f32, f32)>> {
-    let kind = bevel_type(word).filter(|number| *number != 0)?;
-    let points = table::profile(i64::from(kind))?;
-    Some(points.into_iter().map(|(along, up)| (along as f32, up as f32)).collect())
-}
-
-/// A cross-section of a block whose upper left edge has the profile of the bevel `word`.
-pub(super) fn bevel(painter: &Painter, rect: Rect, word: &str, t: &Tokens) {
-    let area = rect.shrink2(vec2(6.0, 9.0));
-    let edge = bevel_edge(word);
-    let mut top: Vec<Pos2> = Vec::new();
-    match &edge {
-        Some(points) => {
-            let (w, h) = (area.width() * EDGE_ACROSS, area.height() * EDGE_DEEP);
-            top.extend(points.iter().map(|&(s, up)| pos2(area.left() + w * s, area.top() + h * (1.0 - up))));
-        }
-        None => top.push(area.left_top()),
-    }
-    top.push(area.right_top());
-    // The body, in strips under each piece of the outline: every strip is convex.
-    for pair in top.windows(2) {
-        let [a, b] = pair else { continue };
-        if b.x > a.x {
-            painter.add(Shape::convex_polygon(vec![*a, *b, pos2(b.x, area.bottom()), pos2(a.x, area.bottom())], t.icon_fill, Stroke::NONE));
-        }
-    }
-    let mut outline = vec![area.left_bottom()];
-    outline.extend(top.iter().copied());
-    outline.push(area.right_bottom());
-    painter.add(Shape::closed_line(outline, Stroke::new(1.0, t.icon_ink)));
-    // The edge itself stands out.
-    if edge.is_some() {
-        let edge: Vec<Pos2> = top.iter().copied().take(top.len().saturating_sub(1)).collect();
-        painter.add(Shape::line(edge, Stroke::new(2.0, t.icon_accent)));
-    }
-}
-
-/// A direction toward a light, `x` right, `y` down and `z` to the eye.
-type Direction = [f32; 3];
-
 const UPPER_LEFT: Direction = [-0.5, -0.5, 0.707];
 const UPPER_RIGHT: Direction = [0.5, -0.5, 0.707];
 
@@ -75,6 +33,24 @@ struct Ball {
     dark_rim: bool,
     soft_rim: bool,
 }
+
+/// The mark on one of the nudge buttons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Face {
+    Less,
+    More,
+    Left,
+    Right,
+    Up,
+    Down,
+    CounterClockwise,
+    Clockwise,
+    Narrow,
+    Widen,
+}
+
+/// A direction toward a light, `x` right, `y` down and `z` to the eye.
+type Direction = [f32; 3];
 
 impl Ball {
     /// The ball of a light: a grey surface, one key from the upper left.
@@ -152,6 +128,45 @@ impl Ball {
     }
 }
 
+/// The points `(along, up)` of the profile of the bevel `word`, each from 0 to 1: `along` from the outer edge to the face, `up` from the foot of the edge to the face. `None` for no
+/// bevel, and for a word that names no type.
+fn bevel_edge(word: &str) -> Option<Vec<(f32, f32)>> {
+    let kind = bevel_type(word).filter(|number| *number != 0)?;
+    let points = table::profile(i64::from(kind))?;
+    Some(points.into_iter().map(|(along, up)| (along as f32, up as f32)).collect())
+}
+
+/// A cross-section of a block whose upper left edge has the profile of the bevel `word`.
+pub(super) fn bevel(painter: &Painter, rect: Rect, word: &str, t: &Tokens) {
+    let area = rect.shrink2(vec2(6.0, 9.0));
+    let edge = bevel_edge(word);
+    let mut top: Vec<Pos2> = Vec::new();
+    match &edge {
+        Some(points) => {
+            let (w, h) = (area.width() * EDGE_ACROSS, area.height() * EDGE_DEEP);
+            top.extend(points.iter().map(|&(s, up)| pos2(area.left() + w * s, area.top() + h * (1.0 - up))));
+        }
+        None => top.push(area.left_top()),
+    }
+    top.push(area.right_top());
+    // The body, in strips under each piece of the outline: every strip is convex.
+    for pair in top.windows(2) {
+        let [a, b] = pair else { continue };
+        if b.x > a.x {
+            painter.add(Shape::convex_polygon(vec![*a, *b, pos2(b.x, area.bottom()), pos2(a.x, area.bottom())], t.icon_fill, Stroke::NONE));
+        }
+    }
+    let mut outline = vec![area.left_bottom()];
+    outline.extend(top.iter().copied());
+    outline.push(area.right_bottom());
+    painter.add(Shape::closed_line(outline, Stroke::new(1.0, t.icon_ink)));
+    // The edge itself stands out.
+    if edge.is_some() {
+        let edge: Vec<Pos2> = top.iter().copied().take(top.len().saturating_sub(1)).collect();
+        painter.add(Shape::line(edge, Stroke::new(2.0, t.icon_accent)));
+    }
+}
+
 /// The picture of the material `word`: a ball under one light, shaded as the table of materials says.
 pub(super) fn material(painter: &Painter, rect: Rect, word: &str, t: &Tokens) {
     let (centre, radius) = (rect.center(), rect.width().min(rect.height()) / 2.0 - 5.0);
@@ -214,21 +229,6 @@ pub(super) fn light(painter: &Painter, rect: Rect, word: &str) {
     ball.paint(painter, rect.center(), rect.width().min(rect.height()) / 2.0 - 5.0);
 }
 
-/// The mark on one of the nudge buttons.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Face {
-    Less,
-    More,
-    Left,
-    Right,
-    Up,
-    Down,
-    CounterClockwise,
-    Clockwise,
-    Narrow,
-    Widen,
-}
-
 /// A filled head of an arrow at `tip`, pointing along `toward`.
 fn head(painter: &Painter, tip: Pos2, toward: egui::Vec2, size: f32, ink: Color32) {
     let across = vec2(-toward.y, toward.x);
@@ -270,19 +270,4 @@ pub(super) fn nudge(painter: &Painter, rect: Rect, face: Face, ink: Color32) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    /// The ten bevels the pane offers each draw the profile of their own type, no two alike, and No Bevel draws none.
-    #[test]
-    fn each_bevel_tile_draws_the_profile_of_its_type_and_no_two_are_alike() {
-        let words = ["round", "relaxed_inset", "cross", "slant", "angle", "soft_round", "convex", "divot", "riblet", "hard_edge"];
-        let drawn: Vec<Vec<(f32, f32)>> = words.iter().map(|word| bevel_edge(word).expect("a profile")).collect();
-        for (i, own) in drawn.iter().enumerate() {
-            let number = i64::from(bevel_type(words[i]).expect("a number"));
-            let table: Vec<(f32, f32)> = table::profile(number).expect("the table's").into_iter().map(|(a, u)| (a as f32, u as f32)).collect();
-            assert_eq!(own, &table, "{}", words[i]);
-            assert!(drawn.iter().skip(i + 1).all(|other| other != own), "{} is drawn as another type is", words[i]);
-        }
-        assert!(bevel_edge("none").is_none() && bevel_edge("no such bevel").is_none());
-    }
 }

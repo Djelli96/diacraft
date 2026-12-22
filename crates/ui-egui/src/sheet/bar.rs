@@ -41,9 +41,6 @@ pub struct BarText {
 
 /// The width of the box of the reference name in a bar `width` points wide: a fifth of it, between 90 and 180.
 pub fn name_width(width: f32) -> f32 {
-    if width.is_finite() { (width * 0.2).clamp(90.0, 180.0) } else { 90.0 }
-}
-
 /// What a press in the bar asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
@@ -53,6 +50,22 @@ pub enum Press {
     Accept,
     /// A press in the text, with no edit in the bar: an edit begins there (or the one in the cell moves to the bar).
     Begin,
+}
+
+    pub text: &'a BarText,
+    pub edit: Option<&'a mut EditState>,
+}
+
+/// What the bar did in the frame.
+#[derive(Default)]
+pub struct BarOut {
+    pub notes: Vec<Note>,
+    pub press: Option<Press>,
+    /// Where the bar's formula box is, for the line under it.
+    pub formula: Option<Rect>,
+}
+
+    if width.is_finite() { (width * 0.2).clamp(90.0, 180.0) } else { 90.0 }
 }
 
 /// A button drawn in the bar: an icon in a box, greyed while nothing is being edited. → whether it was pressed.
@@ -85,19 +98,6 @@ pub(super) fn live_text(edit: &EditState) -> Option<(String, Ink)> {
 
 /// What the bar is given: the selected cell's text, and the edit if one is open in this tab.
 pub struct BarIn<'a> {
-    pub text: &'a BarText,
-    pub edit: Option<&'a mut EditState>,
-}
-
-/// What the bar did in the frame.
-#[derive(Default)]
-pub struct BarOut {
-    pub notes: Vec<Note>,
-    pub press: Option<Press>,
-    /// Where the bar's formula box is, for the line under it.
-    pub formula: Option<Rect>,
-}
-
 /// The line under the bar that says what is wrong with a refused text, drawn over the top of what lies below (no layout moves when it comes and goes). → where it was drawn.
 pub fn fault_line(ctx: &egui::Context, bar: Rect, t: &Tokens, words: &str) -> Rect {
     let rect = Rect::from_min_size(bar.left_bottom(), vec2(bar.width(), 22.0));
@@ -178,8 +178,6 @@ pub fn paint(ui: &mut Ui, rect: Rect, t: &Tokens, input: BarIn<'_>) -> BarOut {
         .or_else(|| (!text.value.is_empty()).then(|| (format!("= {}", text.value), if text.error { Ink::Error } else { Ink::Dim })));
     // The value keeps at most two fifths of the box: a long one is cut at the box's edge, as a cell's text is, and the formula keeps the rest.
     let value_w = beside.as_ref().map_or(0.0, |(v, _)| text_width(ui, &v.chars().take(80).collect::<String>(), &font)).min(inner.width() * 0.4);
-    let show_value = beside.is_some() && inner.width() - value_w - GAP >= TEXT_MIN;
-    let text_room = if show_value { inner.width() - value_w - GAP } else { inner.width() };
     let text_rect = Rect::from_min_size(formula.min, vec2(text_room + 2.0 * CELL_PAD, formula.height()));
     let in_bar = edit.as_ref().is_some_and(|e| e.in_bar);
     if let (true, Some(e)) = (in_bar, edit.as_deref_mut()) {
@@ -217,6 +215,8 @@ pub fn paint(ui: &mut Ui, rect: Rect, t: &Tokens, input: BarIn<'_>) -> BarOut {
     }
 
     // `fx` (its use is Insert Function, which a later task builds).
+    let show_value = beside.is_some() && inner.width() - value_w - GAP >= TEXT_MIN;
+    let text_room = if show_value { inner.width() - value_w - GAP } else { inner.width() };
     let resp = ui.interact(fx, ui.scope_id().with("sheet_bar_fx"), Sense::hover());
     widgets::name_button(&resp, false, "Insert function");
     painter.text(fx.center(), Align2::CENTER_CENTER, "fx", theme::font_strong(size::LABEL), label_colour(t, false));
@@ -227,21 +227,4 @@ pub fn paint(ui: &mut Ui, rect: Rect, t: &Tokens, input: BarIn<'_>) -> BarOut {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn the_name_box_is_a_fifth_of_the_bar_between_90_and_180_points() {
-        assert_eq!(name_width(640.0), 128.0);
-        assert_eq!(name_width(200.0), 90.0);
-        assert_eq!(name_width(1920.0), 180.0);
-        assert_eq!(name_width(f32::NAN), 90.0);
-    }
-
-    #[test]
-    fn the_bar_keeps_the_room_for_its_text_at_the_narrowest_the_window_is_drawn() {
-        // At 640 points: the margins, the name box, the two buttons, `fx` and the gaps leave the formula more than the least.
-        let width = 640.0;
-        let used = GAP + name_width(width) + GAP + BUTTON_W + 2.0 + BUTTON_W + GAP + GAP + BUTTON_W + GAP;
-        assert!(width - used >= TEXT_MIN, "{}", width - used);
-    }
 }

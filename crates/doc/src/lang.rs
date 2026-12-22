@@ -69,6 +69,8 @@ const IRREGULAR: [&str; 17] = [
     "sgn-CH-DE",
 ];
 
+/// CLDR's code for the world, whose day stands for every region the table does not list.
+const WORLD: &str = "001";
 /// Why a text is not a language tag.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TagError {
@@ -82,48 +84,70 @@ pub enum TagError {
     Syntax,
 }
 
-/// A well-formed language tag in canonical case: the language in lower case, a script in title case, a region in upper case and every other subtag in lower case
-/// (RFC 5646 2.1.1). It is cheap to clone. Two tags are equal when they are the same language written the same way once the case is made canonical, so `en-us` and
-/// `en-US` give equal tags; nothing here knows `en-GB` and `en-UK` to be near each other.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Tag {
     text: Arc<str>,
     /// The bytes of `text` that hold the script subtag and the region subtag, when the tag has one. An irregular grandfathered tag names neither.
     script: Option<(u8, u8)>,
     region: Option<(u8, u8)>,
+/// How a subtag is written in canonical case.
+#[derive(Clone, Copy)]
+enum Kind {
+    /// Lower case: the language, an extended language, a variant, an extension and private use.
+    Lower,
+    /// Title case.
+    Script,
+    /// Upper case.
+    Region,
 }
 
-impl Tag {
-    /// The tag in canonical case.
-    pub fn as_str(&self) -> &str {
-        &self.text
-    }
-
-    /// The first subtag: the language (`en`), or `x` for a tag of private use alone (`x-none`) and `i` for an irregular grandfathered tag.
-    pub fn primary(&self) -> &str {
-        self.text.split('-').next().unwrap_or("")
-    }
-
-    /// The script subtag in title case (`Latn` of `sr-Latn-RS`), if the tag has one.
-    pub fn script(&self) -> Option<&str> {
-        part(&self.text, self.script)
-    }
-
-    /// The region subtag in upper case (`RS` of `sr-Latn-RS`, `419` of `es-419`), if the tag has one.
-    pub fn region(&self) -> Option<&str> {
-        part(&self.text, self.region)
-    }
+/// How far a tag has come. The parts keep this order and none goes back.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Stage {
+    Language,
+    Script,
+    Region,
+    Variant,
+    Extension,
+    Private,
 }
 
-impl fmt::Display for Tag {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.text)
-    }
+/// The quotation marks of a language.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Quotes {
+    /// The opening outer mark (`“` in English).
+    pub open: &'static str,
+    /// The closing outer mark (`”`).
+    pub close: &'static str,
+    /// The opening inner mark, for a quotation inside a quotation (`‘`).
+    pub open_inner: &'static str,
+    /// The closing inner mark (`’`).
+    pub close_inner: &'static str,
 }
 
-fn part(text: &str, at: Option<(u8, u8)>) -> Option<&str> {
-    let (start, end) = at?;
-    text.get(usize::from(start)..usize::from(end))
+/// The three types of script a run's faces are chosen by (the Character section's `Font`, `AsianFont` and `ComplexScriptFont`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ScriptKind {
+    /// Latin, Greek, Cyrillic and every script that is neither of the other two.
+    Latin,
+    /// Han (Simplified and Traditional), Hiragana, Katakana, Hangul, Bopomofo and Yi.
+    Asian,
+    /// Arabic, Hebrew, Syriac, Thaana, Thai, Lao, Khmer, Myanmar, Tibetan, Mongolian and the Indic scripts.
+    Complex,
+}
+
+// ---- the first day of the week ------------------------------------------------------------------------------------------------------
+
+/// A day of the week.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Weekday {
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+    Sunday,
+}
+
 }
 
 /// The tag of the language a drawing is in when it says none and the person has no preferred language: `en-US`.
@@ -150,28 +174,6 @@ pub fn parse(text: &str) -> Result<Tag, TagError> {
         return Ok(Tag { text: Arc::from(*listed), script: None, region: None });
     }
     langtag(text).ok_or(TagError::Syntax)
-}
-
-/// How a subtag is written in canonical case.
-#[derive(Clone, Copy)]
-enum Kind {
-    /// Lower case: the language, an extended language, a variant, an extension and private use.
-    Lower,
-    /// Title case.
-    Script,
-    /// Upper case.
-    Region,
-}
-
-/// How far a tag has come. The parts keep this order and none goes back.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Stage {
-    Language,
-    Script,
-    Region,
-    Variant,
-    Extension,
-    Private,
 }
 
 /// The `langtag` and `privateuse` productions of RFC 5646 2.1 over `text`, which is non-empty ASCII letters, digits and hyphens: the tag in canonical case with where its
@@ -260,30 +262,6 @@ fn langtag(text: &str) -> Option<Tag> {
 /// case? Such a run is never checked, never marked and never corrected. Whitespace is not trimmed: a value with a space in it is text that is no tag.
 pub fn is_no_language(value: &str) -> bool {
     value.is_empty() || ["x-none", "zxx", "none"].iter().any(|word| value.eq_ignore_ascii_case(word))
-}
-
-/// What a run's language is.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Effective {
-    /// A language, which may have no dictionary on this machine.
-    Language(Tag),
-    /// No language: not checked, not marked, not corrected, and shaped with no language.
-    None,
-}
-
-impl Effective {
-    /// The language's tag, or `None` for no language.
-    pub fn tag(&self) -> Option<&Tag> {
-        match self {
-            Effective::Language(tag) => Some(tag),
-            Effective::None => None,
-        }
-    }
-
-    /// The language as the shaper and `Case` are handed it: the tag in canonical case, and empty for no language.
-    pub fn shaping(&self) -> &str {
-        self.tag().map_or("", Tag::as_str)
-    }
 }
 
 /// What a run's `LangID` means (design 5.1). `value` is the cell's saved value found by inheritance, `None` when no cell on the chain holds one;
@@ -457,19 +435,6 @@ pub fn english_name(tag: &Tag) -> String {
     fill(names::LOCALE_PATTERN, language, &joined)
 }
 
-/// The quotation marks of a language.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Quotes {
-    /// The opening outer mark (`“` in English).
-    pub open: &'static str,
-    /// The closing outer mark (`”`).
-    pub close: &'static str,
-    /// The opening inner mark, for a quotation inside a quotation (`‘`).
-    pub open_inner: &'static str,
-    /// The closing inner mark (`’`).
-    pub close_inner: &'static str,
-}
-
 /// The quotation marks CLDR gives a language: the tag's own row, else the row of the tag with its last subtag dropped (`de-DE-1996` is `de`), else CLDR's root, which is
 /// the English marks (`“ ” ‘ ’`): a language with none, no language and private use have them. A region that CLDR gives its script (`zh-TW` is `zh-Hant-TW`) has the marks of
 /// that script.
@@ -487,17 +452,6 @@ pub fn quotes(tag: &Tag) -> Quotes {
     };
     let [open, close, open_inner, close_inner] = *marks;
     Quotes { open, close, open_inner, close_inner }
-}
-
-/// The three types of script a run's faces are chosen by (the Character section's `Font`, `AsianFont` and `ComplexScriptFont`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ScriptKind {
-    /// Latin, Greek, Cyrillic and every script that is neither of the other two.
-    Latin,
-    /// Han (Simplified and Traditional), Hiragana, Katakana, Hangul, Bopomofo and Yi.
-    Asian,
-    /// Arabic, Hebrew, Syriac, Thaana, Thai, Lao, Khmer, Myanmar, Tibetan, Mongolian and the Indic scripts.
-    Complex,
 }
 
 /// The script type of an ISO 15924 code, as CLDR's likely subtags give them (`Jpan`, `Hans` and the like stand for the East Asian scripts they hold).
@@ -525,22 +479,6 @@ fn likely_script(tag: &Tag) -> Option<&str> {
     }
 }
 
-// ---- the first day of the week ------------------------------------------------------------------------------------------------------
-
-/// A day of the week.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Weekday {
-    Monday,
-    Tuesday,
-    Wednesday,
-    Thursday,
-    Friday,
-    Saturday,
-    Sunday,
-}
-
-/// CLDR's code for the world, whose day stands for every region the table does not list.
-const WORLD: &str = "001";
 
 /// The day a week begins on for a person whose locale of dates is `tag` (the locale is what
 /// `diacraft_prefs::LocaleSource::date_tag` reads):

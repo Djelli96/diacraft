@@ -9,40 +9,32 @@ use std::borrow::Cow;
 
 use serde::Serialize;
 use serde_json::{Map, Value};
-
-use crate::Session;
-use crate::error::{EngineError, Result, bad, failed, internal, shown, shown_panic};
-use crate::guard;
-
-/// Declares a [`CommandSpec`]: `cmd!("id", "Label", ["Menu", "Submenu"], Some("Cmd+K"), "params doc", enabled, run)`.
-/// `cmd!(query …)` is for a command that only reads: it is not journaled. The label is a literal or a constant (`clipboard::COPY_DRAWIO_LABEL`), and so is the params doc, which
-/// may be a `concat!` of literals.
-macro_rules! cmd {
-    ($id:literal, $label:expr, [$($menu:literal),*], $shortcut:expr, $params:expr, $enabled:expr, $run:expr) => {
-        $crate::cmd::CommandSpec {
-            id: $id,
-            label: $label,
-            menu: &[$($menu),*],
-            shortcut: $shortcut,
-            params: $params,
-            enabled: $enabled,
-            run: $run,
-            journal: true,
-        }
-    };
-    (query $id:literal, $label:expr, [$($menu:literal),*], $shortcut:expr, $params:expr, $enabled:expr, $run:expr) => {
-        $crate::cmd::CommandSpec {
-            id: $id,
-            label: $label,
-            menu: &[$($menu),*],
-            shortcut: $shortcut,
-            params: $params,
-            enabled: $enabled,
-            run: $run,
-            journal: false,
-        }
-    };
-}
+    macro_rules! cmd {
+        ($id:literal, $label:expr, [$($menu:literal),*], $shortcut:expr, $params:expr, $enabled:expr, $run:expr) => {
+            $crate::cmd::CommandSpec {
+                id: $id,
+                label: $label,
+                menu: &[$($menu),*],
+                shortcut: $shortcut,
+                params: $params,
+                enabled: $enabled,
+                run: $run,
+                journal: true,
+            }
+        };
+        (query $id:literal, $label:expr, [$($menu:literal),*], $shortcut:expr, $params:expr, $enabled:expr, $run:expr) => {
+            $crate::cmd::CommandSpec {
+                id: $id,
+                label: $label,
+                menu: &[$($menu),*],
+                shortcut: $shortcut,
+                params: $params,
+                enabled: $enabled,
+                run: $run,
+                journal: false,
+            }
+        };
+    }
 
 mod actions;
 mod alt_text;
@@ -137,18 +129,20 @@ mod theme;
 mod window;
 
 pub use batch::MAX_BATCH_STEPS;
+
+use crate::Session;
+use crate::error::{EngineError, Result, bad, failed, internal, shown, shown_panic};
+use crate::guard;
+
+/// Declares a [`CommandSpec`]: `cmd!("id", "Label", ["Menu", "Submenu"], Some("Cmd+K"), "params doc", enabled, run)`.
+/// `cmd!(query …)` is for a command that only reads: it is not journaled. The label is a literal or a constant (`clipboard::COPY_DRAWIO_LABEL`), and so is the params doc, which
+/// may be a `concat!` of literals.
 pub(crate) use file::save_as_allows;
 #[cfg(kani)]
 pub(crate) use file::{SavePath, Target, Why, odg_variant_of_extension, save_path, save_peak};
 pub use stencils::Arrived;
 pub(crate) use stencils::reopen_file as reopen_stencil_file;
 
-/// A command's implementation. It gets the session and its params, which [`Session::run_spec`] has
-/// already checked: a JSON object whose keys are all named by the command's `params` doc.
-pub type Run = fn(&mut Session, &Value) -> Result<Value>;
-
-/// Whether a command can run now: `Err` carries the reason it cannot.
-pub type Enabled = fn(&Session) -> std::result::Result<(), String>;
 
 /// Everything about one command.
 pub struct CommandSpec {
@@ -183,6 +177,12 @@ pub struct CommandInfo {
     pub disabled_reason: Option<String>,
 }
 
+/// A command's implementation. It gets the session and its params, which [`Session::run_spec`] has
+/// already checked: a JSON object whose keys are all named by the command's `params` doc.
+pub type Run = fn(&mut Session, &Value) -> Result<Value>;
+
+/// Whether a command can run now: `Err` carries the reason it cannot.
+pub type Enabled = fn(&Session) -> std::result::Result<(), String>;
 impl CommandSpec {
     /// This command as `session` sees it now. Every menu refresh and `engine.commands` call asks this of
     /// every command, so an `enabled` that panics (a bug) must not take the caller down: the command is
@@ -433,6 +433,9 @@ pub(crate) fn required_text<'a>(p: &'a Value, key: &str, cmd: &str) -> Result<&'
     optional_text(p, key, cmd)?.ok_or_else(|| bad(cmd, format!("missing `{key}`")))
 }
 
+    if s.in_group() {
+        return Err(failed(cmd, format!("`{cmd}` cannot run inside a batch or other undo group")));
+    }
 /// The whole number `p` gives for `key`, which it must give, from 0 to `u32::MAX`.
 pub(crate) fn required_u32(p: &Value, key: &str, cmd: &str) -> Result<u32> {
     match p.get(key) {

@@ -30,6 +30,38 @@ enum Glyph {
     Open,
 }
 
+/// What the body of the pane is to show.
+enum Prepared {
+    Loading,
+    Failed(String),
+    Topic { topics: Topics, made: Vec<std::sync::Arc<Topic>>, id: String },
+    Results { topics: Topics, made: Vec<std::sync::Arc<Topic>>, found: Vec<String> },
+}
+
+impl Prepared {
+    fn draw(&self, ui: &mut Ui, page: &mut Page<'_>) {
+        match self {
+            Prepared::Loading => {
+                let response = ui.label("Loading help...");
+                page.out.notes.push(("help.loading".to_owned(), response.rect, true));
+            }
+            Prepared::Failed(why) => {
+                let response = ui.add(egui::Label::new(format!("Help could not be loaded: {why}.")).wrap());
+                page.out.notes.push(("help.failed".to_owned(), response.rect, true));
+                ui.add_space(6.0);
+                let again = ui.button("Try again");
+                page.out.notes.push(("help.retry".to_owned(), again.rect, true));
+                page.focusable(ui, &again);
+                if again.clicked() {
+                    page.out.actions.push(Action::Retry);
+                }
+            }
+            Prepared::Topic { topics, made, id } => topic(ui, page, topics, made, id),
+            Prepared::Results { topics, made, found } => results(ui, page, topics, made, found),
+        }
+    }
+}
+
 impl DiacraftApp {
     /// The body of the Help pane in `body`.
     pub(crate) fn help_pane_body(&mut self, ui: &mut Ui, t: &Tokens, body: Rect) {
@@ -252,43 +284,11 @@ fn paint_glyph(ui: &Ui, rect: Rect, glyph: Glyph, colour: egui::Color32) {
     }
 }
 
-/// What the body of the pane is to show.
-enum Prepared {
-    Loading,
-    Failed(String),
-    Topic { topics: Topics, made: Vec<std::sync::Arc<Topic>>, id: String },
-    Results { topics: Topics, made: Vec<std::sync::Arc<Topic>>, found: Vec<String> },
-}
-
 /// The topic `id`, made by the program or read from `topics`.
 fn find<'a>(topics: &'a Topics, made: &'a [std::sync::Arc<Topic>], id: &str) -> Read<'a> {
     match made.iter().find(|t| t.header.id == id) {
         Some(topic) => Read::Topic(topic),
         None => topics.read(id),
-    }
-}
-
-impl Prepared {
-    fn draw(&self, ui: &mut Ui, page: &mut Page<'_>) {
-        match self {
-            Prepared::Loading => {
-                let response = ui.label("Loading help...");
-                page.out.notes.push(("help.loading".to_owned(), response.rect, true));
-            }
-            Prepared::Failed(why) => {
-                let response = ui.add(egui::Label::new(format!("Help could not be loaded: {why}.")).wrap());
-                page.out.notes.push(("help.failed".to_owned(), response.rect, true));
-                ui.add_space(6.0);
-                let again = ui.button("Try again");
-                page.out.notes.push(("help.retry".to_owned(), again.rect, true));
-                page.focusable(ui, &again);
-                if again.clicked() {
-                    page.out.actions.push(Action::Retry);
-                }
-            }
-            Prepared::Topic { topics, made, id } => topic(ui, page, topics, made, id),
-            Prepared::Results { topics, made, found } => results(ui, page, topics, made, found),
-        }
     }
 }
 

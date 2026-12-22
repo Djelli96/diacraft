@@ -52,13 +52,13 @@ pub mod class {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Classes;
 
+/// What was not kept of a flowchart.
+pub type Notes = notes::Notes<Classes>;
+
 impl notes::Classes for Classes {
     const ALL: &'static [&'static str] = &class::ALL;
     const INVALID: &'static str = class::STYLE_UNSUPPORTED;
 }
-
-/// What was not kept of a flowchart.
-pub type Notes = notes::Notes<Classes>;
 
 #[cfg(test)]
 mod tests;

@@ -1,0 +1,122 @@
+/// What the document holds that the reader rebuilds from the native parts: the document's sheet, each page's id, name and sheet, and each style sheet's. The writer
+/// compares the model with it to say what the document file holds.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Native {
+    pub sheet: Arc<Sheet>,
+    pub pages: Vec<NativePage>,
+    pub styles: Vec<NativeStyle>,
+    /// The `Layer` section a page that has no layer set of its own reads: the document's (`None` when it holds no row a page reads). A page the writer adds is written with no
+    /// layer set, so this is the section its markup gives it, whatever the pages the file has read.
+    pub new_page_layers: Option<Arc<diacraft_doc::Section>>,
+    /// For each background page, by its place: the name of its master page and, where the file's entry says one, of the master page of its own background page.
+    pub masters: std::collections::HashMap<usize, (String, Option<String>)>,
+    /// The copies of master pages: each name and the name of the master page it is a copy of, by name.
+    pub copies: Vec<(String, String)>,
+}
+
+impl Native {
+    /// The native markup of the document as it will be after a save that writes the model's pages' native cells (a page's size, margins and orientation are
+    /// written into the layout, so the file's markup then gives the model's values), in the order of the model's pages: each page of the model is the page of
+    /// the file it was (`st`), or a page the save adds, which takes what the first page of the file has beside its layout cells. A page is read under the `ID` of its place
+    /// (the pages that are not backgrounds from 0, the background pages after them) and a page that is not a background under its `draw:name` as its universal name.
+    pub(crate) fn after(&self, doc: &Document, st: &Structure, entries: &crate::write::Entries) -> Native {
+        let foreground = u32::try_from(doc.pages.iter().filter(|p| !p.background).count()).unwrap_or(u32::MAX);
+        let (mut next_foreground, mut next_background) = (0u32, 0u32);
+        let pages = doc
+            .pages
+            .iter()
+            .enumerate()
+            .map(|(at, model)| {
+                let from = st.matched.get(at).copied().flatten().or(st.template).and_then(|h| self.pages.get(h));
+                let id = if model.background {
+                    next_background = next_background.saturating_add(1);
+                    foreground.saturating_add(next_background - 1)
+                } else {
+                    next_foreground = next_foreground.saturating_add(1);
+                    next_foreground - 1
+                };
+                let mut sheet = from.map(|p| Arc::clone(&p.sheet)).unwrap_or_default();
+                // A page the save adds has no layer set of its own: its markup gives it the rows of the document's, and not those the first page of the file reads (which
+                // are its own when it has a layer set of its own).
+                if st.matched.get(at).copied().flatten().is_none() {
+                    let key = diacraft_doc::SectionKey::new("Layer", None);
+                    if sheet.section(&key) != self.new_page_layers.as_ref() {
+                        let s = Arc::make_mut(&mut sheet);
+                        s.sections.retain(|sec| !(sec.name == diacraft_doc::SectionName::new("Layer") && sec.ix.is_none()));
+                        if let Some(rows) = &self.new_page_layers {
+                            s.sections.push(Arc::clone(rows));
+                        }
+                    }
+                }
+                for name in crate::write::PAGE_CELL_NAMES {
+                    let now = model.sheet.cells.get(name);
+                    if sheet.cells.get(name) != now {
+                        let s = Arc::make_mut(&mut sheet);
+                        match now {
+                            Some(c) => {
+                                s.cells.insert(diacraft_doc::CellName::new(name), c.clone());
+                            }
+                            None => {
+                                s.cells.remove(name);
+                            }
+                        }
+                    }
+                }
+                // its entry, and one it has none of is gone.
+                if let Some(paper) = entries.papers.get(&at) {
+                    let given = match *paper {
+                        crate::write::Paper::Model(place) => doc.pages.get(place).map(|p| &p.sheet),
+                        crate::write::Paper::Held(h) => self.pages.get(h).map(|p| &p.sheet),
+                    };
+                    if let Some(given) = given {
+                        take_paper(&mut sheet, given);
+                    }
+                }
+                let name_u = if model.background { from.and_then(|p| p.name_u.clone()) } else { Some(Arc::clone(&model.name)) };
+                NativePage { id, name_u, sheet }
+            })
+            .collect();
+        Native {
+            sheet: Arc::clone(&self.sheet),
+            pages,
+            styles,
+            new_page_layers: self.new_page_layers.clone(),
+            masters: entries.backgrounds.clone(),
+            copies: sorted_copies(&entries.copies),
+        }
+    }
+}
+
+// A read report is compared as a value in tests; this bookkeeping is no part of what the read found.
+impl PartialEq for Native {
+    fn eq(&self, _: &Native) -> bool {
+        true
+    }
+}
+
+impl Eq for Native {}
+
+    for (offset, (at, style)) in doc.styles.iter().enumerate().skip(from).enumerate() {
+        let name = style.name_u.as_deref().and_then(|_| names.get(offset)).cloned();
+        styles.push(NativeStyle { name_u: name.map(|n| Arc::from(n.as_str())), sheet: Arc::new(sheet) });
+    }
+/// Puts on `sheet` the margins and the print orientation `given` holds, and takes off those it holds none of: the page cells of a page layout but its width and height.
+fn take_paper(sheet: &mut Arc<Sheet>, given: &Sheet) {
+    for &name in crate::write::PAGE_CELL_NAMES.iter().skip(LAYOUT_SIZE_CELLS) {
+        let address = diacraft_doc::CellAddr::direct(name);
+        let wanted = given.cells.get(name);
+        if sheet.cells.get(name) == wanted {
+            continue;
+        }
+        match wanted {
+            // A sheet of the markup holds far fewer cells than a sheet may.
+            Some(cell) => {
+                Arc::make_mut(sheet).set_cell(&address, cell.clone()).ok();
+            }
+            None => {
+                Arc::make_mut(sheet).remove_cell(&address);
+            }
+        }
+    }
+}
+

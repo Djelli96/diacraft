@@ -42,23 +42,6 @@ const FLAG_UTF8_NAME: u16 = 0x0800;
 /// The most bytes the media type entry is allowed (the longest media type is 33).
 const MIMETYPE_MAX: u64 = 64;
 
-/// Whether a name is one of an entry of a package (2.1), for a name of a file: the rules above, and no character XML 1.0 forbids, since a manifest names it.
-pub(crate) fn valid_entry_name(name: &str, max_bytes: usize) -> bool {
-    if name.is_empty() || name.len() > max_bytes || name.starts_with('/') || name.contains('\\') {
-        return false;
-    }
-    if diacraft_container::xml::first_bad_char(name).is_some() {
-        return false;
-    }
-    name.split('/').all(|segment| !segment.is_empty() && segment != "." && segment != "..")
-}
-
-/// Whether an entry named `name` holds a part of XML by the rules of the format: the manifest, the document part, the state, and the page and master parts under
-/// their folders. A part the document part lists under another name is held to the same cap by the reader, from the size its entry states.
-fn is_xml_entry(name: &str) -> bool {
-    name == MANIFEST || name == DOCUMENT || name == STATE || name.starts_with("pages/") || name.starts_with("masters/")
-}
-
 /// The judge of a read: the container's plain names, and the rules above, with the cap of each entry (an XML part is held to the part cap, the media type to 64
 /// bytes, anything else to what the container allows of an entry).
 pub(crate) struct NativeJudge {
@@ -113,4 +96,21 @@ impl Judge for NativeJudge {
     fn listed(&mut self, kept: &[Entry], work: &mut Work) -> Result<(), ContainerError> {
         self.plain.listed(kept, work)
     }
+/// Whether a name is one of an entry of a package (2.1), for a name of a file: the rules above, and no character XML 1.0 forbids, since a manifest names it.
+pub(crate) fn valid_entry_name(name: &str, max_bytes: usize) -> bool {
+    if name.is_empty() || name.len() > max_bytes || name.starts_with('/') || name.contains('\\') {
+        return false;
+    }
+    if diacraft_container::xml::first_bad_char(name).is_some() {
+        return false;
+    }
+    name.split('/').all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+}
+
+/// Whether an entry named `name` holds a part of XML by the rules of the format: the manifest, the document part, the state, and the page and master parts under
+/// their folders. A part the document part lists under another name is held to the same cap by the reader, from the size its entry states.
+fn is_xml_entry(name: &str) -> bool {
+    name == MANIFEST || name == DOCUMENT || name == STATE || name.starts_with("pages/") || name.starts_with("masters/")
+}
+
 }

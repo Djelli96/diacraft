@@ -45,8 +45,6 @@
 //! **When no adapter passes** the window does not stop, and does not draw on one that failed: the start goes on to the next try of [`fallback`](crate::fallback)
 //! (DirectX 12 alone, the software adapter, OpenGL alone, and last an adapter that failed the test, used with no test). Each try chooses by [`Rules`], leaves out the adapters
 //! a window could not be made on before, those whose test did not return and those an earlier start left out ([`Memory`]), and says in words why it found none ([`choose`]).
-
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -84,52 +82,145 @@ pub const PROBE_TIMEOUT: Duration = Duration::from_secs(4);
 /// driver call that blocks (making the device, say) has no timeout of its own. The test runs on a thread of its own, which is left behind when this runs out.
 pub const PROBE_GIVE_UP: Duration = Duration::from_secs(12);
 
-/// The stack of the thread a test runs on: the main thread's (`.cargo/config.toml` gives Windows 8 MiB), which is what the test had before it had a thread of its own. Drivers load libraries and
-/// enumerate devices in the first calls, and some use a lot of stack. The memory is reserved, not used.
-const TEST_STACK_BYTES: usize = 8 * 1024 * 1024;
-
 /// The diagnostic variable that makes the test of an adapter fail the way a broken driver does, so that the start's defences can be tried on a machine whose drivers work:
 /// `<part of the adapter's name>:<abort|hang>` (`DIACRAFT_GPU_PROBE_FAIL=UHD:abort`). See [`fault_for`].
 pub const FAULT_ENV: &str = "DIACRAFT_GPU_PROBE_FAIL";
 
 /// What an adapter is, for [`adapter_order`]: read from wgpu, or written by a test.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Candidate {
-    pub name: String,
-    pub backend: Backend,
-    pub device_type: DeviceType,
-    /// Whether it can present to the window's surface (true when there is no surface to ask).
-    pub presents: bool,
-}
-
-impl Candidate {
-    /// The candidate `adapter` is, for the window's `surface`.
-    pub fn of(adapter: &wgpu::Adapter, surface: Option<&wgpu::Surface<'_>>) -> Candidate {
-        let info = adapter.get_info();
-        Candidate {
-            name: info.name,
-            backend: info.backend,
-            device_type: info.device_type,
-            presents: surface.is_none_or(|s| adapter.is_surface_supported(s)),
-        }
-    }
-
-    /// `Intel(R) UHD Graphics 630 (Metal, IntegratedGpu)`, for the log.
-    pub fn label(&self) -> String {
-        format!("{} ({:?}, {:?})", self.name.trim(), self.backend, self.device_type)
-    }
-
     /// What names the adapter in the [`Memory`] of a start: its name and back end (the same GPU through another back end is another adapter).
     pub fn key(&self) -> Key {
         key_of(&self.name, self.backend)
     }
+/// The most characters of an adapter's name a [`Key`] keeps: the name is a driver's text, and goes into a file of the settings folder.
+const MOST_NAME_CHARS: usize = 160;
+/// What [`pick`] chose.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pick {
+    /// The index of the adapter the window draws on.
+    pub chosen: usize,
+    /// The adapters tried before it, and why each was passed over.
+    pub passed_over: Vec<(usize, String)>,
+    /// No adapter passed: `chosen` is the first of the order, used anyway.
+    pub none_passed: bool,
+}
+
+/// What a try's [`selector_with`] needs to know.
+pub struct Setup {
+    /// The try's name in the log (`fallback::Rung::label`).
+    pub label: &'static str,
+    pub power: PowerPreference,
+    /// `WGPU_ADAPTER_NAME`: part of the name of the adapter to try first.
+    pub named: Option<String>,
+    pub rules: Rules,
+    /// Shared by the tries of the start: the adapters that failed or were left out are left out, the adapter chosen is recorded, and a test's marker is written in its store.
+    pub memory: Arc<Memory>,
+    pub device: DeviceFn,
+    /// What `DIACRAFT_GPU_PROBE_FAIL` holds ([`FAULT_ENV`]): the diagnostic that makes the test of an adapter abort or hang.
+    pub fault: Option<String>,
+    /// How long a test may take before the start gives up on it ([`PROBE_GIVE_UP`]).
+    pub give_up: Duration,
+}
+
+/// What a test is made to do by [`FAULT_ENV`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// End the process on the spot, as a driver that crashes does.
+    Abort,
+    /// Block for ever, as a driver call that never returns does.
+    Hang,
+}
+
+/// What the window asks of the environment for its graphics: `WGPU_POWER_PREF`, `WGPU_ADAPTER_NAME`, `WGPU_BACKEND`, `DIACRAFT_GPU_PROBE_FAIL` and whether
+/// `WGPU_VALIDATION_INDIRECT_CALL` is set.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GraphicsEnv {
+    pub power: Option<PowerPreference>,
+    pub named: Option<String>,
+    pub indirect_set: bool,
+    /// What `WGPU_BACKEND` holds, as it was set.
+    pub backend: Option<String>,
+    /// What `DIACRAFT_GPU_PROBE_FAIL` holds ([`FAULT_ENV`]), as it was set.
+    pub fault: Option<String>,
+}
+
 }
 
 /// An adapter as the [`Memory`] of a start, and the files of [`marker`], name it.
 pub type Key = (String, Backend);
 
-/// The most characters of an adapter's name a [`Key`] keeps: the name is a driver's text, and goes into a file of the settings folder.
-const MOST_NAME_CHARS: usize = 160;
+/// The window's device descriptor for an adapter: eframe's, the one the probe makes its device with too.
+pub type DeviceFn = Arc<dyn Fn(&wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> + Send + Sync>;
+
+/// A probe's answer, or a panic caught while running it.
+type ProbeReply = Receiver<Result<Result<(), String>, String>>;
+
+impl GraphicsEnv {
+    /// The process's environment.
+    pub fn read() -> GraphicsEnv {
+        GraphicsEnv {
+            power: PowerPreference::from_env(),
+            named: std::env::var(NAME_ENV).ok(),
+            indirect_set: std::env::var_os(INDIRECT_ENV).is_some(),
+            backend: std::env::var(BACKEND_ENV).ok(),
+            fault: std::env::var(FAULT_ENV).ok(),
+        }
+    }
+
+    /// The back ends the person named in `WGPU_BACKEND`, or `None` when it is not set or holds nothing: their choice, which no try swaps for another.
+    pub fn explicit_backend(&self) -> Option<&str> {
+        self.backend.as_deref().map(str::trim).filter(|b| !b.is_empty())
+    }
+}
+
+/// eframe's wgpu configuration `config` as the window uses it ([`configure`] for [`System::this`]): on macOS and Windows with
+/// the [`selector`], on macOS also with the [`instance_flags`]; elsewhere unchanged.
+pub fn configuration(config: WgpuConfiguration) -> WgpuConfiguration {
+    configure(config, System::this(), &GraphicsEnv::read())
+}
+
+/// [`configuration`] for a given system and environment, so every branch can be tested anywhere.
+pub fn configure(mut config: WgpuConfiguration, system: System, env: &GraphicsEnv) -> WgpuConfiguration {
+    if !system.probes() {
+        return config;
+    }
+    if let WgpuSetup::CreateNew(create_new) = &mut config.wgpu_setup {
+        let power = env.power.unwrap_or_else(|| default_power(system));
+        create_new.power_preference = power;
+        if system == System::MacOs {
+            create_new.instance_descriptor.flags = instance_flags(create_new.instance_descriptor.flags, env.indirect_set);
+        }
+        let setup = Setup {
+            label: "usual",
+            power,
+            named: env.named.clone(),
+            rules: Rules::USUAL.with_dx12_first(Rules::dx12_first_for(system, env)),
+            memory: Arc::default(),
+            device: Arc::clone(&create_new.device_descriptor),
+            fault: env.fault.clone(),
+            give_up: PROBE_GIVE_UP,
+        };
+        create_new.native_adapter_selector = Some(selector_with(setup));
+    }
+    config
+}
+#[cfg(test)]
+struct Dir(PathBuf);
+
+#[cfg(test)]
+#[cfg(test)]
+#[cfg(test)]
+#[cfg(test)]
+#[cfg(test)]
+#[test]
+#[allow(clippy::unwrap_used, clippy::panic)]
+fn the_selector_gives_up_on_an_adapter_whose_test_hangs_and_remembers_it() {
+    let store = Store::new(Some(dir.path().to_owned()), "0.2.4");
+    assert_eq!(Store::new(Some(dir.path().to_owned()), "0.2.4").open(), [hung.key()], "the next start reads the excluded back end from disk");
+}
+
+#[cfg(test)]
+#[test]
+#[allow(clippy::unwrap_used, clippy::panic)]
 
 /// The [`Key`] of an adapter called `name` through `backend`: the name with each control character (a line break, a NUL a driver ends it with) made a space, trimmed and cut to
 /// [`MOST_NAME_CHARS`]. Every place that names an adapter builds its key here, so that the same adapter is the same key in the log, in the memory of a start and in a file.
@@ -138,140 +229,13 @@ pub fn key_of(name: &str, backend: Backend) -> Key {
     (flat.trim().chars().take(MOST_NAME_CHARS).collect::<String>().trim_end().to_owned(), backend)
 }
 
-/// How a try chooses among the adapters (`fallback::Rung::rules`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Rules {
-    /// Only the adapters that run on the processor (wgpu's fallback adapter: WARP on Windows, llvmpipe or lavapipe on Linux).
-    pub software_only: bool,
     /// Whether each adapter must pass the probe ([`probe`]) before the window draws on it. Without it the first adapter of the order is taken as it is.
     pub probe: bool,
     /// Whether DirectX 12 comes before Vulkan for the same kind of GPU ([`adapter_order`]): on Windows, unless the person named a back end.
-    pub dx12_first: bool,
-}
-
-impl Rules {
-    /// The rule of the usual try: any adapter, each checked.
-    pub const USUAL: Rules = Rules { software_only: false, probe: true, dx12_first: false };
-    /// The software adapter, checked.
-    pub const SOFTWARE: Rules = Rules { software_only: true, probe: true, dx12_first: false };
-    /// Any adapter, not checked: the last try, for a machine where none passed.
-    pub const UNTESTED: Rules = Rules { software_only: false, probe: false, dx12_first: false };
-
-    /// These rules, with DirectX 12 first for the same kind of GPU when `on`.
-    pub const fn with_dx12_first(self, on: bool) -> Rules {
-        Rules { dx12_first: on, ..self }
-    }
-
-    /// Whether the order puts DirectX 12 first on `system` when the person's environment is `env`: on Windows, and only when `WGPU_BACKEND` names nothing (a back end the person names is their choice).
-    pub fn dx12_first_for(system: System, env: &GraphicsEnv) -> bool {
-        system == System::Windows && env.explicit_backend().is_none()
-    }
-}
-
-/// What the tries of one start remember between them: the adapter the last try chose, those a window could not be made on, and those left out. A later try leaves the failed ones and the
 /// left-out ones out. **Left out** are the adapters an earlier start ended while testing ([`marker`], read when the start began), and those whose test did not return in this start
-/// ([`Memory::leave_out`], which also puts them in the file for the next start).
-#[derive(Debug, Default)]
-pub struct Memory {
-    state: Mutex<MemoryState>,
     store: Store,
-}
-
-#[derive(Debug, Default)]
-struct MemoryState {
-    chosen: Option<Key>,
-    failed: Vec<Key>,
-    left_out: Vec<Key>,
-}
-
-impl Memory {
-    /// The memory of a start whose files are in `store` and which begins with `left_out` left out (what [`Store::open`] read).
-    pub fn new(store: Store, left_out: Vec<Key>) -> Memory {
-        Memory { state: Mutex::new(MemoryState { left_out, ..MemoryState::default() }), store }
-    }
-
-    fn state(&self) -> std::sync::MutexGuard<'_, MemoryState> {
-        // A thread that panicked while holding it leaves the lists usable: take them back.
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// The files of earlier starts: where a test's marker is written.
-    pub fn store(&self) -> &Store {
-        &self.store
-    }
-
-    /// The adapters left out: those an earlier start ended while testing, and those whose test did not return in this start.
-    pub fn left_out(&self) -> Vec<Key> {
-        self.state().left_out.clone()
-    }
-
-    /// The adapters every later try of this start leaves out: [`Memory::failed`] and [`Memory::left_out`].
-    pub fn excluded(&self) -> Vec<Key> {
-        let state = self.state();
-        let mut all = state.failed.clone();
-        all.extend(state.left_out.iter().filter(|k| !state.failed.contains(k)).cloned());
-        all
-    }
-
     /// The test of `key` did not return in time: it is left out of every later try of this start, and of the next starts (the list file of [`marker`]).
-    pub fn leave_out(&self, key: &Key) {
-        {
-            let mut state = self.state();
-            if !state.left_out.contains(key) {
-                state.left_out.push(key.clone());
-            }
-        }
-        self.store.leave_out(key);
-    }
-
-    /// The selector chose `key`: the window is being made on it.
-    pub fn chose(&self, key: Key) {
-        self.state().chosen = Some(key);
-    }
-
-    /// The window could not be made on the adapter just chosen: it is failed from now on. Returns it; `None` when none was chosen (or it was told already).
-    pub fn fail_chosen(&self) -> Option<Key> {
-        let mut state = self.state();
-        let key = state.chosen.take()?;
-        if !state.failed.contains(&key) {
-            state.failed.push(key.clone());
-        }
-        Some(key)
-    }
-
-    /// The adapters a window could not be made on, in the order they failed.
-    pub fn failed(&self) -> Vec<Key> {
-        self.state().failed.clone()
-    }
-}
-
-/// The system the window runs on, as far as the choice of a GPU goes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum System {
-    MacOs,
-    Windows,
-    /// Linux and any other.
-    Other,
-}
-
-impl System {
-    /// The system this program is built for.
-    pub const fn this() -> System {
-        if cfg!(target_os = "macos") {
-            System::MacOs
-        } else if cfg!(target_os = "windows") {
-            System::Windows
-        } else {
-            System::Other
-        }
-    }
-
     /// Whether the window checks that a GPU runs commands before it draws on it ([`selector`]): on macOS and Windows.
-    pub const fn probes(self) -> bool {
-        matches!(self, System::MacOs | System::Windows)
-    }
-}
-
 /// The power preference when `WGPU_POWER_PREF` sets none: the power-saving GPU on macOS, eframe's high-performance one elsewhere.
 pub fn default_power(system: System) -> PowerPreference {
     if system == System::MacOs { PowerPreference::LowPower } else { PowerPreference::HighPerformance }
@@ -302,17 +266,6 @@ fn power_rank(kind: DeviceType, power: PowerPreference) -> u8 {
         (_, DeviceType::VirtualGpu) => 3,
         (_, DeviceType::Cpu) => 4,
     }
-}
-
-/// What [`pick`] chose.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Pick {
-    /// The index of the adapter the window draws on.
-    pub chosen: usize,
-    /// The adapters tried before it, and why each was passed over.
-    pub passed_over: Vec<(usize, String)>,
-    /// No adapter passed: `chosen` is the first of the order, used anyway.
-    pub none_passed: bool,
 }
 
 /// The first adapter of `order` that passes `probe`, each tried once in turn; the first of `order` when none passes. `None`
@@ -490,35 +443,6 @@ fn clear_and_read(device: &wgpu::Device, queue: &wgpu::Queue, timeout: Duration)
     verdict
 }
 
-/// The window's device descriptor for an adapter: eframe's, the one the probe makes its device with too.
-pub type DeviceFn = Arc<dyn Fn(&wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> + Send + Sync>;
-
-/// What a try's [`selector_with`] needs to know.
-pub struct Setup {
-    /// The try's name in the log (`fallback::Rung::label`).
-    pub label: &'static str,
-    pub power: PowerPreference,
-    /// `WGPU_ADAPTER_NAME`: part of the name of the adapter to try first.
-    pub named: Option<String>,
-    pub rules: Rules,
-    /// Shared by the tries of the start: the adapters that failed or were left out are left out, the adapter chosen is recorded, and a test's marker is written in its store.
-    pub memory: Arc<Memory>,
-    pub device: DeviceFn,
-    /// What `DIACRAFT_GPU_PROBE_FAIL` holds ([`FAULT_ENV`]): the diagnostic that makes the test of an adapter abort or hang.
-    pub fault: Option<String>,
-    /// How long a test may take before the start gives up on it ([`PROBE_GIVE_UP`]).
-    pub give_up: Duration,
-}
-
-/// What a test is made to do by [`FAULT_ENV`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fault {
-    /// End the process on the spot, as a driver that crashes does.
-    Abort,
-    /// Block for ever, as a driver call that never returns does.
-    Hang,
-}
-
 /// The fault `spec` (`<part of the adapter's name>:<abort|hang>`, [`FAULT_ENV`]) asks of the test of the adapter called `name` through `backend`. The part is looked for, in any case,
 /// in the adapter as the log writes it (`Intel(R) UHD Graphics (dx12)`), so `UHD` is every adapter of that name and `UHD Graphics (dx12)` the one through DirectX 12. An empty part
 /// matches nothing, and so does a word after the colon that is neither `abort` nor `hang`.
@@ -546,49 +470,12 @@ fn act_on(fault: Fault, label: &str) -> ! {
     }
 }
 
-/// How work run by [`run_within`] ended.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Ran<T> {
-    /// It returned this in time.
-    Done(T),
-    /// It panicked, or its thread could not be made: the words.
-    Failed(String),
-    /// It was still running when the time was up. Its thread is left behind.
-    TimedOut,
-}
-
-/// Runs `work` on a thread of its own and waits for it at most `limit`, so that a driver call that blocks cannot keep the start waiting for ever. A panic of `work` is caught on its
 /// thread. A thread that is still running at the end of `limit` is left behind: it ends with the process, or whenever its call returns, and its answer is dropped.
 pub fn run_within<T: Send + 'static>(limit: Duration, work: impl FnOnce() -> T + Send + 'static) -> Ran<T> {
     wait_for(start_work(work), limit)
-}
-
-/// The worker sends either its answer or the panic caught on its thread.
 fn start_work<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> std::io::Result<Receiver<Result<T, String>>> {
-    let (sender, receiver) = channel();
-    std::thread::Builder::new().name("graphics test".to_owned()).stack_size(TEST_STACK_BYTES).spawn(move || {
-        // The receiver is gone when the start gave up on this work: nobody is left to tell.
-        let _ = sender.send(guard::catch_panic(work));
-    })?;
-    Ok(receiver)
-}
-
 fn wait_for<T>(started: std::io::Result<Receiver<Result<T, String>>>, limit: Duration) -> Ran<T> {
-    let receiver = match started {
-        Ok(receiver) => receiver,
-        Err(e) => return Ran::Failed(format!("the test could not start a thread: {e}")),
-    };
     match receiver.recv_timeout(limit) {
-        Ok(Ok(done)) => Ran::Done(done),
-        Ok(Err(panicked)) => Ran::Failed(format!("the test panicked: {panicked}")),
-        Err(RecvTimeoutError::Timeout) => Ran::TimedOut,
-        Err(RecvTimeoutError::Disconnected) => Ran::Failed("the test's thread ended with no answer".to_owned()),
-    }
-}
-
-/// A probe's answer, or a panic caught while running it.
-type ProbeReply = Receiver<Result<Result<(), String>, String>>;
-
 /// Tests the candidate the way that survives a driver that does not answer. The log says which adapter is being tested and is flushed to the disk before
 /// the driver is called; the marker of the test is written in the settings folder ([`marker`]) and removed when the test returns; the test runs on a thread of its own
 /// ([`start_work`]), and a start that has waited [`Setup::give_up`] for it passes the adapter over: it is left out of every later try of this start and of the next starts
@@ -691,211 +578,3 @@ pub fn instance_flags(flags: InstanceFlags, indirect_env_set: bool) -> InstanceF
     if indirect_env_set { flags } else { flags.difference(InstanceFlags::VALIDATION_INDIRECT_CALL) }
 }
 
-/// What the window asks of the environment for its graphics: `WGPU_POWER_PREF`, `WGPU_ADAPTER_NAME`, `WGPU_BACKEND`, `DIACRAFT_GPU_PROBE_FAIL` and whether
-/// `WGPU_VALIDATION_INDIRECT_CALL` is set.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct GraphicsEnv {
-    pub power: Option<PowerPreference>,
-    pub named: Option<String>,
-    pub indirect_set: bool,
-    /// What `WGPU_BACKEND` holds, as it was set.
-    pub backend: Option<String>,
-    /// What `DIACRAFT_GPU_PROBE_FAIL` holds ([`FAULT_ENV`]), as it was set.
-    pub fault: Option<String>,
-}
-
-impl GraphicsEnv {
-    /// The process's environment.
-    pub fn read() -> GraphicsEnv {
-        GraphicsEnv {
-            power: PowerPreference::from_env(),
-            named: std::env::var(NAME_ENV).ok(),
-            indirect_set: std::env::var_os(INDIRECT_ENV).is_some(),
-            backend: std::env::var(BACKEND_ENV).ok(),
-            fault: std::env::var(FAULT_ENV).ok(),
-        }
-    }
-
-    /// The back ends the person named in `WGPU_BACKEND`, or `None` when it is not set or holds nothing: their choice, which no try swaps for another.
-    pub fn explicit_backend(&self) -> Option<&str> {
-        self.backend.as_deref().map(str::trim).filter(|b| !b.is_empty())
-    }
-}
-
-/// eframe's wgpu configuration `config` as the window uses it ([`configure`] for [`System::this`]): on macOS and Windows with
-/// the [`selector`], on macOS also with the [`instance_flags`]; elsewhere unchanged.
-pub fn configuration(config: WgpuConfiguration) -> WgpuConfiguration {
-    configure(config, System::this(), &GraphicsEnv::read())
-}
-
-/// [`configuration`] for a given system and environment, so every branch can be tested anywhere.
-pub fn configure(mut config: WgpuConfiguration, system: System, env: &GraphicsEnv) -> WgpuConfiguration {
-    if !system.probes() {
-        return config;
-    }
-    if let WgpuSetup::CreateNew(create_new) = &mut config.wgpu_setup {
-        let power = env.power.unwrap_or_else(|| default_power(system));
-        create_new.power_preference = power;
-        if system == System::MacOs {
-            create_new.instance_descriptor.flags = instance_flags(create_new.instance_descriptor.flags, env.indirect_set);
-        }
-        let setup = Setup {
-            label: "usual",
-            power,
-            named: env.named.clone(),
-            rules: Rules::USUAL.with_dx12_first(Rules::dx12_first_for(system, env)),
-            memory: Arc::default(),
-            device: Arc::clone(&create_new.device_descriptor),
-            fault: env.fault.clone(),
-            give_up: PROBE_GIVE_UP,
-        };
-        create_new.native_adapter_selector = Some(selector_with(setup));
-    }
-    config
-}
-
-/// A scratch folder under `TMPDIR`, made at a name nothing else holds and removed on drop.
-#[cfg(test)]
-struct Dir(PathBuf);
-
-#[cfg(test)]
-impl Dir {
-    fn new(prefix: &str) -> Dir {
-        Dir::new_under(&std::env::temp_dir(), prefix)
-    }
-
-    fn new_under(base: &Path, prefix: &str) -> Dir {
-        for attempt in 0..64 {
-            let dir = base.join(format!("{prefix}-{}-{attempt}", std::process::id()));
-            match make_private_folder(&dir) {
-                Ok(()) => return Dir(dir),
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(error) => panic!("cannot make a scratch folder: {error}"),
-            }
-        }
-        panic!("cannot make a scratch folder: every name tried was taken");
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-#[cfg(test)]
-impl Drop for Dir {
-    fn drop(&mut self) {
-        // The folder is litter at worst: a failure here has nobody to be told to.
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-#[cfg(test)]
-#[cfg(unix)]
-fn make_private_folder(dir: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::DirBuilderExt;
-    std::fs::DirBuilder::new().mode(0o700).create(dir)
-}
-
-#[cfg(test)]
-#[cfg(not(unix))]
-fn make_private_folder(dir: &Path) -> std::io::Result<()> {
-    std::fs::create_dir(dir)
-}
-
-#[cfg(test)]
-#[test]
-#[allow(clippy::unwrap_used, clippy::panic)]
-fn the_selector_gives_up_on_an_adapter_whose_test_hangs_and_remembers_it() {
-    fn ready() -> ProbeReply {
-        // The healthy probe's answer is already queued when its deadline starts.
-        let (reply, ready) = channel();
-        reply.send(Ok(Ok(()))).unwrap();
-        ready
-    }
-
-    let dir = Dir::new("diacraft-gpu-hang");
-    let store = Store::new(Some(dir.path().to_owned()), "0.2.4");
-    store.reset();
-    let marker = dir.path().join(format!("{}{}{}", marker::MARKER_PREFIX, std::process::id(), marker::MARKER_SUFFIX));
-    let setup = Setup {
-        label: "usual",
-        power: PowerPreference::HighPerformance,
-        named: None,
-        rules: Rules::USUAL.with_dx12_first(true),
-        memory: Arc::new(Memory::new(store, Vec::new())),
-        device: Arc::new(|_| panic!("the fixture does not use a driver")),
-        fault: None,
-        give_up: Duration::from_millis(400),
-    };
-    // Two back ends of the same synthetic GPU. Only the one that hangs may be remembered.
-    let hung = Candidate { name: "Test adapter".to_owned(), backend: Backend::Dx12, device_type: DeviceType::IntegratedGpu, presents: true };
-    let fallback = Candidate { backend: Backend::Vulkan, ..hung.clone() };
-    let candidates = [fallback.clone(), hung.clone()];
-    let begun = std::time::Instant::now();
-    let (tried, picked) = std::thread::scope(|scope| {
-        let (release, blocked) = channel::<()>();
-        let (reply, pending) = channel();
-        let worker = scope.spawn(move || {
-            let _ = blocked.recv(); // No answer until the test releases the worker.
-            let _ = reply.send(Ok(Ok(()))); // The selector can already have stopped listening.
-        });
-        let (done, result) = channel();
-        let (setup, candidates) = (&setup, &candidates);
-        let selector = scope.spawn(move || {
-            let mut tried = Vec::new();
-            let mut pending = Some(pending);
-            let picked = select_candidate(setup, candidates, |index, _| {
-                tried.push(index);
-                assert!(marker.is_file(), "the selector records each probe before starting it");
-                Ok(if index == 1 { pending.take().unwrap() } else { ready() })
-            });
-            done.send((tried, picked)).unwrap();
-        });
-        // Even a selector that waits for the blocked probe is released and joined before the test fails.
-        let outcome = result.recv_timeout(Duration::from_secs(30));
-        drop(release);
-        worker.join().unwrap();
-        selector.join().unwrap();
-        outcome.unwrap()
-    });
-    assert!(begun.elapsed() >= setup.give_up);
-    let picked = picked.unwrap();
-    assert_eq!(tried, [1, 0]);
-    assert_eq!(picked.chosen, 0);
-    assert!(matches!(picked.passed_over.as_slice(), [(1, why)] if why.contains("a driver call is blocked")), "{picked:?}");
-    assert_eq!(setup.memory.left_out(), [hung.key()]);
-    assert_eq!(setup.memory.excluded(), [hung.key()]);
-    let next = select_candidate(&setup, &candidates, |index, _| {
-        assert_eq!(index, 0, "a later try must skip the blocked back end");
-        Ok(ready())
-    });
-    assert_eq!(next, Ok(Pick { chosen: 0, passed_over: Vec::new(), none_passed: false }));
-    assert_eq!(setup.memory.fail_chosen(), Some(fallback.key()), "the selected back end was recorded");
-    let files: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
-    assert_eq!(files, [std::ffi::OsStr::new(marker::LEFT_OUT_FILE)], "both probe markers were cleared");
-    assert_eq!(Store::new(Some(dir.path().to_owned()), "0.2.4").open(), [hung.key()], "the next start reads the excluded back end from disk");
-}
-
-#[cfg(test)]
-#[test]
-#[allow(clippy::unwrap_used, clippy::panic)]
-fn a_scratch_folder_never_takes_or_removes_a_folder_it_did_not_make() {
-    let base = Dir::new("diacraft-gpu-hang-test-base");
-    let prefix = "diacraft-gpu-hang-test";
-    let stale = base.path().join(format!("{prefix}-{}-0", std::process::id()));
-    make_private_folder(&stale).unwrap();
-    std::fs::write(stale.join("keep"), b"x").unwrap();
-    // The first attempt is the name that is already there: the folder made is the next one, and the stale folder stays.
-    let made = Dir::new_under(base.path(), prefix);
-    assert_ne!(made.path(), stale, "a folder that was there is never used");
-    let made_path = made.path().to_owned();
-    // A test that fails before its last line leaves no folder behind: the old explicit removal was never reached.
-    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let _held = made;
-        panic!("the assertion fails before the cleanup");
-    }));
-    assert!(failed.is_err());
-    assert!(!made_path.exists(), "a folder the test made is gone even when the test fails");
-    assert_eq!(std::fs::read(stale.join("keep")).unwrap(), b"x".to_vec(), "the folder the test did not make is left alone");
-    assert!(stale.is_dir());
-}

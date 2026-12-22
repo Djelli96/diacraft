@@ -19,48 +19,7 @@ const UNIT: &str = "MIN(ThePage!PageWidth/400,ThePage!PageHeight/300)";
 /// `U` times this is a length on paper (strokes and text): the page's scale divided out.
 const PAPER: &str = "ThePage!PageScale/ThePage!DrawingScale";
 
-/// A colour of the designs. Each design lists the inks it may use.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ink {
-    Paper,
-    Black,
-    Teal,
-    Mist,
-    Rust,
-    Ochre,
-    /// The pale ink of the Sketch Paper's fibres and specks.
-    Fibre,
-}
-
-impl Ink {
-    /// The ink as `(red, green, blue)`.
-    pub const fn rgb(self) -> (u8, u8, u8) {
-        match self {
-            Ink::Paper => (0xEF, 0xE9, 0xDC),
-            Ink::Black => (0x0B, 0x0B, 0x0C),
-            Ink::Teal => (0x00, 0x7A, 0x8C),
-            Ink::Mist => (0xC3, 0xDC, 0xD6),
-            Ink::Rust => (0xAE, 0x65, 0x49),
-            Ink::Ochre => (0xCC, 0xA2, 0x52),
-            Ink::Fibre => (0xD9, 0xCF, 0xBC),
-        }
-    }
-
-    /// The ink as `#RRGGBB`.
-    pub fn hex(self) -> String {
-        let (r, g, b) = self.rgb();
-        format!("#{r:02X}{g:02X}{b:02X}")
-    }
-
-    /// The cell that holds the ink: the call and its value, as the formatting commands write a colour.
     fn cell(self) -> Cell {
-        let (r, g, b) = self.rgb();
-        Cell::with_formula(&format!("RGB({r},{g},{b})"), Some(Value::from_text(&format!("#{r:02x}{g:02x}{b:02x}"))))
-    }
-}
-
-/// A length that follows the page: `w` times its width, plus `h` times its height, plus `u` logical units.
-#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Len {
     pub w: f64,
     pub h: f64,
@@ -81,63 +40,18 @@ impl Len {
     }
 
     pub(super) fn times(self, k: f64) -> Len {
-        Len::new(self.w * k, self.h * k, self.u * k)
-    }
-
-    /// The length on a page `(width, height)`, in drawing units.
     pub(super) fn value(self, page: (f64, f64)) -> f64 {
-        self.w * page.0 + self.h * page.1 + self.u * unit_of(page)
-    }
-
-    /// The length as a formula of the page's cells with the value it gives on `page`, in inches.
     fn cell(self, page: (f64, f64)) -> Cell {
-        let terms = [(self.w, "ThePage!PageWidth"), (self.h, "ThePage!PageHeight"), (self.u, UNIT)];
-        formula_cell(&terms, self.value(page)).with_unit("IN")
-    }
-}
-
-/// `U` of a page `(width, height)`.
-pub(super) fn unit_of(page: (f64, f64)) -> f64 {
-    (page.0 / LOGICAL_WIDTH).min(page.1 / LOGICAL_HEIGHT)
-}
-
-/// A cell holding the sum of `coefficient × reference` over `terms`, those whose coefficient is not 0; a constant 0 when there is none.
-fn formula_cell(terms: &[(f64, &str)], value: f64) -> Cell {
-    let mut formula = String::new();
-    for (k, reference) in terms {
-        let k_text = number_text(*k);
-        if k_text == "0" {
-            continue;
-        }
-        let (sign, magnitude) = k_text.strip_prefix('-').map_or(("+", k_text.as_str()), |m| ("-", m));
-        if !formula.is_empty() || sign == "-" {
-            formula.push_str(sign);
-        }
-        formula.push_str(reference);
-        if magnitude != "1" {
-            formula.push('*');
-            formula.push_str(magnitude);
-        }
-    }
-    let value = Value::from_text(&number_text(value));
-    if formula.is_empty() { Cell::constant(value) } else { Cell::with_formula(&formula, Some(value)) }
-}
+/// The size of a title's letters, in logical units.
+const TITLE_SIZE: f64 = 13.0;
+/// The room beside a title's letters, in logical units.
+const TITLE_PADDING: f64 = 8.0;
 
 /// A place along a shape's box, in the design's own sense (x to the right, y down): a share `f` of the box's side plus `u` logical units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Co {
     pub f: f64,
     pub u: f64,
-}
-
-/// A share of the box.
-pub(super) const fn at(f: f64) -> Co {
-    Co { f, u: 0.0 }
-}
-
-/// A share of the box and a fixed number of units past it.
-pub(super) const fn past(f: f64, u: f64) -> Co {
-    Co { f, u }
 }
 
 /// A segment of a path, in the box of its piece.
@@ -236,10 +150,66 @@ pub(super) struct TitleBox {
     pub align: u8,
 }
 
-/// The size of a title's letters, in logical units.
-const TITLE_SIZE: f64 = 13.0;
-/// The room beside a title's letters, in logical units.
-const TITLE_PADDING: f64 = 8.0;
+/// The two cells of a place in a box of `(width, height)` drawing units whose unit is `unit`: `x` from the left and `y`, in the design's sense, from the top.
+struct Places {
+    size: (f64, f64),
+    unit: f64,
+}
+
+/// The text a title shape starts with, or the words of the one it takes the place of: its characters and its fields, without the formatting runs of the shape that went.
+#[derive(Clone, Debug, Default)]
+pub(super) struct TitleWords {
+    pub parts: Vec<TextPart>,
+    /// The `Field` section the fields of the words read.
+    pub fields: Option<Arc<Section>>,
+impl Places {
+    fn x(&self, x: Co) -> Cell {
+        formula_cell(&[(x.f, "Width"), (x.u, UNIT)], x.f * self.size.0 + x.u * self.unit).with_unit("IN")
+    }
+
+    /// A height of the shape, upwards: the box's height less the design's distance from the top.
+    fn y(&self, y: Co) -> Cell {
+        let (up, units) = (1.0 - y.f, -y.u);
+        formula_cell(&[(up, "Height"), (units, UNIT)], up * self.size.1 + units * self.unit).with_unit("IN")
+    }
+}
+
+/// `U` of a page `(width, height)`.
+pub(super) fn unit_of(page: (f64, f64)) -> f64 {
+    (page.0 / LOGICAL_WIDTH).min(page.1 / LOGICAL_HEIGHT)
+}
+
+/// A cell holding the sum of `coefficient × reference` over `terms`, those whose coefficient is not 0; a constant 0 when there is none.
+fn formula_cell(terms: &[(f64, &str)], value: f64) -> Cell {
+    let mut formula = String::new();
+    for (k, reference) in terms {
+        let k_text = number_text(*k);
+        if k_text == "0" {
+            continue;
+        }
+        let (sign, magnitude) = k_text.strip_prefix('-').map_or(("+", k_text.as_str()), |m| ("-", m));
+        if !formula.is_empty() || sign == "-" {
+            formula.push_str(sign);
+        }
+        formula.push_str(reference);
+        if magnitude != "1" {
+            formula.push('*');
+            formula.push_str(magnitude);
+        }
+    }
+    let value = Value::from_text(&number_text(value));
+    if formula.is_empty() { Cell::constant(value) } else { Cell::with_formula(&formula, Some(value)) }
+}
+/// A share of the box.
+pub(super) const fn at(f: f64) -> Co {
+    Co { f, u: 0.0 }
+}
+
+/// A share of the box and a fixed number of units past it.
+pub(super) const fn past(f: f64, u: f64) -> Co {
+    Co { f, u }
+}
+
 
 fn cell_f(value: f64) -> Cell {
     Cell::constant(Value::from_text(&number_text(value)))
@@ -271,24 +241,6 @@ fn index_row(ix: u32, cells: Vec<(&str, Cell)>) -> Arc<Row> {
         row.cells.insert(CellName::new(name), cell);
     }
     Arc::new(row)
-}
-
-/// The two cells of a place in a box of `(width, height)` drawing units whose unit is `unit`: `x` from the left and `y`, in the design's sense, from the top.
-struct Places {
-    size: (f64, f64),
-    unit: f64,
-}
-
-impl Places {
-    fn x(&self, x: Co) -> Cell {
-        formula_cell(&[(x.f, "Width"), (x.u, UNIT)], x.f * self.size.0 + x.u * self.unit).with_unit("IN")
-    }
-
-    /// A height of the shape, upwards: the box's height less the design's distance from the top.
-    fn y(&self, y: Co) -> Cell {
-        let (up, units) = (1.0 - y.f, -y.u);
-        formula_cell(&[(up, "Height"), (units, UNIT)], up * self.size.1 + units * self.unit).with_unit("IN")
-    }
 }
 
 /// The `Geometry` section of one path.
@@ -454,12 +406,6 @@ pub(super) fn piece_shape(id: u32, piece: &Piece, mark: &str, page: (f64, f64), 
     shape
 }
 
-/// The text a title shape starts with, or the words of the one it takes the place of: its characters and its fields, without the formatting runs of the shape that went.
-#[derive(Clone, Debug, Default)]
-pub(super) struct TitleWords {
-    pub parts: Vec<TextPart>,
-    /// The `Field` section the fields of the words read.
-    pub fields: Option<Arc<Section>>,
 }
 
 /// The title shape: words in a box with no fill and no line, in the ink and place of the design.

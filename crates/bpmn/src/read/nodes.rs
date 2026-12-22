@@ -13,65 +13,6 @@ use crate::notes::{case, class};
 use crate::raw::{Definitions, Inside, Origin, Owner, RawNode, Sort};
 use crate::text::Gathered;
 
-/// The kind of task an element is, `None` for one that is none.
-fn task(el: &El) -> Option<Task> {
-    Some(match el.local() {
-        "task" => Task::Plain,
-        "serviceTask" => Task::Service,
-        "sendTask" => Task::Send,
-        "receiveTask" if flag(el, "instantiate", false) => Task::InstantiatingReceive,
-        "receiveTask" => Task::Receive,
-        "userTask" => Task::User,
-        "manualTask" => Task::Manual,
-        "scriptTask" => Task::Script,
-        "businessRuleTask" => Task::BusinessRule,
-        _ => return None,
-    })
-}
-
-/// The form of an activity, `None` for an element that is none. What a call calls is found once the file is read.
-fn form(el: &El) -> Option<Form> {
-    if let Some(task) = task(el) {
-        return Some(Form::Task { task, script: Arc::from("") });
-    }
-    Some(match el.local() {
-        "subProcess" if flag(el, "triggeredByEvent", false) => Form::EventSubProcess,
-        "subProcess" => Form::SubProcess,
-        "transaction" => Form::Transaction,
-        "adHocSubProcess" => Form::AdHoc { in_sequence: el.attr("ordering").map(str::trim) == Some("Sequential") },
-        "callActivity" => Form::CallOfTask(Task::Plain),
-        _ => return None,
-    })
-}
-
-/// Where an event stands in its process, `None` for an element that is no event.
-fn position(el: &El) -> Option<Position> {
-    Some(match el.local() {
-        "startEvent" if flag(el, "isInterrupting", true) => Position::Start,
-        "startEvent" => Position::StartNonInterrupting,
-        "intermediateCatchEvent" => Position::Intermediate,
-        "boundaryEvent" if flag(el, "cancelActivity", true) => Position::Intermediate,
-        "boundaryEvent" => Position::IntermediateNonInterrupting,
-        "intermediateThrowEvent" => Position::IntermediateThrowing,
-        "endEvent" => Position::End,
-        _ => return None,
-    })
-}
-
-/// The kind of a gateway, `None` for an element that is none.
-fn gateway(el: &El) -> Option<Gateway> {
-    Some(match el.local() {
-        "exclusiveGateway" => Gateway::Exclusive,
-        "inclusiveGateway" => Gateway::Inclusive,
-        "parallelGateway" => Gateway::Parallel,
-        "complexGateway" => Gateway::Complex,
-        "eventBasedGateway" if !flag(el, "instantiate", false) => Gateway::EventBased,
-        "eventBasedGateway" if el.attr("eventGatewayType").map(str::trim) == Some("Parallel") => Gateway::ParallelEventStart,
-        "eventBasedGateway" => Gateway::ExclusiveEventStart,
-        _ => return None,
-    })
-}
-
 impl<'a> Reader<'a> {
     /// Adds the node of `el`, with its id and its name. → its place in the list.
     pub(super) fn node(&mut self, el: &'a El, inside: Inside, origin: Origin, kind: Kind) -> usize {
@@ -341,4 +282,63 @@ impl<'a> Reader<'a> {
         }
         Ok(true)
     }
+/// The kind of task an element is, `None` for one that is none.
+fn task(el: &El) -> Option<Task> {
+    Some(match el.local() {
+        "task" => Task::Plain,
+        "serviceTask" => Task::Service,
+        "sendTask" => Task::Send,
+        "receiveTask" if flag(el, "instantiate", false) => Task::InstantiatingReceive,
+        "receiveTask" => Task::Receive,
+        "userTask" => Task::User,
+        "manualTask" => Task::Manual,
+        "scriptTask" => Task::Script,
+        "businessRuleTask" => Task::BusinessRule,
+        _ => return None,
+    })
+}
+
+/// The form of an activity, `None` for an element that is none. What a call calls is found once the file is read.
+fn form(el: &El) -> Option<Form> {
+    if let Some(task) = task(el) {
+        return Some(Form::Task { task, script: Arc::from("") });
+    }
+    Some(match el.local() {
+        "subProcess" if flag(el, "triggeredByEvent", false) => Form::EventSubProcess,
+        "subProcess" => Form::SubProcess,
+        "transaction" => Form::Transaction,
+        "adHocSubProcess" => Form::AdHoc { in_sequence: el.attr("ordering").map(str::trim) == Some("Sequential") },
+        "callActivity" => Form::CallOfTask(Task::Plain),
+        _ => return None,
+    })
+}
+
+/// Where an event stands in its process, `None` for an element that is no event.
+fn position(el: &El) -> Option<Position> {
+    Some(match el.local() {
+        "startEvent" if flag(el, "isInterrupting", true) => Position::Start,
+        "startEvent" => Position::StartNonInterrupting,
+        "intermediateCatchEvent" => Position::Intermediate,
+        "boundaryEvent" if flag(el, "cancelActivity", true) => Position::Intermediate,
+        "boundaryEvent" => Position::IntermediateNonInterrupting,
+        "intermediateThrowEvent" => Position::IntermediateThrowing,
+        "endEvent" => Position::End,
+        _ => return None,
+    })
+}
+
+/// The kind of a gateway, `None` for an element that is none.
+fn gateway(el: &El) -> Option<Gateway> {
+    Some(match el.local() {
+        "exclusiveGateway" => Gateway::Exclusive,
+        "inclusiveGateway" => Gateway::Inclusive,
+        "parallelGateway" => Gateway::Parallel,
+        "complexGateway" => Gateway::Complex,
+        "eventBasedGateway" if !flag(el, "instantiate", false) => Gateway::EventBased,
+        "eventBasedGateway" if el.attr("eventGatewayType").map(str::trim) == Some("Parallel") => Gateway::ParallelEventStart,
+        "eventBasedGateway" => Gateway::ExclusiveEventStart,
+        _ => return None,
+    })
+}
+
 }

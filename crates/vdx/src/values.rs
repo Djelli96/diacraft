@@ -43,87 +43,6 @@ const COUNTS_FROM_ONE: &str = "TextBkgnd";
 /// The element that may hold an add-on's XML in a cell.
 const SOLUTION_XML: &str = "SolutionXML";
 
-/// A whole number from 0 to 4294967295, with the blanks XML allows round it.
-pub(crate) fn whole(text: &str) -> Option<u32> {
-    let text = trim(text);
-    // `parse` takes a sign too, and no index or ID has one.
-    if text.starts_with('+') { None } else { text.parse().ok() }
-}
-
-/// `text` without the white space of XML at its ends.
-fn trim(text: &str) -> &str {
-    text.trim_matches([' ', '\t', '\r', '\n'])
-}
-
-/// The flag `name` of an element.
-pub(crate) fn flag(el: &El, name: &str) -> bool {
-    matches!(el.attr(name).map(trim), Some("1" | "true"))
-}
-
-/// The text of an element, with the parts of it joined only where there are several.
-pub(crate) fn text_of(el: &El) -> Cow<'_, str> {
-    match el.children.as_slice() {
-        [] => Cow::Borrowed(""),
-        [Node::Text(text) | Node::CData(text)] => Cow::Borrowed(text),
-        _ => Cow::Owned(el.text()),
-    }
-}
-
-/// The value a cell called `name` holds, by its text and its attributes: `None` for no value.
-pub(crate) fn value<'t>(el: &'t El, name: &str) -> Option<Cow<'t, str>> {
-    if el.attr("V") == Some("null") {
-        return None;
-    }
-    let text = text_of(el);
-    let string = match el.attr("Unit") {
-        Some(unit) => unit == "STR",
-        None => STRING_CELLS.contains(&name),
-    };
-    if string {
-        // An element with no text is the empty string, unless it says that it has none or that it is inherited: an inherited cell with no text stands
-        // for what its master holds.
-        let none = el.attr("V").is_some() || el.attr("F") == Some(INHERIT_MARKER);
-        return (!text.is_empty() || !none).then_some(text);
-    }
-    let inner = trim(&text);
-    if inner.is_empty() {
-        return None;
-    }
-    if inner.len() == text.len() || !is_number(inner) {
-        return Some(text);
-    }
-    Some(Cow::Owned(inner.to_owned()))
-}
-
-/// Whether `text` is written as a number: digits, a sign, a point, an exponent.
-fn is_number(text: &str) -> bool {
-    text.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.' | b'e' | b'E')) && text.parse::<f64>().is_ok()
-}
-
-/// Whether the cell `name` holds no value or the number 0.
-pub(crate) fn says_nothing(el: &El, name: &str) -> bool {
-    value(el, name).is_none_or(|text| {
-        let text = trim(&text);
-        text.is_empty() || (is_number(text) && text.parse::<f64>().is_ok_and(|number| number == 0.0))
-    })
-}
-
-/// Whether two elements hold one value for the cell `name`: as numbers where both are, else as text.
-pub(crate) fn same_value(a: &El, b: &El, name: &str) -> bool {
-    let (a, b) = (value(a, name), value(b, name));
-    let number = |text: &Option<Cow<'_, str>>| text.as_deref().filter(|text| is_number(text)).and_then(|text| text.parse::<f64>().ok());
-    match (number(&a), number(&b)) {
-        (Some(a), Some(b)) => a == b,
-        _ => a == b,
-    }
-}
-
-/// The index of the colour table a cell's value names: the number itself, or one less in the cell that counts from 1.
-fn colour_index(name: &str, value: &str) -> Option<u32> {
-    let number = whole(value)?;
-    if name == COUNTS_FROM_ONE { number.checked_sub(1) } else { Some(number) }
-}
-
 impl Reader<'_> {
     /// The scope of `child` when it is the element `local` of the vocabulary, or `None` once any other is counted as unknown.
     pub(crate) fn ours(&mut self, sc: &Scope, child: &El, local: &str) -> Result<Option<Scope>, Error> {
@@ -213,6 +132,87 @@ impl Reader<'_> {
         }
         Ok(Some((inside, space)))
     }
+}
+
+/// A whole number from 0 to 4294967295, with the blanks XML allows round it.
+pub(crate) fn whole(text: &str) -> Option<u32> {
+    let text = trim(text);
+    // `parse` takes a sign too, and no index or ID has one.
+    if text.starts_with('+') { None } else { text.parse().ok() }
+}
+
+/// `text` without the white space of XML at its ends.
+fn trim(text: &str) -> &str {
+    text.trim_matches([' ', '\t', '\r', '\n'])
+}
+
+/// The flag `name` of an element.
+pub(crate) fn flag(el: &El, name: &str) -> bool {
+    matches!(el.attr(name).map(trim), Some("1" | "true"))
+}
+
+/// The text of an element, with the parts of it joined only where there are several.
+pub(crate) fn text_of(el: &El) -> Cow<'_, str> {
+    match el.children.as_slice() {
+        [] => Cow::Borrowed(""),
+        [Node::Text(text) | Node::CData(text)] => Cow::Borrowed(text),
+        _ => Cow::Owned(el.text()),
+    }
+}
+
+/// The value a cell called `name` holds, by its text and its attributes: `None` for no value.
+pub(crate) fn value<'t>(el: &'t El, name: &str) -> Option<Cow<'t, str>> {
+    if el.attr("V") == Some("null") {
+        return None;
+    }
+    let text = text_of(el);
+    let string = match el.attr("Unit") {
+        Some(unit) => unit == "STR",
+        None => STRING_CELLS.contains(&name),
+    };
+    if string {
+        // An element with no text is the empty string, unless it says that it has none or that it is inherited: an inherited cell with no text stands
+        // for what its master holds.
+        let none = el.attr("V").is_some() || el.attr("F") == Some(INHERIT_MARKER);
+        return (!text.is_empty() || !none).then_some(text);
+    }
+    let inner = trim(&text);
+    if inner.is_empty() {
+        return None;
+    }
+    if inner.len() == text.len() || !is_number(inner) {
+        return Some(text);
+    }
+    Some(Cow::Owned(inner.to_owned()))
+}
+
+/// Whether `text` is written as a number: digits, a sign, a point, an exponent.
+fn is_number(text: &str) -> bool {
+    text.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.' | b'e' | b'E')) && text.parse::<f64>().is_ok()
+}
+
+/// Whether the cell `name` holds no value or the number 0.
+pub(crate) fn says_nothing(el: &El, name: &str) -> bool {
+    value(el, name).is_none_or(|text| {
+        let text = trim(&text);
+        text.is_empty() || (is_number(text) && text.parse::<f64>().is_ok_and(|number| number == 0.0))
+    })
+}
+
+/// Whether two elements hold one value for the cell `name`: as numbers where both are, else as text.
+pub(crate) fn same_value(a: &El, b: &El, name: &str) -> bool {
+    let (a, b) = (value(a, name), value(b, name));
+    let number = |text: &Option<Cow<'_, str>>| text.as_deref().filter(|text| is_number(text)).and_then(|text| text.parse::<f64>().ok());
+    match (number(&a), number(&b)) {
+        (Some(a), Some(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+/// The index of the colour table a cell's value names: the number itself, or one less in the cell that counts from 1.
+fn colour_index(name: &str, value: &str) -> Option<u32> {
+    let number = whole(value)?;
+    if name == COUNTS_FROM_ONE { number.checked_sub(1) } else { Some(number) }
 }
 
 #[cfg(test)]

@@ -94,27 +94,14 @@ const NUMBERS: [(&str, &str); 21] = [
     ("QuickStyleVariation", "0"),
 ];
 
-/// The cells of [`NUMBERS`] that say which theme, and which of its entries, a shape reads: all but the three that say which families a style gives. A shape that follows no style and asks the theme
-/// holds them itself (a UML classifier, a group).
-#[cfg(feature = "stencil-tables")]
-pub(crate) fn selection_numbers() -> impl Iterator<Item = (&'static str, &'static str)> {
-    NUMBERS.into_iter().filter(|(name, _)| !name.starts_with("Enable"))
-}
-
 /// The most gradient stops a style row list holds (stops 1 to 10).
 const STOPS: u32 = 10;
 
-fn themed() -> Cell {
-    Cell::with_formula("THEMEVAL()", Some(Value::from_text("Themed")))
-}
-
-fn row_of(ix: u32, names: &[&str]) -> Row {
-    let mut row = Row { ix: Some(ix), ..Row::default() };
-    for name in names {
-        row.cells.insert(CellName::new(name), themed());
-    }
-    row
-}
+/// The `NameU` of the style an `.odg` made by a drawing program has as the default graphic style that every shape's own style names as its parent (`style:default-style`, the
+/// default the standard gives a family, has no name to be a parent by). It is **the name as the file writes it**: LibreOffice writes `standard` (black-box probe of 26.8.1.1,
+/// 2026-11-16, a project rule: the standard names none). The first style sheet with that `NameU`: the model keeps no family of a style sheet, and a drawing program does
+/// not write a paragraph style of the name.
+pub const DEFAULT_GRAPHIC_STYLE_NAME: &str = "standard";
 
 /// What a new `Theme` style is based on, which the drawing's file decides.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,11 +121,24 @@ pub enum Base {
     FilesDefault,
 }
 
-/// The `NameU` of the style an `.odg` made by a drawing program has as the default graphic style that every shape's own style names as its parent (`style:default-style`, the
-/// default the standard gives a family, has no name to be a parent by). It is **the name as the file writes it**: LibreOffice writes `standard` (black-box probe of 26.8.1.1,
-/// 2026-11-16, a project rule: the standard names none). The first style sheet with that `NameU`: the model keeps no family of a style sheet, and a drawing program does
-/// not write a paragraph style of the name.
-pub const DEFAULT_GRAPHIC_STYLE_NAME: &str = "standard";
+/// The cells of [`NUMBERS`] that say which theme, and which of its entries, a shape reads: all but the three that say which families a style gives. A shape that follows no style and asks the theme
+/// holds them itself (a UML classifier, a group).
+#[cfg(feature = "stencil-tables")]
+pub(crate) fn selection_numbers() -> impl Iterator<Item = (&'static str, &'static str)> {
+    NUMBERS.into_iter().filter(|(name, _)| !name.starts_with("Enable"))
+}
+
+fn themed() -> Cell {
+    Cell::with_formula("THEMEVAL()", Some(Value::from_text("Themed")))
+}
+
+fn row_of(ix: u32, names: &[&str]) -> Row {
+    let mut row = Row { ix: Some(ix), ..Row::default() };
+    for name in names {
+        row.cells.insert(CellName::new(name), themed());
+    }
+    row
+}
 
 /// The `ID` of the default graphic style of the file ([`DEFAULT_GRAPHIC_STYLE_NAME`]): the first style sheet but the root that has the name, or `None`.
 pub fn default_graphic_style_id(doc: &Document) -> Option<u32> {

@@ -12,59 +12,8 @@ use super::share::BUCKET_MAX;
 use super::stamp::{Stamp, stamp_of_bytes};
 use super::{BlobId, BlobSink, BlobSource, CodecError};
 
-/// The extension of an entry that holds bytes of `media_type`: from a fixed list of those the model holds, and `bin` for any other, so that no
-/// name comes from a file's own words.
-pub fn blob_extension(media_type: &str) -> &'static str {
-    let essence = media_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
-    match essence.as_str() {
-        "image/png" => "png",
-        "image/jpeg" | "image/jpg" => "jpg",
-        "image/gif" => "gif",
-        "image/bmp" => "bmp",
-        "image/tiff" => "tif",
-        "image/webp" => "webp",
-        "image/svg+xml" => "svg",
-        "image/x-emf" | "image/emf" => "emf",
-        "image/x-wmf" | "image/wmf" => "wmf",
-        "application/pdf" => "pdf",
-        "application/zip" => "zip",
-        other if other.ends_with("+xml") || other == "application/xml" || other == "text/xml" => "xml",
-        _ => "bin",
-    }
-}
-
-/// The name of the entry that holds blob `id` of `media_type`: `blobs/<n>.<ext>`.
-pub fn blob_path(id: BlobId, media_type: &str) -> String {
-    format!("blobs/{}.{}", id.0, blob_extension(media_type))
-}
-
 /// Most blobs a [`MemBlobs`] holds: a package's most entries.
 const MAX_BLOBS: usize = diacraft_container::limits::MAX_PARTS;
-
-/// The blobs that have one size and one stamp, at most [`BUCKET_MAX`] of them: what a table compares a new byte string with, and nothing else.
-///
-/// The stamp is no secret and no proof (FNV over 64 bits, and a file can state any stamp), so a file can hold any number of different byte strings of one size that
-/// have one stamp. A bucket that held them all would make each new one cost a comparison with every earlier one. A bucket holds the first [`BUCKET_MAX`], and **a
-/// byte string past a full bucket is compared with those and, when none is equal to it, is a blob of its own and is not entered**: it is never joined to another by the
-/// stamp, and a later copy of it is another blob (an honest model never has more than a few byte strings with one stamp, so nothing it holds is stored twice).
-#[derive(Debug, Default)]
-pub struct StampBucket(Vec<u32>);
-
-impl StampBucket {
-    /// The first blob of the bucket that `same` says yes to. **`same` is asked at most [`BUCKET_MAX`] times**, whatever the bucket holds.
-    pub fn find(&self, mut same: impl FnMut(u32) -> bool) -> Option<u32> {
-        self.0.iter().take(BUCKET_MAX).copied().find(|id| same(*id))
-    }
-
-    /// Enters blob `id`, if the bucket has room for it: `false` when it is full and `id` is not entered.
-    pub fn add(&mut self, id: u32) -> bool {
-        let room = self.0.len() < BUCKET_MAX;
-        if room {
-            self.0.push(id);
-        }
-        room
-    }
-}
 
 /// A list of blobs in memory: each distinct byte string once, in the order of first use. Equal bytes are found by size, then by the stamp of the
 /// bytes, then by the bytes themselves, so that a hash collision never joins two byte strings. **At most [`BUCKET_MAX`] byte strings of one size and stamp are
@@ -115,10 +64,6 @@ impl MemBlobs {
     }
 }
 
-fn pointer_key(bytes: &Arc<[u8]>) -> (usize, usize) {
-    (Arc::as_ptr(bytes).cast::<u8>().addr(), bytes.len())
-}
-
 impl MemBlobs {
     /// [`BlobSink::put`] for a byte string whose stamp is `stamp`, where `same` says whether two byte strings are equal: the one place the list reads two blobs together.
     fn put_stamped(
@@ -164,6 +109,36 @@ impl BlobSource for MemBlobs {
         }
         self.entry(id).map(|(bytes, _)| Arc::clone(bytes))
     }
+}
+
+/// The extension of an entry that holds bytes of `media_type`: from a fixed list of those the model holds, and `bin` for any other, so that no
+/// name comes from a file's own words.
+pub fn blob_extension(media_type: &str) -> &'static str {
+    let essence = media_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    match essence.as_str() {
+        "image/png" => "png",
+        "image/jpeg" | "image/jpg" => "jpg",
+        "image/gif" => "gif",
+        "image/bmp" => "bmp",
+        "image/tiff" => "tif",
+        "image/webp" => "webp",
+        "image/svg+xml" => "svg",
+        "image/x-emf" | "image/emf" => "emf",
+        "image/x-wmf" | "image/wmf" => "wmf",
+        "application/pdf" => "pdf",
+        "application/zip" => "zip",
+        other if other.ends_with("+xml") || other == "application/xml" || other == "text/xml" => "xml",
+        _ => "bin",
+    }
+}
+
+/// The name of the entry that holds blob `id` of `media_type`: `blobs/<n>.<ext>`.
+pub fn blob_path(id: BlobId, media_type: &str) -> String {
+    format!("blobs/{}.{}", id.0, blob_extension(media_type))
+}
+
+fn pointer_key(bytes: &Arc<[u8]>) -> (usize, usize) {
+    (Arc::as_ptr(bytes).cast::<u8>().addr(), bytes.len())
 }
 
 #[cfg(test)]

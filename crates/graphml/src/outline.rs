@@ -4,9 +4,6 @@ mod leave;
 
 pub use leave::CORNER_RADIUS;
 
-/// A point of an outline in shares of the node's box, y up.
-pub type Share = (f64, f64);
-
 /// The outline of a node.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Outline {
@@ -24,6 +21,9 @@ pub enum Outline {
     ArrowRight,
     ArrowLeft,
 }
+
+/// A point of an outline in shares of the node's box, y up.
+pub type Share = (f64, f64);
 
 impl Outline {
     /// The corners, from the first, the way round that has the inside on the left. An ellipse has none.

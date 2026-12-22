@@ -22,53 +22,6 @@ use super::kit::{Look, background_fills, connector_background_fills, entries};
 /// The names of the four variants a theme has, in the order `VariationColorIndex` and `VariationStyleIndex` number them.
 pub const VARIANT_NAMES: [&str; 4] = ["Original", "Shifted", "Single hue", "Opposite"];
 
-/// A theme of the catalogue: what the Themes gallery shows, and the part the drawing gets.
-#[derive(Debug)]
-pub struct CatalogueTheme {
-    /// The id commands take: lower case letters.
-    pub id: &'static str,
-    /// The name the gallery shows.
-    pub name: &'static str,
-    /// The theme as a definition.
-    pub def: ThemeDef,
-    /// The part's bytes, as [`theme_part_bytes`] makes them.
-    pub bytes: Arc<[u8]>,
-}
-
-impl CatalogueTheme {
-    /// The number the theme's five components carry.
-    pub fn scheme(&self) -> u32 {
-        self.def.scheme.scheme_enum
-    }
-
-    /// The theme as the model holds one, named `part`.
-    pub fn theme(&self, part: &str) -> Theme {
-        read_theme_part(part, &self.bytes)
-    }
-
-    /// The twelve colours of the palette, in the order of `a:clrScheme`.
-    pub fn colours(&self) -> [Rgba; 12] {
-        self.def.colours
-    }
-}
-
-/// A theme's recipe: the numbers it is made from. A colour set (`color_sets.rs`) is made from one too.
-pub(super) struct Recipe {
-    pub(super) id: &'static str,
-    pub(super) name: &'static str,
-    pub(super) scheme: u32,
-    /// dk1, lt1, dk2, lt2, accent1 to accent6, hlink, folHlink, as 0xRRGGBB.
-    pub(super) colours: [u32; 12],
-    pub(super) background: u32,
-    pub(super) major: &'static str,
-    pub(super) minor: &'static str,
-    pub(super) look: Look,
-}
-
-pub(super) const fn rgb(hex: u32) -> Rgba {
-    Rgba::rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
-}
-
 /// Thin lines, square corners, light shadows.
 pub(super) const PLAIN: Look = Look {
     widths: [12_700, 19_050, 28_575, 12_700, 6_350],
@@ -157,6 +110,53 @@ const RECIPES: [Recipe; 5] = [
         look: ROUNDER,
     },
 ];
+/// A theme of the catalogue: what the Themes gallery shows, and the part the drawing gets.
+#[derive(Debug)]
+pub struct CatalogueTheme {
+    /// The id commands take: lower case letters.
+    pub id: &'static str,
+    /// The name the gallery shows.
+    pub name: &'static str,
+    /// The theme as a definition.
+    pub def: ThemeDef,
+    /// The part's bytes, as [`theme_part_bytes`] makes them.
+    pub bytes: Arc<[u8]>,
+}
+
+/// A theme's recipe: the numbers it is made from. A colour set (`color_sets.rs`) is made from one too.
+pub(super) struct Recipe {
+    pub(super) id: &'static str,
+    pub(super) name: &'static str,
+    pub(super) scheme: u32,
+    /// dk1, lt1, dk2, lt2, accent1 to accent6, hlink, folHlink, as 0xRRGGBB.
+    pub(super) colours: [u32; 12],
+    pub(super) background: u32,
+    pub(super) major: &'static str,
+    pub(super) minor: &'static str,
+    pub(super) look: Look,
+}
+
+impl CatalogueTheme {
+    /// The number the theme's five components carry.
+    pub fn scheme(&self) -> u32 {
+        self.def.scheme.scheme_enum
+    }
+
+    /// The theme as the model holds one, named `part`.
+    pub fn theme(&self, part: &str) -> Theme {
+        read_theme_part(part, &self.bytes)
+    }
+
+    /// The twelve colours of the palette, in the order of `a:clrScheme`.
+    pub fn colours(&self) -> [Rgba; 12] {
+        self.def.colours
+    }
+}
+
+pub(super) const fn rgb(hex: u32) -> Rgba {
+    Rgba::rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+}
+
 
 pub(super) fn build(r: &Recipe) -> Option<CatalogueTheme> {
     let colours = r.colours.map(rgb);

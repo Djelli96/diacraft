@@ -37,6 +37,20 @@ pub(super) struct Asked {
     pub time: Option<Arc<str>>,
 }
 
+/// A scene's text, and what it could not keep.
+struct SceneText {
+    bytes: Vec<u8>,
+    elements: usize,
+    written: crate::drawiofile::Written,
+}
+
+/// A copy of shapes as an Excalidraw clipboard holds them.
+pub(in crate::cmd) struct SceneCopy {
+    pub text: String,
+    pub elements: usize,
+    pub written: crate::drawiofile::Written,
+}
+
 /// **The first half of a save as a scene**, as the other makers of `make_save` are: the file made in memory, which writes no file and changes no session.
 pub(super) fn make(s: &Session, cmd: &str, path: &Path, target: PathBuf, asked: Asked) -> Result<Made> {
     let crate::session::SaveInputs { doc, source, .. } = s.save_inputs().ok_or_else(|| failed(cmd, "no document open"))?;
@@ -155,26 +169,12 @@ fn page_of<'d>(cmd: &str, doc: &'d Document, page: Option<u32>) -> Result<&'d Pa
     }
 }
 
-/// A scene's text, and what it could not keep.
-struct SceneText {
-    bytes: Vec<u8>,
-    elements: usize,
-    written: crate::drawiofile::Written,
-}
-
 /// The file of one page, in memory, or the refusal in words: nothing is written either way.
 fn scene_of(s: &Session, cmd: &str, doc: &Document, page: &Page) -> Result<SceneText> {
     let (made, limits) = scene(s, cmd, doc, page.id, None)?;
     let bytes = made.scene.file(made.paper).map_err(|e| scene_refused(e).into_engine(cmd))?;
     reads_back(cmd, &bytes, &limits)?;
     Ok(SceneText { bytes, elements: made.scene.len(), written: made.written })
-}
-
-/// A copy of shapes as an Excalidraw clipboard holds them.
-pub(in crate::cmd) struct SceneCopy {
-    pub text: String,
-    pub elements: usize,
-    pub written: crate::drawiofile::Written,
 }
 
 /// The clipboard text of the shapes `only` of a page, or of the whole page.

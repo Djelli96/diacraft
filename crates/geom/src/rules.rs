@@ -8,11 +8,6 @@
 /// and `-1.0` would turn every `ArcTo` inside out: [`effective_bow`] is the only place the sign is applied.
 pub const ARC_BOW_SIGN: f64 = 1.0;
 
-/// The bow of an `ArcTo` after the sign rule. Positive is to the right of travel.
-pub fn effective_bow(a: f64) -> f64 {
-    ARC_BOW_SIGN * a
-}
-
 /// A bow that is this small a share of the chord is a straight line. The radius formula of divides
 /// by the bow, so a bow of 0 or of 1E-300 would give an infinite radius; at this ratio the arc leaves the chord by less than a
 /// billionth of its length.
@@ -24,39 +19,12 @@ pub const ARC_FLAT_RATIO: f64 = 1e-9;
 /// to what is larger ([`arc_chord_noise`]).
 pub const ARC_CHORD_RATIO: f64 = 1e-9;
 
-/// The chord length at or below which an `ArcTo` from `start` to `end` with bow `bow` has no chord ([`ARC_CHORD_RATIO`]): that share of the largest of
-/// `|Width|`, `|Height|`, the absolute values of the four coordinates, and `|bow|`. Also our rule, and for these reasons: the sizes can be negative (
-/// have thousands of such cells) and zero (the collapsed shapes); rounding noise is a share of the numbers that were rounded, so the coordinates are in it, and
-/// near the origin they are nothing, so the bow, which is the arc's own size, is in it too: a pen of 5.55E-17 and an end at the origin on a shape of size (0, 0) was
-/// a whole circle when the scale was the size or else the coordinates, with no floor at the origin.
-pub fn arc_chord_noise(width: f64, height: f64, start: kurbo::Point, end: kurbo::Point, bow: f64) -> f64 {
-    let scale = [height, start.x, start.y, end.x, end.y, bow].iter().fold(width.abs(), |larger, number| larger.max(number.abs()));
-    ARC_CHORD_RATIO * scale
-}
-
-/// How a section's runs (the rows between moves) join in the fill.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RunJoin {
-    /// The page's reading: a move after the first row counts as a straight segment for the fill, so one section is one ring and the runs are joined by
-    /// straight edges and closed once.
-    StraightEdge,
-    /// D2, another reader's reading: each run is closed on its own, so a section with several runs is several rings (the naive result: two lines and no fill).
-    CloseEachRun,
-}
-
-/// Against D2: which reading the fill follows. The page's; M2's render check compares the two, and
 /// [`crate::build_paths_with`] takes either, so the comparison needs no rebuild.
 pub const FILL_RUN_JOIN: RunJoin = RunJoin::StraightEdge;
 
 /// The points are turned by this many times `C` before the division, to bring the ellipse's axes onto the x and y axes.
 /// The spec says "turn all three points by -`C`", so the sign is `-1.0`. A test case catches the other sign (a centre near (21.7, -14.4)).
 pub const AXIS_TURN_SIGN: f64 = -1.0;
-
-/// `D` is the length of the axis along `C` over the other, so in the turned frame each x is divided by `D`, and the
-/// ellipse's half-axis along `C` is `r` times `D`. A test case catches the inverse (a centre at (0, -40) for `D` of 3).
-pub fn ratio_scale(d: f64) -> f64 {
-    1.0 / d
-}
 
 /// The page warns that a ratio of 0 or less, or over 1000, is unreliable. Above this the row is drawn as its chord.
 pub const MAX_ELLIPTICAL_RATIO: f64 = 1000.0;
@@ -87,10 +55,38 @@ pub const SECTION_NUMBER_OVER_IX: u32 = 1;
 /// See [`SECTION_NUMBER_OVER_IX`]: the row number of a reference is the row's `IX`.
 pub const ROW_NUMBER_OVER_IX: u32 = 0;
 
-/// The section `IX` and the row `IX` a `Geometry<section>.<letter><row>` reference names. `Geometry2.X4` is section
-/// `IX` 1, row `IX` 4. `None` for a number that no `IX` has (`Geometry0`, which would be `IX` -1).
-pub fn geometry_reference(section_number: u32, row_number: u32) -> Option<(u32, u32)> {
-    Some((geometry_section_ix(section_number)?, row_number.checked_sub(ROW_NUMBER_OVER_IX)?))
+/// How a section's runs (the rows between moves) join in the fill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunJoin {
+    /// The page's reading: a move after the first row counts as a straight segment for the fill, so one section is one ring and the runs are joined by
+    /// straight edges and closed once.
+    StraightEdge,
+    /// D2, another reader's reading: each run is closed on its own, so a section with several runs is several rings (the naive result: two lines and no fill).
+    CloseEachRun,
+}
+
+/// Against D2: which reading the fill follows. The page's; M2's render check compares the two, and
+/// The bow of an `ArcTo` after the sign rule. Positive is to the right of travel.
+pub fn effective_bow(a: f64) -> f64 {
+    ARC_BOW_SIGN * a
+}
+
+/// The chord length at or below which an `ArcTo` from `start` to `end` with bow `bow` has no chord ([`ARC_CHORD_RATIO`]): that share of the largest of
+/// `|Width|`, `|Height|`, the absolute values of the four coordinates, and `|bow|`. Also our rule, and for these reasons: the sizes can be negative (
+/// have thousands of such cells) and zero (the collapsed shapes); rounding noise is a share of the numbers that were rounded, so the coordinates are in it, and
+/// near the origin they are nothing, so the bow, which is the arc's own size, is in it too: a pen of 5.55E-17 and an end at the origin on a shape of size (0, 0) was
+/// a whole circle when the scale was the size or else the coordinates, with no floor at the origin.
+pub fn arc_chord_noise(width: f64, height: f64, start: kurbo::Point, end: kurbo::Point, bow: f64) -> f64 {
+    let scale = [height, start.x, start.y, end.x, end.y, bow].iter().fold(width.abs(), |larger, number| larger.max(number.abs()));
+    ARC_CHORD_RATIO * scale
+}
+
+/// `D` is the length of the axis along `C` over the other, so in the turned frame each x is divided by `D`, and the
+/// ellipse's half-axis along `C` is `r` times `D`. A test case catches the inverse (a centre at (0, -40) for `D` of 3).
+pub fn ratio_scale(d: f64) -> f64 {
+    1.0 / d
+}
+
 }
 
 /// The section `IX` that `Geometry<section_number>` names (`Geometry1.Path` is section `IX` 0), or `None` for 0.

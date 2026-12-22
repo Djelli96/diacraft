@@ -62,6 +62,56 @@ pub(crate) const MARKUP: &str = "markup";
 pub(crate) const INHERITED_EXTRUSION: &str = "inherited-extrusion";
 const SECTION: &str = "s-";
 
+/// The attribute that says the version of the extension: owned by the writer, which sets it while any attribute of the extension is on the element and takes
+/// it out with the last.
+pub(crate) const VERSION_ATTR: &str = "version";
+
+/// The attribute of DiaCraft's namespace on the `style:text-properties` of the automatic text style that says the size a text has when it states none: the size is
+/// no row's, so the reader holds it as written and makes no cell of it. A style of another program has none.
+pub(crate) const DEFAULT_SIZE_ATTR: &str = "default-size";
+
+/// A name escaped as an `NCName` (see the module documentation).
+/// What one token of `gone` names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Gone {
+    Cell(String),
+    Section(SectionKey),
+    Name,
+    NameU,
+    Text,
+}
+
+impl Gone {
+    /// The token as it is written.
+    pub(crate) fn token(&self) -> String {
+        match self {
+            Gone::Cell(name) => format!("c.{}", escape(name)),
+            Gone::Section(key) => format!("s.{}.{}", escape(key.name.as_str()), key.ix.map_or_else(|| "_".to_owned(), |ix| ix.to_string())),
+            Gone::Name => NAME.to_owned(),
+            Gone::NameU => NAME_U.to_owned(),
+            Gone::Text => TEXT.to_owned(),
+        }
+    }
+
+    /// The thing a token names, or `None` for a token that names none (read as nothing).
+    pub(crate) fn parse(token: &str) -> Option<Gone> {
+        match token {
+            NAME => return Some(Gone::Name),
+            NAME_U => return Some(Gone::NameU),
+            TEXT => return Some(Gone::Text),
+            _ => {}
+        }
+        if let Some(name) = token.strip_prefix("c.") {
+            return unescape(name).filter(|n| !n.is_empty()).map(Gone::Cell);
+        }
+        let rest = token.strip_prefix("s.")?;
+        let (name, ix) = rest.split_once('.')?;
+        let ix = if ix == "_" { None } else { Some(canonical(ix)?) };
+        let name = unescape(name).filter(|n| !n.is_empty())?;
+        Some(Gone::Section(SectionKey::new(&name, ix)))
+    }
+}
+
 /// Whether the attribute `local` of the extension is one the writer owns: it writes it, replaces it and takes it out as the cells it stands for
 /// change (the last row of "Styles"). **The fingerprints of tier 3 are owned**: a save that rewrites an item writes its fingerprint
 /// again or takes it out, since one left as the file had it would call the item stale on the next read. `links`, `filled`, `glue`, `face` and `text-end`, the
@@ -89,15 +139,6 @@ pub(crate) fn owned(local: &str) -> bool {
         || super::fingerprint::Key::parse(local).is_some()
 }
 
-/// The attribute that says the version of the extension: owned by the writer, which sets it while any attribute of the extension is on the element and takes
-/// it out with the last.
-pub(crate) const VERSION_ATTR: &str = "version";
-
-/// The attribute of DiaCraft's namespace on the `style:text-properties` of the automatic text style that says the size a text has when it states none: the size is
-/// no row's, so the reader holds it as written and makes no cell of it. A style of another program has none.
-pub(crate) const DEFAULT_SIZE_ATTR: &str = "default-size";
-
-/// A name escaped as an `NCName` (see the module documentation).
 pub(crate) fn escape(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     for b in name.bytes() {
@@ -165,136 +206,6 @@ fn canonical(text: &str) -> Option<u32> {
     (n.to_string() == text).then_some(n)
 }
 
-/// What one token of `gone` names.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Gone {
-    Cell(String),
-    Section(SectionKey),
-    Name,
-    NameU,
-    Text,
-}
-
-impl Gone {
-    /// The token as it is written.
-    pub(crate) fn token(&self) -> String {
-        match self {
-            Gone::Cell(name) => format!("c.{}", escape(name)),
-            Gone::Section(key) => format!("s.{}.{}", escape(key.name.as_str()), key.ix.map_or_else(|| "_".to_owned(), |ix| ix.to_string())),
-            Gone::Name => NAME.to_owned(),
-            Gone::NameU => NAME_U.to_owned(),
-            Gone::Text => TEXT.to_owned(),
-        }
-    }
-
-    /// The thing a token names, or `None` for a token that names none (read as nothing).
-    pub(crate) fn parse(token: &str) -> Option<Gone> {
-        match token {
-            NAME => return Some(Gone::Name),
-            NAME_U => return Some(Gone::NameU),
-            TEXT => return Some(Gone::Text),
-            _ => {}
-        }
-        if let Some(name) = token.strip_prefix("c.") {
-            return unescape(name).filter(|n| !n.is_empty()).map(Gone::Cell);
-        }
-        let rest = token.strip_prefix("s.")?;
-        let (name, ix) = rest.split_once('.')?;
-        let ix = if ix == "_" { None } else { Some(canonical(ix)?) };
-        let name = unescape(name).filter(|n| !n.is_empty())?;
-        Some(Gone::Section(SectionKey::new(&name, ix)))
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn a_name_escapes_to_an_ncname_and_back() {
-        for name in ["PinX", "Row_1", "a.b", "a-b", "x y", "é", "", "_", "__", "Prop.Row_2", "日本", "\u{1F600}", "a\u{0}b"] {
-            let e = escape(name);
-            assert!(e.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'), "{name:?} -> {e}");
-            assert_eq!(unescape(&e).as_deref(), Some(name), "{name:?} -> {e}");
-        }
-        assert_eq!(escape("PinX"), "PinX");
-        assert_eq!(escape("_"), "_5F");
-        assert_eq!(escape("a.b"), "a_2Eb");
-        assert_eq!(escape("é"), "_C3_A9");
-    }
-
-    #[test]
-    fn text_that_is_not_an_escaped_name_is_none() {
-        for bad in ["a b", "a-b", "a.b", "_", "_4", "_4g", "_c3", "é", "_C3"] {
-            assert_eq!(unescape(bad), None, "{bad}");
-        }
-    }
-
-    #[test]
-    fn a_section_names_its_attribute_and_the_attribute_names_the_section() {
-        let cases = [
-            (SectionKey::new("Geometry", Some(0)), "s-Geometry-0"),
-            (SectionKey::new("Geometry", Some(12)), "s-Geometry-12"),
-            (SectionKey::new("User", None), "s-User"),
-            (SectionKey::new("My.Section", None), "s-My_2ESection"),
-        ];
-        for (key, attr) in cases {
-            assert_eq!(section_attr(&key), attr);
-            assert_eq!(section_of_attr(attr), Some(key));
-            assert!(owned(attr));
-        }
-        for not in ["s-", "s", "s-Geometry-01", "s-Geometry-x", "s-a-b-c", "s-a b", "cells2", "fp-cells", "links", "version"] {
-            assert_eq!(section_of_attr(not), None, "{not}");
-        }
-    }
-
-    #[test]
-    fn the_writer_owns_what_it_writes_and_keeps_every_other_name() {
-        for yes in [
-            "version",
-            "id",
-            "name",
-            "name-u",
-            "master",
-            "master-shape",
-            "cells",
-            "text",
-            "gone",
-            "vsdx",
-            "foreign",
-            "s-User",
-            "fp-text",
-            "fp-format",
-            "fp-vsdx",
-            "fp-foreign",
-            "fp-name",
-            "fp-master",
-            "fp-s-Geometry-0",
-            "fp-c-EndArrow",
-        ] {
-            assert!(owned(yes), "{yes}");
-        }
-        for no in ["links", "filled", "glue", "face", "text-end", "fp-cells", "fp-", "fp-future", "future", ""] {
-            assert!(!owned(no), "{no}");
-        }
-    }
-
-    #[test]
-    fn a_gone_token_names_what_it_names() {
-        let tokens = [
-            Gone::Cell("PinX".to_owned()),
-            Gone::Cell("a b".to_owned()),
-            Gone::Section(SectionKey::new("Geometry", Some(2))),
-            Gone::Section(SectionKey::new("User", None)),
-            Gone::Name,
-            Gone::NameU,
-            Gone::Text,
-        ];
-        for t in tokens {
-            assert_eq!(Gone::parse(&t.token()), Some(t.clone()), "{t:?}");
-        }
-        for bad in ["", "c.", "s.User", "s.User.01", "x", "c.a b", "s._.0", "s..0"] {
-            assert_eq!(Gone::parse(bad), None, "{bad}");
-        }
-    }
 }

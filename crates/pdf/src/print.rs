@@ -49,12 +49,6 @@ pub struct PrintOptions {
     pub color: PrintColor,
 }
 
-impl Default for PrintOptions {
-    fn default() -> PrintOptions {
-        PrintOptions { text: TextMode::AsText, title: None, compress: true, max_bytes: MAX_PRINT_BYTES, color: PrintColor::Color }
-    }
-}
-
 /// A finished print.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Printed {
@@ -63,6 +57,12 @@ pub struct Printed {
     pub sheets: usize,
     /// What was left out or drawn by a stand-in, summed over the sheets, as an export's list is.
     pub skipped: Vec<Skipped>,
+}
+
+impl Default for PrintOptions {
+    fn default() -> PrintOptions {
+        PrintOptions { text: TextMode::AsText, title: None, compress: true, max_bytes: MAX_PRINT_BYTES, color: PrintColor::Color }
+    }
 }
 
 /// A size in bytes as a person reads it: megabytes from a million, else kilobytes.

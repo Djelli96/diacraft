@@ -64,6 +64,40 @@ pub enum ArcFallback {
     Overflow,
 }
 
+/// An ellipse as a centre and two conjugate half-diameters: the point at parameter `t` is `center + u cos t + v sin t`. A circle of
+/// radius `r` is `u = (r, 0)` and `v = (0, r)`; an upright or turned ellipse has its half-axes for `u` and `v`; the `Ellipse` row's
+/// two points give any pair.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Conjugate {
+    pub center: Point,
+    pub u: Vec2,
+    pub v: Vec2,
+}
+
+impl Conjugate {
+    pub(crate) fn circle(center: Point, radius: f64) -> Conjugate {
+        Conjugate { center, u: Vec2::new(radius, 0.0), v: Vec2::new(0.0, radius) }
+    }
+
+    pub(crate) fn ellipse(arc: &EllipseArc) -> Conjugate {
+        let (sin, cos) = arc.rotation.sin_cos();
+        Conjugate { center: arc.center, u: Vec2::new(cos, sin) * arc.radii.x, v: Vec2::new(-sin, cos) * arc.radii.y }
+    }
+
+    fn point(&self, t: f64) -> Point {
+        self.center + self.u * t.cos() + self.v * t.sin()
+    }
+
+    /// The derivative of [`Conjugate::point`] by `t`.
+    fn tangent(&self, t: f64) -> Vec2 {
+        self.v * t.cos() - self.u * t.sin()
+    }
+
+    fn size(&self) -> f64 {
+        self.u.hypot().max(self.v.hypot())
+    }
+}
+
 /// The circular arc of an `ArcTo` from `start` to `end` with bow `bow` (with the sign rule) for a shape of `size`, or the reason it is a
 /// straight line: no chord (a chord at rounding noise is none, `rules::arc_chord_noise`), a bow too small a share of the chord to leave it,
 /// or numbers whose arithmetic overflows.
@@ -147,40 +181,6 @@ fn circumcircle(a: Point, b: Point, c: Point) -> Result<(Point, f64), ArcFallbac
     let center = Point::new(a.x + ux, a.y + uy);
     let radius = ux.hypot(uy);
     if center.is_finite() && radius.is_finite() { Ok((center, radius)) } else { Err(ArcFallback::Overflow) }
-}
-
-/// An ellipse as a centre and two conjugate half-diameters: the point at parameter `t` is `center + u cos t + v sin t`. A circle of
-/// radius `r` is `u = (r, 0)` and `v = (0, r)`; an upright or turned ellipse has its half-axes for `u` and `v`; the `Ellipse` row's
-/// two points give any pair.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Conjugate {
-    pub center: Point,
-    pub u: Vec2,
-    pub v: Vec2,
-}
-
-impl Conjugate {
-    pub(crate) fn circle(center: Point, radius: f64) -> Conjugate {
-        Conjugate { center, u: Vec2::new(radius, 0.0), v: Vec2::new(0.0, radius) }
-    }
-
-    pub(crate) fn ellipse(arc: &EllipseArc) -> Conjugate {
-        let (sin, cos) = arc.rotation.sin_cos();
-        Conjugate { center: arc.center, u: Vec2::new(cos, sin) * arc.radii.x, v: Vec2::new(-sin, cos) * arc.radii.y }
-    }
-
-    fn point(&self, t: f64) -> Point {
-        self.center + self.u * t.cos() + self.v * t.sin()
-    }
-
-    /// The derivative of [`Conjugate::point`] by `t`.
-    fn tangent(&self, t: f64) -> Vec2 {
-        self.v * t.cos() - self.u * t.sin()
-    }
-
-    fn size(&self) -> f64 {
-        self.u.hypot().max(self.v.hypot())
-    }
 }
 
 /// How many radians one cubic of an arc of this size may cover to stay within [`CURVE_TOLERANCE`].

@@ -23,6 +23,8 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "emscripten"))))]
+pub mod pipe;
 mod backend;
 mod error;
 pub mod filelist;
@@ -30,8 +32,6 @@ mod format;
 mod item;
 #[cfg(target_os = "macos")]
 mod mac;
-#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "emscripten"))))]
-pub mod pipe;
 mod service;
 pub mod system;
 pub mod text;

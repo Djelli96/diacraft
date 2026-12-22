@@ -21,6 +21,13 @@ use crate::draw::scan::Named;
 use crate::draw::worked::Worked;
 use crate::error::shown;
 
+/// What [`delete`] did.
+#[derive(Debug)]
+pub struct Deleted {
+    /// The data graphic's name, as the drawing spelled it.
+    pub name: String,
+    /// How many shapes had it, which no longer do.
+    pub shapes: usize,
 fn same_name(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
@@ -126,13 +133,6 @@ fn free_of_users(doc: &mut Document, name: &str) -> Result<usize, Problem> {
     Ok(count)
 }
 
-/// What [`delete`] did.
-#[derive(Debug)]
-pub struct Deleted {
-    /// The data graphic's name, as the drawing spelled it.
-    pub name: String,
-    /// How many shapes had it, which no longer do.
-    pub shapes: usize,
 }
 
 /// Deletes the data graphic `name`.

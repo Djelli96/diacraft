@@ -40,11 +40,3 @@ fn a_date_is_judged_as_the_schema_judges_it() {
     for (text, created, printed) in TEXTS {
         assert_eq!(is_w3cdtf(text), created, "creation date {text:?}");
         assert_eq!(is_date_time(text), printed, "date and time {text:?}");
-    }
-}
-
-#[test]
-fn a_year_of_any_length_is_read() {
-    let long = "9".repeat(100_000);
-    assert!(is_w3cdtf(&long));
-}

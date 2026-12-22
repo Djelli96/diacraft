@@ -31,16 +31,31 @@ pub(crate) struct ClipSet {
     pub parts: Vec<RPart>,
 }
 
+/// Why two clips were not combined.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ClipError {
+    /// The parts cannot make this combination (a union of clips that are each an intersection).
+    Cannot,
+    /// The result would hold more parts or points than a clip may (`MAX_CLIP_PARTS`, `MAX_CLIP_POINTS`): the caps.
+    TooBig,
+}
+
+/// How a new region meets the clip (EMF `RGN_*` 1 to 5 and EMF+ `CombineMode` 0 to 5, in one set).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mode {
+    /// The new region replaces the clip.
+    Replace,
+    /// The points in both.
+    And,
+    /// The points in either.
+    Or,
+    /// The points in one and not both.
+    Xor,
+    /// The clip, less the region.
+    Exclude,
+    /// The region, less the clip.
+    Complement,
 pub(crate) type Clip = Rc<ClipSet>;
-
-pub(crate) fn unbounded() -> Clip {
-    Rc::new(ClipSet::default())
-}
-
-/// A clip that lets nothing through.
-pub(crate) fn nothing() -> Clip {
-    Rc::new(ClipSet { parts: vec![RPart { part: ClipPart { path: Path::default(), even_odd: false }, rect: None }] })
-}
 
 impl ClipSet {
     pub fn is_unbounded(&self) -> bool {
@@ -56,6 +71,15 @@ impl ClipSet {
     pub fn points(&self) -> u64 {
         self.parts.iter().map(|p| path_points(&p.part.path)).sum()
     }
+}
+
+pub(crate) fn unbounded() -> Clip {
+    Rc::new(ClipSet::default())
+}
+
+/// A clip that lets nothing through.
+pub(crate) fn nothing() -> Clip {
+    Rc::new(ClipSet { parts: vec![RPart { part: ClipPart { path: Path::default(), even_odd: false }, rect: None }] })
 }
 
 pub(crate) fn path_points(path: &Path) -> u64 {
@@ -139,15 +163,6 @@ pub(crate) fn single(part: RPart) -> Clip {
     Rc::new(ClipSet { parts: vec![part] })
 }
 
-/// Why two clips were not combined.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ClipError {
-    /// The parts cannot make this combination (a union of clips that are each an intersection).
-    Cannot,
-    /// The result would hold more parts or points than a clip may (`MAX_CLIP_PARTS`, `MAX_CLIP_POINTS`): the caps.
-    TooBig,
-}
-
 /// A combination's answer, with a clip past the caps noted on the budget as a cap reached.
 pub(crate) fn capped<T>(cv: &mut crate::canvas::Canvas, answer: Result<T, ClipError>) -> Result<T, ClipError> {
     if answer.as_ref().err() == Some(&ClipError::TooBig) {
@@ -224,21 +239,6 @@ pub(crate) fn intersect(a: &ClipSet, b: &ClipSet) -> Result<Clip, ClipError> {
     Ok(Rc::new(ClipSet { parts }))
 }
 
-/// How a new region meets the clip (EMF `RGN_*` 1 to 5 and EMF+ `CombineMode` 0 to 5, in one set).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Mode {
-    /// The new region replaces the clip.
-    Replace,
-    /// The points in both.
-    And,
-    /// The points in either.
-    Or,
-    /// The points in one and not both.
-    Xor,
-    /// The clip, less the region.
-    Exclude,
-    /// The region, less the clip.
-    Complement,
 }
 
 /// The complement of one part: everything, with the part cut out by the odd-crossings rule.

@@ -6,6 +6,18 @@
 //! from 38 (the arrangement OpenDocument's Part 2, 3.3, describes for its own `mimetype`). [`sniff`] reads those places and nothing else, so it costs the same
 //! on a file of a kilobyte and one of a gigabyte, and a file manager's magic rule can say the same.
 
+/// The first part of every media type of a `.diacraft` file: a file whose `mimetype` starts with it is recognised as one (2.3).
+pub(crate) const MEDIA_TYPE_PREFIX: &str = "application/vnd.diacraft.";
+/// The format version this build writes, `major.minor` (5.1): **1.1**, the version the public spec specifies. A file of a higher minor of major 1 is opened;
+/// a file of another major is refused in words.
+pub const FORMAT: (u32, u32) = (1, 1);
+
+/// The deflate level every entry of a package is written at: one fixed level, so that the same model gives the same bytes (2.9). A level for speed over size
+/// is [`diacraft_container::zip::ArchiveWriter::add_at_level`]'s to take, and a change of it changes every file's bytes and not what they hold.
+pub const DEFLATE_LEVEL: u32 = 6;
+
+/// Flag bit 3 of a ZIP entry: the checksum and the sizes are in a data descriptor after the data.
+const DATA_DESCRIPTOR: u16 = 0x0008;
 /// The kinds of file: what the package holds (1.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -17,8 +29,17 @@ pub enum Kind {
     Template,
 }
 
-/// The first part of every media type of a `.diacraft` file: a file whose `mimetype` starts with it is recognised as one (2.3).
-pub(crate) const MEDIA_TYPE_PREFIX: &str = "application/vnd.diacraft.";
+/// What the first entry of a file says it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Sniffed {
+    /// Not a `.diacraft` file: the first entry is not a stored `mimetype` with no extra field that starts with [`MEDIA_TYPE_PREFIX`].
+    No,
+    /// A `.diacraft` file of a kind this build knows.
+    Kind(Kind),
+    /// A file that starts as a `.diacraft` file does and names a kind this build does not know.
+    UnknownKind,
+}
+
 
 impl Kind {
     /// Every kind, in the order of the spec's table.
@@ -63,25 +84,6 @@ impl Kind {
     }
 }
 
-/// The format version this build writes, `major.minor` (5.1): **1.1**, the version the public spec specifies. A file of a higher minor of major 1 is opened;
-/// a file of another major is refused in words.
-pub const FORMAT: (u32, u32) = (1, 1);
-
-/// The deflate level every entry of a package is written at: one fixed level, so that the same model gives the same bytes (2.9). A level for speed over size
-/// is [`diacraft_container::zip::ArchiveWriter::add_at_level`]'s to take, and a change of it changes every file's bytes and not what they hold.
-pub const DEFLATE_LEVEL: u32 = 6;
-
-/// What the first entry of a file says it is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Sniffed {
-    /// Not a `.diacraft` file: the first entry is not a stored `mimetype` with no extra field that starts with [`MEDIA_TYPE_PREFIX`].
-    No,
-    /// A `.diacraft` file of a kind this build knows.
-    Kind(Kind),
-    /// A file that starts as a `.diacraft` file does and names a kind this build does not know.
-    UnknownKind,
-}
-
 /// The bytes at fixed places: the local header's signature, flags, method, sizes, name length and extra length, then the name and the data.
 pub(crate) fn sniff_bytes(bytes: &[u8]) -> Sniffed {
     let u16_at = |at: usize| bytes.get(at..at + 2).and_then(|b| <[u8; 2]>::try_from(b).ok()).map(u16::from_le_bytes);
@@ -113,8 +115,6 @@ pub(crate) fn sniff_bytes(bytes: &[u8]) -> Sniffed {
     Kind::from_media_type(text).map_or(Sniffed::UnknownKind, Sniffed::Kind)
 }
 
-/// Flag bit 3 of a ZIP entry: the checksum and the sizes are in a data descriptor after the data.
-const DATA_DESCRIPTOR: u16 = 0x0008;
 
 /// The kind of a `mimetype` whose data (from `rest`'s start) is followed by a data descriptor: the kind whose media type is there **and is followed by a descriptor that states
 /// its length** for both sizes, with the descriptor's signature (`PK\x07\x08`) or without it (the checksum, then the two sizes). A text that starts as a media type of this

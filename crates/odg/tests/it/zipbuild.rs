@@ -73,14 +73,6 @@ impl Item {
     }
 }
 
-fn u16le(out: &mut Vec<u8>, v: u16) {
-    out.extend_from_slice(&v.to_le_bytes());
-}
-
-fn u32le(out: &mut Vec<u8>, v: u32) {
-    out.extend_from_slice(&v.to_le_bytes());
-}
-
 /// An archive of `items` in order, closed by a plain end record.
 pub fn build(items: &[Item]) -> Vec<u8> {
     build_listed(items, false)

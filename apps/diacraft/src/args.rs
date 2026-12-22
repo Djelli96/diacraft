@@ -35,59 +35,6 @@ const MOST_SHOWN: usize = 64;
 /// The flag that lets `window.followLink` open an address.
 pub const OPEN_LINKS_FLAG: &str = "--automation-open-links";
 
-/// The port the documentation and the examples use. Sibling craft apps default to 7979.
-pub const DEFAULT_CONTROL_PORT: u16 = 7997;
-
-/// What to do, as the command line says.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Action {
-    /// Start the app.
-    Run(Options),
-    /// Print the version and exit.
-    Version,
-    /// Print [`USAGE`] and exit.
-    Help,
-}
-
-/// What a start of the app is asked for.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Options {
-    /// The port of the control server, if one was asked for.
-    pub control_port: Option<u16>,
-    /// The drawing to open, if one was named.
-    pub path: Option<String>,
-    /// The folders the control channel may read and write: the flags' (or, for a kind that has none, the environment's). Empty: any path the person can reach.
-    pub roots: RootRequest,
-    /// `--reset-graphics`: forget the adapters earlier starts left out before this start tests any.
-    pub reset_graphics: bool,
-    /// `--automation-open-links`: `window.followLink` may open an address.
-    pub open_links: bool,
-    /// The language to start the window in (`--lang`, else `DIACRAFT_LANG`): `auto` or an offered code; `None` leaves the person's setting.
-    pub language: Option<String>,
-}
-
-/// The environment variables the command line reads (`DIACRAFT_CONTROL_PORT`, `DIACRAFT_AUTOMATION_READ_ROOT`, `DIACRAFT_AUTOMATION_WRITE_ROOT`, `DIACRAFT_LANG`);
-/// `None`: not set.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Environment {
-    pub control_port: Option<OsString>,
-    pub read_roots: Option<OsString>,
-    pub write_roots: Option<OsString>,
-    pub language: Option<OsString>,
-}
-
-impl Environment {
-    /// The variables of this process.
-    pub fn of_process() -> Environment {
-        Environment {
-            control_port: std::env::var_os("DIACRAFT_CONTROL_PORT"),
-            read_roots: std::env::var_os(READ_ENV),
-            write_roots: std::env::var_os(WRITE_ENV),
-            language: std::env::var_os("DIACRAFT_LANG"),
-        }
-    }
-}
-
 /// `diacraft --help`.
 pub const USAGE: &str = "\
 Usage: diacraft [options] [FILE]
@@ -160,6 +107,56 @@ Environment:
                           Graphics (dx12):hang. Start again to see the adapter left out, and use
                           --reset-graphics to test it again. Leave it unset otherwise
 ";
+
+/// What to do, as the command line says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Start the app.
+    Run(Options),
+    /// Print the version and exit.
+    Version,
+    /// Print [`USAGE`] and exit.
+    Help,
+}
+
+/// What a start of the app is asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Options {
+    /// The port of the control server, if one was asked for.
+    pub control_port: Option<u16>,
+    /// The drawing to open, if one was named.
+    pub path: Option<String>,
+    /// The folders the control channel may read and write: the flags' (or, for a kind that has none, the environment's). Empty: any path the person can reach.
+    pub roots: RootRequest,
+    /// `--reset-graphics`: forget the adapters earlier starts left out before this start tests any.
+    pub reset_graphics: bool,
+    /// `--automation-open-links`: `window.followLink` may open an address.
+    pub open_links: bool,
+    /// The language to start the window in (`--lang`, else `DIACRAFT_LANG`): `auto` or an offered code; `None` leaves the person's setting.
+    pub language: Option<String>,
+}
+
+/// The environment variables the command line reads (`DIACRAFT_CONTROL_PORT`, `DIACRAFT_AUTOMATION_READ_ROOT`, `DIACRAFT_AUTOMATION_WRITE_ROOT`, `DIACRAFT_LANG`);
+/// `None`: not set.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Environment {
+    pub control_port: Option<OsString>,
+    pub read_roots: Option<OsString>,
+    pub write_roots: Option<OsString>,
+    pub language: Option<OsString>,
+}
+
+impl Environment {
+    /// The variables of this process.
+    pub fn of_process() -> Environment {
+        Environment {
+            control_port: std::env::var_os("DIACRAFT_CONTROL_PORT"),
+            read_roots: std::env::var_os(READ_ENV),
+            write_roots: std::env::var_os(WRITE_ENV),
+            language: std::env::var_os("DIACRAFT_LANG"),
+        }
+    }
+}
 
 /// Reads the command line (without the program name) and the `DIACRAFT_CONTROL_PORT` variable: [`parse_with`] with no other variable set.
 pub fn parse(args: impl IntoIterator<Item = String>, env_port: Option<OsString>) -> Result<Action, String> {
@@ -235,11 +232,16 @@ pub fn parse_with(args: impl IntoIterator<Item = String>, env: Environment) -> R
     }
     if control_port.is_none() {
         control_port = match env.control_port.filter(|v| !v.is_empty()) {
-            Some(value) => Some(port("DIACRAFT_CONTROL_PORT", Some(&value.to_string_lossy()))?),
-            None => None,
+        Some(value) => Some(port("DIACRAFT_CONTROL_PORT", Some(&value.to_string_lossy()))?),
+        None => None,
         };
     }
     // The flags are the control channel's: with none, a flag asks for what the program does not do, and nothing is ignored. The variables are not asked for by this start.
+        Some(value) => Some(language_code("DIACRAFT_LANG", Some(&value.to_string_lossy()))?),
+        None => None,
+        };
+    }
+    Ok(Action::Run(Options { control_port, path, roots, reset_graphics, open_links, language }))
     if control_port.is_none() && !roots.is_empty() {
         return Err(format!(
             "{READ_FLAG} and {WRITE_FLAG} keep the control channel to folders, and there is no control channel: give --control <port> (or set DIACRAFT_CONTROL_PORT)"
@@ -253,11 +255,6 @@ pub fn parse_with(args: impl IntoIterator<Item = String>, env: Environment) -> R
     let roots = roots.with_environment(env.read_roots.as_deref(), env.write_roots.as_deref());
     if language.is_none() {
         language = match env.language.filter(|v| !v.is_empty()) {
-            Some(value) => Some(language_code("DIACRAFT_LANG", Some(&value.to_string_lossy()))?),
-            None => None,
-        };
-    }
-    Ok(Action::Run(Options { control_port, path, roots, reset_graphics, open_links, language }))
 }
 
 /// The value of `--lang <code>` or `--lang=<code>` at `arg`: `None` when `arg` is not that flag, `Some(None)` when nothing follows it.

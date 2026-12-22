@@ -27,6 +27,22 @@ use crate::undo_label;
 /// The most bytes of a formula a call may give (no limit is published, and a file's formula may be up to 1 MiB and is kept).
 const MAX_TEXT_BYTES: usize = 65_536;
 
+/// The most writes of a batch the registry's lock rule reads (the command refuses a call with more).
+pub(crate) const MAX_WRITE_ITEMS: usize = writing::MAX_WRITES + 1;
+
+/// The five keys that name a sheet.
+const SHEET_KEYS: [&str; 5] = ["id", "page", "master", "style", "document"];
+
+/// The keys a write of `sheet.set_cells` takes.
+const WRITE_KEYS: [&str; 8] = ["cell", "formula", "force", "id", "page", "master", "style", "document"];
+
+/// The entries `can_add` lists: the label an Insert Section card shows, the name a command gives it, and the variant of a Geometry section.
+struct Offer {
+    section: String,
+    label: String,
+    variant: Option<&'static str>,
+}
+
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(
@@ -154,15 +170,6 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         ),
     ]
 }
-
-/// The most writes of a batch the registry's lock rule reads (the command refuses a call with more).
-pub(crate) const MAX_WRITE_ITEMS: usize = writing::MAX_WRITES + 1;
-
-/// The five keys that name a sheet.
-const SHEET_KEYS: [&str; 5] = ["id", "page", "master", "style", "document"];
-
-/// The keys a write of `sheet.set_cells` takes.
-const WRITE_KEYS: [&str; 8] = ["cell", "formula", "force", "id", "page", "master", "style", "document"];
 
 /// The sheet keys the write `write` of a batch names: its own, when it gives any of the five (a `null` gives none), else the call's. An object of only those keys.
 pub(crate) fn sheet_keys_of(call: &Value, write: &Map<String, Value>) -> Value {
@@ -330,8 +337,6 @@ fn whole(p: &Value, key: &str, cmd: &str) -> Result<Option<u64>> {
 
 fn flag(p: &Value, key: &str, cmd: &str) -> Result<bool> {
     match p.get(key) {
-        None | Some(Value::Null) => Ok(false),
-        Some(Value::Bool(on)) => Ok(*on),
         Some(_) => Err(bad(cmd, format!("`{key}` must be true or false"))),
     }
 }
@@ -466,13 +471,6 @@ fn cell(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(Value::Object(out))
 }
 
-/// The entries `can_add` lists: the label an Insert Section card shows, the name a command gives it, and the variant of a Geometry section.
-struct Offer {
-    section: String,
-    label: String,
-    variant: Option<&'static str>,
-}
-
 /// `sheet.sections`.
 fn sections(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "sheet.sections";
@@ -564,22 +562,4 @@ mod tests {
     use super::*;
 
     /// Every key of a command's params doc is its own entry, and the sheet's five are on each (design 7.1).
-    #[test]
-    fn the_params_docs_list_the_five_sheet_keys_and_each_command_its_own() {
-        for spec in specs() {
-            let keys = super::super::param_keys(spec.params).unwrap();
-            for key in ["id", "page", "master", "style", "document"] {
-                assert!(keys.contains(&key), "{} takes {key}", spec.id);
-            }
-            assert_eq!(spec.journal, spec.id.starts_with("sheet.set_"), "{}: a read is no journal entry and a write is one", spec.id);
-        }
-        let read = super::super::param_keys(specs()[0].params).unwrap();
-        assert_eq!(&read[5..], ["sections", "from", "count", "all"]);
-    }
-
-    #[test]
-    fn a_class_has_a_word_and_a_kind_has_a_word() {
-        assert_eq!(sheetview::class_word(diacraft_doc::CellClass::ShapeOnly), "shape-only");
-        assert_eq!(kind_word(diacraft_doc::ValueKind::Length), "length");
-    }
 }

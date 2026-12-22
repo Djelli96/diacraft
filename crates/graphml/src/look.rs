@@ -42,11 +42,6 @@ pub struct Line {
     pub width: f64,
 }
 
-impl Line {
-    /// The line of an outline or an edge the file says nothing of.
-    const USUAL: Line = Line { colour: Rgba::BLACK, dash: Some(Dash::Solid), width: 1.0 };
-}
-
 /// The look of a node.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NodeLook {
@@ -57,9 +52,6 @@ pub struct NodeLook {
     pub fill: Option<Rgba>,
     pub line: Line,
 }
-
-/// A point of the plane in the file's units.
-pub type Point = (f64, f64);
 
 /// The path of an edge: where it starts and ends, from the centres of its two nodes, and the points between, which are places of the plane. y is down.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -76,6 +68,14 @@ pub struct EdgeLook {
     pub line: Line,
     /// The marks at the source and the target, as the model numbers them. `None` when the file says nothing of them.
     pub marks: Option<(u8, u8)>,
+}
+
+/// A point of the plane in the file's units.
+pub type Point = (f64, f64);
+
+impl Line {
+    /// The line of an outline or an edge the file says nothing of.
+    const USUAL: Line = Line { colour: Rgba::BLACK, dash: Some(Dash::Solid), width: 1.0 };
 }
 
 /// The line `el` describes.

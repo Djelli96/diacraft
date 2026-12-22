@@ -12,6 +12,56 @@ const BLOCKS: [&str; 12] = ["p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5"
 /// Elements whose text is not shown.
 const UNSHOWN: [&str; 4] = ["head", "style", "script", "title"];
 
+/// The text so far, with each run of white space one space, and none at the ends of a line.
+#[derive(Default)]
+struct Shown {
+    text: String,
+    /// White space was passed since the last character of the line.
+    gap: bool,
+}
+
+impl Shown {
+    fn add(&mut self, raw: &str) {
+        let text: Cow<'_, str> = entity::unescape(raw);
+        for c in text.chars() {
+            // A space that does not break is a character like any other.
+            if c.is_ascii_whitespace() {
+                self.gap = true;
+                continue;
+            }
+            if self.gap && !self.at_line_start() {
+                self.text.push(' ');
+            }
+            self.gap = false;
+            self.text.push(c);
+        }
+    }
+
+    fn at_line_start(&self) -> bool {
+        self.text.is_empty() || self.text.ends_with('\n')
+    }
+
+    fn end_line(&mut self) {
+        self.text.push('\n');
+        self.gap = false;
+    }
+
+    /// Ends the line unless it has just ended, as one element that ends inside another does.
+    fn end_block(&mut self) {
+        if !self.at_line_start() {
+            self.end_line();
+        }
+        self.gap = false;
+    }
+
+    fn finish(mut self) -> String {
+        while self.text.ends_with('\n') {
+            self.text.pop();
+        }
+        self.text
+    }
+}
+
 pub(super) fn is_html(text: &str) -> bool {
     const START: &str = "<html>";
     text.trim_start().get(..START.len()).is_some_and(|start| start.eq_ignore_ascii_case(START))
@@ -67,56 +117,6 @@ pub(super) fn text(html: &str) -> String {
         shown.add(rest);
     }
     shown.finish()
-}
-
-/// The text so far, with each run of white space one space, and none at the ends of a line.
-#[derive(Default)]
-struct Shown {
-    text: String,
-    /// White space was passed since the last character of the line.
-    gap: bool,
-}
-
-impl Shown {
-    fn add(&mut self, raw: &str) {
-        let text: Cow<'_, str> = entity::unescape(raw);
-        for c in text.chars() {
-            // A space that does not break is a character like any other.
-            if c.is_ascii_whitespace() {
-                self.gap = true;
-                continue;
-            }
-            if self.gap && !self.at_line_start() {
-                self.text.push(' ');
-            }
-            self.gap = false;
-            self.text.push(c);
-        }
-    }
-
-    fn at_line_start(&self) -> bool {
-        self.text.is_empty() || self.text.ends_with('\n')
-    }
-
-    fn end_line(&mut self) {
-        self.text.push('\n');
-        self.gap = false;
-    }
-
-    /// Ends the line unless it has just ended, as one element that ends inside another does.
-    fn end_block(&mut self) {
-        if !self.at_line_start() {
-            self.end_line();
-        }
-        self.gap = false;
-    }
-
-    fn finish(mut self) -> String {
-        while self.text.ends_with('\n') {
-            self.text.pop();
-        }
-        self.text
-    }
 }
 
 #[cfg(test)]

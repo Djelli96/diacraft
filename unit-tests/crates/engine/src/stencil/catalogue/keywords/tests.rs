@@ -1,0 +1,44 @@
+use super::*;
+
+/// Every master of the five stencils this table was written for has words of its own, here or in a family's table (a family adds masters to them and says their words), and the table
+/// holds no entry for a master that does not exist.
+#[test]
+fn the_masters_of_the_five_first_stencils_have_search_words_and_no_entry_is_dead() {
+    for id in ["basic", "flowchart", "decorative", "arrows", "gane-sarson"] {
+        let stencil = crate::stencil::builtin_stencil(id).expect("a built-in stencil");
+        for master in stencil.masters() {
+            assert!(!crate::stencil::catalogue::current().keywords(master.id).is_empty(), "{} has no search words", master.id);
+        }
+    }
+}
+
+#[test]
+fn a_master_the_table_does_not_know_has_none() {
+    assert_eq!(of("no-such-master"), "");
+}
+
+#[test]
+fn keywords_of_asks_the_family_table_for_an_id_with_its_prefix() {
+    let families: [(&str, Table); 2] = [("uml-class", |_| "from the uml table"), ("c4", |id| if id == "c4.person" { "human user" } else { "" })];
+    assert_eq!(of_in(&families, "uml-class.class"), "from the uml table");
+    assert_eq!(of_in(&families, "c4.person"), "human user");
+    assert_eq!(of_in(&families, "c4.other"), "", "the family's table answers, whatever it says");
+    // The prefix is the whole part before the first dot: another stencil's name that begins with it is not the family.
+    assert_eq!(of_in(&families, "uml-class2.class"), "");
+    assert_eq!(of_in(&families, "uml.class"), "");
+    // An id with no family is looked up in the table of the first seven stencils.
+    assert_eq!(of_in(&families, "rectangle"), "box rectangular block");
+    assert_eq!(of_in(&families, "gane-sarson.process"), "transform function bubble");
+    assert_eq!(of_in(&[], "uml-class.class"), "");
+    assert_eq!(of_in(&families, ""), "");
+}
+
+#[test]
+fn every_family_of_the_second_batch_is_a_stencil_of_the_catalogue() {
+    // The stencils of the families say their words in their own tables (`family::Family::keywords`).
+    let added = |id: &str| crate::stencil::family::FAMILIES.iter().any(|f| f.stencils.iter().any(|s| s.id == id));
+    for (id, _) in FAMILIES {
+        assert!(registered.contains(&id), "{id} is no registered stencil");
+    }
+    assert_eq!(FAMILIES.len(), registered.len() - 7, "every stencil after the first seven has a table");
+}

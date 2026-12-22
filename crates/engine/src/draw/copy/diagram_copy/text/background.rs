@@ -1,0 +1,27 @@
+
+/// The colour of the block's background (`TextBkgnd`), as the renderer reads it: a `#RRGGBB`, or a colour of the drawing's table one less than the number; 0 and 255 are none.
+    let addr = CellAddr::direct("TextBkgnd");
+    let resolver = reader.resolver();
+    let found = resolver.resolve(sheet, &addr)?;
+    let found = if found.value.cell.is_none() && !found.holds_unsaved_formula() { resolver.root_standin(sheet, &addr, &found)? } else { found };
+    let value = found
+        .value
+        .cell
+        .and_then(|cell| cell.value.as_ref())
+        .filter(|_| !reader.worked().needs_working_out(sheet, &addr, &found) && !found.reads_theme());
+    let read = match value {
+        Some(value) => {
+            let text = value.text();
+            if text.starts_with('#') {
+                return diacraft_color::Rgba::from_hex(text).map(|c| format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b));
+            }
+            value.number()
+        }
+        None => match diacraft_render::read_cell(reader.doc(), sheet, &addr) {
+            diacraft_render::CellValue::Color(c) => return Some(format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b)),
+            diacraft_render::CellValue::Num(n) => Some(n),
+            _ => None,
+        },
+    };
+    let n = read.filter(|n| n.is_finite() && *n != 0.0 && *n != 255.0 && (1.0..1.0e9).contains(n))?;
+    reader.doc().color(n.round() as i64 - 1).map(|c| format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b))

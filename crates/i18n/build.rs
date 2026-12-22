@@ -19,6 +19,13 @@ const KEYS: &[&str] = &["name", "scripts", "rtl", "app", "site", "model", "trans
 /// The most characters of a language's name.
 const MOST_NAME_CHARS: usize = 64;
 
+/// One offered language, as the table is written.
+struct Offered {
+    code: String,
+    name: String,
+    rtl: bool,
+    scripts: Vec<String>,
+    ai: bool,
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     if let Err(message) = run() {
@@ -49,13 +56,6 @@ fn run() -> Result<(), String> {
     fs::write(out.join("languages.rs"), generated(&offered, carried)).map_err(|e| format!("cannot write the table: {e}"))
 }
 
-/// One offered language, as the table is written.
-struct Offered {
-    code: String,
-    name: String,
-    rtl: bool,
-    scripts: Vec<String>,
-    ai: bool,
 }
 
 fn offered_language(code: &str, language: &Table, tree: &Path) -> Result<Offered, String> {

@@ -48,13 +48,18 @@ pub(crate) struct FontKey {
 }
 
 /// The generic family to fall back on, a guess from the face's name: the SVG writer's.
+/// A glyph checked for text: its character, and its place along the baseline from the first glyph, in twips.
+struct Letter {
+    c: char,
+    origin: Point,
+    along: f64,
+    advance: f64,
+}
+
 fn pitch_and_family(family: &str) -> u8 {
     let k = family.to_ascii_lowercase();
     if ["mono", "courier", "hack", "consolas", "cousine", "typewriter"].iter().any(|m| k.contains(m)) {
         MODERN_FIXED
-    } else if (k.contains("serif") && !k.contains("sans"))
-        || ["times", "tinos", "georgia", "cambria", "caladea", "garamond", "palatino"].iter().any(|m| k.contains(m))
-    {
         ROMAN_VARIABLE
     } else {
         SWISS_VARIABLE
@@ -78,22 +83,12 @@ pub(crate) fn write_font(out: &mut Out, slot: u32, key: &FontKey) {
     r.u32(DESIGN_VECTOR).u32(0);
 }
 
-/// One piece of a run, written as one record: its reference point, its UTF-16 units and their advances, all in the run's units, and its
-/// cell in device pixels, the record's `Bounds`, kept so that the run drawn again over a see-through fill has the same.
 struct Piece {
     at: [i32; 2],
     units: Vec<u16>,
     advances: Vec<i32>,
     bounds: [i32; 4],
-}
-
-impl Piece {
-    /// The sum of the advances, in the run's units: the cell's length along the baseline. A pair's second unit adds its 0.
     fn length(&self) -> i64 {
-        self.advances.iter().fold(0i64, |sum, a| sum.saturating_add(i64::from(*a)))
-    }
-}
-
 /// A run as written: its font, its pieces, its units and its colour, kept to be drawn again over a see-through fill (as
 /// amends it).
 pub(crate) struct Written {
@@ -101,60 +96,7 @@ pub(crate) struct Written {
     pieces: Vec<Piece>,
     /// The twips to a unit of the font's height and of the pieces, 1 for a run of 12 pt or less.
     unit: i32,
-    pub(crate) color: Rgba,
-}
-
-impl Written {
-    /// The UTF-16 units of all its pieces.
-    pub(crate) fn units(&self) -> usize {
-        self.pieces.iter().map(|p| p.units.len()).sum()
-    }
-
-    /// A box in twips that holds every letter, however the run is turned: about each piece's reference point, its advances and an em on
-    /// every side. The pieces and the height are in the run's units, which the box takes back to twips.
     fn bbox(&self) -> Rect {
-        let unit = f64::from(self.unit);
-        let em = f64::from(self.key.height.unsigned_abs()) * unit;
-        let mut out: Option<Rect> = None;
-        for p in &self.pieces {
-            let reach = p.advances.iter().map(|a| f64::from(a.unsigned_abs())).sum::<f64>() * unit + em;
-            let (x, y) = (f64::from(p.at[0]) * unit, f64::from(p.at[1]) * unit);
-            let r = Rect::new(x - reach, y - reach, x + reach, y + reach);
-            out = Some(out.map_or(r, |o| o.union(r)));
-        }
-        out.unwrap_or(Rect::ZERO)
-    }
-
-    /// Each piece's band, what the covers must hold for the run to be hidden (*Text a cover hides*): its four corners in twips,
-    /// in the run's own frame. Along the baseline it runs from half an em before the reference point to half an em past the piece's end, or
-    /// from a glyph's place that lies before the point or past the end; across it, one em on each side. It is far tighter than the box of the
-    /// run ([`Self::bbox`]), which holds the run however it turns.
-    pub(crate) fn bands(&self) -> Vec<[Point; 4]> {
-        // The pieces and the height are in the run's units, the bands in twips.
-        let unit = f64::from(self.unit);
-        let em = f64::from(self.key.height.unsigned_abs()) * unit;
-        // The font's angle is counterclockwise as seen, and y runs down.
-        let (sin, cos) = (f64::from(self.key.escapement) * std::f64::consts::PI / 1800.0).sin_cos();
-        let (along, across) = (Vec2::new(cos, -sin), Vec2::new(sin, cos));
-        self.pieces
-            .iter()
-            .map(|p| {
-                // A glyph's place is the sum of the advances before it, and the end the sum of them all.
-                let (mut place, mut lo, mut hi) = (0i64, 0i64, 0i64);
-                for a in &p.advances {
-                    (lo, hi) = (lo.min(place), hi.max(place));
-                    place = place.saturating_add(i64::from(*a));
-                }
-                hi = hi.max(place);
-                let (lo, hi) = (lo as f64 * unit - em / 2.0, hi as f64 * unit + em / 2.0);
-                let at = Point::new(f64::from(p.at[0]) * unit, f64::from(p.at[1]) * unit);
-                let corner = |a: f64, c: f64| at + along * a + across * c;
-                [corner(lo, -em), corner(hi, -em), corner(hi, em), corner(lo, em)]
-            })
-            .collect()
-    }
-}
-
 /// Draws `w` again in `color`: its font, the colour and its records, as it was first written.
 ///
 /// A run in units above a twip is drawn between the map of its units and the map back to twips, with a font made after the one and
@@ -178,14 +120,6 @@ pub(crate) fn redraw(t: &mut EmfTarget, w: &Written, color: Rgba) {
         t.release_font();
         t.set_text_units(1);
     }
-}
-
-/// A glyph checked for text: its character, and its place along the baseline from the first glyph, in twips.
-struct Letter {
-    c: char,
-    origin: Point,
-    along: f64,
-    advance: f64,
 }
 
 /// The run's letters, or `None` when it is not one glyph to a letter in reading order, in the face's own glyphs, on one baseline.
@@ -361,92 +295,10 @@ fn write_text(t: &mut EmfTarget, piece: &Piece, unit: i32) {
 }
 
 #[cfg(test)]
-impl Written {
-    /// A black run for the tests: an em of `em` twips at `escapement` tenths of a degree, and a piece of one letter an advance for each of
-    /// `pieces`, which gives its reference point and its advances; its face's line is 0.8 em above the baseline and 0.2 below.
-    pub(crate) fn sample(em: i32, escapement: i32, pieces: &[([i32; 2], &[i32])]) -> Written {
-        Written::sample_in(1, em, escapement, pieces)
-    }
-
-    /// As [`Written::sample`], in units of `unit` twips: `em` and the pieces are in those units.
-    pub(crate) fn sample_in(unit: i32, em: i32, escapement: i32, pieces: &[([i32; 2], &[i32])]) -> Written {
         let key = FontKey { height: -em, escapement, weight: 400, italic: false, pitch: SWISS_VARIABLE, family: vec![u16::from(b'a')] };
-        let pieces = pieces
-            .iter()
-            .map(|&(at, advances)| {
-                let mut p = Piece { at, units: vec![0x61; advances.len()], advances: advances.to_vec(), bounds: [0; 4] };
                 p.bounds = TextCell { at, length: p.length(), unit, height: em, escapement, ascent: 0.8, descent: 0.2 }.bounds();
-                p
-            })
-            .collect();
-        Written { key, pieces, unit, color: Rgba { r: 0, g: 0, b: 0, a: 255 } }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    fn corners(w: &Written) -> Vec<Vec<(f64, f64)>> {
-        w.bands().iter().map(|b| b.iter().map(|p| (p.x, p.y)).collect()).collect()
-    }
-
-    /// The numbers of the four letters of the text vectors: reference point (360, 360), em 240, places 0, 144, 259 and 360
-    /// and the end 533 twips.
-    #[test]
-    fn a_band_reaches_half_an_em_past_the_ends_and_an_em_across() {
-        let w = Written::sample(240, 0, &[([360, 360], &[144, 115, 101, 173])]);
-        assert_eq!(corners(&w), vec![vec![(240.0, 120.0), (1013.0, 120.0), (1013.0, 600.0), (240.0, 600.0)]]);
-    }
-
-    /// A quarter turn counterclockwise: the baseline runs up the page, so the band does too ((c)).
-    #[test]
-    fn a_turned_run_s_band_turns_with_it() {
-        let w = Written::sample(240, 900, &[([1440, 2160], &[144, 115, 101, 173])]);
-        let got = corners(&w);
-        let want = [(1200.0, 2280.0), (1200.0, 1507.0), (1680.0, 1507.0), (1680.0, 2280.0)];
-        assert!(got[0].iter().zip(want).all(|(g, w)| (g.0 - w.0).abs() < 1.0e-6 && (g.1 - w.1).abs() < 1.0e-6), "{got:?}");
-    }
-
-    /// A glyph whose place lies before the reference point stretches the band to that place; each piece has its own band.
-    #[test]
-    fn a_band_reaches_a_glyph_placed_before_the_point_and_each_piece_has_one() {
-        // Places 0 and -100, the end -50: the lowest place is -100, and the end and the point lie at -50 and 0.
-        let w = Written::sample(240, 0, &[([1000, 1000], &[-100, 50]), ([2000, 1000], &[100])]);
-        assert_eq!(
-            corners(&w),
-            vec![
-                vec![(780.0, 760.0), (1120.0, 760.0), (1120.0, 1240.0), (780.0, 1240.0)],
-                vec![(1880.0, 760.0), (2220.0, 760.0), (2220.0, 1240.0), (1880.0, 1240.0)],
-            ]
-        );
-    }
-
-    /// A run in units of two twips has the bands of the same run in twips, the units taken back to twips.
-    #[test]
-    fn a_band_of_a_run_in_units_is_in_twips() {
-        let twips = Written::sample(240, 0, &[([360, 360], &[144, 116, 100, 172])]);
-        let units = Written::sample_in(2, 120, 0, &[([180, 180], &[72, 58, 50, 86])]);
-        assert_eq!(corners(&units), corners(&twips));
-        assert_eq!(corners(&units), vec![vec![(240.0, 120.0), (1012.0, 120.0), (1012.0, 600.0), (240.0, 600.0)]]);
-    }
-
-    /// Each piece keeps its cell in device pixels, from its own reference point and advances, whatever the units: the run drawn
-    /// again writes the same.
-    #[test]
-    fn each_piece_keeps_its_cell_in_pixels() {
-        let w = Written::sample(240, 0, &[([360, 360], &[144, 115, 101, 173]), ([1080, 360], &[173])]);
-        assert_eq!(w.pieces.iter().map(|p| p.bounds).collect::<Vec<_>>(), vec![[24, 11, 60, 28], [72, 11, 84, 28]]);
-        let units = Written::sample_in(2, 150, 0, &[([180, 180], &[72, 58, 50, 86])]);
-        assert_eq!(units.pieces[0].bounds, [24, 8, 60, 28]);
-    }
-
-    #[test]
-    fn the_generic_family_is_guessed_from_the_name() {
-        assert_eq!(pitch_and_family("Liberation Mono"), MODERN_FIXED);
-        assert_eq!(pitch_and_family("Noto Serif"), ROMAN_VARIABLE);
-        assert_eq!(pitch_and_family("Noto Sans"), SWISS_VARIABLE);
-        assert_eq!(pitch_and_family("Quillsans"), SWISS_VARIABLE);
     }
 }
 

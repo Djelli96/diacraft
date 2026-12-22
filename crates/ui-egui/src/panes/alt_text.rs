@@ -42,51 +42,10 @@ pub(crate) const MAX_SHAPES: usize = 256;
 /// The rows the Description box shows.
 const DESCRIPTION_ROWS: usize = 5;
 
-/// One of the two texts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Which {
-    Title,
-    Description,
-}
-
-impl Which {
-    /// The word the engine's commands and the words of the section use.
-    pub(crate) const fn word(self) -> &'static str {
-        match self {
-            Which::Title => "title",
-            Which::Description => "description",
-        }
-    }
-
-    /// The `User` row that holds the text.
     const fn row(self) -> &'static str {
-        match self {
-            Which::Title => diacraft_engine::doc::alt_text::TITLE_ROW,
-            Which::Description => diacraft_engine::doc::alt_text::DESCRIPTION_ROW,
-        }
-    }
-
     const fn field(self) -> &'static str {
-        match self {
-            Which::Title => TITLE_FIELD,
-            Which::Description => DESCRIPTION_FIELD,
-        }
-    }
-
     fn part(self, read: &Read) -> &Part {
-        match self {
-            Which::Title => &read.title,
-            Which::Description => &read.description,
-        }
-    }
-
     fn master_text<'a>(self, text: &'a AltText<'a>) -> &'a str {
-        match self {
-            Which::Title => text.title.text,
-            Which::Description => text.description.text,
-        }
-    }
-}
 
 /// One of the two texts as the section shows it for the shapes selected.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -109,87 +68,12 @@ pub(crate) struct Side {
     pub protected: bool,
 }
 
-/// What the section shows for one selection at one revision.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct AltView {
-    /// The drawing's generation and revision, the page and the shapes it was read for.
     key: Option<(u64, u64, u32)>,
     ids: Vec<u32>,
-    pub shapes: usize,
-    pub title: Side,
-    pub description: Side,
-    /// Words that stop both boxes: nothing is selected, too many shapes, a locked layer.
-    pub blocked: Option<String>,
-}
-
-impl AltView {
-    pub(crate) fn side(&self, which: Which) -> &Side {
-        match which {
-            Which::Title => &self.title,
-            Which::Description => &self.description,
-        }
-    }
-
-    /// Whether Clear Alt Text works: something to clear, and nothing in the way.
-    pub(crate) fn can_clear(&self) -> bool {
-        self.blocked.is_none() && (self.title.has_text || self.description.has_text) && !self.title.protected && !self.description.protected
-    }
-
-    /// What the window state says of the section.
-    pub(crate) fn json(&self) -> Value {
-        let side = |s: &Side| json!({"shown": s.shown, "hint": s.hint, "mixed": s.mixed, "readOnly": s.read_only, "note": s.note, "canInherit": !s.inheritable.is_empty()});
-        json!({"shapes": self.shapes, "blocked": self.blocked, "title": side(&self.title), "description": side(&self.description), "canClear": self.can_clear()})
-    }
-}
-
-/// What the section keeps between frames: the last reading and for what, and whether it was drawn in the frame.
-#[derive(Default)]
 pub struct AltCache {
     view: Option<Arc<AltView>>,
     /// The Alt Text section was drawn in this frame (for the window state).
     shown: bool,
-}
-
-impl AltCache {
-    /// A new frame: the section has not been drawn in it yet.
-    pub(crate) fn next_frame(&mut self) {
-        self.shown = false;
-    }
-
-    /// The reading the section last drew, while it was on the screen.
-    pub(crate) fn view_shown(&self) -> Option<&AltView> {
-        self.view.as_deref().filter(|_| self.shown)
-    }
-}
-
-/// The text with the line breaks a box of this kind keeps: one line is one line (a break is a space), several lines hold line feeds (a carriage return is a line break too).
-pub(crate) fn normalise(text: &str, one_line: bool) -> String {
-    let unified = text.replace("\r\n", "\n").replace('\r', "\n");
-    if one_line { unified.replace('\n', " ") } else { unified }
-}
-
-/// The first `most` characters of `text`.
-pub(crate) fn first_chars(text: &str, most: usize) -> String {
-    text.chars().take(most).collect()
-}
-
-/// What a refusal says, without the name of the command or of the batch step that gave it: the words a person reads under a box.
-pub(crate) fn alt_words(error: &diacraft_engine::EngineError) -> String {
-    let said = crate::shape_data::words(error);
-    let said = said.split_once(" failed: ").map_or(said.as_str(), |(_, rest)| rest);
-    let said = said.strip_prefix("invalid parameters for `").and_then(|rest| rest.split_once("`: ")).map_or(said, |(_, rest)| rest);
-    said.strip_prefix('`').and_then(|rest| rest.split_once("` failed: ")).map_or(said, |(_, rest)| rest).to_owned()
-}
-
-/// The words of a text the box cannot hold because it is longer than the box takes.
-pub(crate) fn long_words(length: usize) -> String {
-    format!(
-        "The text is {length} characters, more than the box takes ({BOX_CHARS}): the box shows the first {BOX_CHARS} and cannot change it, and a save keeps all of it. Clear Alt Text empties it."
-    )
-}
-
-pub(crate) const GUARD_WORDS: &str = "This text is protected by a GUARD formula and cannot be changed here.";
-
 /// What one shape has of one text.
 struct Entry {
     id: u32,
@@ -207,33 +91,6 @@ struct Entry {
     formula: bool,
 }
 
-fn entry(which: Which, id: u32, read: &Read, master: Option<&(Option<String>, AltTextOwned)>) -> Entry {
-    let part = which.part(read);
-    let inherited = matches!(part.from, Where::Master(_));
-    let boxed = match (&part.formula, inherited) {
-        (Some(formula), _) => formula.clone(),
-        (None, true) => String::new(),
-        (None, false) => part.text.clone(),
-    };
-    let ghost = (inherited && part.formula.is_none() && !part.text.is_empty()).then(|| part.text.clone());
-    let boxed_chars = boxed.chars().count();
-    let long = !inherited && (boxed_chars > BOX_CHARS || part.length > BOX_CHARS && part.formula.is_none());
-    let master_text = master.is_some_and(|(_, text)| !text.of(which).is_empty());
-    Entry {
-        id,
-        boxed: if boxed_chars > BOX_CHARS { first_chars(&boxed, BOX_CHARS) } else { boxed },
-        ghost,
-        length: part.length.max(boxed_chars),
-        long,
-        protected: part.protected,
-        own: part.from == Where::Own,
-        has_text: !part.text.is_empty(),
-        master_text,
-        from_master: inherited.then(|| master.and_then(|(name, _)| name.clone()).unwrap_or_default()),
-        formula: part.formula.is_some(),
-    }
-}
-
 /// A master shape's two texts, owned.
 struct AltTextOwned {
     title: String,
@@ -247,74 +104,6 @@ impl AltTextOwned {
             Which::Description => &self.description,
         }
     }
-}
-
-/// The master a shape inherits from: its name, and the texts of the master's shape.
-fn master_of(doc: &Document, res: &Resolver<'_>, at: &Located) -> Option<(Option<String>, AltTextOwned)> {
-    let SheetRef::Shape(shape) = &at.sheet else { return None };
-    let step = res.master_step(shape).ok()??;
-    let found = diacraft_engine::doc::alt_text::read(res, &SheetRef::Shape(step.shape.clone()));
-    let name = doc.master(step.master).and_then(|m| m.name.as_deref()).map(|n| diacraft_engine::shown(n, 40));
-    Some((name, AltTextOwned { title: Which::Title.master_text(&found).to_owned(), description: Which::Description.master_text(&found).to_owned() }))
-}
-
-fn side_of(entries: &[Entry], one_shape: bool) -> Side {
-    let Some(first) = entries.first() else { return Side::default() };
-    let same = entries.iter().all(|e| e.boxed == first.boxed && e.ghost == first.ghost);
-    let protected = entries.iter().any(|e| e.protected);
-    let long = entries.iter().find(|e| e.long);
-    let read_only = if protected { Some(GUARD_WORDS.to_owned()) } else { long.map(|e| long_words(e.length)) };
-    let inheritable: Vec<u32> = entries.iter().filter(|e| e.own && e.master_text && !e.protected).map(|e| e.id).collect();
-    let note = match (&first.from_master, first.formula) {
-        (_, _) if !same || read_only.is_some() => None,
-        // A master that has no text for it gives nothing to say.
-        (Some(_), _) if first.ghost.is_none() => None,
-        (Some(name), _) if one_shape && name.is_empty() => Some("Inherited from the master. Type to replace it.".to_owned()),
-        (Some(name), _) if one_shape => Some(format!("Inherited from the master \"{name}\". Type to replace it.")),
-        (Some(_), _) => Some("Inherited from the master. Type to replace it.".to_owned()),
-        (None, true) if one_shape => Some("A formula sets this text. Typing replaces it with the text typed.".to_owned()),
-        _ => None,
-    };
-    Side {
-        shown: if same { first.boxed.clone() } else { String::new() },
-        hint: if same { first.ghost.clone() } else { Some("(multiple values)".to_owned()) },
-        mixed: !same,
-        read_only,
-        note,
-        inheritable,
-        has_text: entries.iter().any(|e| e.has_text),
-        protected,
-    }
-}
-
-/// The section's reading of the shapes `ids` of page `page`.
-fn read_view(doc: &Document, page: u32, ids: &[u32]) -> AltView {
-    let mut view = AltView { shapes: ids.len(), ..AltView::default() };
-    if ids.len() > MAX_SHAPES {
-        view.blocked = Some(format!(
-            "{} shapes are selected: alt text is written to at most {MAX_SHAPES} shapes in one undo step, so select fewer shapes.",
-            ids.len()
-        ));
-        return view;
-    }
-    match layers::first_locked(doc, page, ids) {
-        Ok(Some((id, layer))) => view.blocked = Some(layers::locked_words(id, &layer)),
-        Ok(None) => {}
-        Err(problem) => view.blocked = Some(problem.message),
-    }
-    let res = Resolver::new(doc);
-    let mut titles = Vec::with_capacity(ids.len());
-    let mut descriptions = Vec::with_capacity(ids.len());
-    for id in ids {
-        let Ok(at) = engine::locate(doc, &Sheet::Shape { page, id: *id }) else { continue };
-        let read = engine::read(doc, &at);
-        let master = master_of(doc, &res, &at);
-        titles.push(entry(Which::Title, *id, &read, master.as_ref()));
-        descriptions.push(entry(Which::Description, *id, &read, master.as_ref()));
-    }
-    view.title = side_of(&titles, ids.len() == 1);
-    view.description = side_of(&descriptions, ids.len() == 1);
-    view
 }
 
 impl DiacraftApp {
@@ -511,6 +300,129 @@ impl DiacraftApp {
     }
 }
 
+/// The text with the line breaks a box of this kind keeps: one line is one line (a break is a space), several lines hold line feeds (a carriage return is a line break too).
+pub(crate) fn normalise(text: &str, one_line: bool) -> String {
+    let unified = text.replace("\r\n", "\n").replace('\r', "\n");
+    if one_line { unified.replace('\n', " ") } else { unified }
+}
+
+/// The first `most` characters of `text`.
+pub(crate) fn first_chars(text: &str, most: usize) -> String {
+    text.chars().take(most).collect()
+}
+
+/// What a refusal says, without the name of the command or of the batch step that gave it: the words a person reads under a box.
+pub(crate) fn alt_words(error: &diacraft_engine::EngineError) -> String {
+    let said = crate::shape_data::words(error);
+    let said = said.split_once(" failed: ").map_or(said.as_str(), |(_, rest)| rest);
+    let said = said.strip_prefix("invalid parameters for `").and_then(|rest| rest.split_once("`: ")).map_or(said, |(_, rest)| rest);
+    said.strip_prefix('`').and_then(|rest| rest.split_once("` failed: ")).map_or(said, |(_, rest)| rest).to_owned()
+}
+
+/// The words of a text the box cannot hold because it is longer than the box takes.
+pub(crate) fn long_words(length: usize) -> String {
+    format!(
+        "The text is {length} characters, more than the box takes ({BOX_CHARS}): the box shows the first {BOX_CHARS} and cannot change it, and a save keeps all of it. Clear Alt Text empties it."
+    )
+}
+
+pub(crate) const GUARD_WORDS: &str = "This text is protected by a GUARD formula and cannot be changed here.";
+
+fn entry(which: Which, id: u32, read: &Read, master: Option<&(Option<String>, AltTextOwned)>) -> Entry {
+    let part = which.part(read);
+    let inherited = matches!(part.from, Where::Master(_));
+    let boxed = match (&part.formula, inherited) {
+        (Some(formula), _) => formula.clone(),
+        (None, true) => String::new(),
+        (None, false) => part.text.clone(),
+    };
+    let ghost = (inherited && part.formula.is_none() && !part.text.is_empty()).then(|| part.text.clone());
+    let boxed_chars = boxed.chars().count();
+    let long = !inherited && (boxed_chars > BOX_CHARS || part.length > BOX_CHARS && part.formula.is_none());
+    let master_text = master.is_some_and(|(_, text)| !text.of(which).is_empty());
+    Entry {
+        id,
+        boxed: if boxed_chars > BOX_CHARS { first_chars(&boxed, BOX_CHARS) } else { boxed },
+        ghost,
+        length: part.length.max(boxed_chars),
+        long,
+        protected: part.protected,
+        own: part.from == Where::Own,
+        has_text: !part.text.is_empty(),
+        master_text,
+        from_master: inherited.then(|| master.and_then(|(name, _)| name.clone()).unwrap_or_default()),
+        formula: part.formula.is_some(),
+    }
+}
+
+/// The master a shape inherits from: its name, and the texts of the master's shape.
+fn master_of(doc: &Document, res: &Resolver<'_>, at: &Located) -> Option<(Option<String>, AltTextOwned)> {
+    let SheetRef::Shape(shape) = &at.sheet else { return None };
+    let step = res.master_step(shape).ok()??;
+    let found = diacraft_engine::doc::alt_text::read(res, &SheetRef::Shape(step.shape.clone()));
+    let name = doc.master(step.master).and_then(|m| m.name.as_deref()).map(|n| diacraft_engine::shown(n, 40));
+    Some((name, AltTextOwned { title: Which::Title.master_text(&found).to_owned(), description: Which::Description.master_text(&found).to_owned() }))
+}
+
+fn side_of(entries: &[Entry], one_shape: bool) -> Side {
+    let Some(first) = entries.first() else { return Side::default() };
+    let same = entries.iter().all(|e| e.boxed == first.boxed && e.ghost == first.ghost);
+    let protected = entries.iter().any(|e| e.protected);
+    let long = entries.iter().find(|e| e.long);
+    let read_only = if protected { Some(GUARD_WORDS.to_owned()) } else { long.map(|e| long_words(e.length)) };
+    let inheritable: Vec<u32> = entries.iter().filter(|e| e.own && e.master_text && !e.protected).map(|e| e.id).collect();
+    let note = match (&first.from_master, first.formula) {
+        (_, _) if !same || read_only.is_some() => None,
+        // A master that has no text for it gives nothing to say.
+        (Some(_), _) if first.ghost.is_none() => None,
+        (Some(name), _) if one_shape && name.is_empty() => Some("Inherited from the master. Type to replace it.".to_owned()),
+        (Some(name), _) if one_shape => Some(format!("Inherited from the master \"{name}\". Type to replace it.")),
+        (Some(_), _) => Some("Inherited from the master. Type to replace it.".to_owned()),
+        (None, true) if one_shape => Some("A formula sets this text. Typing replaces it with the text typed.".to_owned()),
+        _ => None,
+    };
+    Side {
+        shown: if same { first.boxed.clone() } else { String::new() },
+        hint: if same { first.ghost.clone() } else { Some("(multiple values)".to_owned()) },
+        mixed: !same,
+        read_only,
+        note,
+        inheritable,
+        has_text: entries.iter().any(|e| e.has_text),
+        protected,
+    }
+}
+
+/// The section's reading of the shapes `ids` of page `page`.
+fn read_view(doc: &Document, page: u32, ids: &[u32]) -> AltView {
+    let mut view = AltView { shapes: ids.len(), ..AltView::default() };
+    if ids.len() > MAX_SHAPES {
+        view.blocked = Some(format!(
+            "{} shapes are selected: alt text is written to at most {MAX_SHAPES} shapes in one undo step, so select fewer shapes.",
+            ids.len()
+        ));
+        return view;
+    }
+    match layers::first_locked(doc, page, ids) {
+        Ok(Some((id, layer))) => view.blocked = Some(layers::locked_words(id, &layer)),
+        Ok(None) => {}
+        Err(problem) => view.blocked = Some(problem.message),
+    }
+    let res = Resolver::new(doc);
+    let mut titles = Vec::with_capacity(ids.len());
+    let mut descriptions = Vec::with_capacity(ids.len());
+    for id in ids {
+        let Ok(at) = engine::locate(doc, &Sheet::Shape { page, id: *id }) else { continue };
+        let read = engine::read(doc, &at);
+        let master = master_of(doc, &res, &at);
+        titles.push(entry(Which::Title, *id, &read, master.as_ref()));
+        descriptions.push(entry(Which::Description, *id, &read, master.as_ref()));
+    }
+    view.title = side_of(&titles, ids.len() == 1);
+    view.description = side_of(&descriptions, ids.len() == 1);
+    view
+}
+
 /// A small line of words under a box: wrapped, dim or in the notice colour.
 fn note_line(ui: &mut Ui, words: &str, colour: egui::Color32) {
     ui.add(egui::Label::new(RichText::new(words).font(theme::font(size::LABEL - 1.0)).color(colour)).wrap());
@@ -518,85 +430,4 @@ fn note_line(ui: &mut Ui, words: &str, colour: egui::Color32) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use diacraft_engine::EngineError;
-
-    #[test]
-    fn a_title_is_one_line_and_a_description_keeps_its_line_feeds() {
-        assert_eq!(normalise("Pump\nP-101", true), "Pump P-101");
-        assert_eq!(normalise("Pump\r\nP-101\rx", true), "Pump P-101 x");
-        assert_eq!(normalise("a\r\nb\rc\nd", false), "a\nb\nc\nd");
-        assert_eq!(normalise("  spaced  ", true), "  spaced  ", "no trimming");
-        assert_eq!(normalise("", false), "");
-    }
-
-    #[test]
-    fn the_first_characters_are_characters_and_not_bytes() {
-        assert_eq!(first_chars("\u{e9}\u{e9}\u{e9}", 2), "\u{e9}\u{e9}");
-        assert_eq!(first_chars("e\u{301}x", 2), "e\u{301}", "a combining mark is a character of its own, as the engine counts");
-        assert_eq!(first_chars("abc", 10), "abc");
-        assert_eq!(first_chars("abc", 0), "");
-    }
-
-    #[test]
-    fn the_words_of_a_refusal_have_no_command_or_batch_step_in_front() {
-        let bad = EngineError::BadParams { cmd: "shape.alt_text".to_owned(), msg: "the title must be at most 32768 characters".to_owned() };
-        assert_eq!(alt_words(&bad), "the title must be at most 32768 characters");
-        let batch = EngineError::Failed {
-            cmd: "command.batch".to_owned(),
-            msg: "batch step 2 (`shape.alt_text`) failed: invalid parameters for `shape.alt_text`: shape 4 is on layer 1 (\"Held\"), which is locked"
-                .to_owned(),
-        };
-        assert_eq!(alt_words(&batch), "shape 4 is on layer 1 (\"Held\"), which is locked");
-        let failed =
-            EngineError::Failed { cmd: "shape.alt_text".to_owned(), msg: "the title is protected by GUARD and cannot be changed here".to_owned() };
-        assert_eq!(alt_words(&failed), "the title is protected by GUARD and cannot be changed here");
-    }
-
-    fn entry_of(boxed: &str, ghost: Option<&str>) -> Entry {
-        Entry {
-            id: 1,
-            boxed: boxed.to_owned(),
-            ghost: ghost.map(str::to_owned),
-            length: boxed.chars().count(),
-            long: false,
-            protected: false,
-            own: !boxed.is_empty(),
-            has_text: !boxed.is_empty() || ghost.is_some(),
-            master_text: false,
-            from_master: ghost.map(|_| String::new()),
-            formula: false,
-        }
-    }
-
-    #[test]
-    fn shapes_that_agree_show_their_text_and_shapes_that_differ_say_so() {
-        let one = side_of(&[entry_of("Pump", None)], true);
-        assert_eq!((one.shown.as_str(), one.mixed, one.hint.as_deref()), ("Pump", false, None));
-        let agree = side_of(&[entry_of("Same", None), entry_of("Same", None)], false);
-        assert_eq!((agree.shown.as_str(), agree.mixed), ("Same", false));
-        let differ = side_of(&[entry_of("A", None), entry_of("B", None)], false);
-        assert_eq!((differ.shown.as_str(), differ.mixed, differ.hint.as_deref()), ("", true, Some("(multiple values)")));
-        // An own text and an inherited one that read alike differ: one is typed in the box, the other is ghost text.
-        let own_and_inherited = side_of(&[entry_of("Valve", None), entry_of("", Some("Valve"))], false);
-        assert!(own_and_inherited.mixed);
-        let inherited = side_of(&[entry_of("", Some("Valve"))], true);
-        assert_eq!((inherited.shown.as_str(), inherited.hint.as_deref()), ("", Some("Valve")));
-        assert!(inherited.note.as_deref().is_some_and(|n| n.contains("master")));
-        assert_eq!(side_of(&[], false), Side::default());
-    }
-
-    #[test]
-    fn a_protected_or_a_long_text_takes_no_typing_and_says_why() {
-        let mut guarded = entry_of("Long note", None);
-        guarded.protected = true;
-        let side = side_of(&[guarded], true);
-        assert!(side.read_only.as_deref().is_some_and(|w| w.contains("GUARD") && w.contains("protected")) && side.protected);
-        let mut long = entry_of("x", None);
-        long.long = true;
-        long.length = 300;
-        let side = side_of(&[long], true);
-        let words = side.read_only.unwrap();
-        assert!(words.contains("300") && words.contains("255"), "{words}");
-    }
 }

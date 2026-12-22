@@ -7,11 +7,22 @@ mod limits;
 mod setting;
 pub use error::{ErrorKind, ImportError};
 pub use limits::Limits;
+pub use model::{KEPT_ID, KEPT_SEED};
+pub use report::{Noted, Report};
+pub use tables::Dash;
+pub use work::ReadWork;
+
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Form {
     Scene,
     Clipboard,
+}
+
+#[derive(Debug)]
+pub struct Read {
+    pub doc: diacraft_doc::Document,
+    pub report: Report,
 }
 
 /// Recognizes the top-level discriminator, independent of field order and filename.
@@ -82,17 +93,6 @@ mod scene;
 mod tables;
 mod work;
 pub mod write;
-pub use model::{KEPT_ID, KEPT_SEED};
-pub use report::{Noted, Report};
-pub use tables::Dash;
-pub use work::ReadWork;
-
-#[derive(Debug)]
-pub struct Read {
-    pub doc: diacraft_doc::Document,
-    pub report: Report,
-}
-
 pub fn read(bytes: &[u8], limits: &Limits) -> Result<Read, ImportError> {
     read_counted(bytes, limits, &mut ReadWork::default())
 }

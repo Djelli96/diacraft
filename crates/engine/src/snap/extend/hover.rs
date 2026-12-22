@@ -54,9 +54,6 @@ struct Source {
     traced: bool,
 }
 
-/// The sources of the extension lines, the newest first.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Hovered {
     held: [Option<Source>; MAX_HOVERED],
     /// Whether the lines of the newest are not shown until one is followed.
     quiet: bool,
@@ -75,59 +72,10 @@ pub struct Looked {
     pub truncated: bool,
 }
 
-impl Hovered {
-    /// The sources `list` names, the newest first; those past [`MAX_HOVERED`] are left out.
-    pub fn new(list: &[Over]) -> Hovered {
-        Hovered::of(list.iter().map(|over| Source { over: *over, traced: false }))
-    }
-
     fn of(sources: impl Iterator<Item = Source>) -> Hovered {
-        let mut held = [None; MAX_HOVERED];
-        for (slot, source) in held.iter_mut().zip(sources) {
-            *slot = Some(source);
-        }
-        Hovered { held, quiet: false }
-    }
-
     fn sources(&self) -> impl Iterator<Item = Source> + '_ {
-        self.held.iter().flatten().copied()
-    }
-
-    /// The sources, the newest first.
-    pub fn list(&self) -> impl Iterator<Item = Over> + '_ {
-        self.sources().map(|source| source.over)
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.sources().next().is_none()
-    }
-
-    /// The same sources, whose lines show only where one is followed: for the place a drag began at.
-    pub fn quiet(self) -> Hovered {
-        Hovered { quiet: true, ..self }
-    }
-}
-
-/// The lines of a page, which are no snap targets of their own, and the shapes whose layers hide them or let nothing snap to them.
-#[derive(Debug)]
-pub(in crate::snap) struct Lines {
     index: ShapeIndex,
     barred: HashSet<u32>,
-}
-
-impl Lines {
-    pub fn read(doc: &Document, page: u32, k: f64, limit: usize) -> Lines {
-        let standing = crate::draw::layers::page_standing(doc, page).unwrap_or_default();
-        let barred = standing.iter().filter(|(_, st)| st.no_snap || st.hidden).map(|(id, _)| *id).collect();
-        Lines { index: ShapeIndex::of_lines(doc, page, k, limit), barred }
-    }
-
-    pub fn held_bytes(&self) -> usize {
-        // An `ID` in the table of a set, with the room a table keeps.
-        self.index.held_bytes().saturating_add(self.barred.len().saturating_mul(16))
-    }
-}
-
 /// A look at the shapes of a page: what it is asked with, and what it spends.
 struct Look<'a> {
     doc: &'a Document,
@@ -152,6 +100,14 @@ struct Held {
     off_segment: f64,
 }
 
+/// What the sources offer for a place, and what is shown of it.
+#[derive(Debug, Default)]
+pub(in crate::snap) struct Offered {
+    pub offers: Vec<Offer>,
+    /// The newest source's, the first of `offers`: they show as stubs.
+    pub newest: usize,
+    /// Whether something was left out for what it costs.
+    pub cut: bool,
 impl<'a> Look<'a> {
     fn new(doc: &'a Document, page: &'a SnapPage, settings: &'a SnapSettings, moving: &'a [u32], reach: f64) -> Look<'a> {
         Look { doc, page, settings, moving, reach, budget: Budget::new(), looked: Looked::default(), read: Vec::new() }
@@ -310,14 +266,6 @@ pub fn hover(doc: &Document, page: &SnapPage, settings: &SnapSettings, before: H
     (hovered, look.looked)
 }
 
-/// What the sources offer for a place, and what is shown of it.
-#[derive(Debug, Default)]
-pub(in crate::snap) struct Offered {
-    pub offers: Vec<Offer>,
-    /// The newest source's, the first of `offers`: they show as stubs.
-    pub newest: usize,
-    /// Whether something was left out for what it costs.
-    pub cut: bool,
 }
 
 /// What the sources `hovered` offer for a place at `p`, `reach` being how far an extension line pulls, in paper inches.

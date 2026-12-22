@@ -1,12 +1,6 @@
 //! What else the specs record of each master (fields M4, M6, M10, M12, M13, M14): its words and their format, its hidden Shape Data, its style and its layers.
 //!
 //! **Generated** by the run folder's `work/gen.txt` from the per-master fields of the ten Extras specs of `/` (annotations, banners, the three pattern stencils, dimensioning, drawing tools, icon sets, symbols, title blocks): do not edit by hand; run the generator and `cargo fmt`.
-
-use super::spec::{Extra, Style, Words};
-
-/// `annotations`, in the order of its masters.
-#[rustfmt::skip]
-pub(super) static ANNOTATIONS: [Extra; 39] = [
     Extra { group: "Callouts", words: Words::Hint, text_pt: 8.0, align: (0, 0), text_locked: false, typing_to_member: false, turned: 90.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.24, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 99.9998, theme_locked: false }, layers: &["Annotations"], menu_flags: &[] },
     Extra { group: "Callouts", words: Words::Hint, text_pt: 8.0, align: (0, 0), text_locked: false, typing_to_member: false, turned: 90.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.24, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &["Annotations"], menu_flags: &[] },
     Extra { group: "Callouts", words: Words::Hint, text_pt: 8.0, align: (0, 1), text_locked: false, typing_to_member: false, turned: 90.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.24, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &["Annotations"], menu_flags: &[] },
@@ -49,11 +43,6 @@ A1"), text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: false, 
 A1"), text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &["Annotations"], menu_flags: &[] },
     Extra { group: "Notes and references", words: Words::Plain("1
 A1"), text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &["Annotations"], menu_flags: &[] },
-];
-
-/// `banners`, in the order of its masters.
-#[rustfmt::skip]
-pub(super) static BANNERS: [Extra; 26] = [
     Extra { group: "Ribbons", words: Words::None, text_pt: 10.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Ribbons", words: Words::None, text_pt: 10.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Ribbons", words: Words::None, text_pt: 10.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
@@ -80,11 +69,6 @@ pub(super) static BANNERS: [Extra; 26] = [
     Extra { group: "Dates and signature", words: Words::Field(1, ""), text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Dates and signature", words: Words::Field(1, ""), text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Dates and signature", words: Words::Plain("Enter Name"), text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
-];
-
-/// `line-patterns`, in the order of its masters.
-#[rustfmt::skip]
-pub(super) static LINE_PATTERNS: [Extra; 25] = [
     Extra { group: "Help", words: Words::Hint, text_pt: 12.0, align: (1, 1), text_locked: true, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Line patterns", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Line patterns", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
@@ -110,11 +94,6 @@ pub(super) static LINE_PATTERNS: [Extra; 25] = [
     Extra { group: "Line patterns", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.0, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Line patterns", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.0, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Line patterns", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.0, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
-];
-
-/// `fill-patterns-scaled`, in the order of its masters.
-#[rustfmt::skip]
-pub(super) static FILL_SCALED: [Extra; 10] = [
     Extra { group: "Help", words: Words::Hint, text_pt: 12.0, align: (1, 1), text_locked: true, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Brick", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Brick", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
@@ -125,11 +104,6 @@ pub(super) static FILL_SCALED: [Extra; 10] = [
     Extra { group: "Block and roofing", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Block and roofing", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.24, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Block and roofing", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.24, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
-];
-
-/// `fill-patterns-unscaled`, in the order of its masters.
-#[rustfmt::skip]
-pub(super) static FILL_UNSCALED: [Extra; 46] = [
     Extra { group: "Help", words: Words::Hint, text_pt: 12.0, align: (1, 1), text_locked: true, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Line hatches", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Line hatches", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.24, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
@@ -176,11 +150,6 @@ pub(super) static FILL_UNSCALED: [Extra; 46] = [
     Extra { group: "Ground", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Ground", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Ground", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
-];
-
-/// `dimensioning-engineering`, in the order of its masters.
-#[rustfmt::skip]
-pub(super) static DIM_ENGINEERING: [Extra; 26] = [
     Extra { group: "Linear", words: Words::Field(1, ""), text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &["ExtensionLines"], style: Style { line_pt: 0.24, line_pattern: 1, begin_arrow: 0, end_arrow: 13, fill_pattern: 1, rounding_mm: 2.82194, theme_locked: false }, layers: &["Dimensions"], menu_flags: &[("ResetTextPosition", false, true)] },
     Extra { group: "Linear", words: Words::Field(1, ""), text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 90.0, obj: 0, hidden_data: &["ExtensionLines"], style: Style { line_pt: 0.24, line_pattern: 1, begin_arrow: 0, end_arrow: 13, fill_pattern: 1, rounding_mm: 2.82194, theme_locked: false }, layers: &["Dimensions"], menu_flags: &[("ResetTextPosition", false, true)] },
     Extra { group: "Linear", words: Words::Field(1, ""), text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &["ExtensionLines"], style: Style { line_pt: 0.24, line_pattern: 1, begin_arrow: 0, end_arrow: 13, fill_pattern: 1, rounding_mm: 2.82194, theme_locked: false }, layers: &["Dimensions"], menu_flags: &[("ResetTextPosition", false, true)] },
@@ -207,11 +176,6 @@ pub(super) static DIM_ENGINEERING: [Extra; 26] = [
     Extra { group: "Other", words: Words::Field(3, "X"), text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &["Shp_text"], style: Style { line_pt: 0.75, line_pattern: 0, begin_arrow: 0, end_arrow: 0, fill_pattern: 0, rounding_mm: 0.0, theme_locked: false }, layers: &["Dimensions"], menu_flags: &[] },
     Extra { group: "Other", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: true, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.24, line_pattern: 18, begin_arrow: 0, end_arrow: 0, fill_pattern: 0, rounding_mm: 0.0, theme_locked: false }, layers: &["Dimensions"], menu_flags: &[] },
     Extra { group: "Other", words: Words::Plain("±Ø°"), text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 0, begin_arrow: 0, end_arrow: 0, fill_pattern: 0, rounding_mm: 0.0, theme_locked: false }, layers: &["Dimensions"], menu_flags: &[] },
-];
-
-/// `drawing-tools`, in the order of its masters.
-#[rustfmt::skip]
-pub(super) static DRAWING_TOOLS: [Extra; 31] = [
     Extra { group: "Measure", words: Words::Field(1, ""), text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &["ShapeClass", "ShapeType", "SubshapeType"], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &["Measure"], menu_flags: &[] },
     Extra { group: "Measure", words: Words::Field(1, ""), text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &["ShapeClass", "ShapeType", "SubshapeType"], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &["Measure"], menu_flags: &[] },
     Extra { group: "Measure", words: Words::Field(1, ""), text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 90.0, obj: 0, hidden_data: &["ShapeClass", "ShapeType", "SubshapeType"], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &["Measure"], menu_flags: &[] },
@@ -243,11 +207,6 @@ pub(super) static DRAWING_TOOLS: [Extra; 31] = [
     Extra { group: "Rectangles and polygons", words: Words::None, text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.24, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Rectangles and polygons", words: Words::None, text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.24, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Rectangles and polygons", words: Words::None, text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &[], style: Style { line_pt: 0.24, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
-];
-
-/// `icon-sets`, in the order of its masters.
-#[rustfmt::skip]
-pub(super) static ICON_SETS: [Extra; 14] = [
     Extra { group: "Icon sets", words: Words::None, text_pt: 8.0, align: (0, 0), text_locked: false, typing_to_member: false, turned: 0.0, obj: 4, hidden_data: &["msvCalloutField"], style: Style { line_pt: 0.72, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &["Data Graphic"], menu_flags: &[] },
     Extra { group: "Icon sets", words: Words::None, text_pt: 8.0, align: (0, 0), text_locked: false, typing_to_member: false, turned: 0.0, obj: 4, hidden_data: &["msvCalloutField"], style: Style { line_pt: 0.72, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &["Data Graphic"], menu_flags: &[] },
     Extra { group: "Icon sets", words: Words::None, text_pt: 8.0, align: (0, 0), text_locked: false, typing_to_member: false, turned: 0.0, obj: 12, hidden_data: &["msvCalloutField"], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &["Data Graphic"], menu_flags: &[] },
@@ -262,11 +221,6 @@ pub(super) static ICON_SETS: [Extra; 14] = [
     Extra { group: "Icon sets", words: Words::None, text_pt: 8.0, align: (0, 0), text_locked: false, typing_to_member: false, turned: 0.0, obj: 4, hidden_data: &["msvCalloutField"], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &["Data Graphic"], menu_flags: &[] },
     Extra { group: "Icon sets", words: Words::None, text_pt: 8.0, align: (1, 0), text_locked: false, typing_to_member: false, turned: 0.0, obj: 12, hidden_data: &["msvCalloutField"], style: Style { line_pt: 1.2, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &["Data Graphic"], menu_flags: &[] },
     Extra { group: "Icon sets", words: Words::None, text_pt: 8.0, align: (1, 0), text_locked: false, typing_to_member: false, turned: 0.0, obj: 12, hidden_data: &["msvCalloutField"], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &["Data Graphic"], menu_flags: &[] },
-];
-
-/// `symbols`, in the order of its masters.
-#[rustfmt::skip]
-pub(super) static SYMBOLS: [Extra; 34] = [
     Extra { group: "Signs", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 0, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: true }, layers: &[], menu_flags: &[] },
     Extra { group: "Signs", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: true }, layers: &[], menu_flags: &[] },
     Extra { group: "Signs", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: true }, layers: &[], menu_flags: &[] },
@@ -301,11 +255,6 @@ pub(super) static SYMBOLS: [Extra; 34] = [
     Extra { group: "Weather", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.24, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: true }, layers: &[], menu_flags: &[] },
     Extra { group: "Weather", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: true }, layers: &[], menu_flags: &[] },
     Extra { group: "Weather", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: true }, layers: &[], menu_flags: &[] },
-];
-
-/// `title-blocks`, in the order of its masters.
-#[rustfmt::skip]
-pub(super) static TITLE_BLOCKS: [Extra; 29] = [
     Extra { group: "Sheet", words: Words::Plain("4 3 2 1"), text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 12, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Sheet", words: Words::Plain("8 7 6 5 4 3 2 1"), text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 12, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Sheet", words: Words::None, text_pt: 12.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 4, hidden_data: &[], style: Style { line_pt: 0.75, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 0, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
@@ -335,11 +284,6 @@ pub(super) static TITLE_BLOCKS: [Extra; 29] = [
     Extra { group: "Fields", words: Words::Field(2, ""), text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.72, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Fields", words: Words::Plain("FIELD"), text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.72, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
     Extra { group: "Fields", words: Words::Plain("FIELD"), text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &[], style: Style { line_pt: 0.72, line_pattern: 1, begin_arrow: 0, end_arrow: 0, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &[], menu_flags: &[] },
-];
-
-/// `dimensioning-architectural`'s own definitions.
-#[rustfmt::skip]
-pub(super) static DIM_ARCHITECTURAL: [Extra; 2] = [
     Extra { group: "Baseline and ordinate", words: Words::Field(1, ""), text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: true, turned: 0.0, obj: 8, hidden_data: &["ExtensionLines"], style: Style { line_pt: 0.24, line_pattern: 1, begin_arrow: 0, end_arrow: 13, fill_pattern: 1, rounding_mm: 0.0, theme_locked: false }, layers: &["Dimensions"], menu_flags: &[] },
     Extra { group: "Other", words: Words::Field(3, "X"), text_pt: 8.0, align: (1, 1), text_locked: false, typing_to_member: false, turned: 0.0, obj: 0, hidden_data: &["Shp_text"], style: Style { line_pt: 0.75, line_pattern: 0, begin_arrow: 0, end_arrow: 0, fill_pattern: 0, rounding_mm: 0.0, theme_locked: false }, layers: &["Dimensions"], menu_flags: &[] },
 ];

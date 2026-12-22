@@ -24,6 +24,8 @@
 
 #[cfg(test)]
 mod tests;
+pub mod bundled_rows;
+#[cfg(feature = "stencil-tables")]
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -31,6 +33,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsStr;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use diacraft_doc::{DocError, Master, Shape};
@@ -49,76 +53,12 @@ pub const BASIC_SET: [&str; 2] = [super::STENCIL_ID, super::FLOWCHART_ID];
 /// The largest stencil file read: the largest of today's catalogue is under 1 MiB.
 const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
-/// The environment variable that names the folder of stencil files, for tests and development.
-pub const DIR_VARIABLE: &str = "DIACRAFT_STENCILS_DIR";
-
-/// Whether this build holds the tables of the stencils outside the basic set.
-const HAS_TABLES: bool = cfg!(feature = "stencil-tables");
-
-/// Where the built-in masters outside the basic set come from.
-#[derive(Clone, Debug)]
-pub enum Provider {
-    /// Each master is built from the tables.
-    Tables,
-    /// Each master is read from the stencil files of a folder.
-    Files(Arc<Files>),
-    /// Each master is read from a stencil file that the page fetched and handed over.
-    Fetched(Arc<Fetched>),
-    /// No master outside the basic set can be had.
-    Missing,
-}
-
-/// The files the page of a browser build fetched: one for the process, so that its sessions share them.
-static WEB_FETCHED: LazyLock<Arc<Fetched>> = LazyLock::new(Arc::default);
-
-impl Default for Provider {
-    /// The process's own provider, chosen once, so that sessions share what it has read.
-    fn default() -> Provider {
-        static CHOSEN_ONCE: LazyLock<Provider> = LazyLock::new(|| {
-            let variable = std::env::var_os(DIR_VARIABLE).filter(|value| !value.is_empty());
-            if HAS_TABLES && variable.is_none() {
-                return Provider::Tables;
-            }
-            if cfg!(target_arch = "wasm32") {
-                return Provider::Fetched(Arc::clone(&WEB_FETCHED));
-            }
-            let program = std::env::current_exe().ok();
-            Provider::files(find_folder(variable.as_deref(), program.as_deref().and_then(Path::parent)))
-        });
-        CHOSEN_ONCE.clone()
-    }
-}
-
-/// The folders the stencil files may be in, in the order they are looked for: the one [`DIR_VARIABLE`] names (`variable`), then those beside the program whose folder is
-/// `program` (the Windows installer and zip, and a development build; Linux packages; inside the macOS application; and the command line beside the application).
-pub fn candidates(variable: Option<&OsStr>, program: Option<&Path>) -> Vec<PathBuf> {
-    let mut found = Vec::with_capacity(5);
-    found.extend(variable.filter(|value| !value.is_empty()).map(PathBuf::from));
-    if let Some(program) = program {
-        found.push(program.join("stencils"));
-        found.push(program.join("../share/diacraft/stencils"));
-        found.push(program.join("../Resources/stencils"));
-        found.push(program.join("DiaCraft.app/Contents/Resources/stencils"));
-    }
-    found
-}
-
-/// The folder of [`candidates`] the stencil files are read from: the first that exists, else the one a person is told to look in (the variable's, else the one the installation the
-/// program is in has).
 pub fn find_folder(variable: Option<&OsStr>, program: Option<&Path>) -> PathBuf {
-    if let Some(there) = candidates(variable, program).into_iter().find(|folder| folder.is_dir()) {
-        return there;
-    }
-    if let Some(named) = variable.filter(|value| !value.is_empty()) {
-        return PathBuf::from(named);
-    }
-    let Some(program) = program else { return PathBuf::from("stencils") };
-    let beside = program.parent().unwrap_or(program);
-    match program.file_name().and_then(OsStr::to_str) {
-        Some("bin") => beside.join("share/diacraft/stencils"),
-        Some("MacOS") => beside.join("Resources/stencils"),
-        _ => program.join("stencils"),
-    }
+thread_local! {
+    /// The provider this thread chose while [`with_provider`] runs.
+    static CHOSEN: RefCell<Option<Provider>> = const { RefCell::new(None) };
+}
+
 }
 
 /// The master the index holds in a stencil's file and what has to be done to have it.
@@ -133,53 +73,7 @@ enum Held<'a> {
     Not(&'static InFile),
 }
 
-impl Provider {
-    /// The provider that reads the stencil files of the folder `dir`.
-    pub fn files(dir: impl Into<PathBuf>) -> Provider {
-        Provider::Files(Arc::new(Files { dir: dir.into(), loaded: Mutex::default() }))
-    }
-
-    /// A provider of the files a page fetches, with none fetched yet: what the browser has (its own is made once for the process), and what a test of the browser's flow chooses.
-    pub fn fetched() -> Provider {
-        Provider::Fetched(Arc::default())
-    }
-
-    /// How this provider has `spec`.
     fn held(&self, spec: &MasterSpec) -> Held<'_> {
-        let Some(found) = in_files().get(spec.id) else { return Held::Built };
-        match self {
-            Provider::Tables if HAS_TABLES => Held::Built,
-            Provider::Files(files) => Held::Read(files, found),
-            Provider::Fetched(fetched) => Held::Fetch(fetched, found),
-            Provider::Tables | Provider::Missing => Held::Not(found),
-        }
-    }
-}
-
-thread_local! {
-    /// The provider this thread chose while [`with_provider`] runs.
-    static CHOSEN: RefCell<Option<Provider>> = const { RefCell::new(None) };
-}
-
-/// Runs `run` with `provider` as the provider of this thread's work, and gives back the one there was, also after a panic. Other threads are not changed.
-pub fn with_provider<T>(provider: &Provider, run: impl FnOnce() -> T) -> T {
-    struct Back(Option<Provider>);
-    impl Drop for Back {
-        fn drop(&mut self) {
-            let before = self.0.take();
-            // A thread that is ending has no slot left to put back into.
-            let _ = CHOSEN.try_with(|chosen| chosen.replace(before));
-        }
-    }
-    let _back = Back(CHOSEN.try_with(|chosen| chosen.replace(Some(provider.clone()))).ok().flatten());
-    run()
-}
-
-/// The provider of this thread's work: the process's own unless [`with_provider`] runs.
-pub fn current() -> Provider {
-    CHOSEN.try_with(|chosen| chosen.borrow().clone()).ok().flatten().unwrap_or_default()
-}
-
 /// Why a built-in master could not be had.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Why {
@@ -205,45 +99,6 @@ pub enum Why {
     OtherVersion,
 }
 
-/// A built-in stencil whose master could not be had, and why. What it displays is what a person reads, the stencil's title first.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Unavailable {
-    /// The stencil's id.
-    pub stencil: &'static str,
-    /// The stencil's title.
-    pub title: &'static str,
-    pub why: Why,
-}
-
-impl fmt::Display for Unavailable {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // What went wrong while the file was fetched is told as "could not be loaded", the rest as "could not be opened".
-        match &self.why {
-            Why::NotLoaded => return write!(f, "{} is not loaded yet.", self.title),
-            Why::Server(status) => return write!(f, "{} could not be loaded: the server answered {status}.", self.title),
-            Why::Network => {
-                return write!(f, "{} could not be loaded: the network is not reachable. Check the connection and try again.", self.title);
-            }
-            _ => {}
-        }
-        write!(f, "{} could not be opened: ", self.title)?;
-        match &self.why {
-            Why::NoFolder(dir) => {
-                write!(f, "the stencil files are not installed (looked in `{}`). Reinstall DiaCraft to repair it.", dir.display())
-            }
-            Why::NoFile(dir) => write!(f, "its file is missing from `{}`. Reinstall DiaCraft to repair it.", dir.display()),
-            Why::WrongFile => f.write_str("its file is from another version of DiaCraft, or damaged. Reinstall DiaCraft to repair it."),
-            Why::Memory => f.write_str("there is not enough memory for it. Close a stencil or a drawing and try again."),
-            Why::Unreadable(words) => f.write_str(words),
-            Why::NoLoader => f.write_str("this copy of DiaCraft cannot load stencil files."),
-            Why::OtherVersion => f.write_str("its file is from another version of DiaCraft, or damaged. Reload the page to update DiaCraft."),
-            Why::NotLoaded | Why::Server(_) | Why::Network => Ok(()),
-        }
-    }
-}
-
-impl std::error::Error for Unavailable {}
-
 /// Why [`super::ensure_master`] could not put a built-in master in a drawing.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MasterError {
@@ -253,6 +108,145 @@ pub enum MasterError {
     /// The master could not be had.
     #[error(transparent)]
     Unavailable(#[from] Unavailable),
+}
+
+/// A master the index holds in a stencil's file: the record of that stencil and its own.
+struct InFile {
+    stencil: &'static index::Stencil,
+    master: &'static index::Master,
+
+/// The stencil files a page fetched and handed over, and which it has been asked for: what [`Provider::Fetched`] has. One slot for each stencil of the index outside the basic set.
+///
+/// **A command never waits here.** A master of a stencil that is not ready answers [`Why::NotLoaded`] at once and changes nothing; the stencil is noted as wanted, and the page asks
+/// [`take_wanted`] for what to fetch, fetches it, and hands it over with [`supply`] or [`fail`]. A stencil that failed is not fetched again by itself: [`retry`] (Try Again), or the next
+/// command that needs it, asks once more.
+#[derive(Debug, Default)]
+pub struct Fetched {
+    inner: Mutex<Slots>,
+}
+
+/// The slots of [`Fetched`], and the order the stencils were asked for in.
+#[derive(Debug, Default)]
+struct Slots {
+    slots: HashMap<&'static str, Slot>,
+    /// The stencils whose slot is [`Slot::Wanted`], in the order they were asked for.
+    queue: VecDeque<&'static str>,
+}
+
+/// Where one stencil's file stands.
+#[derive(Debug)]
+enum Slot {
+    /// A command or a tile needs it, and the page has not been told to get it yet.
+    Wanted,
+    /// The page has been told, and is getting it.
+    Fetching,
+    /// Here, and opened: a stencil file whose masters are read when they are asked for.
+    Ready(Arc<Loaded>),
+    /// Here, kept as bytes: a bundled stencil, which `stencil.open` reads whole.
+    Bytes(Arc<Kept>),
+    /// It could not be had, in words.
+    Failed(Unavailable),
+}
+
+/// A bundled stencil's bytes, and what they take of the memory budget while they are kept.
+#[derive(Debug)]
+struct Kept {
+    bytes: Vec<u8>,
+    _hold: Hold,
+}
+
+    fn want(&mut self, id: &'static str) {
+/// Where a stencil's file stands, as the window reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoadState {
+    /// Its masters can be had now: the provider reads no file (the tables, a folder), or the file is here.
+    Ready,
+    /// Nobody has asked for it yet (the page has not been told to fetch it).
+    Idle,
+    /// Asked for, and on its way.
+    Loading,
+    /// It could not be had; the words are what a person reads.
+    Failed(Unavailable),
+}
+
+/// A stencil file the page is to fetch: what the index says of it. The page fetches `stencils/<name>` beside the app, and holds it to `bytes` and `sha256` as it reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Want {
+    /// The stencil's id.
+    pub id: &'static str,
+    /// Its title, for the words the page says about it.
+    pub title: &'static str,
+    /// The file's name, `<id>.<16 hex digits>.diacraft-stencil`.
+    pub name: &'static str,
+    /// The file's size: no more is read.
+    pub bytes: u64,
+    /// The file's SHA-256, in lower-case hexadecimal.
+    pub sha256: &'static str,
+}
+
+impl Fetched {
+    fn slots(&self) -> MutexGuard<'_, Slots> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The opened stencil of `record`, or [`Why::NotLoaded`] and the stencil wanted (a stencil that failed before is asked for once more: the next command that needs it tries again).
+    fn loaded(&self, record: &'static index::Stencil) -> Result<Arc<Loaded>, Unavailable> {
+        let mut slots = self.slots();
+        if let Some(Slot::Ready(loaded)) = slots.slots.get(record.id.as_str()) {
+            return Ok(Arc::clone(loaded));
+        }
+        slots.want(&record.id);
+        Err(unavailable(record, Why::NotLoaded))
+    }
+
+    /// The master `spec` is on a page of `units`, from the file of the stencil of `record`.
+    fn part(&self, record: &'static index::Stencil, spec: &MasterSpec, units: Units) -> Result<Arc<Master>, Unavailable> {
+        self.loaded(record)?.part(record, spec, units).map_err(|why| unavailable(record, why))
+    }
+
+    /// The bytes of the bundled stencil of `record`, or [`Why::NotLoaded`] and the stencil wanted.
+    fn bundled(&self, record: &'static index::Stencil) -> Result<Arc<Kept>, Unavailable> {
+        let mut slots = self.slots();
+        if let Some(Slot::Bytes(kept)) = slots.slots.get(record.id.as_str()) {
+            return Ok(Arc::clone(kept));
+        }
+        slots.want(&record.id);
+        Err(unavailable(record, Why::NotLoaded))
+    }
+
+    /// Where the stencil `id` stands.
+    fn state(&self, id: &str) -> LoadState {
+        match self.slots().slots.get(id) {
+            None => LoadState::Idle,
+            Some(Slot::Wanted | Slot::Fetching) => LoadState::Loading,
+            Some(Slot::Ready(_) | Slot::Bytes(_)) => LoadState::Ready,
+            Some(Slot::Failed(unavailable)) => LoadState::Failed(unavailable.clone()),
+        }
+    }
+
+    /// The file of `record` handed over by the page: its size and then its SHA-256 are the index's before a byte is parsed, and then it is opened like a file from anywhere
+    /// (the reader's limits and the memory budget hold it). Kept for the process on success; on a failure the slot says why, and the stencil is not fetched again by itself.
+    fn supply(&self, record: &'static index::Stencil, bytes: Vec<u8>) -> Result<(), Unavailable> {
+        let made = check_fetched(record, &bytes).and_then(|()| {
+            if record.bundled {
+                Ok(Slot::Bytes(Arc::new(Kept { _hold: Hold::new(u64::try_from(bytes.len()).unwrap_or(u64::MAX)), bytes })))
+            } else {
+                parse_stencil(bytes).map(|loaded| Slot::Ready(Arc::new(loaded)))
+            }
+        });
+        let mut slots = self.slots();
+        match made {
+            Ok(slot) => {
+                slots.slots.insert(&record.id, slot);
+                Ok(())
+            }
+            Err(why) => {
+                let failure = unavailable(record, why);
+                slots.slots.insert(&record.id, Slot::Failed(failure.clone()));
+                Err(failure)
+            }
+        }
+    }
 }
 
 impl From<MasterError> for crate::draw::Problem {
@@ -275,10 +269,25 @@ impl From<Unavailable> for crate::draw::Problem {
     }
 }
 
-/// A master the index holds in a stencil's file: the record of that stencil and its own.
-struct InFile {
-    stencil: &'static index::Stencil,
-    master: &'static index::Master,
+/// Runs `run` with `provider` as the provider of this thread's work, and gives back the one there was, also after a panic. Other threads are not changed.
+pub fn with_provider<T>(provider: &Provider, run: impl FnOnce() -> T) -> T {
+    struct Back(Option<Provider>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            let before = self.0.take();
+            // A thread that is ending has no slot left to put back into.
+            let _ = CHOSEN.try_with(|chosen| chosen.replace(before));
+        }
+    }
+    let _back = Back(CHOSEN.try_with(|chosen| chosen.replace(Some(provider.clone()))).ok().flatten());
+    run()
+}
+
+/// The provider of this thread's work: the process's own unless [`with_provider`] runs.
+pub fn current() -> Provider {
+    CHOSEN.try_with(|chosen| chosen.borrow().clone()).ok().flatten().unwrap_or_default()
+}
+
 }
 
 /// The masters the files hold, by id: those of every stencil of the index outside the basic set (a bundled stencil's masters are not in the index). Made once.
@@ -294,16 +303,10 @@ fn in_files() -> &'static HashMap<&'static str, InFile> {
     &IN_FILES
 }
 
-/// The stencil files of one folder, and those read of them.
-#[derive(Debug)]
-pub struct Files {
     dir: PathBuf,
     /// The stencils read, by id.
     loaded: Mutex<HashMap<&'static str, Arc<Loaded>>>,
 }
-
-/// A stencil file that was opened: its bytes and document part, and a master's part read when it is asked for.
-#[derive(Debug)]
 struct Loaded {
     file: LazyPackage,
     /// Where each master of the file is in its list, by its `ID`: the first of an `ID`.
@@ -312,89 +315,10 @@ struct Loaded {
     base: u64,
     /// `base` and the masters kept parsed, for as long as the stencil is kept.
     hold: Hold,
-}
-
-impl Files {
-    /// The folder the files are read from.
-    pub fn dir(&self) -> &Path {
-        &self.dir
-    }
-
-    /// The stencil of the record `record`, read now if no caller needed it before. A failure is not kept.
     fn stencil(&self, record: &'static index::Stencil) -> Result<Arc<Loaded>, Unavailable> {
-        // Held while the file is read, so that two callers do not read it twice.
-        let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(found) = loaded.get(record.id.as_str()) {
-            return Ok(Arc::clone(found));
-        }
-        let read = Arc::new(self.read(record).map_err(|why| unavailable(record, why))?);
-        loaded.insert(&record.id, Arc::clone(&read));
-        Ok(read)
-    }
-
-    /// The master `spec` is on a page of `units`, from the file of the stencil of `record`.
     fn part(&self, record: &'static index::Stencil, spec: &MasterSpec, units: Units) -> Result<Arc<Master>, Unavailable> {
-        self.stencil(record)?.part(record, spec, units).map_err(|why| unavailable(record, why))
-    }
-
-    fn read(&self, record: &index::Stencil) -> Result<Loaded, Why> {
-        parse_stencil(self.bytes(record)?)
-    }
-
-    /// The bytes of the file of `record`, which is the exact file this build was made with: its size and then its SHA-256 are the index's.
     fn bytes(&self, record: &index::Stencil) -> Result<Vec<u8>, Why> {
-        let file = record.file.as_ref().ok_or(Why::WrongFile)?;
-        if file.bytes > MAX_FILE_BYTES {
-            return Err(Why::WrongFile);
-        }
-        let bytes = crate::file::read_own_file(&self.dir, &file.name, file.bytes).map_err(|error| match error {
-            OwnFileError::NoFolder => Why::NoFolder(self.dir.clone()),
-            OwnFileError::NoFile => Why::NoFile(self.dir.clone()),
-            OwnFileError::WrongSize => Why::WrongFile,
-            OwnFileError::Failed(error) => Why::Unreadable(error.to_string()),
-        })?;
-        let digest: String = Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect();
-        if digest != file.sha256 {
-            return Err(Why::WrongFile);
-        }
-        Ok(bytes)
-    }
-}
-
-impl Loaded {
-    /// The master `spec` is on a page of `units`, as the file holds it. The index says which part a master and units read, so no part is chosen by name and none
-    /// the index does not name is read; the part must be the master it should be, and name only masters the index lists.
     fn part(&self, record: &index::Stencil, spec: &MasterSpec, units: Units) -> Result<Arc<Master>, Why> {
-        let part = record.parts.iter().find(|part| part.master == spec.id).ok_or(Why::WrongFile)?;
-        let number = if units == Units::Metric { part.metric } else { part.us };
-        let position = *self.positions.get(&number).ok_or(Why::WrongFile)?;
-        let read = self.file.master(position);
-        self.hold.set(self.base.saturating_add(self.file.cached().bytes));
-        let master = read.map_err(|error| why(&error))?;
-        if master.raw.get("BaseID") != Some(spec.guid_for(units).as_str()) || !names_only_listed(&master, record) {
-            return Err(Why::WrongFile);
-        }
-        Ok(master)
-    }
-}
-
-/// Whether every master a shape of `master` names is one the index lists a part for in this stencil.
-fn names_only_listed(master: &Master, record: &index::Stencil) -> bool {
-    let mut listed: Option<HashSet<u32>> = None;
-    let mut stack: Vec<&Shape> = master.shapes.iter().map(AsRef::as_ref).collect();
-    while let Some(shape) = stack.pop() {
-        let written = shape.raw.get("Master").map(|text| text.parse::<u32>().ok());
-        for named in shape.master.map(Some).into_iter().chain(written) {
-            let listed = listed.get_or_insert_with(|| record.parts.iter().flat_map(|part| [part.us, part.metric]).collect());
-            if !named.is_some_and(|number| listed.contains(&number)) {
-                return false;
-            }
-        }
-        stack.extend(shape.children.iter().map(AsRef::as_ref));
-    }
-    true
-}
-
 fn unavailable(record: &'static index::Stencil, why: Why) -> Unavailable {
     Unavailable { stencil: &record.id, title: &record.title, why }
 }
@@ -509,123 +433,6 @@ pub(crate) fn bundled_bytes(row: &'static bundled_rows::Bundled) -> Result<Cow<'
 }
 
 // ---- the files a page fetches ------------------------------------------------------------------------------------------------------------------------------------
-
-/// The stencil files a page fetched and handed over, and which it has been asked for: what [`Provider::Fetched`] has. One slot for each stencil of the index outside the basic set.
-///
-/// **A command never waits here.** A master of a stencil that is not ready answers [`Why::NotLoaded`] at once and changes nothing; the stencil is noted as wanted, and the page asks
-/// [`take_wanted`] for what to fetch, fetches it, and hands it over with [`supply`] or [`fail`]. A stencil that failed is not fetched again by itself: [`retry`] (Try Again), or the next
-/// command that needs it, asks once more.
-#[derive(Debug, Default)]
-pub struct Fetched {
-    inner: Mutex<Slots>,
-}
-
-/// The slots of [`Fetched`], and the order the stencils were asked for in.
-#[derive(Debug, Default)]
-struct Slots {
-    slots: HashMap<&'static str, Slot>,
-    /// The stencils whose slot is [`Slot::Wanted`], in the order they were asked for.
-    queue: VecDeque<&'static str>,
-}
-
-/// Where one stencil's file stands.
-#[derive(Debug)]
-enum Slot {
-    /// A command or a tile needs it, and the page has not been told to get it yet.
-    Wanted,
-    /// The page has been told, and is getting it.
-    Fetching,
-    /// Here, and opened: a stencil file whose masters are read when they are asked for.
-    Ready(Arc<Loaded>),
-    /// Here, kept as bytes: a bundled stencil, which `stencil.open` reads whole.
-    Bytes(Arc<Kept>),
-    /// It could not be had, in words.
-    Failed(Unavailable),
-}
-
-/// A bundled stencil's bytes, and what they take of the memory budget while they are kept.
-#[derive(Debug)]
-struct Kept {
-    bytes: Vec<u8>,
-    _hold: Hold,
-}
-
-impl Slots {
-    /// The stencil `id` is wanted now, unless it is already: asked for again, or fetched again after a failure.
-    fn want(&mut self, id: &'static str) {
-        if matches!(self.slots.get(id), Some(Slot::Wanted | Slot::Fetching | Slot::Ready(_) | Slot::Bytes(_))) {
-            return;
-        }
-        self.slots.insert(id, Slot::Wanted);
-        self.queue.push_back(id);
-    }
-}
-
-impl Fetched {
-    fn slots(&self) -> MutexGuard<'_, Slots> {
-        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// The opened stencil of `record`, or [`Why::NotLoaded`] and the stencil wanted (a stencil that failed before is asked for once more: the next command that needs it tries again).
-    fn loaded(&self, record: &'static index::Stencil) -> Result<Arc<Loaded>, Unavailable> {
-        let mut slots = self.slots();
-        if let Some(Slot::Ready(loaded)) = slots.slots.get(record.id.as_str()) {
-            return Ok(Arc::clone(loaded));
-        }
-        slots.want(&record.id);
-        Err(unavailable(record, Why::NotLoaded))
-    }
-
-    /// The master `spec` is on a page of `units`, from the file of the stencil of `record`.
-    fn part(&self, record: &'static index::Stencil, spec: &MasterSpec, units: Units) -> Result<Arc<Master>, Unavailable> {
-        self.loaded(record)?.part(record, spec, units).map_err(|why| unavailable(record, why))
-    }
-
-    /// The bytes of the bundled stencil of `record`, or [`Why::NotLoaded`] and the stencil wanted.
-    fn bundled(&self, record: &'static index::Stencil) -> Result<Arc<Kept>, Unavailable> {
-        let mut slots = self.slots();
-        if let Some(Slot::Bytes(kept)) = slots.slots.get(record.id.as_str()) {
-            return Ok(Arc::clone(kept));
-        }
-        slots.want(&record.id);
-        Err(unavailable(record, Why::NotLoaded))
-    }
-
-    /// Where the stencil `id` stands.
-    fn state(&self, id: &str) -> LoadState {
-        match self.slots().slots.get(id) {
-            None => LoadState::Idle,
-            Some(Slot::Wanted | Slot::Fetching) => LoadState::Loading,
-            Some(Slot::Ready(_) | Slot::Bytes(_)) => LoadState::Ready,
-            Some(Slot::Failed(unavailable)) => LoadState::Failed(unavailable.clone()),
-        }
-    }
-
-    /// The file of `record` handed over by the page: its size and then its SHA-256 are the index's before a byte is parsed, and then it is opened like a file from anywhere
-    /// (the reader's limits and the memory budget hold it). Kept for the process on success; on a failure the slot says why, and the stencil is not fetched again by itself.
-    fn supply(&self, record: &'static index::Stencil, bytes: Vec<u8>) -> Result<(), Unavailable> {
-        let made = check_fetched(record, &bytes).and_then(|()| {
-            if record.bundled {
-                Ok(Slot::Bytes(Arc::new(Kept { _hold: Hold::new(u64::try_from(bytes.len()).unwrap_or(u64::MAX)), bytes })))
-            } else {
-                parse_stencil(bytes).map(|loaded| Slot::Ready(Arc::new(loaded)))
-            }
-        });
-        let mut slots = self.slots();
-        match made {
-            Ok(slot) => {
-                slots.slots.insert(&record.id, slot);
-                Ok(())
-            }
-            Err(why) => {
-                let failure = unavailable(record, why);
-                slots.slots.insert(&record.id, Slot::Failed(failure.clone()));
-                Err(failure)
-            }
-        }
-    }
-}
-
 /// Whether `bytes` are the file the index holds for `record`: the same size, and the same SHA-256.
 fn check_fetched(record: &index::Stencil, bytes: &[u8]) -> Result<(), Why> {
     let file = record.file.as_ref().ok_or(Why::OtherVersion)?;
@@ -634,34 +441,6 @@ fn check_fetched(record: &index::Stencil, bytes: &[u8]) -> Result<(), Why> {
     }
     let digest: String = Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect();
     if digest == file.sha256 { Ok(()) } else { Err(Why::OtherVersion) }
-}
-
-/// Where a stencil's file stands, as the window reads it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum LoadState {
-    /// Its masters can be had now: the provider reads no file (the tables, a folder), or the file is here.
-    Ready,
-    /// Nobody has asked for it yet (the page has not been told to fetch it).
-    Idle,
-    /// Asked for, and on its way.
-    Loading,
-    /// It could not be had; the words are what a person reads.
-    Failed(Unavailable),
-}
-
-/// A stencil file the page is to fetch: what the index says of it. The page fetches `stencils/<name>` beside the app, and holds it to `bytes` and `sha256` as it reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Want {
-    /// The stencil's id.
-    pub id: &'static str,
-    /// Its title, for the words the page says about it.
-    pub title: &'static str,
-    /// The file's name, `<id>.<16 hex digits>.diacraft-stencil`.
-    pub name: &'static str,
-    /// The file's size: no more is read.
-    pub bytes: u64,
-    /// The file's SHA-256, in lower-case hexadecimal.
-    pub sha256: &'static str,
 }
 
 /// The index's record of the stencil `id`, if its masters come from a file this program does not carry: a stencil outside the basic set that has a file.

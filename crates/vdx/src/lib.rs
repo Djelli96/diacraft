@@ -27,14 +27,14 @@ mod tables;
 mod text;
 mod values;
 
+pub use error::{Error, Place};
+pub use limits::{Limits, MAX_FILE_BYTES};
+pub use report::{Noted, Report};
+
 use std::borrow::Cow;
 
 use diacraft_container::xml::{ParseOptions, ParseSize, PullLimits, XmlError, XmlLimits, XmlText, parse_measured, parse_size};
 use diacraft_doc::Document;
-
-pub use error::{Error, Place};
-pub use limits::{Limits, MAX_FILE_BYTES};
-pub use report::{Noted, Report};
 
 use limits::TREE_ITEM_BYTES;
 use reader::Reader;

@@ -10,6 +10,46 @@ pub const MAX_TAG_BYTES: usize = 255;
 /// The most subtags of a tag: the language and seven more.
 const MAX_SUBTAGS: usize = 8;
 
+/// The variables that name the locale of dates on Linux and the other Unix systems, in the order they are read.
+const DATE_VARIABLES: [&str; 2] = ["LC_ALL", "LC_TIME"];
+
+/// Where the system's language is read from.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum LocaleSource {
+    /// The system's (`sys-locale`: the environment on Unix, the system's calls on Windows and macOS, the browser's languages on the web).
+    #[default]
+    System,
+    /// What a test says, with no look at the system: `None` is a system that gives no language.
+    Fixed(Option<String>),
+}
+
+impl LocaleSource {
+    /// The locale this source gives, as the system spells it.
+    pub fn read(&self) -> Option<String> {
+        match self {
+            LocaleSource::System => sys_locale::get_locale(),
+            LocaleSource::Fixed(locale) => locale.clone(),
+        }
+    }
+
+    /// The language tag of the locale **dates** are written in, which says on what day a person's week begins (`diacraft_doc::lang::first_weekday`): on Linux and the
+    /// other Unix systems `LC_ALL`, then `LC_TIME`, then the locale [`LocaleSource::read`] gives; on Windows, macOS and the web that locale alone (`sys-locale` asks the
+    /// system and the browser). `None` for `C`, `POSIX` and a system that says none. A [`LocaleSource::Fixed`] source reads no variable: it is what a test says.
+    pub fn date_tag(&self) -> Option<String> {
+        match self {
+            LocaleSource::System => self.date_tag_with(unix_variable),
+            LocaleSource::Fixed(_) => self.date_tag_with(|_| None),
+        }
+    }
+
+    /// [`LocaleSource::date_tag`] with the variables `var` answers for, on whatever system this is. A variable set to nothing is not set. A variable that names no
+    /// locale (`C`) is the answer, and nothing is read after it.
+    pub fn date_tag_with(&self, var: impl Fn(&str) -> Option<String>) -> Option<String> {
+        let set = DATE_VARIABLES.into_iter().find_map(|name| var(name).filter(|value| !value.is_empty()));
+        tag_of_locale(&set.or_else(|| self.read())?)
+    }
+}
+
 /// `text` as a language tag in canonical case (`en-us` is `en-US`, `sr_latn_rs` is `sr-Latn-RS`), or `None` when it is not a well-formed tag. `_` is read as `-`, as POSIX spells
 /// a locale.
 pub fn canonical_tag(text: &str) -> Option<String> {
@@ -62,46 +102,6 @@ pub fn tag_of_locale(locale: &str) -> Option<String> {
     }
     canonical_tag(language)
 }
-
-/// Where the system's language is read from.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum LocaleSource {
-    /// The system's (`sys-locale`: the environment on Unix, the system's calls on Windows and macOS, the browser's languages on the web).
-    #[default]
-    System,
-    /// What a test says, with no look at the system: `None` is a system that gives no language.
-    Fixed(Option<String>),
-}
-
-impl LocaleSource {
-    /// The locale this source gives, as the system spells it.
-    pub fn read(&self) -> Option<String> {
-        match self {
-            LocaleSource::System => sys_locale::get_locale(),
-            LocaleSource::Fixed(locale) => locale.clone(),
-        }
-    }
-
-    /// The language tag of the locale **dates** are written in, which says on what day a person's week begins (`diacraft_doc::lang::first_weekday`): on Linux and the
-    /// other Unix systems `LC_ALL`, then `LC_TIME`, then the locale [`LocaleSource::read`] gives; on Windows, macOS and the web that locale alone (`sys-locale` asks the
-    /// system and the browser). `None` for `C`, `POSIX` and a system that says none. A [`LocaleSource::Fixed`] source reads no variable: it is what a test says.
-    pub fn date_tag(&self) -> Option<String> {
-        match self {
-            LocaleSource::System => self.date_tag_with(unix_variable),
-            LocaleSource::Fixed(_) => self.date_tag_with(|_| None),
-        }
-    }
-
-    /// [`LocaleSource::date_tag`] with the variables `var` answers for, on whatever system this is. A variable set to nothing is not set. A variable that names no
-    /// locale (`C`) is the answer, and nothing is read after it.
-    pub fn date_tag_with(&self, var: impl Fn(&str) -> Option<String>) -> Option<String> {
-        let set = DATE_VARIABLES.into_iter().find_map(|name| var(name).filter(|value| !value.is_empty()));
-        tag_of_locale(&set.or_else(|| self.read())?)
-    }
-}
-
-/// The variables that name the locale of dates on Linux and the other Unix systems, in the order they are read.
-const DATE_VARIABLES: [&str; 2] = ["LC_ALL", "LC_TIME"];
 
 /// A variable of the environment, on the systems that keep the locale in it: Linux and the other Unix systems. Apple's, Android, Windows and the web say their locale
 /// themselves, and `sys-locale` asks them.

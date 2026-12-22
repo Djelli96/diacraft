@@ -62,30 +62,6 @@ impl Held {
     fn because(why: &'static str) -> Held {
         Held(Some(why))
     }
-}
-
-/// A number as the format writes it.
-fn number(text: &str) -> Option<u32> {
-    crate::comments::number(text)
-}
-
-fn flag(text: &str) -> bool {
-    matches!(text, "1" | "true")
-}
-
-/// Whether the attribute is a declaration of one of the namespaces the writer declares, or `xml:space`: no content.
-fn declaration(name: &str, value: &str) -> bool {
-    name == "xml:space" || (name == "xmlns" && value == NS_2012) || (name == "xmlns:r" && value == NS_REL)
-}
-
-fn keep_attr(raw: &mut RawAttrs, name: &str, value: &str) -> Result<(), Held> {
-    if raw.len() >= MAX_RAW_ATTRS {
-        return Err(Held::because("a record with more attributes than the model keeps"));
-    }
-    raw.push(name, value);
-    Ok(())
-}
-
 /// The connections of the connections part.
 #[derive(Default)]
 struct ConnectionList {
@@ -95,19 +71,11 @@ struct ConnectionList {
     next: u32,
 }
 
-/// The shapes of the drawing, as `(page, shape)`, made when a link or a conflict first asks.
-#[derive(Default)]
 struct Present(Option<HashSet<(u32, u32)>>);
 
 impl Present {
     fn holds(&mut self, doc: &Document, at: (u32, u32)) -> bool {
-        self.0
-            .get_or_insert_with(|| {
-                let mut out = HashSet::new();
-                for page in doc.pages.iter() {
                     let mut lists: Vec<&ShapeList> = vec![&page.shapes];
-                    while let Some(list) = lists.pop() {
-                        for shape in list.iter() {
                             out.insert((page.id, shape.id));
                             if !shape.children.is_empty() {
                                 lists.push(&shape.children);
@@ -160,75 +128,6 @@ struct One {
     part: Option<String>,
     derived: Option<String>,
     connection: Option<u32>,
-}
-
-/// One `AutoLinkComparison`: the column and what of a shape it was compared with, `ContextType` 1 the shape's text and 2 the shape data field `ContextTypeLabel` names. `None` for a
-/// rule of another kind or of a column the data set does not have.
-fn link_rule(e: &El, columns: &[Column]) -> Option<LinkRule> {
-    let named = e.attr("ColumnName")?;
-    let column = columns.iter().find(|c| &*c.identity == named)?;
-    let target = match e.attr("ContextType").and_then(number)? {
-        1 => LinkTarget::Text,
-        2 => LinkTarget::Field(Arc::from(e.attr("ContextTypeLabel").unwrap_or_default())),
-        _ => return None,
-    };
-    Some(LinkRule { column: Arc::clone(&column.identity), target })
-}
-
-/// One `DataColumn`, and whether its `DataType` is none of the eight.
-fn column(e: &El, at: usize) -> Result<(Column, bool, Extras), Held> {
-    let required = |name: &str| e.attr(name).filter(|v| !v.is_empty()).ok_or(Held::because("a column with no ColumnNameID or Name"));
-    let identity: Arc<str> = Arc::from(required("ColumnNameID")?);
-    let mut column = Column::new(Arc::clone(&identity), required("Name")?);
-    column.order = u32::try_from(at).unwrap_or(u32::MAX);
-    column.width = DEFAULT_COLUMN_WIDTH;
-    let mut bad_type = false;
-    let mut numbers = Extras::default();
-    if let Some(read) = e.attr("DataType") {
-        match number(read).and_then(ColumnType::from_code) {
-            Some(kind) => column.kind = kind,
-            None => bad_type = true,
-        }
-    }
-    for (k, v) in &e.attrs {
-        let v = v.as_str();
-        match k.as_str() {
-            "ColumnNameID" | "Name" => {}
-            "Label" => column.display_name = Arc::from(v),
-            "DisplayOrder" => match number(v) {
-                Some(n) => column.order = n,
-                None => numbers.number_is_none(k, v, column.order),
-            },
-            "DisplayWidth" => match number(v) {
-                Some(n) => column.width = n,
-                None => numbers.number_is_none(k, v, column.width),
-            },
-            "DataType" => {
-                // A number of the eight is the type; `0` and anything else is also kept as it was.
-                if bad_type || column.kind == ColumnType::String {
-                    keep_attr(&mut column.raw, k, v)?;
-                }
-            }
-            // The date's own unit is the writer's to add.
-            "UnitType" if column.kind == ColumnType::Date && v == "DATE" => {}
-            "UnitType" => column.unit = Some(Arc::from(v)),
-            "Mapped" if v == "0" || v == "false" => column.visible = false,
-            "Hyperlink" if flag(v) => column.hyperlink = true,
-            "Currency" => {
-                let code = number(v).and_then(|n| i32::try_from(n).ok()).and_then(currency_by_id);
-                match code.filter(|_| column.kind == ColumnType::Currency) {
-                    Some(c) => column.currency = Some(Arc::from(c.code)),
-                    None => keep_attr(&mut column.raw, k, v)?,
-                }
-            }
-            "Calendar" => match number(v).filter(|n| *n != 0) {
-                Some(n) => column.calendar = Some(n),
-                None => keep_attr(&mut column.raw, k, v)?,
-            },
-            _ => keep_attr(&mut column.raw, k, v)?,
-        }
-    }
-    Ok((column, bad_type, numbers))
 }
 
 impl Reader<'_> {
@@ -451,42 +350,6 @@ impl Reader<'_> {
         let text: usize = e.attrs.iter().map(|(k, v)| k.len().saturating_add(v.len())).sum();
         self.pay(SET_BYTES.saturating_add(text as u64))?;
         let mut out = Element::default();
-        for (k, v) in &e.attrs {
-            let v = v.as_str();
-            match k.as_str() {
-                "ID" => out.id = number(v),
-                "ConnectionID" => match number(v) {
-                    Some(n) => out.connection = Some(n),
-                    // Counts as absent, and is written as it was: the writer writes no number of its own for a set with no connection.
-                    None => keep_attr(&mut out.record.attrs, k, v)?,
-                },
-                "Command" => out.record.command = Some(Arc::from(v)),
-                "Name" => out.parts.name = Arc::from(v),
-                "TimeRefreshed" => out.parts.settings.time_refreshed = Some(Arc::from(v)),
-                "NextRowID" => match number(v) {
-                    Some(n) => out.parts.next_row_id = n,
-                    None => out.next_row_text = Some(Arc::from(v)),
-                },
-                "RowOrder" => out.row_order = Some(Arc::from(v)),
-                "RefreshOverwriteAll" => out.parts.settings.overwrite = flag(v),
-                "RefreshNoReconciliationUI" => out.parts.settings.no_conflict_window = flag(v),
-                // One that is no number counts as 0, and is written as it was while the value stays 0 (a writer writes no number of its own for 0).
-                "RefreshInterval" => match number(v) {
-                    Some(n) => out.parts.settings.interval = n,
-                    None => keep_attr(&mut out.record.attrs, k, v)?,
-                },
-                "Options" => match number(v) {
-                    Some(n) => out.parts.settings.options = n,
-                    None => keep_attr(&mut out.record.attrs, k, v)?,
-                },
-                // Never and Always are the rule; any other value counts as Prompt and is kept as read.
-                "ReplaceLinks" if matches!(v, "0" | "1") => {
-                    out.parts.settings.replace_links = number(v).and_then(LinkReplace::from_code).unwrap_or_default()
-                }
-                _ if declaration(k, v) => {}
-                _ => keep_attr(&mut out.record.attrs, k, v)?,
-            }
-        }
         let mut typed = 0_usize;
         for node in &e.children {
             let Node::El(child) = node else {
@@ -503,44 +366,16 @@ impl Reader<'_> {
                 }
                 "DataColumns" if ours && out.columns.is_empty() => self.data_columns(child, &mut out)?,
                 "PrimaryKey" if ours => {
-                    // Every one counts, whether it names a column or not.
-                    if out.key_elements.len() >= MAX_DATA_COLUMNS {
-                        return Err(Held::because("a key of more columns than the model holds"));
-                    }
-                    out.keys.extend(child.attr("ColumnNameID").map(Arc::from));
                     out.key_elements.push((typed, child, csc));
                 }
                 "RowMap" if ours => {
-                    if out.maps.len() >= MAX_LINKS_PER_SET {
-                        return Err(Held::because("more links than the model holds"));
-                    }
-                    self.pay(LINK_BYTES)?;
                     match self.place(child, &csc)? {
-                        Some(place) => out.maps.push(place),
-                        None => out.unnumbered += 1,
-                    }
                 }
                 "RefreshConflict" if ours => {
-                    if out.conflicts.len() >= MAX_LINKS_PER_SET {
-                        return Err(Held::because("more conflicts than the model holds"));
-                    }
-                    self.pay(LINK_BYTES)?;
                     match self.place(child, &csc)? {
-                        Some(place) => out.conflicts.push(place),
-                        None => out.unnumbered += 1,
-                    }
                 }
                 "AutoLinkComparison" if ours => {
-                    self.pay(LINK_BYTES)?;
-                    match link_rule(child, &out.columns).filter(|rule| out.rules.len() < MAX_LINK_RULES && !out.rules.contains(rule)) {
-                        Some(rule) => {
                             let extras = self.extras(child, &csc, &["ColumnName", "ContextType", "ContextTypeLabel"], |_| false)?;
-                            out.record.records.extend(extras.of(DataRecord::Rule(rule.clone())));
-                            out.rules.push(rule);
-                        }
-                        // A rule the model cannot hold, and one that repeats another, stay as they were.
-                        None => {
-                            self.keep_child(&mut out.record.kept, typed, child)?;
                             continue;
                         }
                     }
@@ -817,4 +652,97 @@ impl Reader<'_> {
         }
         Ok(Some(rows))
     }
+}
+
+/// A number as the format writes it.
+fn number(text: &str) -> Option<u32> {
+    crate::comments::number(text)
+}
+
+fn flag(text: &str) -> bool {
+    matches!(text, "1" | "true")
+}
+
+/// Whether the attribute is a declaration of one of the namespaces the writer declares, or `xml:space`: no content.
+fn declaration(name: &str, value: &str) -> bool {
+    name == "xml:space" || (name == "xmlns" && value == NS_2012) || (name == "xmlns:r" && value == NS_REL)
+}
+
+fn keep_attr(raw: &mut RawAttrs, name: &str, value: &str) -> Result<(), Held> {
+    if raw.len() >= MAX_RAW_ATTRS {
+        return Err(Held::because("a record with more attributes than the model keeps"));
+    }
+    raw.push(name, value);
+    Ok(())
+}
+
+/// One `AutoLinkComparison`: the column and what of a shape it was compared with, `ContextType` 1 the shape's text and 2 the shape data field `ContextTypeLabel` names. `None` for a
+/// rule of another kind or of a column the data set does not have.
+fn link_rule(e: &El, columns: &[Column]) -> Option<LinkRule> {
+    let named = e.attr("ColumnName")?;
+    let column = columns.iter().find(|c| &*c.identity == named)?;
+    let target = match e.attr("ContextType").and_then(number)? {
+        1 => LinkTarget::Text,
+        2 => LinkTarget::Field(Arc::from(e.attr("ContextTypeLabel").unwrap_or_default())),
+        _ => return None,
+    };
+    Some(LinkRule { column: Arc::clone(&column.identity), target })
+}
+
+/// One `DataColumn`, and whether its `DataType` is none of the eight.
+fn column(e: &El, at: usize) -> Result<(Column, bool, Extras), Held> {
+    let required = |name: &str| e.attr(name).filter(|v| !v.is_empty()).ok_or(Held::because("a column with no ColumnNameID or Name"));
+    let identity: Arc<str> = Arc::from(required("ColumnNameID")?);
+    let mut column = Column::new(Arc::clone(&identity), required("Name")?);
+    column.order = u32::try_from(at).unwrap_or(u32::MAX);
+    column.width = DEFAULT_COLUMN_WIDTH;
+    let mut bad_type = false;
+    let mut numbers = Extras::default();
+    if let Some(read) = e.attr("DataType") {
+        match number(read).and_then(ColumnType::from_code) {
+            Some(kind) => column.kind = kind,
+            None => bad_type = true,
+        }
+    }
+    for (k, v) in &e.attrs {
+        let v = v.as_str();
+        match k.as_str() {
+            "ColumnNameID" | "Name" => {}
+            "Label" => column.display_name = Arc::from(v),
+            "DisplayOrder" => match number(v) {
+                Some(n) => column.order = n,
+                None => numbers.number_is_none(k, v, column.order),
+            },
+            "DisplayWidth" => match number(v) {
+                Some(n) => column.width = n,
+                None => numbers.number_is_none(k, v, column.width),
+            },
+            "DataType" => {
+                // A number of the eight is the type; `0` and anything else is also kept as it was.
+                if bad_type || column.kind == ColumnType::String {
+                    keep_attr(&mut column.raw, k, v)?;
+                }
+            }
+            // The date's own unit is the writer's to add.
+            "UnitType" if column.kind == ColumnType::Date && v == "DATE" => {}
+            "UnitType" => column.unit = Some(Arc::from(v)),
+            "Mapped" if v == "0" || v == "false" => column.visible = false,
+            "Hyperlink" if flag(v) => column.hyperlink = true,
+            "Currency" => {
+                let code = number(v).and_then(|n| i32::try_from(n).ok()).and_then(currency_by_id);
+                match code.filter(|_| column.kind == ColumnType::Currency) {
+                    Some(c) => column.currency = Some(Arc::from(c.code)),
+                    None => keep_attr(&mut column.raw, k, v)?,
+                }
+            }
+            "Calendar" => match number(v).filter(|n| *n != 0) {
+                Some(n) => column.calendar = Some(n),
+                None => keep_attr(&mut column.raw, k, v)?,
+            },
+            _ => keep_attr(&mut column.raw, k, v)?,
+        }
+    }
+    Ok((column, bad_type, numbers))
+}
+
 }

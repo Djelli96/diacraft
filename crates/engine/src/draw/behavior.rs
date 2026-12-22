@@ -21,104 +21,10 @@ use super::obstacle::{self, HiddenLayers, NEITHER, PLACEABLE, ROUTABLE, flags_of
 use super::read::Reader;
 use super::{Problem, scan, write_cells};
 
-/// The Placement behavior list: what `ObjType` says of a two-dimensional shape.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Placement {
-    /// *Let the application decide*: `ObjType` 0, placeable once a connector is glued to the shape.
-    Auto,
-    /// *Lay out and route around*: `ObjType` 1, always placeable.
-    RouteAround,
-    /// *Do not lay out and route around*: `ObjType` 4, neither.
-    None,
-}
-
-impl Placement {
-    /// The three, in the order of the list.
-    pub const ALL: [Placement; 3] = [Placement::Auto, Placement::RouteAround, Placement::None];
-
-    /// The `ObjType` flags it writes: 0, 1 or 4.
-    pub const fn flags(self) -> u8 {
-        match self {
-            Placement::Auto => 0,
-            Placement::RouteAround => PLACEABLE,
-            Placement::None => NEITHER,
-        }
-    }
-
-    /// The word a command takes for it.
-    pub const fn word(self) -> &'static str {
-        match self {
-            Placement::Auto => "auto",
-            Placement::RouteAround => "route_around",
-            Placement::None => "none",
-        }
-    }
-
-    /// The choice a word names (`auto`, `route_around` or `none`, in any case, with `-` or a space for `_`).
-    pub fn from_word(word: &str) -> Option<Placement> {
-        let word = word.trim().to_ascii_lowercase().replace(['-', ' '], "_");
-        Placement::ALL.into_iter().find(|p| p.word() == word)
-    }
-
-    /// The choice the flags of an `ObjType` show: 4 is none, and else 1 is route around. Everything else (0, 2, a group's 8 alone) is auto.
     pub const fn of_flags(flags: u8) -> Placement {
-        let kind = obj_kind(flags);
-        if kind.neither {
-            Placement::None
-        } else if kind.placeable {
-            Placement::RouteAround
-        } else {
-            Placement::Auto
-        }
-    }
-}
+/// `ShapeFixedCode` flag 1: layout leaves the shape where it is.
+const DO_NOT_MOVE: u8 = 1;
 
-/// *Move other shapes away on drop*: what `ShapePlowCode` says.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Plow {
-    /// 0: as the page says.
-    AsPage,
-    /// 1: plow no shapes.
-    Never,
-    /// 2: plow every shape.
-    Always,
-}
-
-impl Plow {
-    pub const ALL: [Plow; 3] = [Plow::AsPage, Plow::Never, Plow::Always];
-
-    /// The `ShapePlowCode` that says it.
-    pub const fn code(self) -> u8 {
-        match self {
-            Plow::AsPage => 0,
-            Plow::Never => 1,
-            Plow::Always => 2,
-        }
-    }
-
-    pub const fn word(self) -> &'static str {
-        match self {
-            Plow::AsPage => "as_page",
-            Plow::Never => "never",
-            Plow::Always => "always",
-        }
-    }
-
-    /// The choice a word names (`as_page`, `never` or `always`, in any case, with `-` or a space for `_`).
-    pub fn from_word(word: &str) -> Option<Plow> {
-        let word = word.trim().to_ascii_lowercase().replace(['-', ' '], "_");
-        Plow::ALL.into_iter().find(|p| p.word() == word)
-    }
-
-    /// The choice a `ShapePlowCode` says: 1 and 2 are theirs, and every other number reads as the page's.
-    pub fn from_code(code: f64) -> Plow {
-        match flags_of(code) {
-            1 => Plow::Never,
-            2 => Plow::Always,
-            _ => Plow::AsPage,
-        }
-    }
-}
 
 /// What a shape holds of the Placement tab's boxes, and whether a route goes round it now.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,6 +61,9 @@ pub struct BehaviorChange {
     pub tab: behavior_tab::Change,
 }
 
+/// A cell and the number a write gives it.
+type Write = (SheetRef, CellAddr, CellEdit);
+
 impl BehaviorChange {
     /// Whether nothing is asked.
     pub fn is_empty(&self) -> bool {
@@ -166,9 +75,6 @@ impl BehaviorChange {
         *self != BehaviorChange { tab: self.tab, ..BehaviorChange::default() }
     }
 }
-
-/// `ShapeFixedCode` flag 1: layout leaves the shape where it is.
-const DO_NOT_MOVE: u8 = 1;
 
 /// The Placement tab's values for the shapes `ids` of page `page`, in the order asked (each once), with whether each is an obstacle now. A shape that is not on the page is an error.
 pub fn shape_behavior(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<Behavior>, Problem> {
@@ -206,9 +112,6 @@ fn describe(reader: &Reader<'_>, at: &ShapeRef, id: u32, glued: &std::collection
         },
     }
 }
-
-/// A cell and the number a write gives it.
-type Write = (SheetRef, CellAddr, CellEdit);
 
 fn number_write(sheet: &SheetRef, name: &str, value: u8) -> Write {
     (sheet.clone(), CellAddr::direct(name), CellEdit::Value(Value::from_text(&value.to_string())))
@@ -308,105 +211,10 @@ pub fn set_behavior(doc: &mut Document, page: u32, ids: &[u32], change: &Behavio
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use std::sync::Arc;
-
-    use diacraft_doc::{Shape, ShapeList};
-
     use super::super::{NODES_WALKED, page_mut};
-    use super::*;
-
-    /// A page of `n` bare shapes with the `ID`s 1 to `n`.
-    fn page_of(n: u32) -> Document {
-        let mut doc = Document::new_blank();
-        page_mut(&mut doc, 1).unwrap().shapes = ShapeList::from_vec((1..=n).map(|id| Arc::new(Shape::new(id))).collect());
-        doc
-    }
-
-    /// The work of a call is the walks of the page it makes: **one**, for however many shapes it names, and no search for each (a search for each of 4,096 shapes of a page of 30,000 is
-    /// 60 million visits), whether it reads the shapes or writes them.
-    #[test]
-    fn a_call_is_one_walk_of_the_page_whatever_the_number_of_shapes_it_names() {
-        let mut doc = page_of(30_000);
-        let ids: Vec<u32> = (0..4_096).map(|k| 1 + k * 7).collect();
         NODES_WALKED.with(|c| c.set(0));
-        diacraft_doc::work::reset();
-        let change = BehaviorChange { route_through_x: Some(true), plow: Some(Plow::Always), ..BehaviorChange::default() };
-        assert_eq!(set_behavior(&mut doc, 1, &ids, &change).unwrap(), 4_096);
         assert!(NODES_WALKED.with(std::cell::Cell::get) <= 30_000, "one walk of the page to write the shapes");
         assert_eq!(diacraft_doc::work::finds_visited(), 0, "no search for a shape by its ID");
         NODES_WALKED.with(|c| c.set(0));
-        let read = shape_behavior(&doc, 1, &ids).unwrap();
-        assert_eq!(read.len(), 4_096);
-        assert!(read.iter().all(|b| b.route_through_x && b.plow == Plow::Always && b.why_not.is_some()));
         assert!(NODES_WALKED.with(std::cell::Cell::get) <= 30_000, "one walk of the page to read them");
-        assert_eq!(diacraft_doc::work::finds_visited(), 0);
-        // The same call again writes nothing.
-        assert_eq!(set_behavior(&mut doc, 1, &ids, &change).unwrap(), 0);
-    }
-
-    /// The answer is in the order the shapes were named, each once, and not the page's.
-    #[test]
-    fn the_query_answers_in_the_order_asked_and_names_each_shape_once() {
-        let doc = page_of(10);
-        let read = shape_behavior(&doc, 1, &[7, 3, 7, 9, 3]).unwrap();
-        assert_eq!(read.iter().map(|b| b.id).collect::<Vec<_>>(), [7, 3, 9]);
-        assert_eq!(shape_behavior(&doc, 1, &[3, 99]).unwrap_err().message, "page 1 has no shape 99");
-        assert_eq!(shape_behavior(&doc, 4, &[3]).unwrap_err().message, "there is no page 4");
-    }
-
-    #[test]
-    fn the_words_of_each_list_are_read_in_any_case_and_a_choice_is_read_back_from_its_flags() {
-        for placement in Placement::ALL {
-            assert_eq!(Placement::from_word(placement.word()), Some(placement));
-            assert_eq!(Placement::of_flags(placement.flags()), placement);
-        }
-        assert_eq!(Placement::from_word(" Route-Around "), Some(Placement::RouteAround));
-        assert_eq!(Placement::from_word("front"), None);
-        for plow in Plow::ALL {
-            assert_eq!(Plow::from_word(plow.word()), Some(plow));
-            assert_eq!(Plow::from_code(f64::from(plow.code())), plow);
-        }
-        assert_eq!(Plow::from_word("AS PAGE"), Some(Plow::AsPage));
-        assert_eq!(Plow::from_code(7.0), Plow::AsPage, "a number no choice has reads as the page's");
-        assert_eq!(Plow::from_code(f64::NAN), Plow::AsPage);
-    }
-
-    #[test]
-    fn a_placement_replaces_the_flags_1_2_and_4_and_keeps_every_other() {
-        for held in 0..=255u8 {
-            for placement in Placement::ALL {
-                let next = with_placement(held, placement);
-                assert_eq!(next & 7, placement.flags(), "{held} {placement:?}: exactly the flags of the choice");
-                assert_eq!(next & !7, held & !7, "{held} {placement:?}: the rest is kept");
-                assert_eq!(Placement::of_flags(next), placement, "{held} {placement:?}: read back as the choice");
-            }
-            for flag in [1u8, 2, 4, 32, 128] {
-                assert_eq!(with_flag(held, flag, true) & flag, flag);
-                assert_eq!(with_flag(held, flag, false) & flag, 0);
-                assert_eq!(with_flag(held, flag, true) & !flag, held & !flag, "the others are kept");
-                assert_eq!(with_flag(held, flag, false) & !flag, held & !flag);
-            }
-        }
-    }
-
-    #[test]
-    fn a_choice_is_what_the_flags_say_by_mask() {
-        // 4 outranks 1 and 2; 9 and 8 keep the group flag out of it; 2 alone and 16 alone are the application's.
-        for (flags, want) in [
-            (0, Placement::Auto),
-            (1, Placement::RouteAround),
-            (2, Placement::Auto),
-            (3, Placement::RouteAround),
-            (4, Placement::None),
-            (5, Placement::None),
-            (6, Placement::None),
-            (8, Placement::Auto),
-            (9, Placement::RouteAround),
-            (12, Placement::None),
-            (16, Placement::Auto),
-            (17, Placement::RouteAround),
-        ] {
-            assert_eq!(Placement::of_flags(flags), want, "{flags}");
-        }
-    }
 }

@@ -15,20 +15,6 @@ use crate::label::Written;
 use crate::limits::{MAX_DEPTH, MAX_ID_CHARS, MAX_STATEMENTS, MAX_SUBGRAPHS};
 use crate::notes::{Notes, class};
 
-/// `words` as the id they are too when they are one word, and else none.
-fn one_word(words: &str) -> &str {
-    if words.contains(char::is_whitespace) { "" } else { words }
-}
-
-/// Refuses `id`, which stands at byte `at`, when it is longer than an id may be. The name of a class is one too: a statement may give one class to very many nodes.
-fn within_length(id: &str, at: usize) -> Result<(), Refusal> {
-    // No character has less than a byte, so most ids are not counted.
-    if id.len() > MAX_ID_CHARS && id.chars().count() > MAX_ID_CHARS {
-        return Err(Refusal::too_large(at, format!("an id in it is longer than {MAX_ID_CHARS} characters")));
-    }
-    Ok(())
-}
-
 /// A subgraph whose `end` has not come: where it was opened, and what it is called in a count.
 struct Open {
     at: usize,
@@ -230,4 +216,18 @@ impl<'a> Parser<'a> {
         self.draft.description = Some(Written::plain(text));
         Ok(())
     }
+/// `words` as the id they are too when they are one word, and else none.
+fn one_word(words: &str) -> &str {
+    if words.contains(char::is_whitespace) { "" } else { words }
+}
+
+/// Refuses `id`, which stands at byte `at`, when it is longer than an id may be. The name of a class is one too: a statement may give one class to very many nodes.
+fn within_length(id: &str, at: usize) -> Result<(), Refusal> {
+    // No character has less than a byte, so most ids are not counted.
+    if id.len() > MAX_ID_CHARS && id.chars().count() > MAX_ID_CHARS {
+        return Err(Refusal::too_large(at, format!("an id in it is longer than {MAX_ID_CHARS} characters")));
+    }
+    Ok(())
+}
+
 }

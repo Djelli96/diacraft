@@ -13,6 +13,10 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::limits::{MAX_CHARS, MAX_RUNS};
 use crate::model::{CharFormat, Run, style};
 
+/// Which run's format a paragraph takes when several `pp` markers fall inside it. Character rule says the last
+/// one before the paragraph's end, as the run holding its last character gives; block rule says the one in force at its first
+/// character. The two specs disagree, and the vector is on the first's side, so that is the default. One line to flip.
+const PARAGRAPH_FORMAT_FROM_LAST_RUN: bool = true;
 /// What a cell is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -55,10 +59,35 @@ pub(crate) struct Prepared {
     pub runs_dropped: usize,
 }
 
-/// Which run's format a paragraph takes when several `pp` markers fall inside it. Character rule says the last
-/// one before the paragraph's end, as the run holding its last character gives; block rule says the one in force at its first
-/// character. The two specs disagree, and the vector is on the first's side, so that is the default. One line to flip.
-const PARAGRAPH_FORMAT_FROM_LAST_RUN: bool = true;
+struct Builder {
+    done: Vec<Paragraph>,
+    cur: Paragraph,
+    src: usize,
+    dropped: usize,
+}
+
+impl Builder {
+    fn end_paragraph(&mut self, lf_run: u32) {
+        let mut p = std::mem::take(&mut self.cur);
+        p.lf = Some((lf_run, u32::try_from(self.src).unwrap_or(u32::MAX)));
+        p.format_run = format_run(&p, Some(lf_run));
+        self.done.push(p);
+    }
+
+    fn character(&mut self, ch: char, run: u32, fmt: &CharFormat, title_start: bool) {
+        let src = u32::try_from(self.src).unwrap_or(u32::MAX);
+        let base = Cell { ch, src, run, kind: Kind::Text, small_cap: false };
+        match ch {
+            '\n' => self.end_paragraph(run),
+            '\t' => self.cur.cells.push(Cell { kind: Kind::Tab, ..base }),
+            '\u{2028}' => self.cur.cells.push(Cell { kind: Kind::SoftBreak, ..base }),
+            '\u{00AD}' => self.cur.cells.push(Cell { kind: Kind::SoftHyphen, ..base }),
+            // CR, U+2029 and every other control character draw nothing and break nothing.
+            c if c.is_control() || c == '\u{2029}' => {}
+            _ => push_text_cells(&mut self.cur.cells, base, fmt, title_start),
+        }
+        self.src += 1;
+    }
 
 /// A stretch holding only spaces, tabs and line ends, with at least one line feed and one space: the file's own indentation.
 fn is_indentation(text: &str) -> bool {
@@ -145,35 +174,6 @@ fn format_run(p: &Paragraph, lf_run: Option<u32>) -> u32 {
     chosen.unwrap_or(0)
 }
 
-struct Builder {
-    done: Vec<Paragraph>,
-    cur: Paragraph,
-    src: usize,
-    dropped: usize,
-}
-
-impl Builder {
-    fn end_paragraph(&mut self, lf_run: u32) {
-        let mut p = std::mem::take(&mut self.cur);
-        p.lf = Some((lf_run, u32::try_from(self.src).unwrap_or(u32::MAX)));
-        p.format_run = format_run(&p, Some(lf_run));
-        self.done.push(p);
-    }
-
-    fn character(&mut self, ch: char, run: u32, fmt: &CharFormat, title_start: bool) {
-        let src = u32::try_from(self.src).unwrap_or(u32::MAX);
-        let base = Cell { ch, src, run, kind: Kind::Text, small_cap: false };
-        match ch {
-            '\n' => self.end_paragraph(run),
-            '\t' => self.cur.cells.push(Cell { kind: Kind::Tab, ..base }),
-            '\u{2028}' => self.cur.cells.push(Cell { kind: Kind::SoftBreak, ..base }),
-            '\u{00AD}' => self.cur.cells.push(Cell { kind: Kind::SoftHyphen, ..base }),
-            // CR, U+2029 and every other control character draw nothing and break nothing.
-            c if c.is_control() || c == '\u{2029}' => {}
-            _ => push_text_cells(&mut self.cur.cells, base, fmt, title_start),
-        }
-        self.src += 1;
-    }
 }
 
 /// What each character of `runs` draws, in order, given to `each` as letters after `Case`: a line feed for a break, and nothing for a character that draws nothing. A run that is only the

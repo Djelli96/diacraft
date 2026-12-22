@@ -65,9 +65,6 @@ pub enum Received {
     External,
 }
 
-/// The middle of what the last paste of another program's content made, in paper inches: `None` before the first.
-pub(crate) type LastPaste = Option<(f64, f64)>;
-
 /// What a window read from another program, and where its last paste put it.
 #[derive(Clone)]
 pub(super) struct Incoming {
@@ -93,27 +90,9 @@ pub(super) struct Mark {
     published: bool,
 }
 
-/// A key of this process, which nothing outside it knows.
-fn key() -> &'static RandomState {
-    static KEY: OnceLock<RandomState> = OnceLock::new();
-    KEY.get_or_init(RandomState::new)
-}
+/// The middle of what the last paste of another program's content made, in paper inches: `None` before the first.
+pub(crate) type LastPaste = Option<(f64, f64)>;
 
-/// The length and the hash of the fragment at the head of `bytes`.
-fn digest(fragment: &[u8]) -> (usize, u64) {
-    (fragment.len(), key().hash_one(fragment))
-}
-
-/// A number no other marker of this process or of another is likely to have.
-fn fresh() -> u64 {
-    static MADE: AtomicU64 = AtomicU64::new(0);
-    key().hash_one(MADE.fetch_add(1, Ordering::Relaxed))
-}
-
-/// The fragment of `bytes` without what follows it, or why they are not shapes.
-fn fragment_of(bytes: &[u8]) -> Result<&[u8]> {
-    diacraft_native::fragment::delimited(bytes).map_err(|why| failed("edit.paste", why.to_string()))
-}
 
 impl Session {
     /// The session's copy in the shapes format, for a window to put on the system clipboard: `None` with nothing copied. A copy that cannot be written in it (it
@@ -348,4 +327,25 @@ impl Session {
             mark.current = false;
         }
     }
+/// A key of this process, which nothing outside it knows.
+fn key() -> &'static RandomState {
+    static KEY: OnceLock<RandomState> = OnceLock::new();
+    KEY.get_or_init(RandomState::new)
+}
+
+/// The length and the hash of the fragment at the head of `bytes`.
+fn digest(fragment: &[u8]) -> (usize, u64) {
+    (fragment.len(), key().hash_one(fragment))
+}
+
+/// A number no other marker of this process or of another is likely to have.
+fn fresh() -> u64 {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    key().hash_one(MADE.fetch_add(1, Ordering::Relaxed))
+}
+
+/// The fragment of `bytes` without what follows it, or why they are not shapes.
+fn fragment_of(bytes: &[u8]) -> Result<&[u8]> {
+    diacraft_native::fragment::delimited(bytes).map_err(|why| failed("edit.paste", why.to_string()))
+}
 }

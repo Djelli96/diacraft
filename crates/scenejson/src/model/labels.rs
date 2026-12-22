@@ -83,79 +83,6 @@ pub(super) fn apply(scene: &Scene, shapes: &mut [Shape], plan: LabelPlan, place:
         let p = place.map(Point { x: e.x + e.width * 0.5, y: e.y + e.height * 0.5 })?;
         let id = shapes.get(*positions.get(&owner).ok_or_else(ImportError::malformed)?).ok_or_else(ImportError::malformed)?.id;
         let point = if super::connectors::is_linear(target) {
-            let mut points = Vec::new();
-            b.charge(1, u64::try_from(target.points.len()).map_err(|_| ImportError::limit())?.saturating_mul(32))?;
-            for v in &target.points {
-                points.push(place.map(source_point(target, *v))?);
-            }
-            let total: f64 = points
-                .windows(2)
-                .map(|v| match v {
-                    [a, z] => (z.x - a.x).hypot(z.y - a.y),
-                    _ => 0.,
-                })
-                .sum();
-            if total <= 1e-12 {
-                b.note("label_detached", &e.id)?;
-                continue;
-            }
-            let mut distance = f64::INFINITY;
-            let mut travel = 0.;
-            let mut walked = 0.;
-            for pair in points.windows(2) {
-                b.charge(1, 0)?;
-                let [a, z] = pair else {
-                    return Err(ImportError::malformed());
-                };
-                let (dx, dy) = (z.x - a.x, z.y - a.y);
-                let len = dx.hypot(dy);
-                if len <= 1e-12 {
-                    continue;
-                }
-                let t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / (len * len)).clamp(0., 1.);
-                let d = (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy);
-                if d < distance {
-                    distance = d;
-                    travel = (walked + t * len) / total;
-                }
-                walked += len;
-            }
-            // `labelPosition` is a field of the label only.
-            let t = e.label_position.unwrap_or(travel);
-            let mut remain = t * total;
-            let mut tangent = Point { x: 1., y: 0. };
-            let mut anchor = *points.first().ok_or_else(ImportError::malformed)?;
-            for pair in points.windows(2) {
-                let [a, z] = pair else {
-                    return Err(ImportError::malformed());
-                };
-                let len = (z.x - a.x).hypot(z.y - a.y);
-                if len > 0. {
-                    let f = (remain / len).clamp(0., 1.);
-                    anchor = Point { x: a.x + (z.x - a.x) * f, y: a.y + (z.y - a.y) * f };
-                    tangent = Point { x: (z.x - a.x) / len, y: (z.y - a.y) / len };
-                    if remain < len - 1e-12 * total.max(1.) {
-                        break;
-                    }
-                    remain -= len;
-                }
-            }
-            let normal = -(p.x - anchor.x) * tangent.y + (p.y - anchor.y) * tangent.x;
-            let along = (p.x - anchor.x) * tangent.x + (p.y - anchor.y) * tangent.y;
-            let path = format!("POINTALONGPATH(Sheet.{id}!Geometry1.Path,{t:.17},{normal:.17})");
-            let angle = format!("ANGLEALONGPATH(Sheet.{id}!Geometry1.Path,{t:.17})");
-            // Both offsets belong to the owner frame, so rotation and reparenting carry them together.
-            format!("PAR(PNT(PNTX({path})+({along:.17})*COS({angle}),PNTY({path})+({along:.17})*SIN({angle})))")
-        } else {
-            let (sin, cos) = target.angle.sin_cos();
-            let (dx, dy) = (e.x + e.width * 0.5 - target.x - target.width * 0.5, e.y + e.height * 0.5 - target.y - target.height * 0.5);
-            let u = (dx * cos + dy * sin + target.width * 0.5) / target.width;
-            let v = (-dx * sin + dy * cos + target.height * 0.5) / target.height;
-            if !u.is_finite() || !v.is_finite() || target.width / 96. < 0.5e-9 || target.height / 96. < 0.5e-9 {
-                b.note("label_detached", &e.id)?;
-                continue;
-            }
-            format!("PAR(PNT(Sheet.{id}!Width*{u:.17},Sheet.{id}!Height*{:.17}))", 1. - v)
         };
         let shape = shapes.get_mut(*positions.get(&label).ok_or_else(ImportError::malformed)?).ok_or_else(ImportError::malformed)?;
         let sheet = Arc::make_mut(&mut shape.sheet);
@@ -164,4 +91,77 @@ pub(super) fn apply(scene: &Scene, shapes: &mut [Shape], plan: LabelPlan, place:
         b.note("label_approximated", &e.id)?;
     }
     Ok(())
+        let mut points = Vec::new();
+        b.charge(1, u64::try_from(target.points.len()).map_err(|_| ImportError::limit())?.saturating_mul(32))?;
+        for v in &target.points {
+            points.push(place.map(source_point(target, *v))?);
+        }
+        let total: f64 = points
+            .windows(2)
+            .map(|v| match v {
+                [a, z] => (z.x - a.x).hypot(z.y - a.y),
+                _ => 0.,
+            })
+            .sum();
+        if total <= 1e-12 {
+            b.note("label_detached", &e.id)?;
+                continue;
+        }
+        let mut distance = f64::INFINITY;
+        let mut travel = 0.;
+        let mut walked = 0.;
+        for pair in points.windows(2) {
+            b.charge(1, 0)?;
+            let [a, z] = pair else {
+                return Err(ImportError::malformed());
+            };
+            let (dx, dy) = (z.x - a.x, z.y - a.y);
+            let len = dx.hypot(dy);
+            if len <= 1e-12 {
+                continue;
+            }
+            let t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / (len * len)).clamp(0., 1.);
+            let d = (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy);
+            if d < distance {
+                distance = d;
+                travel = (walked + t * len) / total;
+            }
+            walked += len;
+        }
+        // `labelPosition` is a field of the label only.
+        let t = e.label_position.unwrap_or(travel);
+        let mut remain = t * total;
+        let mut tangent = Point { x: 1., y: 0. };
+        let mut anchor = *points.first().ok_or_else(ImportError::malformed)?;
+        for pair in points.windows(2) {
+            let [a, z] = pair else {
+                return Err(ImportError::malformed());
+            };
+            let len = (z.x - a.x).hypot(z.y - a.y);
+            if len > 0. {
+                let f = (remain / len).clamp(0., 1.);
+                anchor = Point { x: a.x + (z.x - a.x) * f, y: a.y + (z.y - a.y) * f };
+                tangent = Point { x: (z.x - a.x) / len, y: (z.y - a.y) / len };
+                if remain < len - 1e-12 * total.max(1.) {
+                    break;
+                }
+                remain -= len;
+            }
+        }
+        let normal = -(p.x - anchor.x) * tangent.y + (p.y - anchor.y) * tangent.x;
+        let along = (p.x - anchor.x) * tangent.x + (p.y - anchor.y) * tangent.y;
+        let path = format!("POINTALONGPATH(Sheet.{id}!Geometry1.Path,{t:.17},{normal:.17})");
+        let angle = format!("ANGLEALONGPATH(Sheet.{id}!Geometry1.Path,{t:.17})");
+        // Both offsets belong to the owner frame, so rotation and reparenting carry them together.
+            format!("PAR(PNT(PNTX({path})+({along:.17})*COS({angle}),PNTY({path})+({along:.17})*SIN({angle})))")
+    } else {
+        let (sin, cos) = target.angle.sin_cos();
+        let (dx, dy) = (e.x + e.width * 0.5 - target.x - target.width * 0.5, e.y + e.height * 0.5 - target.y - target.height * 0.5);
+        let u = (dx * cos + dy * sin + target.width * 0.5) / target.width;
+        let v = (-dx * sin + dy * cos + target.height * 0.5) / target.height;
+        if !u.is_finite() || !v.is_finite() || target.width / 96. < 0.5e-9 || target.height / 96. < 0.5e-9 {
+            b.note("label_detached", &e.id)?;
+                continue;
+            }
+            format!("PAR(PNT(Sheet.{id}!Width*{u:.17},Sheet.{id}!Height*{:.17}))", 1. - v)
 }

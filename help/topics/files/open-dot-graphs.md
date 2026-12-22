@@ -22,10 +22,6 @@ A file that Graphviz has already laid out keeps its layout: the page, the place 
 You can lay the drawing out again at any time with [Re-Layout Page](cmd:page.relayout).
 
 ## What is kept {#kept}
-
-| In the graph | In the drawing |
-|---|---|
-| Node shapes | Boxes, ellipses, circles and diamonds. Any other shape opens as the nearest of these, and the card counts it. |
 | Labels | Text you can edit, with its font, size, colour and alignment. A node with no label shows its name, and `\n` in the name starts a new line there. |
 | Colours and styles | Line, fill and text colours with their transparency, dashed, dotted and bold lines, and rounded corners. |
 | Edges | Connectors with their arrowheads, line and label. An edge that names a side of a node, such as `a:n`, is glued to that side. Edges between the same two nodes run beside each other. A loop from a side back to it keeps its arrowhead: with no path in the file its end moves to the next free side of the node, and with a path it gets a second connection point beside the first. The card counts the ends it moved. |

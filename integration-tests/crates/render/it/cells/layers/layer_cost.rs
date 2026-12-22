@@ -1,0 +1,6 @@
+        .cell("PinX", &x.to_string())
+        .cell("PinY", "1")
+        .cell("Width", "1")
+        .cell("Height", "1")
+        .cell("LocPinX", "0")
+        .cell("LocPinY", "0")

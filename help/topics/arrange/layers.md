@@ -35,6 +35,15 @@ OK makes all the changes in one step of Undo, and **Cancel** or [Esc](key:Escape
 | **Color** | The layer's shapes are drawn in the layer's colour, at its transparency. |
 
 The dialog also adds, renames and removes layers. When you remove a layer that has shapes, it asks first. Tick **Remove unreferenced layers** to remove every layer no shape is on. **Apply** makes the changes and keeps the dialog open (it is greyed until you change something); OK makes them and closes it.
+A locked layer cannot be active: ticking **Lock** clears **Active**, and the Active box of a locked row is greyed.
+
+Under the list:
+
+
+## New Layer {#new}
+
+**New...** in either dialog opens **New Layer**. Type a name in **Layer name** and choose **OK**, or press [Enter](key:Enter). The layer joins the list of the dialog under it, and that dialog makes it with its own **OK** or **Apply**.
+
 
 ## What a locked or hidden layer does {#effects}
 

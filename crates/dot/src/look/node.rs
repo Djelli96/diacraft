@@ -14,23 +14,19 @@ use crate::notes::{Notes, class};
 use crate::style;
 use crate::value::{Point, boolean, point};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Outline {
-    Box,
-    Ellipse,
-    Diamond,
-}
-
-impl Outline {
-    /// How many times the width and the height of a box the outline has when it goes round the box and through its corners.
     fn times_what_it_holds(self) -> f64 {
-        match self {
-            Outline::Box => 1.0,
-            Outline::Ellipse => SQRT_2,
-            Outline::Diamond => 2.0,
-        }
-    }
-}
+/// Least width and height, in inches, and what they are when the file does not say.
+const LEAST: (f64, f64) = (0.01, 0.02);
+const USUAL: (f64, f64) = (0.75, 0.5);
+
+/// The size of a point the file gives none, in inches.
+const POINT_SIZE: f64 = 0.05;
+
+/// The space between a label and its node's outline, across and up and down, in inches.
+pub const LABEL_SPACE: (f64, f64) = (0.11, 0.055);
+
+/// The fill of a node whose file says it is filled and not with what.
+const USUAL_FILL: Rgba = Rgba::rgb(0xD3, 0xD3, 0xD3);
 
 /// Where a label stands in a node taller than it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,62 +65,6 @@ struct Kind {
     record: bool,
     rounded: bool,
     point: bool,
-}
-
-/// Least width and height, in inches, and what they are when the file does not say.
-const LEAST: (f64, f64) = (0.01, 0.02);
-const USUAL: (f64, f64) = (0.75, 0.5);
-
-/// The size of a point the file gives none, in inches.
-const POINT_SIZE: f64 = 0.05;
-
-/// The space between a label and its node's outline, across and up and down, in inches.
-pub const LABEL_SPACE: (f64, f64) = (0.11, 0.055);
-
-/// The fill of a node whose file says it is filled and not with what.
-const USUAL_FILL: Rgba = Rgba::rgb(0xD3, 0xD3, 0xD3);
-
-/// The outline of the shape called `name`. One DiaCraft draws a stand-in for is counted.
-fn kind(name: &str, notes: &mut Notes) -> Kind {
-    let plain = Kind { outline: Outline::Box, bare: false, regular: false, record: false, rounded: false, point: false };
-    let round = Kind { outline: Outline::Ellipse, ..plain };
-    match name {
-        "ellipse" | "oval" => round,
-        "circle" => Kind { regular: true, ..round },
-        "point" => Kind { regular: true, point: true, ..round },
-        "box" | "rect" | "rectangle" => plain,
-        "square" => Kind { regular: true, ..plain },
-        "diamond" => Kind { outline: Outline::Diamond, ..plain },
-        "plaintext" | "none" | "plain" => Kind { bare: true, ..plain },
-        "record" => Kind { record: true, ..plain },
-        "Mrecord" => Kind { record: true, rounded: true, ..plain },
-        // The lines across their corners are lost.
-        "Msquare" | "Mdiamond" | "Mcircle" => {
-            notes.add(class::STYLE_UNSUPPORTED, name);
-            match name {
-                "Msquare" => Kind { regular: true, ..plain },
-                "Mcircle" => Kind { regular: true, ..round },
-                _ => Kind { outline: Outline::Diamond, ..plain },
-            }
-        }
-        _ => {
-            notes.add(class::SHAPE_APPROXIMATED, name);
-            if name == "doublecircle" { Kind { regular: true, ..round } } else { plain }
-        }
-    }
-}
-
-/// The size of a node whose width and height are `width` and `height` where the file says them.
-fn size((width, height): (Option<f64>, Option<f64>), regular: bool, usual: (f64, f64)) -> (f64, f64) {
-    if !regular {
-        return (width.unwrap_or(usual.0), height.unwrap_or(usual.1));
-    }
-    let side = match (width, height) {
-        (Some(width), Some(height)) => width.max(height),
-        (Some(side), None) | (None, Some(side)) => side,
-        (None, None) => usual.0.min(usual.1),
-    };
-    (side, side)
 }
 
 impl NodeLook {
@@ -192,6 +132,50 @@ impl NodeLook {
     pub fn ports(&self) -> &[&'static str] {
         &self.label.ports
     }
+
+/// The outline of the shape called `name`. One DiaCraft draws a stand-in for is counted.
+fn kind(name: &str, notes: &mut Notes) -> Kind {
+    let plain = Kind { outline: Outline::Box, bare: false, regular: false, record: false, rounded: false, point: false };
+    let round = Kind { outline: Outline::Ellipse, ..plain };
+    match name {
+        "ellipse" | "oval" => round,
+        "circle" => Kind { regular: true, ..round },
+        "point" => Kind { regular: true, point: true, ..round },
+        "box" | "rect" | "rectangle" => plain,
+        "square" => Kind { regular: true, ..plain },
+        "diamond" => Kind { outline: Outline::Diamond, ..plain },
+        "plaintext" | "none" | "plain" => Kind { bare: true, ..plain },
+        "record" => Kind { record: true, ..plain },
+        "Mrecord" => Kind { record: true, rounded: true, ..plain },
+        // The lines across their corners are lost.
+        "Msquare" | "Mdiamond" | "Mcircle" => {
+            notes.add(class::STYLE_UNSUPPORTED, name);
+            match name {
+                "Msquare" => Kind { regular: true, ..plain },
+                "Mcircle" => Kind { regular: true, ..round },
+                _ => Kind { outline: Outline::Diamond, ..plain },
+            }
+        }
+        _ => {
+            notes.add(class::SHAPE_APPROXIMATED, name);
+            if name == "doublecircle" { Kind { regular: true, ..round } } else { plain }
+        }
+    }
+}
+
+/// The size of a node whose width and height are `width` and `height` where the file says them.
+fn size((width, height): (Option<f64>, Option<f64>), regular: bool, usual: (f64, f64)) -> (f64, f64) {
+    if !regular {
+        return (width.unwrap_or(usual.0), height.unwrap_or(usual.1));
+    }
+    let side = match (width, height) {
+        (Some(width), Some(height)) => width.max(height),
+        (Some(side), None) | (None, Some(side)) => side,
+        (None, None) => usual.0.min(usual.1),
+    };
+    (side, side)
+}
+
 }
 
 /// Whether the corners of `outline` are rounded when the file asks for it. Only a box's are: a rounding cuts the two sharp points of a diamond far back from where its connectors

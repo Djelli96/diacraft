@@ -112,11 +112,6 @@ struct Request {
     run: u32,
 }
 
-/// Breaking spaces: those a line may end with and a justified line stretches. A no-break space is not one.
-pub(crate) fn is_break_space(c: char) -> bool {
-    c == ' ' || matches!(c, '\u{1680}' | '\u{2000}'..='\u{2006}' | '\u{2008}'..='\u{200A}' | '\u{205F}' | '\u{3000}')
-}
-
 impl<'a, 'r> Shaping<'a, 'r> {
     pub fn new(db: &'a FontDb, styles: &'a [RunStyle<'r>]) -> Shaping<'a, 'r> {
         Shaping {
@@ -269,6 +264,11 @@ impl<'a, 'r> Shaping<'a, 'r> {
         }
         (size, y_off, base)
     }
+}
+
+/// Breaking spaces: those a line may end with and a justified line stretches. A no-break space is not one.
+pub(crate) fn is_break_space(c: char) -> bool {
+    c == ' ' || matches!(c, '\u{1680}' | '\u{2000}'..='\u{2006}' | '\u{2008}'..='\u{200A}' | '\u{205F}' | '\u{3000}')
 }
 
 /// Split the cells into grapheme clusters, each at most [`MAX_CLUSTER_CHARS`] cells, as ranges of cells.

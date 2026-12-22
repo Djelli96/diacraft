@@ -15,6 +15,19 @@ pub(crate) struct Csr {
     list: Vec<u32>,
 }
 
+/// A tree (or trees) taken from a graph: each shape reached once, by the first connector that came to it.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Forest {
+    /// The parent of each shape, [`NONE`] for a root.
+    pub parent: Vec<u32>,
+    /// How far each shape is below its root.
+    pub depth: Vec<u32>,
+    /// The children of each shape, in the order they were reached (the order of their places across the flow).
+    pub kids: Csr,
+    /// The roots, in reading order.
+    pub roots: Vec<u32>,
+    /// Every shape, each after its parent (breadth first, one root after another).
+    pub order: Vec<u32>,
 impl Csr {
     /// The list of shape `v`: empty for one that is not there.
     pub(crate) fn row(&self, v: usize) -> &[u32] {
@@ -118,19 +131,6 @@ fn find(parent: &mut [u32], mut v: u32) -> u32 {
     }
 }
 
-/// A tree (or trees) taken from a graph: each shape reached once, by the first connector that came to it.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Forest {
-    /// The parent of each shape, [`NONE`] for a root.
-    pub parent: Vec<u32>,
-    /// How far each shape is below its root.
-    pub depth: Vec<u32>,
-    /// The children of each shape, in the order they were reached (the order of their places across the flow).
-    pub kids: Csr,
-    /// The roots, in reading order.
-    pub roots: Vec<u32>,
-    /// Every shape, each after its parent (breadth first, one root after another).
-    pub order: Vec<u32>,
 }
 
 /// The tree of the shapes of `items` joined by `edges` (no shape joined to itself and none twice): a shape that no connector points at is a root, and so is, when the

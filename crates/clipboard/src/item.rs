@@ -23,9 +23,6 @@ pub struct RenderBudget {
     pub deadline: Instant,
 }
 
-/// Makes the bytes of a promised format, once.
-pub type Renderer = Box<dyn FnOnce(&RenderBudget) -> Result<Vec<u8>, String> + Send>;
-
 /// Why a format could not be put into an item.
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum ItemError {
@@ -53,6 +50,9 @@ pub struct Item {
     /// The bytes in hand: never more than [`MAX_ITEM_BYTES`].
     held: usize,
 }
+/// Makes the bytes of a promised format, once.
+pub type Renderer = Box<dyn FnOnce(&RenderBudget) -> Result<Vec<u8>, String> + Send>;
+
 
 impl Item {
     /// An item with no format.

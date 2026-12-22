@@ -30,154 +30,17 @@ use crate::rules::{BAD_ARGUMENT_ERROR, LOOP_ERROR, MAX_NATIVE_DEPTH, UNITS_PER_S
 use crate::shapes::{PeerLevel, ShapeIndex};
 use crate::strnum::multidimensional;
 use crate::value::{CellError, Rgb, Value};
-
-/// How an operand that is another cell is read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OperandMode {
-    /// As the file saved it. Each cell is then tested on its own, and nothing recurses across cells.
-    Cached,
-    /// By working the cell out, memoised: what a recalculation after an edit needs.
-    Live,
-}
-
-/// The clock and zone the clock-reading functions use: inputs, so a test fixes them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Clock {
-    /// The wall clock now, in the zone of the machine: no zone is attached. `None` where there is no clock (the browser build
-    /// reads none here), and `NOW` is then unsupported.
-    pub now: Option<jiff::civil::DateTime>,
-    /// The machine's offset from UTC, in seconds, which the document dates are shifted by.
-    pub utc_offset_seconds: i32,
-}
-
-/// What the machine says of the file: not in the file, so an input.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct FileInfo {
-    /// The name of the file opened, or `None` for a file never saved.
-    pub name: Option<String>,
-    /// The folder it was opened from, or `None` where there is none (the web build).
-    pub directory: Option<String>,
-}
-
-/// What a `SETF` does when its cell is worked out.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SetfMode {
     /// **The documented behaviour, and the default** (documented behaviour wins over): the call is 0, and the formula it
-    /// writes is queued with its target. The evaluator holds the document and changes none, so **the commit that worked the cell out makes the writes**, in the
-    /// order the calls were reached, and works out again the cells that read what they wrote (`commit.rs`), within the loop and work budgets
     /// ([`MAX_SETF_WRITES`](crate::rules::MAX_SETF_WRITES), [`MAX_SETF_ROUNDS`](crate::rules::MAX_SETF_ROUNDS) and the commit's own [`Budget`]).
     #[default]
     Perform,
     /// **M1 the reading, kept as a setting:** working formulas out never writes. The call is 0 whatever its target says, and nothing is queued.
-    Inert,
-}
-
-/// Options of an evaluation.
-#[derive(Clone, Debug)]
-pub struct EvalOptions {
-    pub operands: OperandMode,
-    pub clock: Clock,
-    pub file: FileInfo,
-    /// The seed of `RAND` (the generator is ours).
-    pub rand_seed: u64,
-    /// The faces `TEXTWIDTH` and `TEXTHEIGHT` measure with: the machine's, given by the caller. `None` measures with the bundled faces, which are
-    /// the same on every machine (`fn_measure.rs`).
     pub fonts: Option<crate::fn_measure::Fonts>,
-    /// What a `SETF` does: [`SetfMode::Perform`] by default. The comparison with a file's saved values ([`recalc_all`](crate::recalc_all) and its kin) and
-    /// the work of the document before an edit take [`SetfMode::Inert`] whatever this says: they write nothing.
-    pub setf: SetfMode,
-    /// A validation evaluation: the filter or the test of a rule is worked out, and the validation functions (`fn_validation.rs`) work. Off by default, and in every other
-    /// evaluation those functions are unknown ones.
-    pub validation: bool,
-}
-
-impl Default for EvalOptions {
-    fn default() -> Self {
-        EvalOptions {
-            operands: OperandMode::Live,
-            clock: Clock::default(),
-            file: FileInfo::default(),
-            rand_seed: 0x9E37_79B9_7F4A_7C15,
-            fonts: None,
-            setf: SetfMode::Perform,
-            validation: false,
-        }
-    }
-}
-
 /// How much work and memory an evaluation may use. A step is meant to stand for a bounded cost, and does wherever work is charged (M2
 /// And the fix rounds of Task 6): a node of a formula, a cell read, each [`rules::UNITS_PER_STEP`](crate::rules::UNITS_PER_STEP)
-/// bytes of text a function reads, copies, builds or parses, and each place walked, listed or copied (a shape, a master, a style, a tie, a
-/// binding, an item of a list), charged before the work is done or, for a listing that is built once and kept (`names.rs`, `shapes.rs`),
-/// as it is built. Past the steps or the bytes the run ends as `budget_exhausted` and no more is worked out.
-///
-/// **What the steps do not bound:** the write phase of [`commit`](crate::commit), which goes through the document model's `write_batch`, finds
-/// each sheet and row by a scan, and so costs more for a larger sheet or more masters written to (it is bounded by the memory the writes
-/// waiting hold); the oracle's one pass over the document and the resolver's own indexes (`doc::Resolver`: built once for a large section or
-/// sheet, at the cost of its size); and building the document. Text that the file sets is shared and not copied where a function hands it on
-/// (a title, a name, a property, a shape's data), so handing it on costs nothing and whatever reads it pays for its length.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Budget {
-    pub steps: u64,
-    /// The memory an evaluation may hold at once, in bytes as accounted: the memo of cells worked out, the walks and maps of the oracle,
-    /// the writes a commit has not made. The accounting counts what grows with the document (text, keys), not every allocation.
-    pub bytes: u64,
-}
-
-impl Budget {
-    /// The default for a whole document: see [`rules::DEFAULT_STEPS`](crate::rules::DEFAULT_STEPS) for how it was derived.
-    pub const DEFAULT_STEPS: u64 = crate::rules::DEFAULT_STEPS;
-    /// The default memory: see [`rules::DEFAULT_BYTES`](crate::rules::DEFAULT_BYTES).
-    pub const DEFAULT_BYTES: u64 = crate::rules::DEFAULT_BYTES;
-
-    /// A budget of `steps` with the default memory.
-    pub const fn with_steps(steps: u64) -> Budget {
-        Budget { steps, bytes: Budget::DEFAULT_BYTES }
-    }
-}
-
-impl Default for Budget {
-    fn default() -> Self {
-        Budget { steps: Budget::DEFAULT_STEPS, bytes: Budget::DEFAULT_BYTES }
-    }
-}
-
-/// What an evaluation did that a report may show: counts, no formula and no value.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct EvalStats {
-    /// Steps taken.
-    pub steps: u64,
-    /// Cells met again while working themselves out: a cycle.
-    pub cycles: u64,
-    /// Times the native depth limit was reached.
-    pub depth_limit_hits: u64,
     /// Whether the budget ran out, of steps or of memory. Everything after that gives [`LOOP_ERROR`].
-    pub budget_exhausted: bool,
-    /// Whether it was the memory that ran out (`budget_exhausted` is then set too).
-    pub memory_exhausted: bool,
-    /// The most memory held at once, as accounted.
-    pub bytes_peak: u64,
-    /// Theme answers that took a fallback the theme batch says to warn of: a scheme number no theme part holds, answered by the first part
-    /// And an entry number past its list, answered by the root style's cell or the table.
-    /// Counted, so that a report can say so.
-    pub theme_fallbacks: u64,
-    /// Formula cells worked out: each time a cell's formula was run (a cell read from a memo is not one). A count of work that does not depend on how many
-    /// steps a formula costs, so that a test can say a chain of cells was worked out once and not once for each cell that reads it.
-    pub cells_worked: u64,
-}
-
-impl EvalStats {
-    /// Adds the statistics of a later pass of the same commit: the counts sum, the flags are set when either set them, the memory peak is the larger.
-    pub(crate) fn absorb(&mut self, next: &EvalStats) {
-        self.steps = self.steps.saturating_add(next.steps);
-        self.cycles = self.cycles.saturating_add(next.cycles);
-        self.depth_limit_hits = self.depth_limit_hits.saturating_add(next.depth_limit_hits);
-        self.budget_exhausted |= next.budget_exhausted;
-        self.memory_exhausted |= next.memory_exhausted;
-        self.bytes_peak = self.bytes_peak.max(next.bytes_peak);
-        self.theme_fallbacks = self.theme_fallbacks.saturating_add(next.theme_fallbacks);
-        self.cells_worked = self.cells_worked.saturating_add(next.cells_worked);
-    }
+thread_local! {
+    static SCRATCH: RefCell<Option<Arc<dyn ScratchAllowance>>> = const { RefCell::new(None) };
 }
 
 /// A caller's allowance shared by simultaneously live evaluators. Each evaluator still has its own ordinary byte and step limits.
@@ -186,368 +49,6 @@ pub trait ScratchAllowance: std::fmt::Debug + Send + Sync {
     fn try_hold(&self, bytes: u64) -> bool;
     /// Gives back a previously admitted charge.
     fn release(&self, bytes: u64);
-}
-
-thread_local! {
-    static SCRATCH: RefCell<Option<Arc<dyn ScratchAllowance>>> = const { RefCell::new(None) };
-}
-
-/// Gives evaluators created by `run` on this thread the caller's allowance. Each charge lives until the evaluator releases it or is dropped.
-pub fn with_scratch_allowance<T>(allowance: Arc<dyn ScratchAllowance>, run: impl FnOnce() -> T) -> T {
-    struct Restore(Option<Arc<dyn ScratchAllowance>>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            SCRATCH.with(|slot| *slot.borrow_mut() = self.0.take());
-        }
-    }
-    let _restore = Restore(SCRATCH.with(|slot| slot.replace(Some(allowance))));
-    run()
-}
-
-#[derive(Debug)]
-struct ScratchHold {
-    allowance: Arc<dyn ScratchAllowance>,
-    bytes: u64,
-}
-
-impl ScratchHold {
-    fn take(&mut self, bytes: u64) -> bool {
-        let Some(total) = self.bytes.checked_add(bytes) else { return false };
-        if !self.allowance.try_hold(bytes) {
-            return false;
-        }
-        self.bytes = total;
-        true
-    }
-
-    fn release(&mut self, bytes: u64) {
-        let freed = self.bytes.min(bytes);
-        self.allowance.release(freed);
-        self.bytes -= freed;
-    }
-}
-
-impl Drop for ScratchHold {
-    fn drop(&mut self) {
-        self.allowance.release(self.bytes);
-    }
-}
-
-/// The state of an evaluation that outlives one call: the budget left, the memo of cells worked out, and what happened.
-#[derive(Debug)]
-pub struct EvalCtx {
-    pub opts: EvalOptions,
-    steps_left: u64,
-    bytes_cap: u64,
-    bytes_held: u64,
-    pub stats: EvalStats,
-    pub(crate) memo: HashMap<CellKey, Arc<CellEval>>,
-    /// The cells worked out under the oracle's second reading, with the file's first theme part selected (the narrowing):
-    /// a memo of their own for the whole walk, swapped in for [`EvalCtx::memo`] while that reading runs, so that a chain of cells is worked out once under
-    /// each reading and not once for each cell that reads it. It is held memory, accounted as the first memo is.
-    pub(crate) theme_memo: HashMap<CellKey, Arc<CellEval>>,
-    /// The cells worked out for a reader of cells (`Evaluator::evaluate_worked_out`), in the memo's place while it works: a reader reads an operand as it would read
-    /// the cell, as saved unless the cell is worked out on its shape ([`EvalCtx::held_reads`]), so what it works out is not what a commit works out, and they do not share a memo.
-    pub(crate) held_memo: HashMap<CellKey, Arc<CellEval>>,
-    /// Set while a reader's working out runs (`Evaluator::evaluate_worked_out`): the cells it reads are read as the reader would read them (`Evaluator::read_as_worked`), and
-    /// not all worked out.
-    pub(crate) held_reads: bool,
-    /// For a cell that holds another sheet's cache of a formula, whether the formula reads through other such cells a cell that calls a function that answers for the shape
-    /// (`chain.rs`), found once for a cell. Held memory, accounted.
-    pub(crate) answered: HashMap<CellKey, bool>,
-    pub(crate) in_progress: HashSet<CellKey>,
-    pub(crate) rand_state: u64,
-    /// Set when a clock-reading function ran since it was last cleared: the oracle clears it before a cell and reads it after.
-    pub(crate) clock_touched: bool,
-    /// Set when a text measure (`TEXTWIDTH`, `TEXTHEIGHT`) was made in a stand-in face that is not the name's open metric twin, since it was last cleared:
-    /// carried by a cell as `clock_touched` is, so the oracle can leave out the cell and the cells that read it (`fn_measure.rs`).
-    pub(crate) stand_in_touched: bool,
-    /// Times the native depth limit was met, counting the times a cell read from the memo carries with it: a cell's share of it (the rise
-    /// while it was worked out) says whether anything it read was cut short, whether that was read fresh or found already worked out.
-    pub(crate) depth_seen: u64,
-    /// What each formula holds that an analysis wants, found once per formula: see [`crate::facts`].
-    pub(crate) facts: HashMap<usize, Arc<crate::facts::Facts>>,
-    /// A cell whose saved value and error are put right out while it is worked out, and no other read of it: the real-file salt (`salt.rs`).
-    pub(crate) salt: Option<(CellKey, crate::salt::Salted)>,
-    /// Set when `REF()` was worked out, or a reference to a cell its section can never hold found nothing, since it was last cleared: the
-    /// formula being worked out can only fail there. A cell takes it for its own formula alone.
-    pub(crate) must_fail_touched: bool,
-    /// Set when a theme answered a shadow property on the no-shadow branch, where the effect entry holds no outer shadow, since it was last
-    /// cleared. A cell takes it from the cells it reads too, as it takes the clock.
-    pub(crate) no_shadow_touched: bool,
-    /// Set while the oracle works a cell out a second time with the file's first theme part selected (the narrowing, a
-    /// project rule): a scheme cell that gives 0 because the sheet holds none, or follows a page that holds none, reads as that part
-    /// ([`crate::rules::FIRST_THEME_PART`]). See [`Evaluator::under_first_theme_part`].
-    pub(crate) first_theme_part: bool,
-    /// The writes the `SETF` calls ask for, in the order the cells that hold them were worked out as themselves (`setf.rs`): held until the commit that worked the cells
-    /// out makes them. **Only a cell worked out as itself puts its calls here** ([`crate::setf::ask`]); a cell read as an operand keeps them with its own result and asks
-    /// for none.
-    pub(crate) setf: Vec<crate::setf::SetfEffect>,
-    /// The `SETF` calls past [`MAX_SETF_QUEUED`](crate::rules::MAX_SETF_QUEUED) that were dropped.
-    pub(crate) setf_dropped: u64,
-    /// The calls of the cell being worked out now, in the order they were reached (`setf.rs`): [`Evaluator::compute_cell`] opens a list for each cell it runs and
-    /// hands it on with the cell's result ([`CellEval::setf`](crate::cells::CellEval)), so a call belongs to the cell that holds it, and to the cell whose
-    /// `EVALCELL` or string formula reached it.
-    pub(crate) calls: crate::setf::OpenCalls,
-    /// The cells whose calls were asked for already, so that a cell worked out as itself twice in one pass asks once.
-    pub(crate) setf_asked: HashSet<CellKey>,
-    /// Declared last so dropping a reader releases its shared charge after dropping its memo and other cached data.
-    shared: Option<ScratchHold>,
-}
-
-/// The counters of an evaluation, kept to be put back: the salt's work changes none of what a report says of the walk before it.
-pub(crate) struct Counters {
-    steps_left: u64,
-    bytes_held: u64,
-    shared_bytes: u64,
-    stats: EvalStats,
-}
-
-impl EvalCtx {
-    pub fn new(opts: EvalOptions, budget: Budget) -> EvalCtx {
-        let rand_state = opts.rand_seed | 1;
-        EvalCtx {
-            opts,
-            steps_left: budget.steps,
-            bytes_cap: budget.bytes,
-            bytes_held: 0,
-            shared: SCRATCH.with_borrow(|slot| slot.as_ref().map(|allowance| ScratchHold { allowance: Arc::clone(allowance), bytes: 0 })),
-            stats: EvalStats::default(),
-            memo: HashMap::new(),
-            theme_memo: HashMap::new(),
-            held_memo: HashMap::new(),
-            held_reads: false,
-            answered: HashMap::new(),
-            in_progress: HashSet::new(),
-            rand_state,
-            clock_touched: false,
-            stand_in_touched: false,
-            depth_seen: 0,
-            facts: HashMap::new(),
-            salt: None,
-            must_fail_touched: false,
-            no_shadow_touched: false,
-            first_theme_part: false,
-            setf: Vec::new(),
-            setf_dropped: 0,
-            calls: crate::setf::OpenCalls::default(),
-            setf_asked: HashSet::new(),
-        }
-    }
-
-    /// The counters now, to be put back by [`EvalCtx::restore_counters`].
-    pub(crate) fn counters(&self) -> Counters {
-        Counters {
-            steps_left: self.steps_left,
-            bytes_held: self.bytes_held,
-            shared_bytes: self.shared.as_ref().map_or(0, |s| s.bytes),
-            stats: self.stats,
-        }
-    }
-
-    /// Puts the counters back as they were (the budget spent, the memory held, the statistics), so that work done in between is not in any
-    /// figure of the report and cannot end the run as `budget_exhausted`.
-    pub(crate) fn restore_counters(&mut self, c: Counters) {
-        if let Some(shared) = &mut self.shared {
-            if c.shared_bytes > shared.bytes && !shared.take(c.shared_bytes - shared.bytes) {
-                self.stats.memory_exhausted = true;
-                self.stats.budget_exhausted = true;
-                self.steps_left = 0;
-                return;
-            }
-            shared.release(shared.bytes.saturating_sub(c.shared_bytes));
-        }
-        self.steps_left = c.steps_left;
-        self.bytes_held = c.bytes_held;
-        self.stats = c.stats;
-    }
-
-    /// Whether `at` is the cell the salt is put right out in.
-    pub(crate) fn salts(&self, sheet: &SheetRef, addr: &CellAddr) -> bool {
-        self.salt.as_ref().is_some_and(|(key, _)| key.0 == *sheet && key.1 == *addr)
-    }
-
-    /// Forgets every cell worked out. A caller that changed the document calls it, since the memo belongs to the document it was made on.
-    pub fn invalidate(&mut self) {
-        self.memo.clear();
-        self.theme_memo.clear();
-        self.held_memo.clear();
-        self.answered.clear();
-        self.in_progress.clear();
-        self.facts.clear();
-        self.release_bytes(self.bytes_held);
-    }
-
-    /// Steps left of the budget.
-    pub fn steps_left(&self) -> u64 {
-        self.steps_left
-    }
-
-    /// Adds `steps` to the budget (the most there is a number for).
-    pub fn grant_steps(&mut self, steps: u64) {
-        self.steps_left = self.steps_left.saturating_add(steps);
-    }
-
-    pub(crate) fn take_step(&mut self) -> bool {
-        self.take_steps(1)
-    }
-
-    /// Takes `n` steps in one go, charged before the work they pay for: false, and the run is over, when fewer are left.
-    pub(crate) fn take_steps(&mut self, n: u64) -> bool {
-        if self.stats.budget_exhausted || n > self.steps_left {
-            self.steps_left = 0;
-            self.stats.budget_exhausted = true;
-            return false;
-        }
-        self.steps_left -= n;
-        self.stats.steps += n;
-        true
-    }
-
-    /// Holds `n` bytes more, as accounted: false, and the run is over (`memory_exhausted`), when that passes the budget's memory.
-    pub(crate) fn hold_bytes(&mut self, n: u64) -> bool {
-        self.charge_bytes(n, true)
-    }
-
-    /// The current evaluator also accounts for work in the previous document. The other evaluator owns the shared charge for those bytes.
-    pub(crate) fn account_peer_bytes(&mut self, n: u64) -> bool {
-        self.charge_bytes(n, false)
-    }
-
-    fn charge_bytes(&mut self, n: u64, take_shared: bool) -> bool {
-        if self.stats.budget_exhausted {
-            return false;
-        }
-        let held = self.bytes_held.saturating_add(n);
-        if held > self.bytes_cap || (take_shared && self.shared.as_mut().is_some_and(|s| !s.take(n))) {
-            self.stats.memory_exhausted = true;
-            self.stats.budget_exhausted = true;
-            self.steps_left = 0;
-            return false;
-        }
-        self.bytes_held = held;
-        self.stats.bytes_peak = self.stats.bytes_peak.max(held);
-        true
-    }
-
-    /// Lets `n` bytes go.
-    pub(crate) fn release_bytes(&mut self, n: u64) {
-        self.bytes_held = self.bytes_held.saturating_sub(n);
-        if let Some(shared) = &mut self.shared {
-            shared.release(n);
-        }
-    }
-
-    /// The memory held now, as accounted.
-    pub fn bytes_held(&self) -> u64 {
-        self.bytes_held
-    }
-
-    /// The next number of `RAND`: xorshift64*, in `[0, 1)`.
-    pub(crate) fn next_random(&mut self) -> f64 {
-        let mut x = self.rand_state;
-        x ^= x >> 12;
-        x ^= x << 25;
-        x ^= x >> 27;
-        self.rand_state = x;
-        let r = x.wrapping_mul(0x2545_F491_4F6C_DD1D);
-        // 53 random bits make a double in [0, 1).
-        (r >> 11) as f64 / (1u64 << 53) as f64
-    }
-}
-
-impl Default for EvalCtx {
-    fn default() -> Self {
-        EvalCtx::new(EvalOptions::default(), Budget::default())
-    }
-}
-
-/// Where a cell is: its sheet and its place on it.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct CellAddress {
-    pub sheet: SheetRef,
-    pub addr: CellAddr,
-}
-
-impl CellAddress {
-    pub fn new(sheet: SheetRef, addr: CellAddr) -> CellAddress {
-        CellAddress { sheet, addr }
-    }
-}
-
-/// The context one formula runs in.
-#[derive(Clone, Debug)]
-pub(crate) struct Env {
-    /// The reference context: the sheet a call or reference is read on. The inheritor, or the sheet a
-    /// qualifier named.
-    pub sheet: SheetRef,
-    /// Set when the formula was found on a master: how `Sheet.<id>` names the inheritor's own shapes.
-    pub rebind: Option<Rebind>,
-    /// How many strings read as formulas this one is inside (`rules::MAX_STRING_FORMULA_DEPTH`).
-    pub string_depth: usize,
-    /// How many `EVALCELL`, `EVALTEXT` and the like this one is inside (`rules::MAX_NESTED_EVALUATIONS`).
-    pub nested: usize,
-    /// The names an `EVALCELL` bound for `ARG`.
-    pub bindings: Option<Arc<Vec<(String, Value)>>>,
-    /// The cell whose formula runs, for the few functions that read their host (`THEMEVAL()` with no argument).
-    pub cell: Option<CellAddr>,
-}
-
-impl Env {
-    pub(crate) fn new(sheet: SheetRef, rebind: Option<Rebind>) -> Env {
-        Env { sheet, rebind, string_depth: 0, nested: 0, bindings: None, cell: None }
-    }
-
-    /// The same context on another sheet: what a qualifier makes.
-    pub(crate) fn on(&self, sheet: SheetRef) -> Env {
-        Env { sheet, rebind: None, string_depth: self.string_depth, nested: self.nested, bindings: self.bindings.clone(), cell: self.cell.clone() }
-    }
-}
-
-/// A call as a function sees it: the call, the context its arguments are read in, and the context the call itself is read on, which a
-/// sheet qualifier before it sets.
-pub(crate) struct Site<'a> {
-    pub call: &'a Call,
-    pub env: &'a Env,
-    pub target: &'a Env,
-}
-
-impl Site<'_> {
-    /// The number of argument slots, empty ones included.
-    pub(crate) fn len(&self) -> usize {
-        self.call.args.len()
-    }
-
-    /// The expression in slot `i`, or `None` for an empty slot or one past the end.
-    pub(crate) fn arg(&self, i: usize) -> Option<&Expr> {
-        self.call.args.get(i).and_then(Option::as_ref)
-    }
-}
-
-/// The context an evaluator works in: lent to it by its caller, or its own.
-pub(crate) enum CtxSlot<'c> {
-    Lent(&'c mut EvalCtx),
-    Own(Box<EvalCtx>),
-}
-
-impl std::ops::Deref for CtxSlot<'_> {
-    type Target = EvalCtx;
-
-    fn deref(&self) -> &EvalCtx {
-        match self {
-            CtxSlot::Lent(ctx) => ctx,
-            CtxSlot::Own(ctx) => ctx,
-        }
-    }
-}
-
-impl std::ops::DerefMut for CtxSlot<'_> {
-    fn deref_mut(&mut self) -> &mut EvalCtx {
-        match self {
-            CtxSlot::Lent(ctx) => ctx,
-            CtxSlot::Own(ctx) => ctx,
-        }
-    }
 }
 
 /// The evaluator over a document.
@@ -632,17 +133,6 @@ impl<'d, 'c> Evaluator<'d, 'c> {
         &self.ctx.opts
     }
 
-    /// Forgets every cell worked out (the memo of a `Live` evaluation), as after a change to the document.
-    pub fn invalidate_memo(&mut self) {
-        self.ctx.invalidate();
-        self.ties.clear();
-        self.glue.clear();
-        self.row_names.clear();
-        self.row_order.clear();
-        self.scheme_groups.clear();
-        self.document_language = std::cell::OnceCell::new();
-        self.style_reach = None;
-    }
 
     /// The statistics so far.
     pub fn stats(&self) -> EvalStats {
@@ -841,48 +331,48 @@ impl<'d, 'c> Evaluator<'d, 'c> {
                     Err(e) => return e,
                 };
                 let y = match self.read_operand(&b, env) {
-                    Ok(y) => y,
-                    Err(e) => return e,
-                };
-                match op {
-                    BinaryOp::Add => ops::add_sub(x, y, false),
-                    BinaryOp::Sub => ops::add_sub(x, y, true),
-                    BinaryOp::Mul => ops::mul(x, y),
-                    _ => ops::div(x, y, call),
-                }
-            }
+            Ok(y) => y,
+            Err(e) => return e,
+        };
+        match op {
+            BinaryOp::Add => ops::add_sub(x, y, false),
+            BinaryOp::Sub => ops::add_sub(x, y, true),
+            BinaryOp::Mul => ops::mul(x, y),
+            _ => ops::div(x, y, call),
+        }
+    }
             BinaryOp::Pow => {
                 let x = match self.read_double_arith(&a, env) {
                     Ok(x) => x,
                     Err(e) => return e,
                 };
                 let y = match self.read_double_arith(&b, env) {
-                    Ok(y) => y,
-                    Err(e) => return e,
-                };
-                ops::pow(x, y)
-            }
+            Ok(y) => y,
+            Err(e) => return e,
+        };
+        ops::pow(x, y)
+    }
             BinaryOp::Cat => {
                 let x = match self.read_text(&a) {
                     Ok(x) => x,
                     Err(e) => return e,
                 };
                 let y = match self.read_text(&b) {
-                    Ok(y) => y,
-                    Err(e) => return e,
-                };
-                if x.len().saturating_add(y.len()) > crate::rules::MAX_TEXT_BYTES {
-                    return Value::Error(BAD_ARGUMENT_ERROR);
-                }
-                // Building the join costs its length.
-                if !self.work(x.len() + y.len()) {
-                    return Value::Error(LOOP_ERROR);
-                }
-                let mut s = String::with_capacity(x.len() + y.len());
-                s.push_str(&x);
-                s.push_str(&y);
-                Value::Text(Arc::from(s))
-            }
+            Ok(y) => y,
+            Err(e) => return e,
+        };
+        if x.len().saturating_add(y.len()) > crate::rules::MAX_TEXT_BYTES {
+            return Value::Error(BAD_ARGUMENT_ERROR);
+        }
+        // Building the join costs its length.
+        if !self.work(x.len() + y.len()) {
+            return Value::Error(LOOP_ERROR);
+        }
+        let mut s = String::with_capacity(x.len() + y.len());
+        s.push_str(&x);
+        s.push_str(&y);
+        Value::Text(Arc::from(s))
+    }
             _ => {
                 // The comparisons: both sides by `vDouble`, a string that cannot convert counting as 0.
                 let x = match self.read_double_lenient(&a, env) {
@@ -890,11 +380,11 @@ impl<'d, 'c> Evaluator<'d, 'c> {
                     Err(e) => return e,
                 };
                 let y = match self.read_double_lenient(&b, env) {
-                    Ok(y) => y,
-                    Err(e) => return e,
-                };
-                Value::Bool(ops::compare(op, x.stored, y.stored))
-            }
+            Ok(y) => y,
+            Err(e) => return e,
+        };
+        Value::Bool(ops::compare(op, x.stored, y.stored))
+    }
         }
     }
 
@@ -946,6 +436,45 @@ impl<'d, 'c> Evaluator<'d, 'c> {
     }
 }
 
+/// Gives evaluators created by `run` on this thread the caller's allowance. Each charge lives until the evaluator releases it or is dropped.
+pub fn with_scratch_allowance<T>(allowance: Arc<dyn ScratchAllowance>, run: impl FnOnce() -> T) -> T {
+    struct Restore(Option<Arc<dyn ScratchAllowance>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SCRATCH.with(|slot| *slot.borrow_mut() = self.0.take());
+        }
+    }
+    let _restore = Restore(SCRATCH.with(|slot| slot.replace(Some(allowance))));
+    run()
+}
+
+#[derive(Debug)]
+struct ScratchHold {
+    allowance: Arc<dyn ScratchAllowance>,
+    bytes: u64,
+}
+
+impl ScratchHold {
+    fn take(&mut self, bytes: u64) -> bool {
+    fn release(&mut self, bytes: u64) {
+    steps_left: u64,
+    bytes_cap: u64,
+    bytes_held: u64,
+    /// ([`crate::rules::FIRST_THEME_PART`]). See [`Evaluator::under_first_theme_part`].
+    /// out makes them. **Only a cell worked out as itself puts its calls here** ([`crate::setf::ask`]); a cell read as an operand keeps them with its own result and asks
+    /// for none.
+    pub(crate) setf: Vec<crate::setf::SetfEffect>,
+    /// The calls of the cell being worked out now, in the order they were reached (`setf.rs`): [`Evaluator::compute_cell`] opens a list for each cell it runs and
+    /// hands it on with the cell's result ([`CellEval::setf`](crate::cells::CellEval)), so a call belongs to the cell that holds it, and to the cell whose
+    /// `EVALCELL` or string formula reached it.
+    pub(crate) calls: crate::setf::OpenCalls,
+    shared: Option<ScratchHold>,
+            shared: SCRATCH.with_borrow(|slot| slot.as_ref().map(|allowance| ScratchHold { allowance: Arc::clone(allowance), bytes: 0 })),
+            calls: crate::setf::OpenCalls::default(),
+
+    /// The next number of `RAND`: xorshift64*, in `[0, 1)`.
+}
+
 /// A number literal as a value: its stored number, unit and dimension.
 pub(crate) fn literal_number(n: &Number) -> Value {
     match n.quantity() {
@@ -980,47 +509,4 @@ pub(crate) fn literal_number(n: &Number) -> Value {
 
 #[cfg(test)]
 mod scratch_tests {
-    use super::*;
-    use std::sync::Mutex;
-
-    #[derive(Debug)]
-    struct Free(Mutex<u64>);
-
-    impl ScratchAllowance for Free {
-        fn try_hold(&self, bytes: u64) -> bool {
-            let mut free = self.0.lock().unwrap();
-            let Some(left) = free.checked_sub(bytes) else { return false };
-            *free = left;
-            true
-        }
-        fn release(&self, bytes: u64) {
-            *self.0.lock().unwrap() += bytes;
-        }
-    }
-
-    #[test]
-    fn live_evaluators_share_room_and_release_only_their_own_successful_charges() {
-        let free = Arc::new(Free(Mutex::new(11)));
-        let reader = || EvalCtx::new(EvalOptions::default(), Budget { bytes: 11, ..Budget::default() });
-        let mut independent = reader();
-        with_scratch_allowance(free.clone(), || {
-            let mut first = reader();
-            let mut second = reader();
-            assert!(first.hold_bytes(7) && second.hold_bytes(4));
-            assert!(second.account_peer_bytes(7), "the first reader already owns this charge");
-            assert!(independent.hold_bytes(11), "a reader created outside the scope retains its normal budget");
-            let mut refused = reader();
-            assert!(!refused.hold_bytes(1) && refused.stats.memory_exhausted);
-            assert_eq!(refused.bytes_held(), 0);
-            first.release_bytes(1);
-            let mut retry = reader();
-            assert!(retry.hold_bytes(1));
-            drop(second);
-            assert_eq!(*free.0.lock().unwrap(), 4, "only the four bytes the second reader owned were released");
-            assert!(retry.hold_bytes(4));
-        });
-        assert_eq!(*free.0.lock().unwrap(), 11);
-        assert!(!independent.hold_bytes(1) && independent.stats.memory_exhausted);
-        assert!(reader().hold_bytes(11));
-    }
 }

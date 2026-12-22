@@ -18,6 +18,16 @@ use crate::error::{Result, bad, failed, shown};
 use crate::stencil;
 use crate::undo_label;
 
+/// What the new shape is made from.
+enum Making {
+    /// A copy of the source.
+    Copy,
+    /// A master of a built-in stencil.
+    Builtin(&'static stencil::MasterSpec),
+    /// A master of a stencil opened from a file: the stencil and the master in it.
+    File(std::sync::Arc<stencil::OpenedStencil>, stencil::MasterEntry),
+}
+
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(
@@ -81,13 +91,6 @@ fn flag(p: &Value, key: &str, cmd: &str) -> Result<Option<bool>> {
 /// The word of a direction.
 fn word_of(dir: Dir) -> &'static str {
     match dir {
-        Dir::Right => "right",
-        Dir::Left => "left",
-        Dir::Up => "up",
-        Dir::Down => "down",
-    }
-}
-
 /// → `{on, held}`: whether AutoConnect is on for the drawing (it is, for one that holds nothing), and what the drawing holds (`null` for nothing).
 fn settings(s: &mut Session, _: &Value) -> Result<Value> {
     let doc = s.document().ok_or_else(|| failed("autoconnect.settings", "no document open"))?;
@@ -126,16 +129,6 @@ fn direction_of(p: &Value, cmd: &str) -> Result<Dir> {
         Some(other) => Err(bad(cmd, format!("`direction` must be right, left, up or down, not `{}`", shown(other)))),
         None => Err(bad(cmd, "missing `direction`")),
     }
-}
-
-/// What the new shape is made from.
-enum Making {
-    /// A copy of the source.
-    Copy,
-    /// A master of a built-in stencil.
-    Builtin(&'static stencil::MasterSpec),
-    /// A master of a stencil opened from a file: the stencil and the master in it.
-    File(std::sync::Arc<stencil::OpenedStencil>, stencil::MasterEntry),
 }
 
 /// Finds what `master` and `stencil` name, as `shape.drop` does.
@@ -182,16 +175,6 @@ fn refuse_part(making: &Making) -> Result<()> {
     }
 }
 
-/// AutoConnect → `{page, from, direction, created, id, connector, begin, end, name, width, height, x, y}`: whether a shape was made (`false` for a join), the
-/// `ID` of the new shape (or of the shape that was joined), the connector's `ID` and where it is glued (`{id, point}` at each end), the shape's name (of the master,
-/// `null` for a copy or a join) and size, and where its centre is (inches).
-fn autoconnect(s: &mut Session, p: &Value) -> Result<Value> {
-    const ID: &str = "connector.autoconnect";
-    let from = required_u32(p, "from", ID)?;
-    let dir = direction_of(p, ID)?;
-    let existing = flag(p, "existing", ID)?.unwrap_or(false);
-    let to = optional_whole(p, "to", ID)?;
-    let to_point = optional_whole(p, "to_point", ID)?;
     if existing && to.is_some() {
         return Err(bad(ID, "`existing` joins the nearest neighbour and `to` names the shape to join: give one of them"));
     }
@@ -206,16 +189,6 @@ fn autoconnect(s: &mut Session, p: &Value) -> Result<Value> {
     if makes_a_shape && (existing || to.is_some()) {
         return Err(bad(ID, "`master` makes a new shape, and `existing` and `to` join one that is there: give one or the other"));
     }
-    let making = making_of(s, p)?;
-    refuse_part(&making)?;
-    let named = optional_whole(p, "page", ID)?;
-    let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
-    let on_page: Vec<u32> = std::iter::once(from).chain(to).collect();
-    let page = page_for(doc, named, &on_page, ID)?;
-    let k = units_per_inch(doc, page);
-    let above = s.id_floor(page);
-    // The shape to join: the one named, or the nearest neighbour of a click; none makes a shape.
-    let join: Option<(u32, Option<u32>)> = match (to, existing) {
         (Some(shape), _) => Some((shape, to_point)),
         (None, true) => draw::neighbour(doc, page, from, dir).map(|shape| (shape, None)),
         (None, false) => None,
@@ -241,83 +214,34 @@ fn autoconnect(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     // A click or a program that names a master drops it, and its step is named as a drop is (census). A copy or a join keeps AutoConnect's own name, but a join of a drawn line is named a drop.
-    let label = match making {
-        Making::Copy if joins_a_line => undo_label::DROP_ON_PAGE,
-        Making::Copy => undo_label::AUTOCONNECT,
-        Making::Builtin(_) | Making::File(..) => undo_label::DROP_ON_PAGE,
-    };
-    let mut dropped: Option<draw::DropInfo> = None;
-    let follow = s.apply_theme_to_new_shapes();
-    let made = s.edit(label, |doc| {
-        if let Some(target) = join {
-            let toward = at.map(|(x, y)| (x * k, y * k));
-            let made = draw::autoconnect_join(doc, page, from, dir, target, toward, above).map_err(|e| e.into_engine(ID))?;
-            // A page that has a theme gives it to the connector (unless Apply Theme to New Shapes is off); the shape that was there keeps its own look.
-            crate::theme::new_shapes(doc, page, &[made.connector.id], follow).map_err(|e| e.into_engine(ID))?;
-            crate::draw::layers::join_active(doc, page, made.connector.id).map_err(|e| e.into_engine(ID))?;
-            return Ok(made);
+        Making::Copy => {
+            let pasted = draw::duplicate_shapes(doc, page, &[from], (0.0, 0.0), above)?;
+            let id = pasted.ids.first().copied().ok_or_else(|| Problem::failed("the copy has no shape"))?;
+            // A new shape is made to be written in: the copy has the source's look and size and not its words.
+            let (has_text, is_group) = doc
+                .find_shape(diacraft_doc::Owner::Page(page), id)
+                .and_then(|at| doc.shape(&at))
+                .map_or((false, false), |shape| (shape.text.is_some(), !shape.children.is_empty()));
+            if has_text && !is_group {
+                draw::set_text(doc, page, id, "")?;
+            }
+            Ok((id, false))
         }
-        let make = |doc: &mut diacraft_doc::Document, centre: (f64, f64)| -> std::result::Result<(u32, bool), Problem> {
-            match &making {
-                Making::Copy => {
-                    let pasted = draw::duplicate_shapes(doc, page, &[from], (0.0, 0.0), above)?;
-                    let id = pasted.ids.first().copied().ok_or_else(|| Problem::failed("the copy has no shape"))?;
-                    // A new shape is made to be written in: the copy has the source's look and size and not its words.
-                    let (has_text, is_group) = doc
-                        .find_shape(diacraft_doc::Owner::Page(page), id)
-                        .and_then(|at| doc.shape(&at))
-                        .map_or((false, false), |shape| (shape.text.is_some(), !shape.children.is_empty()));
-                    if has_text && !is_group {
-                        draw::set_text(doc, page, id, "")?;
-                    }
-                    Ok((id, false))
-                }
-                Making::Builtin(spec) => {
-                    let info = draw::drop_shape_above(doc, page, spec, centre.0, centre.1, above)?;
-                    let made = (info.id, info.page_sized);
+        Making::Builtin(spec) => {
+            let info = draw::drop_shape_above(doc, page, spec, centre.0, centre.1, above)?;
+            let made = (info.id, info.page_sized);
                     dropped = Some(info);
-                    Ok(made)
-                }
-                Making::File(opened, entry) => {
-                    let done = stencil::drop_opened(doc, page, opened, entry, centre.0, centre.1, above)?;
-                    let made = (done.info.id, done.info.page_sized);
+            Ok(made)
+        }
+        Making::File(opened, entry) => {
+            let done = stencil::drop_opened(doc, page, opened, entry, centre.0, centre.1, above)?;
+            let made = (done.info.id, done.info.page_sized);
                     dropped = Some(done.info);
                     Ok(made)
                 }
             }
         };
         let made = draw::autoconnect(doc, page, from, dir, above, make).map_err(|e| e.into_engine(ID))?;
-        // A UML classifier picked from the quick shapes makes its items where it now stands, as a drop of it does (a drop by a person or a program).
-        let items = match &making {
-            Making::Builtin(spec) => {
-                let top = above.max(made.shape).max(made.connector.id);
-                stencil::hooks::uml_items(doc, page, made.shape, spec.id, top).map_err(|e| e.into_engine(ID))?
-            }
-            Making::Copy | Making::File(..) => Vec::new(),
-        };
-        // A page that has a theme gives it to the new shape, its items and its connector (`theme/apply.rs`). With Apply Theme to New Shapes off they keep their own look, and a
-        // copy keeps the look of the shape it copies.
-        for id in [made.shape, made.connector.id].into_iter().chain(items) {
-            if follow || !(matches!(making, Making::Copy) && id == made.shape) {
-                crate::theme::new_shapes(doc, page, &[id], follow).map_err(|e| e.into_engine(ID))?;
-            }
-            crate::draw::layers::join_active(doc, page, id).map_err(|e| e.into_engine(ID))?;
-        }
-        // A page with Auto Size on grows to take the new shape in, in this same undo step (`draw/page_fit.rs`, as `shape.drop` and `shape.duplicate`
-        // do). Growing on the left or the bottom moves everything on the page, the new shape and its connector with it, so the centre is
-        // read again.
-        if draw::fit_page(doc, page, &[made.shape]).map_err(|e| e.into_engine(ID))? {
-            let centre = draw::shape_corners(doc, page, made.shape).map_or(made.centre, |c| {
-                let (xs, ys) = (c.iter().map(|p| p.0), c.iter().map(|p| p.1));
-                (
-                    (xs.clone().fold(f64::INFINITY, f64::min) + xs.fold(f64::NEG_INFINITY, f64::max)) / 2.0,
-                    (ys.clone().fold(f64::INFINITY, f64::min) + ys.fold(f64::NEG_INFINITY, f64::max)) / 2.0,
-                )
-            });
-            return Ok(draw::AutoConnected { centre, ..made });
-        }
-        Ok(made)
-    })?;
     // Every `ID` the command gave, the members of a group master's instance included, is above the next shape's.
     let highest = s.page_stats(page).map_or(made.connector.id, |(highest, _)| highest);
     s.note_id(page, highest.max(made.connector.id).max(made.shape));
@@ -361,4 +285,73 @@ fn autoconnect(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     Ok(out)
+/// AutoConnect → `{page, from, direction, created, id, connector, begin, end, name, width, height, x, y}`: whether a shape was made (`false` for a join), the
+/// `ID` of the new shape (or of the shape that was joined), the connector's `ID` and where it is glued (`{id, point}` at each end), the shape's name (of the master,
+/// `null` for a copy or a join) and size, and where its centre is (inches).
+fn autoconnect(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "connector.autoconnect";
+    let from = required_u32(p, "from", ID)?;
+    let dir = direction_of(p, ID)?;
+    let existing = flag(p, "existing", ID)?.unwrap_or(false);
+    let to = optional_whole(p, "to", ID)?;
+    let to_point = optional_whole(p, "to_point", ID)?;
+    let making = making_of(s, p)?;
+    refuse_part(&making)?;
+    let named = optional_whole(p, "page", ID)?;
+    let doc = s.document().ok_or_else(|| failed(ID, "no document open"))?;
+    let on_page: Vec<u32> = std::iter::once(from).chain(to).collect();
+    let page = page_for(doc, named, &on_page, ID)?;
+    let k = units_per_inch(doc, page);
+    let above = s.id_floor(page);
+    // The shape to join: the one named, or the nearest neighbour of a click; none makes a shape.
+    let join: Option<(u32, Option<u32>)> = match (to, existing) {
+    let label = match making {
+        Making::Copy if joins_a_line => undo_label::DROP_ON_PAGE,
+        Making::Copy => undo_label::AUTOCONNECT,
+        Making::Builtin(_) | Making::File(..) => undo_label::DROP_ON_PAGE,
+    };
+    let mut dropped: Option<draw::DropInfo> = None;
+    let follow = s.apply_theme_to_new_shapes();
+    let made = s.edit(label, |doc| {
+        if let Some(target) = join {
+            let toward = at.map(|(x, y)| (x * k, y * k));
+            let made = draw::autoconnect_join(doc, page, from, dir, target, toward, above).map_err(|e| e.into_engine(ID))?;
+            // A page that has a theme gives it to the connector (unless Apply Theme to New Shapes is off); the shape that was there keeps its own look.
+            crate::theme::new_shapes(doc, page, &[made.connector.id], follow).map_err(|e| e.into_engine(ID))?;
+            crate::draw::layers::join_active(doc, page, made.connector.id).map_err(|e| e.into_engine(ID))?;
+            return Ok(made);
+        }
+        let make = |doc: &mut diacraft_doc::Document, centre: (f64, f64)| -> std::result::Result<(u32, bool), Problem> {
+            match &making {
+        // A UML classifier picked from the quick shapes makes its items where it now stands, as a drop of it does (a drop by a person or a program).
+        let items = match &making {
+            Making::Builtin(spec) => {
+                let top = above.max(made.shape).max(made.connector.id);
+                stencil::hooks::uml_items(doc, page, made.shape, spec.id, top).map_err(|e| e.into_engine(ID))?
+            }
+            Making::Copy | Making::File(..) => Vec::new(),
+        };
+        // A page that has a theme gives it to the new shape, its items and its connector (`theme/apply.rs`). With Apply Theme to New Shapes off they keep their own look, and a
+        // copy keeps the look of the shape it copies.
+        for id in [made.shape, made.connector.id].into_iter().chain(items) {
+            if follow || !(matches!(making, Making::Copy) && id == made.shape) {
+                crate::theme::new_shapes(doc, page, &[id], follow).map_err(|e| e.into_engine(ID))?;
+            }
+            crate::draw::layers::join_active(doc, page, id).map_err(|e| e.into_engine(ID))?;
+        }
+        // A page with Auto Size on grows to take the new shape in, in this same undo step (`draw/page_fit.rs`, as `shape.drop` and `shape.duplicate`
+        // do). Growing on the left or the bottom moves everything on the page, the new shape and its connector with it, so the centre is
+        // read again.
+        if draw::fit_page(doc, page, &[made.shape]).map_err(|e| e.into_engine(ID))? {
+            let centre = draw::shape_corners(doc, page, made.shape).map_or(made.centre, |c| {
+                let (xs, ys) = (c.iter().map(|p| p.0), c.iter().map(|p| p.1));
+                (
+                    (xs.clone().fold(f64::INFINITY, f64::min) + xs.fold(f64::NEG_INFINITY, f64::max)) / 2.0,
+                    (ys.clone().fold(f64::INFINITY, f64::min) + ys.fold(f64::NEG_INFINITY, f64::max)) / 2.0,
+                )
+            });
+            return Ok(draw::AutoConnected { centre, ..made });
+        }
+        Ok(made)
+    })?;
 }

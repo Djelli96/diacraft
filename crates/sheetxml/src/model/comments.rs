@@ -66,19 +66,6 @@ impl Encoder<'_> {
     }
 }
 
-/// What a comment list's refusal says: the cap that was passed, or the id used twice.
-fn refusal(dec: &Dec<'_>, e: &CommentError) -> CodecError {
-    match e {
-        CommentError::TooMany => limit("comments", MAX_COMMENTS),
-        CommentError::TooManyAuthors => limit("comment authors", MAX_COMMENT_AUTHORS),
-        CommentError::TextTooLong => limit("bytes of text in a comment", diacraft_doc::MAX_COMMENT_TEXT_BYTES),
-        CommentError::TotalTextTooLong => limit("bytes of comment text", diacraft_doc::MAX_COMMENTS_TEXT_BYTES),
-        CommentError::DuplicateId(_) => dec.bad("two comments with one number"),
-        CommentError::DuplicateAuthorId(_) => dec.bad("two comment authors with one number"),
-        _ => dec.bad("a list of comments that is not valid"),
-    }
-}
-
 impl Dec<'_> {
     /// The `comment-list` element. Each author and comment is counted against its cap before it is made.
     pub(super) fn comment_list(&mut self, e: &El, sc: &Scope<Ours>) -> Result<Comments, CodecError> {
@@ -194,5 +181,18 @@ impl Dec<'_> {
             done,
             raw: rest.raw,
         })
+/// What a comment list's refusal says: the cap that was passed, or the id used twice.
+fn refusal(dec: &Dec<'_>, e: &CommentError) -> CodecError {
+    match e {
+        CommentError::TooMany => limit("comments", MAX_COMMENTS),
+        CommentError::TooManyAuthors => limit("comment authors", MAX_COMMENT_AUTHORS),
+        CommentError::TextTooLong => limit("bytes of text in a comment", diacraft_doc::MAX_COMMENT_TEXT_BYTES),
+        CommentError::TotalTextTooLong => limit("bytes of comment text", diacraft_doc::MAX_COMMENTS_TEXT_BYTES),
+        CommentError::DuplicateId(_) => dec.bad("two comments with one number"),
+        CommentError::DuplicateAuthorId(_) => dec.bad("two comment authors with one number"),
+        _ => dec.bad("a list of comments that is not valid"),
+    }
+}
+
     }
 }

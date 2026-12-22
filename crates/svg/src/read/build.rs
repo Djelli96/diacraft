@@ -36,80 +36,6 @@ pub struct Builder<'n> {
     notes: &'n mut Vec<Note>,
 }
 
-/// The document of the items of a viewport `size` pixels wide and high, and the ids of the shapes at the top of its page.
-pub(super) fn document(items: Vec<Item>, size: (f64, f64), notes: &mut Vec<Note>) -> Result<(Document, Vec<u32>), ReadError> {
-    let mut builder = Builder::new(size.1, notes);
-    let top = items.into_iter().map(|item| builder.make(item).map(Arc::new)).collect::<Result<Vec<_>, _>>()?;
-    document_of(top, size)
-}
-
-/// A document whose one page holds the shapes `top`, the back one first, for a viewport `size` pixels wide and high, and the ids of those shapes.
-///
-/// # Errors
-/// [`ReadError::Empty`] when the document takes no page.
-pub fn document_of(top: Vec<Arc<Shape>>, size: (f64, f64)) -> Result<(Document, Vec<u32>), ReadError> {
-    let mut doc = Document::empty();
-    if let Some(root) = Document::new_blank().styles.get(0) {
-        doc.styles.push(Arc::clone(root));
-    }
-    let page = doc.add_page(None).map_err(|_| ReadError::Empty)?;
-    let ids = top.iter().map(|s| s.id).collect();
-    if let Some(slot) = doc.pages.iter().position(|p| p.id == page).and_then(|at| doc.pages.get_mut(at)) {
-        let page = Arc::make_mut(slot);
-        let mut sheet = Sheet::clone(&page.sheet);
-        cells::put(&mut sheet.cells, "PageWidth", length(size.0 / PX_PER_IN));
-        cells::put(&mut sheet.cells, "PageHeight", length(size.1 / PX_PER_IN));
-        page.sheet = Arc::new(sheet);
-        page.shapes = ShapeList::from_vec(top);
-    }
-    Ok((doc, ids))
-}
-
-/// An angle held in (-π/2, π/2] by half turns.
-fn half(angle: f64) -> f64 {
-    use std::f64::consts::{FRAC_PI_2, PI};
-    if angle > FRAC_PI_2 + 1.0e-12 {
-        angle - PI
-    } else if angle <= -FRAC_PI_2 + 1.0e-12 {
-        angle + PI
-    } else {
-        angle
-    }
-}
-
-/// The angle a shape of `axes` is turned by on the page (counter-clockwise), in (-π, π]. A mirrored frame is turned the half turn that is
-/// nearest to upright, and its mirroring is in the outline.
-pub(super) fn turn(axes: Axes) -> f64 {
-    let angle = (-axes.x.y).atan2(axes.x.x);
-    let angle = if axes.mirrored { half(angle) } else { angle };
-    // A half turn read from a negative zero is the same turn as the positive one.
-    let angle = if angle <= -std::f64::consts::PI + 1.0e-12 { std::f64::consts::PI } else { angle };
-    if angle.abs() < 1.0e-9 || !angle.is_finite() { 0.0 } else { angle }
-}
-
-/// A frame on the page: the size, the pin at its middle and the turn.
-#[derive(Clone, Copy)]
-pub(super) struct Pose {
-    pub width: f64,
-    pub height: f64,
-    pub pin: Point,
-    pub angle: f64,
-}
-
-impl Pose {
-    /// The corners of the frame on the page, from its lower left.
-    fn corners(&self) -> [Point; 4] {
-        let (s, c) = self.angle.sin_cos();
-        let (hw, hh) = (self.width / 2.0, self.height / 2.0);
-        [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)].map(|(x, y)| self.pin + Vec2::new(c * x - s * y, s * x + c * y))
-    }
-}
-
-/// `n`, with zero for what is zero but for rounding.
-fn settled(n: f64) -> f64 {
-    if n.abs() < 1.0e-10 { 0.0 } else { n }
-}
-
 impl<'n> Builder<'n> {
     /// The maker for a viewport `height` pixels high, whose bottom is the bottom of the page. What it draws differently is counted in `notes`.
     pub fn new(height: f64, notes: &'n mut Vec<Note>) -> Builder<'n> {
@@ -231,6 +157,64 @@ impl<'n> Builder<'n> {
         shape.children = ShapeList::from_vec(shapes);
         Ok(Built { shape, corners: pose.corners() })
     }
+}
+
+/// The document of the items of a viewport `size` pixels wide and high, and the ids of the shapes at the top of its page.
+pub(super) fn document(items: Vec<Item>, size: (f64, f64), notes: &mut Vec<Note>) -> Result<(Document, Vec<u32>), ReadError> {
+    let mut builder = Builder::new(size.1, notes);
+    let top = items.into_iter().map(|item| builder.make(item).map(Arc::new)).collect::<Result<Vec<_>, _>>()?;
+    document_of(top, size)
+}
+
+/// A document whose one page holds the shapes `top`, the back one first, for a viewport `size` pixels wide and high, and the ids of those shapes.
+///
+/// # Errors
+/// [`ReadError::Empty`] when the document takes no page.
+pub fn document_of(top: Vec<Arc<Shape>>, size: (f64, f64)) -> Result<(Document, Vec<u32>), ReadError> {
+    let mut doc = Document::empty();
+    if let Some(root) = Document::new_blank().styles.get(0) {
+        doc.styles.push(Arc::clone(root));
+    }
+    let page = doc.add_page(None).map_err(|_| ReadError::Empty)?;
+    let ids = top.iter().map(|s| s.id).collect();
+    if let Some(slot) = doc.pages.iter().position(|p| p.id == page).and_then(|at| doc.pages.get_mut(at)) {
+        let page = Arc::make_mut(slot);
+        let mut sheet = Sheet::clone(&page.sheet);
+        cells::put(&mut sheet.cells, "PageWidth", length(size.0 / PX_PER_IN));
+        cells::put(&mut sheet.cells, "PageHeight", length(size.1 / PX_PER_IN));
+        page.sheet = Arc::new(sheet);
+        page.shapes = ShapeList::from_vec(top);
+    }
+    Ok((doc, ids))
+}
+
+/// An angle held in (-π/2, π/2] by half turns.
+fn half(angle: f64) -> f64 {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    if angle > FRAC_PI_2 + 1.0e-12 {
+        angle - PI
+    } else if angle <= -FRAC_PI_2 + 1.0e-12 {
+        angle + PI
+    } else {
+        angle
+    }
+}
+
+/// The angle a shape of `axes` is turned by on the page (counter-clockwise), in (-π, π]. A mirrored frame is turned the half turn that is
+/// nearest to upright, and its mirroring is in the outline.
+pub(super) fn turn(axes: Axes) -> f64 {
+    let angle = (-axes.x.y).atan2(axes.x.x);
+    let angle = if axes.mirrored { half(angle) } else { angle };
+    // A half turn read from a negative zero is the same turn as the positive one.
+    let angle = if angle <= -std::f64::consts::PI + 1.0e-12 { std::f64::consts::PI } else { angle };
+    if angle.abs() < 1.0e-9 || !angle.is_finite() { 0.0 } else { angle }
+}
+
+pub(super) struct Pose {
+    fn corners(&self) -> [Point; 4] {
+/// `n`, with zero for what is zero but for rounding.
+fn settled(n: f64) -> f64 {
+    if n.abs() < 1.0e-10 { 0.0 } else { n }
 }
 
 #[cfg(test)]

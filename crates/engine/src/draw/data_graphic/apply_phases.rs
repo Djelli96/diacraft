@@ -1,0 +1,55 @@
+    }
+    let (highest, count) = page_stats(doc, page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
+    let design = request.design;
+    let per = item_parts(design) + 1;
+    if count.saturating_sub(old_count).saturating_add(per.saturating_mul(plans.len())) > MAX_SHAPES_PER_PAGE {
+        return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
+    }
+    if !old.is_empty() {
+    }
+    let before = doc.clone();
+    let k = units_per_inch(doc, page);
+    let gap = GAP / UNITS_PER_INCH * k;
+    let mut next = highest.max(request.above);
+    let mut made: Vec<(u32, u32, Shape)> = Vec::with_capacity(plans.len());
+    {
+            let at = named.require(*host)?;
+            let sheet = SheetRef::Shape(at.clone());
+            let width = reader.number(&sheet, "Width");
+            let foot = reader.to_page(&at, (width * 0.5, 0.0));
+            let (w, h) = size_of(design, k);
+            let now = (foot.0, foot.1 - h * 0.5 - gap);
+            if !(now.0.is_finite() && now.1.is_finite() && width.is_finite() && w.is_finite()) {
+                return Err(Problem::failed(format!("shape {host} has no box on the page")));
+            }
+            let id = next.checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
+            next = u32::try_from(per - 1).ok().and_then(|n| id.checked_add(n)).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
+            let stand = Stand::Below { host: *host, gap, now };
+            made.push((*host, id, graphic_shape(id, design, k, Some((linked, *host, width)), &stand)));
+        }
+    }
+    on_the_layer(doc, page, &mut made)?;
+    let base = doc.page(page).map_or(0, |p| p.shapes.len());
+    let mut applied = Applied { made: Vec::with_capacity(made.len()), highest: next };
+    let mut ids = Vec::with_capacity(made.len());
+    for (host, id, shape) in made {
+        page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?.push_shape(Arc::new(shape));
+        applied.made.push(Made { shape: host, graphic: id });
+        ids.push(id);
+    }
+    for (n, (_, plan)) in plans.iter().enumerate() {
+        let Linked::Text { source, format, kind, .. } = plan else { continue };
+        let place = u32::try_from(base.saturating_add(n)).map_err(|_| Problem::failed("a page holds too many shapes"))?;
+        let (at_member, tag_id) = doc
+            .page(page)
+            .and_then(|p| p.shapes.iter().nth(base.saturating_add(n)))
+            .and_then(|g| {
+                let at = g.children.iter().position(|c| user_value(c, PART_ROW).as_deref() == Some(TAG_PART))?;
+                Some((u32::try_from(at).ok()?, g.children.get(at)?.id))
+            })
+            .ok_or_else(|| Problem::failed("the tag went away"))?;
+        let tag = ShapeRef { owner: Owner::Page(page), path: vec![place, at_member] };
+        let formula = text_formula(source, *kind);
+        let planned = fields::plan(doc, &tag, "custom", None, Some(&formula), format.as_deref())?;
+        fields::insert_field(doc, page, tag_id, None, &planned, &fields::Env::none())?;
+    }

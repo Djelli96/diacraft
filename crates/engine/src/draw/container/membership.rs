@@ -36,11 +36,6 @@ pub(super) struct Graph {
     odd: HashSet<u32>,
 }
 
-/// The refusal of a tie that would put a container inside what it holds.
-pub(super) fn holds_words(member: u32, container: u32) -> Problem {
-    Problem::bad(format!("shape {member} holds container {container}: a container is not put inside what it holds"))
-}
-
 impl Graph {
     pub(super) fn new() -> Graph {
         Graph::default()
@@ -265,6 +260,11 @@ impl Graph {
         }
         Ok(written)
     }
+/// The refusal of a tie that would put a container inside what it holds.
+pub(super) fn holds_words(member: u32, container: u32) -> Problem {
+    Problem::bad(format!("shape {member} holds container {container}: a container is not put inside what it holds"))
+}
+
 }
 
 /// The innermost container a shape is inside: the smallest box among the containers that take members and whose box has the middle of the shape's, never the shape itself or a

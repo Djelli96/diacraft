@@ -46,6 +46,32 @@ use crate::draw::Problem;
 use crate::line_styles::{self, DashStyle, EndDesign};
 use crate::theme::{PICK_PREFIX, ThemePick, follow_page_theme_refs, pick_colour, selection_of};
 
+/// Points to a paper inch.
+const POINTS_PER_INCH: f64 = 72.0;
+
+const FILL: Side = Side {
+    colour: "FillForegnd",
+    pattern: "FillPattern",
+    gradient: "FillGradientEnabled",
+    most_pattern: 40.0,
+    defaults: &["FillForegnd", "FillPattern", "FillGradientEnabled"],
+};
+const LINE: Side = Side {
+    colour: "LineColor",
+    pattern: "LinePattern",
+    gradient: "LineGradientEnabled",
+    most_pattern: 23.0,
+    defaults: &["LineColor", "LinePattern"],
+};
+
+/// What `paint` writes for the fill or the line of one shape (the module documentation's table): none turns the pattern off, default hands the cells to the theme, and a colour or a theme colour is
+/// written with the pattern that shows it. **A shape reached through a group that draws none of it keeps it so** (`hidden`): its colour is written and its
+/// pattern is left, so that a figure's colour never turns on the box of a name or the frame of a text.
+/// The most rows a gradient section holds (the shape's, its master's and its styles' together) for the controls to read it.
+pub(super) const MAX_ROWS_COUNTED: usize = 256;
+
+/// The most stop rows of a section read for one shape: counts ten, and a hostile file may hold thousands.
+pub(super) const MAX_STOP_ROWS: usize = 10;
 /// A paint: a colour, a colour of the page's theme, the theme's own colouring of the shape, or none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Paint {
@@ -55,36 +81,6 @@ pub enum Paint {
     Theme(ThemePick),
     /// Use Default: the cells the theme answers.
     Default,
-}
-
-impl Paint {
-    /// Whether it needs the shape to read the page's theme.
-    pub(super) fn is_themed(self) -> bool {
-        matches!(self, Paint::Theme(_) | Paint::Default)
-    }
-}
-
-/// The paint a command's parameter `key` names: `#RRGGBB`, `theme:accent2` or `theme:accent2:40` (a theme colour and its tint), `default`, and `none` where `allow_none`. A refusal is in
-/// words, and says what the parameter takes.
-pub fn parse_paint(text: &str, key: &str, allow_none: bool) -> Result<Paint, Problem> {
-    let word = text.trim();
-    if allow_none && word.eq_ignore_ascii_case("none") {
-        return Ok(Paint::None);
-    }
-    if word.eq_ignore_ascii_case("default") {
-        return Ok(Paint::Default);
-    }
-    let pick = word.get(..PICK_PREFIX.len()).filter(|p| p.eq_ignore_ascii_case(PICK_PREFIX)).and_then(|_| word.get(PICK_PREFIX.len()..));
-    if let Some(pick) = pick {
-        return ThemePick::parse(pick).map(Paint::Theme).map_err(|words| Problem::bad(format!("`{key}` {words}")));
-    }
-    Rgb::parse(word).map(Paint::Colour).ok_or_else(|| {
-        let none = if allow_none { ", none" } else { "" };
-        Problem::bad(format!(
-            "`{key}` must be a colour like #3C78D8{none}, default or theme:accent2 (a colour of the theme, and theme:accent2:40 for a lighter shade of it); not `{}`",
-            crate::error::shown(text)
-        ))
-    })
 }
 
 /// What `shape.format` sets; a field left `None` is left alone.
@@ -126,8 +122,57 @@ pub struct ShapeFormat {
     pub line_pattern_master: Option<String>,
 }
 
-/// Points to a paper inch.
-const POINTS_PER_INCH: f64 = 72.0;
+/// What the theme colours of a command come to, worked out once: the value their cells hold until the recalculation that follows the write.
+struct Picked {
+    fill: Option<String>,
+    line: Option<String>,
+    /// Whether the page selects a theme, so that a shape is made to read it.
+    scheme: bool,
+    /// The `USE` formulas of the line ends asked for at the start and at the finish.
+    ends: [Option<String>; 2],
+    /// The `USE` formulas of the fill pattern and the line pattern asked for.
+    patterns: [Option<String>; 2],
+}
+
+/// The cells a fill and a line are written in: their names, and the highest pattern number that paints (a colour cannot be seen under a pattern that does not).
+struct Side {
+    colour: &'static str,
+    pattern: &'static str,
+    gradient: &'static str,
+    most_pattern: f64,
+    /// What Use Default hands to the theme.
+    defaults: &'static [&'static str],
+}
+impl Paint {
+    /// Whether it needs the shape to read the page's theme.
+    pub(super) fn is_themed(self) -> bool {
+        matches!(self, Paint::Theme(_) | Paint::Default)
+    }
+}
+
+/// The paint a command's parameter `key` names: `#RRGGBB`, `theme:accent2` or `theme:accent2:40` (a theme colour and its tint), `default`, and `none` where `allow_none`. A refusal is in
+/// words, and says what the parameter takes.
+pub fn parse_paint(text: &str, key: &str, allow_none: bool) -> Result<Paint, Problem> {
+    let word = text.trim();
+    if allow_none && word.eq_ignore_ascii_case("none") {
+        return Ok(Paint::None);
+    }
+    if word.eq_ignore_ascii_case("default") {
+        return Ok(Paint::Default);
+    }
+    let pick = word.get(..PICK_PREFIX.len()).filter(|p| p.eq_ignore_ascii_case(PICK_PREFIX)).and_then(|_| word.get(PICK_PREFIX.len()..));
+    if let Some(pick) = pick {
+        return ThemePick::parse(pick).map(Paint::Theme).map_err(|words| Problem::bad(format!("`{key}` {words}")));
+    }
+    Rgb::parse(word).map(Paint::Colour).ok_or_else(|| {
+        let none = if allow_none { ", none" } else { "" };
+        Problem::bad(format!(
+            "`{key}` must be a colour like #3C78D8{none}, default or theme:accent2 (a colour of the theme, and theme:accent2:40 for a lighter shade of it); not `{}`",
+            crate::error::shown(text)
+        ))
+    })
+}
+
 
 /// Sets what `format` names on the shapes `ids` of a page, and the shapes inside them. → how many shapes were written to; the
 /// document is not touched when that is none.
@@ -240,18 +285,6 @@ fn direct(name: &str) -> CellAddr {
     CellAddr::direct(name)
 }
 
-/// What the theme colours of a command come to, worked out once: the value their cells hold until the recalculation that follows the write.
-struct Picked {
-    fill: Option<String>,
-    line: Option<String>,
-    /// Whether the page selects a theme, so that a shape is made to read it.
-    scheme: bool,
-    /// The `USE` formulas of the line ends asked for at the start and at the finish.
-    ends: [Option<String>; 2],
-    /// The `USE` formulas of the fill pattern and the line pattern asked for.
-    patterns: [Option<String>; 2],
-}
-
 /// The colour `paint` comes to on `page` when it is a theme colour, as the text a colour cell holds (`#rrggbb`); black where the theme cannot answer it.
 fn picked_value(doc: &Document, page: u32, paint: Option<Paint>) -> Option<String> {
     match paint? {
@@ -270,34 +303,6 @@ pub(super) fn colour_new(paint: Paint, value: Option<&String>) -> Option<New> {
     }
 }
 
-/// The cells a fill and a line are written in: their names, and the highest pattern number that paints (a colour cannot be seen under a pattern that does not).
-struct Side {
-    colour: &'static str,
-    pattern: &'static str,
-    gradient: &'static str,
-    most_pattern: f64,
-    /// What Use Default hands to the theme.
-    defaults: &'static [&'static str],
-}
-
-const FILL: Side = Side {
-    colour: "FillForegnd",
-    pattern: "FillPattern",
-    gradient: "FillGradientEnabled",
-    most_pattern: 40.0,
-    defaults: &["FillForegnd", "FillPattern", "FillGradientEnabled"],
-};
-const LINE: Side = Side {
-    colour: "LineColor",
-    pattern: "LinePattern",
-    gradient: "LineGradientEnabled",
-    most_pattern: 23.0,
-    defaults: &["LineColor", "LinePattern"],
-};
-
-/// What `paint` writes for the fill or the line of one shape (the module documentation's table): none turns the pattern off, default hands the cells to the theme, and a colour or a theme colour is
-/// written with the pattern that shows it. **A shape reached through a group that draws none of it keeps it so** (`hidden`): its colour is written and its
-/// pattern is left, so that a figure's colour never turns on the box of a name or the frame of a text.
 fn plan_side(
     doc: &Document,
     reader: &Reader<'_, '_>,
@@ -516,11 +521,6 @@ pub(super) fn effective_stop_rows<'a>(res: &'a Resolver<'_>, sheet: &SheetRef, s
     res.effective_rows_within(sheet, &SectionKey::new(section, None), MAX_ROWS_COUNTED)?.ok()
 }
 
-/// The most rows a gradient section holds (the shape's, its master's and its styles' together) for the controls to read it.
-pub(super) const MAX_ROWS_COUNTED: usize = 256;
-
-/// The most stop rows of a section read for one shape: counts ten, and a hostile file may hold thousands.
-pub(super) const MAX_STOP_ROWS: usize = 10;
 
 /// The cell `name` of a row `ix` of a section.
 pub(super) fn row_addr(section: &str, ix: u32, name: &str) -> CellAddr {

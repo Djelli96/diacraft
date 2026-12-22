@@ -118,6 +118,43 @@ pub struct ShapeBuilder {
     children: Vec<ShapeBuilder>,
 }
 
+/// A page, with its page sheet and top-level shapes.
+#[derive(Debug, Default)]
+pub struct PageBuilder {
+    sheet: Sheet,
+    shapes: Vec<ShapeBuilder>,
+    name: Option<String>,
+    back_page: Option<u32>,
+    background: bool,
+}
+
+/// A master, with its page sheet and the shapes of its part.
+#[derive(Debug, Default)]
+pub struct MasterBuilder {
+    sheet: Sheet,
+    shapes: Vec<ShapeBuilder>,
+    name: Option<String>,
+    name_u: Option<String>,
+}
+
+/// A style sheet: its cells and its links to the styles it is based on.
+#[derive(Debug, Default)]
+pub struct StyleBuilder {
+    sheet: Sheet,
+    name: Option<String>,
+}
+
+/// A document, built from nothing: the pages, masters and styles a test adds, and the root style 0 with the three
+/// `Enable...Props` flags at 1, which every real file holds.
+#[derive(Debug)]
+pub struct DocBuilder {
+    root: StyleBuilder,
+    styles: Vec<Arc<Style>>,
+    masters: Vec<Arc<Master>>,
+    pages: Vec<Arc<Page>>,
+    doc_sheet: Sheet,
+}
+
 impl ShapeBuilder {
     /// A shape with this `ID`.
     pub fn new(id: u32) -> ShapeBuilder {
@@ -216,16 +253,6 @@ impl ShapeBuilder {
     }
 }
 
-/// A page, with its page sheet and top-level shapes.
-#[derive(Debug, Default)]
-pub struct PageBuilder {
-    sheet: Sheet,
-    shapes: Vec<ShapeBuilder>,
-    name: Option<String>,
-    back_page: Option<u32>,
-    background: bool,
-}
-
 impl PageBuilder {
     pub fn new() -> PageBuilder {
         PageBuilder::default()
@@ -268,15 +295,6 @@ impl PageBuilder {
     }
 }
 
-/// A master, with its page sheet and the shapes of its part.
-#[derive(Debug, Default)]
-pub struct MasterBuilder {
-    sheet: Sheet,
-    shapes: Vec<ShapeBuilder>,
-    name: Option<String>,
-    name_u: Option<String>,
-}
-
 impl MasterBuilder {
     pub fn new() -> MasterBuilder {
         MasterBuilder::default()
@@ -316,13 +334,6 @@ impl MasterBuilder {
     }
 }
 
-/// A style sheet: its cells and its links to the styles it is based on.
-#[derive(Debug, Default)]
-pub struct StyleBuilder {
-    sheet: Sheet,
-    name: Option<String>,
-}
-
 impl StyleBuilder {
     pub fn new() -> StyleBuilder {
         StyleBuilder::default()
@@ -339,23 +350,6 @@ impl StyleBuilder {
     fn build(self, id: u32) -> Arc<Style> {
         let name: Option<Arc<str>> = self.name.as_deref().map(Arc::from);
         Arc::new(Style { id, name: name.clone(), name_u: name, sheet: Arc::new(self.sheet), ..Style::default() })
-    }
-}
-
-/// A document, built from nothing: the pages, masters and styles a test adds, and the root style 0 with the three
-/// `Enable...Props` flags at 1, which every real file holds.
-#[derive(Debug)]
-pub struct DocBuilder {
-    root: StyleBuilder,
-    styles: Vec<Arc<Style>>,
-    masters: Vec<Arc<Master>>,
-    pages: Vec<Arc<Page>>,
-    doc_sheet: Sheet,
-}
-
-impl Default for DocBuilder {
-    fn default() -> Self {
-        DocBuilder::new()
     }
 }
 
@@ -407,5 +401,11 @@ impl DocBuilder {
         doc.pages = self.pages.into_iter().collect();
         doc.sheet = Arc::new(self.doc_sheet);
         doc
+impl Default for DocBuilder {
+    fn default() -> Self {
+        DocBuilder::new()
+    }
+}
+
     }
 }

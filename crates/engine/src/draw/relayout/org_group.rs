@@ -47,6 +47,18 @@ pub const MAX_PART_SHAPES: usize = 64;
 /// The longest a part's value is read as, in characters: a longer value is a `look`.
 pub const MAX_PART_CHARS: usize = 32;
 
+/// The most parts of a home's text looked through for its field.
+pub(super) const MAX_TEXT_PARTS: usize = 1_024;
+
+// ----: the fields of a position's tree follow its data -------------------------------------------------------------------
+
+/// The most shapes whose fields one edit refreshes through their positions' data.
+const MAX_REFRESHED: usize = 1_024;
+
+/// **The fields follow the data** (provisional): after an edit, the positions of the group form whose Shape Data (`Property` rows of their own) the edit
+/// The most shapes of a position's tree whose texts one edit compares ([`texts_differ`]).
+const MAX_COMPARED: usize = MAX_PART_SHAPES;
+
 /// The two forms of a position.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
@@ -54,19 +66,6 @@ pub enum Form {
     Single,
     /// A group with at least one member.
     Group,
-}
-
-/// The form of the shape `at`: [`Form::Group`] for a shape of `Type` `Group` with at least one member, [`Form::Single`] for anything else, a shape that is not
-/// there among them.
-pub fn form(doc: &Document, at: &ShapeRef) -> Form {
-    match doc.shape(at) {
-        Some(shape) if is_group(shape) => Form::Group,
-        _ => Form::Single,
-    }
-}
-
-fn is_group(shape: &Shape) -> bool {
-    shape.kind == ShapeType::Group && !shape.children.is_empty()
 }
 
 /// What a member of a position group is.
@@ -84,6 +83,56 @@ pub enum Part {
 
 /// The parts, in the order of [`Part::name`]'s words.
 pub const PARTS: [Part; 4] = [Part::Frame, Part::Name, Part::Title, Part::Look];
+/// A shape of a position group's tree whose part was read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Member {
+    /// Its `ID`.
+    pub id: u32,
+    /// Where it is: below the position, its path `depth` longer than the position's.
+    pub at: ShapeRef,
+    pub part: Part,
+    /// How many levels below the group: 1 for a direct member.
+    pub depth: usize,
+}
+
+    /// Whether the tree holds more shapes than [`MAX_PART_SHAPES`], or shapes deeper than [`MAX_PART_DEPTH`] levels: those are drawing only.
+    /// Whether the group holds more direct members than [`MAX_MEMBERS`], more shapes than [`MAX_PART_SHAPES`] or shapes deeper than [`MAX_PART_DEPTH`] levels: a style
+/// Which word a field of a position's text shows, told by the formula of its `Field` row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Name,
+    Title,
+}
+
+/// Where one of a position's words is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Home {
+    /// The shape whose own text holds it: the position, or a member at any depth.
+    pub at: ShapeRef,
+    /// Whether that text holds the word as a field of its data row (`Prop.Name`, `Prop.Title`, of its own or of the group).
+    pub field: bool,
+}
+
+// ----: the picture through a change of master ------------------------------------------------------------------------
+
+/// A position's picture taken off it by [`take_picture`], to be put on it again by [`carry_picture`] once its master has changed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Carried {
+    /// The picture: the very `ForeignData` the old `frame` or the single shape held, so that its bytes stay one picture in the drawing.
+    pub foreign: Arc<ForeignData>,
+    /// Whether Hide Picture had hidden it.
+    pub hidden: bool,
+}
+
+/// Where [`carry_picture`] put a picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Carry {
+    /// On the new `frame`, or on a position of the single form itself (the square): drawn, or hidden as it was.
+    Placed,
+    /// On a `frame` of zero size (the Vacancy's): kept, and nothing of it drawn.
+    Held,
+    /// Nowhere: the position has no `frame` (Compact's), so the picture is not kept.
+    Dropped,
 
 impl Part {
     /// The value of [`PART_ROW`] that names the part.
@@ -117,66 +166,19 @@ impl Part {
     }
 }
 
-/// A shape of a position group's tree whose part was read.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Member {
-    /// Its `ID`.
-    pub id: u32,
-    /// Where it is: below the position, its path `depth` longer than the position's.
-    pub at: ShapeRef,
-    pub part: Part,
-    /// How many levels below the group: 1 for a direct member.
-    pub depth: usize,
+/// The form of the shape `at`: [`Form::Group`] for a shape of `Type` `Group` with at least one member, [`Form::Single`] for anything else, a shape that is not
+/// there among them.
+pub fn form(doc: &Document, at: &ShapeRef) -> Form {
+    match doc.shape(at) {
+        Some(shape) if is_group(shape) => Form::Group,
+        _ => Form::Single,
+    }
 }
 
-/// The parts of a position: the shapes of its tree read in pre-order (each shape, then its members in their list's order), each with its part. A
-/// single-form position has none.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Parts {
-    /// The shapes read, in pre-order: a member deleted from its master (`Del`) is left out, with what it holds.
-    pub members: Vec<Member>,
-    /// How many direct members the group holds, those past [`MAX_MEMBERS`] counted.
-    pub count: usize,
-    /// Whether the tree holds more shapes than [`MAX_PART_SHAPES`], or shapes deeper than [`MAX_PART_DEPTH`] levels: those are drawing only.
-    pub beyond: bool,
+fn is_group(shape: &Shape) -> bool {
+    shape.kind == ShapeType::Group && !shape.children.is_empty()
 }
 
-impl Parts {
-    /// The member that is `part`: the one for `frame`, `name` and `title`, the first for `look`.
-    pub fn of(&self, part: Part) -> Option<&Member> {
-        self.members.iter().find(|m| m.part == part)
-    }
-
-    /// The picture frame, if the position has one.
-    pub fn frame(&self) -> Option<&Member> {
-        self.of(Part::Frame)
-    }
-
-    /// The member whose text is the name (Compact).
-    pub fn name(&self) -> Option<&Member> {
-        self.of(Part::Name)
-    }
-
-    /// The member whose text is the title (Compact).
-    pub fn title(&self) -> Option<&Member> {
-        self.of(Part::Title)
-    }
-
-    /// The members that are `look`s, in list order.
-    pub fn looks(&self) -> impl Iterator<Item = &Member> {
-        self.members.iter().filter(|m| m.part == Part::Look)
-    }
-
-    /// Whether the group holds more direct members than [`MAX_MEMBERS`], more shapes than [`MAX_PART_SHAPES`] or shapes deeper than [`MAX_PART_DEPTH`] levels: a style
-    /// change refuses such a position.
-    pub fn is_capped(&self) -> bool {
-        self.count > MAX_MEMBERS || self.beyond
-    }
-
-    /// The direct members read.
-    pub fn direct(&self) -> impl Iterator<Item = &Member> {
-        self.members.iter().filter(|m| m.depth == 1)
-    }
 }
 
 fn part_addr() -> CellAddr {
@@ -287,13 +289,6 @@ pub fn position_of(doc: &Document, page: u32, id: u32) -> Result<Position, Probl
     }
 }
 
-/// Which word a field of a position's text shows, told by the formula of its `Field` row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Role {
-    Name,
-    Title,
-}
-
 /// The role the formula of a field's value gives it: `Prop.Name` or `Prop.Title`, of the shape's own or of another sheet (`Sheet.<n>!Prop.Name`, the `name` member's tie to its
 /// group), an `=` before it, blanks around it, the case of its letters and `.Value` after it aside. `None` for any other.
 pub fn field_role(formula: &str) -> Option<Role> {
@@ -334,50 +329,6 @@ pub fn field_row(doc: &Document, at: &ShapeRef, role: Role) -> Option<(u32, Stri
     })
 }
 
-/// Where one of a position's words is.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Home {
-    /// The shape whose own text holds it: the position, or a member at any depth.
-    pub at: ShapeRef,
-    /// Whether that text holds the word as a field of its data row (`Prop.Name`, `Prop.Title`, of its own or of the group).
-    pub field: bool,
-}
-
-/// The homes of a position's two words: the name's and the title's.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TextHomes {
-    pub name: Home,
-    pub title: Home,
-}
-
-impl TextHomes {
-    /// The shapes that hold the words, each once, the name's first.
-    pub fn sheets(&self) -> Vec<ShapeRef> {
-        let mut out = vec![self.name.at.clone()];
-        if self.title.at != self.name.at {
-            out.push(self.title.at.clone());
-        }
-        out
-    }
-
-    /// Whether the position `at` holds a word itself (the single form, the ten families' title).
-    pub fn on(&self, at: &ShapeRef) -> bool {
-        self.name.at == *at || self.title.at == *at
-    }
-
-    /// The homes that are not the position `at`: members, at any depth, with the role of the word each holds.
-    pub fn members(&self, at: &ShapeRef) -> Vec<(Role, &Home)> {
-        let mut out: Vec<(Role, &Home)> = Vec::new();
-        if self.name.at != *at {
-            out.push((Role::Name, &self.name));
-        }
-        if self.title.at != *at && self.title.at != self.name.at {
-            out.push((Role::Title, &self.title));
-        }
-        out
-    }
-}
-
 /// Whether the text the shape `at` shows holds a field whose role is `role`.
 fn holds_field(resolver: &Resolver<'_>, at: &ShapeRef, role: Role) -> bool {
     let sheet = SheetRef::Shape(at.clone());
@@ -386,9 +337,6 @@ fn holds_field(resolver: &Resolver<'_>, at: &ShapeRef, role: Role) -> bool {
         .take(MAX_TEXT_PARTS)
         .any(|part| matches!(part, diacraft_doc::TextPart::Fld { ix, .. } if field_role_at(resolver, &sheet, *ix) == Some(role)))
 }
-
-/// The most parts of a home's text looked through for its field.
-pub(super) const MAX_TEXT_PARTS: usize = 1_024;
 
 /// Where the words of the position `at` are: the name on the `name` member if its tree has one, else on the position; the title on the `title` member if it
 /// has one, else on the position; each with whether it holds its word as a field.
@@ -402,12 +350,6 @@ pub fn text_homes(doc: &Document, at: &ShapeRef) -> TextHomes {
     TextHomes { name: home(parts.name(), Role::Name), title: home(parts.title(), Role::Title) }
 }
 
-// ----: the fields of a position's tree follow its data -------------------------------------------------------------------
-
-/// The most shapes whose fields one edit refreshes through their positions' data.
-const MAX_REFRESHED: usize = 1_024;
-
-/// **The fields follow the data** (provisional): after an edit, the positions of the group form whose Shape Data (`Property` rows of their own) the edit
 /// changed have the shown form of every field of their trees' shapes worked out again, in the same edit and undo step: a `name` member's field `Sheet.<group>!Prop.Name` shows
 /// the name a Shape Data edit gave the group (refreshes a shape's own fields only). The pages and the shapes the edit did not touch are passed by their shared
 /// allocations; at most [`MAX_REFRESHED`] shapes are refreshed for one edit, the rest keeping their texts until `text.update_fields`. A refresh that cannot be made leaves the
@@ -522,9 +464,6 @@ fn homes_of(homes: &TextHomes, role: Role) -> (&Home, &Home) {
         Role::Title => (&homes.title, &homes.name),
     }
 }
-
-/// The most shapes of a position's tree whose texts one edit compares ([`texts_differ`]).
-const MAX_COMPARED: usize = MAX_PART_SHAPES;
 
 /// Whether two texts of a shape differ (one allocation is no difference).
 fn text_differs(a: &Option<Arc<Text>>, b: &Option<Arc<Text>>) -> bool {
@@ -711,26 +650,6 @@ fn same_data(a: &Shape, b: &Shape) -> bool {
     Arc::ptr_eq(&a.sheet, &b.sheet) || data(a) == data(b)
 }
 
-// ----: the picture through a change of master ------------------------------------------------------------------------
-
-/// A position's picture taken off it by [`take_picture`], to be put on it again by [`carry_picture`] once its master has changed.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Carried {
-    /// The picture: the very `ForeignData` the old `frame` or the single shape held, so that its bytes stay one picture in the drawing.
-    pub foreign: Arc<ForeignData>,
-    /// Whether Hide Picture had hidden it.
-    pub hidden: bool,
-}
-
-/// Where [`carry_picture`] put a picture.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Carry {
-    /// On the new `frame`, or on a position of the single form itself (the square): drawn, or hidden as it was.
-    Placed,
-    /// On a `frame` of zero size (the Vacancy's): kept, and nothing of it drawn.
-    Held,
-    /// Nowhere: the position has no `frame` (Compact's), so the picture is not kept.
-    Dropped,
 }
 
 /// Takes the picture off the position `at` of `page` before a change of master makes its members again (Change Position Type and Change Family): the

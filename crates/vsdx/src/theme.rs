@@ -129,12 +129,6 @@ fn scheme_id(holder: &El, holder_scope: &Scope, via: Option<&str>) -> Option<Sch
 
 /// A number that is all digits (no sign, no blanks) and fits `u32`.
 fn plain_u32(text: &str) -> Option<u32> {
-    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok()
-}
-
 /// Each of the twelve slots of an `a:clrScheme`: the colour it holds, or `None`.
 fn colour_slots(scheme: &El) -> [Option<Rgba>; 12] {
     let mut slots = [None; 12];

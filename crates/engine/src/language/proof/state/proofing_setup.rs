@@ -1,0 +1,29 @@
+
+/// The person's settings as a host gives them to a session.
+#[derive(Clone, Debug, Default)]
+pub struct ProofingSetup {
+    pub options: ProofingPrefs,
+    /// The bytes of each custom dictionary file the person has, by its file name.
+    pub files: Vec<(String, Vec<u8>)>,
+    /// The folder for the Hunspell pairs the person adds.
+    pub person_dictionaries: Option<PathBuf>,
+    /// The folder of the dictionary packs that ship with the program.
+    pub shipped_dictionaries: Option<PathBuf>,
+}
+
+impl ProofingSetup {
+    /// The options and the word lists of `profile`; a list that cannot be read is left out, and the person is told when a command reads it again. The folders are the
+    /// host's to name.
+    pub fn from_profile<T: Prefs>(profile: &Profile<T>) -> ProofingSetup {
+        let options = profile.get().engine().proofing.clone();
+        let files = profile
+            .list_files(FileKind::Dictionary)
+            .unwrap_or_default()
+            .into_iter()
+            // At most the lists a person keeps and as many again that are no longer listed.
+            .take(2 * diacraft_prefs::MAX_DICTIONARIES)
+            .filter_map(|file| profile.read_file(&file).ok().flatten().map(|bytes| (file.file(), bytes)))
+            .collect();
+        ProofingSetup { options, files, person_dictionaries: None, shipped_dictionaries: None }
+    }
+}

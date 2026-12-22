@@ -30,32 +30,6 @@ use super::text::{HostStore, Saved};
 use super::words::{self, WordError, WordFile};
 use crate::shown;
 
-/// What opening a profile found, for the person: every sentence of `notes` is something to say once, in the window's status bar or on the command line's standard error.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Report {
-    /// The folder `config.toml` is in. `None` in the browser, in memory, and when isolated.
-    pub dir: Option<PathBuf>,
-    /// Which rule chose it, or why there is none (craft-settings' words).
-    pub rule: String,
-    /// Whether the settings are kept between runs: a folder or a host's storage, and not memory.
-    pub persistent: bool,
-    /// Why the profile will not save, when it will not.
-    pub read_only: Option<String>,
-    /// What was wrong, and what was done about it. Empty for a profile that opened as it should.
-    pub notes: Vec<String>,
-}
-
-impl Report {
-    /// Whether there is anything to tell the person.
-    pub fn has_problems(&self) -> bool {
-        !self.notes.is_empty()
-    }
-
-    /// The notes as one sentence, for a place that holds one (the status bar).
-    pub fn sentence(&self) -> Option<String> {
-        (!self.notes.is_empty()).then(|| self.notes.join("; "))
-    }
-}
 
 /// What one tick did, for the window to ask for its next frame and to tell the person of a save that failed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -107,19 +81,6 @@ pub struct Profile<T: Prefs> {
     /// Why a store that became read-only after opening is (craft-settings says it only when a save refuses).
     #[cfg(not(target_arch = "wasm32"))]
     read_only_why: Option<String>,
-}
-
-fn refused(e: WordError) -> PrefsError {
-    PrefsError::Refused(e.to_string())
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn settings_error(e: SettingsError) -> PrefsError {
-    match e {
-        SettingsError::ReadOnly(why) => PrefsError::ReadOnly(why),
-        SettingsError::Serialize(e) => PrefsError::Io(format!("the settings cannot be written as TOML: {}", shown(&e, 160))),
-        SettingsError::Io(e) => PrefsError::io("the settings could not be saved", &e),
-    }
 }
 
 impl<T: Prefs> Profile<T> {
@@ -470,6 +431,19 @@ impl<T: Prefs> Profile<T> {
             ProfileChange::WriteFile { file, bytes } => self.write_file(file, bytes),
             ProfileChange::RemoveFile { file } => self.remove_file(file),
         }
+fn refused(e: WordError) -> PrefsError {
+    PrefsError::Refused(e.to_string())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn settings_error(e: SettingsError) -> PrefsError {
+    match e {
+        SettingsError::ReadOnly(why) => PrefsError::ReadOnly(why),
+        SettingsError::Serialize(e) => PrefsError::Io(format!("the settings cannot be written as TOML: {}", shown(&e, 160))),
+        SettingsError::Io(e) => PrefsError::io("the settings could not be saved", &e),
+    }
+}
+
     }
 }
 

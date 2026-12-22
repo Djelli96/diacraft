@@ -38,6 +38,23 @@ use crate::draw::Problem;
 /// The most stops a gradient has.
 pub const MAX_GRADIENT_STOPS: usize = MAX_STOP_ROWS;
 
+
+/// What a shadow starts as when it is turned on and a setting is not given: black, 60 percent clear, the size of the shape, 4 points blurred, 4 points away
+/// at 45 degrees (down and to the right). **Ours**: no specification gives a default shadow (lists the presets as not described).
+const START: ShadowFormat = ShadowFormat {
+    on: Some(true),
+    colour: Some(Rgb(0, 0, 0)),
+    transparency: Some(60.0),
+    size: Some(100.0),
+    blur: Some(4.0),
+    angle: Some(45.0),
+    distance: Some(4.0),
+    theme: None,
+};
+
+/// The words of the presets, in the order of the gallery.
+pub const SHADOW_PRESETS: [&str; 10] = ["none", "bottom_right", "bottom", "bottom_left", "right", "center", "left", "top_right", "top", "top_left"];
+
 /// Which of a shape's two gradients a command works on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GradientTarget {
@@ -45,6 +62,56 @@ pub enum GradientTarget {
     Fill,
     /// The outline: `LineGradientEnabled`, `LineGradientDir`, `LineGradientAngle`, `LineGradient`.
     Line,
+}
+
+/// A stop to write: where (0 to 1), the colour and how see-through (percent).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StopFormat {
+    pub position: f64,
+    pub colour: Rgb,
+    pub transparency: f64,
+}
+
+// ---- what the controls read ------------------------------------------------------------------------------------------------------
+
+/// A stop as the controls show it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StopLook {
+    /// 0 to 1.
+    pub position: f64,
+    pub colour: Rgb,
+    /// Percent.
+    pub transparency: f64,
+}
+
+/// A gradient as the controls show it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GradientLook {
+    /// 0 to 13.
+    pub dir: u8,
+    /// Degrees, 0 up to but not including 360, clockwise from the right as seen on the page.
+    pub angle: f64,
+    pub rotate_with_shape: bool,
+    /// In position order.
+    pub stops: Vec<StopLook>,
+}
+
+/// A shadow as the controls show it, the page's defaults already in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShadowLook {
+    pub colour: Rgb,
+    /// Percent.
+    pub transparency: f64,
+    /// Percent of the shape's size.
+    pub size: f64,
+    /// Points.
+    pub blur: f64,
+    /// Degrees, 0 up to but not including 360, clockwise from the right as seen on the page.
+    pub angle: f64,
+    /// Points.
+    pub distance: f64,
+    /// `ShapeShdwType` after the page's default is in: 1 outer, 2 oblique, 3 inner.
+    pub kind: u8,
 }
 
 impl GradientTarget {
@@ -72,113 +139,6 @@ impl GradientTarget {
 
     pub fn from_word(word: &str) -> Option<GradientTarget> {
         [GradientTarget::Fill, GradientTarget::Line].into_iter().find(|t| t.word().eq_ignore_ascii_case(word))
-    }
-}
-
-/// The layout of a gradient, the three families of `FillGradientDir`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GradientKind {
-    Linear,
-    Radial,
-    Rectangular,
-    Path,
-}
-
-impl GradientKind {
-    pub fn word(self) -> &'static str {
-        match self {
-            GradientKind::Linear => "linear",
-            GradientKind::Radial => "radial",
-            GradientKind::Rectangular => "rectangular",
-            GradientKind::Path => "path",
-        }
-    }
-
-    pub fn from_word(word: &str) -> Option<GradientKind> {
-        [GradientKind::Linear, GradientKind::Radial, GradientKind::Rectangular, GradientKind::Path]
-            .into_iter()
-            .find(|k| k.word().eq_ignore_ascii_case(word))
-    }
-
-    /// The kind a `FillGradientDir` number is (13 and any number past it read as the path).
-    pub fn of_dir(dir: u8) -> GradientKind {
-        match dir {
-            0 => GradientKind::Linear,
-            1..=7 => GradientKind::Radial,
-            8..=12 => GradientKind::Rectangular,
-            _ => GradientKind::Path,
-        }
-    }
-
-    /// The `FillGradientDir` of this kind that starts at `origin` (`centre`, a corner `top_left`, `top_right`, `bottom_left`, `bottom_right`, or for a radial one
-    /// also the middle of an edge `top` or `bottom`), by the table. `None` for an origin the kind has none of.
-    pub fn dir_at(self, origin: &str) -> Option<u8> {
-        let origin = origin.to_ascii_lowercase();
-        let origin = origin.as_str();
-        match self {
-            GradientKind::Linear | GradientKind::Path => Some(if self == GradientKind::Linear { 0 } else { 13 }),
-            GradientKind::Radial => match origin {
-                "bottom_right" => Some(1),
-                "bottom_left" => Some(2),
-                "center" | "centre" => Some(3),
-                "bottom" => Some(4),
-                "top" => Some(5),
-                "top_right" => Some(6),
-                "top_left" => Some(7),
-                _ => None,
-            },
-            GradientKind::Rectangular => match origin {
-                "bottom_right" => Some(8),
-                "bottom_left" => Some(9),
-                "center" | "centre" => Some(10),
-                "top_right" => Some(11),
-                "top_left" => Some(12),
-                _ => None,
-            },
-        }
-    }
-
-    /// The origin of a `FillGradientDir`, as [`GradientKind::dir_at`] takes it (`""` for the linear and the path layouts).
-    pub fn origin_of(dir: u8) -> &'static str {
-        match dir {
-            1 | 8 => "bottom_right",
-            2 | 9 => "bottom_left",
-            3 | 10 => "center",
-            4 => "bottom",
-            5 => "top",
-            6 | 11 => "top_right",
-            7 | 12 => "top_left",
-            _ => "",
-        }
-    }
-}
-
-/// A stop to write: where (0 to 1), the colour and how see-through (percent).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct StopFormat {
-    pub position: f64,
-    pub colour: Rgb,
-    pub transparency: f64,
-}
-
-/// What `shape.gradient` sets; a field left `None` is left alone.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct GradientFormat {
-    /// `Some(false)` turns the gradient off (its rows stay); anything else given turns it on.
-    pub on: Option<bool>,
-    /// 0 to 13.
-    pub dir: Option<u8>,
-    /// Degrees, clockwise from the right as seen on the page.
-    pub angle: Option<f64>,
-    /// A fill's `RotateGradientWithShape`.
-    pub rotate_with_shape: Option<bool>,
-    /// The stops, two to ten.
-    pub stops: Option<Vec<StopFormat>>,
-}
-
-impl GradientFormat {
-    pub fn is_empty(&self) -> bool {
-        *self == GradientFormat::default()
     }
 }
 
@@ -310,54 +270,12 @@ fn plan_gradient(
     }
 }
 
-// ---- the shadow -----------------------------------------------------------------------------------------------------------------
-
-/// What `shape.shadow` sets; a field left `None` is left alone (or, for a shadow that is being turned on, is the preset's).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ShadowFormat {
-    /// `Some(false)` takes the shadow away; anything else given turns it on.
-    pub on: Option<bool>,
-    pub colour: Option<Rgb>,
-    /// Percent, 0 opaque to 100 clear.
-    pub transparency: Option<f64>,
-    /// Percent of the shape's size: 100 is the same size (`ShapeShdwScaleFactor` 1).
-    pub size: Option<f64>,
-    /// Points.
-    pub blur: Option<f64>,
-    /// Degrees clockwise from the right as seen on the page.
-    pub angle: Option<f64>,
-    /// Points.
-    pub distance: Option<f64>,
-    /// The cells that follow the theme: written as the call `THEMEVAL()`, with the numbers it reads, and the settings above are not written to them.
-    pub theme: Option<ThemeLink>,
-}
-
-impl ShadowFormat {
-    pub fn is_empty(&self) -> bool {
-        *self == ShadowFormat::default()
-    }
-}
-
 /// The least and the most a shadow's size is, as a percent of the shape's. `shape.shadow` holds a number to the range.
 pub const SHADOW_SIZE_RANGE: (f64, f64) = (0.0, 200.0);
 /// The most a shadow's blur is, in points. `shape.shadow` holds a number to the range.
 pub const SHADOW_MAX_BLUR_POINTS: f64 = 100.0;
 /// The most a shadow's distance is, in points.
 pub const SHADOW_MAX_POINTS: f64 = 1_000.0;
-
-/// What a shadow starts as when it is turned on and a setting is not given: black, 60 percent clear, the size of the shape, 4 points blurred, 4 points away
-/// at 45 degrees (down and to the right). **Ours**: no specification gives a default shadow (lists the presets as not described).
-const START: ShadowFormat = ShadowFormat {
-    on: Some(true),
-    colour: Some(Rgb(0, 0, 0)),
-    transparency: Some(60.0),
-    size: Some(100.0),
-    blur: Some(4.0),
-    angle: Some(45.0),
-    distance: Some(4.0),
-    theme: None,
-};
-
 /// The presets of the Shadow gallery, by the words `shape.shadow` takes for `preset`: `none`, and an outer shadow in each direction (ours:
 /// the galleries' contents are `named` only). A preset is the starting shadow in a direction, and `center` has no distance and a
 /// wider blur.
@@ -380,9 +298,6 @@ pub fn shadow_preset(name: &str) -> Option<ShadowFormat> {
     };
     Some(ShadowFormat { angle: Some(angle), distance: Some(distance), blur: Some(blur), ..START })
 }
-
-/// The words of the presets, in the order of the gallery.
-pub const SHADOW_PRESETS: [&str; 10] = ["none", "bottom_right", "bottom", "bottom_left", "right", "center", "left", "top_right", "top", "top_left"];
 
 /// Sets the shadow cells of the shapes `ids` of a page, and the shapes inside them. → how many shapes were written to.
 pub fn format_shadow(doc: &mut Document, page: u32, ids: &[u32], f: &ShadowFormat) -> Result<usize, Problem> {
@@ -480,48 +395,6 @@ pub(crate) fn polar_of(x: f64, y: f64) -> (f64, f64) {
     }
     let degrees = (-y).atan2(x).to_degrees();
     (rounded(distance, 4), rounded(if degrees < 0.0 { degrees + 360.0 } else { degrees }, 2))
-}
-
-// ---- what the controls read ------------------------------------------------------------------------------------------------------
-
-/// A stop as the controls show it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct StopLook {
-    /// 0 to 1.
-    pub position: f64,
-    pub colour: Rgb,
-    /// Percent.
-    pub transparency: f64,
-}
-
-/// A gradient as the controls show it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct GradientLook {
-    /// 0 to 13.
-    pub dir: u8,
-    /// Degrees, 0 up to but not including 360, clockwise from the right as seen on the page.
-    pub angle: f64,
-    pub rotate_with_shape: bool,
-    /// In position order.
-    pub stops: Vec<StopLook>,
-}
-
-/// A shadow as the controls show it, the page's defaults already in.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ShadowLook {
-    pub colour: Rgb,
-    /// Percent.
-    pub transparency: f64,
-    /// Percent of the shape's size.
-    pub size: f64,
-    /// Points.
-    pub blur: f64,
-    /// Degrees, 0 up to but not including 360, clockwise from the right as seen on the page.
-    pub angle: f64,
-    /// Points.
-    pub distance: f64,
-    /// `ShapeShdwType` after the page's default is in: 1 outer, 2 oblique, 3 inner.
-    pub kind: u8,
 }
 
 /// The shadow a shape shows, if it shows one: `ShdwPattern` is not 0. A shape whose own `ShapeShdwType` is 0 takes the type, offsets and scale of the page

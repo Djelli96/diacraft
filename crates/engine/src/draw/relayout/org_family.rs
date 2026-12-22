@@ -43,6 +43,16 @@ use crate::stencil::orgchart::MARKER_ROW;
 use crate::stencil::{self, MasterSpec};
 
 mod group_words;
+pub const FAMILY_ROW: &str = "DiaCraftOrgFamily";
+
+/// The most characters the row is read to: a longer value is no choice (the limits).
+pub const MAX_FAMILY_CHARS: usize = 32;
+/// Two places this close, in drawing units, are one.
+const SAME_PLACE: f64 = 1.0e-9;
+
+/// The most characters a Compact card's line is written with.
+pub(super) const MAX_LINE_CHARS: usize = 512;
+
 
 /// What a change of family or of kind did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -66,10 +76,26 @@ pub struct Moved {
 // ---- the family of a chart ---------------------------------------------------------------------------------------------------------------------------------
 
 /// The page's user row that holds the family chosen for its chart: the family's id ([`Look::word`]).
-pub const FAMILY_ROW: &str = "DiaCraftOrgFamily";
+/// What a drop of a master on a page is to make.
+pub(crate) struct Dropping {
+    /// The master to drop.
+    pub spec: &'static MasterSpec,
+    /// The chart's family, when the master dropped is not the one asked for.
+    pub family: Option<Look>,
+    /// The page's positions, when the rule read them (the page holds no choice): the drop's link reads them from here rather than walking the page again.
+    pub positions: Option<Vec<Position>>,
+}
 
-/// The most characters the row is read to: a longer value is no choice (the limits).
-pub const MAX_FAMILY_CHARS: usize = 32;
+/// The master a drop of `spec` on `page` makes. A position master of the ten families is dropped as the master of the same kind in the chart's family
+/// ([`chart_family`], [`in_family`]); any other master as itself, with nothing read. The page's positions are read only when it holds no choice; a page past what the chart reads
+/// keeps the master asked for, and its drop says why as it always has (`org::on_drop`).
+/// A word a person typed that the position's data could not take.
+struct Typed {
+    text: Text,
+    /// Whether it stood on the position's own text, in place of the field that shows it (the title of the ten families), and not on a member of its own.
+    on_group: bool,
+}
+
 
 fn family_addr() -> CellAddr {
     CellAddr::in_row("User", None, RowKey::name(FAMILY_ROW), "Value")
@@ -149,19 +175,6 @@ pub(crate) fn in_family(spec: &MasterSpec, look: Look) -> Option<&'static Master
     target(look, kind).map(|(found, _)| found)
 }
 
-/// What a drop of a master on a page is to make.
-pub(crate) struct Dropping {
-    /// The master to drop.
-    pub spec: &'static MasterSpec,
-    /// The chart's family, when the master dropped is not the one asked for.
-    pub family: Option<Look>,
-    /// The page's positions, when the rule read them (the page holds no choice): the drop's link reads them from here rather than walking the page again.
-    pub positions: Option<Vec<Position>>,
-}
-
-/// The master a drop of `spec` on `page` makes. A position master of the ten families is dropped as the master of the same kind in the chart's family
-/// ([`chart_family`], [`in_family`]); any other master as itself, with nothing read. The page's positions are read only when it holds no choice; a page past what the chart reads
-/// keeps the master asked for, and its drop says why as it always has (`org::on_drop`).
 pub(crate) fn drop_master(doc: &Document, page: u32, spec: &'static MasterSpec) -> Dropping {
     let (found, positions) = family_rule(doc, page, spec);
     match found {
@@ -248,13 +261,6 @@ fn typed_word(doc: &Document, at: &ShapeRef, role: Role, target: group_words::Ta
         return None;
     }
     (chars_of(&text) != data_words(doc, at, role)).then_some(Typed { text, on_group: false })
-}
-
-/// A word a person typed that the position's data could not take.
-struct Typed {
-    text: Text,
-    /// Whether it stood on the position's own text, in place of the field that shows it (the title of the ten families), and not on a member of its own.
-    on_group: bool,
 }
 
 /// Whether a position's own text becomes the new master's: it is the old master's or fields alone (`now`; `old` is the old master's text), or a word typed on it is taken off it
@@ -400,12 +406,6 @@ fn recentre(doc: &mut Document, page: u32, centres: &[(u32, ShapeRef, (f64, f64)
     }
     crate::draw::settle::settle(doc, &sized, page, &moved, &[])
 }
-
-/// Two places this close, in drawing units, are one.
-const SAME_PLACE: f64 = 1.0e-9;
-
-/// The most characters a Compact card's line is written with.
-pub(super) const MAX_LINE_CHARS: usize = 512;
 
 /// Writes a Compact card's `name` and `title` members' words from the position's Name and Title: what a change into Compact keeps of the person. The title, where the data has
 /// none, is the kind the marker names. A line longer than [`MAX_LINE_CHARS`] is refused in words. Nothing for a position with no such members.
@@ -587,118 +587,6 @@ pub fn sample(id: &str) -> Result<Document, Problem> {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
-    /// Every family the gallery lists names the stencil that holds its masters, which the window opens when it is chosen; a word that is no family names none.
-    #[test]
-    fn each_family_names_its_stencil_and_another_word_none() {
-        assert_eq!(super::stencil_of("outline"), Some("orgchart"));
-        assert_eq!(super::stencil_of(" round "), Some("orgchart-round"));
-        assert_eq!(super::stencil_of("side-bar"), Some("orgchart-side-bar"));
-        assert_eq!(super::stencil_of("compact"), Some("orgchart-compact"));
-        assert_eq!(super::stencil_of("nope"), None);
-        assert_eq!(super::stencil_of(""), None);
-        for (id, _) in super::families() {
-            assert!(super::stencil_of(id).is_some_and(|s| s.starts_with("orgchart")), "{id}");
-        }
-    }
-
     use super::*;
 
-    /// A one-page drawing with an Outline Executive dropped on it → the document, the page and the position's `ID`.
-    fn outline_card() -> (Document, u32, u32) {
-        let mut doc = Document::new_blank();
-        let page = doc.first_foreground_page().map(|p| p.id).expect("a new drawing has a page");
-        let spec = hooks::master_of(Look::Outline, Kind::Executive).expect("an Outline Executive");
-        let id = crate::draw::drop_shape(&mut doc, page, spec, 4.0, 5.0).expect("the drop").id;
-        (doc, page, id)
-    }
-
-    /// What shape `id` shows: its characters, then its fields' results.
-    fn shown_words(doc: &Document, page: u32, id: u32) -> String {
-        let view = crate::draw::shown_text_view(doc, page, id).expect("the shape");
-        let mut out = view.chars;
-        for field in view.fields {
-            out.push_str(&field.text);
-        }
-        out
-    }
-
-    fn name_member(doc: &Document, page: u32, id: u32) -> u32 {
-        let at = doc.find_shape(Owner::Page(page), id).expect("the position");
-        org_group::parts(doc, &at).name().expect("a name member").id
-    }
-
-    fn data_name(doc: &Document, page: u32, id: u32) -> Option<String> {
-        org_group::data_text(doc, &doc.find_shape(Owner::Page(page), id).expect("the position"), "Name")
-    }
-
-    /// A card of a file whose name member holds words the card's `Name` data does not: no edit made them, so no edit wrote the data. A change of family or style writes them to the data first,
-    /// and every family then shows them (the file of a person who typed the name).
-    #[test]
-    fn a_name_that_stands_apart_from_the_data_is_the_data_after_a_change_of_family() {
-        for family in [Look::Compact, Look::Round] {
-            let (mut doc, page, id) = outline_card();
-            let member = name_member(&doc, page, id);
-            crate::draw::set_text(&mut doc, page, member, "Ann Lee").expect("the text is set");
-            assert_eq!(data_name(&doc, page, id).as_deref(), Some("Name"), "a bare write leaves the data");
-            change_family(&mut doc, page, family, false, 1_000).expect("the change");
-            assert_eq!(data_name(&doc, page, id).as_deref(), Some("Ann Lee"), "{family:?}: the data");
-            let name = name_member(&doc, page, id);
-            assert_eq!(shown_words(&doc, page, name), "Ann Lee", "{family:?}: the name shown");
-        }
-    }
-
-    /// A position with no `Name` row cannot hold the typed name in its data: the typed words go onto the new family's name member all the same, a Compact line included.
-    #[test]
-    fn a_name_the_data_cannot_take_is_kept_on_the_new_name_member_even_on_a_compact_card() {
-        let (mut doc, page, id) = outline_card();
-        let only_title = crate::draw::shapedata::FieldSpec { row: Some("Title".to_owned()), ..Default::default() };
-        crate::draw::shapedata::apply(&mut doc, page, id, &[only_title], true).expect("the list of the Title alone");
-        assert_eq!(data_name(&doc, page, id), None, "the Name row is gone");
-        let member = name_member(&doc, page, id);
-        crate::draw::set_text(&mut doc, page, member, "Ann Lee").expect("the text is set");
-        change_family(&mut doc, page, Look::Compact, false, 1_000).expect("the change");
-        let name = name_member(&doc, page, id);
-        assert_eq!(shown_words(&doc, page, name), "Ann Lee");
-    }
-
-    fn data_title(doc: &Document, page: u32, id: u32) -> Option<String> {
-        org_group::data_text(doc, &doc.find_shape(Owner::Page(page), id).expect("the position"), "Title")
-    }
-
-    /// The shape that holds the title of the position `id`: its `title` member, else the position.
-    fn title_shape(doc: &Document, page: u32, id: u32) -> u32 {
-        let at = doc.find_shape(Owner::Page(page), id).expect("the position");
-        org_group::parts(doc, &at).title().map_or(id, |member| member.id)
-    }
-
-    /// A card of a file whose title holds words the card's `Title` data does not: no edit made them, so no edit wrote the data. A change of family writes them to the data first, and every
-    /// family then shows them.
-    #[test]
-    fn a_title_that_stands_apart_from_the_data_is_the_data_after_a_change_of_family() {
-        for family in [Look::Compact, Look::Round] {
-            let (mut doc, page, id) = outline_card();
-            crate::draw::set_text(&mut doc, page, id, "Chief Officer").expect("the text is set");
-            assert_eq!(data_title(&doc, page, id).as_deref(), Some("Title"), "a bare write leaves the data");
-            change_family(&mut doc, page, family, false, 1_000).expect("the change");
-            assert_eq!(data_title(&doc, page, id).as_deref(), Some("Chief Officer"), "{family:?}: the data");
-            let title = title_shape(&doc, page, id);
-            assert_eq!(shown_words(&doc, page, title), "Chief Officer", "{family:?}: the title shown");
-        }
-    }
-
-    /// A Compact card with no `Title` row cannot hold the typed title in its data: the typed line goes onto the new card's title member all the same, which `compact_words` has written from the kind.
-    #[test]
-    fn a_title_the_data_cannot_take_is_kept_on_the_new_title_member_of_a_compact_card() {
-        let (mut doc, page, id) = outline_card();
-        change_family(&mut doc, page, Look::Compact, false, 1_000).expect("the change into Compact");
-        let only_name = crate::draw::shapedata::FieldSpec { row: Some("Name".to_owned()), ..Default::default() };
-        crate::draw::shapedata::apply(&mut doc, page, id, &[only_name], true).expect("the list of the Name alone");
-        assert_eq!(data_title(&doc, page, id), None, "the Title row is gone");
-        let line = title_shape(&doc, page, id);
-        crate::draw::set_text(&mut doc, page, line, "Chief Officer").expect("the text is set");
-        change_type(&mut doc, page, &[id], Kind::Manager, 1_000).expect("the change of kind");
-        let line = title_shape(&doc, page, id);
-        assert_eq!(shown_words(&doc, page, line), "Chief Officer");
-    }
 }

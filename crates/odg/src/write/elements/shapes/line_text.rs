@@ -1,0 +1,10 @@
+            geometry: is_line_outline(sheet),
+            outline_sections: 1,
+            picture: false,
+            // (A line, new or of the file, is read back with the four connection rows the reader gives every shape.)
+            connection: !sheet.sections.iter().any(|s| s.name.as_str() == "Connection") || standard_connection(sheet),
+            connector: false,
+            route: None,
+            glued: [false, false],
+            picture_bytes: None,
+            expected: diacraft_doc::ShapeType::Shape,

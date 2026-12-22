@@ -60,16 +60,6 @@ impl MemoryHost {
         )
     }
 
-    /// The text of `config.toml` as it is now.
-    pub fn config_text(&self) -> Option<String> {
-        self.state().config.clone()
-    }
-
-    /// Sets the text of `config.toml` as if another program had written it.
-    pub fn set_config(&self, text: &str) {
-        self.state().config = Some(text.to_owned());
-    }
-
     /// The texts kept because they would not parse.
     pub fn broken(&self) -> Vec<String> {
         self.state().broken.clone()
@@ -80,19 +70,6 @@ impl MemoryHost {
         self.state().files.get(file).cloned()
     }
 
-    /// Sets `file` as if another program had written it.
-    pub fn put_file(&self, file: &FileName, bytes: &[u8]) {
-        self.state().files.insert(file.clone(), bytes.to_vec());
-    }
-
-    /// From now on every write fails with `why`, as a full or forbidden storage would.
-    pub fn refuse_writes(&self, why: &str) {
-        self.state().refuse = Some(why.to_owned());
-    }
-
-    /// Lets writes succeed again.
-    pub fn allow_writes(&self) {
-        self.state().refuse = None;
     }
 }
 

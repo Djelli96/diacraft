@@ -23,6 +23,13 @@ use crate::write::{WriteError, WriteOptions, WriteWork};
 /// come near it (a stream of zeros of this size deflates to more than a thousandth of itself).
 const TRIAL: usize = 128 * 1024;
 
+/// The package made, and what the model holds of the document that it was not given, by kind (pieces of the containers it had no place for, and pieces whose prefixes nothing binds where
+/// they would go).
+pub(super) struct Built {
+    pub bytes: Vec<u8>,
+    pub left: super::document::Left,
+}
+
 /// The entry `name` written into `writer`: deflated, or stored where deflate does not make it smaller or would make a ratio the reader refuses.
 fn add(writer: &mut ArchiveWriter, name: &str, data: &[u8], limits: &Limits, work: &mut WriteWork) -> Result<(), WriteError> {
     work.charge_copy(data.len(), limits)?;
@@ -45,13 +52,6 @@ fn put_part(writer: &mut ArchiveWriter, part: &Part, limits: &Limits, work: &mut
         return writer.add_directory(&part.name).map_err(WriteError::Package);
     }
     add(writer, &part.name, &part.bytes, limits, work)
-}
-
-/// The package made, and what the model holds of the document that it was not given, by kind (pieces of the containers it had no place for, and pieces whose prefixes nothing binds where
-/// they would go).
-pub(super) struct Built {
-    pub bytes: Vec<u8>,
-    pub left: super::document::Left,
 }
 
 /// The package of the plan: see the module documentation.

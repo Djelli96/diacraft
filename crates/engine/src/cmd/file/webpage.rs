@@ -17,11 +17,6 @@ use crate::{Result, Session};
 /// The most characters of a title a caller may give.
 const MAX_TITLE_CHARS: usize = 1_000;
 
-/// Whether `path` names a web page: it ends in `.html` or `.htm`, in any case.
-pub(super) fn is_web_page(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"))
-}
-
 /// The pages `page` or `pages` asked for.
 pub(super) enum Asked {
     /// Every page that is not a background: neither was given, or `pages` was `all`.
@@ -37,6 +32,11 @@ impl Asked {
             Asked::Ids(ids) => Pick::Only(ids),
         }
     }
+}
+
+/// Whether `path` names a web page: it ends in `.html` or `.htm`, in any case.
+pub(super) fn is_web_page(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"))
 }
 
 /// `page`, one page id, or `pages`, `all` or a list of at most `most` page ids.

@@ -54,6 +54,12 @@ const PROOF_TYPE: &str = "text/plain; charset=utf-8";
 /// What every file of either site is sent with besides what a rule of its own says.
 const SECURITY: &[&str] = &["content-security-policy", "x-content-type-options", "referrer-policy", "permissions-policy"];
 
+/// What the pages' `_headers` file holds that the checks care about.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Found {
+    /// The policy of the pages (`/*`) says `font-src 'self'`: a site that has fonts must say where they may come from. [`csp`] has already refused any
+    /// other source for it.
+    pub(super) font_src: bool,
 /// The policy of an ordinary page of the site.
 pub(super) fn csp(value: &str) -> Result<(), String> {
     let mut seen = BTreeSet::new();
@@ -152,12 +158,6 @@ fn keeps_for_good(value: &str) -> bool {
     directives.contains(&"immutable") && age.unwrap_or(0) >= 2_592_000
 }
 
-/// What the pages' `_headers` file holds that the checks care about.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct Found {
-    /// The policy of the pages (`/*`) says `font-src 'self'`: a site that has fonts must say where they may come from. [`csp`] has already refused any
-    /// other source for it.
-    pub(super) font_src: bool,
 }
 
 /// Whether a policy has the directive `font-src 'self'`, with that one source.

@@ -69,6 +69,37 @@ pub struct Formula {
     pub ast: Result<Expr, ParseError>,
 }
 
+/// Where one cell reference sits in the text of a formula ([`reference_spans`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RefSpan {
+    /// The first byte of the reference: its first qualifier, or its first name.
+    pub start: usize,
+    /// The byte after its last name.
+    pub end: usize,
+    /// The reference as the parser made it from those bytes.
+    pub reference: CellRef,
+    /// The segments of its path (not of its qualifiers), each with where it sits. As many as `reference.path` holds.
+    pub segments: Vec<SegmentSpan>,
+}
+
+/// Where one name of a path sits, and the row number in brackets after it, if it has one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SegmentSpan {
+    /// The bytes of the name as written, with its quotes if it is quoted.
+    pub name: Range<usize>,
+    /// The bytes of the digits of an `[index]` that is a row number (`[2]`): none for a name with no index, and for one that holds a name (`[Site-2]`).
+    pub index: Option<Range<usize>>,
+}
+
+/// A name in single quotes that begins a sheet qualifier ([`quoted_qualifiers`]): `'Step.3'!`, `'Door'.7!`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct QuotedQualifier {
+    /// The bytes of the name as written, its quotes included.
+    pub name: Range<usize>,
+    /// The qualifiers from the outermost to the one the name begins, as the parser made them: `Pages[2]!'Left Door'!` has two.
+    pub chain: Vec<Qualifier>,
+}
+
 impl Formula {
     /// The nodes of the tree, as [`Expr::node_count`] counts them, or 0 if the text did not parse. What a reader subtracts from the
     /// budget of a document after [`parse_with_budget`].
@@ -94,6 +125,11 @@ impl Formula {
 
 /// Parses a formula, as a file holds it (`F` of a `Cell`) or as typed: one leading `=` is allowed and ignored
 /// The source is kept as given, and an error does not lose it.
+impl std::fmt::Display for Expr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&print(self))
+    }
+}
 pub fn parse(source: &str) -> Formula {
     parse_with_budget(source, MAX_NODES)
 }
@@ -106,43 +142,12 @@ pub fn parse_with_budget(source: &str, max_nodes: usize) -> Formula {
     Formula { source: Arc::from(source), ast: parser::parse(source, max_nodes) }
 }
 
-/// Where one cell reference sits in the text of a formula ([`reference_spans`]).
-#[derive(Clone, Debug, PartialEq)]
-pub struct RefSpan {
-    /// The first byte of the reference: its first qualifier, or its first name.
-    pub start: usize,
-    /// The byte after its last name.
-    pub end: usize,
-    /// The reference as the parser made it from those bytes.
-    pub reference: CellRef,
-    /// The segments of its path (not of its qualifiers), each with where it sits. As many as `reference.path` holds.
-    pub segments: Vec<SegmentSpan>,
-}
-
-/// Where one name of a path sits, and the row number in brackets after it, if it has one.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SegmentSpan {
-    /// The bytes of the name as written, with its quotes if it is quoted.
-    pub name: Range<usize>,
-    /// The bytes of the digits of an `[index]` that is a row number (`[2]`): none for a name with no index, and for one that holds a name (`[Site-2]`).
-    pub index: Option<Range<usize>>,
-}
-
 /// Parses `source` as [`parse`] does (with its limits, and one leading `=` allowed) and says where each cell reference sits in it, in the order the references
 /// begin: a reference inside the arguments of a call that qualifies another comes after the one it is inside. A call, a `TRUE`, a string and a number are none.
 /// It is for a program that rewrites the numbers inside a formula's references and must leave every other byte of the formula as it was: the text a span
 /// covers, read alone, is the reference the parser made of it.
 pub fn reference_spans(source: &str) -> Result<Vec<RefSpan>, ParseError> {
     parser::parse_spans(source)
-}
-
-/// A name in single quotes that begins a sheet qualifier ([`quoted_qualifiers`]): `'Step.3'!`, `'Door'.7!`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct QuotedQualifier {
-    /// The bytes of the name as written, its quotes included.
-    pub name: Range<usize>,
-    /// The qualifiers from the outermost to the one the name begins, as the parser made them: `Pages[2]!'Left Door'!` has two.
-    pub chain: Vec<Qualifier>,
 }
 
 /// Parses `source` as [`parse`] does (with its limits, and one leading `=` allowed) and gives each name in single quotes that begins a sheet qualifier, in the order of the text,
@@ -168,8 +173,3 @@ pub fn print(expr: &Expr) -> String {
     print::print(expr)
 }
 
-impl std::fmt::Display for Expr {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&print(self))
-    }
-}

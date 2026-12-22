@@ -59,41 +59,8 @@ pub struct Category {
     pub routing_usable: bool,
 }
 
-/// What the harness found in one file.
-pub struct OracleReport {
-    pub sha256: String,
-    pub bytes: usize,
-    pub source: Option<String>,
-    pub category: Option<Category>,
-    /// The class word, the kind and the rule behind it when it would not read.
-    pub refusal: Option<Refusal>,
     json: Json,
-    /// What the comparer found, for a file that read.
-    pub calc: Option<Summary>,
-    /// Whether the salted control passed on this run. A score is given only when it did.
-    pub control_passed: bool,
-}
-
-impl OracleReport {
     /// The report as JSON: the harness's output. See the module documentation for what is in it and what is not.
-    pub fn to_json(&self) -> &Json {
-        &self.json
-    }
-
-    /// Whether the real-file salt of this file found nothing (a file that did not read has none to find).
-    pub fn salt_passed(&self) -> bool {
-        self.calc.as_ref().is_none_or(Summary::salt_passed)
-    }
-
-    /// Cells that agreed over cells compared, or `None` when nothing was compared, the control failed, or a salted cell of this file agreed.
-    pub fn score(&self) -> Option<f64> {
-        if !self.control_passed || !self.salt_passed() {
-            return None;
-        }
-        self.calc.as_ref().and_then(Summary::score)
-    }
-}
-
 /// A file read as far as it would be, and what the comparer made of it.
 pub(super) struct Examined {
     pub read_report: ReadReport,
@@ -106,6 +73,41 @@ pub(super) struct Read {
     pub recalc: RecalcReport,
 }
 
+// ---------------------------------------------------------------------------------------------------------------------- the tallies
+
+/// How the formulas of one document call things: the listed function names with their counts, and the count of the calls to any other.
+#[derive(Default)]
+struct Calls {
+    named: BTreeMap<&'static str, u64>,
+    unlisted: u64,
+}
+
+/// What the harness said about one cell kind.
+#[derive(Default, Clone, Copy)]
+struct CellTally {
+    formula: u64,
+    inherited: u64,
+    no_formula: u64,
+    value_only: u64,
+    with_error: u64,
+}
+
+/// What the harness found in a document that read.
+pub(super) struct Findings {
+    cells: BTreeMap<(&'static str, &'static str), CellTally>,
+    cells_unlisted: CellTally,
+    calls: Calls,
+    errors: BTreeMap<&'static str, u64>,
+    units: BTreeMap<&'static str, u64>,
+    values: BTreeMap<&'static str, u64>,
+    triggers: BTreeMap<&'static str, u64>,
+    pub cached_formula_cells: u64,
+    glued_connectors: u64,
+    reserved_user_rows: BTreeMap<&'static str, u64>,
+}
+
+impl Findings {
+    fn new() -> Findings {
 /// The faces `TEXTWIDTH` and `TEXTHEIGHT` are measured with: the machine's and the bundled ones, found once for the run (reading the font folders
 /// costs a few kilobytes a face). The spec's measures were made with the open twins of Calibri, Arial, Times New Roman and Courier New, so a run
 /// on a machine without them measures in stand-ins, and the cells that did are left out under `text_stand_in` and counted there.
@@ -202,56 +204,6 @@ pub fn report(bytes: &[u8], limits: &Limits, source: Option<&str>, calc: &mut dy
     }
     out.json = json;
     out
-}
-
-// ---------------------------------------------------------------------------------------------------------------------- the tallies
-
-/// How the formulas of one document call things: the listed function names with their counts, and the count of the calls to any other.
-#[derive(Default)]
-struct Calls {
-    named: BTreeMap<&'static str, u64>,
-    unlisted: u64,
-}
-
-/// What the harness said about one cell kind.
-#[derive(Default, Clone, Copy)]
-struct CellTally {
-    formula: u64,
-    inherited: u64,
-    no_formula: u64,
-    value_only: u64,
-    with_error: u64,
-}
-
-/// What the harness found in a document that read.
-pub(super) struct Findings {
-    cells: BTreeMap<(&'static str, &'static str), CellTally>,
-    cells_unlisted: CellTally,
-    calls: Calls,
-    errors: BTreeMap<&'static str, u64>,
-    units: BTreeMap<&'static str, u64>,
-    values: BTreeMap<&'static str, u64>,
-    triggers: BTreeMap<&'static str, u64>,
-    pub cached_formula_cells: u64,
-    glued_connectors: u64,
-    reserved_user_rows: BTreeMap<&'static str, u64>,
-}
-
-impl Findings {
-    fn new() -> Findings {
-        Findings {
-            cells: BTreeMap::new(),
-            cells_unlisted: CellTally::default(),
-            calls: Calls::default(),
-            errors: BTreeMap::new(),
-            units: BTreeMap::new(),
-            values: BTreeMap::new(),
-            triggers: BTreeMap::new(),
-            cached_formula_cells: 0,
-            glued_connectors: 0,
-            reserved_user_rows: BTreeMap::new(),
-        }
-    }
 }
 
 fn category_of(read_report: &ReadReport, findings: &Findings) -> Category {

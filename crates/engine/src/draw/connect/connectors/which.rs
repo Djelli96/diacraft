@@ -1,0 +1,15 @@
+/// Which end of a connector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Which {
+    Begin,
+    End,
+}
+
+impl Which {
+        match self {
+            Which::Begin => "BeginY",
+            Which::End => "EndY",
+        }
+    }
+
+    /// `FromPart` of the `Connect` row of this end (9 begin point, 12 end point).

@@ -23,6 +23,14 @@ use serde_json::{Value as Json, json};
 
 use super::file::{Read, examine};
 
+const PAGE: u32 = 1;
+const MASTER: u32 = 1;
+const STYLE: u32 = 1;
+/// The group on the page, its member (depth 2), the instance of the master, and the master's shape.
+const GROUP: u32 = 2;
+const MEMBER: u32 = 3;
+const INSTANCE: u32 = 4;
+const MASTER_SHAPE: u32 = 5;
 /// One cell of the control.
 struct Probe {
     /// A fixed word that names the cell in a report.
@@ -44,14 +52,77 @@ enum Formula {
     Inherit,
 }
 
-const PAGE: u32 = 1;
-const MASTER: u32 = 1;
-const STYLE: u32 = 1;
-/// The group on the page, its member (depth 2), the instance of the master, and the master's shape.
-const GROUP: u32 = 2;
-const MEMBER: u32 = 3;
-const INSTANCE: u32 = 4;
-const MASTER_SHAPE: u32 = 5;
+/// What the control found on one run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Control {
+    pub salted: usize,
+    /// Salted cells that landed in `differed`.
+    pub caught: usize,
+    pub honest: usize,
+    /// Honest cells that agreed.
+    pub honest_agreed: usize,
+    /// The ids of the salted cells that did not differ.
+    pub missed: Vec<&'static str>,
+    /// The ids of the honest cells that did not agree.
+    pub wrong: Vec<&'static str>,
+    /// Cells of the control that were not compared at all (left out, not calculated or unreached), which a control cannot have.
+    pub not_compared: u64,
+    /// Why the control could not be run, when it could not.
+    pub unbuilt: Option<String>,
+}
+
+impl Control {
+    /// Whether the run's scores can be trusted: every salted cell differed, every honest one agreed, and each was compared.
+    pub fn passed(&self) -> bool {
+        self.unbuilt.is_none()
+            && self.salted > 0
+            && self.honest > 0
+            && self.caught == self.salted
+            && self.honest_agreed == self.honest
+            && self.not_compared == 0
+    }
+
+    /// The control as a report carries it.
+    pub fn json(&self) -> Json {
+        json!({
+            "passed": self.passed(),
+            "salted": self.salted,
+            "caught": self.caught,
+            "honest": self.honest,
+            "honest_agreed": self.honest_agreed,
+            "missed": self.missed,
+            "wrong": self.wrong,
+            "not_compared": self.not_compared,
+            "unbuilt": self.unbuilt,
+        })
+    }
+
+    /// One line of words for a person.
+    pub fn words(&self) -> String {
+        if let Some(why) = &self.unbuilt {
+            return format!("control FAILED: {why}");
+        }
+        let mut line = format!(
+            "control {}: {} of {} salted cells differed, {} of {} honest cells agreed",
+            if self.passed() { "passed" } else { "FAILED" },
+            self.caught,
+            self.salted,
+            self.honest_agreed,
+            self.honest
+        );
+        if self.not_compared > 0 {
+            line.push_str(&format!(", {} not compared", self.not_compared));
+        }
+        if !self.missed.is_empty() {
+            line.push_str(&format!("; did not differ: {}", self.missed.join(", ")));
+        }
+        if !self.wrong.is_empty() {
+            line.push_str(&format!("; did not agree: {}", self.wrong.join(", ")));
+        }
+        line
+    }
+}
+
 
 fn shape_place(owner: Owner, id: u32, depth: u32) -> SheetPlace {
     SheetPlace::Shape { owner, id: Some(id), depth }
@@ -212,77 +283,6 @@ pub(super) fn package() -> Result<Vec<u8>, String> {
     let probes = probes();
     let doc = document(&probes)?;
     diacraft_vsdx::write(&doc, None).map_err(|e| format!("the control cannot be written: {e}"))
-}
-
-/// What the control found on one run.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Control {
-    pub salted: usize,
-    /// Salted cells that landed in `differed`.
-    pub caught: usize,
-    pub honest: usize,
-    /// Honest cells that agreed.
-    pub honest_agreed: usize,
-    /// The ids of the salted cells that did not differ.
-    pub missed: Vec<&'static str>,
-    /// The ids of the honest cells that did not agree.
-    pub wrong: Vec<&'static str>,
-    /// Cells of the control that were not compared at all (left out, not calculated or unreached), which a control cannot have.
-    pub not_compared: u64,
-    /// Why the control could not be run, when it could not.
-    pub unbuilt: Option<String>,
-}
-
-impl Control {
-    /// Whether the run's scores can be trusted: every salted cell differed, every honest one agreed, and each was compared.
-    pub fn passed(&self) -> bool {
-        self.unbuilt.is_none()
-            && self.salted > 0
-            && self.honest > 0
-            && self.caught == self.salted
-            && self.honest_agreed == self.honest
-            && self.not_compared == 0
-    }
-
-    /// The control as a report carries it.
-    pub fn json(&self) -> Json {
-        json!({
-            "passed": self.passed(),
-            "salted": self.salted,
-            "caught": self.caught,
-            "honest": self.honest,
-            "honest_agreed": self.honest_agreed,
-            "missed": self.missed,
-            "wrong": self.wrong,
-            "not_compared": self.not_compared,
-            "unbuilt": self.unbuilt,
-        })
-    }
-
-    /// One line of words for a person.
-    pub fn words(&self) -> String {
-        if let Some(why) = &self.unbuilt {
-            return format!("control FAILED: {why}");
-        }
-        let mut line = format!(
-            "control {}: {} of {} salted cells differed, {} of {} honest cells agreed",
-            if self.passed() { "passed" } else { "FAILED" },
-            self.caught,
-            self.salted,
-            self.honest_agreed,
-            self.honest
-        );
-        if self.not_compared > 0 {
-            line.push_str(&format!(", {} not compared", self.not_compared));
-        }
-        if !self.missed.is_empty() {
-            line.push_str(&format!("; did not differ: {}", self.missed.join(", ")));
-        }
-        if !self.wrong.is_empty() {
-            line.push_str(&format!("; did not agree: {}", self.wrong.join(", ")));
-        }
-        line
-    }
 }
 
 /// Whether `d` is the difference of probe `p`.

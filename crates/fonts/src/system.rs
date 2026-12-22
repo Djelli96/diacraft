@@ -16,16 +16,6 @@ use std::path::PathBuf;
 
 use crate::catalog::{Entry, Origin};
 
-/// The platform's font folders, the system's and the user's. Empty on `wasm32`.
-#[cfg(target_arch = "wasm32")]
-pub fn font_dirs() -> Vec<PathBuf> {
-    Vec::new()
-}
-
-/// Catalogue the font files under `dirs`, adding to `out` until it holds `limit` entries. Nothing on `wasm32`.
-#[cfg(target_arch = "wasm32")]
-pub(crate) fn scan(_dirs: &[PathBuf], _origin: Origin, _limit: usize, _out: &mut Vec<Entry>) {}
-
 /// How long a scan of the font folders may run before it stops with what it has found. Reading a real machine's few hundred fonts
 /// takes a few milliseconds; a folder that links back to the root of the disk would take minutes.
 #[cfg(not(target_arch = "wasm32"))]
@@ -40,6 +30,16 @@ const MAX_DIR_ENTRIES: usize = 200_000;
 /// not a folder of any application's install.
 #[cfg(not(target_arch = "wasm32"))]
 const WINDOWS_USER_FONTS: &str = "Microsoft\\Windows\\Fonts"; // brand-ok
+/// The platform's font folders, the system's and the user's. Empty on `wasm32`.
+#[cfg(target_arch = "wasm32")]
+pub fn font_dirs() -> Vec<PathBuf> {
+    Vec::new()
+}
+
+/// Catalogue the font files under `dirs`, adding to `out` until it holds `limit` entries. Nothing on `wasm32`.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn scan(_dirs: &[PathBuf], _origin: Origin, _limit: usize, _out: &mut Vec<Entry>) {}
+
 
 /// The platform's font folders, the system's and the user's.
 #[cfg(not(target_arch = "wasm32"))]

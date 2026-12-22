@@ -96,18 +96,6 @@ const DIRECTIONS: [(&str, u16); 8] = [
     ("To the top right", 315),
 ];
 
-/// The direction a linear gradient at `degrees` runs, or `None` for another angle (the box then says Custom).
-fn direction_of(degrees: f64) -> Option<&'static str> {
-    if !degrees.is_finite() {
-        return None;
-    }
-    let turned = degrees.rem_euclid(360.0);
-    DIRECTIONS
-        .iter()
-        .find(|(_, set)| (turned - f64::from(*set)).abs() < 0.01 || (turned - f64::from(*set) - 360.0).abs() < 0.01)
-        .map(|(text, _)| *text)
-}
-
 /// The names of the shadow presets in the order of [`SHADOW_PRESETS`].
 const PRESET_NAMES: [&str; 10] = [
     "No Shadow",
@@ -122,17 +110,15 @@ const PRESET_NAMES: [&str; 10] = [
     "Offset Top Left",
 ];
 
-/// A gradient control's name: `pane.format.fill.gradient` or `pane.format.line.gradient`, and what follows it.
-fn base(target: GradientTarget) -> &'static str {
-    match target {
-        GradientTarget::Fill => "pane.format.fill.gradient",
-        GradientTarget::Line => "pane.format.line.gradient",
-    }
-}
-
-/// A percentage a field shows: `35%`.
-fn percent_text(hundredths: i64) -> String {
-    format!("{}%", number_text(hundredths as f64 / 100.0))
+/// The lines a hatch is made of.
+#[derive(Clone, Copy)]
+enum Lines {
+    Horizontal,
+    Vertical,
+    Rising,
+    Falling,
+    Grid,
+    Lattice,
 }
 
 impl DiacraftApp {
@@ -221,33 +207,9 @@ impl DiacraftApp {
 
     // ---------------------------------------------------------------------------------------------------- transparency
 
-    /// A labelled number box in percent over a slider, which sends `key` of `format.shape` (the fill's or the line's transparency). The box sends on Enter, and the slider
-    /// shows its value on the page as it is dragged, in one undo step.
     #[allow(clippy::too_many_arguments)]
     fn transparency_row(&mut self, ui: &mut Ui, t: &Tokens, label: &str, name: &str, mix: Mix<i64>, enabled: bool, key: &'static str) {
-        let shown = match mix {
-            Mix::One(h) => Some(percent_text(h)),
-            _ => None,
-        };
-        let shapes = self.format_target();
-        let target = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
-        self.pane_field(ui, t, Field { label, name, shown, enabled, why_not: Some("Nothing is selected"), target });
-        if let Mix::One(hundredths) = mix {
-            let percent = hundredths as f64 / 100.0;
-            let (down, up) = room(percent);
-            if let Some(step) = self.step_buttons(ui, name, (enabled && down, enabled && up), ("Less transparent", "More transparent")) {
-                self.pane_send("format.shape", json!({ key: stepped(percent, step) }));
-            }
-        }
-        let mut value = match mix {
-            Mix::One(h) => h as f64 / 100.0,
-            _ => 0.0,
-        };
         self.percent_slider(ui, t, &format!("{name}.slider"), &mut value, enabled, "format.shape", key, "");
-    }
-
-    /// A slider from 0 to 100 percent under a field: `command` is sent with `{param: value}` while it is dragged (`live_send`). `extra` is a JSON object of other parameters
-    /// the command is sent with, `""` for none.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn percent_slider(
         &mut self,
@@ -260,24 +222,6 @@ impl DiacraftApp {
         param: &str,
         extra: &str,
     ) {
-        ui.horizontal(|ui| {
-            ui.add_space(LABEL_W + ui.spacing().item_spacing.x);
-            ui.spacing_mut().slider_width = (ui.available_width() - 12.0).clamp(60.0, 170.0);
-            Self::slider_colours(ui, t);
-            let resp =
-                ui.add_enabled(enabled, egui::Slider::new(value, 0.0..=100.0).show_value(false).step_by(1.0).clamping(egui::SliderClamping::Edits));
-            self.note(name.to_owned(), resp.rect, enabled);
-            resp.widget_info(|| egui::WidgetInfo::slider(enabled, *value, "Transparency"));
-            if enabled {
-                let mut params = serde_json::from_str::<Value>(extra).ok().filter(Value::is_object).unwrap_or_else(|| json!({}));
-                if let Some(map) = params.as_object_mut() {
-                    map.insert(param.to_owned(), json!(*value));
-                }
-                self.slider_send(&resp, name, command, &params);
-            }
-        });
-    }
-
     /// The colours of a pane's slider: the rail is the input border's grey and what is passed is the accent, so that both show on the pane's own ground (egui paints the
     /// rail in the fill of an idle widget, which the theme makes the pane's white).
     pub(super) fn slider_colours(ui: &mut Ui, t: &Tokens) {
@@ -390,41 +334,7 @@ impl DiacraftApp {
         command: &'static str,
         enabled: bool,
     ) {
-        // What the box shows is kept with what the fields show, for `pane_field_text` and `ui.inspect`.
-        self.note_shown(name, shown.as_deref().unwrap_or(""));
-        ui.horizontal(|ui| {
-            label_column(ui, t, label, enabled);
-            let width = (ui.available_width() - 6.0).clamp(60.0, 170.0);
-            let (rect, resp) = ui.allocate_exact_size(vec2(width, 22.0), if enabled { Sense::click() } else { Sense::hover() });
-            widgets::name_button(&resp, enabled, label);
-            ui.painter().rect(rect, CornerRadius::same(3), t.input_fill, Stroke::new(1.0, t.input_border), StrokeKind::Inside);
-            let clip = ui.painter().with_clip_rect(Rect::from_min_max(rect.min, pos2(rect.right() - 16.0, rect.max.y)));
-            clip.text(
-                pos2(rect.left() + 6.0, rect.center().y),
-                Align2::LEFT_CENTER,
-                shown.as_deref().unwrap_or(""),
-                theme::font(size::LABEL),
-                label_colour(t, enabled),
-            );
             crate::icons::chevron(ui.painter(), pos2(rect.right() - 8.0, rect.center().y), 2.5, label_colour(t, enabled));
-            self.note(name.to_owned(), rect, enabled);
-            if enabled {
-                egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
-                    ui.set_width(width.max(150.0));
-                    egui::ScrollArea::vertical().max_height(300.0).auto_shrink([true, true]).show(ui, |ui| {
-                        for (n, (text, params)) in items.iter().enumerate() {
-                            let marked = shown.as_deref() == Some(text.as_str());
-                            let r = ui.add(egui::Button::selectable(marked, egui::RichText::new(text).font(theme::font(size::LABEL)).color(t.text)));
-                            self.note(format!("{name}.{n}"), r.rect, true);
-                            if r.clicked() {
-                                self.pane_send(command, params.clone());
-                            }
-                        }
-                    });
-                });
-            }
-        });
-    }
 
     /// Sends `command` (a window `format.*` command) with `params` for the selection and says why it was refused.
     pub(super) fn pane_send(&mut self, command: &str, params: Value) {
@@ -437,8 +347,6 @@ impl DiacraftApp {
 
     /// The gradient's controls: layout, angle or origin, the bar with its stops, and the stop selected.
     fn gradient_editor(&mut self, ui: &mut Ui, t: &Tokens, target: GradientTarget, enabled: bool) {
-        let name = base(target);
-        let target_word = target.word();
         let held = match self.gradient_mix(target) {
             Mix::One(Some(g)) => g,
             Mix::Mixed => {
@@ -449,30 +357,8 @@ impl DiacraftApp {
         };
         let kind = GradientKind::of_dir(held.dir);
         // The layout.
-        let shown = KINDS.iter().find(|(word, _)| *word == kind.word()).map(|(_, text)| (*text).to_owned());
-        let items: Vec<(String, Value)> =
-            KINDS.iter().map(|(word, text)| ((*text).to_owned(), json!({"target": target_word, "kind": word}))).collect();
         self.choice_list(ui, t, "Type", &format!("{name}.type"), shown, &items, "format.gradient", enabled);
-        match kind {
-            GradientKind::Linear => {
-                let shown = direction_of(held.angle).unwrap_or("Custom").to_owned();
-                let items: Vec<(String, Value)> =
-                    DIRECTIONS.iter().map(|(text, degrees)| ((*text).to_owned(), json!({"target": target_word, "angle": degrees}))).collect();
                 self.choice_list(ui, t, "Direction", &format!("{name}.direction"), Some(shown), &items, "format.gradient", enabled);
-                let shapes = self.format_target();
-                let at = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
-                let angle = Some(format!("{}\u{b0}", number_text(held.angle)));
-                self.pane_field(ui, t, Field { label: "Angle", name: &format!("{name}.angle"), shown: angle, enabled, why_not: None, target: at });
-            }
-            GradientKind::Radial | GradientKind::Rectangular => {
-                let origins: Vec<(&str, &str)> =
-                    RADIAL_ORIGINS.iter().filter(|(word, _)| kind == GradientKind::Radial || !matches!(*word, "top" | "bottom")).copied().collect();
-                let at = GradientKind::origin_of(held.dir);
-                let shown = origins.iter().find(|(word, _)| *word == at).map(|(_, text)| (*text).to_owned());
-                let items: Vec<(String, Value)> = origins
-                    .iter()
-                    .map(|(word, text)| ((*text).to_owned(), json!({"target": target_word, "kind": kind.word(), "origin": word})))
-                    .collect();
                 self.choice_list(ui, t, "Direction", &format!("{name}.direction"), shown, &items, "format.gradient", enabled);
             }
             GradientKind::Path => {}
@@ -480,60 +366,9 @@ impl DiacraftApp {
         self.gradient_bar(ui, t, target, &held, enabled);
         let selected = self.selected_stop(held.stops.len());
         // Add and remove.
-        let (add_on, remove_on) = (enabled && held.stops.len() < diacraft_engine::formatting::MAX_GRADIENT_STOPS, enabled && held.stops.len() > 2);
-        ui.horizontal(|ui| {
-            ui.add_space(LABEL_W + ui.spacing().item_spacing.x);
-            for (label, tag, on, params) in [
-                ("Add stop", "add", add_on, json!({"target": target_word, "add_stop": true})),
-                ("Remove stop", "remove", remove_on, json!({"target": target_word, "remove_stop": true})),
-            ] {
-                let r = ui.add_enabled(on, egui::Button::new(egui::RichText::new(label).font(theme::font(size::LABEL))));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, label));
-                self.note(format!("{name}.{tag}"), r.rect, on);
-                if r.clicked() && on {
-                    self.pane_send("format.gradient", params);
-                }
-            }
-        });
         // The stop selected.
         let Some(stop) = held.stops.get(selected).copied() else { return };
-        self.stop_colour(ui, t, target, enabled);
-        let shapes = self.format_target();
-        let at = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
-        let position = Some(format!("{}%", number_text(stop.position * 100.0)));
-        let position_name = format!("{name}.stop.position");
-        self.pane_field(ui, t, Field { label: "Position", name: &position_name, shown: position, enabled, why_not: None, target: at });
-        let place = stop.position * 100.0;
-        let (down, up) = room(place);
-        if let Some(step) = self.step_buttons(ui, &position_name, (enabled && down, enabled && up), ("Move the stop back", "Move the stop forward")) {
-            self.pane_send("format.gradient", json!({"target": target_word, "stop_position": stepped(place, step) / 100.0}));
-        }
-        let at = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
-        let trans = Some(format!("{}%", number_text(stop.transparency)));
-        let trans_name = format!("{name}.stop.transparency");
-        self.pane_field(ui, t, Field { label: "Transparency", name: &trans_name, shown: trans, enabled, why_not: None, target: at });
-        let (down, up) = room(stop.transparency);
-        if let Some(step) = self.step_buttons(ui, &trans_name, (enabled && down, enabled && up), ("Less transparent", "More transparent")) {
-            self.pane_send("format.gradient", json!({"target": target_word, "stop_transparency": stepped(stop.transparency, step)}));
-        }
-        let mut value = stop.transparency;
-        let extra = json!({"target": target_word, "stop": selected}).to_string();
         self.percent_slider(ui, t, &format!("{name}.stop.transparency.slider"), &mut value, enabled, "format.gradient", "stop_transparency", &extra);
-        if target == GradientTarget::Fill {
-            let on = held.rotate_with_shape;
-            let r = ui.add_enabled(
-                enabled,
-                egui::Checkbox::new(
-                    &mut { on },
-                    egui::RichText::new("Rotate with shape").font(theme::font(size::LABEL)).color(label_colour(t, enabled)),
-                ),
-            );
-            widgets::name_check(&r, enabled, on, "Rotate with shape");
-            self.note(format!("{name}.rotate"), r.rect, enabled);
-            if r.clicked() && enabled {
-                self.pane_send("format.gradient", json!({"rotate_with_shape": !on}));
-            }
-        }
     }
 
     /// The bar: the gradient as it is painted from the first stop to the last, with a handle under each stop. A press on a handle selects the stop.
@@ -719,6 +554,26 @@ impl DiacraftApp {
     }
 }
 
+/// The direction a linear gradient at `degrees` runs, or `None` for another angle (the box then says Custom).
+fn direction_of(degrees: f64) -> Option<&'static str> {
+    if !degrees.is_finite() {
+        return None;
+    }
+    let turned = degrees.rem_euclid(360.0);
+    DIRECTIONS
+        .iter()
+        .find(|(_, set)| (turned - f64::from(*set)).abs() < 0.01 || (turned - f64::from(*set) - 360.0).abs() < 0.01)
+        .map(|(text, _)| *text)
+}
+
+/// A gradient control's name: `pane.format.fill.gradient` or `pane.format.line.gradient`, and what follows it.
+fn base(target: GradientTarget) -> &'static str {
+    match target {
+        GradientTarget::Fill => "pane.format.fill.gradient",
+        GradientTarget::Line => "pane.format.line.gradient",
+    }
+}
+
 /// The name of the preset a shadow is, or `Custom`: the starting shadow in a direction (`shape.shadow`'s presets), whatever the person has not changed since.
 fn preset_name(s: &diacraft_engine::formatting::ShadowLook) -> &'static str {
     let black = s.colour == diacraft_engine::formatting::Rgb(0, 0, 0);
@@ -827,15 +682,6 @@ pub(crate) fn paint_pattern(
     }
 }
 
-/// The lines a hatch is made of.
-#[derive(Clone, Copy)]
-enum Lines {
-    Horizontal,
-    Vertical,
-    Rising,
-    Falling,
-    Grid,
-    Lattice,
 }
 
 /// Lines in `rect` every `step` points, `weight` points thick.

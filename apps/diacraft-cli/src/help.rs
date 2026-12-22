@@ -42,90 +42,6 @@ pub enum Entry {
     Row { key: &'static str, indent: u8, label: &'static str, col: u8, text: &'static str, names: bool },
 }
 
-/// An empty line.
-pub const fn blank() -> Entry {
-    Entry::Blank
-}
-
-/// A section's heading.
-pub const fn heading(key: &'static str, text: &'static str) -> Entry {
-    Entry::Heading { key, text }
-}
-
-/// A heading followed by its words (`Fonts:` and `Exit status:`).
-pub const fn lead(key: &'static str, label: &'static str, text: &'static str) -> Entry {
-    Entry::Lead { key, label, text, usage: false }
-}
-
-/// `Usage:` and the usage line after it.
-pub const fn usage(key: &'static str, label: &'static str, text: &'static str) -> Entry {
-    Entry::Lead { key, label, text, usage: true }
-}
-
-/// A command's usage line.
-pub const fn synopsis(text: &'static str) -> Entry {
-    Entry::Synopsis { text }
-}
-
-/// A paragraph.
-pub const fn para(key: &'static str, indent: u8, text: &'static str) -> Entry {
-    Entry::Para { key, indent, text }
-}
-
-/// An option and its description.
-pub const fn row(key: &'static str, indent: u8, label: &'static str, col: u8, text: &'static str) -> Entry {
-    Entry::Row { key, indent, label, col, text, names: false }
-}
-
-/// An environment variable and its description.
-pub const fn variable(key: &'static str, indent: u8, label: &'static str, col: u8, text: &'static str) -> Entry {
-    Entry::Row { key, indent, label, col, text, names: true }
-}
-
-/// The words of a piece the person reads: `english`, or its translation once a catalogue is there (replaces this body with a lookup of `english` under `key`).
-pub fn message(key: &'static str, english: &'static str) -> Cow<'static, str> {
-    let _ = key;
-    Cow::Borrowed(english)
-}
-
-/// The sentence of the paragraph or the option the table keys `key`, on one line (the line breaks of the page are not part of it), or nothing when no entry has the key. The command
-/// description, and so the completion scripts and the manual pages, take their words from here.
-pub fn describe(key: &str) -> String {
-    for entry in PAGE {
-        let (found, text) = match *entry {
-            Entry::Para { key: k, text, .. } | Entry::Row { key: k, text, .. } | Entry::Lead { key: k, text, .. } => (k, text),
-            Entry::Heading { key: k, text } => (k, text),
-            Entry::Blank | Entry::Synopsis { .. } => continue,
-        };
-        if found == key {
-            return message(found, text).split_whitespace().collect::<Vec<_>>().join(" ");
-        }
-    }
-    String::new()
-}
-
-/// The first sentence of the words of `key` ([`describe`]), without its full stop: the short description a completion script lists beside an option. The whole sentence is the
-/// long one, which a manual page gives.
-pub fn summary(key: &str) -> String {
-    let full = describe(key);
-    match full.find(". ") {
-        Some(end) => full[..end].to_owned(),
-        None => full.trim_end_matches('.').to_owned(),
-    }
-}
-
-/// The paragraphs of a command, in the order of the page, each on one line and apart from the options' rows: what a manual page says in its description. A command's entries are
-/// those whose key begins with `command` and a dot.
-pub fn paragraphs(command: &str) -> Vec<String> {
-    let prefix = format!("{command}.");
-    PAGE.iter()
-        .filter_map(|entry| match *entry {
-            Entry::Para { key, text, .. } if key.starts_with(&prefix) => Some(message(key, text).split_whitespace().collect::<Vec<_>>().join(" ")),
-            _ => None,
-        })
-        .collect()
-}
-
 /// How a page is laid out and painted.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Look {
@@ -147,20 +63,6 @@ enum Role {
 }
 
 type Spans<'a> = Vec<(Role, &'a str)>;
-
-/// The page, laid out and painted as `look` says.
-pub fn render(page: &[Entry], look: Look) -> String {
-    let mut out = Out { text: String::new(), look };
-    for entry in page {
-        out.entry(entry);
-    }
-    out.text
-}
-
-/// The page as it is written, with no paint: what a pipe gets.
-pub fn plain() -> String {
-    render(PAGE, Look::default())
-}
 
 struct Out {
     text: String,
@@ -277,6 +179,104 @@ impl Out {
             _ => self.text.push_str(text),
         }
     }
+}
+
+/// An empty line.
+pub const fn blank() -> Entry {
+    Entry::Blank
+}
+
+/// A section's heading.
+pub const fn heading(key: &'static str, text: &'static str) -> Entry {
+    Entry::Heading { key, text }
+}
+
+/// A heading followed by its words (`Fonts:` and `Exit status:`).
+pub const fn lead(key: &'static str, label: &'static str, text: &'static str) -> Entry {
+    Entry::Lead { key, label, text, usage: false }
+}
+
+/// `Usage:` and the usage line after it.
+pub const fn usage(key: &'static str, label: &'static str, text: &'static str) -> Entry {
+    Entry::Lead { key, label, text, usage: true }
+}
+
+/// A command's usage line.
+pub const fn synopsis(text: &'static str) -> Entry {
+    Entry::Synopsis { text }
+}
+
+/// A paragraph.
+pub const fn para(key: &'static str, indent: u8, text: &'static str) -> Entry {
+    Entry::Para { key, indent, text }
+}
+
+/// An option and its description.
+pub const fn row(key: &'static str, indent: u8, label: &'static str, col: u8, text: &'static str) -> Entry {
+    Entry::Row { key, indent, label, col, text, names: false }
+}
+
+/// An environment variable and its description.
+pub const fn variable(key: &'static str, indent: u8, label: &'static str, col: u8, text: &'static str) -> Entry {
+    Entry::Row { key, indent, label, col, text, names: true }
+}
+
+/// The words of a piece the person reads: `english`, or its translation once a catalogue is there (replaces this body with a lookup of `english` under `key`).
+pub fn message(key: &'static str, english: &'static str) -> Cow<'static, str> {
+    let _ = key;
+    Cow::Borrowed(english)
+}
+
+/// The sentence of the paragraph or the option the table keys `key`, on one line (the line breaks of the page are not part of it), or nothing when no entry has the key. The command
+/// description, and so the completion scripts and the manual pages, take their words from here.
+pub fn describe(key: &str) -> String {
+    for entry in PAGE {
+        let (found, text) = match *entry {
+            Entry::Para { key: k, text, .. } | Entry::Row { key: k, text, .. } | Entry::Lead { key: k, text, .. } => (k, text),
+            Entry::Heading { key: k, text } => (k, text),
+            Entry::Blank | Entry::Synopsis { .. } => continue,
+        };
+        if found == key {
+            return message(found, text).split_whitespace().collect::<Vec<_>>().join(" ");
+        }
+    }
+    String::new()
+}
+
+/// The first sentence of the words of `key` ([`describe`]), without its full stop: the short description a completion script lists beside an option. The whole sentence is the
+/// long one, which a manual page gives.
+pub fn summary(key: &str) -> String {
+    let full = describe(key);
+    match full.find(". ") {
+        Some(end) => full[..end].to_owned(),
+        None => full.trim_end_matches('.').to_owned(),
+    }
+}
+
+/// The paragraphs of a command, in the order of the page, each on one line and apart from the options' rows: what a manual page says in its description. A command's entries are
+/// those whose key begins with `command` and a dot.
+pub fn paragraphs(command: &str) -> Vec<String> {
+    let prefix = format!("{command}.");
+    PAGE.iter()
+        .filter_map(|entry| match *entry {
+            Entry::Para { key, text, .. } if key.starts_with(&prefix) => Some(message(key, text).split_whitespace().collect::<Vec<_>>().join(" ")),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The page, laid out and painted as `look` says.
+pub fn render(page: &[Entry], look: Look) -> String {
+    let mut out = Out { text: String::new(), look };
+    for entry in page {
+        out.entry(entry);
+    }
+    out.text
+}
+
+/// The page as it is written, with no paint: what a pipe gets.
+pub fn plain() -> String {
+    render(PAGE, Look::default())
 }
 
 /// The lines of `spans` as the text breaks them.

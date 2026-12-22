@@ -43,6 +43,9 @@ const MAX_NAME: u64 = 64 * 1024;
 /// The most names a refusal shows.
 const SHOWN: usize = 5;
 
+/// What to say after a folder whose files are not the index's.
+const FIX: &str = "the generator's files are not the ones the committed stencil index names: run `cargo xtask stencils` and commit crates/engine/stencil-index, or name the folder it wrote with --stencils";
+
 /// What [`check`] found: the stencil files and their bytes, and the largest.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct Summary {
@@ -63,9 +66,6 @@ impl Summary {
         )
     }
 }
-
-/// What to say after a folder whose files are not the index's.
-const FIX: &str = "the generator's files are not the ones the committed stencil index names: run `cargo xtask stencils` and commit crates/engine/stencil-index, or name the folder it wrote with --stencils";
 
 /// Copies into `app/stencils/` each file of `wanted` (the files the index names) from the folder `from`, which the generator wrote. A file the index names and `from` does not hold is an error,
 /// and so is a `stencils/` the build has already; a file of `from` that the index does not name is left where it is (the generator's table and index are beside the files).

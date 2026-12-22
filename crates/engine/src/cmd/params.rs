@@ -52,6 +52,11 @@ pub(super) fn optional_bool(p: &Value, key: &str, cmd: &str) -> Result<Option<bo
     }
 }
 
+/// A colour as `#RRGGBB`, if `p` gives one.
+pub(super) fn optional_colour(p: &Value, key: &str, cmd: &str) -> Result<Option<Rgb>> {
+    Rgb::parse(text).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a colour like #3C78D8; not `{}`", shown(text))))
+}
+
 /// The name of the undo step `p` gives as `label`, or `default` when it gives none: text that passes the rule for names.
 pub(super) fn optional_label(p: &Value, cmd: &str, default: &str) -> Result<String> {
     match super::optional_text(p, "label", cmd)? {
@@ -101,6 +106,15 @@ pub(super) fn listed_ids(p: &Value, key: &str, cmd: &str) -> Result<Vec<u32>> {
 /// a search for each by `Document::find_shape` walked a page from the top for each, so 4,096 names on a page of 30,000 shapes were 58 million visits.
 pub(super) fn page_for(doc: &Document, named: Option<u32>, ids: &[u32], cmd: &str) -> Result<u32> {
     draw::page_holding(doc, named, ids).ok_or_else(|| bad(cmd, "the document has no pages"))
+}
+
+pub(super) fn target_page(s: &Session, p: &Value, ids: &[u32], cmd: &str) -> Result<u32> {
+    let named = optional_whole(p, "page", cmd)?;
+    match optional_whole(p, "page", cmd)? {
+        Some(id) if doc.page(id).is_some() => Ok(id),
+        Some(id) => Err(bad(cmd, format!("there is no page {id}"))),
+        None => doc.first_foreground_page().map(|page| page.id).ok_or_else(|| bad(cmd, "the document has no pages")),
+    }
 }
 
 /// An end of a connector: `{id, point?}` for a shape, `{id, x, y}` for a place on a connector or a line, or `{x, y}` for a place (paper inches, turned into drawing units by `k`).
@@ -153,4 +167,8 @@ pub(super) fn end_of(p: &Value, key: &str, cmd: &str, k: f64) -> Result<End> {
 /// Drawing units per paper inch on a page.
 pub(super) fn units_per_inch(doc: &Document, page: u32) -> f64 {
     draw::units_per_inch(doc, page)
+    match error {
+        crate::file::FileError::NotFound | crate::file::FileError::NotAFile => bad(cmd, error.to_string()),
+        other => failed(cmd, other.to_string()),
+    }
 }

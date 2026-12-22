@@ -11,6 +11,9 @@ use crate::ns::At;
 use crate::outline::Outline;
 use crate::value::flag;
 
+/// The side of a node whose width or height is no length, in the file's units.
+const USUAL_SIDE: f64 = 30.0;
+
 /// What a node is among the groups of the program that draws the looks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Group {
@@ -28,9 +31,6 @@ pub(crate) struct Found<'a> {
     pub(crate) labels: Option<Vec<At<'a>>>,
     pub(crate) group: Group,
 }
-
-/// The side of a node whose width or height is no length, in the file's units.
-const USUAL_SIDE: f64 = 30.0;
 
 /// Reads the look `drawn` gives the node `id`. `as_group` is what the node itself says it is.
 pub(crate) fn read<'a>(drawn: At<'a>, (id, as_group): (&str, Group), notes: &mut Notes) -> Result<Found<'a>, Error> {

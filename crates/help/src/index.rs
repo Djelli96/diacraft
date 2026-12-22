@@ -13,6 +13,9 @@ use crate::fold::{Casing, fold, query_words, starts_word, words};
 use crate::md::{Block, Topic};
 use crate::{MAX_INDEX_WORDS, MAX_TOPIC_RESULTS};
 
+/// The number of places a topic is indexed in.
+const FIELDS: usize = 5;
+
 /// A topic to index, and where it stands.
 #[derive(Clone, Copy, Debug)]
 pub struct IndexTopic<'a> {
@@ -38,9 +41,6 @@ pub enum MatchField {
     /// The body.
     Body,
 }
-
-/// The number of places a topic is indexed in.
-const FIELDS: usize = 5;
 
 /// A topic a query found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,28 +74,7 @@ pub struct TopicIndex {
 struct Counter {
     budget: usize,
     truncated: bool,
-}
-
-impl Counter {
-    /// Adds the words of `text` into `into`; false once the budget is spent (the rest of `text` is not read).
     fn add(&mut self, into: &mut HashMap<String, u32>, text: &str, casing: Casing) -> bool {
-        if self.budget == 0 {
-            self.truncated = true;
-            return false;
-        }
-        let folded = fold(text, casing);
-        for word in words(&folded) {
-            if self.budget == 0 {
-                self.truncated = true;
-                return false;
-            }
-            self.budget -= 1;
-            *into.entry(word.to_owned()).or_insert(0) += 1;
-        }
-        true
-    }
-}
-
 impl TopicIndex {
     /// Builds an index of `topics`, folding by `casing`.
     pub fn build(topics: &[IndexTopic<'_>], casing: Casing) -> TopicIndex {
@@ -110,10 +89,6 @@ impl TopicIndex {
         TopicIndex { entries, casing: Some(casing), words: MAX_INDEX_WORDS - counter.budget, truncated: counter.truncated }
     }
 
-    /// How many words are indexed.
-    pub fn word_count(&self) -> usize {
-        self.words
-    }
 
     /// The topics that match `query`, best first, at most the cap.
     pub fn search(&self, query: &str) -> Vec<TopicHit> {

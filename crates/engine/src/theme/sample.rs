@@ -46,6 +46,8 @@ const SQUARES: [[(f64, f64); 2]; 2] = [[(0.06, 0.06), (0.24, 0.24)], [(0.76, 0.5
 const RIGHT: u32 = 3;
 const LEFT: u32 = 1;
 
+/// One of the scheme ids a part carries.
+type SchemeOf = fn(&Theme) -> Option<&SchemeId>;
 /// The sample drawing for the tile of `scheme` in the menu of `kind`, in the theme of page `page` of `doc`. The drawing `doc` is not changed. A page
 /// with no theme has no sample.
 pub fn scheme_sample(doc: &Document, page: u32, kind: ListKind, scheme: &OfferedScheme) -> Result<Document, Problem> {
@@ -113,8 +115,6 @@ fn rectangle(sample: &mut Document, corners: [(f64, f64); 2]) -> Result<u32, Pro
     Ok(made.id)
 }
 
-/// One of the scheme ids a part carries.
-type SchemeOf = fn(&Theme) -> Option<&SchemeId>;
 
 fn colour_scheme(theme: &Theme) -> Option<&SchemeId> {
     theme.color_scheme_id.as_ref()

@@ -29,116 +29,16 @@ use crate::theme::{self, Tokens, size};
 use crate::widgets::tip;
 use crate::work;
 
-/// What the picture reaches past the paper, as a share of the page's size, on each side.
-const REACH: f64 = 0.2;
-/// The tallest the picture is, in points.
-const MAX_H: f32 = 190.0;
 /// How near a press must be to a corner of the rectangle to take it, in points.
 const GRAB: f32 = 8.0;
-/// The most points one path of a shape keeps in the picture, the most paths a shape keeps, and the most points the whole picture holds.
-pub(crate) const PATH_POINTS: usize = 32;
-pub(crate) const PATHS_PER_SHAPE: usize = 8;
-pub(crate) const POINT_BUDGET: usize = work::THUMB_POINT_BUDGET;
-/// The points of a shape's box: what every shape has in the picture before any shape has detail.
-const BOX_POINTS: usize = 5;
-
-/// One line of the picture: a shape's path, in inches of the page.
-#[derive(Clone, Debug)]
 struct Line {
     id: u32,
     points: Vec<P>,
 }
 
-/// The lines of the picture for one revision of the drawing.
-#[derive(Debug, Default)]
-pub(crate) struct Thumb {
-    /// The drawing's generation, the page, the revision of the scene it was made from and how many shapes the scene held.
     key: (u64, u32, u64, usize),
     lines: Vec<Line>,
-    /// How many points the lines hold; how many shapes are drawn in less detail than they have (thinned, or only their box); and how many were left out
-    /// because even their boxes did not fit the budget.
-    pub points: usize,
-    pub simplified: usize,
-    pub left_out: usize,
-}
-
-/// The points of a path thinned to at most `max`, the first and the last kept.
-fn thin(path: &[P], max: usize) -> Vec<P> {
-    if path.len() <= max || max < 2 {
-        return path.iter().take(max.max(1)).copied().collect();
-    }
-    let stride = (path.len() - 1).div_ceil(max - 1);
-    let mut kept: Vec<P> = path.iter().step_by(stride).copied().collect();
-    if let Some(last) = path.last()
-        && kept.last() != Some(last)
-    {
-        if kept.len() >= max {
-            kept.pop();
-        }
-        kept.push(*last);
-    }
-    kept
-}
-
-/// The box of a shape as a closed line: its four corners and the first again.
-fn box_of(corners: &[P; 4]) -> Vec<P> {
-    let mut line: Vec<P> = corners.to_vec();
-    line.push(corners[0]);
-    line
-}
-
-impl Thumb {
-    /// Makes the lines of the picture from the scene, in the scene's order. **Every shape has a box first** ([`BOX_POINTS`] points): the budget holds the boxes
-    /// of the shapes not yet drawn, and what is over that is shared equally among them as detail, a shape taking less than its share leaving more for the
-    /// next. A shape with more detail than its share is drawn thinned (or, when the share is too small for its paths, as its box) and counted in
-    /// `simplified`; shapes are left out only when even the boxes do not fit, and counted in `left_out`. The picture says both under it.
-    pub(crate) fn build(scene: &Scene, generation: u64) -> Thumb {
-        let n = scene.items.len();
-        let mut lines = Vec::new();
-        let (mut points, mut simplified, mut left_out) = (0usize, 0usize, 0usize);
-        for (i, item) in scene.items.iter().enumerate() {
-            let left = POINT_BUDGET.saturating_sub(points);
-            if left < BOX_POINTS {
-                left_out += 1;
-                continue;
-            }
-            let remaining = n - i;
-            let allowance = BOX_POINTS + left.saturating_sub(BOX_POINTS * remaining) / remaining;
-            let paths: Vec<&Vec<P>> = item.painted_paths().filter(|p| p.len() >= 2).take(PATHS_PER_SHAPE).collect();
-            let wanted: usize = paths.iter().map(|p| p.len().min(PATH_POINTS)).sum();
-            let shown: Vec<Vec<P>> = if paths.is_empty() {
-                vec![box_of(&item.corners)]
-            } else if wanted <= allowance {
-                paths.iter().map(|p| thin(p, PATH_POINTS)).collect()
-            } else {
-                let each = allowance / paths.len();
-                if each >= 2 { paths.iter().map(|p| thin(p, each)).collect() } else { vec![box_of(&item.corners)] }
-            };
-            // Simplified: drawn with less than its whole outline, whatever cut it (the budget, the 32 points of a path, the 8 paths of a shape).
-            let drawn: usize = shown.iter().map(Vec::len).sum();
-            let whole: usize = item.painted_paths().filter(|p| p.len() >= 2).map(Vec::len).sum();
-            if whole > 0 && drawn < whole {
-                simplified += 1;
-            }
-            for line in shown {
-                points += line.len();
-                lines.push(Line { id: item.id, points: line });
-            }
-        }
-        Thumb { key: (generation, scene.page, scene.revision, scene.items.len()), lines, points, simplified, left_out }
-    }
-
-    /// What the picture says under it when it is not the whole of the drawing, or nothing.
     fn words(&self) -> Option<String> {
-        let shapes = |n: usize| if n == 1 { "1 shape is".to_owned() } else { format!("{n} shapes are") };
-        match (self.simplified, self.left_out) {
-            (0, 0) => None,
-            (s, 0) => Some(format!("{} drawn simplified.", shapes(s))),
-            (0, l) => Some(format!("{} left out.", shapes(l))),
-            (s, l) => Some(format!("{} drawn simplified and {l} left out.", shapes(s))),
-        }
-    }
-}
 
 /// The selection as a set, kept while the selection is the same.
 #[derive(Debug, Default)]
@@ -177,63 +77,11 @@ impl PanZoomState {
     }
 }
 
-/// The picture's place on the screen and in the page: inches of the page (y up) on one side, points (y down) on the other.
-#[derive(Clone, Copy, Debug)]
 pub(super) struct Map {
-    pub thumb: Rect,
-    /// The lower left corner of what the picture shows, in inches.
     origin: (f64, f64),
-    /// Points to one inch in the picture.
-    pub k: f64,
-}
-
-impl Map {
-    /// The map of a page of `page` inches into at most `room` points across and `MAX_H` high, with the reach of the paper round it. `None` when there is no room.
     pub(super) fn new(page: (f64, f64), room: f32, left_top: Pos2) -> Option<Map> {
-        let (w, h) = (page.0 * (1.0 + 2.0 * REACH), page.1 * (1.0 + 2.0 * REACH));
-        if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) || room < 8.0 {
-            return None;
-        }
-        let k = (f64::from(room) / w).min(f64::from(MAX_H) / h);
-        let thumb = Rect::from_min_size(left_top, vec2((w * k) as f32, (h * k) as f32));
-        Some(Map { thumb, origin: (-page.0 * REACH, -page.1 * REACH), k })
-    }
-
     pub(super) fn thumb_point(&self, p: (f64, f64)) -> Pos2 {
-        pos2(self.thumb.left() + ((p.0 - self.origin.0) * self.k) as f32, self.thumb.bottom() - ((p.1 - self.origin.1) * self.k) as f32)
-    }
-
-    /// The rectangle of the part of the page `view` shows in a drawing area `area`, in the picture (not cut).
     pub(super) fn view_rect(&self, view: &View, area: Rect) -> Rect {
-        let ((x0, y0), (x1, y1)) = view.visible(area);
-        Rect::from_two_pos(self.thumb_point((x0, y1)), self.thumb_point((x1, y0)))
-    }
-}
-
-/// What `view.pan` is to be told (screen points, to the right and down) to bring the middle of the view `by` picture points towards the right and down. The page
-/// moves the other way, so both are negative (`View::pan_by`).
-pub(super) fn pan_for(view: &View, map: &Map, by: egui::Vec2) -> (f64, f64) {
-    let s = view.scale() / map.k;
-    (-f64::from(by.x) * s, -f64::from(by.y) * s)
-}
-
-/// The zoom (a fraction) at which the drawing area `area` shows what a rectangle with half-sizes `half` (picture points) holds, whose shape is the area's:
-/// the larger of the two sizes is taken, so the pointer keeps the corner on or outside the rectangle. `None` for a rectangle of no size or no number.
-pub(super) fn zoom_for(map: &Map, area: Rect, half: egui::Vec2) -> Option<f64> {
-    if !(half.x.is_finite() && half.y.is_finite()) {
-        return None;
-    }
-    let aspect = f64::from(area.width()) / f64::from(area.height().max(1.0));
-    let half_w = f64::from(half.x.abs()).max(f64::from(half.y.abs()) * aspect) / map.k;
-    let width_in = half_w * 2.0;
-    if !(width_in.is_finite() && width_in > 1e-6) {
-        return None;
-    }
-    let zoom = f64::from(area.width()) / (width_in * POINTS_PER_INCH);
-    // The view holds it to the page's top (`View::zoom_about`).
-    zoom.is_finite().then_some(zoom.clamp(MIN_ZOOM, MAX_TOP))
-}
-
 impl DiacraftApp {
     pub(super) fn pan_zoom_body(&mut self, ui: &mut Ui, t: &Tokens, _body: Rect) {
         let Some(page) = self.current_page() else {
@@ -435,6 +283,30 @@ impl DiacraftApp {
     }
 }
 
+/// What `view.pan` is to be told (screen points, to the right and down) to bring the middle of the view `by` picture points towards the right and down. The page
+/// moves the other way, so both are negative (`View::pan_by`).
+pub(super) fn pan_for(view: &View, map: &Map, by: egui::Vec2) -> (f64, f64) {
+    let s = view.scale() / map.k;
+    (-f64::from(by.x) * s, -f64::from(by.y) * s)
+}
+
+/// The zoom (a fraction) at which the drawing area `area` shows what a rectangle with half-sizes `half` (picture points) holds, whose shape is the area's:
+/// the larger of the two sizes is taken, so the pointer keeps the corner on or outside the rectangle. `None` for a rectangle of no size or no number.
+pub(super) fn zoom_for(map: &Map, area: Rect, half: egui::Vec2) -> Option<f64> {
+    if !(half.x.is_finite() && half.y.is_finite()) {
+        return None;
+    }
+    let aspect = f64::from(area.width()) / f64::from(area.height().max(1.0));
+    let half_w = f64::from(half.x.abs()).max(f64::from(half.y.abs()) * aspect) / map.k;
+    let width_in = half_w * 2.0;
+    if !(width_in.is_finite() && width_in > 1e-6) {
+        return None;
+    }
+    let zoom = f64::from(area.width()) / (width_in * POINTS_PER_INCH);
+    // The view holds it to the page's top (`View::zoom_about`).
+    zoom.is_finite().then_some(zoom.clamp(MIN_ZOOM, MAX_TOP))
+}
+
 fn corners(r: Rect) -> [Pos2; 4] {
     [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()]
 }
@@ -447,113 +319,5 @@ mod tests {
 
     fn area() -> Rect {
         Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0))
-    }
-
-    /// The picture of the page draws what the shape paints: a diamond's four corners, and when the shape paints nothing (no line and no fill) its box.
-    #[test]
-    fn a_shape_is_drawn_in_the_thumbnail_by_what_it_paints_and_by_its_box_when_it_paints_nothing() {
-        let mut session = diacraft_engine::Session::new();
-        session.execute("file.new", &json!({})).unwrap();
-        let page = session.document().unwrap().pages.get(0).unwrap().id;
-        let id = u32::try_from(
-            session.execute("shape.drop", &json!({"master": "diamond", "page": page, "x": 4.0, "y": 3.0})).unwrap()["id"].as_u64().unwrap(),
-        )
-        .unwrap();
-        let thumb = |session: &diacraft_engine::Session| {
-            let scene = Scene::build(session.document().unwrap(), page, session.revision()).unwrap();
-            let item = scene.get(id).unwrap();
-            let lines: Vec<Vec<P>> = Thumb::build(&scene, 0).lines.into_iter().map(|l| l.points).collect();
-            (lines, box_of(&item.corners))
-        };
-        let (lines, boxed) = thumb(&session);
-        assert_eq!(lines.len(), 1);
-        assert_ne!(lines[0], boxed, "the diamond, not its box");
-        for cell in ["LinePattern", "FillPattern"] {
-            session.execute("sheet.set_cell", &json!({"id": id, "page": page, "cell": cell, "formula": "0"})).unwrap();
-        }
-        let (lines, boxed) = thumb(&session);
-        assert_eq!(lines, vec![boxed], "a shape that paints nothing is its box");
-    }
-
-    #[test]
-    fn the_note_under_the_picture_counts_in_the_singular_and_the_plural() {
-        let said = |simplified, left_out| Thumb { simplified, left_out, ..Thumb::default() }.words();
-        assert_eq!(said(0, 0), None);
-        assert_eq!(said(1, 0).as_deref(), Some("1 shape is drawn simplified."));
-        assert_eq!(said(2, 0).as_deref(), Some("2 shapes are drawn simplified."));
-        assert_eq!(said(0, 1).as_deref(), Some("1 shape is left out."));
-        assert_eq!(said(3, 2).as_deref(), Some("3 shapes are drawn simplified and 2 left out."));
-        assert_eq!(said(1, 1).as_deref(), Some("1 shape is drawn simplified and 1 left out."));
-    }
-
-    #[test]
-    fn a_long_path_is_thinned_to_the_most_a_path_keeps_with_its_ends_and_a_short_one_is_whole() {
-        for len in [2usize, 5, 32, 33, 64, 1_000, 4_097] {
-            let path: Vec<P> = (0..len).map(|i| (i as f64, (i * i % 7) as f64)).collect();
-            let kept = thin(&path, PATH_POINTS);
-            assert!(kept.len() <= PATH_POINTS && kept.len() >= 2, "{len}: {}", kept.len());
-            assert_eq!(kept.first(), path.first());
-            assert_eq!(kept.last(), path.last(), "the last point is kept: {len}");
-            if len <= PATH_POINTS {
-                assert_eq!(kept, path, "a short path is whole");
-            }
-        }
-        assert!(thin(&[], PATH_POINTS).is_empty());
-    }
-
-    #[test]
-    fn the_map_puts_the_page_in_the_middle_with_a_reach_round_it() {
-        let m = Map::new((10.0, 8.0), 240.0, pos2(20.0, 30.0)).unwrap();
-        assert!(m.thumb.width() <= 240.5 && m.thumb.height() <= MAX_H + 0.5, "{:?}", m.thumb);
-        let low_left = m.thumb_point((0.0, 0.0));
-        let high_right = m.thumb_point((10.0, 8.0));
-        assert!(low_left.x > m.thumb.left() && high_right.x < m.thumb.right());
-        assert!(low_left.y < m.thumb.bottom() && high_right.y > m.thumb.top());
-        assert!(Map::new((10.0, 8.0), 4.0, pos2(0.0, 0.0)).is_none(), "no room");
-        assert!(Map::new((0.0, 8.0), 200.0, pos2(0.0, 0.0)).is_none());
-        assert!(Map::new((f64::NAN, 8.0), 200.0, pos2(0.0, 0.0)).is_none());
-    }
-
-    #[test]
-    fn the_view_rectangle_is_the_visible_part_of_the_page() {
-        let m = Map::new((10.0, 8.0), 240.0, pos2(0.0, 0.0)).unwrap();
-        let view = View::fit_page(area(), (10.0, 8.0));
-        let r = m.view_rect(&view, area());
-        let paper = Rect::from_two_pos(m.thumb_point((0.0, 8.0)), m.thumb_point((10.0, 0.0)));
-        assert!(r.contains_rect(paper.shrink(0.5)), "Fit shows the whole page: {r:?} {paper:?}");
-        let zoomed = View { zoom: view.zoom * 2.0, ..view };
-        let z = m.view_rect(&zoomed, area());
-        assert!((z.width() * 2.0 - r.width()).abs() < 0.01, "twice the zoom, half the rectangle");
-        assert!((z.center() - r.center()).length() < 0.01, "about the same middle");
-    }
-
-    #[test]
-    fn dragging_the_rectangle_pans_the_page_the_other_way_by_the_same_inches() {
-        let m = Map::new((10.0, 8.0), 240.0, pos2(0.0, 0.0)).unwrap();
-        let mut view = View { zoom: 1.0, center: (5.0, 4.0), ..View::default() };
-        let before = m.view_rect(&view, area());
-        let by = vec2(12.0, -7.0);
-        let (dx, dy) = pan_for(&view, &m, by);
-        view.pan_by(vec2(dx as f32, dy as f32));
-        let after = m.view_rect(&view, area());
-        let moved = after.center() - before.center();
-        assert!((moved.x - by.x).abs() < 0.05 && (moved.y - by.y).abs() < 0.05, "{moved:?} for {by:?}");
-    }
-
-    #[test]
-    fn dragging_a_corner_sets_the_zoom_that_shows_the_rectangle() {
-        let m = Map::new((10.0, 8.0), 240.0, pos2(0.0, 0.0)).unwrap();
-        let view = View { zoom: 1.0, center: (5.0, 4.0), ..View::default() };
-        let rect = m.view_rect(&view, area());
-        // A corner of the rectangle itself asks for the zoom it already has.
-        let asked = zoom_for(&m, area(), rect.right_bottom() - rect.center()).unwrap();
-        assert!((asked - 1.0).abs() < 0.01, "{asked}");
-        // A corner half as far out asks for twice the zoom.
-        let near = zoom_for(&m, area(), (rect.right_bottom() - rect.center()) * 0.5).unwrap();
-        assert!((near - 2.0).abs() < 0.02, "{near}");
-        // Far out is held to the zoom range; the middle itself and a number that is none ask for nothing.
-        assert_eq!(zoom_for(&m, area(), vec2(1.0e6, 1.0e6)), Some(MIN_ZOOM));
-        assert_eq!(zoom_for(&m, area(), vec2(0.0, 0.0)), None);
-        assert_eq!(zoom_for(&m, area(), vec2(f32::NAN, 1.0)), None);
     }
 }

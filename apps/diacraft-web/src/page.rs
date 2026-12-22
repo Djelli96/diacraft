@@ -15,99 +15,8 @@ pub const LOADING_ID: &str = "diacraft_loading";
 /// ours to put in front of a person whole.
 const MAX_REASON_CHARS: usize = 300;
 
-/// The window the page runs: a new blank drawing (and -12: the window has it before its first frame, and takes none from the page's address, from the browser's storage or
-/// from an earlier visit), and no control channel (a browser cannot listen on a socket).
-///
-/// It is `DiacraftApp` as the desktop runs it, so the fonts (Hack and Ubuntu Light, installed on its first pass)
-/// and the theme are the desktop's. The shell never installs a font of its own. **It starts with the splash popup**, with the same git release and year as
-/// the desktop app's: this crate's build script says them (`build.rs`), and the engine answers them in `app.version` too.
-pub fn new_app() -> DiacraftApp {
-    diacraft_engine::build_info::set(diacraft_engine::build_info::BuildInfo::new(env!("DIACRAFT_BUILD_GIT"), env!("DIACRAFT_BUILD_YEAR")));
-    DiacraftApp::new(start_session(), None).with_start_splash()
-}
-
-/// [`new_app`] with a host for files (`FileHost`): the browser's own way of choosing a file, taking one dropped on the page and handing one over, so that the window opens, saves, exports and
-/// prints as the desktop's does. The page makes this one in the browser; the tests make theirs.
-pub fn new_app_with_files(host: std::sync::Arc<dyn diacraft_ui_egui::FileHost>) -> DiacraftApp {
-    new_app().with_file_host(host)
-}
-
-/// [`new_app_with_files`] with a host for the assets the module does not carry (`AssetHost`: the splash picture, the cover, the licence list), which the page fetches, a host for the window's place
-/// in the page (`PageHost`: a window of its own, the keys the browser keeps, full screen), and a host for the stencil files the window needs when a person opens a stencil or a command needs a
-/// master of one (`StencilHost`). The page makes this one in the browser, and the tests make theirs.
-pub fn new_app_in_browser(
-    files: std::sync::Arc<dyn diacraft_ui_egui::FileHost>,
-    assets: std::sync::Arc<dyn diacraft_ui_egui::AssetHost>,
-    page: std::sync::Arc<dyn diacraft_ui_egui::PageHost>,
-    stencils: std::sync::Arc<dyn diacraft_ui_egui::StencilHost>,
-) -> DiacraftApp {
-    new_app_with_files(files).with_asset_host(assets).with_page_host(page).with_stencil_host(stencils)
-}
-
-/// `app` with the person's settings opened in `host`, which in the browser is the page's `localStorage` (`prefs::StorageHost`): the window saves what changes. With them it
-/// shows what the person's start shows (`with_launch_page`), so the page calls this last, and says once that DiaCraft was updated where settings were stored already
-/// (`with_update_notice`): a person who has stored nothing keeps nothing until they change a setting, as the privacy page says. The system's
-/// language, as the browser's languages say it, is the first editing language of a profile that has none. What is wrong with the settings (a text that is broken, too big or from a newer build,
-/// a storage that is full or forbidden) is logged and is the status bar's notice, once. The page makes this one in the browser, and the tests make theirs with a host of their own.
-pub fn with_prefs_in_browser(app: DiacraftApp, host: std::sync::Arc<dyn diacraft_ui_egui::prefs_host::PrefsHost>) -> DiacraftApp {
-    use diacraft_ui_egui::prefs_host::{LocaleSource, Profile, WindowPrefs};
-    let (profile, report) = Profile::<WindowPrefs>::open_host(host, LocaleSource::System);
-    for note in &report.notes {
-        log::warn!("diacraft-web: settings: {note}");
-    }
-    let app = app.with_prefs(profile);
-    let app = match report.sentence() {
-        Some(sentence) => app.with_notice(sentence),
-        None => app,
-    };
-    // Last: with Show New screen on launch on, the page starts on the File view's Home page, with the new drawing behind it, and after every other
-    // notice the status bar says once that DiaCraft was updated.
-    app.with_launch_page().with_update_notice()
-}
-
 /// The longest query of the page's address that is read for the language, in bytes.
 const MOST_QUERY_BYTES: usize = 2048;
-
-/// The language the page's address asks for (`?lang=de`): `auto` or the code of an offered language, in lower case; `None` when the address asks none, or asks for one
-/// that is not offered. `query` is `location.search`, with or without its `?`, and only its first [`MOST_QUERY_BYTES`] bytes count.
-pub fn language_of_query(query: &str) -> Option<String> {
-    let query = query.strip_prefix('?').unwrap_or(query);
-    let asked = query.get(..query.floor_char_boundary(MOST_QUERY_BYTES)).unwrap_or_default();
-    let value = asked.split('&').find_map(|pair| pair.strip_prefix("lang="))?;
-    let code = value.to_ascii_lowercase();
-    let offered = code == diacraft_i18n::AUTO || diacraft_i18n::catalogs().offered().iter().any(|info| info.code == code);
-    offered.then_some(code)
-}
-
-/// `app` with the browser's preferred languages (`navigator.languages`), which the choice `auto` follows, and with the language the page's address asks for, which is used
-/// for this visit and saved nowhere. The page calls this after [`with_prefs_in_browser`].
-pub fn with_languages(app: DiacraftApp, preferred: Vec<String>, query: &str) -> DiacraftApp {
-    let app = app.with_system_languages(preferred);
-    match language_of_query(query) {
-        Some(code) => app.with_language_override(code),
-        None => app,
-    }
-}
-
-/// `app` with My Shapes kept in `store`, which in the browser is the page's `localStorage` (`my_shapes::BrowserStore`): the stencils a person keeps, within a budget of their own. The
-/// page makes this one in the browser, and the tests make theirs over a map.
-pub fn with_my_shapes_in_browser(app: DiacraftApp, store: std::sync::Arc<dyn diacraft_engine::prefs::MyShapesStore>) -> DiacraftApp {
-    app.with_my_shapes_store(store)
-}
-
-/// The lines shown when the page has no canvas to draw on.
-pub fn missing_canvas() -> Vec<String> {
-    vec![
-        format!("DiaCraft could not start: this page has no <canvas id=\"{CANVAS_ID}\">."),
-        "Reload the page. If it happens again, please report it as a bug.".to_owned(),
-    ]
-}
-
-/// The lines shown when the browser could not start the app, with `reason` as the browser gave it (escaped, and
-/// cut short).
-pub fn start_failed(reason: &str) -> Vec<String> {
-    vec![format!("DiaCraft could not start: {}", shown(reason, MAX_REASON_CHARS)), "A browser with WebGPU or WebGL2 is needed.".to_owned()]
-}
 
 /// What the browser's side must do to its handler for `beforeunload` after the window said something ([`LeaveGuard`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,4 +77,95 @@ impl LeaveGuard {
         self.closing = false;
         self.settle()
     }
+/// The window the page runs: a new blank drawing (and -12: the window has it before its first frame, and takes none from the page's address, from the browser's storage or
+/// from an earlier visit), and no control channel (a browser cannot listen on a socket).
+///
+/// It is `DiacraftApp` as the desktop runs it, so the fonts (Hack and Ubuntu Light, installed on its first pass)
+/// and the theme are the desktop's. The shell never installs a font of its own. **It starts with the splash popup**, with the same git release and year as
+/// the desktop app's: this crate's build script says them (`build.rs`), and the engine answers them in `app.version` too.
+pub fn new_app() -> DiacraftApp {
+    diacraft_engine::build_info::set(diacraft_engine::build_info::BuildInfo::new(env!("DIACRAFT_BUILD_GIT"), env!("DIACRAFT_BUILD_YEAR")));
+    DiacraftApp::new(start_session(), None).with_start_splash()
+}
+
+/// [`new_app`] with a host for files (`FileHost`): the browser's own way of choosing a file, taking one dropped on the page and handing one over, so that the window opens, saves, exports and
+/// prints as the desktop's does. The page makes this one in the browser; the tests make theirs.
+pub fn new_app_with_files(host: std::sync::Arc<dyn diacraft_ui_egui::FileHost>) -> DiacraftApp {
+    new_app().with_file_host(host)
+}
+
+/// [`new_app_with_files`] with a host for the assets the module does not carry (`AssetHost`: the splash picture, the cover, the licence list), which the page fetches, a host for the window's place
+/// in the page (`PageHost`: a window of its own, the keys the browser keeps, full screen), and a host for the stencil files the window needs when a person opens a stencil or a command needs a
+/// master of one (`StencilHost`). The page makes this one in the browser, and the tests make theirs.
+pub fn new_app_in_browser(
+    files: std::sync::Arc<dyn diacraft_ui_egui::FileHost>,
+    assets: std::sync::Arc<dyn diacraft_ui_egui::AssetHost>,
+    page: std::sync::Arc<dyn diacraft_ui_egui::PageHost>,
+    stencils: std::sync::Arc<dyn diacraft_ui_egui::StencilHost>,
+) -> DiacraftApp {
+    new_app_with_files(files).with_asset_host(assets).with_page_host(page).with_stencil_host(stencils)
+}
+
+/// `app` with the person's settings opened in `host`, which in the browser is the page's `localStorage` (`prefs::StorageHost`): the window saves what changes. With them it
+/// shows what the person's start shows (`with_launch_page`), so the page calls this last, and says once that DiaCraft was updated where settings were stored already
+/// (`with_update_notice`): a person who has stored nothing keeps nothing until they change a setting, as the privacy page says. The system's
+/// language, as the browser's languages say it, is the first editing language of a profile that has none. What is wrong with the settings (a text that is broken, too big or from a newer build,
+/// a storage that is full or forbidden) is logged and is the status bar's notice, once. The page makes this one in the browser, and the tests make theirs with a host of their own.
+pub fn with_prefs_in_browser(app: DiacraftApp, host: std::sync::Arc<dyn diacraft_ui_egui::prefs_host::PrefsHost>) -> DiacraftApp {
+    use diacraft_ui_egui::prefs_host::{LocaleSource, Profile, WindowPrefs};
+    let (profile, report) = Profile::<WindowPrefs>::open_host(host, LocaleSource::System);
+    for note in &report.notes {
+        log::warn!("diacraft-web: settings: {note}");
+    }
+    let app = app.with_prefs(profile);
+    let app = match report.sentence() {
+        Some(sentence) => app.with_notice(sentence),
+        None => app,
+    };
+    // Last: with Show New screen on launch on, the page starts on the File view's Home page, with the new drawing behind it, and after every other
+    // notice the status bar says once that DiaCraft was updated.
+    app.with_launch_page().with_update_notice()
+}
+
+/// The language the page's address asks for (`?lang=de`): `auto` or the code of an offered language, in lower case; `None` when the address asks none, or asks for one
+/// that is not offered. `query` is `location.search`, with or without its `?`, and only its first [`MOST_QUERY_BYTES`] bytes count.
+pub fn language_of_query(query: &str) -> Option<String> {
+    let query = query.strip_prefix('?').unwrap_or(query);
+    let asked = query.get(..query.floor_char_boundary(MOST_QUERY_BYTES)).unwrap_or_default();
+    let value = asked.split('&').find_map(|pair| pair.strip_prefix("lang="))?;
+    let code = value.to_ascii_lowercase();
+    let offered = code == diacraft_i18n::AUTO || diacraft_i18n::catalogs().offered().iter().any(|info| info.code == code);
+    offered.then_some(code)
+}
+
+/// `app` with the browser's preferred languages (`navigator.languages`), which the choice `auto` follows, and with the language the page's address asks for, which is used
+/// for this visit and saved nowhere. The page calls this after [`with_prefs_in_browser`].
+pub fn with_languages(app: DiacraftApp, preferred: Vec<String>, query: &str) -> DiacraftApp {
+    let app = app.with_system_languages(preferred);
+    match language_of_query(query) {
+        Some(code) => app.with_language_override(code),
+        None => app,
+    }
+}
+
+/// `app` with My Shapes kept in `store`, which in the browser is the page's `localStorage` (`my_shapes::BrowserStore`): the stencils a person keeps, within a budget of their own. The
+/// page makes this one in the browser, and the tests make theirs over a map.
+pub fn with_my_shapes_in_browser(app: DiacraftApp, store: std::sync::Arc<dyn diacraft_engine::prefs::MyShapesStore>) -> DiacraftApp {
+    app.with_my_shapes_store(store)
+}
+
+/// The lines shown when the page has no canvas to draw on.
+pub fn missing_canvas() -> Vec<String> {
+    vec![
+        format!("DiaCraft could not start: this page has no <canvas id=\"{CANVAS_ID}\">."),
+        "Reload the page. If it happens again, please report it as a bug.".to_owned(),
+    ]
+}
+
+/// The lines shown when the browser could not start the app, with `reason` as the browser gave it (escaped, and
+/// cut short).
+pub fn start_failed(reason: &str) -> Vec<String> {
+    vec![format!("DiaCraft could not start: {}", shown(reason, MAX_REASON_CHARS)), "A browser with WebGPU or WebGL2 is needed.".to_owned()]
+}
+
 }

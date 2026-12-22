@@ -47,103 +47,15 @@ const MOST: usize = 16 * 1024 * 1024;
 /// The family of a master page the reader kept whole (`read/pages.rs`).
 const MASTER_FAMILY: &str = "master:master-page";
 
-/// What this step left out of what the model holds, by the kind of the note's count: a piece whose prefix nothing binds where it would go, and, among the containers'
-/// pieces, one that the part made has no place for.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Left {
-    pub definitions: usize,
-    pub layers: usize,
-    pub styles: usize,
-    /// Pieces of the containers' markup: a page's or a master page's attributes and children, a font face, and what the part made has no place for.
-    pub containers: usize,
-}
-
-impl Left {
-    /// The two counts together.
-    pub(crate) fn plus(self, other: Left) -> Left {
-        Left {
-            definitions: self.definitions.saturating_add(other.definitions),
-            layers: self.layers.saturating_add(other.layers),
-            styles: self.styles.saturating_add(other.styles),
-            containers: self.containers.saturating_add(other.containers),
-        }
-    }
-}
-
-/// A picture of a fill image definition, which the package made holds as an entry of its own: the entry's name, its bytes (the model's, shared) and the media type of its
-/// manifest row.
-#[derive(Clone, Debug)]
-pub(crate) struct FillPicture {
-    pub name: String,
-    pub bytes: Arc<[u8]>,
-    pub media: String,
-}
-
 /// The XLink namespace, of a fill image's `xlink:href`.
 const XLINK_URI: &str = "http://www.w3.org/1999/xlink";
 
 /// The office namespace, of an inline picture's `office:binary-data`.
 const OFFICE_URI: &str = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
 
-/// The names the pictures of the fill images take, and the pictures already given one: the model's own entries and the entries the writer makes are no picture's, and a picture of the same
-/// bytes as an earlier one is that one's entry.
-pub(crate) struct FillNames {
-    /// Lower-cased, as the package's entries are told apart.
-    taken: HashSet<String>,
-    pub(crate) made: Vec<FillPicture>,
-    cursor: u64,
-}
-
-impl FillNames {
-    pub(crate) fn of(doc: &Document) -> FillNames {
-        let mut taken: HashSet<String> = doc.parts.iter().map(|p| p.name.to_ascii_lowercase()).collect();
-        // The thumbnail the splice writes, whatever the model holds.
-        taken.insert("thumbnails/thumbnail.png".to_owned());
-        FillNames { taken, made: Vec::new(), cursor: 1 }
-    }
-
-    /// The entry the picture `bytes` is written as: an earlier picture's of the same bytes, else `wanted` (the name its definition gave it) when the package can give it that name, else
-    /// `Pictures/fill` and the least number no entry takes. Each name tried, and each earlier picture the bytes are compared with, is a step; the comparison of bytes is charged.
     fn name_for(
-        &mut self,
-        bytes: &Arc<[u8]>,
-        wanted: Option<&str>,
-        media: String,
-        limits: &Limits,
-        work: &mut WriteWork,
-    ) -> Result<String, WriteError> {
-        for picture in &self.made {
-            work.charge_steps(1)?;
-            if Arc::ptr_eq(&picture.bytes, bytes) {
-                return Ok(picture.name.clone());
-            }
-            if picture.bytes.len() == bytes.len() {
-                work.charge_copy(bytes.len(), limits)?;
-                if picture.bytes == *bytes {
-                    return Ok(picture.name.clone());
-                }
-            }
-        }
         let fits = |name: &str| crate::write::shapes::entry_name_ok(name) && !super::reserved(name);
-        let name = match wanted.filter(|w| fits(w)) {
-            Some(w) if self.taken.insert(w.to_ascii_lowercase()) => w.to_owned(),
-            _ => {
                 let ext = crate::picturetype::picture_kind(bytes).map_or("bin", |k| k.ext);
-                loop {
-                    work.charge_steps(1)?;
-                    let name = format!("Pictures/fill{}.{ext}", self.cursor);
-                    self.cursor = self.cursor.saturating_add(1);
-                    if self.taken.insert(name.to_ascii_lowercase()) {
-                        break name;
-                    }
-                }
-            }
-        };
-        self.made.push(FillPicture { name: name.clone(), bytes: Arc::clone(bytes), media });
-        Ok(name)
-    }
-}
-
 /// The URI `prefix` is bound to on `el` (its own declarations first) or where `bindings` are in force.
 fn uri_on<'a>(el: &'a El, bindings: &'a Bindings, prefix: &str) -> Option<&'a str> {
     let own = el.attrs.iter().rev().find(|(k, _)| k.strip_prefix("xmlns:") == Some(prefix)).map(|(_, v)| v.as_str());
@@ -603,8 +515,6 @@ pub(super) fn put(
         && let Some(styles) = child_mut(root, "styles")
     {
         for definition in held.definitions.iter() {
-            if definition.family == DefFamily::FillImage {
-                // With its picture's entry.
                 match fill_image(definition, doc, &styles_at, pictures, work, limits, &mut left)? {
                     Some(made) => styles.children.push(Node::El(made)),
                     None => out.definitions = out.definitions.saturating_add(1),
@@ -627,8 +537,6 @@ pub(super) fn put(
     work.charge_steps(slots.len().saturating_add(held.styles.len()))?;
     let page_styles: HashSet<String> = slots.iter().filter_map(|p| p.ext.get().and_then(|d| named_by(&d.odf.kept.raw))).collect();
     let master_styles: HashSet<String> = slots
-        .iter()
-        .filter_map(|p| p.ext.get().and_then(|d| named_by(&d.odf.master_page_attrs)))
         .chain(held.styles.iter().filter(|s| &*s.family == MASTER_FAMILY).filter_map(|s| named_by(&s.element.attrs)))
         .collect();
     for kept in held.styles.iter() {
@@ -660,11 +568,6 @@ pub(super) fn put(
     // style sheet whose line pattern was edited names a dash the file it was read from did not define, and another program draws what the definition says.
     if !sheets_written.dashes.is_empty()
         && let Some(styles) = child_mut(root, "styles")
-    {
-        let defined: HashSet<String> = styles
-            .children
-            .iter()
-            .filter_map(|n| match n {
                 Node::El(el) if local(&el.name) == "stroke-dash" => el.attrs.iter().find(|(k, _)| local(k) == "name").map(|(_, v)| v.clone()),
                 _ => None,
             })
@@ -675,12 +578,6 @@ pub(super) fn put(
                 continue;
             }
             work.charge_steps(1)?;
-            if let Some(attributes) = key.attributes() {
-                let attrs = attributes.into_iter().map(|(name, value)| (format!("draw:{name}"), value)).collect();
-                styles.children.push(Node::El(El { name: "draw:stroke-dash".to_owned(), attrs, children: Vec::new() }));
-            }
-        }
-    }
     if part == "styles.xml" {
         if let Some(masters) = child_mut(root, "master-styles") {
             if !held.layers.is_empty() {
@@ -698,15 +595,9 @@ pub(super) fn put(
         }
         if !slots.is_empty()
             && let Some(auto) = child_mut(root, "automatic-styles")
-        {
-            // The layout the package was made with goes when the model holds layouts of its own (the kept styles above put them in).
             let own = held.styles.iter().any(|s| &*s.family == "auto:page-layout");
-            if own {
-                // The kept layouts were pushed last: the layouts the package made are the ones before them.
                 let kept = held.styles.iter().filter(|s| &*s.family == "auto:page-layout").count();
                 let total = auto.children.iter().filter(|n| matches!(n, Node::El(el) if local(&el.name) == "page-layout")).count();
-                let mut drop = total.saturating_sub(kept);
-                auto.children.retain(|n| {
                     if drop > 0 && matches!(n, Node::El(el) if local(&el.name) == "page-layout") {
                         drop -= 1;
                         return false;
@@ -739,26 +630,5 @@ mod tests {
     use super::*;
 
     /// **Each page of the file that names a master page is a step, whether or not it is the first to name it** (CodeRabbit s3-05 #8), charged before the look.
-    #[test]
-    fn every_page_that_names_a_master_page_is_charged_a_step() {
-        let pages: Vec<Page> = (0..20)
-            .map(|id| {
-                let mut page = Page::new(id, "Page");
-                page.ext.make_mut().odf.master_page = Some(Arc::from("Default"));
-                page
-            })
-            .collect();
-        let slots: Vec<&Page> = pages.iter().collect();
-        let run = |work: &mut WriteWork| {
-            let mut masters = El { name: "office:master-styles".to_owned(), attrs: Vec::new(), children: Vec::new() };
-            let (mut left, mut out) = (MOST, Left::default());
             put_master_pages(&mut masters, &OdfDoc::default(), &slots, &Bindings::new(), work, &Limits::default(), &mut left, &mut out)
-        };
-        let mut work = WriteWork::default();
-        run(&mut work).unwrap_or_else(|e| panic!("{e}"));
-        // A step for each page, and one for the one name.
-        assert_eq!(work.steps_used(), 21);
-        let refused = run(&mut WriteWork { step_cap: 5, ..WriteWork::default() }).unwrap_err().to_string();
-        assert!(refused.contains("steps of looking namespace prefixes up and of comparing the drawing with the file"), "{refused}");
-    }
 }

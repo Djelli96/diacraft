@@ -12,68 +12,10 @@ use crate::widgets;
 /// How tall a heading's row is, in points.
 const HEADING_H: f32 = 22.0;
 
-/// A section of the Fill & Line tab, top to bottom.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FillLineSection {
-    Fill,
-    Line,
-}
-
-impl FillLineSection {
-    pub(crate) const ALL: [FillLineSection; 2] = [FillLineSection::Fill, FillLineSection::Line];
-
-    /// The name the heading shows and `format.options` takes.
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            FillLineSection::Fill => "Fill",
-            FillLineSection::Line => "Line",
-        }
-    }
-
-    /// The section named `name`, in any case.
-    pub(crate) fn from_name(name: &str) -> Option<FillLineSection> {
-        FillLineSection::ALL.into_iter().find(|s| s.name().eq_ignore_ascii_case(name.trim()))
-    }
-
-    /// Its place from the top.
     const fn place(self) -> usize {
         self as usize
     }
 }
-
-/// Which sections are open, and the one to bring into view the next time the tab is drawn.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct FillLineFolds {
-    open: [bool; FillLineSection::ALL.len()],
-    pub(crate) reveal: Option<FillLineSection>,
-}
-
-impl Default for FillLineFolds {
-    fn default() -> Self {
-        FillLineFolds { open: [true; FillLineSection::ALL.len()], reveal: None }
-    }
-}
-
-impl FillLineFolds {
-    /// Opens `section` and brings it into view; the other stays as it is.
-    pub(crate) fn expand(&mut self, section: FillLineSection) {
-        if let Some(open) = self.open.get_mut(section.place()) {
-            *open = true;
-        }
-        self.reveal = Some(section);
-    }
-
-    pub(crate) fn toggle(&mut self, section: FillLineSection) {
-        if let Some(open) = self.open.get_mut(section.place()) {
-            *open = !*open;
-        }
-    }
-
-    pub(crate) fn is_open(&self, section: FillLineSection) -> bool {
-        self.open.get(section.place()).copied().unwrap_or(false)
-    }
-}
-
 /// A section's heading: a mark that points right while the section is closed and down while it is open, and its name. A press on the row opens or closes the section.
 pub(super) fn heading_row(ui: &mut Ui, t: &Tokens, name: &str, open: bool) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), HEADING_H), Sense::click());

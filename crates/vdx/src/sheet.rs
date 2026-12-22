@@ -37,22 +37,6 @@ struct Cells<'t> {
     index: HashMap<Cow<'t, str>, usize>,
 }
 
-impl<'t> Cells<'t> {
-    fn place(&self, name: &str) -> Option<usize> {
-        if self.list.len() <= SHORT_LIST { self.list.iter().position(|(held, _)| held == name) } else { self.index.get(name).copied() }
-    }
-
-    fn push(&mut self, name: Cow<'t, str>, el: &'t El) {
-        if self.list.len() == SHORT_LIST {
-            self.index = self.list.iter().enumerate().map(|(at, (held, _))| (held.clone(), at)).collect();
-        }
-        if self.list.len() >= SHORT_LIST {
-            self.index.insert(name.clone(), self.list.len());
-        }
-        self.list.push((name, el));
-    }
-}
-
 /// What names a row in its section.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Key<'t> {
@@ -113,24 +97,22 @@ pub(crate) struct SheetRows {
     pub field: Box<[u32]>,
 }
 
-/// The key of a row: a name in a section whose rows have one, else the index written, else the rows before it. `first` is the index a
-/// section's first row has.
-pub(crate) fn row_key<'t>(el: &'t El, keying: Keying, before: u32, first: u32) -> (Key<'t>, Option<&'t str>) {
-    let named = |name: &str| el.attr(name).filter(|value| !value.is_empty());
-    let ix = el.attr("IX").and_then(whole);
-    if keying != Keying::Indexed {
-        let (universal, local) = (named("NameU"), named("Name"));
-        if let Some(name) = universal.or(local) {
-            return (Key::Named(Cow::Borrowed(name)), local.filter(|local| *local != name));
-        }
-        // A section whose rows are numbered as well as named keeps the number: its formulas count by it.
-        if (ix.is_none() || keying == Keying::Named)
-            && let Some(id) = el.attr("ID").and_then(whole)
-        {
-            return (Key::Named(Cow::Owned(format!("Row_{id}"))), None);
-        }
+impl<'t> Cells<'t> {
+    fn place(&self, name: &str) -> Option<usize> {
+        if self.list.len() <= SHORT_LIST { self.list.iter().position(|(held, _)| held == name) } else { self.index.get(name).copied() }
     }
-    (Key::Ix(ix.unwrap_or_else(|| before.saturating_add(first))), None)
+
+    fn push(&mut self, name: Cow<'t, str>, el: &'t El) {
+        if self.list.len() == SHORT_LIST {
+            self.index = self.list.iter().enumerate().map(|(at, (held, _))| (held.clone(), at)).collect();
+        }
+        if self.list.len() >= SHORT_LIST {
+            self.index.insert(name.clone(), self.list.len());
+        }
+        self.list.push((name, el));
+    }
+}
+
 }
 
 impl<'t> Reader<'_> {
@@ -433,6 +415,24 @@ impl<'t> Reader<'_> {
     }
 }
 
+/// The key of a row: a name in a section whose rows have one, else the index written, else the rows before it. `first` is the index a
+/// section's first row has.
+pub(crate) fn row_key<'t>(el: &'t El, keying: Keying, before: u32, first: u32) -> (Key<'t>, Option<&'t str>) {
+    let named = |name: &str| el.attr(name).filter(|value| !value.is_empty());
+    let ix = el.attr("IX").and_then(whole);
+    if keying != Keying::Indexed {
+        let (universal, local) = (named("NameU"), named("Name"));
+        if let Some(name) = universal.or(local) {
+            return (Key::Named(Cow::Borrowed(name)), local.filter(|local| *local != name));
+        }
+        // A section whose rows are numbered as well as named keeps the number: its formulas count by it.
+        if (ix.is_none() || keying == Keying::Named)
+            && let Some(id) = el.attr("ID").and_then(whole)
+        {
+            return (Key::Named(Cow::Owned(format!("Row_{id}"))), None);
+        }
+    }
+    (Key::Ix(ix.unwrap_or_else(|| before.saturating_add(first))), None)
 /// The name the model gives the cell `name` of the tab stop `ix`.
 pub(crate) fn tab_cell(name: &str, ix: u32) -> Option<String> {
     matches!(name, "Position" | "Alignment").then(|| format!("{name}{ix}"))

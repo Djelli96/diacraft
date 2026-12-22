@@ -18,73 +18,8 @@
 //!
 //! **What DiaCraft does with them:** nothing. Its own routing takes a connector by its route marker and its glue, and reads neither cell, so a file read back routes as the
 //! drawing did. The cells a connector holds are no reason to route it.
-
-use diacraft_doc::{Cell, CellAddr, FormulaSlot, Shape, SheetRef, Value};
-
 use super::obstacle::{ROUTABLE, flags_of, obj_kind};
 use super::read::Reader;
-
-/// The cell that says what layout and routing take a shape for.
-pub(crate) const OBJ_TYPE: &str = "ObjType";
-
-/// The cell that says what glue a one-dimensional shape may make.
-pub(crate) const GLUE_TYPE: &str = "GlueType";
-
-/// `GlueType` 2: dynamic glue, shape to shape, is allowed.
-const DYNAMIC_GLUE: u8 = 2;
-
-/// The two cells of a connector DiaCraft makes: `ObjType` 2, routable, and `GlueType` 2, dynamic glue allowed.
-pub(crate) fn new_cells() -> [(&'static str, Cell); 2] {
-    [(OBJ_TYPE, plain(ROUTABLE)), (GLUE_TYPE, plain(DYNAMIC_GLUE))]
-}
-
-/// A plain whole number, as the cells of a byte hold it.
-fn plain(n: u8) -> Cell {
-    Cell::constant(Value::from_text(&n.to_string()))
-}
-
-/// What a connector of DiaCraft's lacks of the two cells: the `ObjType` it is to hold (the flags it reads and 2), and whether it is to hold `GlueType` 2.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Lack {
-    pub obj_type: u8,
-    pub glue_type: bool,
-}
-
-/// The rule on the numbers alone: `obj_type` and `glue_type` are what the shape reads for each cell, and `*_formula` whether its own cell holds a formula. **`None`** when `ObjType` says
-/// something already (flag 1, 2 or 4, read by mask) or holds a formula of its own; **else** the flags it holds with 2 (a group's 8 is kept, as keeps it), and
-/// `GlueType` 2 where it reads 0 and holds no formula of its own.
-pub(crate) fn lack(obj_type: f64, obj_formula: bool, glue_type: f64, glue_formula: bool) -> Option<Lack> {
-    let flags = flags_of(obj_type);
-    if obj_formula || !obj_kind(flags).undecided {
-        return None;
-    }
-    Some(Lack { obj_type: flags | ROUTABLE, glue_type: !glue_formula && flags_of(glue_type) == 0 })
-}
-
-/// What the shape at `sheet` lacks: `None` for a shape that is not a connector of DiaCraft's (one-dimensional with the route marker), and for one that lacks nothing ([`lack`]).
-pub(crate) fn lack_of(reader: &Reader<'_>, sheet: &SheetRef) -> Option<Lack> {
-    if !reader.is_one_d(sheet) || !reader.is_routed(sheet) {
-        return None;
-    }
-    let shape = match sheet {
-        SheetRef::Shape(at) => reader.doc().shape(at)?,
-        _ => return None,
-    };
-    let has_formula = |name: &str| shape.sheet.cell(name).is_some_and(|c| !matches!(c.formula, FormulaSlot::Absent));
-    lack(reader.number(sheet, OBJ_TYPE), has_formula(OBJ_TYPE), reader.number(sheet, GLUE_TYPE), has_formula(GLUE_TYPE))
-}
-
-/// `shape` given what it lacks, as a writer is given it; `None` when its sheet takes no more cells (it is then written as it is).
-pub(crate) fn dressed(shape: &Shape, lack: Lack) -> Option<Shape> {
-    let mut own = Shape::clone(shape);
-    let mut counted = own.counted_sheet();
-    counted.set_cell(&CellAddr::direct(OBJ_TYPE), plain(lack.obj_type)).ok()?;
-    if lack.glue_type {
-        counted.set_cell(&CellAddr::direct(GLUE_TYPE), plain(DYNAMIC_GLUE)).ok()?;
-    }
-    Some(own)
-}
-
 #[cfg(kani)]
 mod kani_proofs;
 
@@ -92,50 +27,4 @@ mod kani_proofs;
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    #[test]
-    fn a_connector_that_reads_no_placement_is_given_the_routable_flag_and_dynamic_glue() {
-        assert_eq!(lack(0.0, false, 0.0, false), Some(Lack { obj_type: 2, glue_type: true }));
-        // A group's flag is kept (the flags add up).
-        assert_eq!(lack(8.0, false, 0.0, false), Some(Lack { obj_type: 10, glue_type: true }));
-        // What is not a byte reads 0 (`flags_of`), so it is given 2.
-        for odd in [f64::NAN, -1.0, 300.0, f64::INFINITY] {
-            assert_eq!(lack(odd, false, 0.0, false), Some(Lack { obj_type: 2, glue_type: true }), "{odd}");
-        }
-    }
-
-    #[test]
-    fn a_placement_said_already_or_a_formula_of_its_own_is_kept() {
-        // 1 placeable, 2 routable, 4 neither, and their sums: a choice made already.
-        for held in [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 9.0, 10.0, 12.0, 14.0] {
-            assert_eq!(lack(held, false, 0.0, false), None, "ObjType {held}");
-        }
-        assert_eq!(lack(0.0, true, 0.0, false), None, "a formula of its own in ObjType");
-    }
-
-    #[test]
-    fn glue_type_is_written_only_where_it_reads_zero_and_holds_no_formula() {
-        assert_eq!(lack(0.0, false, 4.0, false), Some(Lack { obj_type: 2, glue_type: false }), "4 forbids dynamic glue: a choice kept");
-        assert_eq!(lack(0.0, false, 2.0, false), Some(Lack { obj_type: 2, glue_type: false }), "2 already");
-        assert_eq!(lack(0.0, false, 0.0, true), Some(Lack { obj_type: 2, glue_type: false }), "a formula of its own");
-    }
-
-    #[test]
-    fn a_new_connector_holds_two_plain_cells_of_two() {
-        let cells = new_cells();
-        assert_eq!(cells.iter().map(|(name, _)| *name).collect::<Vec<_>>(), ["ObjType", "GlueType"]);
-        for (name, cell) in cells {
-            assert!(matches!(cell.formula, FormulaSlot::Absent), "{name}");
-            assert_eq!((cell.value.as_ref().and_then(Value::number), cell.unit.as_deref()), (Some(2.0), None), "{name}");
-        }
-    }
-
-    #[test]
-    fn the_dress_gives_what_is_lacked_and_nothing_else() {
-        let shape = Shape::new(4);
-        let dressed = dressed(&shape, Lack { obj_type: 10, glue_type: false }).unwrap();
-        assert_eq!(dressed.sheet.cell("ObjType").and_then(|c| c.value.as_ref()).and_then(Value::number), Some(10.0));
-        assert!(dressed.sheet.cell("GlueType").is_none());
-    }
 }

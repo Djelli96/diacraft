@@ -21,6 +21,16 @@ use crate::term::When;
 /// The most characters of an argument an error repeats.
 const MOST_SHOWN: usize = 64;
 
+/// The farthest `--move` goes in either direction, in inches: a number no page could use is a typing mistake.
+pub const MAX_MOVE: f64 = 1_000_000.0;
+
+/// The most pixels to the inch `--dpi` takes: the renderer's own limits (16,384 pixels a side, 64 million in all) stop a larger picture
+/// of a larger page, and this stops a number that no page could use.
+pub const MAX_DPI: f64 = 2400.0;
+
+/// The default `--cap`: five files a source.
+pub const DEFAULT_CAP: usize = 5;
+
 /// The faces a command measures and draws text in (`--bundled-fonts`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FontChoice {
@@ -150,89 +160,6 @@ pub enum Via {
     Diacraft,
 }
 
-/// The salted edits of `roundtrip --via diacraft --edit` (plan ruling NP13). Each acts on the first shape of the first page that has one, as `--move` picks it, and each has one
-/// command and fixed numbers, so that the same file gets the same edit on every run and every machine.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EditKind {
-    /// A cell written: `shape.format` with a line weight of 1.23 points.
-    Cell,
-    /// A move: `shape.move` by 0.125 inch right and up.
-    Move,
-    /// A retext: `shape.set_text` with the text `salt`.
-    Retext,
-    /// A delete: `shape.delete`.
-    Delete,
-    /// A new shape: `shape.drop` of the master `rectangle` at the page's centre.
-    Add,
-}
-
-impl EditKind {
-    /// Every kind, in the order the help lists them.
-    pub const ALL: [EditKind; 5] = [EditKind::Cell, EditKind::Move, EditKind::Retext, EditKind::Delete, EditKind::Add];
-
-    /// The word that names the kind on the command line and in the report.
-    pub fn word(self) -> &'static str {
-        match self {
-            EditKind::Cell => "cell",
-            EditKind::Move => "move",
-            EditKind::Retext => "retext",
-            EditKind::Delete => "delete",
-            EditKind::Add => "add",
-        }
-    }
-
-    /// The kind a word names: exactly, in lower case.
-    pub fn of(word: &str) -> Option<EditKind> {
-        EditKind::ALL.into_iter().find(|kind| kind.word() == word)
-    }
-}
-
-/// The farthest `--move` goes in either direction, in inches: a number no page could use is a typing mistake.
-pub const MAX_MOVE: f64 = 1_000_000.0;
-
-/// The file formats `export` writes, by the extension of `--out`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Format {
-    Png,
-    Svg,
-    Pdf,
-    /// A presentation: a slide for each page of the drawing, or for the one `--page` names.
-    Pptx,
-    /// A web page: every page of the drawing (or the one `--page` names) as inline SVG in one file. `convert` does not write it.
-    Html,
-    /// One page as an Excalidraw scene, alone or inside its picture.
-    Excalidraw(ExcalidrawExport),
-}
-
-impl Format {
-    /// The format an output path's extension names, in any case; `None` for any other.
-    pub fn of(path: &str) -> Option<Format> {
-        if let Some(scene) = ExcalidrawExport::of_path(std::path::Path::new(path)) {
-            return Some(Format::Excalidraw(scene));
-        }
-        let extension = std::path::Path::new(path).extension()?.to_str()?;
-        match extension.to_ascii_lowercase().as_str() {
-            "png" => Some(Format::Png),
-            "svg" => Some(Format::Svg),
-            "pdf" => Some(Format::Pdf),
-            "html" | "htm" => Some(Format::Html),
-            "pptx" => Some(Format::Pptx),
-            _ => None,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Format::Png => "png",
-            Format::Svg => "svg",
-            Format::Pdf => "pdf",
-            Format::Html => "html",
-            Format::Pptx => "pptx",
-            Format::Excalidraw(scene) => scene.extension(),
-        }
-    }
-}
-
 /// What `export` was asked.
 #[derive(Debug, PartialEq)]
 pub struct ExportArgs {
@@ -252,10 +179,6 @@ pub struct ExportArgs {
     pub transparent: bool,
 }
 
-/// The most pixels to the inch `--dpi` takes: the renderer's own limits (16,384 pixels a side, 64 million in all) stop a larger picture
-/// of a larger page, and this stops a number that no page could use.
-pub const MAX_DPI: f64 = 2400.0;
-
 /// What `oracle` was asked.
 #[derive(Debug, PartialEq)]
 pub struct OracleArgs {
@@ -270,9 +193,6 @@ pub struct OracleArgs {
     /// `--cap N`: the most files one source adds to the capped figure.
     pub cap: usize,
 }
-
-/// The default `--cap`: five files a source.
-pub const DEFAULT_CAP: usize = 5;
 
 /// Which backend `mcp` serves.
 #[derive(Debug, PartialEq)]
@@ -318,6 +238,11 @@ pub enum ManArgs {
     Page(String),
 }
 
+/// The options of a picture: the page, the pixels to the inch and the text, each checked as it is read.
+struct PictureOptions {
+    page: Option<usize>,
+    dpi: Option<f64>,
+    text: Option<String>,
 /// Reads the command line (without the program name). `--bundled-fonts` is an option of the commands that set text (`mcp`, `run`, `export`,
 /// `roundtrip` and `convert` to a picture); `oracle` has the faces of its own machine, which its report names, and `commands` sets none.
 ///
@@ -495,11 +420,6 @@ fn text_value(value: &str) -> Result<&str, String> {
     if matches!(value, "text" | "outlines") { Ok(value) } else { Err("--text must be `text` or `outlines`".to_owned()) }
 }
 
-/// The options of a picture: the page, the pixels to the inch and the text, each checked as it is read.
-struct PictureOptions {
-    page: Option<usize>,
-    dpi: Option<f64>,
-    text: Option<String>,
 }
 
 fn picture_options(sub: &ArgMatches) -> Result<PictureOptions, String> {

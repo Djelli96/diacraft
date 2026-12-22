@@ -24,17 +24,27 @@ pub(crate) const MAX_INDEX_BYTES: usize = 256;
 /// The longest name, in bytes: the scan for its end stops here, and a quoted name (`'Left-Door'`, an index in quotes) may be no longer.
 pub(crate) const MAX_NAME_BYTES: usize = 1024;
 
+/// The word forms of the exact comparisons, and the underscored ones, read in any case.
+const WORD_OPERATORS: [(&str, BinaryOp); 12] = [
+    ("_LT_", BinaryOp::ExactLt),
+    ("_LE_", BinaryOp::ExactLe),
+    ("_GT_", BinaryOp::ExactGt),
+    ("_GE_", BinaryOp::ExactGe),
+    ("_EQ_", BinaryOp::ExactEq),
+    ("_NE_", BinaryOp::ExactNe),
+    ("LT", BinaryOp::ExactLt),
+    ("LE", BinaryOp::ExactLe),
+    ("GT", BinaryOp::ExactGt),
+    ("GE", BinaryOp::ExactGe),
+    ("EQ", BinaryOp::ExactEq),
+    ("NE", BinaryOp::ExactNe),
+];
 /// A parsed expression and the depth of the tree it roots (a leaf is 1).
 pub(crate) struct Node {
     pub expr: Expr,
     pub depth: usize,
 }
 
-/// What [`crate::reference_spans`] has the parser note as it reads: where each reference and each part of a path sits in the source. A parse that notes nothing
-/// (every parse but that one) holds none and pays for none of it.
-#[derive(Default, Clone)]
-pub(crate) struct Recorder {
-    /// One slot for each name chain begun, in the order they began; the slot is filled when what was read is a reference (a call and a `TRUE` leave it empty).
     refs: Vec<Option<RefSpan>>,
     /// The segments of the path being read.
     segments: Vec<SegmentSpan>,
@@ -42,21 +52,7 @@ pub(crate) struct Recorder {
     last_path: Vec<SegmentSpan>,
     /// The quoted names that begin a qualifier, listed for [`crate::quoted_qualifiers`] alone.
     quoted: Option<Vec<QuotedQualifier>>,
-}
-
-impl Recorder {
-    /// Lists the quoted name that begins `part`, a path that a `!` follows, with the qualifiers `before` it: when a list is asked for and no qualifier before it is a call.
     fn note_quoted(&mut self, before: &[Qualifier], part: &[Segment]) {
-        let (Some(list), Some(first)) = (self.quoted.as_mut(), self.last_path.first()) else { return };
-        if before.iter().any(|q| matches!(q, Qualifier::Call { .. })) {
-            return;
-        }
-        let mut chain = before.to_vec();
-        chain.push(Qualifier::Path(part.to_vec()));
-        list.push(QuotedQualifier { name: first.name.clone(), chain });
-    }
-}
-
 pub(crate) struct Parser<'a> {
     src: &'a str,
     pos: usize,
@@ -76,78 +72,6 @@ pub(crate) struct Parser<'a> {
     looked: usize,
 }
 
-/// Parses `source` as a formula: one leading `=` is allowed. At most `budget` nodes, and never more than `MAX_NODES`.
-pub(crate) fn parse(source: &str, budget: usize) -> Result<Expr, ParseError> {
-    read(source, budget, None).map(|(expr, _)| expr)
-}
-
-/// Parses `source` as [`parse`] does, with the limits of the crate, noting in `rec` what it asks for.
-fn parse_noting(source: &str, rec: Recorder) -> Result<Recorder, ParseError> {
-    read(source, MAX_NODES, Some(rec)).map(|(_, rec)| rec.unwrap_or_default())
-}
-
-/// Reads `source` once as a formula has always been read and, when that fails and the text holds a `!`, once more with the bare names of `bare.rs`. A
-/// text that parses the first time is read no other way, so no formula that parsed changes. When both fail the error that reached further is the one given.
-fn read(source: &str, budget: usize, rec: Option<Recorder>) -> Result<(Expr, Option<Recorder>), ParseError> {
-    if source.len() > MAX_SOURCE_BYTES {
-        return Err(ParseError { kind: ParseErrorKind::TooLong, offset: MAX_SOURCE_BYTES });
-    }
-    let mut first = Parser::new(source, budget, rec.clone(), false);
-    let refused = match first.formula() {
-        Ok(expr) => return Ok((expr, first.rec)),
-        Err(e) => e,
-    };
-    let limit = matches!(refused.kind, ParseErrorKind::Empty | ParseErrorKind::TooDeep | ParseErrorKind::TooManyNodes);
-    if limit || !source.contains('!') {
-        return Err(refused);
-    }
-    let mut second = Parser::new(source, budget, rec, true);
-    match second.formula() {
-        Ok(expr) => Ok((expr, second.rec)),
-        Err(e) if e.offset > refused.offset => Err(e),
-        Err(_) => Err(refused),
-    }
-}
-
-/// Parses `source` as [`parse`] does, with the limits of the crate, and gives where each cell reference sits in it, in the order they begin.
-pub(crate) fn parse_spans(source: &str) -> Result<Vec<RefSpan>, ParseError> {
-    Ok(parse_noting(source, Recorder::default())?.refs.into_iter().flatten().collect())
-}
-
-/// Parses `source` as [`parse`] does, with the limits of the crate, and gives each quoted name that begins a qualifier, in the order of the text.
-pub(crate) fn parse_quoted(source: &str) -> Result<Vec<QuotedQualifier>, ParseError> {
-    Ok(parse_noting(source, Recorder { quoted: Some(Vec::new()), ..Recorder::default() })?.quoted.unwrap_or_default())
-}
-
-pub(crate) fn is_name_start(c: char) -> bool {
-    c.is_alphabetic() || c == '_'
-}
-
-pub(crate) fn is_name_char(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
-/// How tightly an operator binds: the rank of R12 turned round, so that the loop of [`Parser::binary`] can compare. `^` is 6 and
-/// the equalities are 1.
-fn tightness(op: BinaryOp) -> u8 {
-    9 - op.rank()
-}
-
-/// The word forms of the exact comparisons, and the underscored ones, read in any case.
-const WORD_OPERATORS: [(&str, BinaryOp); 12] = [
-    ("_LT_", BinaryOp::ExactLt),
-    ("_LE_", BinaryOp::ExactLe),
-    ("_GT_", BinaryOp::ExactGt),
-    ("_GE_", BinaryOp::ExactGe),
-    ("_EQ_", BinaryOp::ExactEq),
-    ("_NE_", BinaryOp::ExactNe),
-    ("LT", BinaryOp::ExactLt),
-    ("LE", BinaryOp::ExactLe),
-    ("GT", BinaryOp::ExactGt),
-    ("GE", BinaryOp::ExactGe),
-    ("EQ", BinaryOp::ExactEq),
-    ("NE", BinaryOp::ExactNe),
-];
 
 impl<'a> Parser<'a> {
     /// A parser at the start of `src`. `bare` is the second reading of a text (`bare.rs`).
@@ -367,6 +291,63 @@ impl<'a> Parser<'a> {
         self.skip_ws();
         if self.eat(')') { Ok(inner) } else { self.fail(ParseErrorKind::ExpectedCloseParen) }
     }
+}
+
+/// Parses `source` as a formula: one leading `=` is allowed. At most `budget` nodes, and never more than `MAX_NODES`.
+pub(crate) fn parse(source: &str, budget: usize) -> Result<Expr, ParseError> {
+    read(source, budget, None).map(|(expr, _)| expr)
+}
+
+/// Parses `source` as [`parse`] does, with the limits of the crate, noting in `rec` what it asks for.
+fn parse_noting(source: &str, rec: Recorder) -> Result<Recorder, ParseError> {
+    read(source, MAX_NODES, Some(rec)).map(|(_, rec)| rec.unwrap_or_default())
+}
+
+/// Reads `source` once as a formula has always been read and, when that fails and the text holds a `!`, once more with the bare names of `bare.rs`. A
+/// text that parses the first time is read no other way, so no formula that parsed changes. When both fail the error that reached further is the one given.
+fn read(source: &str, budget: usize, rec: Option<Recorder>) -> Result<(Expr, Option<Recorder>), ParseError> {
+    if source.len() > MAX_SOURCE_BYTES {
+        return Err(ParseError { kind: ParseErrorKind::TooLong, offset: MAX_SOURCE_BYTES });
+    }
+    let mut first = Parser::new(source, budget, rec.clone(), false);
+    let refused = match first.formula() {
+        Ok(expr) => return Ok((expr, first.rec)),
+        Err(e) => e,
+    };
+    let limit = matches!(refused.kind, ParseErrorKind::Empty | ParseErrorKind::TooDeep | ParseErrorKind::TooManyNodes);
+    if limit || !source.contains('!') {
+        return Err(refused);
+    }
+    let mut second = Parser::new(source, budget, rec, true);
+    match second.formula() {
+        Ok(expr) => Ok((expr, second.rec)),
+        Err(e) if e.offset > refused.offset => Err(e),
+        Err(_) => Err(refused),
+    }
+}
+
+/// Parses `source` as [`parse`] does, with the limits of the crate, and gives where each cell reference sits in it, in the order they begin.
+pub(crate) fn parse_spans(source: &str) -> Result<Vec<RefSpan>, ParseError> {
+    Ok(parse_noting(source, Recorder::default())?.refs.into_iter().flatten().collect())
+}
+
+/// Parses `source` as [`parse`] does, with the limits of the crate, and gives each quoted name that begins a qualifier, in the order of the text.
+pub(crate) fn parse_quoted(source: &str) -> Result<Vec<QuotedQualifier>, ParseError> {
+    Ok(parse_noting(source, Recorder { quoted: Some(Vec::new()), ..Recorder::default() })?.quoted.unwrap_or_default())
+}
+
+pub(crate) fn is_name_start(c: char) -> bool {
+    c.is_alphabetic() || c == '_'
+}
+
+pub(crate) fn is_name_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// How tightly an operator binds: the rank of R12 turned round, so that the loop of [`Parser::binary`] can compare. `^` is 6 and
+/// the equalities are 1.
+fn tightness(op: BinaryOp) -> u8 {
+    9 - op.rank()
 }
 
 #[cfg(test)]

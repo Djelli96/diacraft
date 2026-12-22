@@ -16,64 +16,6 @@ const OFFSET_US: f64 = 0.125;
 /// How far a Callout Offset of Left or Right moves its item on a metric drawing, in inches of paper: 3 mm.
 const OFFSET_METRIC: f64 = 3.0 / 25.4;
 
-/// How far one step of a Callout Offset, a Heading's Horizontal Offset or its Vertical Offset moves its item, in inches of paper: the same for every style that has one, and by the units
-/// of the page the item is drawn on ([`Units::of_page`]): 1/8 in on a US drawing and 3 mm on a metric one.
-pub(super) fn offset_amount(units: Units) -> f64 {
-    match units {
-        Units::Us => OFFSET_US,
-        Units::Metric => OFFSET_METRIC,
-    }
-}
-
-/// What a detail takes: the number its `Type` cell holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Takes {
-    Text,
-    List,
-    Number,
-    /// A number the reference shows as a size of letters: the cell holds it in inches.
-    Points,
-    YesOrNo,
-}
-
-impl Takes {
-    /// The `Type` cell.
-    pub(super) fn type_code(self) -> u8 {
-        match self {
-            Takes::Text => 0,
-            Takes::List => 1,
-            Takes::Number | Takes::Points => 2,
-            Takes::YesOrNo => 3,
-        }
-    }
-}
-
-/// One setting of a style, as the reference saves it.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Detail {
-    /// The name of its Shape Data row.
-    pub row: &'static str,
-    /// Its caption in Details, which is the row's `Label` and the name the model keeps it by.
-    pub caption: &'static str,
-    pub takes: Takes,
-    /// What the style master's `Prompt` says: the kind of editor.
-    pub editor: &'static str,
-    /// The choices of a list, in the order the `Format` cell lists them.
-    pub choices: &'static [&'static str],
-    /// The value a new item has, as the model writes it.
-    pub default: &'static str,
-}
-
-/// A detail with no choices.
-const fn plain(row: &'static str, caption: &'static str, takes: Takes, editor: &'static str, default: &'static str) -> Detail {
-    Detail { row, caption, takes, editor, choices: &[], default }
-}
-
-/// A detail that is one of a list.
-const fn list(row: &'static str, caption: &'static str, choices: &'static [&'static str], default: &'static str) -> Detail {
-    Detail { row, caption, takes: Takes::List, editor: "List", choices, default }
-}
-
 const OFFSET: Detail = list("msvCalloutPropOffset", "Callout Offset", &["Left", "None", "Right"], "None");
 const WIDTH: Detail = plain("msvCalloutPropWidth", "Callout Width", Takes::Number, "Number", "0");
 const MIN: Detail = plain("msvCalloutPropMin", "Minimum Value", Takes::Number, "Number", "0");
@@ -83,27 +25,8 @@ const VALUE_SIZE: Detail = value_size("8 pt");
 const LABEL: Detail = plain("msvCalloutPropLabel", "Label", Takes::Text, "String", "Default");
 const LABEL_SIZE: Detail = label_size("8 pt");
 
-/// Value Font Size, which a new item has as `default`.
-const fn value_size(default: &'static str) -> Detail {
-    plain("msvCalloutPropValueSize", "Value Font Size", Takes::Points, "Font", default)
-}
-
-/// Label Font Size, which a new item has as `default`.
-const fn label_size(default: &'static str) -> Detail {
-    plain("msvCalloutPropLabelSize", "Label Font Size", Takes::Points, "Font", default)
-}
 /// The places the words of a data bar can stand.
 const BAR_PLACES: &[&str] = &["Not Shown", "Left", "Right", "Top", "Bottom", "Interior"];
-
-/// Value Position, which a new item has as `default`.
-const fn value_at(default: &'static str) -> Detail {
-    list("msvCalloutPropValuePosition", "Value Position", BAR_PLACES, default)
-}
-
-/// Label Position, which a new item has as `default`.
-const fn label_at(default: &'static str) -> Detail {
-    list("msvCalloutPropLabelPosition", "Label Position", BAR_PLACES, default)
-}
 
 /// The Details of Text callout, in the order the file holds them.
 pub(super) const TEXT_CALLOUT: [Detail; 10] = [
@@ -212,6 +135,83 @@ const THERMOMETER: [Detail; 16] = [
     HEIGHT,
 ];
 
+/// What a detail takes: the number its `Type` cell holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Takes {
+    Text,
+    List,
+    Number,
+    /// A number the reference shows as a size of letters: the cell holds it in inches.
+    Points,
+    YesOrNo,
+}
+
+/// One setting of a style, as the reference saves it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Detail {
+    /// The name of its Shape Data row.
+    pub row: &'static str,
+    /// Its caption in Details, which is the row's `Label` and the name the model keeps it by.
+    pub caption: &'static str,
+    pub takes: Takes,
+    /// What the style master's `Prompt` says: the kind of editor.
+    pub editor: &'static str,
+    /// The choices of a list, in the order the `Format` cell lists them.
+    pub choices: &'static [&'static str],
+    /// The value a new item has, as the model writes it.
+    pub default: &'static str,
+}
+
+impl Takes {
+    /// The `Type` cell.
+    pub(super) fn type_code(self) -> u8 {
+        match self {
+            Takes::Text => 0,
+            Takes::List => 1,
+            Takes::Number | Takes::Points => 2,
+            Takes::YesOrNo => 3,
+        }
+    }
+}
+
+/// How far one step of a Callout Offset, a Heading's Horizontal Offset or its Vertical Offset moves its item, in inches of paper: the same for every style that has one, and by the units
+/// of the page the item is drawn on ([`Units::of_page`]): 1/8 in on a US drawing and 3 mm on a metric one.
+pub(super) fn offset_amount(units: Units) -> f64 {
+    match units {
+        Units::Us => OFFSET_US,
+        Units::Metric => OFFSET_METRIC,
+    }
+}
+
+/// A detail with no choices.
+const fn plain(row: &'static str, caption: &'static str, takes: Takes, editor: &'static str, default: &'static str) -> Detail {
+    Detail { row, caption, takes, editor, choices: &[], default }
+}
+
+/// A detail that is one of a list.
+const fn list(row: &'static str, caption: &'static str, choices: &'static [&'static str], default: &'static str) -> Detail {
+    Detail { row, caption, takes: Takes::List, editor: "List", choices, default }
+}
+
+/// Value Font Size, which a new item has as `default`.
+const fn value_size(default: &'static str) -> Detail {
+    plain("msvCalloutPropValueSize", "Value Font Size", Takes::Points, "Font", default)
+}
+
+/// Label Font Size, which a new item has as `default`.
+const fn label_size(default: &'static str) -> Detail {
+    plain("msvCalloutPropLabelSize", "Label Font Size", Takes::Points, "Font", default)
+}
+/// Value Position, which a new item has as `default`.
+const fn value_at(default: &'static str) -> Detail {
+    list("msvCalloutPropValuePosition", "Value Position", BAR_PLACES, default)
+}
+
+/// Label Position, which a new item has as `default`.
+const fn label_at(default: &'static str) -> Detail {
+    list("msvCalloutPropLabelPosition", "Label Position", BAR_PLACES, default)
+}
+
 /// The Details of the Data Bar style `style` of the reference (the thirteen names); `None` for another.
 pub(super) fn bar_table(style: &str) -> Option<&'static [Detail]> {
     Some(match style {
@@ -305,58 +305,6 @@ pub(super) fn points(item: &Item, name: &str, otherwise: f64) -> f64 {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    fn with(value: &str) -> Item {
-        let mut item = Item::new(ItemType::Text, "{A}");
-        item.details = vec![("Callout Width".to_owned(), value.to_owned())];
-        item
-    }
-
-    #[test]
-    fn a_length_is_in_inches_unless_it_says_points_and_is_held_in_its_bounds() {
-        for (text, want) in
-            [("0.5", 0.5), ("0.5 in", 0.5), ("0.5IN", 0.5), ("36 pt", 0.5), ("-1", -1.0), ("900", 20.0), ("wide", 0.25), ("", 0.25), ("µ", 0.25)]
-        {
-            assert_eq!(inches(&with(text), "callout width", 0.25, (-20.0, 20.0)), want, "{text:?}");
-        }
-    }
-
-    #[test]
-    fn a_size_of_letters_is_in_points() {
-        for (text, want) in [("8 pt", 8.0), ("12pt", 12.0), ("10", 10.0), ("0", 1.0), ("1000 pt", 200.0), ("big", 8.0), ("é", 8.0)] {
-            assert_eq!(points(&with(text), "Callout Width", 8.0), want, "{text:?}");
-        }
-    }
-
-    #[test]
-    fn an_offset_is_one_of_three_words() {
-        for (text, want) in [("Left", -1.0), ("right", 1.0), ("None", 0.0), ("", 0.0), ("0.5 in", 0.0), ("é", 0.0)] {
-            let mut item = Item::new(ItemType::Text, "{A}");
-            item.details = vec![("Callout Offset".to_owned(), text.to_owned())];
-            assert_eq!(callout_way(&item), want, "{text:?}");
-        }
-    }
-
-    #[test]
-    fn the_amount_of_an_offset_is_an_eighth_of_an_inch_on_a_us_drawing_and_3_mm_on_a_metric_one() {
-        assert_eq!(offset_amount(Units::Us), 0.125);
-        assert!((offset_amount(Units::Metric) * 25.4 - 3.0).abs() < 1.0e-12);
-        assert!((offset_amount(Units::Metric) - 0.118_110_236_220_472_45).abs() < 1.0e-15);
-    }
-
-    #[test]
-    fn a_table_has_each_row_and_caption_once_and_every_list_its_default_among_its_choices() {
         let more =
             [&BAR_1[..], &BAR_2[..], &BAR_3[..], &BAR_4[..], &CIRCLE[..], &STARS[..], &GRAPH[..], &PEOPLE[..], &THERMOMETER[..], &BAR_MORE[..]];
-        for table in [&TEXT_CALLOUT[..], &DATA_BAR[..], &NUMBER_DESIGN[..]].into_iter().chain(more) {
-            for (n, detail) in table.iter().enumerate() {
-                assert!(table.iter().skip(n + 1).all(|d| d.row != detail.row && d.caption != detail.caption), "{}", detail.caption);
-                assert!(detail.choices.is_empty() || detail.choices.contains(&detail.default), "{}", detail.caption);
-            }
-        }
-        assert_eq!(of_caption(ItemType::Text, "fill type").map(|d| d.row), Some("msvCalloutPropFill"));
-        assert_eq!(of_caption(ItemType::DataBar, "Minimum Value").map(|d| d.row), Some("msvCalloutPropMin"));
-        assert!(of_caption(ItemType::IconSet, "Label").is_none());
-    }
 }

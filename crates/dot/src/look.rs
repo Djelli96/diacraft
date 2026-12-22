@@ -20,6 +20,12 @@ use crate::limits::MAX_POINT_SIZE;
 use crate::notes::{Notes, class};
 use crate::style::{Dash, Style};
 use crate::value::number;
+/// The weight of a line the file says nothing of, in points.
+const USUAL_WEIGHT: f64 = 1.0;
+
+/// The size of text the file says nothing of, in points.
+const USUAL_SIZE: f64 = 14.0;
+
 
 /// A line: its colour, its dashes, or `None` for no line, and its weight in points.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,12 +43,6 @@ pub struct Letters {
     pub size: f64,
     pub colour: Rgba,
 }
-
-/// The weight of a line the file says nothing of, in points.
-const USUAL_WEIGHT: f64 = 1.0;
-
-/// The size of text the file says nothing of, in points.
-const USUAL_SIZE: f64 = 14.0;
 
 /// The number attribute `name` holds, from `least` up: a smaller one is raised to it. `None` when it is not set, or is no number or one past `most`, which is counted.
 fn measure(attributes: &Attributes, name: &str, (least, most): (f64, f64), notes: &mut Notes) -> Option<f64> {

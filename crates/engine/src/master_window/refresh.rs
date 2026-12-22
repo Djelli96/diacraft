@@ -23,41 +23,11 @@ use crate::draw::{Problem, shape_mut};
 use crate::stencil::MAX_LISTED_MEMBERS;
 use crate::stencil::document_stencil::MAX_SCANNED_SHAPES;
 
-/// The refusal of an update past a cap, in the words of the limits: it names the master.
-pub(super) fn too_many(master: &Master) -> Problem {
-    Problem::failed(format!("Updating {} would change too many shapes at once: nothing was changed.", title_of(master)))
-}
-
 /// The words of an update when an instance of the master holds another instance of it.
 pub(super) const NESTED: &str = "An instance of this master holds another instance of it: take one out of the other, then update.";
 
 /// The kinds of the shapes of the old master, by `ID`: the most shapes read.
 const MOST_KINDS: usize = MAX_LISTED_MEMBERS * 2;
-
-/// Whether a member of an instance has a `Master` of its own: it is a shape of another scope, which an update leaves as it is, with nothing inside it looked at.
-fn foreign(member: &Shape) -> bool {
-    member.master.is_some()
-}
-
-/// The shape of the master that a member of an instance stands for, if it stands for one: not one with a `Master` of its own ([`foreign`]).
-fn stands_for(member: &Shape) -> Option<u32> {
-    if foreign(member) { None } else { member.master_shape }
-}
-
-/// The `ID`s of the shapes of `list`, at any depth.
-fn ids_in(list: &ShapeList) -> HashSet<u32> {
-    let mut ids = HashSet::new();
-    let mut work: Vec<(&ShapeList, usize)> = vec![(list, 1)];
-    while let Some((list, depth)) = work.pop() {
-        for member in list.iter() {
-            ids.insert(member.id);
-            if depth < MAX_SHAPE_DEPTH && !member.children.is_empty() {
-                work.push((&member.children, depth + 1));
-            }
-        }
-    }
-    ids
-}
 
 /// The members of an instance that an update takes away, and the ones inside them that it does not.
 #[derive(Debug, Default)]
@@ -68,171 +38,11 @@ struct Departing {
     stays: Vec<u32>,
 }
 
-/// The `ID`s of the shapes inside `member`, at any depth, that are in `kept`.
-fn stays_in(member: &Shape, kept: &HashSet<u32>, out: &mut Vec<u32>) {
-    let mut work: Vec<(&ShapeList, usize)> = vec![(&member.children, 1)];
-    while let Some((list, depth)) = work.pop() {
-        for inside in list.iter() {
-            if kept.contains(&inside.id) {
-                out.push(inside.id);
-            }
-            if depth < MAX_SHAPE_DEPTH && !inside.children.is_empty() {
-                work.push((&inside.children, depth + 1));
-            }
-        }
-    }
-}
-
-/// What an update takes away of `old`: the outermost members whose `ID` is not in `kept`, by their places from the instance, in document order, and the members inside them that are in `kept`.
-/// Only the outermost are listed, since the members inside one go with it, except those that stay.
-fn leaving_of(old: &ShapeList, kept: &HashSet<u32>) -> Departing {
-    let mut out = Departing::default();
-    let mut stack: Vec<(&ShapeList, usize)> = vec![(old, 0)];
-    while let Some(frame) = stack.last_mut() {
-        let (list, at) = *frame;
-        let Some(member) = list.get(at) else {
-            stack.pop();
-            continue;
-        };
-        frame.1 = at.saturating_add(1);
-        if !kept.contains(&member.id) {
-            out.paths.push(stack.iter().map(|(_, next)| u32::try_from(next.saturating_sub(1)).unwrap_or(u32::MAX)).collect());
-            stays_in(member, kept, &mut out.stays);
-        } else if stack.len() < MAX_SHAPE_DEPTH && !member.children.is_empty() {
-            stack.push((&member.children, 0));
-        }
-    }
-    out
-}
-
-/// An instance of the master: its page and the places on the way down to it.
-#[derive(Clone, Debug)]
-pub(super) struct Located {
-    pub page: u32,
-    pub path: Vec<u32>,
-}
-
-impl Located {
-    fn at(&self) -> ShapeRef {
-        ShapeRef { owner: Owner::Page(self.page), path: self.path.clone() }
-    }
-}
-
-/// What the shapes of a master make of the instances of it.
-pub(super) struct Layout {
-    /// The kind of an instance: the master shape's when the master holds one shape, else a group.
-    pub kind: ShapeType,
-    /// The shapes the members stand for, as a list: the master shape's members, or the master's shapes. Empty when the master has more shapes than an instance lists.
-    pub source: ShapeList,
-    /// The shape the instance itself stands for, when the master holds one shape.
-    pub top: Option<u32>,
-}
-
-/// How many live shapes `list` holds, nested ones counted, counted no further than `cap + 1`.
-fn count(list: &ShapeList, cap: usize) -> usize {
-    let mut counted = 0_usize;
-    let mut work: Vec<(&ShapeList, usize)> = vec![(list, 1)];
-    while let Some((list, depth)) = work.pop() {
-        counted = counted.saturating_add(list.iter().filter(|c| !c.del).count());
-        if counted > cap {
-            return counted;
-        }
-        if depth < MAX_SHAPE_DEPTH {
-            work.extend(list.iter().filter(|c| !c.del && !c.children.is_empty()).map(|c| (&c.children, depth + 1)));
-        }
-    }
-    counted
-}
-
-impl Layout {
-    /// What instances of a master that holds `shapes` are. A master with more shapes than [`MAX_LISTED_MEMBERS`] is listed with no member, as a drop of it is.
-    pub(super) fn of(shapes: &ShapeList) -> Layout {
-        let live: Vec<&Arc<Shape>> = shapes.iter().filter(|s| !s.del).collect();
-        match live.as_slice() {
-            [one] => {
-                let listed = count(&one.children, MAX_LISTED_MEMBERS) <= MAX_LISTED_MEMBERS;
-                Layout { kind: one.kind.clone(), source: if listed { one.children.clone() } else { ShapeList::new() }, top: Some(one.id) }
-            }
-            _ => {
-                let listed = count(shapes, MAX_LISTED_MEMBERS) <= MAX_LISTED_MEMBERS;
-                Layout { kind: ShapeType::Group, source: if listed { shapes.clone() } else { ShapeList::new() }, top: None }
-            }
-        }
-    }
-}
-
-/// The kinds of the shapes of a master, by `ID`, the first of an `ID` counted, for the shapes of the first [`MOST_KINDS`].
-fn kinds_of(shapes: &ShapeList) -> HashMap<u32, ShapeType> {
-    let mut kinds = HashMap::new();
-    let mut work: Vec<(&ShapeList, usize)> = vec![(shapes, 1)];
-    while let Some((list, depth)) = work.pop() {
-        for shape in list.iter().filter(|s| !s.del) {
-            if kinds.len() >= MOST_KINDS {
-                return kinds;
-            }
-            kinds.entry(shape.id).or_insert_with(|| shape.kind.clone());
-            if depth < MAX_SHAPE_DEPTH && !shape.children.is_empty() {
-                work.push((&shape.children, depth + 1));
-            }
-        }
-    }
-    kinds
-}
-
 /// The instances found so far and the shapes read to find them.
 #[derive(Default)]
 struct Walk {
     found: Vec<Located>,
     read: usize,
-}
-
-/// Walks one page for the instances of `master`, adding them to `walk`.
-fn walk_page(page: &Page, master: &Master, caps: &UpdateCaps, walk: &mut Walk) -> Result<(), Problem> {
-    let mut stack: Vec<(&ShapeList, usize)> = vec![(&page.shapes, 0)];
-    // The depth of the frame holding the members of the instance the walk is inside, if it is inside one.
-    let mut inside: Option<usize> = None;
-    while let Some(frame) = stack.last_mut() {
-        let (list, at) = *frame;
-        let Some(shape) = list.get(at) else {
-            stack.pop();
-            continue;
-        };
-        frame.1 = at.saturating_add(1);
-        if inside.is_some_and(|depth| stack.len() < depth) {
-            inside = None;
-        }
-        walk.read = walk.read.saturating_add(1);
-        if walk.read > MAX_SCANNED_SHAPES {
-            return Err(Problem::failed("The drawing is too large to look for the instances of the master: nothing was changed."));
-        }
-        if !shape.del && shape.master == Some(master.id) {
-            if inside.is_some() {
-                return Err(Problem::failed(NESTED));
-            }
-            if walk.found.len() >= caps.instances {
-                return Err(too_many(master));
-            }
-            let mut path: Vec<u32> =
-                stack[..stack.len().saturating_sub(1)].iter().map(|(_, next)| u32::try_from(next.saturating_sub(1)).unwrap_or(u32::MAX)).collect();
-            path.push(u32::try_from(at).unwrap_or(u32::MAX));
-            walk.found.push(Located { page: page.id, path });
-            inside = Some(stack.len().saturating_add(1));
-        }
-        if stack.len() < MAX_SHAPE_DEPTH && !shape.children.is_empty() {
-            stack.push((&shape.children, 0));
-        }
-    }
-    Ok(())
-}
-
-/// Every instance of the master `master` on the pages of `doc`, in the order of the document, found by a walk that reads no more than [`MAX_SCANNED_SHAPES`] shapes. An update past `caps`
-/// is refused in words.
-pub(super) fn find(doc: &Document, master: &Master, caps: &UpdateCaps) -> Result<Vec<Located>, Problem> {
-    let mut walk = Walk::default();
-    for page in doc.pages.iter() {
-        walk_page(page, master, caps, &mut walk)?;
-    }
-    Ok(walk.found)
 }
 
 /// The members of an instance as they are made again, and how many it adds and takes away.
@@ -253,6 +63,20 @@ struct Build<'a> {
     /// The `ID` the next new member is given.
     next: u32,
     added: usize,
+}
+
+/// How a page's `ID`s and shapes stand while the instances are planned.
+struct Start {
+    first: u32,
+    next: u32,
+    count: usize,
+}
+
+/// A shape of an instance that stands for a shape of the master.
+pub(super) struct Stands {
+    pub at: ShapeRef,
+    pub id: u32,
+    pub stands_for: u32,
 }
 
 impl Build<'_> {
@@ -330,6 +154,165 @@ impl Build<'_> {
     }
 }
 
+/// The refusal of an update past a cap, in the words of the limits: it names the master.
+pub(super) fn too_many(master: &Master) -> Problem {
+    Problem::failed(format!("Updating {} would change too many shapes at once: nothing was changed.", title_of(master)))
+}
+
+/// Whether a member of an instance has a `Master` of its own: it is a shape of another scope, which an update leaves as it is, with nothing inside it looked at.
+fn foreign(member: &Shape) -> bool {
+    member.master.is_some()
+}
+
+/// The shape of the master that a member of an instance stands for, if it stands for one: not one with a `Master` of its own ([`foreign`]).
+fn stands_for(member: &Shape) -> Option<u32> {
+    if foreign(member) { None } else { member.master_shape }
+}
+
+/// The `ID`s of the shapes of `list`, at any depth.
+fn ids_in(list: &ShapeList) -> HashSet<u32> {
+    let mut ids = HashSet::new();
+    let mut work: Vec<(&ShapeList, usize)> = vec![(list, 1)];
+    while let Some((list, depth)) = work.pop() {
+        for member in list.iter() {
+            ids.insert(member.id);
+            if depth < MAX_SHAPE_DEPTH && !member.children.is_empty() {
+                work.push((&member.children, depth + 1));
+            }
+        }
+    }
+    ids
+}
+
+/// The `ID`s of the shapes inside `member`, at any depth, that are in `kept`.
+fn stays_in(member: &Shape, kept: &HashSet<u32>, out: &mut Vec<u32>) {
+    let mut work: Vec<(&ShapeList, usize)> = vec![(&member.children, 1)];
+    while let Some((list, depth)) = work.pop() {
+        for inside in list.iter() {
+            if kept.contains(&inside.id) {
+                out.push(inside.id);
+            }
+            if depth < MAX_SHAPE_DEPTH && !inside.children.is_empty() {
+                work.push((&inside.children, depth + 1));
+            }
+        }
+    }
+}
+
+/// What an update takes away of `old`: the outermost members whose `ID` is not in `kept`, by their places from the instance, in document order, and the members inside them that are in `kept`.
+/// Only the outermost are listed, since the members inside one go with it, except those that stay.
+fn leaving_of(old: &ShapeList, kept: &HashSet<u32>) -> Departing {
+    let mut out = Departing::default();
+    let mut stack: Vec<(&ShapeList, usize)> = vec![(old, 0)];
+    while let Some(frame) = stack.last_mut() {
+        let (list, at) = *frame;
+        let Some(member) = list.get(at) else {
+            stack.pop();
+            continue;
+        };
+        frame.1 = at.saturating_add(1);
+        if !kept.contains(&member.id) {
+            out.paths.push(stack.iter().map(|(_, next)| u32::try_from(next.saturating_sub(1)).unwrap_or(u32::MAX)).collect());
+            stays_in(member, kept, &mut out.stays);
+        } else if stack.len() < MAX_SHAPE_DEPTH && !member.children.is_empty() {
+            stack.push((&member.children, 0));
+        }
+    }
+    out
+}
+
+pub(super) struct Located {
+    pub page: u32,
+    pub path: Vec<u32>,
+}
+
+impl Located {
+    fn at(&self) -> ShapeRef {
+pub(super) struct Layout {
+/// How many live shapes `list` holds, nested ones counted, counted no further than `cap + 1`.
+fn count(list: &ShapeList, cap: usize) -> usize {
+    let mut counted = 0_usize;
+    let mut work: Vec<(&ShapeList, usize)> = vec![(list, 1)];
+    while let Some((list, depth)) = work.pop() {
+        counted = counted.saturating_add(list.iter().filter(|c| !c.del).count());
+        if counted > cap {
+            return counted;
+        }
+        if depth < MAX_SHAPE_DEPTH {
+            work.extend(list.iter().filter(|c| !c.del && !c.children.is_empty()).map(|c| (&c.children, depth + 1)));
+        }
+    }
+    counted
+}
+
+    pub(super) fn of(shapes: &ShapeList) -> Layout {
+/// The kinds of the shapes of a master, by `ID`, the first of an `ID` counted, for the shapes of the first [`MOST_KINDS`].
+fn kinds_of(shapes: &ShapeList) -> HashMap<u32, ShapeType> {
+    let mut kinds = HashMap::new();
+    let mut work: Vec<(&ShapeList, usize)> = vec![(shapes, 1)];
+    while let Some((list, depth)) = work.pop() {
+        for shape in list.iter().filter(|s| !s.del) {
+            if kinds.len() >= MOST_KINDS {
+                return kinds;
+            }
+            kinds.entry(shape.id).or_insert_with(|| shape.kind.clone());
+            if depth < MAX_SHAPE_DEPTH && !shape.children.is_empty() {
+                work.push((&shape.children, depth + 1));
+            }
+        }
+    }
+    kinds
+}
+
+/// Walks one page for the instances of `master`, adding them to `walk`.
+fn walk_page(page: &Page, master: &Master, caps: &UpdateCaps, walk: &mut Walk) -> Result<(), Problem> {
+    let mut stack: Vec<(&ShapeList, usize)> = vec![(&page.shapes, 0)];
+    // The depth of the frame holding the members of the instance the walk is inside, if it is inside one.
+    let mut inside: Option<usize> = None;
+    while let Some(frame) = stack.last_mut() {
+        let (list, at) = *frame;
+        let Some(shape) = list.get(at) else {
+            stack.pop();
+            continue;
+        };
+        frame.1 = at.saturating_add(1);
+        if inside.is_some_and(|depth| stack.len() < depth) {
+            inside = None;
+        }
+        walk.read = walk.read.saturating_add(1);
+        if walk.read > MAX_SCANNED_SHAPES {
+            return Err(Problem::failed("The drawing is too large to look for the instances of the master: nothing was changed."));
+        }
+        if !shape.del && shape.master == Some(master.id) {
+            if inside.is_some() {
+                return Err(Problem::failed(NESTED));
+            }
+            if walk.found.len() >= caps.instances {
+                return Err(too_many(master));
+            }
+            let mut path: Vec<u32> =
+                stack[..stack.len().saturating_sub(1)].iter().map(|(_, next)| u32::try_from(next.saturating_sub(1)).unwrap_or(u32::MAX)).collect();
+            path.push(u32::try_from(at).unwrap_or(u32::MAX));
+            walk.found.push(Located { page: page.id, path });
+            inside = Some(stack.len().saturating_add(1));
+        }
+        if stack.len() < MAX_SHAPE_DEPTH && !shape.children.is_empty() {
+            stack.push((&shape.children, 0));
+        }
+    }
+    Ok(())
+}
+
+/// Every instance of the master `master` on the pages of `doc`, in the order of the document, found by a walk that reads no more than [`MAX_SCANNED_SHAPES`] shapes. An update past `caps`
+/// is refused in words.
+pub(super) fn find(doc: &Document, master: &Master, caps: &UpdateCaps) -> Result<Vec<Located>, Problem> {
+    let mut walk = Walk::default();
+    for page in doc.pages.iter() {
+        walk_page(page, master, caps, &mut walk)?;
+    }
+    Ok(walk.found)
+}
+
 /// Whether the members `old` already are the members `new` would make: each live shape of `new`, in order and at every depth, has a member that stands for it, and none of them has to change its
 /// kind. Members that stand for nothing are not compared.
 fn unchanged(old: &ShapeList, new: &ShapeList, kinds: &HashMap<u32, ShapeType>) -> bool {
@@ -374,8 +357,6 @@ fn rebuild(old: &ShapeList, source: &ShapeList, kinds: &HashMap<u32, ShapeType>,
 pub(super) struct Change {
     at: Located,
     kind: Option<ShapeType>,
-    /// The `ID` the first new member of the instance is given, when its members change. The members are made again from those the instance holds when the change is written, so that what
-    /// the update wrote to a member that stays (the glue of a connector that came off, a hold that was released) is kept.
     first_id: Option<u32>,
     /// The members the change takes away, and the ones inside them that stay.
     leaving: Departing,
@@ -384,60 +365,24 @@ pub(super) struct Change {
 impl Change {
     /// The page of the instance.
     pub(super) fn page(&self) -> u32 {
-        self.at.page
-    }
-
-    /// The places, from the top of the page, of the outermost members the change takes away.
     pub(super) fn takes_away(&self) -> impl Iterator<Item = Vec<u32>> + '_ {
-        self.leaving.paths.iter().map(|below| self.at.path.iter().chain(below).copied().collect())
-    }
-
-    /// The `ID`s of the members inside the ones the change takes away that stay.
     pub(super) fn stays(&self) -> &[u32] {
         &self.leaving.stays
     }
 }
-
-/// What an update does to the instances of the master, worked out before anything is written.
-#[derive(Default)]
 pub(super) struct Plan {
-    /// Every instance.
-    pub instances: Vec<Located>,
-    /// The instances that change.
     changes: Vec<Change>,
-    pub added: usize,
-    pub removed: usize,
-    /// For each page that got new members, the highest `ID` given on it.
-    pub highest: BTreeMap<u32, u32>,
-    /// The shape every instance stands for itself, when the master holds one shape.
-    pub top: Option<u32>,
-    /// For each page, the `ID`s of the instances on it.
-    pub touched: BTreeMap<u32, Vec<u32>>,
-    /// The shapes the members of an instance stand for after the update.
     source: ShapeList,
     /// The kinds the shapes of the old master had.
     kinds: HashMap<u32, ShapeType>,
 }
-
-/// The changes of the instances, handed over to be written, with what the members are made from.
 pub(super) struct Changes {
     list: Vec<Change>,
     source: ShapeList,
     kinds: HashMap<u32, ShapeType>,
-}
-
-impl Changes {
-    /// The changes, in the order of the instances.
     pub(super) fn list(&self) -> &[Change] {
         &self.list
     }
-}
-
-/// How a page's `ID`s and shapes stand while the instances are planned.
-struct Start {
-    first: u32,
-    next: u32,
-    count: usize,
 }
 
 /// What each instance in `found` becomes when the master `old` is given the shapes `shapes`. `ids` says, for a page, the highest `ID` the page has had and how many shapes it holds.
@@ -511,17 +456,6 @@ pub(super) fn write(doc: &mut Document, changes: Changes) -> Result<(), Problem>
 impl Plan {
     /// Hands over the changes, to be written.
     pub(super) fn take_changes(&mut self) -> Changes {
-        Changes { list: std::mem::take(&mut self.changes), source: self.source.clone(), kinds: std::mem::take(&mut self.kinds) }
-    }
-}
-
-/// A shape of an instance that stands for a shape of the master.
-pub(super) struct Stands {
-    pub at: ShapeRef,
-    pub id: u32,
-    pub stands_for: u32,
-}
-
 /// The shapes an instance is made of that stand for a shape of the master: the instance itself when it stands for one (`top`), and its members, but not a member of another scope ([`foreign`]) or
 /// anything inside one.
 pub(super) fn standing(doc: &Document, at: &Located, top: Option<u32>) -> Vec<Stands> {

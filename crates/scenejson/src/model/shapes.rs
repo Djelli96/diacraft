@@ -27,21 +27,6 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, budget: &mut Bu
     put(&mut sheet.cells, "Angle", -e.angle, Some("DEG"), budget)?;
     formula(&mut sheet.cells, "LocPinX", "Width*0.5", w * 0.5, budget)?;
     formula(&mut sheet.cells, "LocPinY", "Height*0.5", h * 0.5, budget)?;
-    let mut section = Section::new("Geometry", Some(0));
-    budget.model(2048)?;
-    put(&mut section.cells, "NoFill", 1.0, None, budget)?;
-    match e.kind.as_str() {
-        "ellipse" => match e.arc {
-            EllipseArc::Wedge { start, sweep } => wedge(&mut section, w, h, [start, sweep], budget)?,
-            EllipseArc::Whole => ellipse(&mut section, w, h, budget)?,
-            EllipseArc::Unreadable => {
-                budget.note("style_defaulted", &e.id)?;
-                ellipse(&mut section, w, h, budget)?;
-            }
-        },
-        "diamond" => polygon(&mut section, &[(0.5, 0.0), (1.0, 0.5), (0.5, 1.0), (0.0, 0.5), (0.5, 0.0)], w, h, budget)?,
-        _ => polygon(&mut section, &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)], w, h, budget)?,
-    }
     sheet.push_section(Arc::new(section));
     if let Some(radius) = crate::paint::corner_radius(e) {
         // A circular arc of the editor's radius, where the editor draws a quadratic curve.
@@ -49,27 +34,6 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, budget: &mut Bu
         budget.note("corner_approximated", &e.id)?;
     }
     if crate::paint::is_frame(&e.kind) {
-        // The fixed frame style: corners of radius 8 px, whatever the element's own roundness field says.
-        put(&mut sheet.cells, "Rounding", crate::paint::FRAME_RADIUS_PX / 96.0, Some("IN"), budget)?;
-        let unnamed = if e.kind == "magicframe" { "AI Frame" } else { "Frame" };
-        let original = e.name.as_deref().unwrap_or(unnamed);
-        budget.model(8192 + u64::try_from(original.len()).map_err(|_| ImportError::limit())?.saturating_mul(8))?;
-        let clean = super::text::sanitize(original);
-        if clean != original {
-            budget.note("text_sanitized", &e.id)?;
-        }
-        shape.text = Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(clean))], ..Default::default() }));
-        // The name is a caption above the frame's top-left corner, outside the box and left-aligned on its left edge.
-        put(&mut sheet.cells, "TxtPinX", 0., Some("IN"), budget)?;
-        put(&mut sheet.cells, "TxtLocPinX", 0., Some("IN"), budget)?;
-        put(&mut sheet.cells, "TxtHeight", FRAME_NAME_HEIGHT_IN, Some("IN"), budget)?;
-        formula(&mut sheet.cells, "TxtPinY", "Height+TxtHeight", h + FRAME_NAME_HEIGHT_IN, budget)?;
-        formula(&mut sheet.cells, "TxtLocPinY", "TxtHeight", FRAME_NAME_HEIGHT_IN, budget)?;
-        let mut paras = Section::new("Paragraph", None);
-        let mut r = Row { ix: Some(0), ..Default::default() };
-        put(&mut r.cells, "HorzAlign", 0., None, budget)?;
-        paras.rows.push(Arc::new(r));
-        sheet.push_section(Arc::new(paras));
     } else if e.kind == "stickynote" {
         // A sticky note is drawn as the filled rectangle it is saved as; its label is a text of its own and stays free.
         budget.note("sticky_approximated", &e.id)?;
@@ -95,6 +59,42 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, budget: &mut Bu
     shape.sheet = Arc::new(sheet);
     super::text::apply(&mut shape, e, budget)?;
     Ok(shape)
+    let mut section = Section::new("Geometry", Some(0));
+    budget.model(2048)?;
+    put(&mut section.cells, "NoFill", 1.0, None, budget)?;
+    match e.kind.as_str() {
+        "ellipse" => match e.arc {
+            EllipseArc::Wedge { start, sweep } => wedge(&mut section, w, h, [start, sweep], budget)?,
+            EllipseArc::Whole => ellipse(&mut section, w, h, budget)?,
+            EllipseArc::Unreadable => {
+                budget.note("style_defaulted", &e.id)?;
+                ellipse(&mut section, w, h, budget)?;
+            }
+        },
+        "diamond" => polygon(&mut section, &[(0.5, 0.0), (1.0, 0.5), (0.5, 1.0), (0.0, 0.5), (0.5, 0.0)], w, h, budget)?,
+        _ => polygon(&mut section, &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)], w, h, budget)?,
+    }
+    // The fixed frame style: corners of radius 8 px, whatever the element's own roundness field says.
+    put(&mut sheet.cells, "Rounding", crate::paint::FRAME_RADIUS_PX / 96.0, Some("IN"), budget)?;
+    let unnamed = if e.kind == "magicframe" { "AI Frame" } else { "Frame" };
+    let original = e.name.as_deref().unwrap_or(unnamed);
+    budget.model(8192 + u64::try_from(original.len()).map_err(|_| ImportError::limit())?.saturating_mul(8))?;
+    let clean = super::text::sanitize(original);
+    if clean != original {
+        budget.note("text_sanitized", &e.id)?;
+    }
+    shape.text = Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(clean))], ..Default::default() }));
+    // The name is a caption above the frame's top-left corner, outside the box and left-aligned on its left edge.
+    put(&mut sheet.cells, "TxtPinX", 0., Some("IN"), budget)?;
+    put(&mut sheet.cells, "TxtLocPinX", 0., Some("IN"), budget)?;
+    put(&mut sheet.cells, "TxtHeight", FRAME_NAME_HEIGHT_IN, Some("IN"), budget)?;
+    formula(&mut sheet.cells, "TxtPinY", "Height+TxtHeight", h + FRAME_NAME_HEIGHT_IN, budget)?;
+    formula(&mut sheet.cells, "TxtLocPinY", "TxtHeight", FRAME_NAME_HEIGHT_IN, budget)?;
+    let mut paras = Section::new("Paragraph", None);
+    let mut r = Row { ix: Some(0), ..Default::default() };
+    put(&mut r.cells, "HorzAlign", 0., None, budget)?;
+    paras.rows.push(Arc::new(r));
+    sheet.push_section(Arc::new(paras));
 }
 fn polygon(section: &mut Section, points: &[(f64, f64)], w: f64, h: f64, budget: &mut Budget<'_>) -> Result<(), ImportError> {
     for (at, &(x, y)) in points.iter().enumerate() {

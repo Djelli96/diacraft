@@ -57,6 +57,21 @@ pub(crate) struct Dual {
     open: Option<u32>,
 }
 
+/// How a fill is drawn in the EMF+ half.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum PlusFill {
+    /// No EMF+ records: the file is not Dual, or the fill draws nothing.
+    Off,
+    /// An EMF+ fill: its path in twips (the fill's own, or the union that makes it the same under both fill rules, `as_is` false), its
+    /// colour.
+    Fill { twips: BezPath, argb: u32, as_is: bool },
+    /// Drawn by GDI only, in a GetDC section.
+    GdiOnly,
+}
+
+    fn unit(&self) -> Unit {
+        with_limits(crate::scene::path_limits(), || try_unite_all_with(&[(twips, FillRule::NonZero)], crate::scene::PRECISION)).ok()
+    }
 impl Dual {
     /// The comment's first records: the close of the item open, if one is.
     fn close_open(&mut self, out: &mut crate::records::Out) -> bool {
@@ -311,108 +326,6 @@ impl EmfTarget {
     }
 }
 
-/// How a fill is drawn in the EMF+ half.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum PlusFill {
-    /// No EMF+ records: the file is not Dual, or the fill draws nothing.
-    Off,
-    /// An EMF+ fill: its path in twips (the fill's own, or the union that makes it the same under both fill rules, `as_is` false), its
-    /// colour.
-    Fill { twips: BezPath, argb: u32, as_is: bool },
-    /// Drawn by GDI only, in a GetDC section.
-    GdiOnly,
-}
-
-/// How a line is drawn in the EMF+ half.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum PlusLine {
-    /// No EMF+ records: the file is not Dual, or the line draws nothing.
-    Off,
-    /// The paths of the line in twips and its pen (its width in twips, written in the item's unit): the line's own path (`own`), solid or
-    /// with the pen's dashes, or its dashes as figures, cut between dashes into paths of at most 7,277 points, each drawn by its own
-    /// `DrawPath`.
-    Line { paths: Vec<BezPath>, pen: Pen, width: f64, own: bool },
-    /// Drawn by GDI only, in a GetDC section.
-    GdiOnly,
-}
-
-impl PlusLine {
-    /// The unit of the line's item: EMUs with a dashed pen, else inches.
-    fn unit(&self) -> Unit {
-        match self {
-            PlusLine::Line { pen, .. } if pen.dashes.is_some() => Unit::Emu,
-            _ => Unit::Inch,
-        }
-    }
-}
-
-/// The unions that make a non-zero fill the same under both fill rules and a line's outline free of overlaps, within
-/// their one budget ([`MAX_UNIONS`], [`MAX_UNION_WORK`], [`MAX_UNION_ELEMENTS`]). The writer holds it, Dual or not.
-#[derive(Default)]
-pub(crate) struct Unions {
-    count: u32,
-    work: u64,
-}
-
-impl Unions {
-    /// The union of `twips` alone under the non-zero rule: simple figures, outsides wound one way and holes the other, so that odd crossings
-    /// fill the same; refitted within a tenth of a twip. `None` past the budget or when the path library refuses.
-    pub(crate) fn unite(&mut self, twips: &BezPath) -> Option<BezPath> {
-        let n = twips.elements().len();
-        if self.count >= MAX_UNIONS || n > MAX_UNION_ELEMENTS || self.work.saturating_add(n as u64) > MAX_UNION_WORK {
-            return None;
-        }
-        self.count += 1;
-        self.work = self.work.saturating_add(n as u64);
-        with_limits(crate::scene::path_limits(), || try_unite_all_with(&[(twips, FillRule::NonZero)], crate::scene::PRECISION)).ok()
-    }
-}
-
-/// `DashedLineCapType` of a dashed pen: flat for butt caps, round for round ones; a square or mixed cap keeps figures.
-fn dash_cap(stroke: &Stroke) -> Option<i32> {
-    match (stroke.start_cap, stroke.end_cap) {
-        (Cap::Butt, Cap::Butt) => Some(plus::DASH_CAP_FLAT),
-        (Cap::Round, Cap::Round) => Some(plus::DASH_CAP_ROUND),
-        _ => None,
-    }
-}
-
-/// The lengths of a dashed pen in widths of the pen, from the pattern made ready (twips: an odd pattern written twice over, the
-/// dots of round caps lengthened, as the GDI half's), the pen's width in twips and its caps, or `None` when the line keeps figures: an offset
-/// that is not a whole number of the pattern's lengths, a width under 1 px (15 twips), an entry that is not above 0, more than
-/// [`MAX_DASH_LENGTHS`] entries, or a length that is not a finite `f32`. Under round caps a player draws the round dash cap inside the entry,
-/// where DiaCraft's canvas shows half a width beyond each end of the mark, so each mark gains a width and each gap loses one; a gap no longer
-/// than the width keeps figures (as amended by commit 6).
-pub(crate) fn pen_lengths(ready: &[f64], offset: f64, width: f64, cap: Cap) -> Option<Vec<f32>> {
-    if ready.is_empty() || ready.len() > MAX_DASH_LENGTHS || !(width.is_finite() && width >= f64::from(TWIPS_PER_PIXEL)) {
-        return None;
-    }
-    let period: f64 = ready.iter().sum();
-    if !(period.is_finite() && period > 0.0 && offset.is_finite()) {
-        return None;
-    }
-    let turns = (offset / period).round();
-    if (offset - turns * period).abs() > 1.0e-6 * period {
-        return None;
-    }
-    let round = cap == Cap::Round;
-    let mut out = Vec::with_capacity(ready.len());
-    for (i, e) in ready.iter().enumerate() {
-        let e = if round { if i % 2 == 0 { *e + width } else { *e - width } } else { *e };
-        let l = (e / width) as f32;
-        if !(e > 0.0 && l.is_finite() && l > 0.0) {
-            return None;
-        }
-        out.push(l);
-    }
-    Some(out)
-}
-
-/// The EMF+ points a path in twips has: 0 for a path with no figure, `None` for one out of range.
-fn points_of(twips: &BezPath) -> Option<usize> {
-    path::floats(twips.iter(), Affine::IDENTITY, Unit::Px).map(|f| f.len())
-}
-
 impl EmfTarget {
     /// The EMF+ form of a fill of `path` (taken to twips by `m`) in `c`: its own path when it fills by odd crossings or is a convex
     /// polygon, else the union of the path under the non-zero rule; drawn by GDI only when that union is refused or past its budget, when the
@@ -460,22 +373,6 @@ impl EmfTarget {
         if !(width.is_finite() && width <= MAX_TWIPS) {
             return PlusLine::Off;
         }
-        let join = match stroke.join {
-            Join::Miter => plus::JOIN_MITER_CLIPPED,
-            Join::Bevel => plus::JOIN_BEVEL,
-            Join::Round => plus::JOIN_ROUND,
-        };
-        let miter =
-            (stroke.join == Join::Miter).then(|| if stroke.miter_limit.is_finite() { stroke.miter_limit.clamp(1.0, 1.0e6) as f32 } else { 1.0 });
-        let mut pen = Pen {
-            width: 0.0,
-            start_cap: plus_cap(stroke.start_cap),
-            end_cap: plus_cap(stroke.end_cap),
-            join,
-            miter,
-            dashes: None,
-            argb: plus::argb(*c),
-        };
         let own = in_twips(path, self.to_px);
         let points = match points_of(&own) {
             Some(0) | None => return PlusLine::Off,
@@ -499,6 +396,22 @@ impl EmfTarget {
         // The dashes as figures, laid out and ordered as the GDI half lays them, one at a time. Each is at least 4 points of the
         // GDI half's outline, which refuses the picture past the points left: counted first, so the words are that cap's.
         let mut run = Vec::new();
+            }
+            total = total.saturating_add(n as u64);
+            if total > left {
+                    too_many = true;
+                    return false;
+                self.out.refuse(Refusal::Points);
+                return PlusLine::Off;
+            }
+        }
+        if cur_points > 0 {
+            paths.push(BezPath::from_vec(cur));
+        }
+        if paths.is_empty() {
+            return PlusLine::Off;
+        }
+        PlusLine::Line { paths, pen, width, own: false }
         let dashes = self.out.points_left() / OUTLINE_POINTS_PER_DASH;
         let mut count = 0u64;
         for figure in figures(own.elements()) {
@@ -522,35 +435,6 @@ impl EmfTarget {
                 if n > MAX_PATH_OBJECT_POINTS {
                     too_long = true;
                     return false;
-                }
-                total = total.saturating_add(n as u64);
-                if total > left {
-                    too_many = true;
-                    return false;
-                }
-                if cur_points.saturating_add(n) > MAX_PATH_OBJECT_POINTS {
-                    paths.push(BezPath::from_vec(std::mem::take(&mut cur)));
-                    cur_points = 0;
-                }
-                cur.extend_from_slice(d);
-                cur_points = cur_points.saturating_add(n);
-                true
-            });
-            if too_long {
-                return PlusLine::GdiOnly;
-            }
-            if too_many {
-                self.out.refuse(Refusal::Points);
-                return PlusLine::Off;
-            }
-        }
-        if cur_points > 0 {
-            paths.push(BezPath::from_vec(cur));
-        }
-        if paths.is_empty() {
-            return PlusLine::Off;
-        }
-        PlusLine::Line { paths, pen, width, own: false }
     }
 
     /// The EMF+ half of a fill before its GDI records: its comment, or a GetDC section for a fill drawn by GDI only.
@@ -599,6 +483,82 @@ impl EmfTarget {
             _ => false,
         }
     }
+    let join = match stroke.join {
+        Join::Miter => plus::JOIN_MITER_CLIPPED,
+        Join::Bevel => plus::JOIN_BEVEL,
+        Join::Round => plus::JOIN_ROUND,
+    };
+        let miter =
+            (stroke.join == Join::Miter).then(|| if stroke.miter_limit.is_finite() { stroke.miter_limit.clamp(1.0, 1.0e6) as f32 } else { 1.0 });
+        let mut pen = Pen {
+            width: 0.0,
+            start_cap: plus_cap(stroke.start_cap),
+            end_cap: plus_cap(stroke.end_cap),
+            join,
+            miter,
+            dashes: None,
+            argb: plus::argb(*c),
+        };
+        }
+        if cur_points.saturating_add(n) > MAX_PATH_OBJECT_POINTS {
+            paths.push(BezPath::from_vec(std::mem::take(&mut cur)));
+            cur_points = 0;
+        }
+                cur.extend_from_slice(d);
+                cur_points = cur_points.saturating_add(n);
+                true
+            });
+            if too_long {
+                return PlusLine::GdiOnly;
+            }
+            if too_many {
+}
+
+/// `DashedLineCapType` of a dashed pen: flat for butt caps, round for round ones; a square or mixed cap keeps figures.
+fn dash_cap(stroke: &Stroke) -> Option<i32> {
+    match (stroke.start_cap, stroke.end_cap) {
+        (Cap::Butt, Cap::Butt) => Some(plus::DASH_CAP_FLAT),
+        (Cap::Round, Cap::Round) => Some(plus::DASH_CAP_ROUND),
+        _ => None,
+    }
+}
+
+/// The lengths of a dashed pen in widths of the pen, from the pattern made ready (twips: an odd pattern written twice over, the
+/// dots of round caps lengthened, as the GDI half's), the pen's width in twips and its caps, or `None` when the line keeps figures: an offset
+/// that is not a whole number of the pattern's lengths, a width under 1 px (15 twips), an entry that is not above 0, more than
+/// [`MAX_DASH_LENGTHS`] entries, or a length that is not a finite `f32`. Under round caps a player draws the round dash cap inside the entry,
+/// where DiaCraft's canvas shows half a width beyond each end of the mark, so each mark gains a width and each gap loses one; a gap no longer
+/// than the width keeps figures (as amended by commit 6).
+pub(crate) fn pen_lengths(ready: &[f64], offset: f64, width: f64, cap: Cap) -> Option<Vec<f32>> {
+    if ready.is_empty() || ready.len() > MAX_DASH_LENGTHS || !(width.is_finite() && width >= f64::from(TWIPS_PER_PIXEL)) {
+        return None;
+    }
+    let period: f64 = ready.iter().sum();
+    if !(period.is_finite() && period > 0.0 && offset.is_finite()) {
+        return None;
+    }
+    let turns = (offset / period).round();
+    if (offset - turns * period).abs() > 1.0e-6 * period {
+        return None;
+    }
+    let round = cap == Cap::Round;
+    let mut out = Vec::with_capacity(ready.len());
+    for (i, e) in ready.iter().enumerate() {
+        let e = if round { if i % 2 == 0 { *e + width } else { *e - width } } else { *e };
+        let l = (e / width) as f32;
+        if !(e > 0.0 && l.is_finite() && l > 0.0) {
+            return None;
+        }
+        out.push(l);
+    }
+    Some(out)
+}
+
+/// The EMF+ points a path in twips has: 0 for a path with no figure, `None` for one out of range.
+fn points_of(twips: &BezPath) -> Option<usize> {
+    path::floats(twips.iter(), Affine::IDENTITY, Unit::Px).map(|f| f.len())
+}
+
 }
 
 /// The cap of an EMF+ pen (`LineCapType`).

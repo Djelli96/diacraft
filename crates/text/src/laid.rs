@@ -94,17 +94,6 @@ pub struct Decoration {
     pub(crate) right_of: Option<RightOf>,
 }
 
-impl Decoration {
-    /// The rectangle the line fills, in the block's frame.
-    pub fn rect(&self) -> Rect {
-        if self.vertical {
-            Rect::new(self.top - self.thickness, self.x0, self.top, self.x1)
-        } else {
-            Rect::new(self.x0, self.top - self.thickness, self.x1, self.top)
-        }
-    }
-}
-
 /// One line of text.
 #[derive(Clone, Debug)]
 pub struct Line {
@@ -189,4 +178,15 @@ pub struct Laid {
     pub overflow: bool,
     pub background: Option<Background>,
     pub notes: Vec<Note>,
+impl Decoration {
+    /// The rectangle the line fills, in the block's frame.
+    pub fn rect(&self) -> Rect {
+        if self.vertical {
+            Rect::new(self.top - self.thickness, self.x0, self.top, self.x1)
+        } else {
+            Rect::new(self.x0, self.top - self.thickness, self.x1, self.top)
+        }
+    }
+}
+
 }

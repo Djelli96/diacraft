@@ -5,6 +5,50 @@ use super::File;
 use super::links::Origins;
 use roxmltree::{Document, Node, ParsingOptions};
 
+/// The start of the address of a video on YouTube, as a page links it: `https://youtu.be/` and the video's id.
+pub(super) const VIDEO_ADDRESS: &str = "https://youtu.be/";
+
+/// The `type` of a script that holds data and no program: what a browser does not run, and what a content security policy does not see.
+pub(super) const JSON_LD: &str = "application/ld+json";
+
+/// The path of the Octicons `mark-github` icon (16 px grid; primer/octicons, MIT, its notice in `NOTICE`): the GitHub mark of the top bar's link, and the one inline drawing a
+/// page may hold.
+const GITHUB_MARK: &str = "M 6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C 13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656";
+
+/// The attributes the mark's `<svg>` has, and no other.
+const GITHUB_MARK_ATTRIBUTES: [(&str, &str); 5] =
+    [("viewBox", "0 0 16 16"), ("width", "16"), ("height", "16"), ("fill", "currentColor"), ("aria-hidden", "true")];
+
+/// What the head of a page says of the page, as the parser reads it (character references resolved): the values the generated social cards and structured data are made from (`seo.rs`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Head {
+    pub(super) title: String,
+    pub(super) description: String,
+    pub(super) og_title: String,
+    pub(super) og_description: String,
+    pub(super) og_image: String,
+    pub(super) og_image_alt: Option<String>,
+}
+
+/// What a page says of a video it links, as the parser reads it (character references resolved, white space collapsed): what the structured data of the video is made from (`seo.rs`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Video {
+    /// The address the link goes to: [`VIDEO_ADDRESS`] and the id.
+    pub(super) address: String,
+    /// The id YouTube gives the video: eleven letters, digits, `-` or `_`.
+    pub(super) id: String,
+    /// The path of the picture the link holds, on the pages' own site (`/assets/hashed/...`).
+    pub(super) thumbnail: String,
+    /// The words of the element the link is labelled by (`aria-labelledby`): the video's title.
+    pub(super) name: String,
+    /// The words of the element the link is described by (`aria-describedby`).
+    pub(super) description: String,
+    /// The `datetime` of the link's `<time>` that is a date (`YYYY-MM-DD`): the day the video was published.
+    pub(super) upload_date: String,
+    /// The `datetime` of the link's `<time>` that is a duration (`PT6M53S`): the video's length.
+    pub(super) duration: String,
+}
+
 fn at(node: Node<'_, '_>, message: &str) -> String {
     let line = node.document().text_pos_at(node.range().start).row;
     format!("line {line}: {message}")
@@ -82,17 +126,6 @@ fn required<'a, 's>(parent: Node<'a, 's>, tag: &str, attr: Option<(&str, &str)>)
     Ok(first)
 }
 
-/// What the head of a page says of the page, as the parser reads it (character references resolved): the values the generated social cards and structured data are made from (`seo.rs`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Head {
-    pub(super) title: String,
-    pub(super) description: String,
-    pub(super) og_title: String,
-    pub(super) og_description: String,
-    pub(super) og_image: String,
-    pub(super) og_image_alt: Option<String>,
-}
-
 /// The [`Head`] of the page `source`. A page that has no title, description or `og:title`, `og:description` or `og:image` is an error, as is a duplicate of any of them.
 pub(super) fn head(source: &str) -> Result<Head, String> {
     let doc = document(source)?;
@@ -115,28 +148,6 @@ pub(super) fn head(source: &str) -> Result<Head, String> {
         og_image: meta("property", "og:image")?,
         og_image_alt: alt,
     })
-}
-
-/// The start of the address of a video on YouTube, as a page links it: `https://youtu.be/` and the video's id.
-pub(super) const VIDEO_ADDRESS: &str = "https://youtu.be/";
-
-/// What a page says of a video it links, as the parser reads it (character references resolved, white space collapsed): what the structured data of the video is made from (`seo.rs`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Video {
-    /// The address the link goes to: [`VIDEO_ADDRESS`] and the id.
-    pub(super) address: String,
-    /// The id YouTube gives the video: eleven letters, digits, `-` or `_`.
-    pub(super) id: String,
-    /// The path of the picture the link holds, on the pages' own site (`/assets/hashed/...`).
-    pub(super) thumbnail: String,
-    /// The words of the element the link is labelled by (`aria-labelledby`): the video's title.
-    pub(super) name: String,
-    /// The words of the element the link is described by (`aria-describedby`).
-    pub(super) description: String,
-    /// The `datetime` of the link's `<time>` that is a date (`YYYY-MM-DD`): the day the video was published.
-    pub(super) upload_date: String,
-    /// The `datetime` of the link's `<time>` that is a duration (`PT6M53S`): the video's length.
-    pub(super) duration: String,
 }
 
 /// Whether `id` is the id of a video on YouTube: eleven letters, digits, `-` or `_`.
@@ -229,9 +240,6 @@ pub(super) fn videos(source: &str) -> Result<Vec<Video>, String> {
     Ok(found)
 }
 
-/// The `type` of a script that holds data and no program: what a browser does not run, and what a content security policy does not see.
-pub(super) const JSON_LD: &str = "application/ld+json";
-
 /// The structured data of a page: JSON that is an object with the schema.org context and a type (`seo.rs` writes it; a browser and a search engine read it as text, so it must parse).
 fn json_ld(script: Node<'_, '_>) -> Result<(), String> {
     if script.has_attribute("src") {
@@ -248,14 +256,6 @@ fn json_ld(script: Node<'_, '_>) -> Result<(), String> {
     }
     Ok(())
 }
-
-/// The path of the Octicons `mark-github` icon (16 px grid; primer/octicons, MIT, its notice in `NOTICE`): the GitHub mark of the top bar's link, and the one inline drawing a
-/// page may hold.
-const GITHUB_MARK: &str = "M 6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C 13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656";
-
-/// The attributes the mark's `<svg>` has, and no other.
-const GITHUB_MARK_ATTRIBUTES: [(&str, &str); 5] =
-    [("viewBox", "0 0 16 16"), ("width", "16"), ("height", "16"), ("fill", "currentColor"), ("aria-hidden", "true")];
 
 /// Whether `node` has exactly the attributes `expected`, each with that value, and none in a namespace.
 fn has_exactly(node: Node<'_, '_>, expected: &[(&str, &str)]) -> bool {
@@ -350,7 +350,7 @@ pub(super) fn parse(name: &str, source: &str, origins: &Origins, file: &mut File
     let numeric_refs = check_numeric_references(&doc)?;
     let allowed = super::allowed(name);
     let denied = super::denied(name);
-    structure(&doc, Some(&canonical))?;
+        structure(&doc, Some(&canonical))?;
     for node in doc.descendants() {
         if node.is_element() {
             collect(node, file).map_err(|e| at(node, &e))?;

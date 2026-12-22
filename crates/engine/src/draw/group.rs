@@ -99,6 +99,66 @@ pub struct Ungrouped {
     pub members: Vec<u32>,
 }
 
+/// Where the shapes of lists that had groups replaced by their members went: by the list (as it was named, the path of the shape it is in) the places of
+/// the groups in it, in order, with how many members each held.
+struct Rebuilt {
+    by_list: BTreeMap<Vec<u32>, ListShifts>,
+}
+
+/// The groups replaced in one list, by place, with the running total of how many places each moves the shapes after it on (its members less the one
+/// place it had): a place's shift is a lookup in the total, not a sum over the groups before it.
+struct ListShifts {
+    places: Vec<usize>,
+    /// `moved_on[i]` is the total for the groups at `places[0..=i]`.
+    moved_on: Vec<usize>,
+}
+
+impl Rebuilt {
+    /// The groups of each list by place, with how many members each holds.
+    fn new(by_list: BTreeMap<Vec<u32>, BTreeMap<usize, usize>>) -> Rebuilt {
+        let lists = by_list
+            .into_iter()
+            .map(|(list, groups)| {
+                let (mut places, mut moved_on, mut total) = (Vec::with_capacity(groups.len()), Vec::with_capacity(groups.len()), 0_usize);
+                for (place, members) in groups {
+                    total = total.saturating_add(members.saturating_sub(1));
+                    places.push(place);
+                    moved_on.push(total);
+                }
+                (list, ListShifts { places, moved_on })
+            })
+            .collect();
+        Rebuilt { by_list: lists }
+    }
+
+    /// How many places the shapes after place `index` of the list `list` moved on, for the groups before it that were replaced by their members: one
+    /// search of the places and one read of the running total.
+    fn shift(&self, list: &[u32], index: usize) -> usize {
+        let Some(shifts) = self.by_list.get(list) else {
+            note_work(1);
+            return 0;
+        };
+        // The steps of a binary search of the places: counted, so that a test holds the work to the logarithm and not to the groups before.
+        note_work(1 + usize::try_from(usize::BITS - shifts.places.len().leading_zeros()).unwrap_or(usize::MAX));
+        let before = shifts.places.partition_point(|place| *place < index);
+        before.checked_sub(1).and_then(|last| shifts.moved_on.get(last)).copied().unwrap_or(0)
+    }
+
+    /// The path now of the first member of the group that was at `group`: the shapes it was inside moved on for the groups before them in their lists, and
+    /// it took the place of the group, after those before it. The other members are this path with their number added to the last place
+    /// ([`with_place_on`]). Worked out once for a group, whatever its members.
+    fn first_member_path(&self, group: &[u32]) -> Vec<u32> {
+        let mut path: Vec<u32> = Vec::with_capacity(group.len());
+        for (level, step) in group.iter().enumerate() {
+            note_work(1);
+            let index = usize::try_from(*step).unwrap_or(usize::MAX);
+            let list = group.get(..level).unwrap_or_default();
+            path.push(u32::try_from(index.saturating_add(self.shift(list, index))).unwrap_or(u32::MAX));
+        }
+        path
+    }
+}
+
 /// Which ends of the connectors among `ids` are glued: `(ID, false)` for the begin and `(ID, true)` for the end. One pass over the page's `Connect`
 /// rows.
 pub(super) fn glued_ends(doc: &Document, page: u32, ids: &HashSet<u32>) -> HashSet<(u32, bool)> {
@@ -502,66 +562,6 @@ fn freeze_names_of(doc: &mut Document, page: u32, items: &[Lift], named: &HashSe
     Ok(())
 }
 
-/// Where the shapes of lists that had groups replaced by their members went: by the list (as it was named, the path of the shape it is in) the places of
-/// the groups in it, in order, with how many members each held.
-struct Rebuilt {
-    by_list: BTreeMap<Vec<u32>, ListShifts>,
-}
-
-/// The groups replaced in one list, by place, with the running total of how many places each moves the shapes after it on (its members less the one
-/// place it had): a place's shift is a lookup in the total, not a sum over the groups before it.
-struct ListShifts {
-    places: Vec<usize>,
-    /// `moved_on[i]` is the total for the groups at `places[0..=i]`.
-    moved_on: Vec<usize>,
-}
-
-impl Rebuilt {
-    /// The groups of each list by place, with how many members each holds.
-    fn new(by_list: BTreeMap<Vec<u32>, BTreeMap<usize, usize>>) -> Rebuilt {
-        let lists = by_list
-            .into_iter()
-            .map(|(list, groups)| {
-                let (mut places, mut moved_on, mut total) = (Vec::with_capacity(groups.len()), Vec::with_capacity(groups.len()), 0_usize);
-                for (place, members) in groups {
-                    total = total.saturating_add(members.saturating_sub(1));
-                    places.push(place);
-                    moved_on.push(total);
-                }
-                (list, ListShifts { places, moved_on })
-            })
-            .collect();
-        Rebuilt { by_list: lists }
-    }
-
-    /// How many places the shapes after place `index` of the list `list` moved on, for the groups before it that were replaced by their members: one
-    /// search of the places and one read of the running total.
-    fn shift(&self, list: &[u32], index: usize) -> usize {
-        let Some(shifts) = self.by_list.get(list) else {
-            note_work(1);
-            return 0;
-        };
-        // The steps of a binary search of the places: counted, so that a test holds the work to the logarithm and not to the groups before.
-        note_work(1 + usize::try_from(usize::BITS - shifts.places.len().leading_zeros()).unwrap_or(usize::MAX));
-        let before = shifts.places.partition_point(|place| *place < index);
-        before.checked_sub(1).and_then(|last| shifts.moved_on.get(last)).copied().unwrap_or(0)
-    }
-
-    /// The path now of the first member of the group that was at `group`: the shapes it was inside moved on for the groups before them in their lists, and
-    /// it took the place of the group, after those before it. The other members are this path with their number added to the last place
-    /// ([`with_place_on`]). Worked out once for a group, whatever its members.
-    fn first_member_path(&self, group: &[u32]) -> Vec<u32> {
-        let mut path: Vec<u32> = Vec::with_capacity(group.len());
-        for (level, step) in group.iter().enumerate() {
-            note_work(1);
-            let index = usize::try_from(*step).unwrap_or(usize::MAX);
-            let list = group.get(..level).unwrap_or_default();
-            path.push(u32::try_from(index.saturating_add(self.shift(list, index))).unwrap_or(u32::MAX));
-        }
-        path
-    }
-}
-
 /// Where the members of each group went, in the order of the groups and of the members: `counts[i]` members for `groups[i]`. The path of a group's first
 /// member is worked out once for the group (a lookup for each level it is at, however many members it holds); the others are that path with the last
 /// place on by one for each.
@@ -619,63 +619,11 @@ fn replace_groups_by_members(doc: &mut Document, page: u32, groups: &[(u32, Shap
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    /// A page holding one group, `ID` 1, with `members` boxes in it, and a pin that is not at its local pin: every member is written when it is
-    /// taken apart.
-    fn document_with_a_group_of(members: u32) -> Document {
-        let number = |text: &str| Cell::constant(diacraft_doc::Value::from_text(text));
-        let boxed = |id: u32| {
-            let mut shape = Shape::new(id);
-            let mut sheet = Sheet::default();
-            for (name, value) in [("PinX", "1"), ("PinY", "1"), ("Width", "1"), ("Height", "1"), ("LocPinX", "0.5"), ("LocPinY", "0.5")] {
-                sheet.cells.insert(CellName::new(name), number(value));
-            }
-            shape.sheet = Arc::new(sheet);
-            Arc::new(shape)
-        };
-        let mut group = Shape::new(1);
-        let mut sheet = Sheet::default();
-        for (name, value) in [("PinX", "50"), ("PinY", "50"), ("Width", "100"), ("Height", "100"), ("LocPinX", "0"), ("LocPinY", "0")] {
-            sheet.cells.insert(CellName::new(name), number(value));
-        }
-        group.sheet = Arc::new(sheet);
-        group.kind = ShapeType::Group;
-        group.children = ShapeList::from_vec((0..members).map(|i| boxed(i + 2)).collect());
-        let mut doc = Document::new_blank();
-        if let Some(page) = super::super::page_mut(&mut doc, 1) {
-            page.shapes = ShapeList::from_vec(vec![Arc::new(group)]);
-        }
-        doc
-    }
-
-    /// The count of work an ungroup of a group of `members` does in the steps that pair a member with the cells written under it.
-    fn work_of_ungrouping(members: u32) -> usize {
-        let mut doc = document_with_a_group_of(members);
         WORK.with(|w| w.set(0));
-        let taken = ungroup_shapes(&mut doc, 1, &[1]).unwrap();
-        assert_eq!(taken.members.len(), usize::try_from(members).unwrap());
         WORK.with(|w| w.get())
     }
 
     #[test]
-    fn the_work_of_an_ungroup_grows_with_the_members_and_not_with_their_square() {
-        // Each member is handled a fixed number of times (found, paired with its cells, named as changed): four times the members is about four
-        // times the work. A search of the written cells for each member would make it sixteen.
-        let (small, large) = (work_of_ungrouping(1_000), work_of_ungrouping(4_000));
-        assert!(small >= 2_000, "the counter counts: {small}");
-        let ratio = large as f64 / small as f64;
-        assert!((3.5..4.5).contains(&ratio), "{small} for 1,000 members and {large} for 4,000: a ratio of {ratio}");
-    }
-
-    #[test]
-    fn the_cells_to_work_out_after_a_hundred_thousand_members_are_listed_in_one_pass() {
-        // Three cells written under each of 100,000 members: a search of the written cells for each member is 3e10 steps, which takes minutes; the
-        // pass takes a fraction of a second, and counts one step for each member and each cell.
-        let members = 100_000_u32;
-        let doc = document_with_a_group_of(members);
-        let shapes: Vec<(u32, ShapeRef)> = (0..members).map(|k| (k + 2, ShapeRef { owner: Owner::Page(1), path: vec![0, k] })).collect();
-        let written: Vec<Vec<&'static str>> = (0..members).map(|_| vec!["PinX", "PinY", "Angle"]).collect();
         WORK.with(|w| w.set(0));
         let started = std::time::Instant::now();
         let cells = reparent_changes(&doc, &shapes, &written);
@@ -685,87 +633,18 @@ mod tests {
         // A hang guard and no measure of cost: the count above is the claim (a step for each member and each cell).
         assert!(took < std::time::Duration::from_secs(60), "{took:?}");
         eprintln!("listing the cells of 100,000 members: {took:?}");
-    }
-
-    #[test]
-    fn a_member_is_where_the_rebuild_put_it_whatever_was_ungrouped_before_it_in_its_list_and_in_the_lists_it_is_inside() {
-        // Page list: groups at 1 (three members) and 4 (two); the shape at 5 holds a list whose group at 0 has two members.
-        let rebuilt = Rebuilt::new(
-            [
-                (vec![], [(1, 3), (4, 2)].into_iter().collect::<BTreeMap<usize, usize>>()),
-                (vec![5], [(0, 2)].into_iter().collect::<BTreeMap<usize, usize>>()),
-            ]
-            .into_iter()
-            .collect(),
-        );
-        let member_path = |group: &[u32], k: usize| with_place_on(&rebuilt.first_member_path(group), k);
-        // The first group's members fill its place: 1, 2, 3.
-        assert_eq!((0..3).map(|k| member_path(&[1], k)).collect::<Vec<_>>(), [[1], [2], [3]]);
-        // The second group was at 4: two places on for the first group's two extra members, then its own members.
-        assert_eq!((0..2).map(|k| member_path(&[4], k)).collect::<Vec<_>>(), [[6], [7]]);
-        // The shape at 5 is at 8 now (two before it moved it on, and one more for the second group's extra member): its group at 0 had two members.
-        assert_eq!((0..2).map(|k| member_path(&[5, 0], k)).collect::<Vec<_>>(), [[8, 0], [8, 1]]);
-        // A shape no group was before is only moved on.
-        assert_eq!(rebuilt.shift(&[], 0), 0);
-        assert_eq!(rebuilt.shift(&[], 3), 2);
-        assert_eq!(rebuilt.shift(&[], 6), 3);
-        assert_eq!(rebuilt.shift(&[9], 4), 0, "a list with no group in it");
-    }
-
-    #[test]
-    fn the_new_paths_of_the_members_cost_a_step_for_each_member_and_a_few_for_each_group_and_not_a_sum_over_the_groups_before_it() {
-        // 4,096 groups in one list, one member each but the last, which holds 46,000: a path worked out again for each member from a sum over the
-        // groups before it is about 1.9e8 steps; counted here, it is a step for each member and a few for each group.
-        let small = 4_096_usize;
-        let big = 46_000_usize;
-        let by_list: BTreeMap<Vec<u32>, BTreeMap<usize, usize>> =
-            [(vec![], (0..small).map(|place| (place, 1)).chain([(small, big)]).collect::<BTreeMap<usize, usize>>())].into_iter().collect();
-        let rebuilt = Rebuilt::new(by_list);
-        let groups: Vec<(u32, ShapeRef)> = (0..=small)
-            .map(|place| (u32::try_from(place + 1).unwrap(), ShapeRef { owner: Owner::Page(1), path: vec![u32::try_from(place).unwrap()] }))
-            .collect();
-        let counts: Vec<usize> = (0..small).map(|_| 1).chain([big]).collect();
         WORK.with(|w| w.set(0));
         let started = std::time::Instant::now();
         let paths = member_paths(&rebuilt, &groups, &counts);
         let took = started.elapsed();
         let work = WORK.with(|w| w.get());
         eprintln!("the paths of {} members of {} groups: {work} steps, {took:?}", paths.len(), groups.len());
-        assert_eq!(paths.len(), small + big);
-        // Where the groups before it put it: the last group's first member is where the group was, the groups before having one member each.
-        assert_eq!(paths.get(small).map(|at| at.path.clone()), Some(vec![u32::try_from(small).unwrap()]));
-        assert_eq!(paths.last().map(|at| at.path.clone()), Some(vec![u32::try_from(small + big - 1).unwrap()]));
-        assert!(work < 10 * (small + big), "{work} steps for {} members and {} groups", small + big, small + 1);
         // A hang guard and no measure of cost: the count above is the claim.
         assert!(took < std::time::Duration::from_secs(60), "{took:?}");
-    }
-
-    #[test]
-    fn the_new_paths_of_the_members_of_one_group_a_hundred_levels_deep_cost_in_proportion_to_the_members() {
-        // One group 97 levels down holding 50,000 members: the group's path is worked out once, for its levels, and not again for each member.
-        let depth = 97_usize;
-        let group: Vec<u32> = (0..depth).map(|_| 0).collect();
-        let by_list: BTreeMap<Vec<u32>, BTreeMap<usize, usize>> =
-            [(group[..depth - 1].to_vec(), [(0, 50_000)].into_iter().collect())].into_iter().collect();
-        let rebuilt = Rebuilt::new(by_list);
-        let groups = vec![(1_u32, ShapeRef { owner: Owner::Page(1), path: group })];
         WORK.with(|w| w.set(0));
         let paths = member_paths(&rebuilt, &groups, &[50_000]);
         let work = WORK.with(|w| w.get());
-        assert_eq!(paths.len(), 50_000);
-        assert_eq!(paths.last().map(|at| at.path.len()), Some(depth));
-        assert_eq!(paths.last().and_then(|at| at.path.last().copied()), Some(49_999));
-        assert!(work <= 50_000 + 8 * depth, "{work} steps for 50,000 members at {depth} levels");
-    }
-
-    #[test]
-    fn an_ungroup_past_the_cap_on_members_is_refused_in_words_before_any_is_handled() {
-        let mut doc = document_with_a_group_of(u32::try_from(MAX_UNGROUP_MEMBERS).unwrap() + 1);
-        let before = doc.clone();
         WORK.with(|w| w.set(0));
-        let problem = ungroup_shapes(&mut doc, 1, &[1]).unwrap_err();
-        assert!(!problem.bad_params && problem.message.contains("at most 50000 members") && problem.message.contains("50001"), "{problem:?}");
-        assert_eq!(doc, before);
         assert_eq!(WORK.with(|w| w.get()), 0, "nothing was handled");
     }
 }

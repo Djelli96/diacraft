@@ -65,119 +65,10 @@ pub(crate) const BLOB_DIR: &str = "/diacraft/";
 /// `/diacraft/blob<n>.<ext>`, is about 130 bytes, so 30,000 rows are 3.9 MB. More is refused at the save, in words (`write.rs`), and a reader that finds more refuses the relationships part as any.
 pub(crate) const MAX_CARRIED_PARTS: usize = 30_000;
 
-/// Whether a part, by the name the package gives it (absolute, with its slash), may be one of DiaCraft's own: **under `/diacraft/`** (compared ASCII case-insensitively), not a folder and not a
-/// relationships part. A relationship of the type of a part of DiaCraft's own that leads anywhere else (a page, a master, the document) is no part of DiaCraft's, whatever it says: the
-/// reader never reads such a part as bytes the data names, and **a save never takes it out** (it is another part's, and is kept as the file has it).
-pub(crate) fn is_blob_target(name: &str) -> bool {
-    let folded = name.to_ascii_lowercase();
-    folded.starts_with(BLOB_DIR) && folded.len() > BLOB_DIR.len() && !folded.ends_with('/') && !diacraft_opc::name::is_rels_part(&folded)
-}
-
-/// What a save wrote as real VSDX, and the carrier therefore leaves out (`write/objects.rs`): **the parts of the other format that went natively** as embeddings (their bytes are the
-/// embedding's, and ride nowhere else), by the allocation of the part, and **the shapes whose object frame went natively**, by the allocation of the shape, whose item then holds no `draw:object-ole`
-/// element: the model read from the file holds the embedding, and no markup that names an entry that is no longer there. A part that a frame which did not go natively names too is not in the set.
-#[derive(Default)]
-pub(crate) struct Natively {
-    pub parts: std::collections::HashSet<usize>,
-    pub shapes: std::collections::HashSet<usize>,
-}
-
-impl Natively {
-    /// The names of the parts of `doc` that went natively, in the model's order: what a caller that saves into this file again is told, so that it gives the writer the drawing without
-    /// them. The file holds each such object once, as an embedding, and the drawing keeps the part the embedding was written from.
-    pub(crate) fn part_names(&self, doc: &diacraft_doc::Document) -> Vec<std::sync::Arc<str>> {
-        if self.parts.is_empty() {
-            return Vec::new();
-        }
-        // One look at each part of the model, as the carrier's own walk of them is counted.
-        crate::work::carry_walked(doc.parts.len());
-        doc.parts
-            .iter()
-            .filter(|part| self.parts.contains(&std::sync::Arc::as_ptr(part).addr()))
-            .map(|part| std::sync::Arc::clone(&part.name))
-            .collect()
-    }
-}
-
 /// The local name of an item.
 pub(crate) const ITEM: &str = "item";
 
-/// The kinds of items this build writes and reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kind {
-    Document,
     /// The parts and custom properties of the other formats: bytes and fields that sit beside nothing the file says, so the item has no stamp (the design's 7.5: an item with no
-    /// stamp is not judged).
-    Parts,
-    Page,
-    Master,
-    Style,
-    Shape,
-    MasterShape,
-    /// Which comments answer which: a VSDX file's comments part holds no thread, so a reply is written as a comment of its own and this item names the links (none, where
-    /// the drawing's comments are each a thread of their own). Its stamp is what the comments part says, so a file whose comments another program changed has the item left out, and is
-    /// read by its anchors (`comments.rs`).
-    Comments,
-    /// The original of an SVG or WebP picture whose PNG stand-in a shape of a page shows: keyed like the shape's item,
-    /// with the PNG's part, the original's type and size, and the part of DiaCraft's that holds it. Its stamp is of the PNG's bytes, so that a picture another
-    /// program changed reads as that program's PNG.
-    Picture,
-    /// [`Kind::Picture`] of a shape of a master.
-    MasterPicture,
-    /// Where a data set's rows came from: what a VSDX connection does not say. Its stamp is of what the connection says, so a connection another
-    /// program changed keeps its own.
-    DataSource,
-}
-
-impl Kind {
-    pub(crate) fn word(self) -> &'static str {
-        match self {
-            Kind::Document => "document",
-            Kind::Parts => "parts",
-            Kind::Page => "page",
-            Kind::Master => "master",
-            Kind::Style => "style",
-            Kind::Shape => "shape",
-            Kind::MasterShape => "master-shape",
-            Kind::Comments => "comments",
-            Kind::Picture => "picture",
-            Kind::MasterPicture => "master-picture",
-            Kind::DataSource => "data-source",
-        }
-    }
-
-    pub(crate) fn of(word: &str) -> Option<Kind> {
-        Some(match word {
-            "document" => Kind::Document,
-            "parts" => Kind::Parts,
-            "page" => Kind::Page,
-            "master" => Kind::Master,
-            "style" => Kind::Style,
-            "shape" => Kind::Shape,
-            "master-shape" => Kind::MasterShape,
-            "comments" => Kind::Comments,
-            "picture" => Kind::Picture,
-            "master-picture" => Kind::MasterPicture,
-            "data-source" => Kind::DataSource,
-            _ => return None,
-        })
-    }
-
-    /// The local name of the element of the codec's vocabulary that the item's fragment is.
-    pub(crate) fn fragment(self) -> &'static str {
-        match self {
-            Kind::Document | Kind::Parts => "document",
-            Kind::Page => "page",
-            Kind::Master => "master",
-            Kind::Style => "style",
-            Kind::Shape | Kind::MasterShape => "shape",
-            Kind::Comments => "comments",
-            Kind::Picture | Kind::MasterPicture => "picture",
-            Kind::DataSource => "data-source",
-        }
-    }
-}
-
 /// The most bytes an entry name of the other format may have: the container's.
 const MAX_ENTRY_NAME_BYTES: usize = diacraft_container::limits::MAX_PART_NAME_BYTES;
 
@@ -192,6 +83,15 @@ const ODF_OWN_FOLDER: &str = "diacraft/";
 /// reserved name is, since it would stand beside the part the writer makes and take its place where names are compared without case.
 const ODF_STAND_INS: [&str; 2] = ["meta.xml", "settings.xml"];
 
+/// Whether a part, by the name the package gives it (absolute, with its slash), may be one of DiaCraft's own: **under `/diacraft/`** (compared ASCII case-insensitively), not a folder and not a
+/// relationships part. A relationship of the type of a part of DiaCraft's own that leads anywhere else (a page, a master, the document) is no part of DiaCraft's, whatever it says: the
+/// reader never reads such a part as bytes the data names, and **a save never takes it out** (it is another part's, and is kept as the file has it).
+pub(crate) fn is_blob_target(name: &str) -> bool {
+    let folded = name.to_ascii_lowercase();
+    folded.starts_with(BLOB_DIR) && folded.len() > BLOB_DIR.len() && !folded.ends_with('/') && !diacraft_opc::name::is_rels_part(&folded)
+}
+
+/// What a save wrote as real VSDX, and the carrier therefore leaves out (`write/objects.rs`): **the parts of the other format that went natively** as embeddings (their bytes are the
 /// Whether `name` is an entry name an OpenDocument package may hold, and a part of the other format may carry: **the rules of the container that writes one** (a name with `..` as a
 /// segment, a leading slash, a backslash or a drive letter reaches outside the package or is no name), with a segment never empty or a control character, and not the name of an
 /// entry the package makes itself or of the folder of DiaCraft's own, but for the two parts the package takes from the model as they are ([`ODF_STAND_INS`], spelt exactly). A folder's
@@ -338,135 +238,4 @@ pub(crate) fn get_text(el: &El, name: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn entry_names_that_reach_outside_a_package_are_not_names() {
-        for bad in [
-            "",
-            "/",
-            "/abs",
-            "..",
-            "../x",
-            "a/../b",
-            "a/..",
-            "a//b",
-            "a\\b",
-            "C:x",
-            "c:/x",
-            "x\u{0}y",
-            "./x",
-            "mimetype",
-            "Content.XML",
-            "META-INF/manifest.xml",
-            "diacraft/x",
-            "DiaCraft/",
-            "DIACRAFT",
-            // The two parts a package takes from the model are names only as the package spells them.
-            "Meta.xml",
-            "SETTINGS.XML",
-            "meta.xml/",
-        ] {
-            assert!(!odf_entry_name_ok(bad), "{bad:?}");
-        }
-        for good in [
-            "meta.xml",
-            "settings.xml",
-            "Object 1/content.xml",
-            "Object 1/",
-            "Basic/Standard/Module1.xml",
-            "Pictures/a b.png",
-            "META-INF/documentsignatures.xml",
-            "ObjectReplacements/Object 1",
-            "..a",
-            "a..",
-            "a.b/c",
-        ] {
-            assert!(odf_entry_name_ok(good), "{good:?}");
-        }
-        assert!(!odf_entry_name_ok(&"x".repeat(MAX_ENTRY_NAME_BYTES + 1)));
-        assert!(odf_entry_name_ok(&"x".repeat(MAX_ENTRY_NAME_BYTES)));
-    }
-
-    #[test]
-    fn a_macro_project_is_known_by_its_name_in_any_case_and_a_role_is_made_from_the_name() {
-        use diacraft_doc::PartRole;
-        for name in [
-            "Basic/Standard/m.xml",
-            "Basic/",
-            "Scripts/python/x.py",
-            "basic/x",
-            "BASIC/X",
-            "SCRIPTS/y",
-            "META-INF/macrosignatures.xml",
-            "meta-inf/MacroSignatures.xml",
-        ] {
-            assert!(odf_macro_name(name), "{name}");
-        }
-        for name in ["Pictures/p.png", "Object 1/content.xml", "basics/x", "xBasic/x", "META-INF/documentsignatures.xml", "ScriptsX/y", ""] {
-            assert!(!odf_macro_name(name), "{name}");
-        }
-        for (name, role) in [
-            ("Basic/x.xml", PartRole::MacroProject),
-            ("Scripts/x.py", PartRole::MacroProject),
-            ("META-INF/macrosignatures.xml", PartRole::MacroSignature),
-            ("META-INF/documentsignatures.xml", PartRole::Signature),
-            ("Thumbnails/thumbnail.png", PartRole::Thumbnail),
-            ("Thumbnails/", PartRole::Other),
-            ("ObjectReplacements/Object 1", PartRole::ObjectReplacement),
-            ("Object 12/content.xml", PartRole::ObjectFile),
-            ("Object /x", PartRole::Other),
-            ("Object 1", PartRole::Other),
-            ("Fonts/a.ttf", PartRole::Font),
-            ("Pictures/p.png", PartRole::Other),
-        ] {
-            assert_eq!(odf_role_of(name), role, "{name}");
-        }
-    }
-
-    #[test]
-    fn only_a_part_under_the_folder_of_diacraft_is_one_of_its_own() {
-        for name in ["/diacraft/blob1.bin", "/DiaCraft/Blob2.XML", "/diacraft/sub/x.png"] {
-            assert!(is_blob_target(name), "{name}");
-        }
-        for name in [
-            "/visio/pages/page1.xml",
-            "/visio/document.xml",
-            "/diacraft/",
-            "/diacraft",
-            "/diacraft/_rels/blob1.bin.rels",
-            "/diacraftx/blob1.bin",
-            "diacraft/blob1.bin",
-            "/x/diacraft/blob1.bin",
-            "",
-        ] {
-            assert!(!is_blob_target(name), "{name}");
-        }
-    }
-
-    #[test]
-    fn a_native_part_may_be_named_as_an_odf_reserved_entry_but_not_outside_the_package() {
-        assert!(native_entry_name_ok("content.xml") && native_entry_name_ok("extras/x.bin"));
-        for bad in ["", "..", "../x", "/x", "a\\b", "c:\\x"] {
-            assert!(!native_entry_name_ok(bad), "{bad:?}");
-        }
-    }
-
-    #[test]
-    fn a_content_type_is_a_media_type_or_octet_stream() {
-        assert_eq!(content_type_of("image/png"), "image/png");
-        assert_eq!(content_type_of("application/vnd.sun.star.basic"), "application/vnd.sun.star.basic");
-        for bad in ["", "x", "a/b/c", "a b/c", "text/xml; charset=utf-8", "/x", "x/", "a/\u{1}"] {
-            assert_eq!(content_type_of(bad), "application/octet-stream", "{bad:?}");
-        }
-    }
-
-    #[test]
-    fn a_text_attribute_round_trips_what_xml_cannot_hold() {
-        for text in ["plain", "", "a \"quoted\" <name>", "ctrl\u{1}char", "ünï"] {
-            let mut el = El { name: "x".into(), attrs: Vec::new(), children: Vec::new() };
-            put_text(&mut el, "name", text);
-            assert_eq!(get_text(&el, "name").as_deref(), Some(text), "{text:?}");
-        }
-    }
 }

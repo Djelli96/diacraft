@@ -34,12 +34,6 @@ pub struct Notes<C> {
     classes: PhantomData<C>,
 }
 
-impl<C> Default for Notes<C> {
-    fn default() -> Notes<C> {
-        Notes { kept: BTreeMap::new(), classes: PhantomData }
-    }
-}
-
 impl<C: Classes> Notes<C> {
     /// Counts `count` more of `class`, with no case.
     pub fn count(&mut self, class: &'static str, count: u64) {
@@ -74,6 +68,12 @@ impl<C: Classes> Notes<C> {
     /// Every class that applied, in the order of [`Classes::ALL`].
     pub fn iter(&self) -> impl Iterator<Item = (&'static str, &Noted)> {
         C::ALL.iter().filter_map(|class| self.kept.get(class).map(|noted| (*class, noted)))
+    }
+}
+
+impl<C> Default for Notes<C> {
+    fn default() -> Notes<C> {
+        Notes { kept: BTreeMap::new(), classes: PhantomData }
     }
 }
 

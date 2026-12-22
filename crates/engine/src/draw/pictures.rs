@@ -23,16 +23,16 @@
 //! **Hostile input.** A header is read at fixed places, within the bytes there are (a JPEG's segments within [`MAX_SEGMENTS`], a TIFF's entries within [`MAX_TIFF_ENTRIES`]), and the pixels
 //! are counted from it before anything is made. The walk that sums the drawing's pictures stops at [`MAX_WALK`] shapes.
 
+pub(crate) mod svg;
+
+pub use diacraft_render::limits::MAX_PICTURE_PIXELS;
+pub use svg::{MAX_SVG_PICTURE_BYTES, Taken};
+
 use std::sync::Arc;
 
 use diacraft_doc::{Document, MAX_SHAPE_DEPTH, Media, Owner, Resolver, Shape, ShapeList, ShapeRef, ShapeType};
 
 use super::{Problem, checked, page_mut, require_page};
-
-pub(crate) mod svg;
-
-pub use diacraft_render::limits::MAX_PICTURE_PIXELS;
-pub use svg::{MAX_SVG_PICTURE_BYTES, Taken};
 
 /// The most bytes of a picture file: the renderer decodes no more.
 pub const MAX_PICTURE_BYTES: u64 = diacraft_render::limits::MAX_PICTURE_BYTES as u64;
@@ -49,6 +49,14 @@ const PIXELS_PER_INCH: f64 = 96.0;
 /// The share of the page a picture that is too big is made to fit within.
 const FIT: f64 = 0.8;
 
+const WORDS_FORMATS: &str = "PNG, JPEG, GIF, BMP, TIFF, EMF or WMF";
+/// The formats a picture put on a page may be.
+pub(super) const WORDS_PICTURES: &str = "PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, SVG or SVGZ";
+
+/// What the answer of an insertion and the notes of a paste say of a picture with no visible pixels.
+pub const NO_VISIBLE_PIXELS_NOTE: &str =
+    "the picture has no visible pixels: every pixel of it is see-through, so it shows nothing, and it is kept as it is";
+
 /// A kind of picture, by its bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
@@ -62,6 +70,42 @@ pub enum Format {
     Svg,
 }
 
+/// What a picture's header says.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Info {
+    pub format: Format,
+    /// The picture's own size in inches.
+    pub width: f64,
+    pub height: f64,
+}
+
+/// What a walk of a drawing's pictures found.
+struct Held {
+    /// The bytes of the pictures the drawing holds, each picture once however many shapes show it.
+    bytes: u64,
+    /// How many pictures.
+    pictures: usize,
+    /// A picture of the same bytes, if the drawing has one.
+    same: Option<Arc<Media>>,
+}
+
+/// What an insertion made.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Inserted {
+    pub id: u32,
+    /// The size of the shape in paper inches.
+    pub width: f64,
+    pub height: f64,
+    /// Whether the picture is one the drawing already held (its bytes are held once).
+    pub shared: bool,
+}
+
+/// How big a picture is made and where it goes, as the caller asked, in paper inches.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Where {
+    pub centre: Option<(f64, f64)>,
+    pub width: Option<f64>,
+    pub height: Option<f64>,
 impl Format {
     /// The word the answer says.
     pub fn word(self) -> &'static str {
@@ -118,45 +162,12 @@ impl Format {
     }
 }
 
-/// What a picture's header says.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Info {
-    pub format: Format,
-    /// The picture's own size in inches.
-    pub width: f64,
-    pub height: f64,
-}
-
-const WORDS_FORMATS: &str = "PNG, JPEG, GIF, BMP, TIFF, EMF or WMF";
-/// The formats a picture put on a page may be.
-pub(super) const WORDS_PICTURES: &str = "PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, SVG or SVGZ";
-
 fn cut_short(what: &str) -> Problem {
     Problem::bad(format!("the {what} is cut short or holds no size: its header is not all there"))
 }
 
 fn no_size() -> Problem {
     Problem::bad("the picture has no size: its width or its height is 0")
-}
-
-pub(crate) fn be16(b: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from(u16::from_be_bytes([*b.get(at)?, *b.get(at + 1)?])))
-}
-
-pub(crate) fn be32(b: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_be_bytes([*b.get(at)?, *b.get(at + 1)?, *b.get(at + 2)?, *b.get(at + 3)?]))
-}
-
-pub(crate) fn le16(b: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from(u16::from_le_bytes([*b.get(at)?, *b.get(at + 1)?])))
-}
-
-pub(crate) fn le32(b: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_le_bytes([*b.get(at)?, *b.get(at + 1)?, *b.get(at + 2)?, *b.get(at + 3)?]))
-}
-
-pub(crate) fn le_i32(b: &[u8], at: usize) -> Option<i32> {
-    Some(i32::from_le_bytes([*b.get(at)?, *b.get(at + 1)?, *b.get(at + 2)?, *b.get(at + 3)?]))
 }
 
 /// The format the first bytes say (the renderer's own table), and `None` for bytes of no format.
@@ -242,93 +253,6 @@ pub(crate) fn tiff_size(b: &[u8]) -> Option<(u32, u32)> {
 }
 
 /// What a picture's header says of it. Refused, in words, for bytes of no format, a header cut short, a size of 0 and a picture of more than [`MAX_PICTURE_PIXELS`] pixels.
-pub fn inspect(bytes: &[u8]) -> Result<Info, Problem> {
-    if bytes.is_empty() {
-        return Err(Problem::bad("the file is empty"));
-    }
-    let Some(format) = sniff(bytes) else {
-        if diacraft_doc::standin::is_svg(bytes) {
-            return Err(Problem::bad(format!("the file is an SVG drawing, which is not taken here: it takes {WORDS_FORMATS}")));
-        }
-        return Err(Problem::bad(format!(
-            "the file is not a picture DiaCraft holds: it takes {WORDS_FORMATS}, told by the bytes and not by the name"
-        )));
-    };
-    let pixels = |w: u32, h: u32| -> Result<Info, Problem> {
-        if w == 0 || h == 0 {
-            return Err(no_size());
-        }
-        if u64::from(w) * u64::from(h) > MAX_PICTURE_PIXELS {
-            return Err(Problem::bad(format!(
-                "the picture is {w} by {h} pixels, which is more than the {} megapixels a picture may have",
-                MAX_PICTURE_PIXELS / (1024 * 1024)
-            )));
-        }
-        Ok(Info { format, width: f64::from(w) / PIXELS_PER_INCH, height: f64::from(h) / PIXELS_PER_INCH })
-    };
-    match format {
-        Format::Png => {
-            if bytes.get(12..16) != Some(b"IHDR".as_slice()) {
-                return Err(cut_short("PNG"));
-            }
-            pixels(be32(bytes, 16).ok_or_else(|| cut_short("PNG"))?, be32(bytes, 20).ok_or_else(|| cut_short("PNG"))?)
-        }
-        Format::Jpeg => {
-            let (w, h) = jpeg_size(bytes).ok_or_else(|| cut_short("JPEG"))?;
-            pixels(w, h)
-        }
-        Format::Gif => pixels(le16(bytes, 6).ok_or_else(|| cut_short("GIF"))?, le16(bytes, 8).ok_or_else(|| cut_short("GIF"))?),
-        Format::Bmp => {
-            let header = le32(bytes, 14).ok_or_else(|| cut_short("BMP"))?;
-            let (w, h) = if header == 12 {
-                (i64::from(le16(bytes, 18).ok_or_else(|| cut_short("BMP"))?), i64::from(le16(bytes, 20).ok_or_else(|| cut_short("BMP"))?))
-            } else {
-                (i64::from(le_i32(bytes, 18).ok_or_else(|| cut_short("BMP"))?), i64::from(le_i32(bytes, 22).ok_or_else(|| cut_short("BMP"))?))
-            };
-            // A negative height is a picture stored top down; a negative width is none.
-            if w <= 0 || h == 0 {
-                return Err(no_size());
-            }
-            pixels(u32::try_from(w).map_err(|_| no_size())?, u32::try_from(h.unsigned_abs()).map_err(|_| no_size())?)
-        }
-        Format::Tiff => {
-            let (w, h) = tiff_size(bytes).ok_or_else(|| cut_short("TIFF"))?;
-            pixels(w, h)
-        }
-        Format::Emf => {
-            // The record's size is at least the 88 bytes of the header, and the frame (hundredths of a millimetre) is the picture's size.
-            if bytes.len() < 88 {
-                return Err(cut_short("EMF"));
-            }
-            let at = |n: usize| le_i32(bytes, n).map(i64::from).ok_or_else(|| cut_short("EMF"));
-            let (w, h) = (at(32)? - at(24)?, at(36)? - at(28)?);
-            if w <= 0 || h <= 0 {
-                return Err(no_size());
-            }
-            Ok(Info { format, width: w as f64 / 2_540.0, height: h as f64 / 2_540.0 })
-        }
-        Format::Wmf => {
-            if bytes.starts_with(&[0xD7, 0xCD, 0xC6, 0x9A]) {
-                if bytes.len() < 22 {
-                    return Err(cut_short("WMF"));
-                }
-                let at = |n: usize| le16(bytes, n).map(|v| i64::from(v as u16 as i16)).ok_or_else(|| cut_short("WMF"));
-                let (w, h) = ((at(10)? - at(6)?).abs(), (at(12)? - at(8)?).abs());
-                let per_inch = i64::from(le16(bytes, 14).ok_or_else(|| cut_short("WMF"))?);
-                if w == 0 || h == 0 || per_inch == 0 {
-                    return Err(no_size());
-                }
-                Ok(Info { format, width: w as f64 / per_inch as f64, height: h as f64 / per_inch as f64 })
-            } else {
-                // A WMF that is not placeable says no size: two inches by two.
-                Ok(Info { format, width: 2.0, height: 2.0 })
-            }
-        }
-        // `sniff` never says SVG: an SVG is read by `read_picture`.
-        Format::Svg => Err(Problem::bad(format!("the file is an SVG drawing, which is not taken here: it takes {WORDS_FORMATS}"))),
-    }
-}
-
 /// What a file's bytes are, as a picture to put on a page: [`inspect`]'s formats, an SVG, and an SVGZ, whose inflated bytes are what is held.
 ///
 /// # Errors
@@ -425,16 +349,6 @@ pub(crate) fn foreign_type_of(media: &Media) -> &'static str {
     )
 }
 
-/// What a walk of a drawing's pictures found.
-struct Held {
-    /// The bytes of the pictures the drawing holds, each picture once however many shapes show it.
-    bytes: u64,
-    /// How many pictures.
-    pictures: usize,
-    /// A picture of the same bytes, if the drawing has one.
-    same: Option<Arc<Media>>,
-}
-
 /// Walks every page and master once: the sum of the pictures held (a picture is counted once by its allocation), and a picture of the same bytes as `bytes`, if there is one. Refused, in
 /// words, past [`MAX_WALK`] shapes.
 fn held(doc: &Document, bytes: &[u8]) -> Result<Held, Problem> {
@@ -482,10 +396,6 @@ pub(crate) fn distinct(doc: &Document) -> Result<Vec<Arc<Media>>, Problem> {
     }
     Ok(out)
 }
-
-/// What the answer of an insertion and the notes of a paste say of a picture with no visible pixels.
-pub const NO_VISIBLE_PIXELS_NOTE: &str =
-    "the picture has no visible pixels: every pixel of it is see-through, so it shows nothing, and it is kept as it is";
 
 /// Whether the bytes of a picture have no visible pixels: a BMP whose every pixel is see-through, read by the renderer's own reader of
 /// BMP files within its picture limits. Other formats are not looked at.
@@ -560,17 +470,6 @@ fn shown_media(res: &Resolver<'_>, owner: Owner, path: &[u32], place: u32, shape
     res.shape(&step.shape)?.foreign.as_ref()?.picture.clone()
 }
 
-/// What an insertion made.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Inserted {
-    pub id: u32,
-    /// The size of the shape in paper inches.
-    pub width: f64,
-    pub height: f64,
-    /// Whether the picture is one the drawing already held (its bytes are held once).
-    pub shared: bool,
-}
-
 /// The media a picture of `bytes` (which `info` says what they are) is held as in `doc` → it and whether the drawing held the same bytes already. The same bytes are one picture
 /// And the drawing's pictures are held to what a file may hold: a picture that would pass [`MAX_DRAWING_MEDIA_BYTES`] is refused in words.
 pub(crate) fn media_for(doc: &Document, info: &Info, bytes: Arc<[u8]>) -> Result<(Arc<Media>, bool), Problem> {
@@ -593,12 +492,6 @@ pub(crate) fn media_for(doc: &Document, info: &Info, bytes: Arc<[u8]>) -> Result
     }
 }
 
-/// How big a picture is made and where it goes, as the caller asked, in paper inches.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Where {
-    pub centre: Option<(f64, f64)>,
-    pub width: Option<f64>,
-    pub height: Option<f64>,
 }
 
 /// Puts a picture of `bytes` (which `info` says what they are) on a page as a shape, centred where `at` says (the middle of the page without), as big as `at` says or,

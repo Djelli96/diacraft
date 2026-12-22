@@ -14,15 +14,7 @@ taken apart.
 ## Where the written recipe and the picture differ
 
 The written recipe is the implementation target; the raster cells were resized for display. These cells differ from the recipe and the code follows the recipe:
-
-| Design | Recipe (followed) | Picture |
-|---|---|---|
-| Brackish Lintel | a 2-unit rust rule, 74 % of the width | a thicker rust bar |
-| Jetty Teeth | six narrow teeth | five teeth |
 | Basalt Steps | three steps of 14 % width, 12, 24 and 36 % of the height | steps drawn about 22 % wide each |
-| Dockside Seal | the disc in the middle of the foot, the nameplate beside it | the disc left of the middle |
-| Salt Ladder | ticks 11 % of the height apart | ticks about 15 % apart |
-
 The nominal strokes are those the recipe states. A frame whose recipe says only "thin" is the 2-unit perimeter, as the board shows it; a "thin" or "fine" inner rule with no width is 1 unit. A title letter is 13 units on a paper length, in ink on a light plate
 and in paper on a dark one. The ochre ink that several palettes list appears in no geometry of collection A.
 

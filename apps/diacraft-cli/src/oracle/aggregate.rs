@@ -48,6 +48,58 @@ pub struct SaltCounts {
     pub not_checked: u64,
 }
 
+/// The score of a set of reports.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Aggregate {
+    /// Lines read.
+    pub reports: usize,
+    /// Distinct files among them, by hash.
+    pub files: usize,
+    /// Lines dropped because their file was already counted, and the files whose two lines disagreed about what they found.
+    pub duplicates_dropped: usize,
+    pub duplicate_conflicts: usize,
+    /// Distinct files that did not read.
+    pub refused: usize,
+    /// Distinct files that read but whose run's control failed: left out of every figure below.
+    pub control_failed: usize,
+    /// Distinct files that read, whose control passed, and in which a cell given a wrong saved value still agreed with its result (the
+    /// real-file salt): left out of every figure below too, and the aggregate fails.
+    pub real_salt_failed: usize,
+    /// The real-file salt over the files that read and whose control passed, those that failed it included.
+    pub salt: SaltCounts,
+    /// Distinct files that were scored: read, control passed, something compared.
+    pub scored: usize,
+    pub sources: usize,
+    /// Over the files that read and whose control passed.
+    pub formula_cells: u64,
+    pub cells_in_document: u64,
+    pub not_formulas: u64,
+    pub compared: u64,
+    pub matched: u64,
+    pub left_out: BTreeMap<&'static str, u64>,
+    pub not_calculated: u64,
+    /// The mean of the file scores, each scored file counting once.
+    pub by_file: Option<f64>,
+    /// The mean over sources of each source's mean file score.
+    pub by_source: Option<f64>,
+    /// The mean of the file scores with each source cut to its first `cap` files by SHA-256.
+    pub capped: Option<f64>,
+    pub cap: usize,
+    /// Matched over compared, pooled over every cell.
+    pub pooled: Option<f64>,
+    /// Compared over formula cells, pooled.
+    pub coverage: Option<f64>,
+    /// Each source with its distinct files, those refused, those scored, and the mean score of those.
+    pub per_source: BTreeMap<String, SourceFigure>,
+}
+
+/// One source's part of an aggregate.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SourceFigure {
+    pub files: usize,
+    pub refused: usize,
+    pub scored: usize,
+    pub score: Option<f64>,
 impl SaltCounts {
     fn add(&mut self, other: SaltCounts) {
         self.salted = self.salted.saturating_add(other.salted);
@@ -89,6 +141,14 @@ pub fn parse_report(report: &Json) -> Result<FileLine, String> {
         sha256: sha256.to_owned(),
         read,
         control_passed,
+    if report.pointer("/refusal/class").and_then(Json::as_str).is_none() {
+        return Err("a file that did not read has no `refusal.class`".to_owned());
+    }
+        if calc.get("compared").is_some() || report.get("score").is_some_and(|s| !s.is_null()) {
+        return Err("a file that did not read has a score".to_owned());
+    }
+        return Ok(line);
+    }
         matched: 0,
         compared: 0,
         formula_cells: 0,
@@ -100,14 +160,6 @@ pub fn parse_report(report: &Json) -> Result<FileLine, String> {
     };
     if !read {
         // A refused file has a refusal and no cells.
-        if report.pointer("/refusal/class").and_then(Json::as_str).is_none() {
-            return Err("a file that did not read has no `refusal.class`".to_owned());
-        }
-        if calc.get("compared").is_some() || report.get("score").is_some_and(|s| !s.is_null()) {
-            return Err("a file that did not read has a score".to_owned());
-        }
-        return Ok(line);
-    }
     let compared = number(calc, &["compared"])?;
     let matched = number(calc, &["matched"])?;
     let differed = number(calc, &["differed"])?;
@@ -185,80 +237,12 @@ pub fn parse_report(report: &Json) -> Result<FileLine, String> {
     Ok(line)
 }
 
-/// The score of a set of reports.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Aggregate {
-    /// Lines read.
-    pub reports: usize,
-    /// Distinct files among them, by hash.
-    pub files: usize,
-    /// Lines dropped because their file was already counted, and the files whose two lines disagreed about what they found.
-    pub duplicates_dropped: usize,
-    pub duplicate_conflicts: usize,
-    /// Distinct files that did not read.
-    pub refused: usize,
-    /// Distinct files that read but whose run's control failed: left out of every figure below.
-    pub control_failed: usize,
-    /// Distinct files that read, whose control passed, and in which a cell given a wrong saved value still agreed with its result (the
-    /// real-file salt): left out of every figure below too, and the aggregate fails.
-    pub real_salt_failed: usize,
-    /// The real-file salt over the files that read and whose control passed, those that failed it included.
-    pub salt: SaltCounts,
-    /// Distinct files that were scored: read, control passed, something compared.
-    pub scored: usize,
-    pub sources: usize,
-    /// Over the files that read and whose control passed.
-    pub formula_cells: u64,
-    pub cells_in_document: u64,
-    pub not_formulas: u64,
-    pub compared: u64,
-    pub matched: u64,
-    pub left_out: BTreeMap<&'static str, u64>,
-    pub not_calculated: u64,
-    /// The mean of the file scores, each scored file counting once.
-    pub by_file: Option<f64>,
-    /// The mean over sources of each source's mean file score.
-    pub by_source: Option<f64>,
-    /// The mean of the file scores with each source cut to its first `cap` files by SHA-256.
-    pub capped: Option<f64>,
-    pub cap: usize,
-    /// Matched over compared, pooled over every cell.
-    pub pooled: Option<f64>,
-    /// Compared over formula cells, pooled.
-    pub coverage: Option<f64>,
-    /// Each source with its distinct files, those refused, those scored, and the mean score of those.
-    pub per_source: BTreeMap<String, SourceFigure>,
-}
-
-/// One source's part of an aggregate.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SourceFigure {
-    pub files: usize,
-    pub refused: usize,
-    pub scored: usize,
-    pub score: Option<f64>,
 }
 
 /// Aggregates reports. `cap` is the most files one source adds to the capped figure.
 pub fn aggregate(lines: &[FileLine], cap: usize) -> Aggregate {
     // One line for each file: the same hash in two sources is one file, kept under the least source name (a source over none), so that the
     // choice does not depend on the order the reports came in.
-    let mut order: Vec<&FileLine> = lines.iter().collect();
-    order.sort_by(|a, b| (&a.sha256, a.source.is_none(), &a.source).cmp(&(&b.sha256, b.source.is_none(), &b.source)));
-    let mut files: Vec<&FileLine> = Vec::new();
-    let mut duplicate_conflicts = 0usize;
-    for line in order {
-        match files.last() {
-            Some(kept) if kept.sha256 == line.sha256 => {
-                let same = (kept.read, kept.control_passed, kept.matched, kept.compared, kept.formula_cells)
-                    == (line.read, line.control_passed, line.matched, line.compared, line.formula_cells);
-                if !same {
-                    duplicate_conflicts += 1;
-                }
-            }
-            _ => files.push(line),
-        }
-    }
     let mut a = Aggregate {
         reports: lines.len(),
         files: files.len(),
@@ -289,11 +273,27 @@ pub fn aggregate(lines: &[FileLine], cap: usize) -> Aggregate {
     let mut figures: BTreeMap<String, SourceFigure> = BTreeMap::new();
     for f in &files {
         let key = f.source.clone().unwrap_or_else(|| format!("(no source) {}", f.sha256));
-        let figure = figures.entry(key.clone()).or_insert(SourceFigure { files: 0, refused: 0, scored: 0, score: None });
-        figure.files += 1;
+    let mut order: Vec<&FileLine> = lines.iter().collect();
+    order.sort_by(|a, b| (&a.sha256, a.source.is_none(), &a.source).cmp(&(&b.sha256, b.source.is_none(), &b.source)));
+    let mut files: Vec<&FileLine> = Vec::new();
+    let mut duplicate_conflicts = 0usize;
+    for line in order {
+        match files.last() {
+            Some(kept) if kept.sha256 == line.sha256 => {
+                let same = (kept.read, kept.control_passed, kept.matched, kept.compared, kept.formula_cells)
+                    == (line.read, line.control_passed, line.matched, line.compared, line.formula_cells);
+                if !same {
+                    duplicate_conflicts += 1;
+                }
+            }
+            _ => files.push(line),
+        }
+    }
+    let figure = figures.entry(key.clone()).or_insert(SourceFigure { files: 0, refused: 0, scored: 0, score: None });
+    figure.files += 1;
         if !f.read {
             a.refused += 1;
-            figure.refused += 1;
+        figure.refused += 1;
             continue;
         }
         if !f.control_passed {
@@ -317,7 +317,7 @@ pub fn aggregate(lines: &[FileLine], cap: usize) -> Aggregate {
         }
         if f.compared > 0 {
             a.scored += 1;
-            figure.scored += 1;
+        figure.scored += 1;
             by_source.entry(key).or_default().push((f.sha256.clone(), f.matched as f64 / f.compared as f64));
         }
     }

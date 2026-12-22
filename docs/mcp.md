@@ -286,6 +286,36 @@ a connector (shape 3, from a rectangle to an ellipse) is reversed, then the rect
 < {"id":5,"jsonrpc":"2.0","result":{"content":[{"text":"invalid parameters for `shape.connection_points`: set_count was dropped: double or halve","type":"text"}],"isError":true}}
 ```
 
+```json
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"command_run","arguments":{"id":"file.open","params":{"path":"/work/flow.drawio"}}}}
+```
+
+then `command_run` of `file.save_as {path: "/work/flow.diacraft"}` converts it.
+
+## Scene JSON imports
+
+**A scene JSON file**. The existing `file.open` command also reads supported scene and saved clipboard JSON by their contents. It opens a new drawing with `file.variant: "excalidraw"`, `file.form: "scene"` or `"clipboard"` and `file.new_from_import: true`. The shared `imported` report lists counted approximations. Save As writes a native drawing, or a scene when the name ends in `.excalidraw`; the source has no save baseline. Automation read and write roots apply as they do to every other drawing.
+
+`command_run` of `file.save_as` or `file.export` with an `.excalidraw` name and an optional `page` id writes one page as a scene, and `file.export` with `.excalidraw.png` or `.excalidraw.svg` the page's picture with the scene inside it. `edit.copy_excalidraw {ids}` and `edit.copy_page_excalidraw {page}` answer the scene as clipboard text in `text` and put nothing on a clipboard. The answer's `written` counts what the scene could not keep.
+
+MCP uses `command_run` with `id: "file.open"`; it adds no tool or dialog. A `command_batch` cannot open a drawing, because opening replaces the session and cannot be part of an undo group. A refusal returns `isError` with the engine's words and keeps the previous drawing.
+
+## DOT graphs
+
+`file.open` reads a Graphviz DOT file whose name ends in `.dot` or `.gv` through the same command. It opens a new drawing with `file.variant: "dot"`, `file.form: "text"` and `file.new_from_import: true`, and the shared `imported` report counts what was approximated or left out. No tool writes DOT.
+
+## GraphML graphs
+
+`file.open` reads a GraphML file whose name ends in `.graphml` through the same command. It opens a new drawing with `file.variant: "graphml"`, `file.form: "text"`, `file.new_from_import: true` and a page for each graph of the file, and the shared `imported` report counts what was approximated or left out. No tool writes GraphML.
+
+## BPMN models
+
+`file.open` reads a BPMN 2.0 model whose name ends in `.bpmn` through the same command. It opens a new drawing with `file.variant: "bpmn"`, `file.form: "xml"` and `file.new_from_import: true`, and the shared `imported` report counts what was approximated or left out. No tool writes BPMN.
+
+## Mermaid flowcharts
+
+`file.open` reads a Mermaid flowchart whose name ends in `.mmd` or `.mermaid` through the same command. It opens a new drawing with `file.variant: "mermaid"`, `file.form: "text"` and `file.new_from_import: true`, and the shared `imported` report counts what was approximated or left out. No tool writes Mermaid.
+
 ## When the app does not answer
 
 A call to the app can fail in ways that matter to what is done next, and the error says which:
@@ -327,33 +357,3 @@ written and the drawing in the session is as it was, so the agent can take the c
 **A flat OpenDocument drawing** (`.fodg`, one XML document). `file.open` reads one by what the file is and not by its name, and says `file.form: "flat"` (`"package"` for an `.odg`) and, first among `file.warnings`, what Save does with it. **`file.save` writes it back as a flat file, in place**, whatever the file is called: unedited it is the file's own bytes (`edited: false`), an edit is spliced into the one document, and the answer says `form: "flat"`; a change the flat writer does not write (a master a stencil shape brings, a page added) is an `isError` result with the writer's words, and nothing is written. **`file.save_as` is available for it** (it was listed `enabled: false` with a reason and left out of `enabled_only`): it writes the drawing from the model as a `.diacraft` file, an `.odg` or `.otg` package or a VSDX type, and leaves the flat file as it was; a `file.save_as` to a `.fodg`, for this drawing or any other, is an `isError` result that says Save As does not offer it and points to the `.odg`. The agent can export a page with `file.export`.
 
 **A draw.io file**. `command_run` of `file.open` reads one by its bytes whatever it is called (`.drawio`, `.dio`, `.xml`) and opens it as a new drawing with no file: the answer says `file.variant: "drawio"` and `file.new_from_import: true`, has the title of the file's stem and nothing to undo, and carries `imported`: `{name, notes: [{class, count, cases}], routed, left_unrouted}`, the classes of what was drawn plainly, approximated or left out with their counts, and the connectors the engine routed. `file.save` is refused as for any drawing that has no file, and `file.save_as` writes a `.diacraft` file, a VSDX type or an `.odg`. A library of shapes, a text encoding the reader does not read and a file past a budget are `isError` results in words that name a class and no path, and the open drawing stays as it was:
-
-```json
-{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"command_run","arguments":{"id":"file.open","params":{"path":"/work/flow.drawio"}}}}
-```
-
-then `command_run` of `file.save_as {path: "/work/flow.diacraft"}` converts it.
-
-## Scene JSON imports
-
-**A scene JSON file**. The existing `file.open` command also reads supported scene and saved clipboard JSON by their contents. It opens a new drawing with `file.variant: "excalidraw"`, `file.form: "scene"` or `"clipboard"` and `file.new_from_import: true`. The shared `imported` report lists counted approximations. Save As writes a native drawing, or a scene when the name ends in `.excalidraw`; the source has no save baseline. Automation read and write roots apply as they do to every other drawing.
-
-`command_run` of `file.save_as` or `file.export` with an `.excalidraw` name and an optional `page` id writes one page as a scene, and `file.export` with `.excalidraw.png` or `.excalidraw.svg` the page's picture with the scene inside it. `edit.copy_excalidraw {ids}` and `edit.copy_page_excalidraw {page}` answer the scene as clipboard text in `text` and put nothing on a clipboard. The answer's `written` counts what the scene could not keep.
-
-MCP uses `command_run` with `id: "file.open"`; it adds no tool or dialog. A `command_batch` cannot open a drawing, because opening replaces the session and cannot be part of an undo group. A refusal returns `isError` with the engine's words and keeps the previous drawing.
-
-## DOT graphs
-
-`file.open` reads a Graphviz DOT file whose name ends in `.dot` or `.gv` through the same command. It opens a new drawing with `file.variant: "dot"`, `file.form: "text"` and `file.new_from_import: true`, and the shared `imported` report counts what was approximated or left out. No tool writes DOT.
-
-## GraphML graphs
-
-`file.open` reads a GraphML file whose name ends in `.graphml` through the same command. It opens a new drawing with `file.variant: "graphml"`, `file.form: "text"`, `file.new_from_import: true` and a page for each graph of the file, and the shared `imported` report counts what was approximated or left out. No tool writes GraphML.
-
-## BPMN models
-
-`file.open` reads a BPMN 2.0 model whose name ends in `.bpmn` through the same command. It opens a new drawing with `file.variant: "bpmn"`, `file.form: "xml"` and `file.new_from_import: true`, and the shared `imported` report counts what was approximated or left out. No tool writes BPMN.
-
-## Mermaid flowcharts
-
-`file.open` reads a Mermaid flowchart whose name ends in `.mmd` or `.mermaid` through the same command. It opens a new drawing with `file.variant: "mermaid"`, `file.form: "text"` and `file.new_from_import: true`, and the shared `imported` report counts what was approximated or left out. No tool writes Mermaid.

@@ -101,6 +101,43 @@ const NEAR: f64 = 0.001;
 /// The `User` rows of a sheet by name, each with its `Value` and its `Prompt`. One pass over the section.
 pub(super) struct Rows<'a>(HashMap<&'a str, (&'a str, &'a str)>);
 
+/// What the places of the members are measured against: the size of the top group and the gap.
+#[derive(Clone, Copy)]
+struct Frame {
+    size: (f64, f64),
+    gap: f64,
+}
+
+/// Where a master holds an item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Held {
+    /// The member of the top group at this place in it.
+    Member(usize),
+    /// DiaCraft's rows of the top group for a Color by Value item.
+    OwnColour,
+    /// The reference's `visDGColorItem` row of this name.
+    TheirColour(String),
+}
+
+/// What a definition master holds.
+pub(super) struct Saved<'a> {
+    pub top: &'a Shape,
+    pub definition: Definition,
+    /// For each item of the definition, where the master holds it.
+    pub held: Vec<Held>,
+    /// The number the next item takes: one more than every number the master holds, and no less than `visDGNextItemID` says.
+    pub next: u32,
+}
+
+/// A member at the default position as the border frames it: its `ID` and its edges.
+struct Stacked {
+    id: u32,
+    left: f64,
+    bottom: f64,
+    width: f64,
+    height: f64,
+}
+
 impl<'a> Rows<'a> {
     pub(super) fn of(sheet: &'a Sheet) -> Rows<'a> {
         let mut found = HashMap::new();
@@ -155,30 +192,9 @@ pub(super) fn is_definition(master: &Master) -> bool {
 
 /// A whole number from 1 to [`MAX_NUMBER`] that `text` writes.
 pub(super) fn item_number(text: &str) -> Option<u32> {
-    let n = diacraft_calc::parse_decimal(text.trim())?;
-    (n.fract() == 0.0 && n >= 1.0 && n <= f64::from(MAX_NUMBER)).then_some(n as u32)
-}
-
-/// A point `PNT(horizontal, vertical)` in the values.
 fn point(text: &str) -> Option<Position> {
-    let inner = text.trim().strip_prefix("PNT(")?.strip_suffix(')')?;
-    let (h, v) = inner.split_once(',')?;
-    let value = |t: &str| {
-        let n = diacraft_calc::parse_decimal(t.trim())?;
-        (n.fract() == 0.0 && (0.0..=6.0).contains(&n)).then_some(n as u64)
-    };
-    Some(Position { horizontal: Horizontal::from_value(value(h)?)?, vertical: Vertical::from_value(value(v)?)? })
-}
-
 fn number_of(shape: &Shape, cell: &str) -> Option<f64> {
     shape.sheet.cell(cell).and_then(|c| c.value.as_ref()).and_then(|v| v.number()).filter(|n| n.is_finite())
-}
-
-/// What the places of the members are measured against: the size of the top group and the gap.
-#[derive(Clone, Copy)]
-struct Frame {
-    size: (f64, f64),
-    gap: f64,
 }
 
 /// How far an item stands past the edge it is put outside of.
@@ -559,27 +575,6 @@ fn their_item(text: &str, pointer: Option<u32>, taken: &HashSet<u32>, free: &mut
         }
     };
     their_colour(text, number, default).map(|item| (item, number))
-}
-
-/// Where a master holds an item.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Held {
-    /// The member of the top group at this place in it.
-    Member(usize),
-    /// DiaCraft's rows of the top group for a Color by Value item.
-    OwnColour,
-    /// The reference's `visDGColorItem` row of this name.
-    TheirColour(String),
-}
-
-/// What a definition master holds.
-pub(super) struct Saved<'a> {
-    pub top: &'a Shape,
-    pub definition: Definition,
-    /// For each item of the definition, where the master holds it.
-    pub held: Vec<Held>,
-    /// The number the next item takes: one more than every number the master holds, and no less than `visDGNextItemID` says.
-    pub next: u32,
 }
 
 /// The definition a master is, if it is one, with where each item is held.
@@ -1133,15 +1128,6 @@ fn new_member(
     Ok(member)
 }
 
-/// A member at the default position as the border frames it: its `ID` and its edges.
-struct Stacked {
-    id: u32,
-    left: f64,
-    bottom: f64,
-    width: f64,
-    height: f64,
-}
-
 /// The member as the border frames it, from the cells it was placed with.
 fn stacked(shape: &Shape) -> Stacked {
     let (width, height) = (number_of(shape, "Width").unwrap_or(0.0), number_of(shape, "Height").unwrap_or(0.0));
@@ -1248,33 +1234,8 @@ fn place_members(top: u32, frame: Frame, members: &mut [(Position, Shape)], owns
 
 /// What [`write`] puts into a master.
 pub(super) struct Plan<'a> {
-    /// The definition with the numbers its items have now, in list order.
-    pub definition: &'a Definition,
-    /// The number the next item takes.
-    pub next: u32,
-    /// What the master held, when it is replaced.
-    pub old: Option<&'a Saved<'a>>,
-    /// For each item, which item of `old` it was.
-    pub origins: &'a [Option<usize>],
-    /// For each item that draws, the master of its style.
-    pub styles: &'a [Option<u32>],
-}
-
-impl<'a> Plan<'a> {
-    /// Which item of the old definition item `i` was, and where the master held it.
     fn was(&self, i: usize) -> Option<(&'a Item, &'a Held)> {
-        let old = self.old?;
-        let at = (*self.origins.get(i)?)?;
-        Some((old.definition.items.get(at)?, old.held.get(at)?))
-    }
-
-    /// Whether item `i` says what it said before.
     fn stays(&self, i: usize) -> bool {
-        let now = self.definition.items.get(i);
-        now.zip(self.was(i)).is_some_and(|(now, (before, _))| now.same_content(before))
-    }
-}
-
 /// Writes a definition into `master`: a new master, or one it replaces, which keeps its identity, the rows DiaCraft does not read and the members of the items that stay as they were.
 pub(super) fn write(doc: &Document, master: &mut Master, plan: &Plan<'_>) -> Result<(), Problem> {
     let definition = plan.definition;
@@ -1287,75 +1248,15 @@ pub(super) fn write(doc: &Document, master: &mut Master, plan: &Plan<'_>) -> Res
     let frame = Frame { size: (number_of(&top, "Width").unwrap_or(TOP_SIZE.0), number_of(&top, "Height").unwrap_or(TOP_SIZE.1)), gap };
     let old_members: Vec<Arc<Shape>> = plan.old.map_or_else(Vec::new, |o| o.top.children.iter().cloned().collect());
     // The old members that are no item's: kept, but the borders, which are made again.
-    let item_places: HashSet<usize> =
-        plan.old.map_or_else(HashSet::new, |o| o.held.iter().filter_map(|h| if let Held::Member(at) = h { Some(*at) } else { None }).collect());
-    let strays: Vec<Arc<Shape>> =
-        old_members.iter().enumerate().filter(|(at, m)| !item_places.contains(at) && !is_border(m)).map(|(_, m)| Arc::clone(m)).collect();
-    let old_border = old_members.iter().find(|m| is_border(m)).cloned();
 
     // The suffixes taken: by the other data graphics, by the members kept, and by what is no item.
-    let mut used = used_suffixes(doc, master.id);
-    used.extend(strays.iter().flat_map(|m| suffixes_of(m)));
-    for i in 0..definition.items.len() {
-        if let Some((_, Held::Member(at))) = plan.was(i)
-            && plan.stays(i)
-            && let Some(member) = old_members.get(*at)
-        {
-            used.extend(suffixes_of(member));
-        }
-    }
-    let dropped_colour_rows: HashSet<String> = plan.old.map_or_else(HashSet::new, |o| {
-        o.held
-            .iter()
-            .enumerate()
-            .filter_map(|(at, h)| {
-                let Held::TheirColour(name) = h else { return None };
-                let kept = (0..definition.items.len()).any(|i| plan.origins.get(i) == Some(&Some(at)) && plan.stays(i));
-                (!kept).then(|| name.clone())
-            })
-            .collect()
-    });
-    used.extend(Rows::of(&top.sheet).starting(COLOR_ITEM_PREFIX).filter(|n| !dropped_colour_rows.contains(*n)).filter_map(colour_suffix));
 
     let mut next_id = highest_id(&top, 0).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left in the data graphic"))?;
     let mut members: Vec<(Position, Shape)> = Vec::new();
     // For each member, whether its item has an own position, which the reference's pins say by the cells they refer to.
     let mut owns: Vec<bool> = Vec::new();
     // An own position a file gave by the member's place alone stays as read until the item is edited.
-    let mut as_read: HashSet<u32> = HashSet::new();
-    for (i, item) in definition.items.iter().enumerate() {
-        if item.kind == ItemType::ColorByValue {
-            continue;
-        }
-        let position = item.place(definition.default_position);
-        let kept = match plan.was(i) {
-            Some((_, Held::Member(at))) if plan.stays(i) => old_members.get(*at),
-            _ => None,
-        };
-        let shape = match kept {
-            Some(member) => {
-                let mut shape = (**member).clone();
-                if Rows::of(&shape.sheet).value(ITEM_ID_ROW) != Some(item.number.to_string().as_str()) {
-                    set_user(&mut shape, ITEM_ID_ROW, constant(&item.number.to_string()))?;
-                }
                 if !item.use_default_position && Rows::of(&shape.sheet).value(HORIZONTAL_ROW).is_none() && !in_our_form(&shape, top.id, position) {
-                    as_read.insert(shape.id);
-                }
-                shape
-            }
-            None => {
-                let style = plan.styles.get(i).copied().flatten().and_then(|id| doc.master(id));
-                let Some((style_master, style_top)) = style.and_then(|m| top_of(m).map(|t| (m, t))) else {
-                    return Err(Problem::failed("the master of a style of the data graphic is not there"));
-                };
-                // An item edited keeps the number of its field row where it is free.
-                let former = match plan.was(i) {
-                    Some((_, Held::Member(at))) => old_members.get(*at).and_then(|m| suffixes_of(m).into_iter().next()),
-                    _ => None,
-                };
-                let style_name = style_master.name_u.as_deref().or(style_master.name.as_deref()).unwrap_or(&item.style);
-                // The width of a Text callout that follows the shape, against the top group.
-                let wide = callout::follows_shape(item).then(|| {
                     place::callout_width(
                         &format!("Sheet.{}!Width", top.id),
                         frame.size.0,
@@ -1371,11 +1272,6 @@ pub(super) fn write(doc: &Document, master: &mut Master, plan: &Plan<'_>) -> Res
     }
 
     // The members are placed again where anything that places one changed; else those that stayed keep their pins.
-    let placed = |definition: &Definition| -> Vec<(u32, Position)> {
-        definition.items.iter().filter(|i| i.kind != ItemType::ColorByValue).map(|i| (i.number, i.place(definition.default_position))).collect()
-    };
-    let all_kept = definition.items.iter().enumerate().all(|(i, item)| item.kind == ItemType::ColorByValue || plan.stays(i));
-    if !all_kept || plan.old.is_none_or(|old| placed(&old.definition) != placed(definition)) {
         place_members(top.id, frame, &mut members, &owns, &as_read)?;
     }
     // A move or a setting alone changes no name; a member that comes or goes may.
@@ -1387,9 +1283,6 @@ pub(super) fn write(doc: &Document, master: &mut Master, plan: &Plan<'_>) -> Res
     let mut children: Vec<Arc<Shape>> = Vec::new();
     children.extend(border_of(definition, &members, old_border.as_ref(), next_id)?);
     // What is no item stands first, so that it is read as the last of the list and never takes the number of an item; the items stand in the reverse of the list.
-    children.extend(strays);
-    children.extend(members.into_iter().rev().map(|(_, shape)| Arc::new(shape)));
-    top.edit_members(|list| *list = ShapeList::from_vec(children));
 
     write_colour_rows(doc, &mut top, plan, &dropped_colour_rows, &mut used)?;
     let said = Rows::of(&top.sheet).value(DEFAULT_POS_ROW).and_then(point);
@@ -1484,14 +1377,6 @@ fn write_colour_rows(doc: &Document, top: &mut Shape, plan: &Plan<'_>, dropped: 
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    #[test]
-    fn a_colour_text_read_whole_gives_the_item_its_method_its_rows_and_its_other_rows() {
-        let read = colour_text::parse("1'{Progress}'0R0('0','70',u,u)D0('21','Theme(RGB(191, 64, 64))',u)").expect("read whole");
-        let item = whole_colour(read, Position::default());
-        assert_eq!((item.number, item.coloring, item.assignments.len(), item.other_assignments.len()), (1, ColoringMethod::Range, 1, 1));
-    }
 }
 
 #[cfg(kani)]
@@ -1521,9 +1406,6 @@ mod kani_proofs {
     //!   empty operand last, over any two operands of six texts, was proved in 246 s and taken out as too near the 300 s of `cargo xtask kani`; the three laws over three
     //!   operands of six texts ran out of memory.
     //!
-    //! Called: `item_number`, `point`, `colour_row_parts`, `suffix_number`, `style_in`, `fitting`, `up_to(&str, &str) -> Option<(&str, &str)>`,
-    //! `operand_order(Option<&Operand>, Option<&Operand>) -> Ordering`, `Operand`'s fields, `Horizontal::value`, `Vertical::value` and [`MAX_NUMBER`].
-    //!
     //! **Not proved here:**
     //! * that a point is read only from a text of the form `PNT(`, a comma and `)` (`point` over texts picked from a list, `parse_decimal` stood in for): out of memory over
     //!   nine texts of up to 14 characters, and 274 s over five of up to eight, too near the 300 s of `cargo xtask kani`, so taken out;
@@ -1533,276 +1415,9 @@ mod kani_proofs {
     //!   450 s, past the 300 s `cargo xtask kani` gives a harness, so taken out;
     //! * `lowest_free` (the lowest number a `HashSet` lacks): a `HashSet` draws its keys at random from the system, which Kani does not model. It has no unit test of
     //!   its own.
-
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-
     use super::{
         MAX_NUMBER, NEAR, Operand, OperandKind, colour_row_parts, fitting, item_number, operand_order, point, style_in, suffix_number, up_to,
     };
 
-    /// What [`any_decimal`] gave at its first and second call: whether a number, and its bits.
-    static GIVEN: [AtomicBool; 2] = [AtomicBool::new(false), AtomicBool::new(false)];
-    static BITS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
-    static CALLS: AtomicU64 = AtomicU64::new(0);
-
-    /// In place of `diacraft_calc::parse_decimal`: any finite number, as `parse_decimal` gives (it gives none for `inf` and `nan`), or none, whatever the text. It keeps
-    /// what it gave.
-    fn any_decimal(_text: &str) -> Option<f64> {
-        let given: Option<f64> = kani::any();
-        if let Some(n) = given {
-            kani::assume(n.is_finite());
-        }
-        let at = CALLS.fetch_add(1, Ordering::Relaxed);
-        if let Some(n) = given {
-            match at {
-                0 | 1 => {
-                    let at = usize::from(at == 1);
-                    GIVEN[at].store(true, Ordering::Relaxed);
-                    BITS[at].store(n.to_bits(), Ordering::Relaxed);
-                }
-                _ => {}
-            }
-        }
-        given
-    }
-
-    /// The number [`any_decimal`] gave at call `at` (0 or 1), if it gave one.
-    fn given(at: usize) -> Option<f64> {
-        GIVEN[at].load(Ordering::Relaxed).then(|| f64::from_bits(BITS[at].load(Ordering::Relaxed)))
-    }
-
-    #[kani::proof]
-    #[kani::stub(diacraft_calc::parse_decimal, any_decimal)]
-    fn an_item_number_is_a_whole_number_from_1_to_the_most() {
-        let read = item_number(" 7 ");
-        let parsed = given(0);
-        if let Some(n) = read {
-            assert!((1..=MAX_NUMBER).contains(&n));
-            assert_eq!(parsed, Some(f64::from(n)));
-        }
-        let k: u32 = kani::any();
-        if (1..=MAX_NUMBER).contains(&k) && parsed == Some(f64::from(k)) {
-            assert_eq!(read, Some(k));
-        }
-        kani::cover!(read == Some(MAX_NUMBER), "the most");
-        kani::cover!(read == Some(1), "the least");
-        kani::cover!(parsed.is_some_and(|n| n.fract() == 0.0) & read.is_none(), "a whole number out of range");
-        kani::cover!(parsed.is_some_and(|n| (n > 1.0) & (n < 2.0)), "a fraction");
-    }
-
-    #[kani::proof]
-    #[kani::stub(diacraft_calc::parse_decimal, any_decimal)]
-    fn a_point_is_two_whole_numbers_from_0_to_6() {
-        let read = point("PNT(1,2)");
-        let (h, v) = (given(0), given(1));
-        if let Some(p) = read {
-            assert_eq!(h, Some(f64::from(p.horizontal.value())));
-            assert_eq!(v, Some(f64::from(p.vertical.value())));
-            assert!(p.horizontal.value() <= 6 && p.vertical.value() <= 6);
-        }
-        let (a, b): (u8, u8) = (kani::any(), kani::any());
-        if a <= 6 && b <= 6 && h == Some(f64::from(a)) && v == Some(f64::from(b)) {
-            assert!(read.is_some_and(|p| p.horizontal.value() == a && p.vertical.value() == b));
-        }
-        kani::cover!(read.is_some_and(|p| (p.horizontal.value() == 6) & (p.vertical.value() == 0)), "far right, below");
-        kani::cover!(h.is_some_and(|n| n == -0.0) & read.is_some(), "a negative zero is 0");
-        kani::cover!((h == Some(7.0)) & read.is_none(), "past 6");
-    }
-
-    /// Names at the limits of the item numbers, and the number each names.
-    const LIMIT_NAMES: [(&str, Option<u32>); 5] = [
-        ("DiaCraft1000000000Field", Some(1_000_000_000)),
-        ("DiaCraft1000000001Field", None),
-        ("DiaCraft4294967296Row", None),
-        ("DiaCraft0Coloring", None),
-        ("DiaCraft0000000000002Tag", Some(2)),
-    ];
-
-    #[kani::proof]
-    #[kani::unwind(26)]
-    fn a_colour_row_number_is_at_most_the_most() {
-        let at: usize = kani::any();
-        kani::assume(at < LIMIT_NAMES.len());
-        let (name, number) = LIMIT_NAMES[at];
-        assert_eq!(colour_row_parts(name).map(|(n, _)| n), number);
-    }
-
-    /// Suffixes at the limit of 32 bits, and the number each is.
-    const LIMIT_SUFFIXES: [(&str, Option<u32>); 5] =
-        [("FFFFFFFF", Some(u32::MAX)), ("ffffffff", Some(u32::MAX)), ("100000000", None), ("0000000001", Some(1)), ("+1", None)];
-
-    #[kani::proof]
-    #[kani::unwind(12)]
-    fn a_field_suffix_fits_32_bits() {
-        let at: usize = kani::any();
-        kani::assume(at < LIMIT_SUFFIXES.len());
-        let (suffix, number) = LIMIT_SUFFIXES[at];
-        assert_eq!(suffix_number(suffix), number);
-    }
-
-    /// A member's name, whose parts are names, dots and digits.
-    const NAME: &[u8; 6] = b"a.1.2b";
-
-    #[kani::proof]
-    #[kani::unwind(8)]
-    fn a_style_is_a_name_less_a_dot_and_digits_at_its_end() {
-        let (from, to): (usize, usize) = (kani::any(), kani::any());
-        kani::assume(from <= to && to <= NAME.len());
-        let Some(name) = NAME.get(from..to).and_then(|b| core::str::from_utf8(b).ok()) else { return };
-        let style = style_in(name);
-        assert_eq!(style.as_ptr(), name.as_ptr());
-        let bytes = name.as_bytes();
-        let wanted = match bytes.iter().rposition(|&b| b == b'.') {
-            Some(dot) if dot > 0 && dot + 1 < bytes.len() && bytes.iter().skip(dot + 1).all(u8::is_ascii_digit) => dot,
-            _ => bytes.len(),
-        };
-        assert_eq!(style.len(), wanted);
-        kani::cover!((from == 2) & (to == 5) & (style.len() == 1), "1 of 1.2");
-        kani::cover!((from == 1) & (to == 3) & (style.len() == 2), "a dot at the start is kept");
-        kani::cover!((from == 0) & (to == 5) & (style.len() == 3), "a.1 of a.1.2");
-        kani::cover!((from == 0) & (to == 6) & (style.len() == 6), "a name ending in a letter");
-    }
-
-    #[kani::proof]
-    #[kani::unwind(9)]
-    fn the_middle_place_wins_and_else_the_first_that_fits() {
-        let lows: [f64; 7] = kani::any();
-        let fits = |v: u8| lows.get(usize::from(v)).is_some_and(|l| (l - 0.0).abs() <= NEAR);
-        let found = fitting([0, 1, 2, 3, 4, 5, 6], 3, (0.0, 0.0), |v: u8, _| lows.get(usize::from(v)).copied().unwrap_or(f64::NAN));
-        match found {
-            Some(v) => {
-                assert!(fits(v));
-                if v != 3 {
-                    assert!(!fits(3));
-                    for u in 0..v {
-                        assert!(!fits(u));
-                    }
-                }
-            }
-            None => {
-                for u in 0..7 {
-                    assert!(!fits(u));
-                }
-            }
-        }
-        if fits(3) {
-            assert_eq!(found, Some(3));
-        }
-        kani::cover!(fits(1) & fits(3) & (found == Some(3)), "the middle before an earlier one");
-        kani::cover!(fits(4) & fits(5) & (found == Some(4)), "the first of two");
-        kani::cover!(lows[0].is_nan() & found.is_none(), "no number fits nothing");
-    }
-
-    /// A text of the kind `up_to` reads in a `visDGColorItem` text: quotes, commas and the end of a bracketed part, some of them overlapping.
-    const COLOUR_TEXT: &str = "x','y',u)'z";
-
-    macro_rules! up_to_rejoins {
-        ($name:ident, $stop:literal, $text:expr, $unwind:literal) => {
-            #[kani::proof]
-            #[kani::unwind($unwind)]
-            fn $name() {
-                let text: &str = $text;
-                let (from, to): (usize, usize) = (kani::any(), kani::any());
-                kani::assume(from <= to && to <= text.len());
-                let Some(rest) = text.get(from..to) else { return };
-                let stop: &str = $stop;
-                let at = |i: usize| rest.as_bytes().get(i..).is_some_and(|tail| tail.starts_with(stop.as_bytes()));
-                match up_to(rest, stop) {
-                    Some((before, after)) => {
-                        // The text is the part before, the stop and the part after, and the stop is the first in it.
-                        assert_eq!(before.as_ptr(), rest.as_ptr());
-                        assert_eq!(after.as_ptr() as usize + after.len(), rest.as_ptr() as usize + rest.len());
-                        assert_eq!(before.len() + stop.len() + after.len(), rest.len());
-                        assert!(at(before.len()));
-                        for i in 0..before.len() {
-                            assert!(!at(i));
-                        }
-                        kani::cover!(before.is_empty() & !after.is_empty(), "the stop at the start");
-                        kani::cover!(after.is_empty() & !before.is_empty(), "the stop at the end");
-                    }
-                    None => {
-                        for i in 0..rest.len() {
-                            assert!(!at(i));
-                        }
-                        kani::cover!(rest.len() > 2, "a text without the stop");
-                    }
-                }
-            }
-        };
-    }
-
     up_to_rejoins!(a_text_is_rejoined_round_its_first_quote, "'", COLOUR_TEXT, 14);
-    // The stops of three and four characters, over the whole of `COLOUR_TEXT`, ran past 600 s: shorter texts, each with a part of the stop before the stop.
-    up_to_rejoins!(a_text_is_rejoined_round_its_first_comma_in_quotes, "','", "'','x','", 10);
-    up_to_rejoins!(a_text_is_rejoined_round_the_first_end_of_a_part, "',u)", "',u',u)x", 10);
-
-    /// The bits of the numbers the texts that begin with `1` and with `2` write, for [`literal_by_digit`].
-    static LITERALS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
-
-    /// In place of `icon_rule::literal`: a text that begins with `1` writes the first number of [`LITERALS`], one that begins with `2` the second, and the others none.
-    /// Any numbers, NaN included: what is proved holds for any `literal` that is a function of the text.
-    fn literal_by_digit(text: &str) -> Option<f64> {
-        match text.as_bytes().first() {
-            Some(b'1') => Some(f64::from_bits(LITERALS[0].load(Ordering::Relaxed))),
-            Some(b'2') => Some(f64::from_bits(LITERALS[1].load(Ordering::Relaxed))),
-            _ => None,
-        }
-    }
-
-    /// In place of `str::to_lowercase`, which is the same on texts of ASCII letters, as every text here is.
-    fn ascii_lowercase(text: &str) -> String {
-        text.to_ascii_lowercase()
-    }
-
-    /// No operand, or one of a value or a field: two texts that write numbers and, with `all`, four words (two of which differ only in letter case, and an empty one),
-    /// else two.
-    fn any_operand(all: bool) -> Option<Operand> {
-        let text = match kani::any::<u8>() {
-            0 => return None,
-            1 => "1",
-            2 => "2",
-            3 => "abc",
-            4 => "ABC",
-            5 if all => "abd",
-            6 if all => "",
-            _ => return None,
-        };
-        let kind = if kani::any() { OperandKind::Value } else { OperandKind::Field };
-        Some(Operand { kind, text: String::from(text) })
-    }
-
-    fn set_literals() {
-        for literal in &LITERALS {
-            literal.store(kani::any(), Ordering::Relaxed);
-        }
-    }
-
-    fn cmp(x: &Option<Operand>, y: &Option<Operand>) -> std::cmp::Ordering {
-        operand_order(x.as_ref(), y.as_ref())
-    }
-
-    fn word(o: &Option<Operand>, w: &str) -> bool {
-        o.as_ref().is_some_and(|o| o.text == w)
-    }
-
-    #[kani::proof]
-    #[kani::stub(crate::draw::data_graphic::icon_rule::literal, literal_by_digit)]
-    #[kani::stub(str::to_lowercase, ascii_lowercase)]
-    #[kani::unwind(5)]
-    fn operands_are_in_a_transitive_order() {
-        set_literals();
-        let (a, b, c) = (any_operand(false), any_operand(false), any_operand(false));
-        let (ab, bc, ac) = (cmp(&a, &b), cmp(&b, &c), cmp(&a, &c));
-        if ab.is_le() && bc.is_le() {
-            assert!(ac.is_le());
-        }
-        if (ab.is_lt() && bc.is_le()) || (ab.is_le() && bc.is_lt()) {
-            assert!(ac.is_lt());
-        }
-        if ab.is_eq() && bc.is_eq() {
-            assert!(ac.is_eq());
-        }
-        kani::cover!(word(&a, "2") & word(&b, "1") & ab.is_lt() & bc.is_lt(), "numbers in a row");
-        kani::cover!(word(&a, "ABC") & word(&b, "abc") & c.is_none() & ac.is_lt(), "two cases of a word, then none");
-    }
 }

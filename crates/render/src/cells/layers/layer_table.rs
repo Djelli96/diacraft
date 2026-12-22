@@ -1,0 +1,66 @@
+    visible: bool,
+    /// `Print`: shapes on the layer go to paper. A missing cell reads 1.
+    print: bool,
+    colour: Option<LayerColour>,
+}
+
+/// The `Layer` section of one page's (or master's) sheet.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct LayerTable {
+    /// The table of the sheet `at`: a page's or a master's. A sheet with no `Layer` section has an empty table.
+    pub(crate) fn read(cx: &Cx<'_, '_>, at: &SheetRef) -> LayerTable {
+        let key = SectionKey::new("Layer", None);
+        let mut table = LayerTable::default();
+        let Some(rows) = cx.res.effective_rows(at, &key) else {
+            return table;
+        };
+        for row in rows {
+            let RowKey::Ix(ix) = row.key else {
+                continue;
+            };
+            let cell = |name: &str| CellAddr { section: Some(key.clone()), row: Some(row.key.clone()), cell: CellName::new(name) };
+            // `Visible` is tested against 0, as truth is, and a missing cell reads shown.
+            let visible = cx.flag_at(at, &cell("Visible"), true);
+            let print = cx.flag_at(at, &cell("Print"), true);
+            let colour = match cx.val(at, &cell("Color")) {
+                // 255 says the layer has no colour.
+                Val::Num(255.0) => None,
+                Val::Missing | Val::Text(_) => None,
+                _ => cx.colour_at(at, &cell("Color")).map(|color| LayerColour { color, trans: cx.num_at(at, &cell("ColorTrans"), 0.0) }),
+            };
+            let name_univ = cx.text_at(at, &cell("NameUniv")).filter(|n| !n.is_empty());
+            // A row with a `Status` of 1 or 2 and no name is the place a removed layer left: it keeps its number, and a list that names
+            // only it names no layer.
+            let vacant = matches!(cx.num_at(at, &cell("Status"), 0.0) as i64, 1 | 2) && cx.text_at(at, &cell("Name")).is_none_or(|n| n.is_empty());
+            if vacant {
+                continue;
+            }
+            table.rows.insert(ix, LayerRow { visible, print, colour, name_univ });
+        }
+        table
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    }
+
+    /// What the list `members` (row numbers of this table) makes of a shape. On screen a shape is drawn when a listed layer is visible; on
+    /// paper (`print`) when a listed layer has `Print` not 0, whether it is visible or not.
+    pub(crate) fn verdict(&self, members: &[u32], print: bool) -> Verdict {
+        let rows: Vec<&LayerRow> = members.iter().filter_map(|ix| self.rows.get(ix)).collect();
+        // Nothing that names a row is on no layer: drawn, with its own colours.
+        if rows.is_empty() {
+            return Verdict::PLAIN;
+        }
+        let drawn = rows.iter().any(|r| if print { r.print } else { r.visible });
+        // Exactly one layer, and it has a colour.
+        let colour = match rows.as_slice() {
+            [only] if drawn => only.colour,
+            _ => None,
+        };
+        Verdict { drawn, colour }
+    }
+}
+

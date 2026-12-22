@@ -7,6 +7,13 @@
 
 mod import;
 mod shipped;
+/// Why [`Sources::register`] refused a pair.
+pub use craft_proof::RegisterError;
+
+pub use import::{
+    ImportError, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRIES, MAX_DICTIONARY_FILE, MAX_IMPORT_PAIRS, Pair, import_archive, language_of_stem, pair,
+};
+
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -20,37 +27,13 @@ use crate::english::English;
 
 pub use shipped::{installed_packs_dir, packs_beside};
 
-pub use import::{
-    ImportError, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRIES, MAX_DICTIONARY_FILE, MAX_IMPORT_PAIRS, Pair, import_archive, language_of_stem, pair,
-};
-
 /// The memory the dictionaries craft-proof loads may take on a desktop, estimated as six times their files.
 pub const DICT_BUDGET_DESKTOP: u64 = 256 << 20;
 /// The same in a browser.
 pub const DICT_BUDGET_WEB: u64 = 64 << 20;
 
-/// Why [`Sources::register`] refused a pair.
-pub use craft_proof::RegisterError;
-
 /// Estimated memory per byte of a dictionary's two files.
 const BYTES_PER_FILE_BYTE: u64 = 6;
-
-/// Where a ready dictionary comes from.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Source {
-    /// A pair given as bytes.
-    Registered,
-    /// A file of the person's own folder.
-    Person(PathBuf),
-    /// A pack that ships with the program.
-    Shipped(PathBuf),
-    /// A Hunspell or LibreOffice folder of the system.
-    System(PathBuf),
-    /// SCOWL, built into the program.
-    Embedded,
-    /// The list of English words built into the program.
-    WordList,
-}
 
 /// Whether a language can be checked.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,9 +65,6 @@ pub enum Load {
     /// On a thread of its own (the window). In a browser there are no threads: it is read at once.
     InBackground,
 }
-
-/// What a host says when a dictionary that loaded on its own thread is ready, so that it can draw again.
-type Wake = Arc<dyn Fn() + Send + Sync>;
 
 /// The states of the languages and the folders the dictionaries are read from.
 pub struct Sources {
@@ -123,6 +103,9 @@ struct Entry {
     /// The estimated memory of a file dictionary craft-proof's budget does not count.
     bytes: u64,
 }
+
+/// What a host says when a dictionary that loaded on its own thread is ready, so that it can draw again.
+type Wake = Arc<dyn Fn() + Send + Sync>;
 
 impl Sources {
     /// A table of states that loads as `load` says. The memory budget of the loaded dictionaries is set for the platform.
@@ -304,10 +287,6 @@ impl Sources {
         states
     }
 
-    /// Why the dictionary found for `tag` could not be read, also where another source served the language instead.
-    pub fn load_error(&self, tag: &Tag) -> Option<String> {
-        craft_proof::dictionary_load_error(ProofLang::from_tag(Some(tag.as_str())))
-    }
 
     /// The estimated memory of the loaded dictionaries: what craft-proof counts against its budget, and the files it does not count (the languages with a slot of
     /// their own, and the English Hunspell dictionaries), six bytes for each byte of file.
@@ -323,13 +302,6 @@ impl Sources {
     }
 }
 
-impl Source {
-    /// The `.dic` file the source reads, when it has one.
-    pub fn file(&self) -> Option<&Path> {
-        match self {
-            Source::Person(file) | Source::Shipped(file) | Source::System(file) => Some(file),
-            Source::Registered | Source::Embedded | Source::WordList => None,
-        }
     }
 }
 

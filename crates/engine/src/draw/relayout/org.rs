@@ -44,6 +44,32 @@ thread_local! {
 /// The longest the kind of a position is read as, in characters.
 const MAX_KIND_CHARS: usize = 64;
 
+// ---- the reference's own positions ((2) and (3)) ------------------------------------------------------------------
+
+/// The user row of the reference's positions that names their class, and the class of an org chart's.
+const REPLACE_CLASS_ROW: &str = "msvReplaceClass";
+const REPLACE_CLASS: &str = "visOrgChart";
+/// The user row that holds the code of the kind of a reference position.
+const SHAPE_TYPE_ROW: &str = "ShapeType";
+/// The user row of the reference's Compact cards, and its value.
+const CATEGORIES_ROW: &str = "msvShapeCategories";
+const CATEGORY: &str = "OrgChart";
+
+/// The kinds the reference's `User.ShapeType` codes 0 to 6 name (the design's section 1: the same seven in every family with data).
+pub const REFERENCE_KINDS: [&str; 7] = ["Executive", "Manager", "Position", "Consultant", "Vacancy", "Assistant", "Staff"];
+
+/// The kind a `User.ShapeType` code names: [`REFERENCE_KINDS`] for a whole number from 0 to 6, `Position` for any other ((2)).
+    ChartLayout::TopToBottom,
+    ChartLayout::BottomToTop,
+    ChartLayout::LeftToRight,
+    ChartLayout::RightToLeft,
+    ChartLayout::HangingRight,
+    ChartLayout::HangingLeft,
+];
+
+impl ChartLayout {
+    /// The word a command spells it.
+    pub fn name(self) -> &'static str {
 /// A position of an org chart: a shape at the top of a page that holds the marker.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Position {
@@ -53,6 +79,133 @@ pub struct Position {
     pub kind: String,
 }
 
+/// A connector that makes `manager` the manager of `report`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Link {
+    pub connector: u32,
+    pub manager: u32,
+    pub report: u32,
+}
+
+    place: HashMap<u32, usize>,
+    of_manager: HashMap<u32, Vec<usize>>,
+    of_report: HashMap<u32, Vec<usize>>,
+}
+
+// ---- the layouts ------------------------------------------------------------------------------------------------------
+
+/// The six layouts of the Org Chart tab's gallery for a whole chart: the four directions, each with the reports of a manager side by side, and the two that hang them
+/// in a column. The specifications say a Layout choice "rearranges the chart's hierarchy into another pattern" and do not list the patterns: these are ours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChartLayout {
+    TopToBottom,
+    BottomToTop,
+    LeftToRight,
+    RightToLeft,
+    HangingRight,
+    HangingLeft,
+}
+
+/// The layouts, in the order of the gallery.
+pub const LAYOUTS: [ChartLayout; 6] = [
+/// How an org chart of a scope is laid out: the flow, and how each shape of the scope (by its place in the scope) sets out its reports.
+pub(super) struct Plan {
+    flow: Direction,
+    spreads: Vec<Spread>,
+}
+
+/// What a call lays out and how.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ChartRequest {
+    /// A layout for the whole chart (clearing every manager's own choice), or `None` to keep what the page and its managers say.
+    pub layout: Option<ChartLayout>,
+    /// The spaces along x and along y in drawing units, or `None` for the page's.
+    pub spacing: Option<(f64, f64)>,
+}
+
+/// What laying a chart out did.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Laid {
+    /// How many positions the chart has, and the layout's own account.
+    pub positions: usize,
+    pub done: Done,
+    /// Whether the chart's choices (the page's and the managers') were written, apart from the move.
+    pub changed: bool,
+}
+
+// ---- links ------------------------------------------------------------------------------------------------------------
+
+/// What [`link`] did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Linked {
+    /// The connector that joins the manager to the report, new or the one that was there.
+    pub connector: u32,
+    /// The connectors that linked the report to another manager and were taken away.
+    pub replaced: Vec<u32>,
+    /// Whether anything changed: false when the manager had the report already.
+    pub changed: bool,
+}
+
+/// What a drop onto a position did.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dropped {
+    pub manager: u32,
+    pub linked: Linked,
+    pub laid: Laid,
+}
+
+        match self {
+            ChartLayout::TopToBottom => "top_to_bottom",
+            ChartLayout::BottomToTop => "bottom_to_top",
+            ChartLayout::LeftToRight => "left_to_right",
+            ChartLayout::RightToLeft => "right_to_left",
+            ChartLayout::HangingRight => "hanging_right",
+            ChartLayout::HangingLeft => "hanging_left",
+        }
+    }
+
+    /// The layout a word names.
+    pub fn parse(word: &str) -> Option<ChartLayout> {
+        LAYOUTS.into_iter().find(|l| l.name() == word)
+    }
+
+    /// The `PlaceStyle` the page holds for it.
+    pub fn style(self) -> Style {
+        match self {
+            ChartLayout::TopToBottom => Style::Hierarchy(Direction::TopToBottom, Align::Center),
+            ChartLayout::BottomToTop => Style::Hierarchy(Direction::BottomToTop, Align::Center),
+            ChartLayout::LeftToRight => Style::Hierarchy(Direction::LeftToRight, Align::Center),
+            ChartLayout::RightToLeft => Style::Hierarchy(Direction::RightToLeft, Align::Center),
+            ChartLayout::HangingRight => Style::CompactTree { run: Side::Down, level: Side::Right },
+            ChartLayout::HangingLeft => Style::CompactTree { run: Side::Down, level: Side::Left },
+        }
+    }
+
+    /// The layout a page's `PlaceStyle` stands for, when it is one of the six (a hierarchy of any alignment counts for its direction).
+    pub fn of_style(style: Style) -> Option<ChartLayout> {
+        match style {
+            Style::Hierarchy(Direction::TopToBottom, _) => Some(ChartLayout::TopToBottom),
+            Style::Hierarchy(Direction::BottomToTop, _) => Some(ChartLayout::BottomToTop),
+            Style::Hierarchy(Direction::LeftToRight, _) => Some(ChartLayout::LeftToRight),
+            Style::Hierarchy(Direction::RightToLeft, _) => Some(ChartLayout::RightToLeft),
+            Style::CompactTree { run: Side::Down, level: Side::Right } => Some(ChartLayout::HangingRight),
+            Style::CompactTree { run: Side::Down, level: Side::Left } => Some(ChartLayout::HangingLeft),
+            _ => None,
+        }
+    }
+}
+
+pub enum Arrangement {
+/// The arrangements, in the order of the menu.
+pub const ARRANGEMENTS: [Arrangement; 4] = [Arrangement::Horizontal, Arrangement::VerticalRight, Arrangement::VerticalLeft, Arrangement::Inherit];
+
+impl Arrangement {
+    pub fn name(self) -> &'static str {
+    pub fn parse(word: &str) -> Option<Arrangement> {
+    pub fn code(self, flow: Direction) -> u8 {
+    pub fn of_code(code: u8) -> Arrangement {
+        match code {
+            7..=14 => match super::style_of_code(code) {
 /// The marker's address.
 fn marker() -> CellAddr {
     CellAddr::in_row("User", None, RowKey::name(MARKER_ROW), "Value")
@@ -72,25 +225,6 @@ fn own_kind(shape: &diacraft_doc::Shape) -> Option<String> {
 /// The kind each master of the document names: the marker its first shape holds.
 fn master_kinds(doc: &Document) -> HashMap<u32, String> {
     doc.masters.iter().filter_map(|m| Some((m.id, own_kind(m.shapes.get(0)?)?))).collect()
-}
-
-// ---- the reference's own positions ((2) and (3)) ------------------------------------------------------------------
-
-/// The user row of the reference's positions that names their class, and the class of an org chart's.
-const REPLACE_CLASS_ROW: &str = "msvReplaceClass";
-const REPLACE_CLASS: &str = "visOrgChart";
-/// The user row that holds the code of the kind of a reference position.
-const SHAPE_TYPE_ROW: &str = "ShapeType";
-/// The user row of the reference's Compact cards, and its value.
-const CATEGORIES_ROW: &str = "msvShapeCategories";
-const CATEGORY: &str = "OrgChart";
-
-/// The kinds the reference's `User.ShapeType` codes 0 to 6 name (the design's section 1: the same seven in every family with data).
-pub const REFERENCE_KINDS: [&str; 7] = ["Executive", "Manager", "Position", "Consultant", "Vacancy", "Assistant", "Staff"];
-
-/// The kind a `User.ShapeType` code names: [`REFERENCE_KINDS`] for a whole number from 0 to 6, `Position` for any other ((2)).
-pub fn kind_of_code(code: f64) -> &'static str {
-    if code.fract() == 0.0 && (0.0..=6.0).contains(&code) { REFERENCE_KINDS.get(code as usize).copied().unwrap_or("Position") } else { "Position" }
 }
 
 /// The value a shape holds in the user row `row`, of its own or by inheritance (its master, a style).
@@ -191,25 +325,6 @@ pub fn summary(doc: &Document, limit: usize, quick: bool) -> (Vec<(u32, usize)>,
     (pages, total, true)
 }
 
-/// A connector that makes `manager` the manager of `report`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Link {
-    pub connector: u32,
-    pub manager: u32,
-    pub report: u32,
-}
-
-/// The positions of a page and the links between them, with the lookups a call asks of them **made once, when the chart is read** (each position by its `ID`, the links by manager and by
-/// report): a lookup for each position or each link would be a pass over all of them for each.
-#[derive(Clone, Debug, Default)]
-pub struct Chart {
-    pub positions: Vec<Position>,
-    pub links: Vec<Link>,
-    place: HashMap<u32, usize>,
-    of_manager: HashMap<u32, Vec<usize>>,
-    of_report: HashMap<u32, Vec<usize>>,
-}
-
 /// Reads the chart of a page: its positions and the connectors glued (begin and end) to two of them. A page with more glued ends than [`MAX_GLUE_ROWS`] is refused in words.
 pub fn chart(doc: &Document, page: u32) -> Result<Chart, Problem> {
     let positions = positions(doc, page)?;
@@ -240,179 +355,12 @@ pub fn chart(doc: &Document, page: u32) -> Result<Chart, Problem> {
     Ok(Chart { positions, links, place, of_manager, of_report })
 }
 
-impl Chart {
-    /// How many positions are in a reporting loop or report to one: the positions that peeling off, over and over, the positions nothing reports to leaves. 0 for a chart that is a forest.
     pub fn in_loops(&self) -> usize {
-        let index = &self.place;
-        let mut waiting = vec![0_usize; self.positions.len()];
-        let mut reports: Vec<Vec<usize>> = vec![Vec::new(); self.positions.len()];
-        for l in &self.links {
-            if let (Some(&m), Some(&r)) = (index.get(&l.manager), index.get(&l.report)) {
-                waiting[r] += 1;
-                reports[m].push(r);
-            }
-        }
-        let mut queue: Vec<usize> = (0..waiting.len()).filter(|&i| waiting[i] == 0).collect();
-        let mut done = 0;
-        while let Some(i) = queue.pop() {
-            done += 1;
-            for &r in &reports[i] {
-                waiting[r] -= 1;
-                if waiting[r] == 0 {
-                    queue.push(r);
-                }
-            }
-        }
-        self.positions.len() - done
-    }
-
-    /// The position with this `ID`.
     pub fn position(&self, id: u32) -> Option<&Position> {
-        self.place.get(&id).and_then(|i| self.positions.get(*i))
-    }
-
-    /// The links that make position `id` a manager, in the order of their connectors.
     pub fn reports_of(&self, id: u32) -> impl Iterator<Item = &Link> {
-        self.of_manager.get(&id).into_iter().flatten().filter_map(|i| self.links.get(*i))
-    }
-
-    /// The links that make position `id` a report (one for a position that has a manager).
     pub fn managers_of(&self, id: u32) -> impl Iterator<Item = &Link> {
-        self.of_report.get(&id).into_iter().flatten().filter_map(|i| self.links.get(*i))
-    }
-
-    /// The manager of a position (the first link that reaches it), and how many reports it has.
     pub fn manager_and_reports(&self, id: u32) -> (Option<u32>, usize) {
-        (self.managers_of(id).next().map(|l| l.manager), self.of_manager.get(&id).map_or(0, Vec::len))
-    }
-
-    /// The first `limit` positions nothing reports to.
     pub fn roots(&self, limit: usize) -> Vec<u32> {
-        self.positions.iter().map(|p| p.id).filter(|id| !self.of_report.contains_key(id)).take(limit).collect()
-    }
-}
-
-// ---- the layouts ------------------------------------------------------------------------------------------------------
-
-/// The six layouts of the Org Chart tab's gallery for a whole chart: the four directions, each with the reports of a manager side by side, and the two that hang them
-/// in a column. The specifications say a Layout choice "rearranges the chart's hierarchy into another pattern" and do not list the patterns: these are ours.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChartLayout {
-    TopToBottom,
-    BottomToTop,
-    LeftToRight,
-    RightToLeft,
-    HangingRight,
-    HangingLeft,
-}
-
-/// The layouts, in the order of the gallery.
-pub const LAYOUTS: [ChartLayout; 6] = [
-    ChartLayout::TopToBottom,
-    ChartLayout::BottomToTop,
-    ChartLayout::LeftToRight,
-    ChartLayout::RightToLeft,
-    ChartLayout::HangingRight,
-    ChartLayout::HangingLeft,
-];
-
-impl ChartLayout {
-    /// The word a command spells it.
-    pub fn name(self) -> &'static str {
-        match self {
-            ChartLayout::TopToBottom => "top_to_bottom",
-            ChartLayout::BottomToTop => "bottom_to_top",
-            ChartLayout::LeftToRight => "left_to_right",
-            ChartLayout::RightToLeft => "right_to_left",
-            ChartLayout::HangingRight => "hanging_right",
-            ChartLayout::HangingLeft => "hanging_left",
-        }
-    }
-
-    /// The layout a word names.
-    pub fn parse(word: &str) -> Option<ChartLayout> {
-        LAYOUTS.into_iter().find(|l| l.name() == word)
-    }
-
-    /// The `PlaceStyle` the page holds for it.
-    pub fn style(self) -> Style {
-        match self {
-            ChartLayout::TopToBottom => Style::Hierarchy(Direction::TopToBottom, Align::Center),
-            ChartLayout::BottomToTop => Style::Hierarchy(Direction::BottomToTop, Align::Center),
-            ChartLayout::LeftToRight => Style::Hierarchy(Direction::LeftToRight, Align::Center),
-            ChartLayout::RightToLeft => Style::Hierarchy(Direction::RightToLeft, Align::Center),
-            ChartLayout::HangingRight => Style::CompactTree { run: Side::Down, level: Side::Right },
-            ChartLayout::HangingLeft => Style::CompactTree { run: Side::Down, level: Side::Left },
-        }
-    }
-
-    /// The layout a page's `PlaceStyle` stands for, when it is one of the six (a hierarchy of any alignment counts for its direction).
-    pub fn of_style(style: Style) -> Option<ChartLayout> {
-        match style {
-            Style::Hierarchy(Direction::TopToBottom, _) => Some(ChartLayout::TopToBottom),
-            Style::Hierarchy(Direction::BottomToTop, _) => Some(ChartLayout::BottomToTop),
-            Style::Hierarchy(Direction::LeftToRight, _) => Some(ChartLayout::LeftToRight),
-            Style::Hierarchy(Direction::RightToLeft, _) => Some(ChartLayout::RightToLeft),
-            Style::CompactTree { run: Side::Down, level: Side::Right } => Some(ChartLayout::HangingRight),
-            Style::CompactTree { run: Side::Down, level: Side::Left } => Some(ChartLayout::HangingLeft),
-            _ => None,
-        }
-    }
-}
-
-/// How one manager's reports are set out (the choices of Arrange Subordinates).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Arrangement {
-    /// The page's choice (`ShapePlaceStyle` 0).
-    Inherit,
-    /// Side by side under the manager.
-    Horizontal,
-    /// In a column, a space to the right of the manager's middle line (for a flow across the page: below it).
-    VerticalRight,
-    /// In a column to the left (for a flow across the page: above).
-    VerticalLeft,
-}
-
-/// The arrangements, in the order of the menu.
-pub const ARRANGEMENTS: [Arrangement; 4] = [Arrangement::Horizontal, Arrangement::VerticalRight, Arrangement::VerticalLeft, Arrangement::Inherit];
-
-impl Arrangement {
-    pub fn name(self) -> &'static str {
-        match self {
-            Arrangement::Inherit => "inherit",
-            Arrangement::Horizontal => "horizontal",
-            Arrangement::VerticalRight => "vertical_right",
-            Arrangement::VerticalLeft => "vertical_left",
-        }
-    }
-
-    pub fn parse(word: &str) -> Option<Arrangement> {
-        ARRANGEMENTS.into_iter().find(|a| a.name() == word)
-    }
-
-    /// The `ShapePlaceStyle` code that holds it, in a chart that flows `flow`.
-    pub fn code(self, flow: Direction) -> u8 {
-        match self {
-            Arrangement::Inherit => 0,
-            Arrangement::Horizontal => place_code(Style::Hierarchy(flow, Align::Center)),
-            Arrangement::VerticalRight => place_code(Style::CompactTree { run: Side::Down, level: Side::Right }),
-            Arrangement::VerticalLeft => place_code(Style::CompactTree { run: Side::Down, level: Side::Left }),
-        }
-    }
-
-    /// What a `ShapePlaceStyle` code says (0 and 15: the page's; 1 to 6 and 16 to 27: across; 7 to 14: hanging, to the right for levels that go right or down, else to the left).
-    pub fn of_code(code: u8) -> Arrangement {
-        match code {
-            7..=14 => match super::style_of_code(code) {
-                Style::CompactTree { level: Side::Left | Side::Up, .. } => Arrangement::VerticalLeft,
-                _ => Arrangement::VerticalRight,
-            },
-            1..=6 | 16..=27 => Arrangement::Horizontal,
-            _ => Arrangement::Inherit,
-        }
-    }
-}
-
 /// The flow of a chart and how its managers set out their reports when their own cell says nothing, from the page's style. `None` for a style that is no hierarchy or compact tree.
 pub fn flow_of(style: Style) -> Option<(Direction, Spread)> {
     match style {
@@ -457,16 +405,6 @@ fn spread_of_code(code: u8, flow: Direction, page: Spread) -> Spread {
 
 /// A whole number of a shape's cell from 0 to 255, or 0.
 fn code_of(reader: &Reader<'_>, at: &ShapeRef) -> u8 {
-    let v = reader.number(&SheetRef::Shape(at.clone()), "ShapePlaceStyle");
-    if v.is_finite() && (0.0..=255.0).contains(&v) { v.round() as u8 } else { 0 }
-}
-
-/// How an org chart of a scope is laid out: the flow, and how each shape of the scope (by its place in the scope) sets out its reports.
-pub(super) struct Plan {
-    flow: Direction,
-    spreads: Vec<Spread>,
-}
-
 /// The plan of a scope: the flow and the page's choice from `req.style`, each shape's own choice from its `ShapePlaceStyle`.
 pub(super) fn plan(doc: &Document, scope: &Scope, req: &Request) -> Result<Plan, Problem> {
     let (flow, page) = flow_of(req.style).ok_or_else(|| Problem::bad("an org chart is laid out as a hierarchy or a compact tree"))?;
@@ -567,25 +505,6 @@ fn keep_root_centres(graph: &diacraft_layout::Graph, places: &mut [(f64, f64)]) 
     }
 }
 
-/// What a call lays out and how.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct ChartRequest {
-    /// A layout for the whole chart (clearing every manager's own choice), or `None` to keep what the page and its managers say.
-    pub layout: Option<ChartLayout>,
-    /// The spaces along x and along y in drawing units, or `None` for the page's.
-    pub spacing: Option<(f64, f64)>,
-}
-
-/// What laying a chart out did.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Laid {
-    /// How many positions the chart has, and the layout's own account.
-    pub positions: usize,
-    pub done: Done,
-    /// Whether the chart's choices (the page's and the managers') were written, apart from the move.
-    pub changed: bool,
-}
-
 /// The page's own style when it is one an org chart is laid out in, else a hierarchy down the page.
 fn page_style(now: &Current) -> Style {
     if flow_of(now.style).is_some() && now.place_style != 0 { now.style } else { ChartLayout::TopToBottom.style() }
@@ -657,19 +576,6 @@ pub fn arrangement_of(doc: &Document, at: &ShapeRef) -> Arrangement {
 
 pub(super) fn not_a_position(page: u32, id: u32) -> Problem {
     Problem::bad(format!("shape {id} of page {page} is not a position of an org chart (a shape dropped from the Organization Chart Shapes)"))
-}
-
-// ---- links ------------------------------------------------------------------------------------------------------------
-
-/// What [`link`] did.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Linked {
-    /// The connector that joins the manager to the report, new or the one that was there.
-    pub connector: u32,
-    /// The connectors that linked the report to another manager and were taken away.
-    pub replaced: Vec<u32>,
-    /// Whether anything changed: false when the manager had the report already.
-    pub changed: bool,
 }
 
 /// Makes `manager` the manager of `report`: a connector from the one to the other, glued, and the report's old link, if it had one to another position, taken away. A position
@@ -746,14 +652,6 @@ fn position_under(doc: &Document, positions: &[Position], at: (f64, f64), except
         }
     }
     best.map(|(_, id)| id)
-}
-
-/// What a drop onto a position did.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Dropped {
-    pub manager: u32,
-    pub linked: Linked,
-    pub laid: Laid,
 }
 
 /// Whether the shape `id` just dropped on `page` is a position: the shape a drop makes is the last of the page's list, so it is looked at first and no walk of the page is made for a shape that

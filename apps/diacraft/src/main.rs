@@ -54,6 +54,32 @@ const APP_ID: &str = "app.diacraft";
 const WINDOW_SIZE: [f32; 2] = [1280.0, 800.0];
 const MIN_WINDOW_SIZE: [f32; 2] = [480.0, 320.0];
 
+/// What the window's creator needs, kept until a try makes the window: a try that fails before the app is built leaves it for the next.
+struct Launch {
+    fonts: diacraft_engine::measure::SharedFonts,
+    roots: Option<Arc<diacraft_engine::file_access::AutomationRoots>>,
+    control_port: Option<u16>,
+    /// `--automation-open-links`.
+    open_links: bool,
+    /// The language to start the window in (`--lang`, `DIACRAFT_LANG`): `None` leaves the person's setting.
+    language: Option<String>,
+    path: Option<String>,
+    /// Document requests belong to this launch, so a graphics retry keeps files received before a window exists.
+    #[cfg(not(target_arch = "wasm32"))]
+    document_opens: diacraft_ui_egui::DocumentOpens,
+    /// The notices the window starts with besides the control server's and the graphics': the window icon's, the settings', the list of recent drawings' and My Shapes'.
+    notes: [Option<String>; 4],
+    profile: Profile<WindowPrefs>,
+    /// The list of recent drawings: `recent.toml` in the platform's folder for state, none under `DIACRAFT_NO_PREFS`.
+    recent: RecentStore,
+    /// The stencils the person keeps: the `My Shapes` folder, in memory for the run where there is none.
+    my_shapes: Arc<dyn MyShapesStore>,
+    /// Where Delete file's safety copies go (Windows): `deleted-copies` beside the list of recent drawings, in DiaCraft's folder for state; `None` with no such folder.
+    copies: Option<std::path::PathBuf>,
+    /// This start's mark (`sentinel`): the window takes it away once it is ready, and says which earlier starts did not finish.
+    start: Arc<Sentinel>,
+}
+
 /// Writes `text` where `out` goes. Not `print!`, which panics when the stream is closed (`| head -0`):
 /// there is nobody left to tell then.
 fn say(mut out: impl Write, text: &str) {
@@ -103,32 +129,6 @@ fn automation_roots(options: &Options) -> Result<Option<Arc<diacraft_engine::fil
     options.roots.open()
 }
 
-/// What the window's creator needs, kept until a try makes the window: a try that fails before the app is built leaves it for the next.
-struct Launch {
-    fonts: diacraft_engine::measure::SharedFonts,
-    roots: Option<Arc<diacraft_engine::file_access::AutomationRoots>>,
-    control_port: Option<u16>,
-    /// `--automation-open-links`.
-    open_links: bool,
-    /// The language to start the window in (`--lang`, `DIACRAFT_LANG`): `None` leaves the person's setting.
-    language: Option<String>,
-    path: Option<String>,
-    /// Document requests belong to this launch, so a graphics retry keeps files received before a window exists.
-    #[cfg(not(target_arch = "wasm32"))]
-    document_opens: diacraft_ui_egui::DocumentOpens,
-    /// The notices the window starts with besides the control server's and the graphics': the window icon's, the settings', the list of recent drawings' and My Shapes'.
-    notes: [Option<String>; 4],
-    profile: Profile<WindowPrefs>,
-    /// The list of recent drawings: `recent.toml` in the platform's folder for state, none under `DIACRAFT_NO_PREFS`.
-    recent: RecentStore,
-    /// The stencils the person keeps: the `My Shapes` folder, in memory for the run where there is none.
-    my_shapes: Arc<dyn MyShapesStore>,
-    /// Where Delete file's safety copies go (Windows): `deleted-copies` beside the list of recent drawings, in DiaCraft's folder for state; `None` with no such folder.
-    copies: Option<std::path::PathBuf>,
-    /// This start's mark (`sentinel`): the window takes it away once it is ready, and says which earlier starts did not finish.
-    start: Arc<Sentinel>,
-}
-
 /// `DIACRAFT_I18N_DIR`: a folder of translation catalogs read at start, whose rows replace the built-in ones, so that a correction is seen before it is built in. What is
 /// wrong with it goes to the log, and a catalog that is not used leaves the built-in one.
 fn use_translation_folder() {
@@ -145,21 +145,6 @@ fn run(options: &Options) -> ExitCode {
         // Only `--control` has folders to check, so a script drives this start: no box holds it up.
         Err(e) => return failure::exit_with(Cause::Folders(e), true),
     };
-    start_logging();
-    say_build();
-    use_translation_folder();
-    // From here to a window that is ready, a start that crashes, or hangs until it is ended, is reported by the next one (`sentinel`).
-    let start = Arc::new(Sentinel::begin(start_marks().as_deref(), env!("CARGO_PKG_VERSION")));
-    match &roots {
-        Some(roots) => log::info!("the control channel is kept to the folders granted: {}", roots.describe()),
-        None if options.control_port.is_some() => log::info!(
-            "the control channel may reach any file you can: give --automation-read-root and --automation-write-root to keep it to folders"
-        ),
-        None => {}
-    }
-    if options.open_links {
-        log::info!("window.followLink may open web, FTP and mail addresses (--automation-open-links)");
-    }
     // The person's settings: `config.toml` and the files beside it, none under `DIACRAFT_NO_PREFS` or an empty `DIACRAFT_CONFIG_DIR`. What is wrong with them is logged
     // here and shown in the status bar once the window is up; the window saves what changes, and when it closes.
     let (profile, prefs_note, settings_dir) = open_prefs();
@@ -167,14 +152,6 @@ fn run(options: &Options) -> ExitCode {
     let (recent, recent_note, copies) = open_recent();
     // My Shapes: the folder is made when a stencil is first saved there. A place that cannot be found is said once, in the status bar.
     let (my_shapes, my_shapes_note) = open_my_shapes();
-    // The machine's fonts are read on a thread of its own from here on, and shared with the engine at once: the first frame never waits for
-    // them (a cold disk takes seconds). What needs them waits, on its own thread (`startup`).
-    let fonts = startup::begin();
-    // Who draws the window frame: the desktop (most), or the app (GNOME's Wayland session leaves it to it).
-    let choice = craft_window::Choice::probe(craft_window::Prefix::new("DIACRAFT"));
-    let frame = choice.into_frame();
-    log::info!("window frame: {frame:?}");
-    let (viewport, icon_notice) = window_viewport(&frame);
     #[cfg(not(target_arch = "wasm32"))]
     let document_opens = diacraft_ui_egui::DocumentOpens::default();
     let launch = RefCell::new(Some(Launch {
@@ -195,6 +172,29 @@ fn run(options: &Options) -> ExitCode {
     }));
     // The window's graphics are tried one way after another until a window opens (`fallback`): a try that fails before the app is built leaves `launch` as it was, and the adapter it
     // chose is left out of the next.
+    start_logging();
+    say_build();
+    use_translation_folder();
+    // From here to a window that is ready, a start that crashes, or hangs until it is ended, is reported by the next one (`sentinel`).
+    let start = Arc::new(Sentinel::begin(start_marks().as_deref(), env!("CARGO_PKG_VERSION")));
+    match &roots {
+        Some(roots) => log::info!("the control channel is kept to the folders granted: {}", roots.describe()),
+        None if options.control_port.is_some() => log::info!(
+            "the control channel may reach any file you can: give --automation-read-root and --automation-write-root to keep it to folders"
+        ),
+        None => {}
+    }
+    if options.open_links {
+        log::info!("window.followLink may open web, FTP and mail addresses (--automation-open-links)");
+    }
+// The machine's fonts are read on a thread of its own from here on, and shared with the engine at once: the first frame never waits for
+// them (a cold disk takes seconds). What needs them waits, on its own thread (`startup`).
+    let fonts = startup::begin();
+    // Who draws the window frame: the desktop (most), or the app (GNOME's Wayland session leaves it to it).
+    let choice = craft_window::Choice::probe(craft_window::Prefix::new("DIACRAFT"));
+    let frame = choice.into_frame();
+    log::info!("window frame: {frame:?}");
+    let (viewport, icon_notice) = window_viewport(&frame);
     let env = GraphicsEnv::read();
     let memory = Arc::new(graphics_memory(options, settings_dir));
     let rungs = fallback::ladder(System::this(), &env);
@@ -301,6 +301,18 @@ fn create_app(
     // A busy port is a notice and an app without the channel, never an exit.
     let started = launch.control_port.map(|port| control_server::start(port, cc.egui_ctx.clone()));
     let (inbox, notice) = started.map_or((None, None), |s| (s.inbox, s.notice));
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        app = app.with_document_opens(launch.document_opens, &cc.egui_ctx);
+    }
+    let [icon_notice, prefs_note, recent_note, my_shapes_note] = launch.notes;
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(root) = launch.copies.as_deref().and_then(std::path::Path::parent) {
+        app = app.with_recovery(root.join("Recovery"));
+    }
+    // The window is ready once it has drawn: this start's mark goes then.
+    sentinel::watch(&cc.egui_ctx, launch.start);
+    Ok(Box::new(app))
     let mut app = DiacraftApp::new(first.session, inbox)
         .with_automation_roots(launch.roots)
         .with_fonts(first.fonts)
@@ -328,11 +340,6 @@ fn create_app(
     if let Some(path) = launch.path {
         app = app.opening_at_start(path);
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        app = app.with_document_opens(launch.document_opens, &cc.egui_ctx);
-    }
-    let [icon_notice, prefs_note, recent_note, my_shapes_note] = launch.notes;
     // First: a start that did not finish is what a person is most likely looking for, and the status bar cuts a long notice at its end.
     if let Some(notice) =
         join_notices([launch.start.notice(), notice, icon_notice, prefs_note, recent_note, my_shapes_note, fallback_notice(cc, rung)])
@@ -344,10 +351,6 @@ fn create_app(
     app = app.with_system_languages(diacraft_i18n::system_languages());
     if let Some(code) = launch.language {
         app = app.with_language_override(code);
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    if let Some(root) = launch.copies.as_deref().and_then(std::path::Path::parent) {
-        app = app.with_recovery(root.join("Recovery"));
     }
     // The window takes the clipboard's keys itself, as the native options ask the toolkit to give them.
     app = app.with_raw_clipboard_keys();
@@ -374,9 +377,6 @@ fn create_app(
     app = app.with_launch_page();
     // After every other notice: the status bar says once that DiaCraft was updated, when it was.
     app = app.with_update_notice();
-    // The window is ready once it has drawn: this start's mark goes then.
-    sentinel::watch(&cc.egui_ctx, launch.start);
-    Ok(Box::new(app))
 }
 
 /// The status bar's notice for a window drawn by a try after the usual one (`fallback::notice`), with the adapter it draws on.
@@ -502,16 +502,4 @@ fn mac_title_bar_double_click(maximized: bool) -> Option<egui::ViewportCommand> 
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn the_same_frame_decides_native_decorations_and_app_buttons() {
-        for (frame, desktop) in [(craft_window::Frame::Desktop, true), (craft_window::Frame::App(Default::default()), false)] {
-            let (viewport, _) = window_viewport(&frame);
-            assert_eq!(viewport.decorations, Some(desktop));
-            assert_eq!(viewport.title.as_deref(), Some("DiaCraft"));
-            assert_eq!(viewport.app_id.as_deref(), Some(APP_ID));
-            assert_eq!(window_buttons(&frame).is_none(), desktop);
-        }
-    }
 }

@@ -27,6 +27,30 @@ pub const MAX_LISTED: usize = 50;
 /// all of one shape once.
 pub const MAX_LISTED_PER_KIND: usize = 2;
 
+/// The reasons a formula cell is left out of the score, as the words a report gives them.
+///
+/// **`stale_theme_colour` counts only the cells left out** (the narrowing): a colour under a scheme the file
+/// no longer selects whose saved value is the reading under the file's first theme part and not the sheet's own. Only a run can count them. The
+/// reason `stale_theme_property` is gone with schema 7: a `THEMEPROP` on a sheet that reads no theme is scored.
+pub const LEFT_OUT_WORDS: [&str; 16] = [
+    "action_cell",
+    "formula_not_parsed",
+    "reads_clock_or_machine",
+    "themed_no_error",
+    "themed_operand",
+    "nothing_saved",
+    "inherited_no_formula",
+    "date_past_9999",
+    "date_past_9999_operand",
+    "stale_theme_colour",
+    "machine_font_number",
+    "text_stand_in",
+    "theme_no_shadow",
+    "formula_must_fail",
+    "depth_limit",
+    "ambiguous_sheet",
+];
+
 /// The counts a report is read by.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Summary {
@@ -80,30 +104,6 @@ impl Summary {
     }
 }
 
-/// The reasons a formula cell is left out of the score, as the words a report gives them.
-///
-/// **`stale_theme_colour` counts only the cells left out** (the narrowing): a colour under a scheme the file
-/// no longer selects whose saved value is the reading under the file's first theme part and not the sheet's own. Only a run can count them. The
-/// reason `stale_theme_property` is gone with schema 7: a `THEMEPROP` on a sheet that reads no theme is scored.
-pub const LEFT_OUT_WORDS: [&str; 16] = [
-    "action_cell",
-    "formula_not_parsed",
-    "reads_clock_or_machine",
-    "themed_no_error",
-    "themed_operand",
-    "nothing_saved",
-    "inherited_no_formula",
-    "date_past_9999",
-    "date_past_9999_operand",
-    "stale_theme_colour",
-    "machine_font_number",
-    "text_stand_in",
-    "theme_no_shadow",
-    "formula_must_fail",
-    "depth_limit",
-    "ambiguous_sheet",
-];
-
 /// Each reason with its count, in the order of [`LEFT_OUT_WORDS`].
 pub fn left_out_counts(s: &Skipped) -> [(&'static str, u64); 16] {
     [
@@ -131,6 +131,50 @@ pub fn calc_json(r: &RecalcReport, control: &Control) -> Json {
     let s = Summary::of(r);
     let left_out: BTreeMap<&str, u64> = left_out_counts(&r.skipped).into_iter().collect();
     // Functions the evaluator lacks, named only when the spec lists them.
+    json!({
+        "available": true,
+        "control": control.json(),
+        "cells": {
+            "in_document": s.cells_in_document,
+            "formula": s.formula_cells,
+            "not_formulas": {
+                "total": r.not_formulas.total(),
+                "value_only": r.not_formulas.value_only,
+                "no_formula": r.not_formulas.no_formula,
+                "deleted": r.not_formulas.deleted,
+                "with_saved_error": r.not_formulas.with_saved_error,
+            },
+        },
+        "compared": s.compared(),
+        "matched": s.agreed,
+        "differed": s.differed,
+        "differed_unlisted": r.differed_unlisted,
+        "agreed_by_allowance": s.agreed_by_allowance,
+        "agreed_by_curve": r.agreed_by_curve,
+        "coverage": s.coverage(),
+        "outcomes": kinds,
+        "left_out": left_out,
+        "left_out_total": s.left_out,
+        "stale_theme_colour_by_function": stale_by_function,
+        "stale_theme_colour_by_function_unlisted": stale_unlisted,
+        "not_calculated": {
+            "total": s.not_calculated,
+            "unsupported": unsupported,
+            "unsupported_unlisted": unsupported_unlisted,
+            "unreached": r.unreached,
+            "budget_exhausted": r.budget_exhausted,
+            "memory_exhausted": r.memory_exhausted,
+        },
+        "by_function": by_function.iter().map(|(k, v)| (*k, json!({ "agreed": v[0], "differed": v[1] }))).collect::<BTreeMap<_, _>>(),
+        "by_function_unlisted": { "agreed": by_function_unlisted[0], "differed": by_function_unlisted[1] },
+        "by_cell": by_cell.iter().map(|(k, v)| (k.clone(), json!({ "agreed": v[0], "differed": v[1] }))).collect::<BTreeMap<_, _>>(),
+        "document_date_checks": { "fit": r.document_date_checks.fit, "not_fit": r.document_date_checks.not_fit },
+        "real_salt": real_salt_json(&r.real_salt),
+        "differences_listed": listed_differences.len(),
+        "differences": listed_differences.iter().map(|d| difference_json(d)).collect::<Vec<_>>(),
+    })
+}
+
     let mut unsupported: BTreeMap<&'static str, u64> = BTreeMap::new();
     let mut unsupported_unlisted = 0u64;
     for (name, n) in &r.unsupported {
@@ -177,50 +221,6 @@ pub fn calc_json(r: &RecalcReport, control: &Control) -> Json {
     }
     let listed_differences = select(&r.differed);
     let kinds = outcome_counts(&r.differed);
-    json!({
-        "available": true,
-        "control": control.json(),
-        "cells": {
-            "in_document": s.cells_in_document,
-            "formula": s.formula_cells,
-            "not_formulas": {
-                "total": r.not_formulas.total(),
-                "value_only": r.not_formulas.value_only,
-                "no_formula": r.not_formulas.no_formula,
-                "deleted": r.not_formulas.deleted,
-                "with_saved_error": r.not_formulas.with_saved_error,
-            },
-        },
-        "compared": s.compared(),
-        "matched": s.agreed,
-        "differed": s.differed,
-        "differed_unlisted": r.differed_unlisted,
-        "agreed_by_allowance": s.agreed_by_allowance,
-        "agreed_by_curve": r.agreed_by_curve,
-        "coverage": s.coverage(),
-        "outcomes": kinds,
-        "left_out": left_out,
-        "left_out_total": s.left_out,
-        "stale_theme_colour_by_function": stale_by_function,
-        "stale_theme_colour_by_function_unlisted": stale_unlisted,
-        "not_calculated": {
-            "total": s.not_calculated,
-            "unsupported": unsupported,
-            "unsupported_unlisted": unsupported_unlisted,
-            "unreached": r.unreached,
-            "budget_exhausted": r.budget_exhausted,
-            "memory_exhausted": r.memory_exhausted,
-        },
-        "by_function": by_function.iter().map(|(k, v)| (*k, json!({ "agreed": v[0], "differed": v[1] }))).collect::<BTreeMap<_, _>>(),
-        "by_function_unlisted": { "agreed": by_function_unlisted[0], "differed": by_function_unlisted[1] },
-        "by_cell": by_cell.iter().map(|(k, v)| (k.clone(), json!({ "agreed": v[0], "differed": v[1] }))).collect::<BTreeMap<_, _>>(),
-        "document_date_checks": { "fit": r.document_date_checks.fit, "not_fit": r.document_date_checks.not_fit },
-        "real_salt": real_salt_json(&r.real_salt),
-        "differences_listed": listed_differences.len(),
-        "differences": listed_differences.iter().map(|d| difference_json(d)).collect::<Vec<_>>(),
-    })
-}
-
 /// The classes of difference, counted over the differences kept (the comparer keeps at most `MAX_DIFFERENCES`): the value only, the error
 /// the file saved and the calculation did not give, the error it gave and the file did not save, two errors that are not the same, and both.
 fn outcome_counts(differed: &[Difference]) -> Json {

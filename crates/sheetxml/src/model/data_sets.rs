@@ -37,78 +37,16 @@ const MAX_LINKS_PER_SET: usize = 1 << 20;
 /// What each value of a row costs the model beside its text: its place in the row's list and an allocation of its own.
 const CELL_BYTES: u64 = 48;
 
-/// The values of a row as one text: the values in order with a tab between them; a backslash and a tab inside a value are written `\\` and `\t`, and a blank cell `\0`. A row has at least one
-/// value, so the empty text is one value that is the empty text.
-pub fn pack_cells<'a>(cells: impl IntoIterator<Item = Option<&'a str>>) -> String {
-    let mut out = String::new();
-    for (at, cell) in cells.into_iter().enumerate() {
-        if at > 0 {
-            out.push('\t');
-        }
-        let Some(text) = cell else {
-            out.push_str("\\0");
-            continue;
-        };
-        for c in text.chars() {
-            match c {
-                '\\' => out.push_str("\\\\"),
-                '\t' => out.push_str("\\t"),
-                other => out.push(other),
-            }
-        }
-    }
-    out
+/// What a `data-set` element holds, as it is read.
+#[derive(Default)]
+struct SetRead {
+    parts: DataSetParts,
+    record: FileRecord,
+    from_file: bool,
+    columns: Vec<Column>,
+    rules: Vec<LinkRule>,
 }
 
-/// The values of a text [`pack_cells`] wrote, at most `most` of them: `None` for a text it never writes (an escape it does not know, `\0` beside other text) or one of more values.
-pub fn unpack_cells(text: &str, most: usize) -> Option<Vec<Option<String>>> {
-    let mut out = Vec::new();
-    for piece in text.split('\t') {
-        if out.len() >= most {
-            return None;
-        }
-        if piece == "\\0" {
-            out.push(None);
-            continue;
-        }
-        let mut value = String::with_capacity(piece.len());
-        let mut chars = piece.chars();
-        while let Some(c) = chars.next() {
-            if c != '\\' {
-                value.push(c);
-                continue;
-            }
-            match chars.next()? {
-                '\\' => value.push('\\'),
-                't' => value.push('\t'),
-                _ => return None,
-            }
-        }
-        out.push(Some(value));
-    }
-    Some(out)
-}
-
-/// An unpacked list as the model's texts, a blank value empty. The list is borrowed so that the new one gets room for its values and no more: collecting the
-/// unpacked list itself would reuse its wider room, which the budget is not charged for.
-fn shared_texts(values: &[Option<String>]) -> Vec<Arc<str>> {
-    values.iter().map(|v| Arc::from(v.as_deref().unwrap_or_default())).collect()
-}
-
-/// The ids of the window's tabs as the file writes them: each followed by a semicolon.
-fn tab_list(order: &[u32]) -> String {
-    order.iter().map(|id| format!("{id};")).collect()
-}
-
-fn read_tab_list(text: &str) -> Option<Vec<u32>> {
-    let mut out = Vec::new();
-    for piece in text.split(';').filter(|p| !p.is_empty()) {
-        if out.len() >= MAX_DATA_SETS {
-            return None;
-        }
-        out.push(piece.parse::<u32>().ok()?);
-    }
-    Some(out)
 }
 
 impl Encoder<'_> {
@@ -170,40 +108,8 @@ impl Encoder<'_> {
     }
 
     fn data_set_el(&mut self, set: &DataSet, keyed: &mut Keyed<'_>) -> Result<El, CodecError> {
-        let settings = set.settings();
-        let mut e = self.elem(el::DATA_SET);
-        e.attrs.push((at::ID.to_owned(), set.id().to_string()));
-        self.put_req(&mut e, at::NAME, set.name())?;
-        Self::put_u32(&mut e, at::NEXT_ROW, set.next_row_id(), 1);
-        if let Key::Columns(named) = set.key() {
-            let text = pack_cells(named.iter().map(|n| Some(&**n)));
-            self.put_str(&mut e, at::KEY, &text)?;
-        }
-        Self::put_u32(&mut e, at::INTERVAL, settings.interval, 0);
-        Self::put_flag(&mut e, at::OVERWRITE, settings.overwrite);
-        Self::put_flag(&mut e, at::NO_CONFLICT_WINDOW, settings.no_conflict_window);
-        if settings.replace_links != LinkReplace::Prompt {
-            self.put_str(&mut e, at::REPLACE_LINKS, settings.replace_links.word())?;
-        }
-        Self::put_u32(&mut e, at::OPTIONS, settings.options, 0);
-        self.put_opt(&mut e, at::REFRESHED, settings.time_refreshed.as_ref())?;
-        if let Some(why) = set.read_only() {
-            self.put_str(&mut e, at::READ_ONLY, why.word())?;
-        }
         let record = set.file_record();
-        if let Some(record) = record {
-            Self::put_flag(&mut e, at::FROM_FILE, true);
-            self.put_opt(&mut e, at::COMMAND, record.command.as_ref())?;
-            self.put_opt(&mut e, at::PART, record.part.as_ref())?;
-            self.put_opt(&mut e, at::REL_ID, record.rel_id.as_ref())?;
-            if let Some(bytes) = &record.rowset {
-                self.guard_bytes(bytes.len())?;
                 let text = base64_encode(bytes);
-                self.put_str(&mut e, at::ROWSET, &text)?;
-            }
-            self.raw_attrs(&mut e, &record.attrs)?;
-            self.kept(&mut e, &record.kept)?;
-        }
         self.take_keyed(&mut e, keyed, "data-set", &set.id().to_string())?;
         if let Some(source) = set.source() {
             let c = self.data_source_el(source)?;
@@ -213,52 +119,11 @@ impl Encoder<'_> {
             let c = self.data_connection_el(connection)?;
             self.add(&mut e, c)?;
         }
-        let mut columns = self.elem(el::DATA_COLUMNS);
-        if let Some(record) = record {
-            self.raw_attrs(&mut columns, &record.columns_attrs)?;
-        }
-        for column in set.columns() {
-            let c = self.data_column_el(column)?;
-            self.add(&mut columns, c)?;
-        }
         self.add(&mut e, columns)?;
-        for row in set.rows() {
-            let mut r = self.elem(el::DATA_ROW);
-            r.attrs.push((at::ID.to_owned(), row.id.to_string()));
-            let text = pack_cells(row.values.iter().map(Option::as_deref));
-            self.put_str(&mut r, at::CELLS, &text)?;
             self.add(&mut e, r)?;
-        }
-        for link in set.links() {
-            let mut l = self.elem(el::DATA_LINK);
-            Self::put_u32(&mut l, at::ROW_REF, link.row, 0);
-            Self::put_u32(&mut l, at::PAGE_ID, link.page, 0);
-            Self::put_u32(&mut l, at::SHAPE_ID, link.shape, 0);
             self.add(&mut e, l)?;
-        }
-        for conflict in set.conflicts() {
-            let mut c = self.elem(el::DATA_CONFLICT);
-            Self::put_u32(&mut c, at::ROW_REF, conflict.row, 0);
-            Self::put_u32(&mut c, at::PAGE_ID, conflict.page, 0);
-            Self::put_u32(&mut c, at::SHAPE_ID, conflict.shape, 0);
-            Self::put_flag(&mut c, at::REPEATED, conflict.kind == ConflictKind::RowRepeated);
             self.add(&mut e, c)?;
-        }
-        for rule in set.link_rules() {
-            let mut r = self.elem(el::DATA_RULE);
-            self.put_str(&mut r, at::COLUMN, &rule.column)?;
-            match &rule.target {
-                LinkTarget::Text => self.put_str(&mut r, at::TARGET, "text")?,
-                LinkTarget::Name => self.put_str(&mut r, at::TARGET, "name")?,
-                LinkTarget::Field(label) => {
-                    self.put_str(&mut r, at::TARGET, "field")?;
-                    self.put_str(&mut r, at::LABEL, label)?;
-                }
-            }
             self.add(&mut e, r)?;
-        }
-        for markup in record.iter().flat_map(|r| r.records.iter()) {
-            let m = self.data_markup_el(markup)?;
             self.add(&mut e, m)?;
         }
         Ok(e)
@@ -309,36 +174,6 @@ impl Encoder<'_> {
         self.raw_attrs(&mut e, raw)?;
         Ok(e)
     }
-}
-
-/// What a refusal of a data set says: the cap that was passed, or what is wrong.
-fn refusal(dec: &Dec<'_>, error: &DataSetError) -> CodecError {
-    match error {
-        DataSetError::TooManySets => limit("data sets", MAX_DATA_SETS),
-        DataSetError::TooManyColumns => limit("columns of a data set", MAX_DATA_COLUMNS),
-        DataSetError::TooManyRows => limit("rows of a data set", MAX_DATA_ROWS),
-        DataSetError::TooManyLinks => limit("shapes linked to a row", diacraft_doc::data_sets::MAX_ROW_LINKS),
-        DataSetError::NoColumns => dec.bad("a data set with no column"),
-        DataSetError::DuplicateColumn(_) => dec.bad("two columns of a data set with one name"),
-        DataSetError::DuplicateSet(_) => dec.bad("two data sets with one number"),
-        DataSetError::DuplicateRow { .. } => dec.bad("two rows of a data set with one number"),
-        DataSetError::NoSuchRow { .. } => dec.bad("a link to a row the data set does not have"),
-        DataSetError::NoSuchColumn { .. } => dec.bad("a key column the data set does not have"),
-        DataSetError::WrongValueCount => dec.bad("a row without one value for each column"),
-        DataSetError::DuplicateLink => dec.bad("a shape linked twice"),
-        DataSetError::TooManyRules => limit("Link Data rules of a data set", MAX_LINK_RULES),
-        _ => dec.bad("a data set that is not valid"),
-    }
-}
-
-/// What a `data-set` element holds, as it is read.
-#[derive(Default)]
-struct SetRead {
-    parts: DataSetParts,
-    record: FileRecord,
-    from_file: bool,
-    columns: Vec<Column>,
-    rules: Vec<LinkRule>,
 }
 
 impl Dec<'_> {
@@ -470,100 +305,8 @@ impl Dec<'_> {
     fn data_set(&mut self, e: &El, sc: &Scope<Ours>) -> Result<DataSet, CodecError> {
         let mut read = SetRead::default();
         read.parts.next_row_id = 1;
-        let (mut id, mut key) = (None, None);
-        self.fields(e, sc, |d, n, v| {
-            match n {
-                at::ID => id = Some(d.u32(&v)?),
-                at::NAME => read.parts.name = Arc::from(&*v),
-                at::NEXT_ROW => read.parts.next_row_id = d.u32(&v)?,
-                at::KEY => key = Some(v.into_owned()),
-                at::INTERVAL => read.parts.settings.interval = d.u32(&v)?,
-                at::OVERWRITE => read.parts.settings.overwrite = d.flag(&v)?,
-                at::NO_CONFLICT_WINDOW => read.parts.settings.no_conflict_window = d.flag(&v)?,
-                at::REPLACE_LINKS => {
-                    read.parts.settings.replace_links = LinkReplace::from_word(&v).ok_or_else(|| d.bad("a link replace rule that is none"))?;
-                }
-                at::OPTIONS => read.parts.settings.options = d.u32(&v)?,
-                at::REFRESHED => read.parts.settings.time_refreshed = Some(Arc::from(&*v)),
-                at::READ_ONLY => {
-                    read.parts.read_only = Some(ReadOnly::from_word(&v).ok_or_else(|| d.bad("a reason for a read-only data set that is none"))?)
-                }
-                at::FROM_FILE => read.from_file = d.flag(&v)?,
-                at::COMMAND => read.record.command = Some(Arc::from(&*v)),
-                at::PART => read.record.part = Some(Arc::from(&*v)),
-                at::REL_ID => read.record.rel_id = Some(Arc::from(&*v)),
-                at::ROWSET => {
-                    d.budget.charge_bytes(u64::try_from(v.len()).unwrap_or(u64::MAX))?;
-                    let bytes = base64_decode(&v).ok_or_else(|| d.bad("rows that are not base64"))?;
-                    read.record.rowset = Some(Arc::from(bytes));
-                }
-                _ => return Ok(false),
-            }
-            Ok(true)
-        })?;
-        let attrs = self.native_attrs(sc)?;
         let Some(id) = id else { return Err(self.bad("a data set with no number")) };
-        let mut rest = Rest::default();
-        let mut nodes = Passthrough::new();
-        self.children(e, sc, Some(&mut nodes), |d, child, local, csc| {
-            match local {
-                el::DATA_SOURCE if read.parts.source.is_none() => read.parts.source = Some(d.data_source(child, csc)?),
-                el::DATA_CONNECTION if read.record.connection.is_none() => read.record.connection = Some(Arc::new(d.data_connection(child, csc)?)),
                 el::DATA_COLUMNS => d.data_columns(child, csc, &mut read)?,
-                el::DATA_ROW => {
-                    if read.parts.rows.len() >= MAX_DATA_ROWS {
-                        return Err(limit("rows of a data set", MAX_DATA_ROWS));
-                    }
-                    read.parts.rows.push(d.data_row(child, csc)?);
-                }
-                el::DATA_LINK => {
-                    if read.parts.links.len() >= MAX_LINKS_PER_SET {
-                        return Err(limit("links of a data set", MAX_LINKS_PER_SET));
-                    }
-                    read.parts.links.push(d.data_link(child, csc)?);
-                }
-                el::DATA_CONFLICT => {
-                    if read.parts.conflicts.len() >= MAX_LINKS_PER_SET {
-                        return Err(limit("conflicts of a data set", MAX_LINKS_PER_SET));
-                    }
-                    read.parts.conflicts.push(d.data_conflict(child, csc)?);
-                }
-                el::DATA_RULE => {
-                    if read.rules.len() >= MAX_LINK_RULES {
-                        return Err(limit("Link Data rules of a data set", MAX_LINK_RULES));
-                    }
-                    read.rules.push(d.data_rule(child, csc)?);
-                }
-                el::DATA_MARKUP => {
-                    if read.record.records.len() >= MAX_LINKS_PER_SET {
-                        return Err(limit("markup of the records of a data set", MAX_LINKS_PER_SET));
-                    }
-                    read.record.records.push(d.data_markup(child, csc)?);
-                }
-                el::ATTR | el::KEPT => return d.rest_child(&mut rest, child, csc),
-                _ => return Ok(false),
-            }
-            Ok(true)
-        })?;
-        self.finish_record(attrs, nodes, "data-set", &id.to_string());
-        let SetRead { mut parts, mut record, from_file, columns, rules } = read;
-        parts.id = id;
-        parts.columns = columns;
-        parts.key = match key {
-            Some(text) => {
-                let named = unpack_cells(&text, MAX_DATA_COLUMNS).ok_or_else(|| self.bad("a key that is not a list of columns"))?;
-                Key::Columns(shared_texts(&named))
-            }
-            None => Key::RowOrder,
-        };
-        if from_file {
-            record.attrs = rest.raw;
-            record.kept = rest.kept;
-            parts.file = Some(record);
-        }
-        let mut set = DataSet::new(parts).map_err(|why| refusal(self, &why))?;
-        set.set_link_rules(rules).map_err(|why| refusal(self, &why))?;
-        Ok(set)
     }
 
     /// The `data-source` element.
@@ -798,6 +541,98 @@ impl Dec<'_> {
             _ => return Err(self.bad("a Link Data rule that compares with nothing known")),
         };
         Ok(LinkRule { column, target })
+/// The values of a row as one text: the values in order with a tab between them; a backslash and a tab inside a value are written `\\` and `\t`, and a blank cell `\0`. A row has at least one
+/// value, so the empty text is one value that is the empty text.
+pub fn pack_cells<'a>(cells: impl IntoIterator<Item = Option<&'a str>>) -> String {
+    let mut out = String::new();
+    for (at, cell) in cells.into_iter().enumerate() {
+        if at > 0 {
+            out.push('\t');
+        }
+        let Some(text) = cell else {
+            out.push_str("\\0");
+            continue;
+        };
+        for c in text.chars() {
+            match c {
+                '\\' => out.push_str("\\\\"),
+                '\t' => out.push_str("\\t"),
+                other => out.push(other),
+            }
+        }
+    }
+    out
+}
+
+/// The values of a text [`pack_cells`] wrote, at most `most` of them: `None` for a text it never writes (an escape it does not know, `\0` beside other text) or one of more values.
+pub fn unpack_cells(text: &str, most: usize) -> Option<Vec<Option<String>>> {
+    let mut out = Vec::new();
+    for piece in text.split('\t') {
+        if out.len() >= most {
+            return None;
+        }
+        if piece == "\\0" {
+            out.push(None);
+            continue;
+        }
+        let mut value = String::with_capacity(piece.len());
+        let mut chars = piece.chars();
+        while let Some(c) = chars.next() {
+            if c != '\\' {
+                value.push(c);
+                continue;
+            }
+            match chars.next()? {
+                '\\' => value.push('\\'),
+                't' => value.push('\t'),
+                _ => return None,
+            }
+        }
+        out.push(Some(value));
+    }
+    Some(out)
+}
+
+/// An unpacked list as the model's texts, a blank value empty. The list is borrowed so that the new one gets room for its values and no more: collecting the
+/// unpacked list itself would reuse its wider room, which the budget is not charged for.
+fn shared_texts(values: &[Option<String>]) -> Vec<Arc<str>> {
+    values.iter().map(|v| Arc::from(v.as_deref().unwrap_or_default())).collect()
+}
+
+/// The ids of the window's tabs as the file writes them: each followed by a semicolon.
+fn tab_list(order: &[u32]) -> String {
+    order.iter().map(|id| format!("{id};")).collect()
+}
+
+fn read_tab_list(text: &str) -> Option<Vec<u32>> {
+    let mut out = Vec::new();
+    for piece in text.split(';').filter(|p| !p.is_empty()) {
+        if out.len() >= MAX_DATA_SETS {
+            return None;
+        }
+        out.push(piece.parse::<u32>().ok()?);
+    }
+    Some(out)
+/// What a refusal of a data set says: the cap that was passed, or what is wrong.
+fn refusal(dec: &Dec<'_>, error: &DataSetError) -> CodecError {
+    match error {
+        DataSetError::TooManySets => limit("data sets", MAX_DATA_SETS),
+        DataSetError::TooManyColumns => limit("columns of a data set", MAX_DATA_COLUMNS),
+        DataSetError::TooManyRows => limit("rows of a data set", MAX_DATA_ROWS),
+        DataSetError::TooManyLinks => limit("shapes linked to a row", diacraft_doc::data_sets::MAX_ROW_LINKS),
+        DataSetError::NoColumns => dec.bad("a data set with no column"),
+        DataSetError::DuplicateColumn(_) => dec.bad("two columns of a data set with one name"),
+        DataSetError::DuplicateSet(_) => dec.bad("two data sets with one number"),
+        DataSetError::DuplicateRow { .. } => dec.bad("two rows of a data set with one number"),
+        DataSetError::NoSuchRow { .. } => dec.bad("a link to a row the data set does not have"),
+        DataSetError::NoSuchColumn { .. } => dec.bad("a key column the data set does not have"),
+        DataSetError::WrongValueCount => dec.bad("a row without one value for each column"),
+        DataSetError::DuplicateLink => dec.bad("a shape linked twice"),
+        DataSetError::TooManyRules => limit("Link Data rules of a data set", MAX_LINK_RULES),
+        _ => dec.bad("a data set that is not valid"),
+    }
+}
+
     }
 }
 

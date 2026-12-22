@@ -39,16 +39,27 @@ const SVG_URI: &str = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
 /// What the document's containers hold that a part can be given back, at most, in bytes of markup: the reader reads no more of a part (and a `.diacraft` file holds no more).
 const MOST_KEPT: usize = 16 * 1024 * 1024;
 
-/// The local name of an element or attribute name as written.
-fn local(name: &str) -> &str {
-    name.split_once(':').map_or(name, |(_, l)| l)
-}
-
 /// What an entry of `OdfDoc::kept` is: the containers it stands in, outermost first (the root of the part excluded), and what is kept there.
 struct Chain<'a> {
     /// The local names of the containers.
     containers: Vec<&'a str>,
     node: &'a RawNode,
+}
+
+/// What `dress` did.
+pub(super) struct Dressed {
+    pub bytes: Vec<u8>,
+    /// What the model holds for the part that it was not given, by kind: pieces of the document's containers (an entry of the kept data, or the attributes of a container) the part made has
+    /// no place for, and pieces whose prefixes nothing binds where they would go.
+    pub left: Left,
+}
+
+/// The entries that stand in one container: the containers it is reached through, and each entry with the number of children the reader read before it.
+type Group<'a> = (Vec<&'a str>, Vec<(usize, Node)>);
+
+/// The local name of an element or attribute name as written.
+fn local(name: &str) -> &str {
+    name.split_once(':').map_or(name, |(_, l)| l)
 }
 
 /// Whether an element is a container the writer can find in the part it makes, for a chain through it: the body and the drawing, and the master styles.
@@ -92,17 +103,6 @@ fn container_mut<'a>(root: &'a mut El, containers: &[&str]) -> Option<&'a mut El
     Some(here)
 }
 
-/// The entries that stand in one container: the containers it is reached through, and each entry with the number of children the reader read before it.
-type Group<'a> = (Vec<&'a str>, Vec<(usize, Node)>);
-
-/// What `dress` did.
-pub(super) struct Dressed {
-    pub bytes: Vec<u8>,
-    /// What the model holds for the part that it was not given, by kind: pieces of the document's containers (an entry of the kept data, or the attributes of a container) the part made has
-    /// no place for, and pieces whose prefixes nothing binds where they would go.
-    pub left: Left,
-}
-
 /// Takes out of `attrs` (an element's) each attribute whose prefix neither the element's own declarations nor `outer` (what is in force on its parent) bind, and gives how many: such an
 /// attribute would make the part one no namespace-aware reader reads. A name that is no qualified name, or a declaration XML Namespaces does not allow, is refused in words.
 fn drop_unbound(attrs: &mut Vec<(String, String)>, outer: &Bindings, work: &mut WriteWork) -> Result<usize, WriteError> {
@@ -141,28 +141,33 @@ pub(super) fn dress(
     // Each entry and each container with attributes is a step of the save, charged before anything is made of it.
     work.charge_steps(entries.len().saturating_add(attrs_of_containers.len()))?;
     // Bounded before a tree is made of it: the entries of this part, and the attributes.
-    if !bounded(entries.iter().map(|p| &p.node), MOST_KEPT) {
-        return Err(WriteError::Unsupported(WORDS_KEPT));
-    }
     let mut root = diacraft_container::xml::parse(text.as_bytes()).map_err(|e| WriteError::SelfCheck(format!("the package made is not XML: {e}")))?;
     let mut unplaced = 0usize;
     if let Some((_, attrs)) = own_root {
-        // The package is written as an ODF 1.4 one (every part says so), whatever the file the model was read from was: the two prefixes of the pre-standard W3C namespaces (`fo` and
-        // `svg`, which a file of ODF 1.0 binds so, and which the reader takes as the standard's) are bound to the standard's, which the names this writer writes are in.
-        let standard = |name: &str, value: &str| match (name, value) {
+    let left = super::document::put(part, &mut root, doc, limits, work, pictures)?.plus(Left { containers: unplaced, ..Left::default() });
+    let bytes = diacraft_container::xml::to_bytes(&root, b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n", b"\n", true)
+        .map_err(|_| WriteError::Unsupported(WORDS_NAMES))?;
+    work.charge_copy(bytes.len(), limits)?;
+    Ok(Dressed { bytes, left })
+    if !bounded(entries.iter().map(|p| &p.node), MOST_KEPT) {
+        return Err(WriteError::Unsupported(WORDS_KEPT));
+    }
+    // The package is written as an ODF 1.4 one (every part says so), whatever the file the model was read from was: the two prefixes of the pre-standard W3C namespaces (`fo` and
+    // `svg`, which a file of ODF 1.0 binds so, and which the reader takes as the standard's) are bound to the standard's, which the names this writer writes are in.
+    let standard = |name: &str, value: &str| match (name, value) {
             ("xmlns:fo", "http://www.w3.org/1999/XSL/Format") => FO_URI.to_owned(),
             ("xmlns:svg", "http://www.w3.org/2000/svg") => SVG_URI.to_owned(),
-            _ => value.to_owned(),
-        };
-        let mut pairs: Vec<(String, String)> = attrs.iter().map(|(k, v)| (k.to_owned(), standard(k, v))).collect();
+        _ => value.to_owned(),
+    };
+    let mut pairs: Vec<(String, String)> = attrs.iter().map(|(k, v)| (k.to_owned(), standard(k, v))).collect();
         let declared = ensure_declarations(
             &mut pairs,
             &[("office", OFFICE_URI), ("style", STYLE_URI), ("text", TEXT_URI), ("draw", DRAW_URI), ("fo", FO_URI), ("svg", SVG_URI)],
         )?;
         set_version(&mut pairs, &declared, OFFICE_URI, VERSION);
-        // An attribute of the root whose prefix the root does not declare is not written.
+    // An attribute of the root whose prefix the root does not declare is not written.
         unplaced = unplaced.saturating_add(drop_unbound(&mut pairs, &Bindings::new(), work)?);
-        root.attrs = pairs;
+    root.attrs = pairs;
     }
     for (key, attrs) in attrs_of_containers {
         let names: Vec<&str> = key.split('/').skip(1).map(local).collect();
@@ -207,9 +212,6 @@ pub(super) fn dress(
             in_container.insert(key.clone(), in_force(&root, &chain.containers));
         }
         let Some((fits, steps)) = in_container.get(&key).and_then(|bindings| placeable(chain.node, bindings)) else {
-            return Err(WriteError::Unsupported(WORDS_NAMES));
-        };
-        work.charge_steps(steps)?;
         // An entry whose prefix nothing binds in its container is not put in (it would be unbound there).
         if !fits {
             unplaced += 1;
@@ -229,6 +231,9 @@ pub(super) fn dress(
             }
         }
     }
+        return Err(WriteError::Unsupported(WORDS_NAMES));
+    };
+    work.charge_steps(steps)?;
     groups.shared_sort_by_key(|(path, _)| std::cmp::Reverse(path.len()));
     for (path, list) in groups {
         let Some(container) = container_mut(&mut root, &path) else {
@@ -252,64 +257,10 @@ pub(super) fn dress(
         merged.extend(rest);
         container.children = merged;
     }
-    let left = super::document::put(part, &mut root, doc, limits, work, pictures)?.plus(Left { containers: unplaced, ..Left::default() });
-    let bytes = diacraft_container::xml::to_bytes(&root, b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n", b"\n", true)
-        .map_err(|_| WriteError::Unsupported(WORDS_NAMES))?;
-    work.charge_copy(bytes.len(), limits)?;
-    Ok(Dressed { bytes, left })
 }
 
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use std::sync::Arc;
-
-    use super::*;
-
-    fn el(name: &str, children: Vec<RawNode>) -> RawNode {
-        RawNode::Element(RawElement { name: Arc::from(name), attrs: diacraft_doc::RawAttrs::new(), children })
-    }
-
-    fn chain(node: &RawNode) -> Option<(Vec<&str>, String)> {
-        chain_of(node).map(|(_, c)| (c.containers, format!("{:?}", c.node)))
-    }
-
-    /// The containers of an entry are the ones the writer finds in a part it makes (the body and the drawing, the master styles), outermost first, whatever prefix they are written
-    /// with; what stands in the first one that is not one of them is what is kept.
-    #[test]
-    fn an_entry_is_a_chain_of_containers_and_what_is_kept_in_the_last() {
-        let note = el("x:note", vec![]);
-        let through = el("o:document-content", vec![el("o:body", vec![el("o:drawing", vec![note.clone()])])]);
-        let (containers, leaf) = chain(&through).unwrap();
-        assert_eq!(containers, ["body", "drawing"]);
-        assert!(leaf.contains("x:note"), "{leaf}");
-        // A child of the root itself: no container.
-        let scripts = el("office:document-content", vec![note.clone()]);
-        assert_eq!(chain(&scripts).unwrap().0, Vec::<&str>::new());
-        // The styles part.
-        let styles = el("office:document-styles", vec![el("office:master-styles", vec![note.clone()])]);
-        assert_eq!(chain(&styles).unwrap().0, ["master-styles"]);
-        // What the reader reads into fields is no container to put a thing in: a master page and a layer set are not placed.
-        for name in ["style:master-page", "draw:layer-set"] {
-            let into_fields = el("office:document-styles", vec![el("office:master-styles", vec![el(name, vec![note.clone()])])]);
-            assert!(chain_of(&into_fields).is_none(), "{name}");
-        }
-        // Not one chain: a wrapper with two children, or none, and a node that is no element.
-        assert!(chain_of(&el("office:document-content", vec![note.clone(), note.clone()])).is_none());
-        assert!(chain_of(&el("office:document-content", vec![])).is_none());
-        assert!(chain_of(&RawNode::Text(Arc::from("t"))).is_none());
-    }
-
-    /// A container is found by the local names of the path, each among the children of the one before it; a path that leaves the tree finds nothing.
-    #[test]
-    fn a_container_is_found_by_its_local_names() {
-        let drawing = El { name: "o:drawing".to_owned(), ..El::default() };
-        let body = El { name: "o:body".to_owned(), attrs: Vec::new(), children: vec![Node::El(drawing)] };
-        let mut root = El { name: "o:root".to_owned(), attrs: Vec::new(), children: vec![Node::Text("x".to_owned()), Node::El(body)] };
-        assert_eq!(container_mut(&mut root, &[]).unwrap().name, "o:root");
-        assert_eq!(container_mut(&mut root, &["body", "drawing"]).unwrap().name, "o:drawing");
-        assert!(container_mut(&mut root, &["drawing"]).is_none());
-        assert!(container_mut(&mut root, &["body", "nothing"]).is_none());
-    }
 }

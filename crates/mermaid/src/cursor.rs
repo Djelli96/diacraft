@@ -1,10 +1,5 @@
 //! A place in the text the parser reads.
 
-/// The characters between the words of a line.
-pub(crate) fn is_blank(c: char) -> bool {
-    c == ' ' || c == '\t' || (c.is_whitespace() && c != '\n')
-}
-
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Cursor<'a> {
     text: &'a str,
@@ -70,4 +65,9 @@ impl<'a> Cursor<'a> {
     pub(crate) fn skip_space(&mut self) {
         self.take_while(|c| is_blank(c) || c == '\n');
     }
+/// The characters between the words of a line.
+pub(crate) fn is_blank(c: char) -> bool {
+    c == ' ' || c == '\t' || (c.is_whitespace() && c != '\n')
+}
+
 }

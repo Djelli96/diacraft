@@ -144,5 +144,3 @@ pub(super) fn change(stencil: &str, id: &str) -> Option<ShapeChange> {
 /// The bytes the Blocks listing's hook data takes in the program.
 #[cfg(test)]
 pub(super) fn table_bytes() -> usize {
-    size_of_val(&SHARED_WITH_BLOCKS) + size_of_val(&FILLED) + SHARED_WITH_BLOCKS.iter().chain(FILLED.iter()).map(|id| id.len()).sum::<usize>()
-}

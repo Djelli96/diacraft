@@ -54,6 +54,9 @@ pub(crate) use declared::declaration;
 pub(crate) use org::{Kind, Look, dressing, family_of, master_of};
 pub(crate) use pipe_split::Split;
 
+/// The groups a rule builds in place of a shape.
+static BUILT: [&BuiltGroup; 1] = [&crate::draw::garden::key::PLANTING_KEY];
+
 /// Whether the catalogue answers from the stencil index. It reads nothing and makes nothing, so a hook may ask while the catalogue is being made.
 fn indexed() -> bool {
     catalogue::current().records().is_some()
@@ -69,6 +72,10 @@ fn record(id: &str) -> Option<&'static index::Master> {
         by_id
     });
     BY_ID.get(id).copied()
+}
+
+    let at = doc.find_shape(Owner::Page(page), id)?;
+    Resolver::new(doc).resolve(&SheetRef::Shape(at), addr)?.value.cell?.value.as_ref()?.number()
 }
 
 // ---- what a drop writes ------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -105,9 +112,6 @@ pub(crate) fn report_of(spec: &MasterSpec) -> Option<&'static Report> {
     let id = record(spec.id)?.report.as_deref()?;
     REPORTS.iter().find(|report| report.id == id).copied()
 }
-
-/// The groups a rule builds in place of a shape.
-static BUILT: [&BuiltGroup; 1] = [&crate::draw::garden::key::PLANTING_KEY];
 
 /// The group a drop of `spec` places in place of a shape.
 pub(crate) fn built_of(spec: &MasterSpec) -> Option<&'static BuiltGroup> {

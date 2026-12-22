@@ -3,6 +3,9 @@
 use crate::notes::{Notes, class};
 use crate::value::number;
 
+/// The line weight of `bold`, in points.
+const BOLD: f64 = 2.0;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Dash {
     #[default]
@@ -21,9 +24,6 @@ pub struct Style {
     pub rounded: bool,
     pub hidden: bool,
 }
-
-/// The line weight of `bold`, in points.
-const BOLD: f64 = 2.0;
 
 /// Reads the items of `text`. Of two that contradict each other the last holds. An item DiaCraft does not draw is counted by its name.
 pub(crate) fn read(text: &str, notes: &mut Notes) -> Style {

@@ -80,6 +80,27 @@ pub(crate) fn write_run(target: &mut PdfTarget<'_>, run: &TextRun<'_>) -> bool {
         }
         xs.push(g.x * k / run.x_scale);
     }
+    // The made-up bold's stroke, in the text's frame (points), with the renderer's round joins and caps.
+    let stroke = bold.then(|| Stroke {
+        paint: paint.clone(),
+        width: stroke_width as f32,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        opacity,
+        ..Stroke::default()
+    });
+    let surface = target.surface();
+    surface.push_transform(&krilla::geom::Transform::from_row(
+        m.as_coeffs()[0] as f32,
+        m.as_coeffs()[1] as f32,
+        m.as_coeffs()[2] as f32,
+        m.as_coeffs()[3] as f32,
+        m.as_coeffs()[4] as f32,
+        m.as_coeffs()[5] as f32,
+    ));
+    surface.set_fill(Some(Fill { paint, opacity, rule: FillRule::NonZero }));
+    match stroke {
+        Some(stroke) if stroke_as_outlines => {
     // The element's frame: x right in points over the stretch, y down in points; the block's frame is x right and y up in inches. `lean`
     // shears the block's frame about the run's one baseline by the made-up slant: a point `y` above it moves right by `slant * y`.
     let to_local = Affine::new([run.x_scale / k, 0.0, 0.0, -1.0 / k, 0.0, 0.0]);
@@ -105,27 +126,6 @@ pub(crate) fn write_run(target: &mut PdfTarget<'_>, run: &TextRun<'_>) -> bool {
     let c = run.color;
     let opacity = krilla::num::NormalizedF32::new(f32::from(c.a) / 255.0).unwrap_or(krilla::num::NormalizedF32::ONE);
     let paint: krilla::paint::Paint = rgb::Color::new(c.r, c.g, c.b).into();
-    // The made-up bold's stroke, in the text's frame (points), with the renderer's round joins and caps.
-    let stroke = bold.then(|| Stroke {
-        paint: paint.clone(),
-        width: stroke_width as f32,
-        line_cap: LineCap::Round,
-        line_join: LineJoin::Round,
-        opacity,
-        ..Stroke::default()
-    });
-    let surface = target.surface();
-    surface.push_transform(&krilla::geom::Transform::from_row(
-        m.as_coeffs()[0] as f32,
-        m.as_coeffs()[1] as f32,
-        m.as_coeffs()[2] as f32,
-        m.as_coeffs()[3] as f32,
-        m.as_coeffs()[4] as f32,
-        m.as_coeffs()[5] as f32,
-    ));
-    surface.set_fill(Some(Fill { paint, opacity, rule: FillRule::NonZero }));
-    match stroke {
-        Some(stroke) if stroke_as_outlines => {
             // Filled as text, then the outlines stroked with no fill.
             surface.set_stroke(None);
             surface.draw_glyphs(start, &glyphs, font.clone(), run.source.text, font_size as f32, false);

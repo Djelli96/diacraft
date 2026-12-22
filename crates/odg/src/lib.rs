@@ -67,11 +67,11 @@ mod kani_proofs;
 
 pub use base::{BaseLayout, compose_base};
 pub use canon::{CANON_RULES, compare_content, compare_content_counted};
+    DiffCounts, DiffWork, ElementChange, ElementPath, HeaderChange, Moved, PackageDiff, PartDiff, Unparsed, diff_packages, diff_packages_counted,
+};
 pub use diacraft_container::Work;
 pub use diacraft_container::zip::{CopyAccount, Dropped};
 pub use diff::{
-    DiffCounts, DiffWork, ElementChange, ElementPath, HeaderChange, Moved, PackageDiff, PartDiff, Unparsed, diff_packages, diff_packages_counted,
-};
 pub use error::{ErrorKind, LimitKind, MimetypeFault, Missing, OdgError, Warning};
 pub use ext::docfile::{GroupKeys, groups_needing_a_key};
 pub use extrusion::CELLS as EXTRUSION_CELLS;

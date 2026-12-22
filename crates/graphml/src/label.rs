@@ -14,6 +14,15 @@ use crate::notes::{Notes, class};
 use crate::ns::At;
 use crate::value::{colour, coordinate, flag, real, trimmed};
 
+/// Families that name no face: the program that draws them puts the usual one of the computer there.
+const USUAL_FAMILIES: [&str; 2] = ["Dialog", "SansSerif"];
+
+/// Most characters of a family's name.
+const MAX_FAMILY_CHARS: usize = 255;
+
+/// What a line holds beside its characters.
+const LINE_BYTES: usize = 24;
+
 /// How the lines of a label stand.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Align {
@@ -29,24 +38,6 @@ pub enum Level {
     Top,
     Middle,
     Bottom,
-}
-
-/// How the text of a label is set.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Letters {
-    /// The family the file names, but for those that only stand for a usual one.
-    pub family: Option<String>,
-    /// In the file's units, which are points.
-    pub size: f64,
-    pub bold: bool,
-    pub italic: bool,
-    pub underline: bool,
-    pub colour: Rgba,
-}
-
-impl Letters {
-    /// The letters of a label that says nothing of them.
-    pub const USUAL: Letters = Letters { family: None, size: 12.0, bold: false, italic: false, underline: false, colour: Rgba::BLACK };
 }
 
 /// The label of a node or an edge.
@@ -67,6 +58,24 @@ pub struct Label {
     pub background: Option<Rgba>,
 }
 
+/// What a label is of.
+#[derive(Clone, Copy)]
+pub(crate) struct Owner<'a> {
+    /// Its id, for the notes.
+    pub(crate) id: &'a str,
+    pub(crate) is_node: bool,
+    /// The size of a node the file gives a place.
+    pub(crate) size: Option<(f64, f64)>,
+}
+
+/// Where a label stands by its node.
+#[derive(Default)]
+struct Place {
+    align: Option<Align>,
+    level: Option<Level>,
+    middle: Option<Point>,
+}
+
 impl Label {
     /// The label of a node or an edge the file gives no look: a value, or the name of the node. `None` for a text with nothing to show.
     pub(crate) fn plain(text: &str, owner: &str, notes: &mut Notes) -> Option<Label> {
@@ -83,22 +92,6 @@ impl Label {
     }
 }
 
-/// What a label is of.
-#[derive(Clone, Copy)]
-pub(crate) struct Owner<'a> {
-    /// Its id, for the notes.
-    pub(crate) id: &'a str,
-    pub(crate) is_node: bool,
-    /// The size of a node the file gives a place.
-    pub(crate) size: Option<(f64, f64)>,
-}
-
-/// Families that name no face: the program that draws them puts the usual one of the computer there.
-const USUAL_FAMILIES: [&str; 2] = ["Dialog", "SansSerif"];
-
-/// Most characters of a family's name.
-const MAX_FAMILY_CHARS: usize = 255;
-
 /// The label of `owner` among its `labels`: the first that has a text. Each other one with a text is counted.
 pub(crate) fn read(labels: &[At<'_>], owner: Owner<'_>, notes: &mut Notes) -> Option<Label> {
     let mut found = None;
@@ -114,9 +107,6 @@ pub(crate) fn read(labels: &[At<'_>], owner: Owner<'_>, notes: &mut Notes) -> Op
     }
     found
 }
-
-/// What a line holds beside its characters.
-const LINE_BYTES: usize = 24;
 
 /// Charges what `label` holds.
 pub(crate) fn hold(label: Option<&Label>, budget: &mut Budget) -> Result<(), Error> {
@@ -178,14 +168,6 @@ fn lines(text: &str, owner: &str, notes: &mut Notes) -> Option<Vec<String>> {
     let shown = text.get(..end.unwrap_or(text.len())).unwrap_or(text);
     let lines: Vec<String> = shown.split('\n').map(|line| line.chars().filter(|c| *c != '\r' && !turns_text_round(*c)).collect()).collect();
     (!lines.iter().all(String::is_empty)).then_some(lines)
-}
-
-/// Where a label stands by its node.
-#[derive(Default)]
-struct Place {
-    align: Option<Align>,
-    level: Option<Level>,
-    middle: Option<Point>,
 }
 
 /// Where the file puts the label of a node: at one of the places inside it, or where the label's own box is. One that is outside and gives no box is counted.

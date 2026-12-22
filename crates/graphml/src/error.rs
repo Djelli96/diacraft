@@ -4,6 +4,9 @@ use std::fmt;
 
 use diacraft_container::xml::{XmlError, XmlText};
 
+/// Most characters of what the parser says that a refusal holds.
+const MAX_PARSER_CHARS: usize = 160;
+
 /// What kind of trouble a refusal is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorKind {
@@ -22,22 +25,6 @@ pub enum ErrorKind {
 pub struct Error {
     pub kind: ErrorKind,
     pub words: String,
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        out.write_str(&self.words)
-    }
-}
-
-impl std::error::Error for Error {}
-
-/// Most characters of what the parser says that a refusal holds.
-const MAX_PARSER_CHARS: usize = 160;
-
-/// What the parser says, with nothing in it that could deceive where it is shown.
-fn quoted(message: &str) -> String {
-    message.escape_debug().take(MAX_PARSER_CHARS).collect()
 }
 
 impl Error {
@@ -74,6 +61,19 @@ impl Error {
 }
 
 /// The line and the column, both from 1, that `offset` bytes into the text of `bytes` is at. The parser counts from the text it decoded, which holds no byte order mark.
+impl fmt::Display for Error {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str(&self.words)
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// What the parser says, with nothing in it that could deceive where it is shown.
+fn quoted(message: &str) -> String {
+    message.escape_debug().take(MAX_PARSER_CHARS).collect()
+}
+
 fn place(bytes: &[u8], offset: usize) -> (usize, usize) {
     match XmlText::new(bytes) {
         Ok(text) => place_in(text.as_str().as_bytes(), offset),

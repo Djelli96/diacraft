@@ -23,232 +23,24 @@ use super::{headers, parts};
 /// A year in seconds: what a file kept for good is given as its `max-age`.
 pub(super) const YEAR: u64 = 31_536_000;
 
-/// What Pages accepts in `_headers` (its documentation, "Headers"): up to 100 rules, and 2,000 characters in a line.
-const MAX_RULES: usize = 100;
 const MAX_LINE: usize = 2000;
-
-/// The most pieces a pattern has, and the longest path it is matched against: the matcher's work is the pieces times the square of the path.
-const MAX_TOKENS: usize = 64;
 const MAX_PATH: usize = 1024;
 
 /// The most files the check looks at, and the most it reads of one (it reads a file to hash it, and only when its name looks like a hash).
 const MAX_FILES: usize = 4096;
 pub(super) const MAX_READ: u64 = 32 * 1024 * 1024;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Token {
-    Literal(Vec<char>),
-    /// `:name`: one or more characters but `/`.
-    Placeholder,
-    /// `*`: any characters.
-    Splat,
-}
-
 /// A path pattern of `_headers`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Pattern {
-    tokens: Vec<Token>,
-    /// The names a value may refer to with a colon: the placeholders', and `splat` when there is a splat.
     names: Vec<String>,
 }
-
-/// The pieces of `part` (a pattern with no splat in it): text and placeholders. `names` collects the placeholders' names.
-fn scan(part: &str, names: &mut Vec<String>, tokens: &mut Vec<Token>) -> Result<(), String> {
-    let chars: Vec<char> = part.chars().collect();
-    let mut literal: Vec<char> = Vec::new();
-    let mut at = 0;
-    while let Some(&c) = chars.get(at) {
-        let starts_name = c == ':' && chars.get(at + 1).is_some_and(char::is_ascii_alphabetic);
-        if !starts_name {
-            literal.push(c);
-            at += 1;
-            continue;
-        }
-        if !literal.is_empty() {
-            tokens.push(Token::Literal(std::mem::take(&mut literal)));
-        }
-        let name: String = chars.iter().skip(at + 1).take_while(|c| c.is_ascii_alphanumeric() || **c == '_').collect();
-        at += 1 + name.chars().count();
-        if name == "splat" {
-            return Err("`:splat` is the name of the splat, not of a placeholder".into());
-        }
-        if names.contains(&name) {
-            return Err(format!("the placeholder `:{name}` is used twice, and Pages takes each name once"));
-        }
-        names.push(name);
-        tokens.push(Token::Placeholder);
-    }
-    if !literal.is_empty() {
-        tokens.push(Token::Literal(literal));
-    }
-    Ok(())
-}
-
 impl Pattern {
     pub(super) fn compile(text: &str) -> Result<Pattern, String> {
-        if text.starts_with("https://") || text.starts_with("http://") {
-            return Err(format!("`{text}` is a rule for a host: this check reads rules for paths only"));
-        }
-        if !text.starts_with('/') {
-            return Err(format!("`{text}` must start with /"));
-        }
-        let mut names = Vec::new();
-        let mut tokens = Vec::new();
-        match text.split_once('*') {
-            Some((_, after)) if after.contains('*') => return Err(format!("`{text}` has more than one splat, and Pages accepts one")),
-            Some((before, after)) => {
-                scan(before, &mut names, &mut tokens)?;
-                tokens.push(Token::Splat);
-                names.push("splat".to_owned());
-                scan(after, &mut names, &mut tokens)?;
-            }
-            None => scan(text, &mut names, &mut tokens)?,
-        }
-        if tokens.len() > MAX_TOKENS {
-            return Err(format!("`{text}` has more than {MAX_TOKENS} pieces"));
-        }
-        Ok(Pattern { tokens, names })
-    }
-
-    /// Whether the whole of `path` is matched. Reachable positions are carried from piece to piece, so the work is bounded by the pieces and the square of the path.
     pub(super) fn matches(&self, path: &str) -> bool {
-        let chars: Vec<char> = path.chars().collect();
-        if chars.len() > MAX_PATH {
-            return false;
-        }
-        let end = chars.len();
-        let mut reach = vec![false; end + 1];
-        if let Some(first) = reach.first_mut() {
-            *first = true;
-        }
-        for token in &self.tokens {
-            let mut next = vec![false; end + 1];
-            for from in (0..=end).filter(|p| reach.get(*p).copied().unwrap_or(false)) {
-                match token {
-                    Token::Literal(text) => {
-                        let to = from + text.len();
-                        if chars.get(from..to) == Some(text.as_slice())
-                            && let Some(slot) = next.get_mut(to)
-                        {
-                            *slot = true;
-                        }
-                    }
-                    Token::Placeholder => {
-                        for to in from + 1..=end {
-                            if chars.get(to - 1) == Some(&'/') {
-                                break;
-                            }
-                            if let Some(slot) = next.get_mut(to) {
-                                *slot = true;
-                            }
-                        }
-                    }
-                    Token::Splat => {
-                        for slot in next.iter_mut().skip(from) {
-                            *slot = true;
-                        }
-                    }
-                }
-            }
-            reach = next;
-        }
-        reach.get(end).copied().unwrap_or(false)
-    }
-}
+/// The extension of a stencil file, whose name carries 16 digits between two dots (`<id>.<16 digits>.diacraft-stencil`, as the generator names it).
+const STENCIL_EXTENSION: &str = "diacraft-stencil";
 
-/// One line under a pattern.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Op {
-    Set { name: String, value: String },
-    Detach(String),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Rule {
-    pattern: Pattern,
-    ops: Vec<Op>,
-}
-
-/// What a path is sent with: header name (lower case) to its values, in the order the rules added them.
-pub(super) type Resolved = BTreeMap<String, Vec<String>>;
-
-/// The rules of a `_headers` file.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Headers {
-    rules: Vec<Rule>,
-}
-
-/// A header name: the characters of an HTTP token.
-fn header_name(name: &str) -> bool {
-    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c))
-}
-
-impl Headers {
-    pub(super) fn parse(text: &str) -> Result<Headers, String> {
-        let mut rules: Vec<Rule> = Vec::new();
-        for (index, line) in text.lines().enumerate() {
-            let at = index + 1;
-            if line.chars().count() > MAX_LINE {
-                return Err(format!("line {at}: more than {MAX_LINE} characters, which Pages does not read"));
-            }
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                continue;
-            }
-            if !line.starts_with([' ', '\t']) {
-                if rules.len() >= MAX_RULES {
-                    return Err(format!("line {at}: more than {MAX_RULES} rules, which Pages does not read"));
-                }
-                let pattern = Pattern::compile(trimmed).map_err(|e| format!("line {at}: {e}"))?;
-                rules.push(Rule { pattern, ops: Vec::new() });
-                continue;
-            }
-            let Some(rule) = rules.last_mut() else {
-                return Err(format!("line {at}: a header before any URL: `{trimmed}`"));
-            };
-            if let Some(name) = trimmed.strip_prefix('!') {
-                let name = name.trim();
-                if name.contains(':') {
-                    return Err(format!("line {at}: a detach names the header only (`! Name`): `{trimmed}`"));
-                }
-                if !header_name(name) {
-                    return Err(format!("line {at}: `{name}` is not a header name"));
-                }
-                rule.ops.push(Op::Detach(name.to_ascii_lowercase()));
-                continue;
-            }
-            let (name, value) = trimmed.split_once(':').ok_or_else(|| format!("line {at}: expected a header (`Name: value`): `{trimmed}`"))?;
-            let (name, value) = (name.trim(), value.trim());
-            if !header_name(name) {
-                return Err(format!("line {at}: `{name}` is not a header name"));
-            }
-            if value.is_empty() {
-                return Err(format!("line {at}: the header {name} has no value"));
-            }
-            if let Some(referred) = rule.pattern.names.iter().find(|n| value.contains(&format!(":{n}"))) {
-                return Err(format!("line {at}: the value refers to :{referred}, which this check does not substitute"));
-            }
-            rule.ops.push(Op::Set { name: name.to_ascii_lowercase(), value: value.to_owned() });
-        }
-        Ok(Headers { rules })
-    }
-
-    /// What Pages sends with `path`: every rule that matches, in order, each of its lines applied in order.
-    pub(super) fn resolve(&self, path: &str) -> Resolved {
-        let mut sent = Resolved::new();
-        for rule in self.rules.iter().filter(|rule| rule.pattern.matches(path)) {
-            for op in &rule.ops {
-                match op {
-                    Op::Detach(name) => {
-                        sent.remove(name);
-                    }
-                    Op::Set { name, value } => sent.entry(name.clone()).or_default().push(value.clone()),
-                }
-            }
-        }
-        sent
-    }
-}
 
 /// The directives of a `Cache-Control` value that matter here.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -258,6 +50,56 @@ pub(super) struct Cache {
     pub(super) immutable: bool,
     pub(super) no_store: bool,
     pub(super) no_cache: bool,
+}
+
+    /// The pages of `site/`, for `https://diacraft.dev`: the strict policy of [`headers::csp`].
+    Pages,
+    /// The web app, for `https://diacraft.app`, with its start page at the root: the policy of [`headers::app_csp`].
+    App,
+}
+
+pub(super) struct Summary {
+    /// Files named by their own hash, each kept for a year.
+    pub(super) kept: usize,
+    /// The other files, each asked about on every visit.
+    pub(super) revalidated: usize,
+    /// HTML pages, each with its policy.
+    pub(super) pages: usize,
+}
+
+impl Summary {
+    /// The line `cargo xtask site` prints.
+    pub(super) fn line(&self) -> String {
+/// How a file's name stands to its bytes.
+enum Named<'a> {
+    /// The name carries the beginning of the SHA-256 of the file's bytes.
+    Own,
+    /// The name carries digits that are not the file's: `carried`, and the digits the bytes have, as many.
+    Foreign { carried: &'a str, actual: String },
+    /// The name carries no hash.
+    Plain,
+}
+
+/// What a path is sent with: header name (lower case) to its values, in the order the rules added them.
+pub(super) type Resolved = BTreeMap<String, Vec<String>>;
+
+pub(super) struct Headers {
+    rules: Vec<Rule>,
+}
+impl Headers {
+    pub(super) fn parse(text: &str) -> Result<Headers, String> {
+    /// What Pages sends with `path`: every rule that matches, in order, each of its lines applied in order.
+    pub(super) fn resolve(&self, path: &str) -> Resolved {
+impl Cache {
+    /// `immutable` and a `max-age` of a year or more, and nothing that says not to keep it.
+    pub(super) fn lasts_a_year(&self) -> bool {
+        self.immutable && self.max_age.is_some_and(|age| age >= YEAR) && !self.no_store && !self.no_cache
+    }
+
+    /// Anything that lets a browser or a shared cache use its copy without asking.
+    pub(super) fn long_lived(&self) -> bool {
+        self.immutable || self.max_age.is_some_and(|age| age > 0) || self.s_maxage.is_some_and(|age| age > 0)
+    }
 }
 
 /// A number of seconds: digits only. A number too large for 64 bits is a very long life, and not none.
@@ -287,18 +129,6 @@ pub(super) fn cache_control(value: &str) -> Cache {
     cache
 }
 
-impl Cache {
-    /// `immutable` and a `max-age` of a year or more, and nothing that says not to keep it.
-    pub(super) fn lasts_a_year(&self) -> bool {
-        self.immutable && self.max_age.is_some_and(|age| age >= YEAR) && !self.no_store && !self.no_cache
-    }
-
-    /// Anything that lets a browser or a shared cache use its copy without asking.
-    pub(super) fn long_lived(&self) -> bool {
-        self.immutable || self.max_age.is_some_and(|age| age > 0) || self.s_maxage.is_some_and(|age| age > 0)
-    }
-}
-
 fn is_lower_hex(text: &str) -> bool {
     text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
@@ -310,9 +140,6 @@ fn dashed(base: &str) -> Option<&str> {
     let digits = rest.strip_prefix('-')?;
     (!stem.is_empty() && is_lower_hex(digits)).then_some(digits)
 }
-
-/// The extension of a stencil file, whose name carries 16 digits between two dots (`<id>.<16 digits>.diacraft-stencil`, as the generator names it).
-const STENCIL_EXTENSION: &str = "diacraft-stencil";
 
 /// `<stem>.<12 digits>` (the site's pictures), or `<stem>.<16 digits>` for a stencil file (`extension` is [`STENCIL_EXTENSION`]) and no other.
 fn dotted<'a>(base: &'a str, extension: &str) -> Option<&'a str> {
@@ -347,45 +174,6 @@ pub(super) fn request_paths(name: &str) -> Vec<String> {
 }
 
 /// Which of the two sites a folder is: the pages, or the web app. They are deployed to two Pages projects, each with its own `_headers`, and a page of each is held to its own policy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
-    /// The pages of `site/`, for `https://diacraft.dev`: the strict policy of [`headers::csp`].
-    Pages,
-    /// The web app, for `https://diacraft.app`, with its start page at the root: the policy of [`headers::app_csp`].
-    App,
-}
-
-/// What the check found.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub(super) struct Summary {
-    /// Files named by their own hash, each kept for a year.
-    pub(super) kept: usize,
-    /// The other files, each asked about on every visit.
-    pub(super) revalidated: usize,
-    /// HTML pages, each with its policy.
-    pub(super) pages: usize,
-}
-
-impl Summary {
-    /// The line `cargo xtask site` prints.
-    pub(super) fn line(&self) -> String {
-        format!(
-            "site: caching: {} files named by their own hash are kept for a year, {} are asked about on every visit, and {} pages have one content security policy",
-            self.kept, self.revalidated, self.pages
-        )
-    }
-}
-
-/// How a file's name stands to its bytes.
-enum Named<'a> {
-    /// The name carries the beginning of the SHA-256 of the file's bytes.
-    Own,
-    /// The name carries digits that are not the file's: `carried`, and the digits the bytes have, as many.
-    Foreign { carried: &'a str, actual: String },
-    /// The name carries no hash.
-    Plain,
-}
-
 /// The one policy a page is sent with, and as strict as the site holds it (the pages' own, or the app's).
 fn policy(name: &str, path: &str, resolved: &Resolved, kind: Kind) -> Result<(), String> {
     let values = resolved.get("content-security-policy").map(Vec::as_slice).unwrap_or(&[]);

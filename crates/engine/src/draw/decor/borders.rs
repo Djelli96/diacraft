@@ -19,6 +19,44 @@ const BAND: f64 = 28.0;
 const LEFT: u8 = 0;
 const CENTRE: u8 = 1;
 
+pub(super) static BORDERS: [Design; 24] = [
+    border("harbor-docket", "Harbor Docket", &[Paper, Teal, Black, Rust, Mist, Ochre], harbor_docket, harbor_docket_title),
+    border("folded-current", "Folded Current", &[Paper, Teal, Mist, Black, Rust, Ochre], folded_current, folded_current_title),
+    border("reed-ledger", "Reed Ledger", &[Paper, Mist, Teal, Black, Rust, Ochre], reed_ledger, reed_ledger_title),
+    border("beacon-notch", "Beacon Notch", &[Paper, Rust, Black, Mist, Ochre], beacon_notch, beacon_notch_title),
+    border("mooring-plate", "Mooring Plate", &[Paper, Teal, Mist, Black, Rust], mooring_plate, mooring_plate_title),
+    border("slipcase-rule", "Slipcase Rule", &[Paper, Black, Rust, Mist, Ochre], slipcase_rule, slipcase_rule_title),
+    border("narrows-tab", "Narrows Tab", &[Paper, Teal, Mist], narrows_tab, narrows_tab_title),
+    border("sextant-corners", "Sextant Corners", &[Paper, Teal, Black, Mist, Ochre], sextant_corners, sextant_corners_title),
+    border("mudflat-ribbon", "Mudflat Ribbon", &[Paper, Mist, Black, Rust], mudflat_ribbon, mudflat_ribbon_title),
+    border("tapered-quill", "Tapered Quill", &[Paper, Rust, Black, Mist, Ochre], tapered_quill, tapered_quill_title),
+    border("pond-gate", "Pond Gate", &[Paper, Teal, Mist], pond_gate, pond_gate_title),
+    border("cairn-margin", "Cairn Margin", &[Paper, Black, Teal, Mist, Rust], cairn_margin, cairn_margin_title),
+    border("ferry-ticket", "Ferry Ticket", &[Paper, Mist, Teal], ferry_ticket, ferry_ticket_title),
+    border("sea-glass-rail", "Sea Glass Rail", &[Paper, Mist, Teal, Black, Rust, Ochre], sea_glass_rail, sea_glass_rail_title),
+    border("tidal-index", "Tidal Index", &[Paper, Teal, Black, Rust, Mist, Ochre], tidal_index, tidal_index_title),
+    border("dockside-seal", "Dockside Seal", &[Paper, Teal, Mist], dockside_seal, dockside_seal_title),
+    border("bamboo-bend", "Bamboo Bend", &[Paper, Rust, Teal, Mist, Ochre], bamboo_bend, bamboo_bend_title),
+    border("cliff-register", "Cliff Register", &[Paper, Teal, Mist], cliff_register, cliff_register_title),
+    border("ink-moor", "Ink Moor", &[Paper, Black, Mist, Rust, Ochre], ink_moor, ink_moor_title),
+    border("loam-saddle", "Loam Saddle", &[Paper, Rust, Black, Ochre, Mist], loam_saddle, loam_saddle_title),
+    border("needle-bay", "Needle Bay", &[Paper, Teal, Mist], needle_bay, needle_bay_title),
+    border("harbor-sill", "Harbor Sill", &[Paper, Mist, Black, Rust, Ochre], harbor_sill, harbor_sill_title),
+    border("salt-cartouche", "Salt Cartouche", &[Paper, Teal, Mist], salt_cartouche, salt_cartouche_title),
+    border("paper-anchorage", "Paper Anchorage", &[Paper, Black, Mist, Teal, Rust, Ochre], paper_anchorage, paper_anchorage_title),
+];
+
+/// The two ends of the gate in the top of Pond Gate's frame, as shares of its width.
+const GATE: (f64, f64) = (0.418, 0.585);
+
+/// The top of Cairn Margin's tab and corners, in units down the page.
+const CAIRN_CORNERS: f64 = MARGIN + 12.0;
+
+/// The two ends of the gap in the top of Needle Bay's frame, as shares of its width.
+const BAY: (f64, f64) = (0.334, 0.669);
+
+/// The two ends of the gap in the bottom of Paper Anchorage's frame, as shares of its width.
+const ANCHORAGE: (f64, f64) = (0.235, 0.771);
 /// The place at the share `f` of the frame's width.
 const fn along(f: f64) -> Len {
     Len::new(f, 0.0, MARGIN * (1.0 - 2.0 * f))
@@ -57,33 +95,6 @@ const fn title(frame: Frame, ink: Ink, align: u8) -> TitleBox {
 const fn border(id: &'static str, name: &'static str, inks: &'static [Ink], draw: fn() -> Vec<Piece>, words: fn() -> TitleBox) -> Design {
     Design { id, name, inks, ground: Ground::Paper, draw, title: Some(words) }
 }
-
-pub(super) static BORDERS: [Design; 24] = [
-    border("harbor-docket", "Harbor Docket", &[Paper, Teal, Black, Rust, Mist, Ochre], harbor_docket, harbor_docket_title),
-    border("folded-current", "Folded Current", &[Paper, Teal, Mist, Black, Rust, Ochre], folded_current, folded_current_title),
-    border("reed-ledger", "Reed Ledger", &[Paper, Mist, Teal, Black, Rust, Ochre], reed_ledger, reed_ledger_title),
-    border("beacon-notch", "Beacon Notch", &[Paper, Rust, Black, Mist, Ochre], beacon_notch, beacon_notch_title),
-    border("mooring-plate", "Mooring Plate", &[Paper, Teal, Mist, Black, Rust], mooring_plate, mooring_plate_title),
-    border("slipcase-rule", "Slipcase Rule", &[Paper, Black, Rust, Mist, Ochre], slipcase_rule, slipcase_rule_title),
-    border("narrows-tab", "Narrows Tab", &[Paper, Teal, Mist], narrows_tab, narrows_tab_title),
-    border("sextant-corners", "Sextant Corners", &[Paper, Teal, Black, Mist, Ochre], sextant_corners, sextant_corners_title),
-    border("mudflat-ribbon", "Mudflat Ribbon", &[Paper, Mist, Black, Rust], mudflat_ribbon, mudflat_ribbon_title),
-    border("tapered-quill", "Tapered Quill", &[Paper, Rust, Black, Mist, Ochre], tapered_quill, tapered_quill_title),
-    border("pond-gate", "Pond Gate", &[Paper, Teal, Mist], pond_gate, pond_gate_title),
-    border("cairn-margin", "Cairn Margin", &[Paper, Black, Teal, Mist, Rust], cairn_margin, cairn_margin_title),
-    border("ferry-ticket", "Ferry Ticket", &[Paper, Mist, Teal], ferry_ticket, ferry_ticket_title),
-    border("sea-glass-rail", "Sea Glass Rail", &[Paper, Mist, Teal, Black, Rust, Ochre], sea_glass_rail, sea_glass_rail_title),
-    border("tidal-index", "Tidal Index", &[Paper, Teal, Black, Rust, Mist, Ochre], tidal_index, tidal_index_title),
-    border("dockside-seal", "Dockside Seal", &[Paper, Teal, Mist], dockside_seal, dockside_seal_title),
-    border("bamboo-bend", "Bamboo Bend", &[Paper, Rust, Teal, Mist, Ochre], bamboo_bend, bamboo_bend_title),
-    border("cliff-register", "Cliff Register", &[Paper, Teal, Mist], cliff_register, cliff_register_title),
-    border("ink-moor", "Ink Moor", &[Paper, Black, Mist, Rust, Ochre], ink_moor, ink_moor_title),
-    border("loam-saddle", "Loam Saddle", &[Paper, Rust, Black, Ochre, Mist], loam_saddle, loam_saddle_title),
-    border("needle-bay", "Needle Bay", &[Paper, Teal, Mist], needle_bay, needle_bay_title),
-    border("harbor-sill", "Harbor Sill", &[Paper, Mist, Black, Rust, Ochre], harbor_sill, harbor_sill_title),
-    border("salt-cartouche", "Salt Cartouche", &[Paper, Teal, Mist], salt_cartouche, salt_cartouche_title),
-    border("paper-anchorage", "Paper Anchorage", &[Paper, Black, Mist, Teal, Rust, Ochre], paper_anchorage, paper_anchorage_title),
-];
 
 // ---- 1 to 12: the first board ------------------------------------------------------------------------------------------------------
 
@@ -253,9 +264,6 @@ fn tapered_quill_title() -> TitleBox {
     title(boxed(units(MARGIN), bottom_edge().minus(units(BAND)), span(0.485).minus(units(22.0)), units(BAND)), Paper, LEFT)
 }
 
-/// The two ends of the gate in the top of Pond Gate's frame, as shares of its width.
-const GATE: (f64, f64) = (0.418, 0.585);
-
 fn pond_gate() -> Vec<Piece> {
     let open = polyline(&[p(GATE.1, 0.0), p(1.0, 0.0), p(1.0, 1.0), p(0.0, 1.0), p(0.0, 0.0), p(GATE.0, 0.0)]);
     let cap = |share: f64| {
@@ -268,9 +276,6 @@ fn pond_gate() -> Vec<Piece> {
 fn pond_gate_title() -> TitleBox {
     title(boxed(along(GATE.0), units(MARGIN - 14.0), span(GATE.1 - GATE.0), units(BAND)), Black, CENTRE)
 }
-
-/// The top of Cairn Margin's tab and corners, in units down the page.
-const CAIRN_CORNERS: f64 = MARGIN + 12.0;
 
 fn cairn_margin() -> Vec<Piece> {
     let mut pieces = corner_marks(CAIRN_CORNERS, 40.0, Black, 3.0);
@@ -427,9 +432,6 @@ fn loam_saddle_title() -> TitleBox {
     title(saddle(), Paper, CENTRE)
 }
 
-/// The two ends of the gap in the top of Needle Bay's frame, as shares of its width.
-const BAY: (f64, f64) = (0.334, 0.669);
-
 fn needle_bay() -> Vec<Piece> {
     let open = polyline(&[p(BAY.1, 0.0), p(1.0, 0.0), p(1.0, 1.0), p(0.0, 1.0), p(0.0, 0.0), p(BAY.0, 0.0)]);
     let finial = |share: f64| {
@@ -470,8 +472,6 @@ fn salt_cartouche_title() -> TitleBox {
     title(salt_capsule(), Black, CENTRE)
 }
 
-/// The two ends of the gap in the bottom of Paper Anchorage's frame, as shares of its width.
-const ANCHORAGE: (f64, f64) = (0.235, 0.771);
 
 fn paper_anchorage() -> Vec<Piece> {
     let open = polyline(&[p(ANCHORAGE.0, 1.0), p(0.0, 1.0), p(0.0, 0.0), p(1.0, 0.0), p(1.0, 1.0), p(ANCHORAGE.1, 1.0)]);

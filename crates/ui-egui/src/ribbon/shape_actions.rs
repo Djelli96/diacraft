@@ -27,11 +27,6 @@ const MAX_TEXT_CHARS: usize = 256;
 const BEFORE: f32 = 30.0;
 const AFTER: f32 = 34.0;
 
-/// `text` cut to [`MAX_TEXT_CHARS`] before it is copied.
-fn cut(text: &str) -> String {
-    text.chars().take(MAX_TEXT_CHARS).collect()
-}
-
 /// One item of a shape's own.
 #[derive(Clone, Debug)]
 pub(crate) struct ShapeAction {
@@ -45,6 +40,11 @@ pub(crate) struct ShapeAction {
     at_bottom: bool,
     why: String,
     children: Vec<ShapeAction>,
+}
+
+/// `text` cut to [`MAX_TEXT_CHARS`] before it is copied.
+fn cut(text: &str) -> String {
+    text.chars().take(MAX_TEXT_CHARS).collect()
 }
 
 /// The items of the shape `id` of `page`, none where the engine refuses to list them.

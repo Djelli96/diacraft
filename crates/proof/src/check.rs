@@ -52,77 +52,9 @@ pub struct Finding {
     /// The shape that holds the word refuses a text change. The check says `false`; the caller knows the shape.
     pub locked: bool,
 }
-
-/// What the person asks the check to skip and to flag.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Options {
-    /// Words in capitals, of any length, are right.
-    pub ignore_uppercase: bool,
-    /// Words with a digit are right.
-    pub ignore_numbers: bool,
-    /// Web and mail addresses and file addresses are not read.
-    pub ignore_internet: bool,
-    /// A word written twice in a row is flagged.
-    pub flag_repeated: bool,
-    /// Custom dictionaries are not used. Ignore All still is.
-    pub main_dictionary_only: bool,
-    /// The grammar extra, off. Grammar is not built: no check reads this.
-    pub grammar: bool,
-}
-
-impl Default for Options {
-    fn default() -> Options {
-        Options {
-            ignore_uppercase: true,
-            ignore_numbers: true,
-            ignore_internet: true,
-            flag_repeated: true,
-            main_dictionary_only: false,
-            grammar: false,
-        }
-    }
-}
-
-impl From<&diacraft_prefs::ProofingPrefs> for Options {
-    fn from(prefs: &diacraft_prefs::ProofingPrefs) -> Options {
-        Options {
-            ignore_uppercase: prefs.ignore_uppercase,
-            ignore_numbers: prefs.ignore_numbers,
-            ignore_internet: prefs.ignore_internet,
-            flag_repeated: prefs.flag_repeated,
-            main_dictionary_only: prefs.main_dictionary_only,
-            grammar: prefs.grammar,
-        }
-    }
-}
-
 impl Options {
     fn for_engine(self) -> craft_proof::Options {
-        #[expect(clippy::needless_update, reason = "craft-proof's options may gain a field, which keeps its default")]
-        craft_proof::Options {
-            ignore_uppercase: self.ignore_uppercase,
-            ignore_uppercase_any_length: self.ignore_uppercase,
-            ignore_numbers: self.ignore_numbers,
-            ignore_internet: self.ignore_internet,
-            ignore_file_addresses: self.ignore_internet,
-            flag_repeated: self.flag_repeated,
-            ..craft_proof::Options::default()
-        }
-    }
-}
-
-/// The custom dictionaries that are read and the drawing's Ignore All list.
-#[derive(Clone, Copy, Debug)]
-pub struct Words<'a> {
-    pub custom: &'a CustomDictionaries,
-    pub ignored: &'a IgnoreList,
-}
-
-impl Words<'_> {
-    /// Whether the person's words take `word`, in a run of `language`.
     fn take(&self, word: &str, language: Option<&Tag>, options: &Options) -> bool {
-        self.ignored.contains(word) || (!options.main_dictionary_only && language.is_some_and(|l| self.custom.contains(word, l)))
-    }
 }
 
 /// What a check read: the bytes of text and the words.

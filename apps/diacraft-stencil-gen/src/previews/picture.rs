@@ -19,97 +19,18 @@ pub const FILE: (u32, u32) = (TWICE.0, TWICE.1 + ONCE.1);
 /// The most colours of a file's palette.
 pub const MAX_COLOURS: usize = 64;
 
-/// Opaque pixels, as `[r, g, b]`, rows from the top.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Rgb {
-    pub width: u32,
-    pub height: u32,
-    pub pixels: Vec<[u8; 3]>,
-}
-
-impl Rgb {
-    pub fn filled(width: u32, height: u32, colour: [u8; 3]) -> Rgb {
-        Rgb { width, height, pixels: vec![colour; width as usize * height as usize] }
-    }
-
-    /// Premultiplied RGBA laid over `paper`.
-    pub fn over_paper(width: u32, height: u32, premultiplied: &[u8], paper: [u8; 3]) -> Option<Rgb> {
-        if premultiplied.len() != width as usize * height as usize * 4 {
-            return None;
-        }
-        let over = |c: u8, a: u8, p: u8| -> u8 { u8::try_from(u32::from(c) + (u32::from(p) * (255 - u32::from(a)) + 127) / 255).unwrap_or(u8::MAX) };
-        let pixels = premultiplied
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|[r, g, b, a]| [over(*r, *a, paper[0]), over(*g, *a, paper[1]), over(*b, *a, paper[2])])
-            .collect();
-        Some(Rgb { width, height, pixels })
-    }
-
-    /// Lays `other` into this picture with its top left corner at `(x, y)`; what falls outside is left out.
-    pub fn put(&mut self, other: &Rgb, x: u32, y: u32) {
-        for row in 0..other.height {
-            for column in 0..other.width {
-                let (tx, ty) = (x + column, y + row);
-                if tx >= self.width || ty >= self.height {
-                    continue;
-                }
-                let from = (row * other.width + column) as usize;
-                let to = (ty * self.width + tx) as usize;
-                if let (Some(colour), Some(slot)) = (other.pixels.get(from).copied(), self.pixels.get_mut(to)) {
-                    *slot = colour;
-                }
-            }
-        }
-    }
-}
-
-/// A box of the median cut: the colours in it, each with how many pixels use it.
 struct Bin(Vec<([u8; 3], u32)>);
 
 impl Bin {
     fn count(&self) -> u64 {
-        self.0.iter().map(|(_, n)| u64::from(*n)).sum()
-    }
-
-    /// The channel along which the colours spread most, and how far.
-    fn widest(&self) -> (usize, u8) {
-        (0..3)
-            .map(|k| {
-                let low = self.0.iter().map(|(c, _)| c[k]).min().unwrap_or(0);
-                let high = self.0.iter().map(|(c, _)| c[k]).max().unwrap_or(0);
-                (k, high - low)
-            })
-            .fold((0, 0), |best, this| if this.1 > best.1 { this } else { best })
-    }
-
-    /// The colour most pixels of the box use (the lowest of equals).
     fn most_used(&self) -> [u8; 3] {
-        self.0.iter().fold(([0; 3], 0), |best, &(c, n)| if n > best.1 || (n == best.1 && c < best.0) { (c, n) } else { best }).0
-    }
-
-    /// The box cut in two along its widest channel at the pixel count's middle; `None` for a box of one colour.
     fn split(mut self) -> Result<(Bin, Bin), Bin> {
-        let (k, spread) = self.widest();
-        if self.0.len() < 2 || spread == 0 {
-            return Err(self);
-        }
-        self.0.sort_by_key(|(c, _)| (c[k], *c));
-        let half = self.count() / 2;
-        let mut seen = 0_u64;
-        let mut cut = 1;
-        for (i, (_, n)) in self.0.iter().enumerate() {
-            seen += u64::from(*n);
-            if seen >= half {
-                cut = (i + 1).clamp(1, self.0.len() - 1);
-                break;
-            }
-        }
-        let high = self.0.split_off(cut);
-        Ok((self, Bin(high)))
-    }
-}
+/// How far apart two channels may be for a pixel to count as the same, and the share of pixels (in thousandths) that may be further apart, before two
+/// pictures are not the same picture: the renderer's soft edges may come out a shade apart on another machine's processor, and a moved shape, another colour
+/// or another master is far past both.
+pub const SAME_CHANNEL: u8 = 40;
+pub const SAME_SHARE_PER_MILLE: usize = 5;
+
 
 /// The palette of `pixels`: every colour when there are at most `most`, else `most` colours a median cut finds. Sorted, so that the same colours give the
 /// same palette.
@@ -197,12 +118,6 @@ pub fn decode(bytes: &[u8]) -> Option<Rgb> {
     (pixels.len() == width as usize * height as usize).then_some(Rgb { width, height, pixels })
 }
 
-/// How far apart two channels may be for a pixel to count as the same, and the share of pixels (in thousandths) that may be further apart, before two
-/// pictures are not the same picture: the renderer's soft edges may come out a shade apart on another machine's processor, and a moved shape, another colour
-/// or another master is far past both.
-pub const SAME_CHANNEL: u8 = 40;
-pub const SAME_SHARE_PER_MILLE: usize = 5;
-
 /// Whether two PNGs are the same picture within [`SAME_CHANNEL`] and [`SAME_SHARE_PER_MILLE`]; the words say why not.
 pub fn same_picture(held: &[u8], made: &[u8]) -> Result<(), String> {
     if held == made {
@@ -223,75 +138,5 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-
-    const PAPER: [u8; 3] = [0xEF, 0xE9, 0xDC];
-
-    /// A picture of paper with a filled box and a ramp of soft edges: more colours than a palette holds.
-    fn sample() -> Rgb {
-        let mut p = Rgb::filled(FILE.0, FILE.1, PAPER);
-        for y in 20..60 {
-            for x in 30..90 {
-                p.pixels[(y * FILE.0 + x) as usize] = [0x33, 0x66, 0x99];
-            }
-        }
-        for x in 0..200_u32 {
-            let shade = u8::try_from(x).unwrap();
-            p.pixels[(100 * FILE.0 + x) as usize] = [shade, 255 - shade, shade / 2];
-        }
-        p
-    }
-
     #[test]
-    fn a_picture_comes_back_from_its_file_with_its_flat_colours_exact() {
-        let picture = sample();
-        let bytes = encode(&picture).unwrap();
-        let back = decode(&bytes).unwrap();
-        assert_eq!((back.width, back.height), FILE);
-        assert_eq!(back.pixels[0], PAPER, "the paper is exact");
-        assert_eq!(back.pixels[(30 * FILE.0 + 50) as usize], [0x33, 0x66, 0x99], "a flat fill is exact");
-        let worst = back.pixels.iter().zip(&picture.pixels).map(|(a, b)| (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap()).max().unwrap();
-        assert!(worst < 64, "a soft edge moves to a near colour: {worst}");
-        assert_eq!(encode(&picture).unwrap(), bytes, "the same pixels give the same bytes");
-        assert!(palette(&picture.pixels, MAX_COLOURS).len() <= MAX_COLOURS);
-    }
-
-    #[test]
-    fn a_palette_keeps_every_colour_when_there_are_few_and_the_most_used_ones_when_there_are_many() {
-        assert_eq!(palette(&[[3, 3, 3], [1, 1, 1], [3, 3, 3]], 4), [[1, 1, 1], [3, 3, 3]]);
-        let mut many: Vec<[u8; 3]> = (0..=255_u8).map(|n| [n, n, n]).collect();
-        many.extend(std::iter::repeat_n([200, 10, 10], 5000));
-        let cut = palette(&many, 8);
-        assert!(cut.len() <= 8 && cut.contains(&[200, 10, 10]), "{cut:?}");
-    }
-
-    #[test]
-    fn two_files_are_the_same_picture_within_a_shade_and_not_past_it() {
-        let picture = sample();
-        let held = encode(&picture).unwrap();
-        assert_eq!(same_picture(&held, &held), Ok(()));
-        // A shade apart in a few pixels: another machine's soft edges.
-        let mut shaded = picture.clone();
-        for x in 30..90 {
-            shaded.pixels[(20 * FILE.0 + x) as usize] = [0x40, 0x70, 0xA0];
-        }
-        assert_eq!(same_picture(&held, &encode(&shaded).unwrap()), Ok(()));
-        // The box moved: another picture.
-        let mut moved = Rgb::filled(FILE.0, FILE.1, PAPER);
-        moved.put(&Rgb::filled(60, 40, [0x33, 0x66, 0x99]), 34, 20);
-        let why = same_picture(&encode(&moved).unwrap(), &held).unwrap_err();
-        assert!(why.contains("pixels are another colour"), "{why}");
-        assert!(same_picture(b"not a picture", &held).is_err());
-        let small = encode(&Rgb::filled(4, 4, PAPER)).unwrap();
-        assert!(same_picture(&small, &held).unwrap_err().contains("4 by 4"));
-    }
-
-    #[test]
-    fn premultiplied_pixels_are_laid_over_the_paper() {
-        let pixels = [0, 0, 0, 0, 255, 0, 0, 255, 64, 0, 0, 128];
-        let rgb = Rgb::over_paper(3, 1, &pixels, PAPER).unwrap();
-        assert_eq!(rgb.pixels[0], PAPER, "nothing drawn: the paper");
-        assert_eq!(rgb.pixels[1], [255, 0, 0], "opaque: the colour");
-        assert_eq!(u32::from(rgb.pixels[2][0]), 64 + (0xEF * 127 + 127) / 255, "half: half of each");
-        assert!(Rgb::over_paper(2, 2, &pixels, PAPER).is_none(), "pixels that do not fill the picture");
-    }
 }

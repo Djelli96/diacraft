@@ -18,6 +18,14 @@ pub(crate) enum Op {
     Z,
 }
 
+/// Which shape an ARC, CHORD or PIE record draws.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ArcKind {
+    Arc,
+    Chord,
+    Pie,
+}
+
 pub(crate) fn rect(l: f64, t: f64, r: f64, b: f64) -> Vec<Op> {
     vec![Op::M([l, t]), Op::L([r, t]), Op::L([r, b]), Op::L([l, b]), Op::Z]
 }
@@ -47,14 +55,6 @@ pub(crate) fn ellipse(l: f64, t: f64, r: f64, b: f64) -> Vec<Op> {
     ops.extend(arc(cx, cy, rx, ry, 0.0, TAU));
     ops.push(Op::Z);
     ops
-}
-
-/// Which shape an ARC, CHORD or PIE record draws.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ArcKind {
-    Arc,
-    Chord,
-    Pie,
 }
 
 /// ARC, CHORD and PIE: the arc runs counter-clockwise on screen from the start point to the end point.

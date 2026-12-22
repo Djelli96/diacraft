@@ -35,83 +35,55 @@ use std::sync::OnceLock;
 
 use crate::ValueKind;
 
-/// The three style links, and the family of cells each reaches.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Family {
-    /// Line cells, leaving out those in a `FillGradient` section.
-    Line,
-    /// Fill and effect cells, with those in a `FillGradient` section.
-    Fill,
-    /// Text cells.
-    Text,
-}
-
-/// The class of a cell: where its value is looked for, in order, before the default.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum CellClass {
-    /// `shape-only`: local, master.
-    ShapeOnly,
-    /// `style-any`: local, master, root style.
-    StyleAny,
-    /// `fill-family`: local, master, the `FillStyle` chain.
-    FillFamily,
-    /// `line-family`: local, master, the `LineStyle` chain.
-    LineFamily,
-    /// `text-family`: local, master, the `TextStyle` chain.
-    TextFamily,
-    /// `page-sheet`: local, root style.
-    PageSheet,
-    /// `EnableLineProps`, `EnableFillProps` and `EnableTextProps`: on a style only, read along that style's own link of the
-    /// family (our reasoning).
-    StyleFlag(Family),
-    /// `HideForApply`: on a style only, and the one cell a based-on style does not take: local only.
-    StyleLocal,
     /// No batch lists the cell: resolved as `style-any`.
     Unlisted,
 }
-
-impl CellClass {
-    /// The style family a cell of this class takes from a style chain, if it takes one.
-    pub fn family(self) -> Option<Family> {
-        match self {
-            CellClass::FillFamily => Some(Family::Fill),
-            CellClass::LineFamily => Some(Family::Line),
-            CellClass::TextFamily => Some(Family::Text),
-            _ => None,
-        }
-    }
-}
-
-/// What the catalogue knows of one cell.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CellInfo {
-    pub class: CellClass,
-    /// The kind of value, which gives the default of a cell found nowhere.
-    pub kind: ValueKind,
-    /// The formula a missing cell reads instead of that default: the seven `Text Transform` cells
     /// and the two picture size cells.
-    /// `calc` evaluates it on the sheet that asked.
-    pub default_formula: Option<&'static str>,
-    /// Whether the catalogue lists the cell at all.
-    pub listed: bool,
-}
-
-impl CellInfo {
     const UNLISTED: CellInfo = CellInfo { class: CellClass::Unlisted, kind: ValueKind::Scalar, default_formula: None, listed: false };
-}
+/// The names of the 17 predefined sections, which are `Section` elements in a file.
+pub const SECTION_NAMES: [&str; 17] = [
+    "Geometry",
+    "Connection",
+    "Control",
+    "Scratch",
+    "FillGradient",
+    "LineGradient",
+    "Character",
+    "Paragraph",
+    "Tabs",
+    "Field",
+    "Property",
+    "User",
+    "Hyperlink",
+    "Actions",
+    "ActionTag",
+    "Layer",
+    "Reviewer",
+];
 
-pub(crate) struct DirectEntry {
-    pub name: &'static str,
-    pub class: CellClass,
-    pub kind: ValueKind,
-    pub default_formula: Option<&'static str>,
-}
 
 pub(crate) struct RowEntry {
     pub section: &'static str,
     pub name: &'static str,
     pub class: CellClass,
     pub kind: ValueKind,
+}
+
+/// The names the table lists directly under a sheet, by their lower-case spelling, and the longest of them in bytes. A spelling that two names share (there is none) maps to nothing.
+struct Folded {
+    by_lower: HashMap<String, Option<&'static str>>,
+    longest: usize,
+}
+
+/// How the rows of a section are keyed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keying {
+    /// By `N`.
+    Named,
+    /// By `IX`.
+    Indexed,
+    /// Either: `Connection`, whose rows may be named or not, and any section no spec lists.
+    Either,
 }
 
 /// What the catalogue says of the cell `name`, directly under a sheet when `section` is `None` and inside a row of the
@@ -148,12 +120,6 @@ pub(crate) fn known_cell_name(name: &str) -> Option<&'static str> {
     table::NAMES.binary_search(&name).ok().and_then(|i| table::NAMES.get(i)).copied()
 }
 
-/// The names the table lists directly under a sheet, by their lower-case spelling, and the longest of them in bytes. A spelling that two names share (there is none) maps to nothing.
-struct Folded {
-    by_lower: HashMap<String, Option<&'static str>>,
-    longest: usize,
-}
-
 fn folded_direct_names() -> &'static Folded {
     static FOLDED: OnceLock<Folded> = OnceLock::new();
     FOLDED.get_or_init(|| {
@@ -181,38 +147,6 @@ pub fn direct_cell_spelling(name: &str) -> Option<&'static str> {
         return None;
     }
     folded.by_lower.get(name.to_ascii_lowercase().as_str()).copied().flatten()
-}
-
-/// The names of the 17 predefined sections, which are `Section` elements in a file.
-pub const SECTION_NAMES: [&str; 17] = [
-    "Geometry",
-    "Connection",
-    "Control",
-    "Scratch",
-    "FillGradient",
-    "LineGradient",
-    "Character",
-    "Paragraph",
-    "Tabs",
-    "Field",
-    "Property",
-    "User",
-    "Hyperlink",
-    "Actions",
-    "ActionTag",
-    "Layer",
-    "Reviewer",
-];
-
-/// How the rows of a section are keyed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Keying {
-    /// By `N`.
-    Named,
-    /// By `IX`.
-    Indexed,
-    /// Either: `Connection`, whose rows may be named or not, and any section no spec lists.
-    Either,
 }
 
 /// How the rows of the section `name` are keyed.

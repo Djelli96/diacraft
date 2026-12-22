@@ -58,6 +58,11 @@ pub enum ImportError {
     Unreadable { name: String, reason: String },
 }
 
+/// The entries of an archive that are a pair's files, by folder and stem.
+#[derive(Default)]
+struct Found {
+    aff: Option<usize>,
+    dic: Option<usize>,
 impl From<ContainerError> for ImportError {
     fn from(error: ContainerError) -> ImportError {
         ImportError::Archive(error.to_string())
@@ -133,11 +138,6 @@ fn is_licence(file: &str) -> bool {
     ["readme", "copying", "license", "licence"].iter().any(|word| start(word))
 }
 
-/// The entries of an archive that are a pair's files, by folder and stem.
-#[derive(Default)]
-struct Found {
-    aff: Option<usize>,
-    dic: Option<usize>,
 }
 
 /// The pairs an archive holds, with the licence files beside each, in the order of their names. Where two folders hold a pair of one name, the first is taken.

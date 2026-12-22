@@ -39,18 +39,18 @@ pub mod shapes;
 mod target;
 mod text;
 
+pub use diacraft_render::export::{ExportError, Exported, TextMode};
+pub use html::{
+    CONTENT_POLICY, DataRow, DataValue, HtmlExported, HtmlLinks, HtmlOptions, HtmlPage, MAX_CELL_CHARS, PageLink, allowed_href, export_html,
+    merge_skipped,
+};
+
 use diacraft_color::Rgba;
 use diacraft_doc::{Document, SheetRef};
 use diacraft_render::export::{MAX_EXPORT_BYTES, PageLayout, draw_page_within, export_limits};
 use diacraft_render::{Limits, Renderer};
 
 use crate::target::SvgTarget;
-
-pub use diacraft_render::export::{ExportError, Exported, TextMode};
-pub use html::{
-    CONTENT_POLICY, DataRow, DataValue, HtmlExported, HtmlLinks, HtmlOptions, HtmlPage, MAX_CELL_CHARS, PageLink, allowed_href, export_html,
-    merge_skipped,
-};
 
 /// What [`export_page`] is asked.
 #[derive(Clone, Debug, PartialEq)]

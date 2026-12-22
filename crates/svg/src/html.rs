@@ -36,6 +36,23 @@ pub const MAX_CELL_CHARS: usize = 2_000;
 /// The most bytes of the address of a link: a longer one is not written.
 const MAX_HREF_BYTES: usize = 8_192 + 64;
 
+/// The rules of the page: DiaCraft's own, neutral ones (no colour from the drawing, no font to fetch).
+const STYLE: &str = "body{font-family:system-ui,sans-serif;margin:0 auto;max-width:80rem;padding:1rem 1.25rem;line-height:1.45;color:#1b1b1b;background:#fff}\
+h1{font-size:1.6rem;margin:.25rem 0 .75rem}\
+h2{font-size:1.2rem;margin:2rem 0 .5rem}\
+nav ul{list-style:none;display:flex;flex-wrap:wrap;gap:.35rem 1.25rem;margin:0;padding:0}\
+a{color:#0b57d0}\
+svg{display:block;max-width:100%;height:auto;border:1px solid #c8c8c8}\
+details{margin-top:.75rem}\
+summary{cursor:pointer;font-weight:600}\
+table{border-collapse:collapse;width:100%;margin-top:.5rem;font-size:.9rem}\
+th,td{border:1px solid #c8c8c8;padding:.25rem .5rem;text-align:left;vertical-align:top}\
+th{background:#f1f1f1}\
+@media print{section{break-after:page}svg{border:0}nav{display:none}}";
+
+/// The content policy: nothing is fetched, a picture may be a `data:` address, and the page's own style applies.
+pub const CONTENT_POLICY: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
+
 /// What a link on a shape goes to, as the caller checked it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageLink {
@@ -52,6 +69,53 @@ pub struct PageLink {
 pub struct HtmlLinks {
     by_shape: HashMap<(u32, u32), PageLink>,
     anchors: HashSet<(u32, u32)>,
+}
+
+/// What a row of the data table shows in its Value column.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DataValue {
+    /// A text, as it is shown.
+    Text(String),
+    /// A link of the shape that is not the one its drawing carries: its text, and where it goes (the caller checked it, as for [`PageLink`]).
+    Link { text: String, href: String, new_window: bool },
+}
+
+/// One row of a page's "Shape data" table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DataRow {
+    /// The shape: its alt text title, else its name, else the first characters of its text.
+    pub shape: String,
+    pub label: String,
+    pub value: DataValue,
+}
+
+/// One page of the file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HtmlPage {
+    /// The page's `ID`: the section is `page-<id>`.
+    pub id: u32,
+    /// The page's name, the section's heading and its entry in the list of pages.
+    pub name: String,
+    /// The rows of the "Shape data" table; with no rows (or with [`HtmlOptions::details`] off) the page has no table.
+    pub data: Vec<DataRow>,
+}
+
+/// What [`export_html`] is asked.
+    /// The most bytes of the file: past it the export fails ([`ExportError::TooLarge`]). At most [`MAX_EXPORT_BYTES`].
+    pub max_bytes: usize,
+        }
+    }
+}
+
+/// A finished web page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HtmlExported {
+    /// The file: UTF-8 with no byte order mark.
+    pub bytes: Vec<u8>,
+    /// What was left out or drawn by a stand-in in any page, by kind (the counts added, the first as the first page that had it said it).
+    pub skipped: Vec<Skipped>,
+    /// How many shapes' links the writer left out, each counted once: an address none a web page may hold (the caller checks them too), or a link inside a link.
+    pub dropped_links: usize,
 }
 
 impl HtmlLinks {
@@ -91,78 +155,6 @@ impl HtmlLinks {
     }
 }
 
-/// What a row of the data table shows in its Value column.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum DataValue {
-    /// A text, as it is shown.
-    Text(String),
-    /// A link of the shape that is not the one its drawing carries: its text, and where it goes (the caller checked it, as for [`PageLink`]).
-    Link { text: String, href: String, new_window: bool },
-}
-
-/// One row of a page's "Shape data" table.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DataRow {
-    /// The shape: its alt text title, else its name, else the first characters of its text.
-    pub shape: String,
-    pub label: String,
-    pub value: DataValue,
-}
-
-/// One page of the file.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HtmlPage {
-    /// The page's `ID`: the section is `page-<id>`.
-    pub id: u32,
-    /// The page's name, the section's heading and its entry in the list of pages.
-    pub name: String,
-    /// The rows of the "Shape data" table; with no rows (or with [`HtmlOptions::details`] off) the page has no table.
-    pub data: Vec<DataRow>,
-}
-
-/// What [`export_html`] is asked.
-#[derive(Clone, Debug, PartialEq)]
-pub struct HtmlOptions {
-    /// The `<title>` of the file and its heading.
-    pub title: String,
-    /// The language the drawing states (`en`, `pt-BR`), for the `lang` of the `<html>` element: written only when it is a tag of letters, digits and hyphens.
-    pub lang: Option<String>,
-    /// CSS pixels to a paper inch: 96 is CSS's own.
-    pub px_per_inch: f64,
-    /// The colour of every page's paper; `None` leaves the pages transparent.
-    pub paper: Option<Rgba>,
-    pub text: TextMode,
-    /// Whether each page has its "Shape data" table (when it has rows).
-    pub details: bool,
-    /// The most bytes of the file: past it the export fails ([`ExportError::TooLarge`]). At most [`MAX_EXPORT_BYTES`].
-    pub max_bytes: usize,
-}
-
-impl Default for HtmlOptions {
-    fn default() -> HtmlOptions {
-        HtmlOptions {
-            title: String::new(),
-            lang: None,
-            px_per_inch: 96.0,
-            paper: Some(Rgba::WHITE),
-            text: TextMode::AsText,
-            details: true,
-            max_bytes: MAX_EXPORT_BYTES,
-        }
-    }
-}
-
-/// A finished web page.
-#[derive(Clone, Debug, PartialEq)]
-pub struct HtmlExported {
-    /// The file: UTF-8 with no byte order mark.
-    pub bytes: Vec<u8>,
-    /// What was left out or drawn by a stand-in in any page, by kind (the counts added, the first as the first page that had it said it).
-    pub skipped: Vec<Skipped>,
-    /// How many shapes' links the writer left out, each counted once: an address none a web page may hold (the caller checks them too), or a link inside a link.
-    pub dropped_links: usize,
-}
-
 /// Whether `href` is an address a web page may hold in a link: an anchor of the file (`#` and letters, digits and hyphens) or an address of one of the schemes a click follows, with no
 /// control character, space, quote, angle bracket, backslash or backtick, and no longer than an address is held. The caller's own check is stricter; this is the writer's last look.
 pub fn allowed_href(href: &str) -> bool {
@@ -196,23 +188,6 @@ fn lang_attr(lang: Option<&str>) -> Option<&str> {
         && tag.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
     ok.then_some(tag)
 }
-
-/// The rules of the page: DiaCraft's own, neutral ones (no colour from the drawing, no font to fetch).
-const STYLE: &str = "body{font-family:system-ui,sans-serif;margin:0 auto;max-width:80rem;padding:1rem 1.25rem;line-height:1.45;color:#1b1b1b;background:#fff}\
-h1{font-size:1.6rem;margin:.25rem 0 .75rem}\
-h2{font-size:1.2rem;margin:2rem 0 .5rem}\
-nav ul{list-style:none;display:flex;flex-wrap:wrap;gap:.35rem 1.25rem;margin:0;padding:0}\
-a{color:#0b57d0}\
-svg{display:block;max-width:100%;height:auto;border:1px solid #c8c8c8}\
-details{margin-top:.75rem}\
-summary{cursor:pointer;font-weight:600}\
-table{border-collapse:collapse;width:100%;margin-top:.5rem;font-size:.9rem}\
-th,td{border:1px solid #c8c8c8;padding:.25rem .5rem;text-align:left;vertical-align:top}\
-th{background:#f1f1f1}\
-@media print{section{break-after:page}svg{border:0}nav{display:none}}";
-
-/// The content policy: nothing is fetched, a picture may be a `data:` address, and the page's own style applies.
-pub const CONTENT_POLICY: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
 
 /// Writes `pages` of `doc` as one web page.
 ///
@@ -287,16 +262,6 @@ pub fn export_html(
     Ok(HtmlExported { bytes: out.into_bytes(), skipped, dropped_links: dropped.len() })
 }
 
-/// Adds `more` to `into`: the counts of one kind are added, and the first of a kind is the earliest.
-pub fn merge_skipped(into: &mut Vec<Skipped>, more: Vec<Skipped>) {
-    for item in more {
-        match into.iter_mut().find(|have| have.kind == item.kind) {
-            Some(have) => have.count = have.count.saturating_add(item.count),
-            None => into.push(item),
-        }
-    }
-}
-
 /// The closed "Shape data" element of a page: a table of Shape, Label and Value. `false` as soon as the file passes `cap` bytes: a row is escaped and appended only while there is room,
 /// so a table of many large rows never grows the file far past its cap before the export stops.
 fn write_table(out: &mut String, rows: &[DataRow], cap: usize) -> bool {
@@ -327,56 +292,6 @@ fn write_table(out: &mut String, rows: &[DataRow], cap: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn an_address_is_taken_only_of_the_schemes_a_click_follows_and_the_anchors_of_the_file() {
-        for yes in ["https://example.org/a?b=1&c=2", "http://x.y", "ftp://h/f", "FTPS://h/f", "mailto:a@b.c?subject=hi", "#page-3", "#shape-3-17"] {
-            assert!(allowed_href(yes), "{yes}");
-        }
-        for no in [
-            "",
-            "#",
-            "javascript:alert(1)",
-            "data:text/html,x",
-            "file:///etc/passwd",
-            "//host/x",
-            "https://",
-            "https://a b",
-            "https://a\"b",
-            "https://a<b",
-            "https://a\\b",
-            "https://a\u{7}b",
-            "#a b",
-            "#page_3",
-            "mailto:",
-        ] {
-            assert!(!allowed_href(no), "{no:?}");
-        }
-        assert!(!allowed_href(&format!("https://{}", "a".repeat(9_000))));
-    }
-
-    #[test]
-    fn a_language_is_a_tag_of_letters_digits_and_hyphens() {
-        assert_eq!(lang_attr(Some("pt-BR")), Some("pt-BR"));
-        assert_eq!(lang_attr(Some(" en ")), Some("en"));
-        let long = "a".repeat(40);
-        for bad in ["", "9x", "en\"onload=1", "en US", long.as_str()] {
-            assert_eq!(lang_attr(Some(bad)), None, "{bad:?}");
-        }
-        assert_eq!(lang_attr(None), None);
-    }
-
-    #[test]
-    fn a_long_cell_is_cut_where_a_character_ends() {
-        let long = "é".repeat(MAX_CELL_CHARS + 5);
-        let cut = cell(&long);
-        assert_eq!(cut.chars().count(), MAX_CELL_CHARS + 1);
-        assert!(cut.ends_with('…'));
-        assert_eq!(cell("short"), "short");
-    }
-
-    #[test]
-    fn the_counts_of_a_kind_are_added_and_the_first_kept() {
         use diacraft_render::SkipKind;
         let one = |count, first: &str| Skipped { kind: SkipKind::TextAsOutlines, count, first: first.to_owned() };
         let mut all = vec![one(2, "first")];

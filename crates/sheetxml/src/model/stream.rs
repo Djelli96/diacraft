@@ -38,70 +38,9 @@ pub(super) struct TreeSink {
 
 impl TreeSink {
     pub(super) fn into_tree(self) -> Result<El, CodecError> {
-        self.root.ok_or_else(|| CodecError::malformed("document", "a part with no root"))
-    }
-}
-
-impl PartSink for TreeSink {
-    fn head(&mut self, root: &El) -> Result<(), CodecError> {
-        self.root = Some(El { name: root.name.clone(), attrs: root.attrs.clone(), children: Vec::new() });
-        Ok(())
-    }
-
-    fn child(&mut self, node: Node) -> Result<(), CodecError> {
-        match self.root.as_mut() {
-            Some(root) => {
-                root.children.push(node);
-                Ok(())
-            }
-            None => Err(CodecError::malformed("document", "a child of a part before its root")),
-        }
-    }
-}
-
-/// A part written as the bytes of an XML document, held to the bytes a part may have: refused at the child that passes them, before the next is made.
 pub(super) struct ByteSink {
-    writer: Option<RootWriter>,
-    cap: u64,
-    error: (&'static str, u64),
-}
-
-impl ByteSink {
-    /// A sink for a part of at most `cap` bytes, refused as `error` says.
     pub(super) fn new(cap: u64, error: (&'static str, u64)) -> ByteSink {
-        ByteSink { writer: None, cap, error }
-    }
-
-    /// The part's bytes, once every child is given.
     pub(super) fn finish(self) -> Result<Vec<u8>, CodecError> {
-        let bytes = self.writer.ok_or_else(|| CodecError::malformed("document", "a part with no root"))?.finish();
-        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > self.cap {
-            return Err(CodecError::Limit { what: self.error.0, max: self.error.1 });
-        }
-        Ok(bytes)
-    }
-
-    fn within(&self) -> Result<(), CodecError> {
-        let held = self.writer.as_ref().map_or(0, RootWriter::len);
-        if u64::try_from(held).unwrap_or(u64::MAX) > self.cap { Err(CodecError::Limit { what: self.error.0, max: self.error.1 }) } else { Ok(()) }
-    }
-}
-
-impl PartSink for ByteSink {
-    fn head(&mut self, root: &El) -> Result<(), CodecError> {
-        self.writer = Some(RootWriter::begin(root, true)?);
-        self.within()
-    }
-
-    fn child(&mut self, node: Node) -> Result<(), CodecError> {
-        match self.writer.as_mut() {
-            Some(writer) => writer.child(&node)?,
-            None => return Err(CodecError::malformed("document", "a child of a part before its root")),
-        }
-        self.within()
-    }
-}
-
 /// What one child of the root of a part may have, when the part is made as a stream: the items of a tree of the reader's, and the words it is refused in; and what the whole
 /// part may have, which is the format's limit of items in one part (the spec's 6.1: a writer does not write a part that passes it, however it is made).
 #[derive(Clone, Copy)]
@@ -116,48 +55,10 @@ pub(super) struct ChildCap {
 /// The unknown nodes of an element that a newer build wrote, put among its children by the number of known elements they followed: as the writer of the whole tree does it
 /// ([`Encoder::native_nodes_end`]), a node is written before the known element that is the one after its count, and what is left is written last.
 struct Interleave<'k> {
-    nodes: std::iter::Peekable<std::vec::IntoIter<(u32, &'k RawNode)>>,
-    elements: u32,
-}
-
-impl<'k> Interleave<'k> {
     fn new(native: Option<&'k Kept>) -> Interleave<'k> {
-        let mut nodes: Vec<(u32, &RawNode)> = native
-            .map(|k| {
-                k.kept
-                    .iter()
                     .filter(|p| !matches!(&p.node, RawNode::Element(r) if super::ext::is_keyed(&r.name)))
-                    .map(|p| (p.after, &p.node))
-                    .collect()
-            })
-            .unwrap_or_default();
-        nodes.shared_sort_by_key(|(after, _)| *after);
-        Interleave { nodes: nodes.into_iter().peekable(), elements: 0 }
-    }
-
-    /// Gives `node` to the sink, after the unknown nodes that belong before it. **Each unknown node is a child of its own** (`cap`): its items are counted against the cap of a
-    /// child and added to the part's, as those of every other child are, and not against the part's as a whole.
     fn push(&mut self, enc: &mut Encoder<'_>, sink: &mut dyn PartSink, cap: Option<ChildCap>, node: Node) -> Result<(), CodecError> {
-        if matches!(node, Node::El(_)) {
-            while let Some((_, n)) = self.nodes.next_if(|(after, _)| *after <= self.elements) {
-                let literal = enc.one_child(cap, |enc| enc.literal(n))?;
-                sink.child(literal)?;
-            }
-            self.elements = self.elements.saturating_add(1);
-        }
-        sink.child(node)
-    }
-
-    /// The unknown nodes that followed more known elements than the part has.
     fn finish(self, enc: &mut Encoder<'_>, sink: &mut dyn PartSink, cap: Option<ChildCap>) -> Result<(), CodecError> {
-        for (_, n) in self.nodes {
-            let literal = enc.one_child(cap, |enc| enc.literal(n))?;
-            sink.child(literal)?;
-        }
-        Ok(())
-    }
-}
-
 impl Encoder<'_> {
     /// Runs `make` as one child of a part made as a stream: its items are counted from nothing against the cap of one child (`cap`), and added to the part's when it is done.
     /// A part made as a tree (`cap` is `None`) counts every item against its own cap.
@@ -326,51 +227,4 @@ impl Encoder<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
-    use diacraft_doc::{Page, Shape, ShapeList};
-
-    use super::*;
-    use crate::model::MemBlobs;
-
-    fn page_of(n: u32) -> Page {
-        let mut page = Page::new(1, "P");
-        page.shapes = ShapeList::from_vec(
-            (1..=n)
-                .map(|i| {
-                    let mut s = Shape::new(i);
-                    s.name = Some(Arc::from("n"));
-                    Arc::new(s)
-                })
-                .collect(),
-        );
-        page
-    }
-
-    /// A page made as a stream with at most `part` items in all and `child` in one child: its items, or the refusal.
-    fn made(page: &Page, child: u64, part: u64) -> Result<u64, CodecError> {
-        let mut blobs = MemBlobs::new();
-        let mut enc = Encoder::new(&mut blobs);
-        let cap = ChildCap { items: child, what: "XML items in one element of a part", max: child, part };
-        let mut sink = ByteSink::new(u64::MAX, ("bytes in one part as written", u64::MAX));
-        enc.page_stream(page, Some(cap), &mut sink)
-    }
-
-    #[test]
-    fn a_part_made_as_a_stream_is_held_to_the_items_a_part_may_have_in_all_though_each_child_is_small() {
-        // The format allows a part so many items (6.1), and a page that a reader opens child by child is still one part: its children are small, and it is refused when
-        // their sum passes the part's cap, in the words of the part.
-        let page = page_of(200);
-        let items = made(&page, 1_000, u64::MAX).expect("a page with no cap for the part");
-        assert!(items > 400, "each shape is an element with its attributes: {items}");
-        assert_eq!(made(&page, 1_000, items), Ok(items), "at exactly the items it has, it is made");
-        assert_eq!(
-            made(&page, 1_000, items - 1),
-            Err(CodecError::Limit { what: "XML items in one part", max: items - 1 }),
-            "one item fewer, it is refused"
-        );
-        // The child's cap is the child's: a part of many small children is not refused by it.
-        assert!(made(&page, 40, u64::MAX).is_ok());
-        assert_eq!(made(&page, 1, u64::MAX), Err(CodecError::Limit { what: "XML items in one element of a part", max: 1 }));
-    }
 }

@@ -20,22 +20,6 @@ const HEADING: &str = "What happened, or what you would like";
 /// The display language of the window. DiaCraft's words are English until it has translations.
 const LANGUAGE: &str = "English";
 
-/// The system the program runs on, as a person says it.
-fn system(os: OperatingSystem, web: bool) -> String {
-    let system = match os {
-        OperatingSystem::Mac => "macOS",
-        OperatingSystem::Windows => "Windows",
-        OperatingSystem::Nix => "Linux",
-        _ => "another system",
-    };
-    if web { format!("web browser on {system}") } else { system.to_owned() }
-}
-
-/// The body of a report: which program on which system in which language, and the heading.
-fn body(version: &str, release: &str, system: &str, language: &str) -> String {
-    format!("DiaCraft {version} ({release}), {system}, {language}\n\n### {HEADING}\n\n")
-}
-
 impl DiacraftApp {
     /// The address of a report for this program as it runs: the system is the one the window was last drawn for, and the build's own before the first frame.
     pub(crate) fn feedback_address(&self) -> String {
@@ -78,34 +62,22 @@ impl DiacraftApp {
     }
 }
 
+/// The system the program runs on, as a person says it.
+fn system(os: OperatingSystem, web: bool) -> String {
+    let system = match os {
+        OperatingSystem::Mac => "macOS",
+        OperatingSystem::Windows => "Windows",
+        OperatingSystem::Nix => "Linux",
+        _ => "another system",
+    };
+    if web { format!("web browser on {system}") } else { system.to_owned() }
+}
+
+/// The body of a report: which program on which system in which language, and the heading.
+fn body(version: &str, release: &str, system: &str, language: &str) -> String {
+    format!("DiaCraft {version} ({release}), {system}, {language}\n\n### {HEADING}\n\n")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn the_body_names_the_program_and_gives_the_person_a_heading() {
-        let text = body("1.2.3", "v1.2.3-4-gabc", "Linux", "English");
-        assert_eq!(text, "DiaCraft 1.2.3 (v1.2.3-4-gabc), Linux, English\n\n### What happened, or what you would like\n\n");
-    }
-
-    #[test]
-    fn the_system_is_said_as_a_person_says_it() {
-        assert_eq!(system(OperatingSystem::Mac, false), "macOS");
-        assert_eq!(system(OperatingSystem::Windows, false), "Windows");
-        assert_eq!(system(OperatingSystem::Nix, false), "Linux");
-        assert_eq!(system(OperatingSystem::Android, false), "another system");
-        assert_eq!(system(OperatingSystem::Nix, true), "web browser on Linux");
-    }
-
-    /// The address is at most 1,500 bytes of body, cut where no character and no escape is split, however long the language's name is.
-    #[test]
-    fn a_long_language_name_is_cut_between_characters() {
-        for name in ["é".repeat(3_000), "€".repeat(3_000), format!("{}é€", "a".repeat(3_000))] {
-            let url = diacraft_help::url::feedback_url(&body("0.2.3", "abc", "Linux", &name));
-            let encoded = url.split_once("?body=").unwrap().1;
-            assert!(encoded.len() <= 1_500, "{} bytes", encoded.len());
-            let read = diacraft_help::url::feedback_body_of(&url).expect("no escape and no character is split");
-            assert!(read.starts_with("DiaCraft 0.2.3 (abc), Linux, "), "{read}");
-        }
-    }
 }

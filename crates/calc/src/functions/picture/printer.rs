@@ -1,0 +1,110 @@
+}
+
+impl Printer<'_> {
+    fn sign(&mut self) {
+        if self.negative {
+            self.out.push('-');
+            self.negative = false;
+        }
+    }
+
+    /// The pieces in order, with `int` and `dec` as the digits to print. `mantissa_end` stops at an exponent piece.
+        for p in pieces {
+            match p {
+                Piece::Lit(s) => self.out.push_str(s),
+                Piece::Space => self.out.push(' '),
+                Piece::Int(_) => {
+                    if !*int_done {
+                        *int_done = true;
+                        self.sign();
+                        let text = if self.holes.grouped { group_digits(int, self.locale.group) } else { int.to_owned() };
+                        self.out.push_str(&text);
+                    }
+                }
+                Piece::Group => {}
+                Piece::Point => {
+                    if !*point_done {
+                        *point_done = true;
+                        if !dec.is_empty() {
+                            if !*int_done {
+                                self.sign();
+                            }
+                            self.out.push(self.locale.decimal);
+                        }
+                    }
+                }
+                Piece::Dec(_) => {
+                    if !*point_done {
+                        // A fraction placeholder with no mark before it: no mark to print.
+                    }
+                }
+                Piece::Exp { .. } => {}
+                Piece::Label { upper, n } => self.label(*upper, *n),
+            }
+        }
+    }
+
+    fn label(&mut self, upper: bool, n: usize) {
+        match self.unit {
+            Some(unit) => {
+                let spaced = self.out.ends_with(' ');
+                let text = label_text(unit, n, upper, spaced);
+                self.out.push_str(&text);
+            }
+            // A bare number prints alone, and the spaces before the label go with it.
+            None => {
+                while self.out.ends_with(' ') {
+                    self.out.pop();
+                }
+            }
+        }
+    }
+}
+
+/// A number's unit, short and long and universal names.
+fn unit_names(unit: Unit) -> (String, String) {
+    match unit {
+        Unit::Inch | Unit::InchFine | Unit::DrawingDefault | Unit::PageDefault | Unit::TypeDefault => ("in".to_owned(), "inches".to_owned()),
+        Unit::Foot => ("ft".to_owned(), "feet".to_owned()),
+        Unit::Millimetre => ("mm".to_owned(), "millimeters".to_owned()),
+        Unit::Centimetre => ("cm".to_owned(), "centimeters".to_owned()),
+        Unit::Degree => ("deg".to_owned(), "degrees".to_owned()),
+        Unit::Radian => ("rad".to_owned(), "radians".to_owned()),
+        other => {
+            // By pattern, the lower-case universal name and its English plural.
+            let name = other.suffix().unwrap_or_else(|| other.code()).to_ascii_lowercase();
+            let long = format!("{name}s");
+            (name, long)
+        }
+    }
+}
+
+fn is_metric(unit: Unit) -> bool {
+    matches!(unit, Unit::Millimetre | Unit::Centimetre | Unit::Metre | Unit::Kilometre)
+}
+
+fn label_text(unit: Unit, n: usize, upper: bool, spaced: bool) -> String {
+    let (short, long) = unit_names(unit);
+    let s = match n {
+        1 => {
+            // A metric unit has no point when no space comes before its label.
+            if is_metric(unit) && !spaced { short } else { format!("{short}.") }
+        }
+        2 => long,
+        _ => short,
+    };
+    if upper { s.to_ascii_uppercase() } else { s }
+}
+
+fn group_digits(digits: &str, mark: char) -> String {
+    let n = digits.len();
+    let mut out = String::with_capacity(n + n / 3);
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (n - i).is_multiple_of(3) {
+            out.push(mark);
+        }
+        out.push(c);
+    }
+    out
+}
+

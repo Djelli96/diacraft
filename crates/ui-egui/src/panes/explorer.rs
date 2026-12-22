@@ -33,78 +33,8 @@ use rename::Naming;
 use rows::{Glyph, Look, ROW_H, element_of};
 use tree::{Line, Node, Tree};
 
-/// A branch of the tree.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Branch {
-    ForegroundPages,
-    BackgroundPages,
-    Masters,
-    Styles,
-    FillPatterns,
-    LinePatterns,
-    LineEnds,
-}
-
-impl Branch {
-    /// The branches in the order R20 lists them: foreground pages, background pages, styles, masters, fill patterns, line patterns and line ends.
-    pub const ALL: [Branch; 7] = [
-        Branch::ForegroundPages,
-        Branch::BackgroundPages,
-        Branch::Styles,
-        Branch::Masters,
-        Branch::FillPatterns,
-        Branch::LinePatterns,
-        Branch::LineEnds,
-    ];
-
-    /// The word the window command and `ui.elements` call it.
-    pub const fn word(self) -> &'static str {
-        match self {
-            Branch::ForegroundPages => "foreground_pages",
-            Branch::BackgroundPages => "background_pages",
-            Branch::Masters => "masters",
-            Branch::Styles => "styles",
-            Branch::FillPatterns => "fill_patterns",
-            Branch::LinePatterns => "line_patterns",
-            Branch::LineEnds => "line_ends",
-        }
-    }
-
-    pub const fn title(self) -> &'static str {
-        match self {
-            Branch::ForegroundPages => "Foreground Pages",
-            Branch::BackgroundPages => "Background Pages",
-            Branch::Masters => "Masters",
-            Branch::Styles => "Styles",
-            Branch::FillPatterns => "Fill Patterns",
-            Branch::LinePatterns => "Line Patterns",
-            Branch::LineEnds => "Line Ends",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Branch> {
-        let name = name.trim();
-        Branch::ALL.into_iter().find(|b| b.word().eq_ignore_ascii_case(name) || b.title().eq_ignore_ascii_case(name))
-    }
-
-    /// Whether the branch is unfolded before the person has chosen: the pages are, the rest is not.
     const fn unfolded_at_first(self) -> bool {
-        matches!(self, Branch::ForegroundPages | Branch::BackgroundPages)
-    }
-
-    /// The branch a master with these pattern flags is listed under.
     fn of_master(flags: Option<u32>) -> Branch {
-        match flags {
-            Some(1 | 65) => Branch::LinePatterns,
-            Some(2 | 1026) => Branch::LineEnds,
-            Some(4100 | 20484) => Branch::FillPatterns,
-            _ => Branch::Masters,
-        }
-    }
-}
-
-impl Branch {
-    /// Where the branch is in [`Branch::ALL`].
     fn at(self) -> usize {
         Branch::ALL.iter().position(|b| *b == self).unwrap_or(0)
     }
@@ -124,6 +54,12 @@ pub struct ExplorerState {
     naming: Option<Naming>,
     /// The last pass in which a row of the tree or its name box held the keyboard.
     keys_pass: Option<u64>,
+}
+
+/// What a press on a row asks for; done when every row is drawn, so that the tree does not change under them.
+enum Act {
+    Toggle(Node),
+    Pick(Node),
 }
 
 impl ExplorerState {
@@ -163,40 +99,9 @@ impl ExplorerState {
     }
 }
 
-/// The object whose ShapeSheet a row's menu opens.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SheetOf {
-    Document,
-    Page(u32),
-    Shape { page: u32, id: u32 },
-    Style(u32),
-    Master(u32),
-}
-
-impl SheetOf {
     fn of(node: Node) -> Option<SheetOf> {
-        match node {
-            Node::Page(id) => Some(SheetOf::Page(id)),
-            Node::Shape { page, id } => Some(SheetOf::Shape { page, id }),
-            Node::Style(id) => Some(SheetOf::Style(id)),
-            Node::Master(id) => Some(SheetOf::Master(id)),
-            _ => None,
-        }
-    }
-}
-
-/// What a press on a row asks for; done when every row is drawn, so that the tree does not change under them.
-enum Act {
-    Toggle(Node),
-    Pick(Node),
-}
-
 impl DiacraftApp {
-    /// Whether a branch of Drawing Explorer is unfolded. For tests and the window state.
-    pub fn explorer_branch_open(&self, branch: Branch) -> bool {
-        self.ui.panes.explorer.is_open(branch)
-    }
-
     /// The window state's word for the branches that are unfolded.
     pub(crate) fn explorer_state(&self) -> Value {
         json!(Branch::ALL.iter().filter(|b| self.ui.panes.explorer.is_open(**b)).map(|b| b.word()).collect::<Vec<_>>())
@@ -454,30 +359,4 @@ fn refusal_words(e: &EngineError) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn a_master_is_listed_under_what_its_pattern_flags_say() {
-        assert_eq!(Branch::of_master(None), Branch::Masters);
-        assert_eq!(Branch::of_master(Some(0)), Branch::Masters);
-        assert_eq!(Branch::of_master(Some(1)), Branch::LinePatterns);
-        assert_eq!(Branch::of_master(Some(65)), Branch::LinePatterns);
-        assert_eq!(Branch::of_master(Some(2)), Branch::LineEnds);
-        assert_eq!(Branch::of_master(Some(1026)), Branch::LineEnds);
-        assert_eq!(Branch::of_master(Some(4100)), Branch::FillPatterns);
-        assert_eq!(Branch::of_master(Some(20484)), Branch::FillPatterns);
-    }
-
-    #[test]
-    fn branches_are_found_by_word_or_title_and_the_pages_start_unfolded() {
-        assert_eq!(Branch::from_name("masters"), Some(Branch::Masters));
-        assert_eq!(Branch::from_name(" Line Ends "), Some(Branch::LineEnds));
-        assert_eq!(Branch::from_name("nothing"), None);
-        let state = ExplorerState::default();
-        assert!(state.is_open(Branch::ForegroundPages) && !state.is_open(Branch::Styles));
-        let mut words: Vec<&str> = Branch::ALL.iter().map(|b| b.word()).collect();
-        words.sort_unstable();
-        words.dedup();
-        assert_eq!(words.len(), Branch::ALL.len());
-    }
 }

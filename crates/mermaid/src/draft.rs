@@ -17,18 +17,6 @@ use crate::style::Style;
 /// The class that every node has.
 const EVERY_NODE: &str = "default";
 
-#[derive(Default)]
-pub(crate) struct DraftNode<'a> {
-    pub(crate) id: &'a str,
-    pub(crate) outline: Outline,
-    /// The name of the outline this one stands for.
-    pub(crate) stands_for: Option<String>,
-    pub(crate) label: Option<Written<'a>>,
-    /// Whether it asks for an icon or a picture, which is not fetched.
-    pub(crate) has_external: bool,
-    pub(crate) style: Style,
-}
-
 pub(crate) struct DraftLink {
     pub(crate) from: usize,
     pub(crate) to: usize,
@@ -65,19 +53,6 @@ pub(crate) struct Draft<'a> {
     pub(crate) title: Option<Written<'a>>,
     pub(crate) description: Option<Written<'a>>,
     pub(crate) notes: Notes,
-}
-
-/// How many links there are when each of `from` nodes is joined to each of `to` nodes, beside the `made` ones. `None` past the most a flowchart has.
-pub(crate) fn joined(made: usize, from: usize, to: usize) -> Option<usize> {
-    from.checked_mul(to).and_then(|more| made.checked_add(more)).filter(|all| *all <= MAX_LINKS)
-}
-
-/// Adds `style`, which one node or link has, to `all`, and its place there to `given`, unless it asks for nothing.
-fn add_own(all: &mut Vec<Style>, style: Style, given: &mut Vec<usize>) {
-    if style != Style::default() {
-        given.push(all.len());
-        all.push(style);
-    }
 }
 
 impl<'a> Draft<'a> {
@@ -152,14 +127,19 @@ impl<'a> Draft<'a> {
 
 impl DraftNode<'_> {
     fn finish(&mut self, styles: Vec<usize>, notes: &mut Notes) -> Node {
-        if let Some(name) = &self.stands_for {
-            notes.add(class::SHAPE_APPROXIMATED, name);
-        }
-        if self.has_external {
-            notes.add(class::EXTERNAL_IGNORED, self.id);
-        }
-        let label = self.label.take().map_or_else(|| self.id.to_owned(), |label| label.shown(self.id, notes));
-        Node { id: self.id.to_owned(), outline: self.outline, label, styles }
+/// How many links there are when each of `from` nodes is joined to each of `to` nodes, beside the `made` ones. `None` past the most a flowchart has.
+pub(crate) fn joined(made: usize, from: usize, to: usize) -> Option<usize> {
+    from.checked_mul(to).and_then(|more| made.checked_add(more)).filter(|all| *all <= MAX_LINKS)
+}
+
+/// Adds `style`, which one node or link has, to `all`, and its place there to `given`, unless it asks for nothing.
+fn add_own(all: &mut Vec<Style>, style: Style, given: &mut Vec<usize>) {
+    if style != Style::default() {
+        given.push(all.len());
+        all.push(style);
+    }
+}
+
     }
 }
 

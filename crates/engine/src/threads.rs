@@ -22,4 +22,7 @@ pub fn save_threads() -> usize {
 /// ([`diacraft_container::spare::threads_fit`]).
 pub fn save_threads_within(room: u64) -> usize {
     spare::threads_fit(save_threads(), room)
+/// The threads an open may use: `diacraft_container::par::default_threads`, read when an open begins.
+pub(crate) fn open_threads() -> usize {
+    diacraft_container::par::default_threads()
 }

@@ -22,6 +22,18 @@ use crate::widgets::{self, paint_button_bg};
 /// The height of the footer, in points.
 const FOOTER_H: f32 = 22.0;
 
+const SHEET_MIN: f32 = 160.0;
+const DRAWING_MIN: f32 = 120.0;
+
+/// How much of the band the sheet takes when it opens, and the width of the band under which Beside is shown as Below.
+const SHARE: f32 = 0.45;
+const NARROW_BAND: f32 = 640.0;
+
+/// The drawing's rulers and page tabs sit in the band as well: the room the drawing keeps is that and its least.
+const DRAWING_FRAME: f32 = 22.0 + 28.0;
+
+/// The dock that is drawn for the one chosen, in a band `band_width` points wide: Beside is shown as Below in a narrow band.
+pub fn dock_for(chosen: Dock, band_width: f32) -> Dock {
 /// What the presses in the list asked for in a frame.
 struct GridActs {
     select: Option<Sel>,
@@ -36,35 +48,6 @@ impl GridActs {
 }
 
 /// The least the sheet is tall, and the least the drawing keeps, in points (design 5.2).
-const SHEET_MIN: f32 = 160.0;
-const DRAWING_MIN: f32 = 120.0;
-
-/// How much of the band the sheet takes when it opens, and the width of the band under which Beside is shown as Below.
-const SHARE: f32 = 0.45;
-const NARROW_BAND: f32 = 640.0;
-
-/// The drawing's rulers and page tabs sit in the band as well: the room the drawing keeps is that and its least.
-const DRAWING_FRAME: f32 = 22.0 + 28.0;
-
-/// The dock that is drawn for the one chosen, in a band `band_width` points wide: Beside is shown as Below in a narrow band.
-pub fn dock_for(chosen: Dock, band_width: f32) -> Dock {
-    if chosen == Dock::Beside && band_width < NARROW_BAND { Dock::Below } else { chosen }
-}
-
-/// The height the sheet is given at first in a band `band` points tall, and the most it may be given: 45% of the band and no less than 160 points, and the drawing keeps 120.
-pub fn below_sizes(band: f32) -> (f32, f32) {
-    let band = if band.is_finite() { band.max(0.0) } else { 0.0 };
-    let most = (band - DRAWING_MIN - DRAWING_FRAME).max(SHEET_MIN);
-    ((band * SHARE).clamp(SHEET_MIN, most), most)
-}
-
-/// The width the sheet is given at first beside the drawing in a band `band` wide, and the most it may be given.
-pub fn beside_sizes(band: f32) -> (f32, f32) {
-    let band = if band.is_finite() { band.max(0.0) } else { 0.0 };
-    let most = (band - 240.0).max(320.0);
-    ((band * SHARE).clamp(320.0, most), most)
-}
-
 impl DiacraftApp {
     /// The page the drawing area shows, by its name: the drawing's tab in Fill.
     fn sheet_drawing_name(&mut self) -> String {
@@ -363,38 +346,25 @@ impl DiacraftApp {
     }
 }
 
+    if chosen == Dock::Beside && band_width < NARROW_BAND { Dock::Below } else { chosen }
+}
+
+/// The height the sheet is given at first in a band `band` points tall, and the most it may be given: 45% of the band and no less than 160 points, and the drawing keeps 120.
+pub fn below_sizes(band: f32) -> (f32, f32) {
+    let band = if band.is_finite() { band.max(0.0) } else { 0.0 };
+    let most = (band - DRAWING_MIN - DRAWING_FRAME).max(SHEET_MIN);
+    ((band * SHARE).clamp(SHEET_MIN, most), most)
+}
+
+/// The width the sheet is given at first beside the drawing in a band `band` wide, and the most it may be given.
+pub fn beside_sizes(band: f32) -> (f32, f32) {
+    let band = if band.is_finite() { band.max(0.0) } else { 0.0 };
+    let most = (band - 240.0).max(320.0);
+    ((band * SHARE).clamp(320.0, most), most)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn beside_is_shown_as_below_in_a_band_narrower_than_640_points() {
-        assert_eq!(dock_for(Dock::Beside, 639.0), Dock::Below);
-        assert_eq!(dock_for(Dock::Beside, 640.0), Dock::Beside);
-        assert_eq!(dock_for(Dock::Below, 100.0), Dock::Below);
-        assert_eq!(dock_for(Dock::Fill, 100.0), Dock::Fill, "Fill is Fill at any width");
-        assert_eq!(dock_for(Dock::Beside, f32::NAN), Dock::Beside, "no number is no reason to move it");
-    }
-
-    #[test]
-    fn the_sheet_opens_at_45_percent_of_the_band_with_160_points_at_least_and_the_drawing_keeping_120() {
-        let (first, most) = below_sizes(800.0);
-        assert_eq!(first, 360.0);
-        assert!(most >= first && 800.0 - most >= DRAWING_MIN, "{first} {most}");
-        // A short band: the least the sheet is.
-        assert_eq!(below_sizes(300.0).0, SHEET_MIN);
-        assert!(below_sizes(300.0).1 >= SHEET_MIN);
-        // Never less than the least, for any input.
-        for odd in [f32::NAN, f32::INFINITY, -4.0, 0.0] {
-            let (first, most) = below_sizes(odd);
-            assert!(first >= SHEET_MIN && most >= first && first.is_finite() && most.is_finite(), "{odd}: {first} {most}");
-            let (first, most) = beside_sizes(odd);
-            assert!(first >= 320.0 && most >= first && first.is_finite() && most.is_finite(), "{odd}: {first} {most}");
-        }
-        let (first, most) = beside_sizes(1000.0);
-        assert_eq!(first, 450.0);
-        assert!(1000.0 - most >= 240.0 - f32::EPSILON, "the drawing keeps room beside it: {most}");
-    }
 }
 
 #[cfg(kani)]

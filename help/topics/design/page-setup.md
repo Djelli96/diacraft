@@ -78,3 +78,13 @@ Under it, three lines say what the page will be after OK. On a page with no draw
 ## From a program
 
 A program or a script sets the size with [page.size](cmd:page.size), the paper with [page.paper](cmd:page.paper), the way the page is held with [page.orientation](cmd:page.orientation) and Auto Size with [page.auto_size](cmd:page.auto_size), fits the page to its shapes with [page.fit_to_drawing](cmd:page.fit_to_drawing), and reads all of it with [page.setup](cmd:page.setup).
+
+## Page Properties {#page-properties}
+
+- **Name**: the name the page tab shows, kept as you type it.
+- **Type**: **Foreground** or **Background**. A drawing keeps one page that is not a background.
+
+The picture beside the lists routes a connector round a shape with your choices, so you can see a style before **OK**.
+
+### The Spacing dialog {#spacing}
+

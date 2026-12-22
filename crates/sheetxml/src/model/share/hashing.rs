@@ -1,0 +1,14 @@
+}
+
+impl Sink for Hashing {
+    fn put(&mut self, bytes: &[u8]) {
+        self.a.write(bytes);
+        self.b.write(bytes);
+        self.len = self.len.saturating_add(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+    }
+
+    fn relative(&mut self) {
+        self.relative = true;
+    }
+}
+

@@ -19,89 +19,6 @@ struct Build<'m, 'a> {
     flows: HashMap<Option<usize>, Vec<(usize, usize)>>,
 }
 
-pub(super) fn page(model: &mut Model<'_>, shown: &mut Shown) -> Result<Page, Error> {
-    hide_contents(model, shown);
-    let mut by_process: HashMap<Option<usize>, Vec<usize>> = HashMap::new();
-    for (at, node) in model.raw.nodes.iter().enumerate() {
-        let is_drawn =
-            matches!(node.origin, Origin::Step | Origin::Boundary | Origin::DataObjectReference | Origin::DataStoreReference | Origin::Annotation);
-        if is_drawn && node.inside.parent.is_none() {
-            by_process.entry(node.inside.process).or_default().push(at);
-        }
-    }
-    let flows = flows_by_process(model, &by_process);
-    let mut build = Build { model, page: Page::default(), ends: HashMap::new(), flows };
-    for at in 0..build.model.raw.participants.len() {
-        let process = build.model.shows.get(at).copied().flatten();
-        let Some((label, many)) = build.model.participant(at) else { continue };
-        let pool = build.pool(label, many, process, shown)?;
-        build.ends.insert(Thing::Participant(at), End::Pool(pool));
-        shown.things.insert(Thing::Participant(at));
-        let nodes = process.and_then(|process| by_process.remove(&Some(process))).unwrap_or_default();
-        build.area(Some(pool), process, &nodes, shown)?;
-    }
-    for process in 0..build.model.raw.processes.len() {
-        if build.model.shows.contains(&Some(process)) {
-            continue;
-        }
-        let nodes = by_process.remove(&Some(process)).unwrap_or_default();
-        let has_lanes = build.model.raw.processes.get(process).is_some_and(|process| !process.lanes.is_empty());
-        let pool = if has_lanes {
-            let Some(label) = build.model.pool_of_process(process, shown) else { continue };
-            Some(build.pool(label, false, Some(process), shown)?)
-        } else {
-            None
-        };
-        build.area(pool, Some(process), &nodes, shown)?;
-    }
-    // The annotations of a collaboration, which are in no process.
-    build.area(None, None, &by_process.remove(&None).unwrap_or_default(), shown)?;
-    build.links(shown)?;
-    if !build.page.areas.is_empty() {
-        build.model.raw.notes.add(class::LAYOUT_MADE, "no diagram");
-    }
-    Ok(build.page)
-}
-
-/// Counts each sub-process that holds something, drawn closed, and takes what it holds out of what is told to be missing.
-fn hide_contents(model: &mut Model<'_>, shown: &mut Shown) {
-    let mut holders = HashSet::new();
-    let mut hide = |thing: Thing, inside: Inside| {
-        if let Some(parent) = inside.parent {
-            holders.insert(parent);
-            shown.things.insert(thing);
-        }
-    };
-    model.raw.nodes.iter().enumerate().for_each(|(at, node)| hide(Thing::Node(at), node.inside));
-    model.raw.flows.iter().enumerate().for_each(|(at, flow)| hide(Thing::Flow(at), flow.inside));
-    let mut holders: Vec<usize> = holders.into_iter().collect();
-    holders.sort_unstable();
-    for holder in holders {
-        if let Some(node) = model.raw.nodes.get(holder).filter(|node| node.inside.parent.is_none()) {
-            model.raw.notes.add(class::SUBPROCESS_CONTENT_HIDDEN, node.id);
-        }
-    }
-}
-
-/// The sequence flows between two of the nodes that one process draws, each as the nodes it joins, by the process. They are sorted in one look at the file, however many processes it has.
-///
-/// A flow from an event on an activity counts as one from the activity, at its place in the file, so that what it leads to comes after the activity.
-fn flows_by_process(model: &Model<'_>, drawn: &HashMap<Option<usize>, Vec<usize>>) -> HashMap<Option<usize>, Vec<(usize, usize)>> {
-    let homes: HashMap<usize, Option<usize>> = drawn.iter().flat_map(|(process, nodes)| nodes.iter().map(|at| (*at, *process))).collect();
-    let mut found: HashMap<Option<usize>, Vec<(usize, usize)>> = HashMap::new();
-    for (flow, sides) in model.raw.flows.iter().zip(&model.sides) {
-        let Some(sides) = sides.as_ref().filter(|_| matches!(flow.sort, Sort::Sequence { .. })) else { continue };
-        let (Some(Thing::Node(from)), Some(Thing::Node(to))) = (sides.from.first(), sides.to.first()) else { continue };
-        let Some(home) = homes.get(to) else { continue };
-        let activity = model.attached.get(*from).copied().flatten().filter(|activity| homes.get(activity) == Some(home));
-        let from = activity.unwrap_or(*from);
-        if homes.get(&from) == Some(home) {
-            found.entry(*home).or_default().push((from, *to));
-        }
-    }
-    found
-}
-
 impl Build<'_, '_> {
     /// Adds a pool with the lanes of `process`, or with one that has no name. → its place in the page's list.
     fn pool(&mut self, label: Label, many: bool, process: Option<usize>, shown: &mut Shown) -> Result<usize, Error> {
@@ -210,6 +127,89 @@ impl Build<'_, '_> {
         }
         Ok(())
     }
+pub(super) fn page(model: &mut Model<'_>, shown: &mut Shown) -> Result<Page, Error> {
+    hide_contents(model, shown);
+    let mut by_process: HashMap<Option<usize>, Vec<usize>> = HashMap::new();
+    for (at, node) in model.raw.nodes.iter().enumerate() {
+        let is_drawn =
+            matches!(node.origin, Origin::Step | Origin::Boundary | Origin::DataObjectReference | Origin::DataStoreReference | Origin::Annotation);
+        if is_drawn && node.inside.parent.is_none() {
+            by_process.entry(node.inside.process).or_default().push(at);
+        }
+    }
+    let flows = flows_by_process(model, &by_process);
+    let mut build = Build { model, page: Page::default(), ends: HashMap::new(), flows };
+    for at in 0..build.model.raw.participants.len() {
+        let process = build.model.shows.get(at).copied().flatten();
+        let Some((label, many)) = build.model.participant(at) else { continue };
+        let pool = build.pool(label, many, process, shown)?;
+        build.ends.insert(Thing::Participant(at), End::Pool(pool));
+        shown.things.insert(Thing::Participant(at));
+        let nodes = process.and_then(|process| by_process.remove(&Some(process))).unwrap_or_default();
+        build.area(Some(pool), process, &nodes, shown)?;
+    }
+    for process in 0..build.model.raw.processes.len() {
+        if build.model.shows.contains(&Some(process)) {
+            continue;
+        }
+        let nodes = by_process.remove(&Some(process)).unwrap_or_default();
+        let has_lanes = build.model.raw.processes.get(process).is_some_and(|process| !process.lanes.is_empty());
+        let pool = if has_lanes {
+            let Some(label) = build.model.pool_of_process(process, shown) else { continue };
+            Some(build.pool(label, false, Some(process), shown)?)
+        } else {
+            None
+        };
+        build.area(pool, Some(process), &nodes, shown)?;
+    }
+    // The annotations of a collaboration, which are in no process.
+    build.area(None, None, &by_process.remove(&None).unwrap_or_default(), shown)?;
+    build.links(shown)?;
+    if !build.page.areas.is_empty() {
+        build.model.raw.notes.add(class::LAYOUT_MADE, "no diagram");
+    }
+    Ok(build.page)
+}
+
+/// Counts each sub-process that holds something, drawn closed, and takes what it holds out of what is told to be missing.
+fn hide_contents(model: &mut Model<'_>, shown: &mut Shown) {
+    let mut holders = HashSet::new();
+    let mut hide = |thing: Thing, inside: Inside| {
+        if let Some(parent) = inside.parent {
+            holders.insert(parent);
+            shown.things.insert(thing);
+        }
+    };
+    model.raw.nodes.iter().enumerate().for_each(|(at, node)| hide(Thing::Node(at), node.inside));
+    model.raw.flows.iter().enumerate().for_each(|(at, flow)| hide(Thing::Flow(at), flow.inside));
+    let mut holders: Vec<usize> = holders.into_iter().collect();
+    holders.sort_unstable();
+    for holder in holders {
+        if let Some(node) = model.raw.nodes.get(holder).filter(|node| node.inside.parent.is_none()) {
+            model.raw.notes.add(class::SUBPROCESS_CONTENT_HIDDEN, node.id);
+        }
+    }
+}
+
+/// The sequence flows between two of the nodes that one process draws, each as the nodes it joins, by the process. They are sorted in one look at the file, however many processes it has.
+///
+/// A flow from an event on an activity counts as one from the activity, at its place in the file, so that what it leads to comes after the activity.
+fn flows_by_process(model: &Model<'_>, drawn: &HashMap<Option<usize>, Vec<usize>>) -> HashMap<Option<usize>, Vec<(usize, usize)>> {
+    let homes: HashMap<usize, Option<usize>> = drawn.iter().flat_map(|(process, nodes)| nodes.iter().map(|at| (*at, *process))).collect();
+    let mut found: HashMap<Option<usize>, Vec<(usize, usize)>> = HashMap::new();
+    for (flow, sides) in model.raw.flows.iter().zip(&model.sides) {
+        let Some(sides) = sides.as_ref().filter(|_| matches!(flow.sort, Sort::Sequence { .. })) else { continue };
+        let (Some(Thing::Node(from)), Some(Thing::Node(to))) = (sides.from.first(), sides.to.first()) else { continue };
+        let Some(home) = homes.get(to) else { continue };
+        let activity = model.attached.get(*from).copied().flatten().filter(|activity| homes.get(activity) == Some(home));
+        let from = activity.unwrap_or(*from);
+        if homes.get(&from) == Some(home) {
+            found.entry(*home).or_default().push((from, *to));
+        }
+    }
+    found
+}
+
 }
 
 /// Whether a side of a flow is another flow.

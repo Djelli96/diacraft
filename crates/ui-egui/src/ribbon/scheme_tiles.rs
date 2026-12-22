@@ -35,38 +35,11 @@ const GAP: f32 = 6.0;
 /// The width the sub-menus have for their tiles, in points.
 pub(super) const WIDTH: f32 = COLUMNS as f32 * MENU_TILE.x + (COLUMNS as f32 - 1.0) * GAP + 16.0;
 
-/// Which tiles a menu with this body holds.
-pub(super) fn kind_of(body: Body) -> Option<ListKind> {
-    match body {
-        Body::ThemeEffects => Some(ListKind::Effects),
-        Body::ThemeConnectors => Some(ListKind::Connectors),
-        _ => None,
-    }
-}
-
 /// What the pictures are made from. The parts and the master are held, so that one that was replaced is never taken for the one before it.
 struct Source {
     numbers: [u32; 7],
     parts: Vec<Arc<Theme>>,
     set: Option<Arc<Master>>,
-}
-
-impl Source {
-    fn of(doc: &Document, page: u32) -> Option<Source> {
-        let numbers = schemes::selection_of(doc, page)?.numbers();
-        let set = schemes::set_of_page(doc, page).and_then(|set| doc.masters.iter().find(|m| m.id == set.master).map(Arc::clone));
-        Some(Source { numbers, parts: doc.themes.iter().map(Arc::clone).collect(), set })
-    }
-
-    fn same(&self, other: &Source) -> bool {
-        let set = match (&self.set, &other.set) {
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-            (a, b) => a.is_none() && b.is_none(),
-        };
-        set && self.numbers == other.numbers
-            && self.parts.len() == other.parts.len()
-            && self.parts.iter().zip(&other.parts).all(|(a, b)| Arc::ptr_eq(a, b))
-    }
 }
 
 /// What the window keeps of the tiles.
@@ -84,19 +57,31 @@ pub struct SchemeTiles {
     made: u64,
 }
 
-/// The picture of a sample drawing, as large as a tile of `pixels` across holds it, or `None` when it could not be drawn.
-fn draw(ctx: &Context, renderer: &mut Renderer, sample: &Document, pixels: u32, name: String) -> Option<TextureHandle> {
-    let page = sample.first_foreground_page()?.id;
-    let (width, height) = page_paper_size(sample, page)?;
-    let across = f64::from(pixels);
-    let down = across * f64::from(MENU_TILE.y) / f64::from(MENU_TILE.x);
-    let view = View::fit_page(sample, page, (across / width).min(down / height))?;
-    let rendered = renderer.render(sample, page, &view);
-    let size = [usize::try_from(rendered.width).ok()?, usize::try_from(rendered.height).ok()?];
-    if rendered.rgba_premul.len() != size[0].checked_mul(size[1])?.checked_mul(4)? {
-        return None;
+/// One tile to draw.
+struct Tile<'a> {
+    /// The element's name, for tests and agents.
+    element: String,
+    name: &'a str,
+    picture: Option<TextureHandle>,
+    /// Whether it is the scheme the page has.
+    current: bool,
+    enabled: bool,
+impl Source {
+    fn of(doc: &Document, page: u32) -> Option<Source> {
+        let numbers = schemes::selection_of(doc, page)?.numbers();
+        let set = schemes::set_of_page(doc, page).and_then(|set| doc.masters.iter().find(|m| m.id == set.master).map(Arc::clone));
+        Some(Source { numbers, parts: doc.themes.iter().map(Arc::clone).collect(), set })
     }
-    Some(ctx.load_texture(name, ColorImage::from_rgba_premultiplied(size, &rendered.rgba_premul), TextureOptions::LINEAR))
+
+    fn same(&self, other: &Source) -> bool {
+        let set = match (&self.set, &other.set) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        set && self.numbers == other.numbers
+            && self.parts.len() == other.parts.len()
+            && self.parts.iter().zip(&other.parts).all(|(a, b)| Arc::ptr_eq(a, b))
+    }
 }
 
 impl DiacraftApp {
@@ -145,15 +130,30 @@ impl DiacraftApp {
     }
 }
 
-/// One tile to draw.
-struct Tile<'a> {
-    /// The element's name, for tests and agents.
-    element: String,
-    name: &'a str,
-    picture: Option<TextureHandle>,
-    /// Whether it is the scheme the page has.
-    current: bool,
-    enabled: bool,
+/// Which tiles a menu with this body holds.
+pub(super) fn kind_of(body: Body) -> Option<ListKind> {
+    match body {
+        Body::ThemeEffects => Some(ListKind::Effects),
+        Body::ThemeConnectors => Some(ListKind::Connectors),
+        _ => None,
+    }
+}
+
+/// The picture of a sample drawing, as large as a tile of `pixels` across holds it, or `None` when it could not be drawn.
+fn draw(ctx: &Context, renderer: &mut Renderer, sample: &Document, pixels: u32, name: String) -> Option<TextureHandle> {
+    let page = sample.first_foreground_page()?.id;
+    let (width, height) = page_paper_size(sample, page)?;
+    let across = f64::from(pixels);
+    let down = across * f64::from(MENU_TILE.y) / f64::from(MENU_TILE.x);
+    let view = View::fit_page(sample, page, (across / width).min(down / height))?;
+    let rendered = renderer.render(sample, page, &view);
+    let size = [usize::try_from(rendered.width).ok()?, usize::try_from(rendered.height).ok()?];
+    if rendered.rgba_premul.len() != size[0].checked_mul(size[1])?.checked_mul(4)? {
+        return None;
+    }
+    Some(ctx.load_texture(name, ColorImage::from_rgba_premultiplied(size, &rendered.rgba_premul), TextureOptions::LINEAR))
+}
+
 }
 
 /// Draws `tile` and its caption in `cell`, and says what the pointer did on it. The picture is the document's; the outline, the hover and quiet

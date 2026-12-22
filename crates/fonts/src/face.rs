@@ -31,29 +31,16 @@ const MAX_NAME_CHARS: usize = 256;
 /// that only decides between the first of the records and one that names no language, in a font that has no English name.
 const LANGUAGE_TAG_PREFIX: usize = 6;
 
-/// Where a face's bytes live.
-#[derive(Clone)]
-pub(crate) enum FontBytes {
-    Static(&'static [u8]),
-    Shared(Arc<Vec<u8>>),
-}
-
-impl FontBytes {
     fn get(&self) -> &[u8] {
-        match self {
-            FontBytes::Static(b) => b,
-            FontBytes::Shared(b) => b.as_slice(),
-        }
-    }
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
-    /// The same bytes as the font reader's data. It shares them: nothing is copied.
-    pub(crate) fn blob(&self) -> Blob {
-        match self {
-            FontBytes::Static(b) => Blob::Static(b),
-            FontBytes::Shared(b) => Blob::Shared(b.clone()),
-        }
-    }
-}
+/// The tables that hold pictures of glyphs, which the renderer does not draw: bitmaps and colour layers ([`Face::has_pictures`]).
+const PICTURE_TABLES: [[u8; 4]; 5] = [*b"sbix", *b"CBDT", *b"EBDT", *b"COLR", *b"SVG "];
+
+/// The units per em the `head` table of a font may state: the range the OpenType specification gives. The reader reads a number outside it
+/// as 1000 (what HarfBuzz does), so the em the face measures by and the em the shaper and the reader's own metrics use would differ.
+const UPEM_RANGE: std::ops::RangeInclusive<u16> = 16..=16_384;
+
 
 /// The recommended size and offset of raised or lowered letters, as shares of the em, from the `OS/2` table.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -82,49 +69,6 @@ pub struct ShapedGlyph {
     pub x_advance: i32,
     pub x_offset: i32,
     pub y_offset: i32,
-}
-
-/// How to shape one stretch of text.
-#[derive(Clone, Copy, Debug)]
-pub struct ShapeParams<'a> {
-    /// Right to left: an odd bidi level. The glyphs come back in visual order.
-    pub rtl: bool,
-    /// The script, or `None` to let the shaper guess it from the text.
-    pub script: Option<ScriptTag>,
-    /// A BCP 47 language, or `None` for the script's default.
-    pub language: Option<&'a str>,
-    /// Draw at nominal advances: no kerning and no optional ligatures. A line's width is then the sum of its characters'
-    /// advances, which is what measured. A shaper's required forms, a mark's place and a
-    /// script's joining stay on.
-    pub nominal: bool,
-}
-
-impl Default for ShapeParams<'_> {
-    fn default() -> Self {
-        ShapeParams { rtl: false, script: None, language: None, nominal: true }
-    }
-}
-
-/// The features a nominal shaping turns off.
-fn nominal_features() -> [Feature; 4] {
-    [b"kern", b"liga", b"clig", b"calt"].map(|t| Feature::new(Tag::new(t), 0, ..))
-}
-
-static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-
-/// The tables that hold pictures of glyphs, which the renderer does not draw: bitmaps and colour layers ([`Face::has_pictures`]).
-const PICTURE_TABLES: [[u8; 4]; 5] = [*b"sbix", *b"CBDT", *b"EBDT", *b"COLR", *b"SVG "];
-
-/// Runs `f` on font data, and gives `None` if it panics.
-///
-/// `read-fonts` and `harfrust` bounds-check what they read, but a damaged font has made one of them panic (`read-fonts` 0.41.0,
-/// in the `glyf` reader, on a glyph with no points), and a drawing must not be lost to a bad font file on the machine. So every
-/// call into them from here is contained, and a face that fails answers as a face with nothing in it: no glyph, no outline. The
-/// panic message reaches standard error through the panic hook, once: [`Face`] stops calling a font that panicked (see
-/// [`Face::is_broken`]). On `wasm32` a panic aborts and nothing can catch it, so there only faces the shell chooses to add can
-/// reach this.
-pub(crate) fn contained<T>(f: impl FnOnce() -> T) -> Option<T> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
 }
 
 struct FaceInner {
@@ -162,18 +106,6 @@ struct FaceInner {
 #[derive(Clone)]
 pub struct Face(Arc<FaceInner>);
 
-impl std::fmt::Debug for Face {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Face({} {})", self.0.family, self.0.style)
-    }
-}
-
-impl PartialEq for Face {
-    fn eq(&self, other: &Face) -> bool {
-        self.0.id == other.0.id
-    }
-}
-
 /// What a `name` record says of its language, as far as choosing a name goes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RecordLanguage {
@@ -182,138 +114,6 @@ enum RecordLanguage {
     Other,
     /// No language the table can name, or a tag that is not ASCII.
     Unsaid,
-}
-
-/// The language of `record`: by its language id, or by the tag of a version 1 table that a high id points at, of which
-/// [`LANGUAGE_TAG_PREFIX`] characters are read.
-fn language_of(table: &Name<'_>, record: &NameRecord, strings: FontData<'_>) -> RecordLanguage {
-    let id = record.language_id();
-    if table.version() == 1 && id >= 0x8000 {
-        let tag = table.lang_tag_record().and_then(|tags| tags.get(usize::from(id - 0x8000)));
-        let Some(tag) = tag.and_then(|tag| tag.lang_tag(strings).ok()) else { return RecordLanguage::Unsaid };
-        crate::work::language_tag();
-        let mut head = [0u8; LANGUAGE_TAG_PREFIX];
-        let mut len = 0;
-        for c in tag.chars().take(LANGUAGE_TAG_PREFIX) {
-            crate::work::language_tag_char();
-            match (u8::try_from(c), head.get_mut(len)) {
-                (Ok(byte), Some(slot)) if byte.is_ascii() => *slot = byte,
-                _ => return RecordLanguage::Unsaid,
-            }
-            len += 1;
-        }
-        return language_of_tag(head.get(..len).unwrap_or_default());
-    }
-    language_id_to_bcp47(record.platform_id(), id).map_or(RecordLanguage::Unsaid, |tag| language_of_tag(tag.as_bytes()))
-}
-
-fn language_of_tag(tag: &[u8]) -> RecordLanguage {
-    match tag {
-        b"en-US" => RecordLanguage::UsEnglish,
-        b"en" => RecordLanguage::English,
-        _ => RecordLanguage::Other,
-    }
-}
-
-/// The string `table` has for name `id` in English, else its first: the choice the reader's own `english_or_first` makes (US English,
-/// then English, then a record that names no language, then the first of the records), over the records of this id that the reader can
-/// decode, which a record in an encoding it doesn't know is not.
-fn english_or_first<'a>(table: &Name<'a>, strings: FontData<'a>, id: NameId) -> Option<NameString<'a>> {
-    let mut best: Option<(u8, NameString<'a>)> = None;
-    let records = table.name_record().iter().filter(|record| record.name_id() == id);
-    let decodable = records
-        .filter(|record| Encoding::new(record.platform_id(), record.encoding_id()) != Encoding::Unknown)
-        .filter_map(|record| Some((record, record.string(strings).ok()?)));
-    for (index, (record, string)) in decodable.enumerate() {
-        let rank = match language_of(table, record, strings) {
-            RecordLanguage::UsEnglish => return Some(string),
-            RecordLanguage::English => 3,
-            RecordLanguage::Unsaid => 2,
-            RecordLanguage::Other if index == 0 => 1,
-            RecordLanguage::Other => continue,
-        };
-        if best.as_ref().is_none_or(|(r, _)| rank > *r) {
-            best = Some((rank, string));
-        }
-    }
-    best.map(|(_, string)| string)
-}
-
-fn name_of(font: &Font, ids: &[NameId]) -> Option<String> {
-    let table = font.tables().name().ok()?;
-    let strings = table.string_data();
-    ids.iter().find_map(|id| {
-        let s: String = english_or_first(&table, strings, *id)?.chars().take(MAX_NAME_CHARS).collect();
-        let s = s.trim().to_owned();
-        (!s.is_empty()).then_some(s)
-    })
-}
-
-/// A face's typographic family and subfamily, falling back to the legacy pair.
-pub(crate) fn face_names(font: &Font) -> Option<(String, String)> {
-    let family = name_of(font, &[NameId::TYPOGRAPHIC_FAMILY_NAME, NameId::FAMILY_NAME])?;
-    let style = name_of(font, &[NameId::TYPOGRAPHIC_SUBFAMILY_NAME, NameId::SUBFAMILY_NAME]).unwrap_or_else(|| "Regular".to_owned());
-    Some((family, style))
-}
-
-/// The legacy family (name ID 1), when it differs from the typographic one: documents may name a face that way.
-pub(crate) fn legacy_family(font: &Font, family: &str) -> Option<String> {
-    let legacy = name_of(font, &[NameId::FAMILY_NAME])?;
-    (!legacy.eq_ignore_ascii_case(family)).then_some(legacy)
-}
-
-/// The units per em the `head` table of a font may state: the range the OpenType specification gives. The reader reads a number outside it
-/// as 1000 (what HarfBuzz does), so the em the face measures by and the em the shaper and the reader's own metrics use would differ.
-const UPEM_RANGE: std::ops::RangeInclusive<u16> = 16..=16_384;
-
-/// The units per em of `font` if it can be a face, and `None` if it can't: it is not an `sfnt` font (the reader also takes a Type 1 or a
-/// bare CFF font, which have no `head`), or its `head` table is missing or states an em outside 16 to 16,384, or its `maxp` table is
-/// missing or states no glyphs. The catalogue asks the same of a font it lists, whether it got the font from a file or from bytes.
-///
-/// The number is the one the `head` table states, which is also the one the reader and the shaper use, since it is in range.
-///
-/// The glyph count is asked because the reader limits what it reads by it: a font without one has a character map that maps nothing, and
-/// glyphs that are zero wide. Such a font would be a face that covers no character and measures nothing, silently, so it is refused as a
-/// font with no `head` is. The em is asked because the reader answers a half em (the width of a glyph it cannot measure) in the em it
-/// clamped to 1000, and a face that divided it by the em the table states, 8, would measure it 62 ems wide.
-pub(crate) fn face_upem(font: &Font) -> Option<u16> {
-    if !matches!(font.kind(), Kind::Sfnt(..)) || font.num_glyphs() == 0 {
-        return None;
-    }
-    Some(font.metrics().raw_units_per_em).filter(|upem| UPEM_RANGE.contains(upem))
-}
-
-/// A length in font units as a share of the em.
-fn share(v: F48Dot16, upem: f64) -> f64 {
-    v.to_f64() / upem
-}
-
-/// The `OS/2` raised and lowered boxes. A table that holds 0 for the size says nothing, so it counts as absent.
-fn script_boxes(font: &Font, upem: f64) -> (Option<ScriptBox>, Option<ScriptBox>) {
-    let style = font.style_metrics();
-    let make = |m: Option<skrifa::font::metrics::ScriptMetrics>| {
-        let m = m.filter(|m| m.y_size > F48Dot16::ZERO)?;
-        Some(ScriptBox { size: share(m.y_size, upem), offset: share(m.y_offset, upem) })
-    };
-    (make(style.subscript), make(style.superscript))
-}
-
-fn stroke(d: Option<skrifa::font::metrics::Decoration>, upem: f64) -> Option<Stroke> {
-    let d = d?;
-    let (top, thickness) = (share(d.position, upem), share(d.thickness, upem));
-    (top.is_finite() && thickness.is_finite() && thickness > 0.0 && thickness < 0.5 && top.abs() < 2.0).then_some(Stroke { top, thickness })
-}
-
-/// The weight and slant a face declares: the `OS/2` class, else its style name.
-pub(crate) fn declared_style(font: &Font, style: &str) -> (u16, bool) {
-    let attrs = font.default_attributes();
-    let s = style.to_ascii_lowercase();
-    let italic = !matches!(attrs.style, Style::Normal) || s.contains("italic") || s.contains("oblique");
-    let named = if s.contains("bold") || s.contains("black") || s.contains("heavy") { 700.0 } else { 400.0 };
-    let from_table = attrs.weight.value();
-    // A face whose table says 400 (the default when `OS/2` is absent) but whose name says Bold is bold.
-    let weight = if (from_table - 400.0).abs() < f32::EPSILON { named } else { from_table };
-    (weight.clamp(1.0, 1000.0) as u16, italic)
 }
 
 impl Face {
@@ -540,66 +340,12 @@ impl Face {
         got
     }
 
-    /// Runs `f` as every read of the font's tables is run: contained, a panic setting the face aside, and nothing run at all on a face
-    /// already set aside. For tests of what such a panic does to a face and to a layout, since the reader this crate uses has no known
-    /// panic to provoke with a damaged font (`read-fonts` 0.41.0 had one). The panic is raised outside the reader; see
-    /// [`Face::with_table_watch`] for one raised inside it.
     #[cfg(feature = "test-support")]
     #[doc(hidden)]
-    pub fn guarded_read<T>(&self, f: impl FnOnce() -> T) -> Option<T> {
-        self.guard(f)
-    }
-
-    /// A face of the font in `bytes`, a plain font and not a collection (`None` for a `ttcf` header), whose tables reach the reader through
-    /// a function, which calls `on_table` with the tag each time the reader first asks for a table, before it hands the table over. A test that makes
-    /// `on_table` panic for one tag raises the panic inside the reader, in the middle of the read that asked for that table, which is
-    /// where a damaged font would raise one: the face's containment is then tried on a real read. `None` if `bytes` is no face, or if
-    /// `on_table` panics while the face is being made. Only [`Face::data`] still holds the whole file.
     #[cfg(feature = "test-support")]
     #[doc(hidden)]
-    pub fn with_table_watch(bytes: Vec<u8>, on_table: impl Fn([u8; 4]) + Send + Sync + 'static) -> Option<Face> {
-        use std::ops::Range;
-
-        /// A table of the file, which the reader holds as bytes.
-        struct Slice {
-            file: Arc<Vec<u8>>,
-            range: Range<usize>,
-        }
-        impl AsRef<[u8]> for Slice {
-            fn as_ref(&self) -> &[u8] {
-                self.file.get(self.range.clone()).unwrap_or_default()
-            }
-        }
-
-        if bytes.starts_with(b"ttcf") {
-            return None;
-        }
-        let be = |at: usize, len: usize| bytes.get(at..at.checked_add(len)?);
-        let count = be(4, 2).and_then(|b| b.try_into().ok()).map(u16::from_be_bytes)?;
-        let mut tables: Vec<([u8; 4], Range<usize>)> = Vec::new();
-        for i in 0..usize::from(count) {
-            let rec = 12usize.checked_add(i.checked_mul(16)?)?;
-            let tag: [u8; 4] = be(rec, 4)?.try_into().ok()?;
-            let offset = usize::try_from(u32::from_be_bytes(be(rec.checked_add(8)?, 4)?.try_into().ok()?)).ok()?;
-            let len = usize::try_from(u32::from_be_bytes(be(rec.checked_add(12)?, 4)?.try_into().ok()?)).ok()?;
-            tables.push((tag, offset..offset.checked_add(len)?));
-        }
-        let file = Arc::new(bytes);
         let lookup: Arc<dyn Fn(Tag) -> Option<Blob> + Send + Sync> = {
-            let file = file.clone();
-            Arc::new(move |tag: Tag| {
-                let tag = tag.to_be_bytes();
-                on_table(tag);
-                let range = tables.iter().find(|(t, _)| *t == tag)?.1.clone();
                 Some(Blob::Shared(Arc::new(Slice { file: file.clone(), range })))
-            })
-        };
-        contained(|| {
-            let font = Font::new(lookup, 0)?;
-            Face::from_font(FontBytes::Shared(file), 0, font)
-        })
-        .flatten()
-    }
 
     fn font(&self) -> Option<&Font> {
         self.0.font.as_ref()
@@ -783,172 +529,12 @@ impl Face {
     }
 }
 
-/// What a glyph's outline is.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Outline {
-    /// The contours to fill. They may enclose no area: see [`Outline::has_ink`].
-    Drawn(BezPath),
-    /// The glyph exists and has nothing to draw: a space, or the missing-glyph box of a face that has none.
-    Blank,
-    /// The glyph could not be read: the face has no outline for this number, or its tables are damaged. A drawing is wrong here.
-    Broken,
-}
-
 /// The most table tags [`Face::table_tags`] lists. The directory's count is 16 bits; no real font has more than a few dozen.
 pub const MAX_LISTED_TABLES: usize = 512;
-
-/// The least area, in square font units, one contour must enclose for its glyph to put ink on the page ([`Outline::has_ink`]). A contour of
-/// one point, of two, or of points on one line encloses none, and a renderer fills it with nothing. A sixty-fourth of a square font unit,
-/// the finest step of a glyph's grid, is past the rounding of points that are not whole numbers on one line, and below the area of any
-/// contour a drawn glyph has.
-const MIN_INK_AREA: f64 = 1.0 / 64.0;
-
 impl Outline {
     /// Does the outline put ink on the page: is it drawn, with at least one contour that encloses an area ([`MIN_INK_AREA`]) or that a
     /// nonzero fill paints though its signed area is none ([`winds_round_a_place`]: a bow-tie's two lobes turn opposite ways)? A colour emoji
-    /// face on a Mac keeps, beside each picture, an outline of two contours of one point each at the corners of the glyph's box, to give the
-    /// glyph its box: that path is not empty, and it draws nothing. Blank and broken outlines have no ink.
-    pub fn has_ink(&self) -> bool {
-        let Outline::Drawn(path) = self else { return false };
-        let mut ink = false;
-        contour_areas_of(path, |area| {
-            ink = area.abs() >= MIN_INK_AREA;
-            !ink
-        });
-        ink || winds_round_a_place(path)
-    }
-
-    /// The area each contour encloses, in square font units, positive for a contour drawn counter-clockwise (y up), the first `most` of them:
-    /// for a diagnostic of what a glyph draws. Empty for a blank or broken outline.
-    pub fn contour_areas(&self, most: usize) -> Vec<f64> {
-        let Outline::Drawn(path) = self else { return Vec::new() };
-        let mut out = Vec::new();
-        contour_areas_of(path, |area| {
-            if out.len() < most {
-                out.push(area);
-            }
-            out.len() < most
-        });
-        out
-    }
-}
-
-/// How far to either side of an edge [`winds_round_a_place`] looks, in font units: the side of the square of [`MIN_INK_AREA`], so that
-/// the rounding of points on one line does not count.
-const INK_PROBE: f64 = 1.0 / 8.0;
-/// The most edges looked beside before [`winds_round_a_place`] answers no, and the most segments of one contour it looks at: a longer contour is not looked at.
-const MAX_INK_EDGES: usize = 64;
-const MAX_INK_SEGMENTS: usize = 4_096;
-
-/// Does some contour of `path` wind round a place, so that a nonzero fill paints it: looked for just to either side of the contour's own
-/// edges, where every region a contour paints has a boundary. What a signed area misses: a contour whose lobes turn opposite ways and cancel.
-/// The curves are looked at as they are, not as straight pieces, so that a curve drawn back over itself winds round no place.
-/// Bounded by [`MAX_INK_EDGES`] and [`MAX_INK_SEGMENTS`].
-fn winds_round_a_place(path: &BezPath) -> bool {
-    let mut contour: Vec<PathEl> = Vec::new();
-    let mut edges_left = MAX_INK_EDGES;
-    for el in path.elements() {
-        match *el {
-            PathEl::MoveTo(_) => {
-                if painted_beside(&mut contour, &mut edges_left) {
-                    return true;
-                }
-                contour.clear();
-                contour.push(*el);
-            }
-            // The contour is closed when it is looked at.
-            PathEl::ClosePath => {}
-            // After its MoveTo, one segment past the most marks a contour as too long, and no more is kept.
-            _ if (1..=MAX_INK_SEGMENTS + 1).contains(&contour.len()) => contour.push(*el),
-            _ => {}
-        }
-    }
-    painted_beside(&mut contour, &mut edges_left)
-}
-
-/// Whether the contour (a MoveTo and its segments, which this closes) winds round a place just to either side of one of its edges, up to `edges_left` edges (which it takes).
-fn painted_beside(contour: &mut Vec<PathEl>, edges_left: &mut usize) -> bool {
-    // A part of a contour, closed, is not the glyph's contour: one that was cut short is not judged.
-    if !(2..=MAX_INK_SEGMENTS + 1).contains(&contour.len()) {
-        return false;
-    }
-    contour.push(PathEl::ClosePath);
-    let closed: &[PathEl] = contour;
-    for edge in kurbo::segments(closed.iter().copied()) {
-        // The way along the edge and its length, taken round its control points, a third of the way along it, where a contour that
-        // crosses itself has no crossing in the common shapes.
-        let (along, length) = match edge {
-            PathSeg::Line(l) => (l.p1 - l.p0, (l.p1 - l.p0).hypot()),
-            PathSeg::Quad(q) => (q.deriv().eval(0.3).to_vec2(), (q.p1 - q.p0).hypot() + (q.p2 - q.p1).hypot()),
-            PathSeg::Cubic(c) => (c.deriv().eval(0.3).to_vec2(), (c.p1 - c.p0).hypot() + (c.p2 - c.p1).hypot() + (c.p3 - c.p2).hypot()),
-        };
-        let speed = along.hypot();
-        if length <= 4.0 * INK_PROBE || speed <= f64::EPSILON {
-            continue;
-        }
-        let Some(left) = edges_left.checked_sub(1) else { return false };
-        *edges_left = left;
-        let beside = edge.eval(0.3);
-        let across = Vec2::new(-along.y, along.x) * (INK_PROBE / speed);
-        if closed.winding(beside + across) != 0 || closed.winding(beside - across) != 0 {
-            return true;
-        }
-    }
-    false
-}
-
-/// Calls `each` with the signed area of each contour of `path` in turn, a contour left open being closed by a line to its start, until it
 /// answers `false`. The path's own bounds hold its length ([`MAX_PATH_ELEMENTS`]) and its points ([`MAX_COORD`]), so the sums are finite.
-fn contour_areas_of(path: &BezPath, mut each: impl FnMut(f64) -> bool) {
-    let (mut start, mut at, mut area, mut open) = (Point::ZERO, Point::ZERO, 0.0f64, false);
-    for el in path.elements() {
-        match *el {
-            PathEl::MoveTo(p) => {
-                if open && !each(area + Line::new(at, start).signed_area()) {
-                    return;
-                }
-                (start, at, area, open) = (p, p, 0.0, true);
-            }
-            PathEl::LineTo(p) => {
-                area += Line::new(at, p).signed_area();
-                (at, open) = (p, true);
-            }
-            PathEl::QuadTo(c, p) => {
-                area += QuadBez::new(at, c, p).signed_area();
-                (at, open) = (p, true);
-            }
-            PathEl::CurveTo(c1, c2, p) => {
-                area += CubicBez::new(at, c1, c2, p).signed_area();
-                (at, open) = (p, true);
-            }
-            PathEl::ClosePath => {
-                if open && !each(area + Line::new(at, start).signed_area()) {
-                    return;
-                }
-                (at, area, open) = (start, 0.0, false);
-            }
-        }
-    }
-    if open {
-        each(area + Line::new(at, start).signed_area());
-    }
-}
-
-/// The most path elements one glyph may make. One simple outline has at most 65,535 points and so at most three elements a point (a move,
-/// a segment and a close, if every point were a contour of its own), 196,605; a composite of the `glyf` table is held to 65,536 points
-/// by the reader. A variable composite is held only to 2,048 references, each of which can draw a whole outline of its own into the pen:
-/// 2,047 references to one outline of 65,535 points are 134 million elements, about 7.5 GB, in one call. Four times 65,536 lets through
-/// any one outline and a composite of a few; the path of a glyph at the limit is 15 MB.
-const MAX_PATH_ELEMENTS: usize = 4 * 65_536;
-
-/// The largest coordinate, in font units, a point of a glyph may have: 64 ems of the largest em a face has (16,384). Composite
-/// transforms multiply (a scale of up to 32 at each of 64 levels), and a point past this, or past what 32 bits hold, is not a glyph any
-/// drawing can use: it would be infinity, or not a number, or a path so far from its box that flattening it never ends.
-const MAX_COORD: f32 = 1_048_576.0;
-
-/// Collects a glyph's outline into a `kurbo` path, y up, as the font has it, and stops collecting when the glyph is more than
-/// [`MAX_PATH_ELEMENTS`] elements or has a point that is not a number or is past [`MAX_COORD`]: the glyph is then `spoiled`, what was
-/// collected is let go, and the draw is left to finish without keeping anything.
 struct PathPen {
     path: BezPath,
     spoiled: bool,
@@ -956,48 +542,160 @@ struct PathPen {
 
 impl PathPen {
     fn new() -> PathPen {
-        PathPen { path: BezPath::new(), spoiled: false }
-    }
-
-    /// May a command with these coordinates be kept? A command that may not spoils the glyph.
-    fn keeps(&mut self, coordinates: &[f32]) -> bool {
-        if self.spoiled {
-            return false;
-        }
-        if self.path.elements().len() >= MAX_PATH_ELEMENTS || coordinates.iter().any(|c| !c.is_finite() || c.abs() > MAX_COORD) {
-            self.spoiled = true;
-            self.path = BezPath::new();
-            return false;
-        }
-        crate::work::path_elements_held(self.path.elements().len() + 1);
-        true
+impl std::fmt::Debug for Face {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Face({} {})", self.0.family, self.0.style)
     }
 }
 
-impl PathSink for PathPen {
-    fn move_to(&mut self, x: f32, y: f32) {
-        if self.keeps(&[x, y]) {
-            self.path.move_to((f64::from(x), f64::from(y)));
-        }
-    }
-    fn line_to(&mut self, x: f32, y: f32) {
-        if self.keeps(&[x, y]) {
-            self.path.line_to((f64::from(x), f64::from(y)));
-        }
-    }
-    fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
-        if self.keeps(&[cx0, cy0, x, y]) {
-            self.path.quad_to((f64::from(cx0), f64::from(cy0)), (f64::from(x), f64::from(y)));
-        }
-    }
-    fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
-        if self.keeps(&[cx0, cy0, cx1, cy1, x, y]) {
-            self.path.curve_to((f64::from(cx0), f64::from(cy0)), (f64::from(cx1), f64::from(cy1)), (f64::from(x), f64::from(y)));
-        }
-    }
-    fn close(&mut self) {
-        if self.keeps(&[]) {
-            self.path.close_path();
-        }
+impl PartialEq for Face {
+    fn eq(&self, other: &Face) -> bool {
+        self.0.id == other.0.id
     }
 }
+
+/// The features a nominal shaping turns off.
+fn nominal_features() -> [Feature; 4] {
+    [b"kern", b"liga", b"clig", b"calt"].map(|t| Feature::new(Tag::new(t), 0, ..))
+}
+
+/// Runs `f` on font data, and gives `None` if it panics.
+///
+/// `read-fonts` and `harfrust` bounds-check what they read, but a damaged font has made one of them panic (`read-fonts` 0.41.0,
+/// in the `glyf` reader, on a glyph with no points), and a drawing must not be lost to a bad font file on the machine. So every
+/// call into them from here is contained, and a face that fails answers as a face with nothing in it: no glyph, no outline. The
+/// panic message reaches standard error through the panic hook, once: [`Face`] stops calling a font that panicked (see
+/// [`Face::is_broken`]). On `wasm32` a panic aborts and nothing can catch it, so there only faces the shell chooses to add can
+/// reach this.
+pub(crate) fn contained<T>(f: impl FnOnce() -> T) -> Option<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
+}
+
+/// The language of `record`: by its language id, or by the tag of a version 1 table that a high id points at, of which
+/// [`LANGUAGE_TAG_PREFIX`] characters are read.
+fn language_of(table: &Name<'_>, record: &NameRecord, strings: FontData<'_>) -> RecordLanguage {
+    let id = record.language_id();
+    if table.version() == 1 && id >= 0x8000 {
+        let tag = table.lang_tag_record().and_then(|tags| tags.get(usize::from(id - 0x8000)));
+        let Some(tag) = tag.and_then(|tag| tag.lang_tag(strings).ok()) else { return RecordLanguage::Unsaid };
+        crate::work::language_tag();
+        let mut head = [0u8; LANGUAGE_TAG_PREFIX];
+        let mut len = 0;
+        for c in tag.chars().take(LANGUAGE_TAG_PREFIX) {
+            crate::work::language_tag_char();
+            match (u8::try_from(c), head.get_mut(len)) {
+                (Ok(byte), Some(slot)) if byte.is_ascii() => *slot = byte,
+                _ => return RecordLanguage::Unsaid,
+            }
+            len += 1;
+        }
+        return language_of_tag(head.get(..len).unwrap_or_default());
+    }
+    language_id_to_bcp47(record.platform_id(), id).map_or(RecordLanguage::Unsaid, |tag| language_of_tag(tag.as_bytes()))
+}
+
+fn language_of_tag(tag: &[u8]) -> RecordLanguage {
+    match tag {
+        b"en-US" => RecordLanguage::UsEnglish,
+        b"en" => RecordLanguage::English,
+        _ => RecordLanguage::Other,
+    }
+}
+
+/// The string `table` has for name `id` in English, else its first: the choice the reader's own `english_or_first` makes (US English,
+/// then English, then a record that names no language, then the first of the records), over the records of this id that the reader can
+/// decode, which a record in an encoding it doesn't know is not.
+fn english_or_first<'a>(table: &Name<'a>, strings: FontData<'a>, id: NameId) -> Option<NameString<'a>> {
+    let mut best: Option<(u8, NameString<'a>)> = None;
+    let records = table.name_record().iter().filter(|record| record.name_id() == id);
+    let decodable = records
+        .filter(|record| Encoding::new(record.platform_id(), record.encoding_id()) != Encoding::Unknown)
+        .filter_map(|record| Some((record, record.string(strings).ok()?)));
+    for (index, (record, string)) in decodable.enumerate() {
+        let rank = match language_of(table, record, strings) {
+            RecordLanguage::UsEnglish => return Some(string),
+            RecordLanguage::English => 3,
+            RecordLanguage::Unsaid => 2,
+            RecordLanguage::Other if index == 0 => 1,
+            RecordLanguage::Other => continue,
+        };
+        if best.as_ref().is_none_or(|(r, _)| rank > *r) {
+            best = Some((rank, string));
+        }
+    }
+    best.map(|(_, string)| string)
+}
+
+fn name_of(font: &Font, ids: &[NameId]) -> Option<String> {
+    let table = font.tables().name().ok()?;
+    let strings = table.string_data();
+    ids.iter().find_map(|id| {
+        let s: String = english_or_first(&table, strings, *id)?.chars().take(MAX_NAME_CHARS).collect();
+        let s = s.trim().to_owned();
+        (!s.is_empty()).then_some(s)
+    })
+}
+
+/// A face's typographic family and subfamily, falling back to the legacy pair.
+pub(crate) fn face_names(font: &Font) -> Option<(String, String)> {
+    let family = name_of(font, &[NameId::TYPOGRAPHIC_FAMILY_NAME, NameId::FAMILY_NAME])?;
+    let style = name_of(font, &[NameId::TYPOGRAPHIC_SUBFAMILY_NAME, NameId::SUBFAMILY_NAME]).unwrap_or_else(|| "Regular".to_owned());
+    Some((family, style))
+}
+
+/// The legacy family (name ID 1), when it differs from the typographic one: documents may name a face that way.
+pub(crate) fn legacy_family(font: &Font, family: &str) -> Option<String> {
+    let legacy = name_of(font, &[NameId::FAMILY_NAME])?;
+    (!legacy.eq_ignore_ascii_case(family)).then_some(legacy)
+}
+
+/// The units per em of `font` if it can be a face, and `None` if it can't: it is not an `sfnt` font (the reader also takes a Type 1 or a
+/// bare CFF font, which have no `head`), or its `head` table is missing or states an em outside 16 to 16,384, or its `maxp` table is
+/// missing or states no glyphs. The catalogue asks the same of a font it lists, whether it got the font from a file or from bytes.
+///
+/// The number is the one the `head` table states, which is also the one the reader and the shaper use, since it is in range.
+///
+/// The glyph count is asked because the reader limits what it reads by it: a font without one has a character map that maps nothing, and
+/// glyphs that are zero wide. Such a font would be a face that covers no character and measures nothing, silently, so it is refused as a
+/// font with no `head` is. The em is asked because the reader answers a half em (the width of a glyph it cannot measure) in the em it
+/// clamped to 1000, and a face that divided it by the em the table states, 8, would measure it 62 ems wide.
+pub(crate) fn face_upem(font: &Font) -> Option<u16> {
+    if !matches!(font.kind(), Kind::Sfnt(..)) || font.num_glyphs() == 0 {
+        return None;
+    }
+    Some(font.metrics().raw_units_per_em).filter(|upem| UPEM_RANGE.contains(upem))
+}
+
+/// A length in font units as a share of the em.
+fn share(v: F48Dot16, upem: f64) -> f64 {
+    v.to_f64() / upem
+}
+
+/// The `OS/2` raised and lowered boxes. A table that holds 0 for the size says nothing, so it counts as absent.
+fn script_boxes(font: &Font, upem: f64) -> (Option<ScriptBox>, Option<ScriptBox>) {
+    let style = font.style_metrics();
+    let make = |m: Option<skrifa::font::metrics::ScriptMetrics>| {
+        let m = m.filter(|m| m.y_size > F48Dot16::ZERO)?;
+        Some(ScriptBox { size: share(m.y_size, upem), offset: share(m.y_offset, upem) })
+    };
+    (make(style.subscript), make(style.superscript))
+}
+
+fn stroke(d: Option<skrifa::font::metrics::Decoration>, upem: f64) -> Option<Stroke> {
+    let d = d?;
+    let (top, thickness) = (share(d.position, upem), share(d.thickness, upem));
+    (top.is_finite() && thickness.is_finite() && thickness > 0.0 && thickness < 0.5 && top.abs() < 2.0).then_some(Stroke { top, thickness })
+}
+
+/// The weight and slant a face declares: the `OS/2` class, else its style name.
+pub(crate) fn declared_style(font: &Font, style: &str) -> (u16, bool) {
+    let attrs = font.default_attributes();
+    let s = style.to_ascii_lowercase();
+    let italic = !matches!(attrs.style, Style::Normal) || s.contains("italic") || s.contains("oblique");
+    let named = if s.contains("bold") || s.contains("black") || s.contains("heavy") { 700.0 } else { 400.0 };
+    let from_table = attrs.weight.value();
+    // A face whose table says 400 (the default when `OS/2` is absent) but whose name says Bold is bold.
+    let weight = if (from_table - 400.0).abs() < f32::EPSILON { named } else { from_table };
+    (weight.clamp(1.0, 1000.0) as u16, italic)
+}
+

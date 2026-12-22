@@ -27,13 +27,9 @@ Background pages are left out of the check, since their shapes show on the pages
 
 ## Fix a finding {#fix}
 
-1. Click an item. DiaCraft shows its page and selects its shape.
-2. Read **Additional Information**: why the finding matters and how to put it right.
 3. Choose the fix the pane offers:
   - **Add Alt Text** opens the Alt Text tab of the Format Shape pane for a shape, or of Page Setup for a page. See [Format shapes in the Format Shape pane](topic:format-shape#alt-text).
   - **Rename Page** opens Page Setup on Page Properties, where you type the page's name.
-  - **Edit Hyperlink** opens the Hyperlinks dialog, where you give the link a description. See [Add hyperlinks to shapes](topic:add-hyperlinks).
-
 The pane only finds and points: nothing in it changes the drawing. The fixes are made in the places they open, each a step that [Undo](cmd:edit.undo) takes back.
 
 ## When it checks {#when}

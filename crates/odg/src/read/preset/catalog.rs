@@ -1,8 +1,5 @@
 use super::builder::vis;
 use super::{BezPath, Point, Rect, Vec2};
-
-/// How a sub-path is filled. `Lighten`/`Darken` variants shade the shape's fill (3-D looking faces).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FillMode {
     Norm,
     None,
@@ -14,37 +11,11 @@ pub enum FillMode {
 
 #[derive(Clone, Debug)]
 pub struct SubPath {
-    pub path: BezPath,
-    pub fill: FillMode,
-    pub stroke: bool,
     /// Even-odd fill (holes in donuts and frames).
     pub even_odd: bool,
 }
-
-/// A draggable adjust handle (the yellow dot). `pos = origin + dir * value`; dragging projects
-/// the pointer onto `dir`. An `angle` handle instead measures the pointer's angle about `origin`
-/// (1/60 000 degree, y down, 0° at +x).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Handle {
-    pub index: usize,
-    pub pos: Point,
-    pub origin: Point,
-    pub dir: Vec2,
-    pub min: f64,
-    pub max: f64,
-    pub angle: bool,
-}
-
-impl Handle {
     pub(super) fn new(index: usize, origin: Point, dir: Vec2, value: f64, min: f64, max: f64) -> Self {
-        Handle { index, pos: origin + dir * value, origin, dir, min, max, angle: false }
-    }
-    /// An angle handle on the `rx`×`ry` ellipse around `center` at visual angle `value`.
     pub(super) fn angle(index: usize, center: Point, rx: f64, ry: f64, value: f64) -> Self {
-        let t = vis(value / 60000.0, rx, ry).to_radians();
-        let pos = Point::new(center.x + rx * t.cos(), center.y + ry * t.sin());
-        Handle { index, pos, origin: center, dir: Vec2::ZERO, min: 0.0, max: 21600000.0, angle: true }
-    }
     /// The adjust value for a pointer at `p` (shape-local space).
     pub fn value_at(&self, p: Point) -> f64 {
         if self.angle {
@@ -65,18 +36,8 @@ impl Handle {
         }
         v.clamp(self.min.min(self.max), self.max.max(self.min)).round()
     }
-}
-
-#[derive(Clone, Debug)]
-pub struct Geometry {
-    pub paths: Vec<SubPath>,
     /// Where text goes, in shape-local space.
     pub text_rect: Rect,
-    pub handles: Vec<Handle>,
-    /// Connector glue points, shape-local.
-    pub sites: Vec<Point>,
-}
-
 impl Geometry {
     /// The union outline used for hit testing and selection (all filled or stroked sub-paths).
     pub fn outline(&self) -> BezPath {
@@ -144,11 +105,6 @@ pub struct PresetInfo {
 macro_rules! p {
     ($n:literal, $l:literal, $c:ident, [$($d:expr),*]) => {
         PresetInfo { name: $n, label: $l, category: Category::$c, defaults: &[$($d as f64),*] }
-    };
-}
-
-/// Every preset we generate, in gallery order.
-pub static CATALOG: &[PresetInfo] = &[
     p!("line", "Line", Lines, []),
     p!("straightConnector1", "Arrow", Lines, []),
     p!("bentConnector3", "Connector: Elbow", Lines, [50000]),
@@ -338,11 +294,6 @@ pub static CATALOG: &[PresetInfo] = &[
     p!("actionButtonHelp", "Action Button: Help", ActionButtons, []),
     p!("actionButtonBlank", "Action Button: Custom", ActionButtons, []),
 ];
-
-pub fn info(name: &str) -> Option<&'static PresetInfo> {
-    CATALOG.iter().find(|p| p.name == name)
-}
-
 /// Whether PowerPoint joins this preset's outline with sharp (miter) corners when the line names
 /// no join (it rounds them otherwise). Observed per preset on its export: the plus, the right,
 /// up and down block arrows (not the left one), chevrons, stars from five points up, the

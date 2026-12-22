@@ -5,19 +5,6 @@
 
 use diacraft_doc::{cell_info, display_group};
 
-/// What an element under a sheet is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Holds {
-    /// The cells of sections that have one row: they stand directly under the sheet. The index's names of the sections.
-    Cells(&'static [&'static str]),
-    /// One row of the section named.
-    Row(&'static str),
-    /// One geometry section, with rows of its own.
-    Geometry,
-    /// A row of a section the model has no place for.
-    LeftOut,
-}
-
 /// The elements, with the index's sections whose cells each holds.
 const SINGLE: [(&str, &[&str]); 22] = [
     ("XForm", &["Shape Transform"]),
@@ -83,6 +70,19 @@ const GEOMETRY_CELLS: [&str; 5] = ["NoFill", "NoLine", "NoShow", "NoSnap", "NoQu
 
 /// The cells of a `Char` row that this format has and the index has no name for.
 const LEGACY_CHAR_CELLS: [&str; 6] = ["Highlight", "Locale", "LocalizeFont", "Perpendicular", "RTLText", "UseVertical"];
+
+/// What an element under a sheet is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Holds {
+    /// The cells of sections that have one row: they stand directly under the sheet. The index's names of the sections.
+    Cells(&'static [&'static str]),
+    /// One row of the section named.
+    Row(&'static str),
+    /// One geometry section, with rows of its own.
+    Geometry,
+    /// A row of a section the model has no place for.
+    LeftOut,
+}
 
 /// Whether `name` is a cell that only this format has, in the row element `element`.
 pub(crate) fn is_legacy_char_cell(element: &str, name: &str) -> bool {

@@ -40,91 +40,10 @@ const BOX_ROOM: f32 = LABEL_W + 74.0;
 const TILE: f32 = 40.0;
 const PER_ROW: usize = 4;
 
-/// Which of the two effects a control is for.
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum Of {
-    Bevel,
-    Rotation,
-}
-
-impl Of {
-    /// The window's command for the shapes selected.
     const fn command(self) -> &'static str {
-        match self {
-            Of::Bevel => "format.bevel",
-            Of::Rotation => "format.rotation3d",
-        }
-    }
-
-    /// The engine's command, for a value typed for the shapes a field showed.
     const fn engine(self) -> &'static str {
-        match self {
-            Of::Bevel => "shape.bevel",
-            Of::Rotation => "shape.rotation_3d",
-        }
-    }
-
     const fn reset_name(self) -> &'static str {
-        match self {
-            Of::Bevel => "pane.format.bevel.reset",
-            Of::Rotation => "pane.format.rotation.reset",
-        }
-    }
-}
-
-/// One of the two buttons of a number: its name among the pane's elements, its mark and what it adds.
-#[derive(Clone, Copy)]
-struct Nudge {
-    part: &'static str,
-    face: Face,
-    delta: f64,
-}
-
-const fn nudge(part: &'static str, face: Face, delta: f64) -> Nudge {
-    Nudge { part, face, delta }
-}
-
-/// The Less and More buttons of a spinner.
-const fn less_more(step: f64) -> [Nudge; 2] {
-    [nudge("down", Face::Less, -step), nudge("up", Face::More, step)]
-}
-
-/// A number of one of the two sections.
-struct Num {
-    label: &'static str,
-    /// What the buttons' names say the number is, after Less and More.
-    spoken: &'static str,
-    /// The pane's name of the field.
-    name: &'static str,
-    of: Of,
-    /// The key of the command it writes.
-    key: &'static str,
-    measure: Measure,
-    least: f64,
-    most: f64,
-    /// An angle round a circle: its buttons go past the ends to the other one.
-    wraps: bool,
-    nudges: [Nudge; 2],
-    read: fn(&EffectFields) -> f64,
-}
-
-/// A bevel's width or height.
-const fn size_row(spoken: &'static str, label: &'static str, name: &'static str, key: &'static str, read: fn(&EffectFields) -> f64) -> Num {
-    Num {
-        label,
-        spoken,
-        name,
-        of: Of::Bevel,
-        key,
-        measure: Measure::Points,
-        least: 0.0,
-        most: BEVEL_MAX_POINTS,
-        wraps: false,
-        nudges: less_more(POINT),
-        read,
-    }
-}
-
 static TOP_ROWS: [Num; 2] = [
     size_row("top bevel width", "Width", "pane.format.bevel.top.width", "top_width", |f| f.bevel.top_width),
     size_row("top bevel height", "Height", "pane.format.bevel.top.height", "top_height", |f| f.bevel.top_height),
@@ -148,23 +67,6 @@ static LIGHT_ANGLE: Num = Num {
     nudges: less_more(TURN),
     read: |f| f.bevel.lighting_angle,
 };
-
-/// An angle of the turn: its two buttons, the first adding.
-const fn turn_row(label: &'static str, name: &'static str, key: &'static str, nudges: [Nudge; 2], read: fn(&EffectFields) -> f64) -> Num {
-    Num {
-        label,
-        spoken: label,
-        name,
-        of: Of::Rotation,
-        key,
-        measure: Measure::Degrees,
-        least: 0.0,
-        most: ANGLE_MAX_DEGREES,
-        wraps: true,
-        nudges,
-        read,
-    }
-}
 
 static ROTATION_ROWS: [Num; 4] = [
     turn_row("X Rotation", "pane.format.rotation.x", "x", [nudge("left", Face::Left, TURN), nudge("right", Face::Right, -TURN)], |f| f.rotation_3d.x),
@@ -204,44 +106,6 @@ static GROUND: Num = Num {
     nudges: less_more(POINT),
     read: |f| f.rotation_3d.distance_from_ground,
 };
-
-/// Every number of the two sections.
-fn numbers() -> impl Iterator<Item = &'static Num> {
-    TOP_ROWS.iter().chain(&BOTTOM_ROWS).chain([&DEPTH_SIZE, &CONTOUR_SIZE, &LIGHT_ANGLE]).chain(&ROTATION_ROWS).chain([&GROUND])
-}
-
-/// What a value typed in a field of these sections sends: the engine's command and its parameters, or why not. `None` for a name that is no such field.
-pub(super) fn typed_3d(name: &str, text: &str) -> Option<Result<(&'static str, Value), String>> {
-    let row = numbers().find(|row| row.name == name)?;
-    Some(row.measure.typed(text, row.label).map(|value| (row.of.engine(), json!({ (row.key): value }))))
-}
-
-/// What a button writes: `delta` more than `value`, round the circle for an angle that wraps, else held to the range.
-fn stepped(row: &Num, value: f64, delta: f64) -> f64 {
-    let places = |n: f64| (n * 1.0e4).round() / 1.0e4;
-    let next = places(value + delta);
-    if row.wraps { places(next.rem_euclid(360.0)).min(row.most) } else { next.clamp(row.least, row.most) }
-}
-
-// ---- the galleries ---------------------------------------------------------------------------------------------------------------
-
-/// What a gallery's tiles show.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Art {
-    Bevel,
-    Material,
-    Light,
-}
-
-/// A gallery: its tiles by group, each `(the word the command takes, the name)`.
-struct Gallery {
-    art: Art,
-    groups: &'static [(&'static str, &'static [(&'static str, &'static str)])],
-    /// The number of a word.
-    number: fn(&str) -> Option<u8>,
-    /// What the button says for a 0 that no tile stands for.
-    zero: &'static str,
-}
 
 /// No Bevel and the ten bevels whose numbers are known, in the order of their numbers.
 const BEVELS: Gallery = Gallery {
@@ -299,22 +163,52 @@ const LIGHTS: Gallery = Gallery {
     zero: "None",
 };
 
-impl Gallery {
-    /// What the button says of the number `n`: the tile's name, the word for none, or **Custom** for a number with no tile.
     fn name_of(&self, n: u8) -> &'static str {
-        let tile = self.groups.iter().flat_map(|(_, tiles)| tiles.iter()).find(|(word, _)| (self.number)(word) == Some(n));
-        match tile {
-            Some((_, name)) => name,
-            None if n == 0 => self.zero,
-            None => "Custom",
-        }
-    }
+/// One of the two buttons of a number: its name among the pane's elements, its mark and what it adds.
+#[derive(Clone, Copy)]
+struct Nudge {
+    part: &'static str,
+    face: Face,
+    delta: f64,
 }
 
-/// A small caption over the rows of a part of a section.
-fn caption(ui: &mut Ui, t: &Tokens, words: &str, enabled: bool) {
-    ui.add_space(2.0);
-    ui.label(egui::RichText::new(words).font(theme::font(size::LABEL)).color(label_colour(t, enabled)).strong());
+/// A number of one of the two sections.
+struct Num {
+    label: &'static str,
+    /// What the buttons' names say the number is, after Less and More.
+    spoken: &'static str,
+    /// The pane's name of the field.
+    name: &'static str,
+    of: Of,
+    /// The key of the command it writes.
+    key: &'static str,
+    measure: Measure,
+    least: f64,
+    most: f64,
+    /// An angle round a circle: its buttons go past the ends to the other one.
+    wraps: bool,
+    nudges: [Nudge; 2],
+    read: fn(&EffectFields) -> f64,
+}
+
+// ---- the galleries ---------------------------------------------------------------------------------------------------------------
+
+/// What a gallery's tiles show.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Art {
+    Bevel,
+    Material,
+    Light,
+}
+struct Gallery {
+    art: Art,
+    groups: &'static [(&'static str, &'static [(&'static str, &'static str)])],
+    /// The number of a word.
+    number: fn(&str) -> Option<u8>,
+    /// What the button says for a 0 that no tile stands for.
+    zero: &'static str,
+}
+
 }
 
 impl DiacraftApp {
@@ -556,4 +450,69 @@ impl DiacraftApp {
         self.note(format!("{gallery}.{word}"), rect, true);
         resp.screen_tip(name).clicked()
     }
+const fn nudge(part: &'static str, face: Face, delta: f64) -> Nudge {
+    Nudge { part, face, delta }
+}
+
+/// The Less and More buttons of a spinner.
+const fn less_more(step: f64) -> [Nudge; 2] {
+    [nudge("down", Face::Less, -step), nudge("up", Face::More, step)]
+}
+
+/// A bevel's width or height.
+const fn size_row(spoken: &'static str, label: &'static str, name: &'static str, key: &'static str, read: fn(&EffectFields) -> f64) -> Num {
+    Num {
+        label,
+        spoken,
+        name,
+        of: Of::Bevel,
+        key,
+        measure: Measure::Points,
+        least: 0.0,
+        most: BEVEL_MAX_POINTS,
+        wraps: false,
+        nudges: less_more(POINT),
+        read,
+    }
+}
+
+/// An angle of the turn: its two buttons, the first adding.
+const fn turn_row(label: &'static str, name: &'static str, key: &'static str, nudges: [Nudge; 2], read: fn(&EffectFields) -> f64) -> Num {
+    Num {
+        label,
+        spoken: label,
+        name,
+        of: Of::Rotation,
+        key,
+        measure: Measure::Degrees,
+        least: 0.0,
+        most: ANGLE_MAX_DEGREES,
+        wraps: true,
+        nudges,
+        read,
+    }
+}
+
+/// Every number of the two sections.
+fn numbers() -> impl Iterator<Item = &'static Num> {
+    TOP_ROWS.iter().chain(&BOTTOM_ROWS).chain([&DEPTH_SIZE, &CONTOUR_SIZE, &LIGHT_ANGLE]).chain(&ROTATION_ROWS).chain([&GROUND])
+}
+
+/// What a value typed in a field of these sections sends: the engine's command and its parameters, or why not. `None` for a name that is no such field.
+pub(super) fn typed_3d(name: &str, text: &str) -> Option<Result<(&'static str, Value), String>> {
+    let row = numbers().find(|row| row.name == name)?;
+    Some(row.measure.typed(text, row.label).map(|value| (row.of.engine(), json!({ (row.key): value }))))
+}
+
+/// What a button writes: `delta` more than `value`, round the circle for an angle that wraps, else held to the range.
+fn stepped(row: &Num, value: f64, delta: f64) -> f64 {
+    let places = |n: f64| (n * 1.0e4).round() / 1.0e4;
+    let next = places(value + delta);
+    if row.wraps { places(next.rem_euclid(360.0)).min(row.most) } else { next.clamp(row.least, row.most) }
+}
+
+/// A small caption over the rows of a part of a section.
+fn caption(ui: &mut Ui, t: &Tokens, words: &str, enabled: bool) {
+    ui.add_space(2.0);
+    ui.label(egui::RichText::new(words).font(theme::font(size::LABEL)).color(label_colour(t, enabled)).strong());
 }

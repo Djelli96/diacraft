@@ -12,6 +12,8 @@ use crate::spline::{self, Path};
 use crate::style;
 use crate::value::{Point, point};
 
+/// Most characters of an edge's name in a note.
+const NAME_CHARS: usize = 64;
 /// What an end of an edge is glued to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Glue {
@@ -91,8 +93,6 @@ impl EdgeLook {
     }
 }
 
-/// Most characters of an edge's name in a note.
-const NAME_CHARS: usize = 64;
 
 /// Which ends have a mark: the tail's and the head's.
 fn marked(attributes: &Attributes, directed: bool, notes: &mut Notes) -> (bool, bool) {

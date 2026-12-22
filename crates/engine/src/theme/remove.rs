@@ -50,6 +50,12 @@ pub struct Removed {
     pub kept: Vec<u32>,
 }
 
+/// A shape Remove Theme acts on, and the shape named that it is or is inside.
+struct Target {
+    named: u32,
+    at: ShapeRef,
+}
+
 /// Whether the shape holds the cell itself as a plain 0.
 fn holds_plain_zero(shape: &Shape, name: &str) -> bool {
     shape.sheet.cell(name).is_some_and(|c| c.formula == FormulaSlot::Absent && c.value.as_ref().and_then(Value::number) == Some(0.0))
@@ -59,12 +65,6 @@ fn holds_plain_zero(shape: &Shape, name: &str) -> bool {
 /// cell. A later choice for the page takes cells away from such a shape (`apply.rs`).
 pub(super) fn holds_removed(shape: &Shape) -> bool {
     REMOVED_CELLS.iter().all(|name| holds_plain_zero(shape, name) || (*name == COLOUR_CELL && shape.sheet.cell(name).is_none()))
-}
-
-/// A shape Remove Theme acts on, and the shape named that it is or is inside.
-struct Target {
-    named: u32,
-    at: ShapeRef,
 }
 
 /// The shapes among those named, and inside them, that show a theme and whose Allow Themes is ticked; and the named shapes whose Allow Themes is cleared.

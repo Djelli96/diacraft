@@ -4,11 +4,6 @@
 
 use std::time::{Duration, Instant};
 
-use diacraft_doc::{Document, Owner, ShapeRef, SheetRef};
-
-use super::build::{boxed, nudge_at, page, shift};
-use super::plenty;
-use crate::draw::read::Reader;
 use crate::draw::route_scene::Scene;
 
 /// The yardstick: forty cells of each top-level shape of page 1, read through the model's reader.
@@ -16,10 +11,6 @@ fn yardstick(doc: &Document) -> Duration {
     let started = Instant::now();
     let reader = Reader::new(doc);
     let mut sum = 0.0;
-    for at in 0..doc.page(1).map_or(0, |p| p.shapes.len()) {
-        let sheet = SheetRef::Shape(ShapeRef { owner: Owner::Page(1), path: vec![u32::try_from(at).unwrap_or(0)] });
-        for name in ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY", "Angle", "ObjType"].iter().cycle().take(40) {
-            sum += reader.number(&sheet, name);
         }
     }
     std::hint::black_box(sum);
@@ -30,17 +21,7 @@ fn timed<T>(f: impl FnOnce() -> T) -> (T, Duration) {
     let started = Instant::now();
     let out = f();
     (out, started.elapsed())
-}
-
-fn boxes(n: u32) -> Document {
-    page((1..=n).map(|k| boxed(k, (f64::from(k % 200) * 3.0, f64::from(k / 200) * 3.0, 1.0, 1.0)).cell("ObjType", "1")).collect(), Vec::new())
-}
-
-#[test]
 #[ignore = "a timing: run by hand beside the yardstick"]
-fn the_first_read_a_second_put_right_and_an_edit_of_every_shape_beside_the_yardstick() {
-    let mut doc = boxes(10_000);
-    let plain = yardstick(&doc);
     let (mut scene, first) = timed(|| Scene::read(&doc, 1, &mut plenty()));
     shift(&mut doc, 4_321, 0.0, 0.25);
     let (_, second) = timed(|| scene.put_right(&doc, 1, &mut plenty()));
@@ -56,13 +37,8 @@ fn the_first_read_a_second_put_right_and_an_edit_of_every_shape_beside_the_yards
 
 #[test]
 #[ignore = "a timing: run by hand beside the yardstick"]
-fn a_page_of_30000_shapes_costs_no_more_than_the_cap_and_the_compares() {
-    let ten = boxes(10_000);
-    let thirty = boxes(30_000);
     let (_, base) = timed(|| Scene::read(&ten, 1, &mut plenty()));
     let (mut scene, first) = timed(|| Scene::read(&thirty, 1, &mut plenty()));
-    let mut next = thirty.clone();
-    shift(&mut next, 77, 0.0, 0.25);
     let (_, again) = timed(|| scene.put_right(&next, 1, &mut plenty()));
     eprintln!("TIMED 10,000 shapes {base:?}; 30,000 shapes {first:?}; one move after it {again:?}");
     assert!(first <= base * 3, "30,000 shapes cost {first:?} against the 10,000's {base:?}");
@@ -73,9 +49,6 @@ fn a_page_of_30000_shapes_costs_no_more_than_the_cap_and_the_compares() {
 /// part of the read of the whole group (it used to read up to the cap of 10,000 members before the work was asked).
 #[test]
 #[ignore = "a timing: run by hand beside the whole read"]
-fn a_put_right_with_one_step_left_for_a_wide_group_costs_a_fraction_of_reading_it() {
-    let members: Vec<_> = (1..=10_000u32).map(|k| super::build::placeable(100_000 + k, (f64::from(k % 100), f64::from(k / 100), 0.5, 0.5))).collect();
-    let doc = page(vec![super::build::group(1, (0.0, 0.0, 100.0, 100.0), "8", members)], Vec::new());
     let (_, whole) = timed(|| Scene::read(&doc, 1, &mut plenty()));
     let (stopped, short) = timed(|| {
         let mut scene = Scene::new(1);
@@ -88,9 +61,6 @@ fn a_put_right_with_one_step_left_for_a_wide_group_costs_a_fraction_of_reading_i
 
 #[test]
 #[ignore = "a timing: run by hand beside the yardstick"]
-fn a_page_of_10000_shapes_and_10000_connectors_and_deep_groups_beside_the_yardstick() {
-    let mut doc = super::counted::big();
-    let plain = yardstick(&doc);
     let (mut scene, first) = timed(|| Scene::read(&doc, 1, &mut plenty()));
     shift(&mut doc, 4_321, 0.0, 0.25);
     let (_, second) = timed(|| scene.put_right(&doc, 1, &mut plenty()));
@@ -98,14 +68,6 @@ fn a_page_of_10000_shapes_and_10000_connectors_and_deep_groups_beside_the_yardst
         nudge_at(&mut doc, at, 0.25);
     }
     let (_, every) = timed(|| scene.put_right(&doc, 1, &mut plenty()));
-    // 150 nested groups, and one of 20,000 members.
-    let mut inner = super::build::placeable(1_000, (0.0, 0.0, 1.0, 1.0));
-    for level in 0..150u32 {
-        inner = super::build::group(900 - level, (0.0, 0.0, 4.0, 4.0), "8", vec![inner]);
-    }
-    let deep = page(vec![inner], Vec::new());
-    let members: Vec<_> = (1..=20_000u32).map(|k| super::build::placeable(100_000 + k, (f64::from(k % 100), f64::from(k / 100), 0.5, 0.5))).collect();
-    let wide = page(vec![super::build::group(1, (0.0, 0.0, 100.0, 200.0), "8", members)], Vec::new());
     let (_, deep_read) = timed(|| Scene::read(&deep, 1, &mut plenty()));
     let (_, wide_read) = timed(|| Scene::read(&wide, 1, &mut plenty()));
     eprintln!(

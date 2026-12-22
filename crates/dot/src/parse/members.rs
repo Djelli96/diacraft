@@ -26,11 +26,6 @@ pub(super) struct Subgraph {
     items: Vec<Item>,
 }
 
-/// Whether the attributes a subgraph ends with make it a cluster.
-fn says_cluster(graph: &Map) -> bool {
-    graph.get("cluster").is_some_and(|value| value::boolean(&value.text) == Some(true))
-}
-
 impl Parser<'_> {
     /// Keeps that the statements of the subgraph `inside` mention `item`.
     pub(super) fn mention(&mut self, inside: Option<usize>, item: Item) -> Result<(), Refusal> {
@@ -116,4 +111,9 @@ impl Token {
     pub(super) fn opens_subgraph(&self) -> bool {
         *self == Token::LBrace || self.is("subgraph")
     }
+/// Whether the attributes a subgraph ends with make it a cluster.
+fn says_cluster(graph: &Map) -> bool {
+    graph.get("cluster").is_some_and(|value| value::boolean(&value.text) == Some(true))
+}
+
 }

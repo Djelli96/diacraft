@@ -6,7 +6,4 @@
 //! the count to the few threads that keep up with the one that builds the model (`diacraft_container::spare::READ_THREADS_MOST`) and to the address space the process has left beside the memory the
 //! read may hold, so that a process under an address-space limit (`ulimit -v`) uses fewer threads or none and never aborts for them.
 
-/// The threads an open may use: `diacraft_container::par::default_threads`, read when an open begins.
-pub(crate) fn open_threads() -> usize {
-    diacraft_container::par::default_threads()
 }

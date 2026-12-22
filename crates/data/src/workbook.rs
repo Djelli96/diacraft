@@ -10,28 +10,6 @@ use crate::{
     Cell, Choice, Error, MAX_CELL_BYTES, MAX_CELL_STYLES, MAX_CELLS, MAX_DEFINED_NAMES, MAX_ROWS, MAX_SHEETS, MAX_TABLE_TEXT_BYTES, SourceKind,
 };
 
-fn xml_limits() -> XmlLimits {
-    XmlLimits { max_depth: 48, max_nodes: 1_000_000, max_attr_bytes: MAX_CELL_BYTES }
-}
-
-fn part(pkg: &Package, path: &str, root: &'static str) -> Result<El, Error> {
-    let bytes = pkg.part(path).ok_or(Error::Invalid("missing workbook part"))?;
-    let tree = xml::parse_with(bytes, &xml_limits())?;
-    if !tree.is(root) {
-        return Err(Error::Invalid("unexpected workbook XML root"));
-    }
-    Ok(tree)
-}
-
-fn relationship(rel: &Rel, kind: &str) -> bool {
-    rel.ty.rsplit_once('/').is_some_and(|(namespace, local)| {
-        local == kind
-            && matches!(
-                namespace,
-                "http://schemas.openxmlformats.org/officeDocument/2006/relationships" | "http://purl.oclc.org/ooxml/officeDocument/relationships"
-            )
-    })
-}
 
 pub(crate) struct Workbook {
     package: Package,
@@ -50,12 +28,6 @@ struct Values {
     date1904: bool,
     /// The workbook is of the transitional form, whose 1900 system counts 1900 as a leap year.
     transitional: bool,
-}
-
-/// Whether the main part's namespace is the strict one. The namespace is declared on the root itself, as `xmlns` or `xmlns:<prefix>` of its name.
-fn strict_form(book: &El) -> bool {
-    let declaration = if book.prefix().is_empty() { "xmlns".to_owned() } else { format!("xmlns:{}", book.prefix()) };
-    book.attr(&declaration) == Some("http://purl.oclc.org/ooxml/spreadsheetml/main")
 }
 
 impl Workbook {
@@ -173,6 +145,34 @@ impl Workbook {
         let data = tree.child("sheetData").ok_or(Error::Invalid("missing worksheet data"))?;
         read_rows(data, area, &self.values)
     }
+}
+
+fn xml_limits() -> XmlLimits {
+    XmlLimits { max_depth: 48, max_nodes: 1_000_000, max_attr_bytes: MAX_CELL_BYTES }
+}
+
+fn part(pkg: &Package, path: &str, root: &'static str) -> Result<El, Error> {
+    let bytes = pkg.part(path).ok_or(Error::Invalid("missing workbook part"))?;
+    let tree = xml::parse_with(bytes, &xml_limits())?;
+    if !tree.is(root) {
+        return Err(Error::Invalid("unexpected workbook XML root"));
+    }
+    Ok(tree)
+}
+
+fn relationship(rel: &Rel, kind: &str) -> bool {
+    rel.ty.rsplit_once('/').is_some_and(|(namespace, local)| {
+        local == kind
+            && matches!(
+                namespace,
+                "http://schemas.openxmlformats.org/officeDocument/2006/relationships" | "http://purl.oclc.org/ooxml/officeDocument/relationships"
+            )
+    })
+}
+/// Whether the main part's namespace is the strict one. The namespace is declared on the root itself, as `xmlns` or `xmlns:<prefix>` of its name.
+fn strict_form(book: &El) -> bool {
+    let declaration = if book.prefix().is_empty() { "xmlns".to_owned() } else { format!("xmlns:{}", book.prefix()) };
+    book.attr(&declaration) == Some("http://purl.oclc.org/ooxml/spreadsheetml/main")
 }
 
 /// What each cell style's number format says a serial number is: the number format each `cellXfs` entry names, built in or written in `numFmts`.

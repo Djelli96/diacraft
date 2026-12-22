@@ -28,6 +28,37 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, b: &mut Budget<
     shape.text = None;
     let sheet = Arc::make_mut(&mut shape.sheet);
     sheet.sections.retain(|s| s.name.as_str() != "Geometry");
+    let weight = sheet.cells.get("LineWeight").and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap_or(0.);
+    let width = if tap { (weight * 96.).max(1.) } else { (hx - lx).max(1.) };
+    let height = if tap { width } else { (hy - ly).max(1.) };
+    let (sin, cos) = e.angle.sin_cos();
+    let [cx, cy] = e.point_centre;
+    let (dx, dy) = ((lx + hx) * 0.5 - cx, (ly + hy) * 0.5 - cy);
+    let centre = place.map(Point { x: e.x + cx + dx * cos - dy * sin, y: e.y + cy + dx * sin + dy * cos })?;
+    for (key, n) in [("Width", width / 96.), ("Height", height / 96.), ("PinX", centre.x), ("PinY", centre.y)] {
+        put(&mut sheet.cells, key, n, Some("IN"), b)?;
+    }
+    sheet.push_section(Arc::new(g));
+    if !closed(e) && !tap {
+        put(&mut sheet.cells, "FillPattern", 0., None, b)?;
+    }
+    if e.kind == "freedraw" {
+        // Round caps.
+        put(&mut sheet.cells, "LineCap", 0., None, b)?;
+    }
+    if closed(e) && matches!(e.roundness, crate::setting::Setting::Object) {
+        b.note("curve_approximated", &e.id)?;
+    }
+    if e.kind == "freedraw" {
+        b.note("freehand_approximated", &e.id)?;
+        if !e.pressures.is_empty() {
+            b.note("pressure_approximated", &e.id)?;
+        }
+    }
+    if hx == lx && hy == ly {
+        b.note("degenerate_shape", &e.id)?;
+    }
+    Ok(shape)
     let (mut min, mut max) = (*e.points.first().ok_or_else(ImportError::malformed)?, *e.points.first().ok_or_else(ImportError::malformed)?);
     for &[x, y] in &e.points {
         b.charge(1, 0)?;
@@ -41,16 +72,6 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, b: &mut Budget<
     let [lx, ly] = min;
     let [hx, hy] = max;
     let tap = e.kind == "freedraw" && hx == lx && hy == ly;
-    let weight = sheet.cells.get("LineWeight").and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap_or(0.);
-    let width = if tap { (weight * 96.).max(1.) } else { (hx - lx).max(1.) };
-    let height = if tap { width } else { (hy - ly).max(1.) };
-    let (sin, cos) = e.angle.sin_cos();
-    let [cx, cy] = e.point_centre;
-    let (dx, dy) = ((lx + hx) * 0.5 - cx, (ly + hy) * 0.5 - cy);
-    let centre = place.map(Point { x: e.x + cx + dx * cos - dy * sin, y: e.y + cy + dx * sin + dy * cos })?;
-    for (key, n) in [("Width", width / 96.), ("Height", height / 96.), ("PinX", centre.x), ("PinY", centre.y)] {
-        put(&mut sheet.cells, key, n, Some("IN"), b)?;
-    }
     let mut g = Section::new("Geometry", Some(0));
     b.model(2048)?;
     put(&mut g.cells, "NoFill", if closed(e) { 0. } else { 1. }, None, b)?;
@@ -81,25 +102,4 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, b: &mut Budget<
             g.rows.push(Arc::new(row));
         }
     }
-    sheet.push_section(Arc::new(g));
-    if !closed(e) && !tap {
-        put(&mut sheet.cells, "FillPattern", 0., None, b)?;
-    }
-    if e.kind == "freedraw" {
-        // Round caps.
-        put(&mut sheet.cells, "LineCap", 0., None, b)?;
-    }
-    if closed(e) && matches!(e.roundness, crate::setting::Setting::Object) {
-        b.note("curve_approximated", &e.id)?;
-    }
-    if e.kind == "freedraw" {
-        b.note("freehand_approximated", &e.id)?;
-        if !e.pressures.is_empty() {
-            b.note("pressure_approximated", &e.id)?;
-        }
-    }
-    if hx == lx && hy == ly {
-        b.note("degenerate_shape", &e.id)?;
-    }
-    Ok(shape)
 }

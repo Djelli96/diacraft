@@ -18,6 +18,55 @@ use crate::formatting::{
 use crate::line_styles::{dash_style, end_design};
 use crate::undo_label;
 
+/// The most a weight may be, in points: past any line a page holds.
+const MAX_WEIGHT_POINTS: f64 = 1_000.0;
+/// The most a corner radius may be, in paper inches.
+const MAX_ROUNDING_INCHES: f64 = 100.0;
+/// The highest line pattern and line end numbers that are drawn by a number alone (254 names a master).
+const MAX_LINE_PATTERN: u32 = 23;
+const MAX_LINE_END: u32 = 45;
+/// The largest size class of a line end (`BeginArrowSize`, `EndArrowSize`: 0 to 6).
+const MAX_ARROW_SIZE: u32 = 6;
+
+/// The number `p` gives for `key`, if it gives one: finite.
+fn optional_number(p: &Value, key: &str, cmd: &str) -> Result<Option<f64>> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => match v.as_f64() {
+            Some(n) if n.is_finite() => Ok(Some(n)),
+            _ => Err(bad(cmd, format!("`{key}` must be a number"))),
+        },
+    }
+}
+
+/// The truth `p` gives for `key`, if it gives one: `true` or `false`, not a number.
+fn optional_bool(p: &Value, key: &str, cmd: &str) -> Result<Option<bool>> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        Some(_) => Err(bad(cmd, format!("`{key}` must be true or false"))),
+    }
+}
+
+/// A whole number from 0 to `most`, if `p` gives one.
+fn optional_up_to(p: &Value, key: &str, most: u32, cmd: &str) -> Result<Option<u8>> {
+/// A colour as `#RRGGBB`, if `p` gives one.
+fn optional_colour(p: &Value, key: &str, cmd: &str) -> Result<Option<Rgb>> {
+    let Some(text) = optional_text(p, key, cmd)? else { return Ok(None) };
+    Rgb::parse(text).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a colour like #3C78D8; not `{}`", shown(text))))
+}
+
+/// A percentage from 0 to 100, if `p` gives one.
+fn optional_percent(p: &Value, key: &str, cmd: &str) -> Result<Option<f64>> {
+fn optional_pattern(p: &Value, cmd: &str) -> Result<Option<u8>> {
+fn optional_word(p: &Value, key: &str, words: &[&str], list: &str, cmd: &str) -> Result<Option<u8>> {
+fn optional_paint(p: &Value, key: &str, cmd: &str) -> Result<Option<Paint>> {
+fn optional_text_paint(p: &Value, key: &str, cmd: &str) -> Result<Option<TextPaint>> {
+fn optional_design<T>(p: &Value, key: &str, find: fn(&str) -> Option<T>, what: &str, cmd: &str) -> Result<Option<T>> {
+fn optional_pattern_master(p: &Value, key: &str, kind: &str, cmd: &str) -> Result<Option<String>> {
+/// What a property holds in a reply when the runs of the range differ in it.
+const MIXED: &str = "mixed";
+
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(
@@ -142,115 +191,6 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             shape_formatting
         ),
     ]
-}
-
-/// The most a weight may be, in points: past any line a page holds.
-const MAX_WEIGHT_POINTS: f64 = 1_000.0;
-/// The most a corner radius may be, in paper inches.
-const MAX_ROUNDING_INCHES: f64 = 100.0;
-/// The highest line pattern and line end numbers that are drawn by a number alone (254 names a master).
-const MAX_LINE_PATTERN: u32 = 23;
-const MAX_LINE_END: u32 = 45;
-/// The largest size class of a line end (`BeginArrowSize`, `EndArrowSize`: 0 to 6).
-const MAX_ARROW_SIZE: u32 = 6;
-
-/// The number `p` gives for `key`, if it gives one: finite.
-fn optional_number(p: &Value, key: &str, cmd: &str) -> Result<Option<f64>> {
-    match p.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(v) => match v.as_f64() {
-            Some(n) if n.is_finite() => Ok(Some(n)),
-            _ => Err(bad(cmd, format!("`{key}` must be a number"))),
-        },
-    }
-}
-
-/// The truth `p` gives for `key`, if it gives one: `true` or `false`, not a number.
-fn optional_bool(p: &Value, key: &str, cmd: &str) -> Result<Option<bool>> {
-    match p.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::Bool(b)) => Ok(Some(*b)),
-        Some(_) => Err(bad(cmd, format!("`{key}` must be true or false"))),
-    }
-}
-
-/// A whole number from 0 to `most`, if `p` gives one.
-fn optional_up_to(p: &Value, key: &str, most: u32, cmd: &str) -> Result<Option<u8>> {
-    let Some(n) = optional_whole(p, key, cmd)? else { return Ok(None) };
-    match u8::try_from(n) {
-        Ok(n) if u32::from(n) <= most => Ok(Some(n)),
-        _ => Err(bad(cmd, format!("`{key}` must be a whole number from 0 to {most}"))),
-    }
-}
-
-/// A colour as `#RRGGBB`, if `p` gives one.
-fn optional_colour(p: &Value, key: &str, cmd: &str) -> Result<Option<Rgb>> {
-    let Some(text) = optional_text(p, key, cmd)? else { return Ok(None) };
-    Rgb::parse(text).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a colour like #3C78D8; not `{}`", shown(text))))
-}
-
-/// A percentage from 0 to 100, if `p` gives one.
-fn optional_percent(p: &Value, key: &str, cmd: &str) -> Result<Option<f64>> {
-    match optional_number(p, key, cmd)? {
-        Some(n) if (0.0..=100.0).contains(&n) => Ok(Some(n)),
-        Some(_) => Err(bad(cmd, format!("`{key}` must be from 0 to 100 percent"))),
-        None => Ok(None),
-    }
-}
-
-/// The fill pattern, a whole number from 1 to 24: the solid fill, and the hatches and stipples (the gradients 25 to 40 are `shape.gradient`'s).
-fn optional_pattern(p: &Value, cmd: &str) -> Result<Option<u8>> {
-    let Some(n) = optional_whole(p, "fill_pattern", cmd)? else { return Ok(None) };
-    match u8::try_from(n) {
-        Ok(n) if (1..=24).contains(&n) => Ok(Some(n)),
-        _ => Err(bad(cmd, "`fill_pattern` must be a whole number from 1 (solid) to 24; the gradients are set with shape.gradient")),
-    }
-}
-
-/// The number of the word `p` gives for `key` in `words` (the place in the list), if it gives one.
-fn optional_word(p: &Value, key: &str, words: &[&str], list: &str, cmd: &str) -> Result<Option<u8>> {
-    let Some(word) = optional_text(p, key, cmd)? else { return Ok(None) };
-    words
-        .iter()
-        .position(|w| w.eq_ignore_ascii_case(word))
-        .and_then(|at| u8::try_from(at).ok())
-        .map(Some)
-        .ok_or_else(|| bad(cmd, format!("`{key}` must be {list}; not `{}`", shown(word))))
-}
-
-/// A paint: `none`, a colour as `#RRGGBB`, a colour of the page's theme (`theme:accent2:40`), or `default`.
-fn optional_paint(p: &Value, key: &str, cmd: &str) -> Result<Option<Paint>> {
-    match optional_text(p, key, cmd)? {
-        Some(text) => parse_paint(text, key, true).map(Some).map_err(|problem| problem.into_engine(cmd)),
-        None => Ok(None),
-    }
-}
-
-/// The colour of text: `#RRGGBB`, a colour of the page's theme, or `default`.
-fn optional_text_paint(p: &Value, key: &str, cmd: &str) -> Result<Option<TextPaint>> {
-    match optional_text(p, key, cmd)? {
-        Some(text) => TextPaint::parse(text).map(Some).map_err(|problem| problem.into_engine(cmd)),
-        None => Ok(None),
-    }
-}
-
-/// The design the id `p` gives for `key`, if it gives one, as `find` knows it.
-fn optional_design<T>(p: &Value, key: &str, find: fn(&str) -> Option<T>, what: &str, cmd: &str) -> Result<Option<T>> {
-    let Some(id) = optional_text(p, key, cmd)? else { return Ok(None) };
-    find(id).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be the id of a {what} that shape.line_styles lists; not `{}`", shown(id))))
-}
-
-/// The pattern master `p` names for `key` (`kind` `fill` or `line`): the id or the name of a built-in master its family declares as that kind of pattern, as the master's id.
-/// Anything else is refused in words, before anything changes.
-fn optional_pattern_master(p: &Value, key: &str, kind: &str, cmd: &str) -> Result<Option<String>> {
-    let Some(given) = p.get(key) else { return Ok(None) };
-    let text = given.as_str().ok_or_else(|| bad(cmd, format!("`{key}` must be the id or the name of a {kind} pattern master (see stencil.list)")))?;
-    let spec =
-        crate::stencil::find_master(text).ok_or_else(|| bad(cmd, format!("`{key}`: no built-in master `{}` (see stencil.list)", shown(text))))?;
-    match spec.pattern() {
-        Some(pattern) if pattern.word() == kind => Ok(Some(spec.id.to_owned())),
-        _ => Err(bad(cmd, format!("`{key}`: `{}` is no {kind} pattern master (see stencil.list, whose pattern masters say so)", shown(text)))),
-    }
 }
 
 /// What DiaCraft's own line ends and dash styles are → [`crate::line_styles::list`].
@@ -382,8 +322,6 @@ pub(super) fn text_format_of(p: &Value, cmd: &str) -> Result<TextFormat> {
     let align = match optional_text(p, "align", cmd)? {
         None => None,
         Some(word) => Some(
-            Align::from_word(word)
-                .ok_or_else(|| bad(cmd, format!("`align` must be left, center, right, justify or distributed; not `{}`", shown(word))))?,
         ),
     };
     let valign = match optional_text(p, "valign", cmd)? {
@@ -400,8 +338,6 @@ pub(super) fn text_format_of(p: &Value, cmd: &str) -> Result<TextFormat> {
     let case = match optional_text(p, "case", cmd)? {
         None => None,
         Some(word) => Some(
-            Case::from_word(word)
-                .ok_or_else(|| bad(cmd, format!("`case` must be normal, all_caps, initial_caps or small_caps; not `{}`", shown(word))))?,
         ),
     };
     let direction = match optional_text(p, "direction", cmd)? {
@@ -411,16 +347,11 @@ pub(super) fn text_format_of(p: &Value, cmd: &str) -> Result<TextFormat> {
     let position = match optional_text(p, "position", cmd)? {
         None => None,
         Some(word) => Some(
-            Position::from_word(word)
-                .ok_or_else(|| bad(cmd, format!("`position` must be normal, superscript or subscript; not `{}`", shown(word))))?,
         ),
     };
     let language = match optional_text(p, "language", cmd)? {
         None => None,
         Some(word) => Some(
-            diacraft_doc::lang::parse(word.trim())
-                .map_err(|problem| bad(cmd, format!("`language` must be a language tag such as en-US: {problem}; not `{}`", shown(word))))?
-                .to_string(),
         ),
     };
     let line = both_or_one(p, ("line_spacing", "line_height"), LineSpacing::Percent, LineSpacing::Points, cmd)?;
@@ -649,9 +580,6 @@ fn range_json(seen: &RangeLook, k: f64) -> Value {
     }
     out
 }
-
-/// What a property holds in a reply when the runs of the range differ in it.
-const MIXED: &str = "mixed";
 
 /// What the cells of shapes resolve to, for the controls that show it → `{page, shapes: [{id, fill, line, weight, ...}]}`, in the order of `ids`:
 /// the colours as `#rrggbb` or `none`; the weight and the size in points; `rounding` in inches; the face, size, style, colour and alignment of the

@@ -16,6 +16,21 @@ use crate::snap::{Axis, OwnFrame, Rect, Subject, Use};
 use crate::stencil::{self, PartKind};
 use crate::undo_label;
 
+/// A snap and the shapes it held to guides.
+pub(super) struct Held {
+    pub snapped: crate::snap::Snapped,
+    pub holding: crate::snap::hold::Holding,
+    /// Whether the command changed the document; a command that changed nothing tells no shape held.
+    pub changed: bool,
+}
+
+impl Held {
+    /// Whether holding wrote anything: a shape held already as the snap would hold it is not written, and is no change.
+    pub fn wrote(&self) -> bool {
+        !self.holding.written.is_empty()
+    }
+}
+
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(
@@ -234,30 +249,20 @@ fn drop_command(s: &mut Session, p: &Value) -> Result<Value> {
     // A report master runs its report and places its table at the drop point, and no shape of its own (`cmd/report.rs`).
     if let Some(report) = spec.report() {
         return super::report::run_dropped(s, report, page, (x, y));
-    }
-    // A master whose drop places a group a rule builds places that group and no shape of its own (`cmd/stencils.rs`).
-    if let Some(group) = spec.built_group() {
         return super::stencils::drop_built(s, group, page, (x, y));
-    }
-    // The Swimlane and the Separator of the Cross-Functional Flowchart stencil are inserted in the lanes and the phases, not dropped as shapes of their own.
-    if stencil::hooks::lays_lanes(spec) {
         return super::swimlane::drop_part(s, spec, page, x, y);
     }
     // BPMN's Pool makes a structure of swimlanes, and its Lane is put into the pool under it (`cmd/swimlane.rs`); a lane dropped anywhere else is the shape its master draws.
     match spec.part_kind() {
         Some(PartKind::Pool) => {
             // The Pool is made by code and not by an instance of its master, so the range of eight of the page's scale (`draw/drop_scale.rs`) is taken here, as the window's
-            // preview takes it (`snap::drop_preview`): a built-in master is drawn at 1:1, and beyond the range of eight the pool keeps its size on paper (the master's times the ratio, which is `k`);
-            // within it, its drawing size.
             let k = s.document().map_or(1.0, |doc| units_per_inch(doc, page));
-            // The size and the drawing units that one inch of it is in: the least of a lane is held to the size in its own unit.
-            let (size, inch) = draw::drop_scale::built_in_fit(spec.width, spec.height, k);
             return super::swimlane::drop_pool(s, page, (x, y), size, inch);
         }
         Some(PartKind::Lane) => {
             if let Some(done) = super::swimlane::drop_lane(s, page, x, y)? {
-                return Ok(done);
-            }
+        return Ok(done);
+    }
         }
         _ => {}
     }
@@ -275,77 +280,11 @@ fn drop_command(s: &mut Session, p: &Value) -> Result<Value> {
         ID,
         page,
         |doc, k| {
-            // A position of the ten org chart families is dropped as the master of the same kind in the chart's family, in this same edit; one dropped in its
-            // place is its own stencil's master, so the stencil asked for no longer names it.
-            let dropping = draw::relayout::org_family::drop_master(doc, page, spec);
-            let (spec, from) = (dropping.spec, if dropping.family.is_some() { None } else { from });
-            // The new shape joins the layers the master names in the stencil it is dropped from.
-            // The stencil is named to the drop by its id, whichever of its titles the caller wrote.
-            let held = from.and_then(stencil::named_stencil).map(|stencil| stencil.id);
-            let before = doc.page(page).map_or(0, |p| p.shapes.len());
-            let mut info = draw::drop_shape_from(doc, page, spec, (x * k, y * k), above, draw::Follow::Page, held)?;
-            // A drop from a stencil that lists another's master, where something differs, writes it on the instance.
-            if let Some(stencil) = from.and_then(stencil::named_stencil)
-                && let Some((width, height)) = draw::apply_membership(doc, page, info.id, stencil.id, spec)?
-            {
-                (info.width, info.height) = (width, height);
-            }
-            crate::draw::layers::join_active(doc, page, info.id)?;
-            // The shape is snapped where it fell, in the same undo step.
             let snapped = snap_dropped(doc, read.as_ref(), page, k, (x, y), &info, ask)?;
             // A page with Auto Size on grows to take the shape in (`draw/page_fit.rs`), in the same undo step.
-            draw::fit_page(doc, page, &[info.id])?;
-            // Pulled to a guide, it is held to it.
-            let snapped = snapped.map(|sn| hold(doc, page, &[info.id], sn)).transpose()?;
-            // A door, a window, an opening or a wall fixture dropped on a wall sits in it, in the same undo step.
-            draw::floorplan::arrive(doc, page, &[info.id])?;
-            // A shape let go over a group that accepts drops joins it, and a container leaves it to the group.
-            let joined = super::group_drop::join_dropped(doc, page, into_group, &[info.id])?;
-            // A shape dropped inside a container joins it; one on a locked layer is passed over, and noted.
-            let locked = if joined.ids.is_empty() { draw::container::arrive(doc, page, &[info.id])?.locked } else { Vec::new() };
-            let notes = draw::container::locked_notes(doc, page, &locked)?;
-            // A duct dropped with its point on another duct's turns into place, takes its size and glues to it, in the same undo step.
-            crate::stencil::hooks::ducts_arrive(doc, page, &[info.id])?;
-            // A position of an org chart dropped inside another becomes its report, and the chart is laid out again, in this same edit.
             let (linked, left) =
                 draw::relayout::org::on_drop_with(doc, page, info.id, (x * k, y * k), above.max(info.id), dropping.positions.as_deref());
-            let mut notes = notes;
-            notes.extend(left);
-            // A calendar, a Gantt Chart frame or a timeline builds itself with its defaults, and a milestone or an event takes its dates from where it lands, in this same edit.
-            notes.extend(crate::schedule::on_drop(doc, page, info.id, spec.id, (x * k, y * k), today, above.max(info.id))?);
-            // A wireframe bar or list fills itself with its items, in this same edit.
-            notes.extend(stencil::hooks::wireframe_items(doc, page, info.id, spec.id, above.max(info.id))?);
-            // A UML classifier makes its items, in this same edit, and is as tall as they are: the answer says its size as it now stands.
-            if !stencil::hooks::uml_items(doc, page, info.id, spec.id, above.max(info.id))?.is_empty()
-                && let Some(frame) = draw::shape_frame(doc, page, info.id)
-            {
-                (info.width, info.height) = (frame.width, frame.height);
-            }
-            // A task list fills itself with its tasks, in this same edit.
-            notes.extend(stencil::hooks::task_items(doc, page, info.id, spec.id, above.max(info.id))?);
-            // A page that has a theme gives it to the new shape (`theme/apply.rs`), in the same undo step, once the builders above have made what the drop makes: the items a
-            // list fills itself with, and every other top-level shape (a Gantt chart's rows and columns, a timeline's parts: the last ones of the page's list), in one pass, so that they
             // follow it through their masters too (the lead's ruling of 2026-11-30).
-            let made = dropped_tops(doc, page, before, info.id);
-            crate::theme::new_shapes(doc, page, &made, follow)?;
-            // A valve dropped on a pipeline splits it, in this same edit; a split that fails leaves the valve where it fell, and says so.
-            let split = match stencil::hooks::split_pipeline(doc, page, info.id, spec, (x * k, y * k), above.max(info.id)) {
-                Ok(split) => split.map(|done| (done.cut, done.added)),
-                Err(problem) => {
-                    notes.push(format!("the pipeline under the valve was not split: {}", problem.message));
-                    None
-                }
-            };
-            // A dimension, a Room measure or a title block shows what its fields work out to where it lands.
-            stencil::hooks::show_fields(doc, page, info.id, spec, now);
-            // A shape dropped on a connector splits it, in this same edit. It comes last, so that it reads the shape where the hooks
-            // above left it and as they built it; a valve that split a pipeline and a position that became a report made a connector of their own, and split nothing more.
-            let split = match (split, &linked) {
-                (Some(done), _) => Some(done),
-                (None, Some(_)) => None,
-                (None, None) if joined.ids.is_empty() => split_landed(doc, page, info.id, above.max(info.id), &mut notes),
-                (None, None) => None,
-            };
             Ok((info, k, snapped, (notes, linked, split, dropping.family, joined)))
         },
         |(info, ..)| info.id,
@@ -360,28 +299,8 @@ fn drop_command(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some((_, added)) = split {
         s.note_id(page, added);
     }
-    let mut out =
-        json!({ "id": info.id, "master": info.master, "name": info.name, "page": page, "width": info.width / k, "height": info.height / k });
     // A drop beyond the range of eight of the page's drawing scale says the factor it wrote (`draw/drop_scale.rs`), and one whose ratio could not be used says why.
     let mut notes = notes;
-    notes.extend(info.note.clone());
-    if let Some(factor) = info.drop_scale {
-        out["drop_on_page_scale"] = json!(factor);
-    }
-    if !notes.is_empty() {
-        out["notes"] = json!(notes);
-    }
-    super::group_drop::note_joined(&mut out, &joined);
-    if let Some(done) = &linked {
-        out["reports_to"] = json!(done.manager);
-        out["connector"] = json!(done.linked.connector);
-    }
-    add_split(&mut out, split);
-    // The chart's family, when the master dropped is not the one asked for.
-    if let Some(look) = family {
-        out["family"] = json!(look.word());
-    }
-    add_snap(&mut out, snapped.as_ref());
     Ok(out)
 }
 
@@ -429,21 +348,6 @@ fn snap_dropped(
         draw::move_shapes(doc, page, &[id], snapped.dx * k, snapped.dy * k)?;
     }
     Ok(Some(snapped))
-}
-
-/// A snap and the shapes it held to guides.
-pub(super) struct Held {
-    pub snapped: crate::snap::Snapped,
-    pub holding: crate::snap::hold::Holding,
-    /// Whether the command changed the document; a command that changed nothing tells no shape held.
-    pub changed: bool,
-}
-
-impl Held {
-    /// Whether holding wrote anything: a shape held already as the snap would hold it is not written, and is no change.
-    pub fn wrote(&self) -> bool {
-        !self.holding.written.is_empty()
-    }
 }
 
 /// Holds the shapes `ids`, placed where the snap put them, to the guides it was pulled to (`snap::hold`), in the caller's edit.
@@ -587,12 +491,7 @@ pub(super) fn move_command(s: &mut Session, p: &Value) -> Result<Value> {
     // An arrow key: `dx` and `dy` give the direction (one is 0), and the shape goes to the next place it can snap to that way, however far.
     let nudge = match (ask.and_then(|a| a.nudge), s.document()) {
         (Some(tick), Some(_)) => {
-            let (axis, forward) = match (dx != 0.0, dy != 0.0) {
-                (true, false) => (Axis::X, dx > 0.0),
-                (false, true) => (Axis::Y, dy > 0.0),
                 _ => return Err(bad(ID, "`snap.nudge` takes one direction: one of `dx` and `dy` is 0, and the other's sign is the way")),
-            };
-            let zoom = ask.map_or(crate::snap::DEFAULT_ZOOM, |a| a.zoom);
             let tick = tick.unwrap_or_else(|| snap_params::ruler_tick(read.as_deref(), axis, zoom, ask.and_then(|a| a.scaling)));
             Some(crate::snap::Nudge { axis, forward, tick })
         }
@@ -613,17 +512,10 @@ pub(super) fn move_command(s: &mut Session, p: &Value) -> Result<Value> {
             // The box the shapes align by: round the paths of a turned shape, as the window's preview gets it.
             snap_params::bounds_of(doc, page, &ids).map(|b| {
                 let (sx, sy) = if nudge.is_some() { (0.0, 0.0) } else { (dx, dy) };
-                let r = b.rect;
-                let moved = Rect { x0: r.x0 + sx, y0: r.y0 + sy, x1: r.x1 + sx, y1: r.y1 + sy };
                 let own = snap_params::own_points(doc, page, &ids, (sx, sy));
                 // One turned shape lines up by its own sides as well as by the box round its paths: its frame moves with the box.
                 let frame = snap_params::frame_of_shapes(doc, page, &ids).map(|f| OwnFrame { centre: (f.centre.0 + sx, f.centre.1 + sy), ..f });
                 let mut snapped = snap_params::run_with(doc, read.as_deref(), Subject::Box(moved), Use::Place, &ids, &own, Ask { frame, ..ask });
-                // The shapes that kept the box round their corners are counted in the result. What their boxes cost is `b.cost`, paid by the budget of that function.
-                snapped.corner_boxes = b.by_corners;
-                snapped
-            })
-        }
         _ => None,
     };
     let (dx, dy) = match (&snapped, nudge) {
@@ -650,50 +542,14 @@ pub(super) fn move_command(s: &mut Session, p: &Value) -> Result<Value> {
         |doc| {
             // The lists the shapes are in before they move (a read that fails leaves the command's own name).
             let was = read_lists.then(|| draw::container::classifier_lists_held(doc, page, &ids).ok()).flatten();
-            // A member or a callout whose move a GUARD refuses is left where it is, and said.
-            // A shape named goes no further than its move locks let it, and is listed with words that say why.
             let draw::ShapesMoved { moved, left, locked } =
                 draw::move_shapes_leaving(doc, page, &ids, dx * k, dy * k).map_err(|p| p.into_engine(ID))?;
-            let mut passed = Vec::new();
-            let mut split = None;
-            let mut split_notes = Vec::new();
-            let mut joined = draw::group_drop::Joined::default();
-            // A shape its locks left where it was has not arrived anywhere: it joins nothing and is hung on nothing, as a move of it alone changes nothing. It is
-            // still one of the shapes the move names, for what they are to each other.
             let went = moving_ids(&ids, &locked);
-            let stayed: std::collections::HashSet<u32> = locked.iter().filter(|h| h.stayed).map(|h| h.id).collect();
-            if moved > 0 {
-                // A duct moved with its point onto another duct's joins it.
-                crate::stencil::hooks::ducts_arrive(doc, page, &went).map_err(|p| p.into_engine(ID))?;
                 draw::fit_page(doc, page, &ids).map_err(|p| p.into_engine(ID))?;
-                // The shapes let go over a group that accepts drops join it, as Add to Group adds them, and a container leaves them to the group.
-                joined = super::group_drop::join_dropped(doc, page, into_group, &went).map_err(|p| p.into_engine(ID))?;
-                let still: std::collections::HashSet<u32> = stayed.iter().copied().chain(joined.ids.iter().copied()).collect();
-                // A shape moved into or out of a container joins or leaves it, and the containers are fitted; a container on a locked layer is
-                // passed over, and noted.
                 passed = draw::container::arrive_but(doc, page, &ids, &still).map_err(|p| p.into_engine(ID))?.locked;
-                // A door, a window, an opening or a wall fixture moved onto a wall sits in it, and one moved off its wall lets go.
-                draw::floorplan::arrive(doc, page, &went).map_err(|p| p.into_engine(ID))?;
-            }
-            // The shapes whose own edge the snap put on a guide are held to it; the move broke any hold it did not renew. A shape its locks left
-            // where it was did not land on a guide, and is not held to one.
-            let mut held = snapped.map(|sn| hold(doc, page, &went, sn)).transpose().map_err(|p| p.into_engine(ID))?;
-            // One shape moved onto a connector splits it, in this same edit, where the hooks above left it; a move of several shapes splits nothing.
             if let ([id], true) = (ids.as_slice(), moved > 0 && joined.ids.is_empty()) {
-                split = split_landed(doc, page, *id, above, &mut split_notes);
-            }
-            let changed = moved > 0 || held.as_ref().is_some_and(Held::wrote);
-            // The move locks held it all and nothing changed: the move fails.
             super::protect::held_whole(ID, changed, &locked)?;
-            if let Some(h) = held.as_mut() {
-                h.changed = changed;
-            }
-            let mut out = json!({ "page": page, "moved": moved });
             super::container::note_locked(doc, page, &passed, &mut out).map_err(|p| p.into_engine(ID))?;
-            note_left(&left, &mut out);
-            note_move_locks(&locked, &mut out);
-            add_notes(&mut out, split_notes);
-            super::group_drop::note_joined(&mut out, &joined);
             Ok(((out, held, split, was), changed))
         },
         |after, (_, _, _, was)| {
@@ -753,151 +609,10 @@ fn note_left(left: &[(u32, &'static str)], out: &mut Value) {
 
 /// Sets the frame of a shape → `{page, id}`, or with `ids` makes the joint box of several shapes a new box → `{page, resized, locked?}`.
 fn resize(s: &mut Session, p: &Value) -> Result<Value> {
-    const ID: &str = "shape.resize";
-    let named = |key: &str| p.get(key).is_some_and(|v| !v.is_null());
-    match (named("id"), named("ids")) {
-        (true, true) => Err(bad(ID, "give `id` (one shape, by its own frame) or `ids` (shapes resized as one, by their joint box), not both")),
-        (false, true) => resize_set(s, p),
-        _ => resize_one(s, p),
-    }
-}
-
-/// Makes the joint box of the shapes `ids` the box `x`, `y`, `width`, `height` (paper inches on the page) → `{page, resized, locked?, says?}`: how many shapes changed, and the
-/// shapes their locks left alone, with the words that say why. A resize to the box the shapes have is no undo step; one the locks leave
-/// with nothing to change fails in those words.
 fn resize_set(s: &mut Session, p: &Value) -> Result<Value> {
-    const ID: &str = "shape.resize";
-    let ids = required_ids(p, "ids", ID)?;
-    let (x, y) = (required_number(p, "x", ID)?, required_number(p, "y", ID)?);
-    let (width, height) = (required_number(p, "width", ID)?, required_number(p, "height", ID)?);
-    if width <= 0.0 || height <= 0.0 {
-        return Err(bad(ID, "`width` and `height` must be more than 0"));
-    }
-    let page = target_page(s, p, &ids, ID)?;
-    let ask = snap_params::parse(p, ID, snap_params::Words::RESIZE)?;
-    if ask.is_some() && ids.len() > snap_params::MAX_SNAPPED_SHAPES {
-        return Err(bad(ID, format!("`snap` takes at most {} shapes", snap_params::MAX_SNAPPED_SHAPES)));
-    }
-    // The snap: the edges of the joint box the resize moves, against the page's targets, the shapes that are resized never one.
-    let snapped = match (ask, s.document()) {
-        (Some(ask), Some(doc)) if width > 0.0 && height > 0.0 => {
-            let read = snap_params::read_for(s, page);
-            crate::snap::snap_resize_set(doc, page, read.as_deref(), &ids, (x, y, width, height), ask.zoom, ask.extras())
-        }
-        _ => None,
-    };
-    let (x, y, width, height) = snapped.as_ref().map_or((x, y, width, height), |(_, sized)| *sized);
-    if snapped.as_ref().is_some_and(|(sn, _)| sn.landed.is_some()) {
-        let limit = draw::MAX_COORD / page_scale(s, page);
-        if ![x, y, x + width, y + height, width, height].iter().all(|v| v.abs() <= limit) {
-            return Err(bad(
-                ID,
-                format!(
-                    "`snap.keep` keeps the proportions of the shapes' joint box, and for these shapes they come to a box of {width} by {height} inches, past the {limit} the page allows: leave `keep` out"
-                ),
-            ));
-        }
-    }
-    let k = page_scale(s, page);
-    let (mut out, held) = s.edit_if(undo_label::RESIZE_SHAPES, |doc| {
-        let scaled = draw::resize_shapes(doc, page, &ids, (x * k, y * k, width * k, height * k)).map_err(|p| p.into_engine(ID))?;
-        let changed = scaled.resized > 0;
-        let mut passed = Vec::new();
-        if changed {
-            draw::fit_page(doc, page, &ids).map_err(|p| p.into_engine(ID))?;
-            // The containers that hold the shapes are fitted, and the shapes on the edges of a container that was resized go to them; a container on a locked
-            // layer is passed over, and noted.
-            passed = draw::container::changed(doc, page, &ids).map_err(|p| p.into_engine(ID))?.locked;
-        }
-        // The shapes whose own edge the snap put on a guide are held to it, as a move holds them.
-        let mut held = snapped.map(|(sn, _)| hold(doc, page, &ids, sn)).transpose().map_err(|p| p.into_engine(ID))?;
-        let changed = changed || held.as_ref().is_some_and(Held::wrote);
-        super::protect::refused_whole(ID, changed, &scaled.passed, "sized")?;
-        if let Some(h) = held.as_mut() {
-            h.changed = changed;
-        }
-        let mut out = json!({ "page": page, "resized": scaled.resized });
-        super::protect::note(&scaled.passed, "sized", &mut out);
         super::container::note_locked(doc, page, &passed, &mut out).map_err(|p| p.into_engine(ID))?;
-        Ok(((out, held), changed))
-    })?;
-    add_snap(&mut out, held.as_ref());
-    Ok(out)
-}
-
-/// Sets the frame of one shape → `{page, id}`.
 fn resize_one(s: &mut Session, p: &Value) -> Result<Value> {
-    const ID: &str = "shape.resize";
-    let id = required_u32(p, "id", ID)?;
-    let (x, y) = (required_number(p, "x", ID)?, required_number(p, "y", ID)?);
-    let (width, height) = (required_number(p, "width", ID)?, required_number(p, "height", ID)?);
-    let page = target_page(s, p, &[id], ID)?;
-    // The snap: the edges the resize moves, against the page's targets. A shape that is turned or flipped is snapped along its own axes; one whose corners on the page are
-    // no rectangle is not snapped.
-    let ask = snap_params::parse(p, ID, snap_params::Words::RESIZE)?;
-    let (snapped, kept) = match (ask, s.document()) {
-        (Some(ask), Some(doc))
-            if width > 0.0 && height > 0.0 && (snap_params::is_square(doc, page, id) || snap_params::snaps_in_its_own_axes(doc, page, id)) =>
-        {
-            // The page as the session kept it (the window's reader made its index of the shapes and its targets there), else read by the snap, as before.
-            let read = snap_params::read_for(s, page);
-            (snap_resize(doc, read.as_deref(), page, id, (x, y, width, height), ask), crate::snap::hold::holds_of(doc, page, id))
-        }
-        _ => (None, Vec::new()),
-    };
-    let (x, y, width, height) = snapped.as_ref().map_or((x, y, width, height), |(_, sized)| *sized);
-    // The proportions of a shape that is very thin or very flat are a ratio of millions, and the box they ask for is past the page's reach (a shape 1e-12 inch wide was
-    // refused for a `y` it never was given): the refusal says what asked for it, when the snap gave a box that keeps them (`landed`).
-    if snapped.as_ref().is_some_and(|(sn, _)| sn.landed.is_some() || (sn.frame.is_some() && ask.is_some_and(|a| a.keep))) {
-        let limit = draw::MAX_COORD / page_scale(s, page);
-        if ![x, y, x + width, y + height, width, height].iter().all(|v| v.abs() <= limit) {
-            return Err(bad(
-                ID,
-                format!(
-                    "`snap.keep` keeps the shape's own proportions, and for this shape they come to a box of {width} by {height} inches, past the {limit} the page allows: leave `keep` out"
-                ),
-            ));
-        }
-    }
-    let (mut out, held) = edit_page(s, ID, undo_label::RESIZE_SHAPE, page, |doc, k| {
-        // The size locks: a kept axis, the proportions, or a refusal in words.
-        let held = draw::resize_shape(doc, page, id, x * k, y * k, width * k, height * k)?;
-        draw::fit_page(doc, page, &[id])?;
-        // A container on a locked layer that holds it is passed over, and noted.
-        let passed = draw::container::changed(doc, page, &[id])?.locked;
-        // Held to the guides the moved edges were pulled to, and on an axis none pulled, to those it was held to where the part of its box held is still on
-        // the guide after the resize (`hold_shapes` holds a shape only where its edge or middle is on the line, so an edge the resize does not
-        // move stays held, and one it moves off is not).
-        let mut snapped = snapped.map(|(sn, _)| sn);
-        let mut holds: Vec<crate::snap::Hold> = snapped.as_ref().map(|sn| sn.holds.clone()).unwrap_or_default();
-        let pulled: Vec<Axis> = holds.iter().map(|h| h.axis).collect();
-        holds.extend(kept.into_iter().filter(|h| !pulled.contains(&h.axis)));
-        let holding = crate::snap::hold::hold_shapes(doc, page, &[id], &holds)?;
-        if let Some(sn) = snapped.as_mut() {
-            sn.holds = holds;
-        }
-        let mut out = json!({ "page": page, "id": id });
         super::container::note_locked(doc, page, &passed, &mut out)?;
-        super::protect::note(held.as_slice(), "sized as asked", &mut out);
-        Ok((out, snapped.map(|snapped| Held { snapped, holding, changed: true })))
-    })?;
-    add_snap(&mut out, held.as_ref());
-    Ok(out)
-}
-
-/// The snap of a resize: the box `(x, y, width, height)` paper inches, against the page's targets, by the edges that differ from the shape's box now
-/// (`snap::snap_resize`, which a window's preview calls too). → the snap, and the box it comes to; `None` when no edge moves.
-fn snap_resize(
-    doc: &diacraft_doc::Document,
-    read: Option<&crate::snap::SnapPage>,
-    page: u32,
-    id: u32,
-    sized: (f64, f64, f64, f64),
-    ask: Ask,
-) -> Option<(crate::snap::Snapped, (f64, f64, f64, f64))> {
-    crate::snap::snap_resize_ext(doc, page, read, id, sized, ask.zoom, ask.extras())
-}
-
 /// The shapes `ids` a delete or a cut names, and the ones they take with them, as the locks let them (`draw::protect::deletable`): a shape locked
 /// against deletion stays, also when it is a member of a container that goes; a member of a group locked against changes to its members is passed over; a list with a locked item and
 /// a free one stays with the locked ones and gives up the free ones, and so does a flowchart's list of free lanes with a locked shape in one of them (its lanes go), a cross-functional

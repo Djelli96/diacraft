@@ -12,13 +12,6 @@
 //! ([`memory`]).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
-
-// The draw.io reader (`diacraft-mxfile`, layer 3) is declared ahead of the module that opens those files with it. Naming it here keeps cargo from reporting it as an unused dependency until
-// then (and keeps the workspace's entry for it used); the module that reads a draw.io file takes this line's place.
-use diacraft_mxfile as _;
-
-pub mod across;
-pub mod bpmnfile;
 pub mod build_info;
 mod calc_index;
 pub mod check;
@@ -54,9 +47,6 @@ mod master_window;
 pub mod measure;
 pub mod memfs;
 pub mod memory;
-pub mod mermaidfile;
-pub mod nativefile;
-pub mod odgfile;
 mod open_threads;
 pub mod org_import;
 mod picture_standin;
@@ -107,3 +97,10 @@ pub use setf_note::dropped_words as setf_dropped_words;
 pub use text::shown;
 
 pub mod scenejsonfile;
+
+// The draw.io reader (`diacraft-mxfile`, layer 3) is declared ahead of the module that opens those files with it. Naming it here keeps cargo from reporting it as an unused dependency until
+// then (and keeps the workspace's entry for it used); the module that reads a draw.io file takes this line's place.
+use diacraft_mxfile as _;
+
+pub mod across;
+pub mod bpmnfile;

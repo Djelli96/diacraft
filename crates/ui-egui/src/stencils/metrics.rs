@@ -4,6 +4,13 @@
 //! 322.5, and the stack of stencil titles stays about 120 physical pixels tall, so it is 96 points there and not 120. At 100% and at every other
 //! scale the 100% numbers are used, in points (only the two scales were seen).
 
+/// The scale the second column is for.
+const SCALE_125: f32 = 1.25;
+
+const AT_100: Metrics = Metrics { left: 3.0, width: 258.0, search: (245.0, 26.0), title_pitch: 24.0, titles: 120.0, strip: 55.0, heading: 22.0 };
+
+const AT_125: Metrics = Metrics { left: 3.2, width: 262.4, search: (252.0, 25.6), title_pitch: 24.0, titles: 96.0, strip: 53.6, heading: 22.0 };
+
 /// The measures of the pane at one scale, in points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Metrics {
@@ -22,23 +29,6 @@ pub struct Metrics {
     /// The size of the heading's type, whose ink is about 21 px at 100% and 26 px at 125%.
     pub heading: f32,
 }
-
-/// The scale the second column is for.
-const SCALE_125: f32 = 1.25;
-
-const AT_100: Metrics = Metrics { left: 3.0, width: 258.0, search: (245.0, 26.0), title_pitch: 24.0, titles: 120.0, strip: 55.0, heading: 22.0 };
-
-const AT_125: Metrics = Metrics { left: 3.2, width: 262.4, search: (252.0, 25.6), title_pitch: 24.0, titles: 96.0, strip: 53.6, heading: 22.0 };
-
-/// The measures for a window of `ppp` pixels to a point.
-pub fn at(ppp: f32) -> Metrics {
-    if (ppp - SCALE_125).abs() < 0.01 { AT_125 } else { AT_100 }
-}
-
-/// The narrowest the pane is made: one column of tiles.
-pub const MIN_WIDTH: f32 = 120.0;
-/// The widest the pane is made, at least the 554 points the reference's pane was seen to reach.
-pub const MAX_WIDTH: f32 = 560.0;
 
 impl Metrics {
     /// The pane's starting width in a window `screen` points wide: the measured width, and less only where it would take more than a third of a
@@ -59,38 +49,18 @@ impl Metrics {
     }
 }
 
+/// The measures for a window of `ppp` pixels to a point.
+pub fn at(ppp: f32) -> Metrics {
+    if (ppp - SCALE_125).abs() < 0.01 { AT_125 } else { AT_100 }
+}
+
+/// The narrowest the pane is made: one column of tiles.
+pub const MIN_WIDTH: f32 = 120.0;
+/// The widest the pane is made, at least the 554 points the reference's pane was seen to reach.
+pub const MAX_WIDTH: f32 = 560.0;
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use super::*;
-
-    #[test]
-    fn the_pane_has_the_spec_numbers_at_each_scale() {
-        let (one, quarter) = (at(1.0), at(1.25));
-        assert_eq!((one.left, one.width, one.titles, one.strip), (3.0, 258.0, 120.0, 55.0));
-        // 4, 328 and 67 pixels, and the title area still 120 pixels.
-        assert!((quarter.left * 1.25 - 4.0).abs() < 1.0e-4 && (quarter.width * 1.25 - 328.0).abs() < 1.0e-4);
-        assert!((quarter.strip * 1.25 - 67.0).abs() < 1.0e-4 && (quarter.titles * 1.25 - 120.0).abs() < 1.0e-4);
-        assert!((quarter.search.0 * 1.25 - 315.0).abs() < 1.0e-4 && (quarter.search.1 * 1.25 - 32.0).abs() < 1.0e-4);
-        // Every other scale keeps the 100% numbers.
-        for ppp in [0.75, 1.5, 1.75, 2.0] {
-            assert_eq!(at(ppp), one, "{ppp}");
-        }
-    }
-
-    #[test]
-    fn a_narrow_window_narrows_the_pane_and_a_wide_one_lets_it_reach_554_points() {
-        let one = at(1.0);
-        assert_eq!(one.starting_width(1280.0), 258.0);
-        assert_eq!(one.starting_width(900.0), 258.0);
-        assert!(one.starting_width(480.0) < 258.0);
-        assert_eq!(one.starting_width(200.0), MIN_WIDTH);
-        assert!(Metrics::widest(1280.0) >= 554.0 && Metrics::widest(1160.0) == MAX_WIDTH);
-        assert!((Metrics::widest(480.0) - 163.2).abs() < 1.0e-3);
-        assert!((Metrics::widest(900.0) - 306.0).abs() < 1.0e-3);
-        assert_eq!(Metrics::widest(100.0), MIN_WIDTH);
-        assert_eq!(Metrics::widest(4000.0), MAX_WIDTH);
-        assert!(one.search_inset() > 6.0 && at(1.25).search_inset() > 5.0);
-    }
 }

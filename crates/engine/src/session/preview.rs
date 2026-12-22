@@ -64,21 +64,25 @@ struct ThemeWork {
     page: u32,
     choice: PreviewChoice,
     base: Base,
-}
-
-impl ThemeWork {
-    /// The copy with the theme applied to it: the work that costs.
     fn run(self) -> Result<theme::Preview> {
-        theme::made_preview(&self.doc, &[self.page], self.choice, self.base).map_err(|e| e.into_engine(THEME_ID))
-    }
-}
-
 /// The preview of a command, made ready: a session that holds a copy of the drawing, and the command to run on it.
 struct CommandWork {
     /// Boxed: a session is a couple of kilobytes, and the work travels to a thread.
     copy: Box<Session>,
     id: String,
     params: Value,
+}
+
+enum Work {
+    Theme(ThemeWork),
+    Command(CommandWork),
+}
+
+/// What preparing the preview of a command found.
+enum Prepared {
+    Work(CommandWork),
+    /// The page is past the preview's shapes: words for the person.
+    TooLarge(String),
 }
 
 impl CommandWork {
@@ -99,33 +103,6 @@ impl CommandWork {
 
 /// A preview made ready by [`Session::prepare_preview`]. It holds nothing of the session, so it can be sent to a thread.
 pub struct PreviewWork(Work);
-
-enum Work {
-    Theme(ThemeWork),
-    Command(CommandWork),
-}
-
-impl PreviewWork {
-    /// The drawing that shows what was asked, or why there is none: words for the person, **empty for a command that a press would refuse too**. The work that costs: run it off the
-    /// window's thread.
-    pub fn run(self) -> std::result::Result<Document, String> {
-        match self.0 {
-            Work::Theme(work) => work.run().map(|made| made.document).map_err(|problem| problem.to_string()),
-            Work::Command(work) => match work.run() {
-                Ok(CommandPreview::Shown(document)) => Ok(*document),
-                Ok(CommandPreview::TooLarge(words)) => Err(words),
-                Err(_) => Err(String::new()),
-            },
-        }
-    }
-}
-
-/// What preparing the preview of a command found.
-enum Prepared {
-    Work(CommandWork),
-    /// The page is past the preview's shapes: words for the person.
-    TooLarge(String),
-}
 
 impl Session {
     /// The cheap step of a preview of `ask` on `page`: what is refused at once is refused here (`Err`: words for the person, **empty where a press would refuse too**), and what is

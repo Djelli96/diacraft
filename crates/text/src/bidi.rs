@@ -12,6 +12,17 @@ use unicode_bidi::{BidiClass, BidiInfo, Level, bidi_class};
 
 use crate::prepare::Cell;
 
+/// What a cluster is to rule L1 of the algorithm.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Edge {
+    /// Anything else: it keeps its level.
+    Other,
+    /// White space, or an isolate control: it takes the paragraph's level when a separator or the line's end follows it.
+    Space,
+    /// A segment separator, a tab: it takes the paragraph's level always.
+    Separator,
+}
+
 /// Does anything in the paragraph need the algorithm? Strong right-to-left letters, Arabic numbers or an explicit control.
 fn needs_bidi(cells: &[Cell]) -> bool {
     cells.iter().any(|c| {
@@ -60,17 +71,6 @@ pub(crate) fn visual_order(levels: &[u8]) -> Vec<usize> {
     }
     let levels: Vec<Level> = levels.iter().map(|l| Level::new((*l).min(Level::max_implicit_depth() + 1)).unwrap_or_else(|_| Level::ltr())).collect();
     BidiInfo::reorder_visual(&levels)
-}
-
-/// What a cluster is to rule L1 of the algorithm.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Edge {
-    /// Anything else: it keeps its level.
-    Other,
-    /// White space, or an isolate control: it takes the paragraph's level when a separator or the line's end follows it.
-    Space,
-    /// A segment separator, a tab: it takes the paragraph's level always.
-    Separator,
 }
 
 /// The kind of cluster these characters make, by their original bidirectional classes (not the resolved ones, as L1 says).

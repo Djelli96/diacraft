@@ -18,9 +18,76 @@ use crate::draw::sheet::Write;
 use crate::sheetview::Target;
 use crate::stencil::meta::Units;
 
+macro_rules! handlers {
+    ($($name:ident = $word:literal, $kind:expr;)*) => {
+        $(
+            pub(in crate::stencil) const $name: Handler = Handler {
+                key: $word,
+                word: $word,
+                run: {
+                    fn run(doc: &mut Document, page: u32, id: u32) -> Result<(), Problem> {
+                        apply(doc, page, id, &$kind)
+                    }
+                    run
+                },
+            };
+        )*
+    };
+}
+
 /// The most rows of a shape's `Actions` section a kind switch reads: a master of the notation family has 14 at most, and a file's shape may hold more.
 const MAX_MENU_ROWS: usize = 64;
 
+const UML_GROUP: &[&str] = &["Aggregation", "Association", "Composition", "Dependency", "Directed Association", "Inheritance", "Realization"];
+const USE_CASE_GROUP: &[&str] = &["Association", "Dependency", "Extend", "Generalization", "Include"];
+const MESSAGE_GROUP: &[&str] = &["Asynchronous", "Message", "Return Message"];
+const CROWS_GROUP: &[&str] = &["Default", "Zero or more", "1 or more", "1 and only 1", "Zero or 1"];
+const UB_GROUP: &[&str] = &["Aggregation", "Association", "Composition", "Dependency", "Inheritance"];
+
+/// The bytes the notation kinds take in the program: one record for each handler of the menus, its words and rows being the program's text.
+#[cfg(test)]
+pub(super) const RECORD_BYTES: usize = size_of::<Kind>();
+
+const BEGIN_WORD: &[(&str, &str)] = &[("BeginCardinality", "\"Zero or many\"")];
+const END_WORD: &[(&str, &str)] = &[("EndCardinality", "\"Exactly one\"")];
+
+handlers! {
+    UML_AGGREGATION = "uml_aggregation", uml("Aggregation", End::N(22), End::N(0), 1);
+    UML_ASSOCIATION = "uml_association", uml("Association", End::N(0), End::N(0), 1);
+    UML_COMPOSITION = "uml_composition", uml("Composition", End::Composite, End::N(0), 1);
+    UML_DEPENDENCY = "uml_dependency", uml("Dependency", End::N(0), End::N(12), 2);
+    UML_DIRECTED = "uml_directed_association", uml("Directed Association", End::N(0), End::N(12), 1);
+    UML_INHERITANCE = "uml_inheritance", uml("Inheritance", End::N(0), End::N(14), 1);
+    UML_REALIZATION = "uml_realization", uml("Realization", End::N(0), End::N(14), 2);
+    UC_ASSOCIATION = "use_case_association", use_case("Association", 0, 1, &[("RelationshipName", "\"\"")]);
+    UC_DEPENDENCY = "use_case_dependency", use_case("Dependency", 12, 2, &[("RelationshipName", "\"\"")]);
+    UC_EXTEND = "use_case_extend", use_case("Extend", 1, 2, &[("RelationshipName", "\"\u{ab}extend\u{bb}\"")]);
+    UC_GENERALIZATION = "use_case_generalization", use_case("Generalization", 14, 1, &[("RelationshipName", "\"\"")]);
+    UC_INCLUDE = "use_case_include", use_case("Include", 1, 2, &[("RelationshipName", "\"\u{ab}include\u{bb}\"")]);
+    MESSAGE_ASYNC = "message_asynchronous", message("Asynchronous", 3, 1, &[("IsAsync", "1"), ("IsReturn", "FALSE")]);
+    MESSAGE_CALL = "message_call", message("Message", 4, 1, &[("IsAsync", "0"), ("IsReturn", "FALSE")]);
+    MESSAGE_RETURN = "message_return", message("Return Message", 3, 2, &[("IsAsync", "0"), ("IsReturn", "TRUE")]);
+    CROWS_BEGIN_DEFAULT = "begin_default", crows("Default", Side::Begin, BEGIN_WORD);
+    CROWS_BEGIN_ZERO_MANY = "begin_zero_or_more", crows("Zero or more", Side::Begin, &[("BeginCardinality", "\"Zero or many\"")]);
+    CROWS_BEGIN_ONE_MANY = "begin_one_or_more", crows("1 or more", Side::Begin, &[("BeginCardinality", "\"One or many\"")]);
+    CROWS_BEGIN_ONE = "begin_one_and_only_one", crows("1 and only 1", Side::Begin, &[("BeginCardinality", "\"Exactly one\"")]);
+    CROWS_BEGIN_ZERO_ONE = "begin_zero_or_one", crows("Zero or 1", Side::Begin, &[("BeginCardinality", "\"Zero or one\"")]);
+    CROWS_END_DEFAULT = "end_default", crows("Default", Side::End, END_WORD);
+    CROWS_END_ZERO_MANY = "end_zero_or_more", crows("Zero or more", Side::End, &[("EndCardinality", "\"Zero or many\"")]);
+    CROWS_END_ONE_MANY = "end_one_or_more", crows("1 or more", Side::End, &[("EndCardinality", "\"One or many\"")]);
+    CROWS_END_ONE = "end_one_and_only_one", crows("1 and only 1", Side::End, &[("EndCardinality", "\"Exactly one\"")]);
+    CROWS_END_ZERO_ONE = "end_zero_or_one", crows("Zero or 1", Side::End, &[("EndCardinality", "\"Zero or one\"")]);
+    UB_BEGIN_AGGREGATION = "begin_aggregation", ub("Aggregation", Side::Begin, End::N(22));
+    UB_BEGIN_ASSOCIATION = "begin_association", ub("Association", Side::Begin, End::N(0));
+    UB_BEGIN_COMPOSITION = "begin_composition", ub("Composition", Side::Begin, End::Composite);
+    UB_BEGIN_DEPENDENCY = "begin_dependency", ub("Dependency", Side::Begin, End::N(12));
+    UB_BEGIN_INHERITANCE = "begin_inheritance", ub("Inheritance", Side::Begin, End::N(14));
+    UB_END_AGGREGATION = "end_aggregation", ub("Aggregation", Side::End, End::N(22));
+    UB_END_ASSOCIATION = "end_association", ub("Association", Side::End, End::N(0));
+    UB_END_COMPOSITION = "end_composition", ub("Composition", Side::End, End::Composite);
+    UB_END_DEPENDENCY = "end_dependency", ub("Dependency", Side::End, End::N(12));
+    UB_END_INHERITANCE = "end_inheritance", ub("Inheritance", Side::End, End::N(14));
+}
 /// A line end a kind writes.
 #[derive(Clone, Copy, Debug)]
 enum End {
@@ -57,16 +124,6 @@ struct Kind {
     /// The item that heads the group (its flyout's parent), `None` for the menu's own items.
     heading: Option<&'static str>,
 }
-
-const UML_GROUP: &[&str] = &["Aggregation", "Association", "Composition", "Dependency", "Directed Association", "Inheritance", "Realization"];
-const USE_CASE_GROUP: &[&str] = &["Association", "Dependency", "Extend", "Generalization", "Include"];
-const MESSAGE_GROUP: &[&str] = &["Asynchronous", "Message", "Return Message"];
-const CROWS_GROUP: &[&str] = &["Default", "Zero or more", "1 or more", "1 and only 1", "Zero or 1"];
-const UB_GROUP: &[&str] = &["Aggregation", "Association", "Composition", "Dependency", "Inheritance"];
-
-/// The bytes the notation kinds take in the program: one record for each handler of the menus, its words and rows being the program's text.
-#[cfg(test)]
-pub(super) const RECORD_BYTES: usize = size_of::<Kind>();
 
 const fn uml(label: &'static str, begin: End, end: End, pattern: u8) -> Kind {
     Kind {
@@ -180,60 +237,3 @@ fn ticks(doc: &Document, page: u32, id: u32, kind: &Kind) -> Vec<(String, bool)>
         .collect()
 }
 
-macro_rules! handlers {
-    ($($name:ident = $word:literal, $kind:expr;)*) => {
-        $(
-            pub(in crate::stencil) const $name: Handler = Handler {
-                key: $word,
-                word: $word,
-                run: {
-                    fn run(doc: &mut Document, page: u32, id: u32) -> Result<(), Problem> {
-                        apply(doc, page, id, &$kind)
-                    }
-                    run
-                },
-            };
-        )*
-    };
-}
-
-const BEGIN_WORD: &[(&str, &str)] = &[("BeginCardinality", "\"Zero or many\"")];
-const END_WORD: &[(&str, &str)] = &[("EndCardinality", "\"Exactly one\"")];
-
-handlers! {
-    UML_AGGREGATION = "uml_aggregation", uml("Aggregation", End::N(22), End::N(0), 1);
-    UML_ASSOCIATION = "uml_association", uml("Association", End::N(0), End::N(0), 1);
-    UML_COMPOSITION = "uml_composition", uml("Composition", End::Composite, End::N(0), 1);
-    UML_DEPENDENCY = "uml_dependency", uml("Dependency", End::N(0), End::N(12), 2);
-    UML_DIRECTED = "uml_directed_association", uml("Directed Association", End::N(0), End::N(12), 1);
-    UML_INHERITANCE = "uml_inheritance", uml("Inheritance", End::N(0), End::N(14), 1);
-    UML_REALIZATION = "uml_realization", uml("Realization", End::N(0), End::N(14), 2);
-    UC_ASSOCIATION = "use_case_association", use_case("Association", 0, 1, &[("RelationshipName", "\"\"")]);
-    UC_DEPENDENCY = "use_case_dependency", use_case("Dependency", 12, 2, &[("RelationshipName", "\"\"")]);
-    UC_EXTEND = "use_case_extend", use_case("Extend", 1, 2, &[("RelationshipName", "\"\u{ab}extend\u{bb}\"")]);
-    UC_GENERALIZATION = "use_case_generalization", use_case("Generalization", 14, 1, &[("RelationshipName", "\"\"")]);
-    UC_INCLUDE = "use_case_include", use_case("Include", 1, 2, &[("RelationshipName", "\"\u{ab}include\u{bb}\"")]);
-    MESSAGE_ASYNC = "message_asynchronous", message("Asynchronous", 3, 1, &[("IsAsync", "1"), ("IsReturn", "FALSE")]);
-    MESSAGE_CALL = "message_call", message("Message", 4, 1, &[("IsAsync", "0"), ("IsReturn", "FALSE")]);
-    MESSAGE_RETURN = "message_return", message("Return Message", 3, 2, &[("IsAsync", "0"), ("IsReturn", "TRUE")]);
-    CROWS_BEGIN_DEFAULT = "begin_default", crows("Default", Side::Begin, BEGIN_WORD);
-    CROWS_BEGIN_ZERO_MANY = "begin_zero_or_more", crows("Zero or more", Side::Begin, &[("BeginCardinality", "\"Zero or many\"")]);
-    CROWS_BEGIN_ONE_MANY = "begin_one_or_more", crows("1 or more", Side::Begin, &[("BeginCardinality", "\"One or many\"")]);
-    CROWS_BEGIN_ONE = "begin_one_and_only_one", crows("1 and only 1", Side::Begin, &[("BeginCardinality", "\"Exactly one\"")]);
-    CROWS_BEGIN_ZERO_ONE = "begin_zero_or_one", crows("Zero or 1", Side::Begin, &[("BeginCardinality", "\"Zero or one\"")]);
-    CROWS_END_DEFAULT = "end_default", crows("Default", Side::End, END_WORD);
-    CROWS_END_ZERO_MANY = "end_zero_or_more", crows("Zero or more", Side::End, &[("EndCardinality", "\"Zero or many\"")]);
-    CROWS_END_ONE_MANY = "end_one_or_more", crows("1 or more", Side::End, &[("EndCardinality", "\"One or many\"")]);
-    CROWS_END_ONE = "end_one_and_only_one", crows("1 and only 1", Side::End, &[("EndCardinality", "\"Exactly one\"")]);
-    CROWS_END_ZERO_ONE = "end_zero_or_one", crows("Zero or 1", Side::End, &[("EndCardinality", "\"Zero or one\"")]);
-    UB_BEGIN_AGGREGATION = "begin_aggregation", ub("Aggregation", Side::Begin, End::N(22));
-    UB_BEGIN_ASSOCIATION = "begin_association", ub("Association", Side::Begin, End::N(0));
-    UB_BEGIN_COMPOSITION = "begin_composition", ub("Composition", Side::Begin, End::Composite);
-    UB_BEGIN_DEPENDENCY = "begin_dependency", ub("Dependency", Side::Begin, End::N(12));
-    UB_BEGIN_INHERITANCE = "begin_inheritance", ub("Inheritance", Side::Begin, End::N(14));
-    UB_END_AGGREGATION = "end_aggregation", ub("Aggregation", Side::End, End::N(22));
-    UB_END_ASSOCIATION = "end_association", ub("Association", Side::End, End::N(0));
-    UB_END_COMPOSITION = "end_composition", ub("Composition", Side::End, End::Composite);
-    UB_END_DEPENDENCY = "end_dependency", ub("Dependency", Side::End, End::N(12));
-    UB_END_INHERITANCE = "end_inheritance", ub("Inheritance", Side::End, End::N(14));
-}

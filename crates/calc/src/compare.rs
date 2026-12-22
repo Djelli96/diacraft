@@ -44,6 +44,11 @@ use crate::rules::{
     ATAN2_NO_LENGTH, ATAN2_PI_TOLERANCE, ATAN2_TURN_TOLERANCE, GEOMETRY_COMPARE_TOLERANCE, NON_FINITE_AGREES_ONLY_IF_EQUAL, ORACLE_TOLERANCE,
 };
 use crate::value::{Rgb, Value};
+/// The functions that give a direction from minus pi to pi, whose result at the half turn is either of the two ends: the file may hold one and the
+/// calculation the other, and they are one direction ("minus pi and plus pi
+/// count as one direction", 2 `ANGLEALONGPATH` cells and 3 `ANGLETOPAR` cells).
+const DIRECTION_FUNCTIONS: [&str; 3] = ["ANGLEALONGPATH", "ANGLETOLOC", "ANGLETOPAR"];
+
 
 /// How two values are compared: the tolerance of numbers, whether it is relative to their size, and how far a colour channel may be.
 #[derive(Clone, Copy)]
@@ -52,13 +57,6 @@ pub(crate) struct Comparison {
     pub colour_step: i32,
     /// Whether the tolerance is relative to the larger of 1 and the sizes (the oracle's rule), or absolute (the strict question).
     pub relative: bool,
-}
-
-impl Comparison {
-    /// The oracle's own: [`ORACLE_TOLERANCE`], relative, and no colour step.
-    pub fn standard() -> Comparison {
-        Comparison { tolerance: ORACLE_TOLERANCE, colour_step: 0, relative: true }
-    }
 }
 
 /// The comparer's whole answer: how the cell differs, if it does, whether it agrees only through `ATAN2`'s zero-length rule (the one allowance that
@@ -71,6 +69,21 @@ pub(crate) struct Judged {
     pub by_curve: bool,
     /// With `by_curve`: the arc is a circle, or the angles are whole half turns apart.
     pub curve_by_design: bool,
+}
+
+/// A cell that is the `C` or the `D` of an elliptical arc's row and the whole call of its function.
+struct ArcCell {
+    /// Whether it is the angle (`C`, `_ELLIPSE_THETA`) and not the ratio (`D`, `_ELLIPSE_ECC`).
+    theta: bool,
+    /// The other cell of the pair.
+    partner: &'static str,
+    formula: Arc<Formula>,
+    env: Env,
+impl Comparison {
+    /// The oracle's own: [`ORACLE_TOLERANCE`], relative, and no colour step.
+    pub fn standard() -> Comparison {
+        Comparison { tolerance: ORACLE_TOLERANCE, colour_step: 0, relative: true }
+    }
 }
 
 /// How the cell differs from the file, if it does, and whether a value that did not agree on its own was passed by `ATAN2`'s rule or by the
@@ -189,11 +202,6 @@ pub(crate) fn values_agree(doc: Option<&Document>, computed: &Value, saved: &Val
         _ => false,
     }
 }
-
-/// The functions that give a direction from minus pi to pi, whose result at the half turn is either of the two ends: the file may hold one and the
-/// calculation the other, and they are one direction ("minus pi and plus pi
-/// count as one direction", 2 `ANGLEALONGPATH` cells and 3 `ANGLETOPAR` cells).
-const DIRECTION_FUNCTIONS: [&str; 3] = ["ANGLEALONGPATH", "ANGLETOLOC", "ANGLETOPAR"];
 
 /// Whether two angles are the same half turn, one at minus pi and the other at plus pi: a whole turn apart, and both within 1E-10 of pi in size.
 fn half_turn_apart(a: f64, b: f64) -> bool {
@@ -323,14 +331,6 @@ fn by_design(computed: (f64, f64), saved: (f64, f64)) -> bool {
     half_turns && (computed.1 - saved.1).abs() <= tolerance * computed.1.abs().max(saved.1.abs()).max(1.0)
 }
 
-/// A cell that is the `C` or the `D` of an elliptical arc's row and the whole call of its function.
-struct ArcCell {
-    /// Whether it is the angle (`C`, `_ELLIPSE_THETA`) and not the ratio (`D`, `_ELLIPSE_ECC`).
-    theta: bool,
-    /// The other cell of the pair.
-    partner: &'static str,
-    formula: Arc<Formula>,
-    env: Env,
 }
 
 /// The arc pair `at` is part of, if it is one: the names of the cell, the section and the call first (nothing is read for any other cell), then the

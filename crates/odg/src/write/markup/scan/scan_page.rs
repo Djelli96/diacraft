@@ -1,0 +1,41 @@
+/// A page of the part: a `draw:page` of `content.xml`, or a `style:master-page` of `styles.xml`.
+#[derive(Debug, Default)]
+pub(crate) struct ScanPage {
+    /// The page's start tag, the white space before it, and the namespace scope it sees.
+    pub open: (usize, usize),
+    pub lead: usize,
+    pub scope: u32,
+    /// The page's `draw:name` or `style:name`, its master page (`draw:master-page-name`) or, for a master page, its layout
+    /// (`style:page-layout-name`) and display name.
+    pub name: Option<String>,
+    pub master: Option<String>,
+    pub layout: Option<String>,
+    pub display: Option<String>,
+    pub close_start: usize,
+    pub end: usize,
+    /// The page is written as an empty element (`<draw:page .../>`, which LibreOffice writes for a page that holds no shape): its end is its start tag's,
+    /// and what a save puts in it needs the element opened first. `qname` is its qualified name as written, which its end tag is made under.
+    pub empty: bool,
+    pub qname: String,
+    /// The page's shape elements in document order: the one numbered `n` is `shapes[n - 1]`.
+    pub shapes: Vec<ScanShape>,
+    /// Where the page's leading children end that the ODF 1.4 schema puts before its shapes (`svg:title`, `svg:desc`, `draw:layer-set`, `office:forms`), when it has any before its
+    /// bound where a new shape is put in it is these over those. `None` for a page of any other holder.
+    pub ns: Option<Vec<(String, String)>>,
+    /// The `draw:layer` elements of the page's own layer set (its first `draw:layer-set`, the one the reader makes its `Layer` rows of) that the reader makes rows of, in order,
+    pub layers: Vec<LayerTag>,
+    /// Where the scan is in the page's layer sets: 0 before the first, 1 inside it, 2 after it.
+    pub layer_sets: u8,
+    /// The page's annotation children (`office:annotation`, or LibreOffice's `officeooo:annotation`), each as where its unit starts (the white space before it) and where it ends, in
+    pub annotations: Vec<(usize, usize)>,
+    /// The prefixes the page's own start tag declares: an annotation written in the page is not written under one of them for a namespace it does not name.
+    pub declared: Vec<String>,
+}
+
+impl ScanPage {
+    /// The shape element numbered `ordinal`.
+    pub(crate) fn shape(&self, ordinal: u32) -> Option<&ScanShape> {
+        self.shapes.get((ordinal as usize).checked_sub(1)?)
+    }
+}
+

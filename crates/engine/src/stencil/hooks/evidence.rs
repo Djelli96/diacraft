@@ -53,9 +53,6 @@ pub(super) fn measures(id: &str) -> bool {
 /// The bytes the evidence markers' hook data takes in the program.
 #[cfg(test)]
 pub(super) fn table_bytes() -> usize {
-    size_of_val(&MEASURING) + MEASURING.iter().map(|id| id.len()).sum::<usize>()
-}
-
 /// The writes of a drag of an evidence marker's measuring handle that ends on a Reference point; `None` for any other drag.
 pub(super) fn control_drag_writes(master: &str, doc: &Document, page: u32, id: u32, row: &str, delta: (f64, f64)) -> Option<serde_json::Value> {
     if row != HANDLE || !measures(master) {

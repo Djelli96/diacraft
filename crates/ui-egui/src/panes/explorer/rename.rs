@@ -26,22 +26,6 @@ impl Naming {
     }
 }
 
-fn box_id() -> Id {
-    Id::unique("explorer_name_box")
-}
-
-/// The command that writes the name `name` to what `node` stands for.
-fn command_for(node: Node, name: &str) -> Option<(&'static str, Value)> {
-    Some(match node {
-        Node::Page(id) => ("page.rename", json!({ "id": id, "name": name })),
-        Node::Shape { page, id } => ("shape.rename", json!({ "id": id, "page": page, "name": name })),
-        Node::Layer { page, ix } => ("layer.set", json!({ "page": page, "layer": ix, "name": name })),
-        Node::Style(id) => ("style.rename", json!({ "id": id, "name": name })),
-        Node::Master(id) => ("master.rename", json!({ "master": id, "name": name })),
-        Node::Branch(_) | Node::Shapes(_) | Node::Layers(_) | Node::Members { .. } => return None,
-    })
-}
-
 impl DiacraftApp {
     /// Draws the box over the words of the row `line` when it is the row being named, and writes the name when the box is left.
     pub(super) fn explorer_name_box(&mut self, ui: &mut Ui, t: &Tokens, tree: &Tree, line: &Line, area: Rect) {
@@ -94,4 +78,20 @@ impl DiacraftApp {
             self.set_notice(&e.to_string());
         }
     }
+fn box_id() -> Id {
+    Id::unique("explorer_name_box")
+}
+
+/// The command that writes the name `name` to what `node` stands for.
+fn command_for(node: Node, name: &str) -> Option<(&'static str, Value)> {
+    Some(match node {
+        Node::Page(id) => ("page.rename", json!({ "id": id, "name": name })),
+        Node::Shape { page, id } => ("shape.rename", json!({ "id": id, "page": page, "name": name })),
+        Node::Layer { page, ix } => ("layer.set", json!({ "page": page, "layer": ix, "name": name })),
+        Node::Style(id) => ("style.rename", json!({ "id": id, "name": name })),
+        Node::Master(id) => ("master.rename", json!({ "master": id, "name": name })),
+        Node::Branch(_) | Node::Shapes(_) | Node::Layers(_) | Node::Members { .. } => return None,
+    })
+}
+
 }

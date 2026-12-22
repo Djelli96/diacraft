@@ -22,10 +22,6 @@ Choose [Layer Properties](ctl:LayerPropertiesDialog). The dialog lists the layer
 | Snap, Glue | Other shapes may snap or glue to the layer's shapes |
 | Color | The layer's shapes are drawn in the layer's colour |
 
-A locked layer cannot be active: ticking **Lock** clears **Active**, and the Active box of a locked row is greyed.
-
-Under the list:
-
 - **New...** opens the [New Layer](#new) dialog. **Rename...** lets you type over the selected row's name. A name that is empty, the name of another layer of the page, or a name DiaCraft keeps for its own use is refused in words.
 - **Remove** takes the selected layer away. When shapes are on it, DiaCraft asks first: **Delete the layer and its shapes**, **Delete the layer, keep the shapes** or **Cancel**.
 - **Layer color** is a row of swatches, and **None**, for the selected layer. Ticking **Color** gives the layer the swatch last chosen. **Transparency** sets how much of the colour shows, from 0 to 100 percent.
@@ -45,11 +41,6 @@ Select the shapes, then choose [Assign to Layer](ctl:LayerDialog). The dialog is
 On a page that has no layer yet, [New Layer](#new) opens at once, so that you can name the first one.
 
 A locked layer's box is greyed, since a locked layer takes no new shapes. **OK** makes the change as one step; **Cancel** changes nothing.
-
-## New Layer {#new}
-
-**New...** in either dialog opens **New Layer**. Type a name in **Layer name** and choose **OK**, or press [Enter](key:Enter). The layer joins the list of the dialog under it, and that dialog makes it with its own **OK** or **Apply**.
-
 A name that is empty, the name of another layer of the page, or a name DiaCraft keeps for its own use is refused in words, and New Layer stays open. **Cancel** or [Esc](key:Escape) adds nothing.
 
 ## Layers and the other places {#elsewhere}

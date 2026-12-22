@@ -1,0 +1,64 @@
+
+use diacraft_doc::standin::Original;
+
+/// The name a picture read from a flat drawing's `office:binary-data` has as the model's `Media::part`: **no entry of any package**, so that a writer never names an entry or a link by
+/// it (a flat drawing saved as a package wrote the picture as an entry called `office:binary-data` and linked it by that name, and two pictures were one name). A package
+/// the writer makes names a picture by its own entry, `Pictures/image<n>.<ext>`.
+pub(crate) const INLINE_PART: &str = "office:binary-data";
+
+/// The five kinds, in the order the signatures are tried.
+pub(crate) const KINDS: [PictureKind; 5] = [
+    PictureKind { media: "image/png", ext: "png", foreign: "Bitmap" },
+    PictureKind { media: "image/jpeg", ext: "jpg", foreign: "Bitmap" },
+    PictureKind { media: "image/gif", ext: "gif", foreign: "Bitmap" },
+    PictureKind { media: "image/bmp", ext: "bmp", foreign: "Bitmap" },
+    PictureKind { media: "image/emf", ext: "emf", foreign: "EnhMetaFile" },
+];
+
+/// The kinds that a PNG stands in for.
+const SVG: PictureKind = PictureKind { media: "image/svg+xml", ext: "svg", foreign: "Bitmap" };
+const WEBP: PictureKind = PictureKind { media: "image/webp", ext: "webp", foreign: "Bitmap" };
+
+/// What a picture's bytes say it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PictureKind {
+    /// The media type, as a manifest row gives it.
+    pub media: &'static str,
+    /// The extension of a new entry's name.
+    pub ext: &'static str,
+    /// The `ForeignType` the shape a frame of this picture reads as has.
+    pub foreign: &'static str,
+}
+
+fn kind_of(original: Original) -> PictureKind {
+    match original {
+        Original::Svg => SVG,
+        Original::Webp => WEBP,
+    }
+}
+
+/// The kind of a picture DiaCraft holds as a frame's, by its bytes: the five it draws, and SVG and WebP, which a PNG stands in for.
+pub(crate) fn held_kind(bytes: &[u8]) -> Option<PictureKind> {
+    picture_kind(bytes).or_else(|| Original::of_bytes(bytes).map(kind_of))
+}
+
+/// The kind a picture is written as: [`held_kind`], or an SVG by the type it was given when its bytes are XML text
+/// ([`Original::of_media`]: a save carries it, and a placeholder stands in for it).
+pub(crate) fn media_kind(media: &diacraft_doc::Media) -> Option<PictureKind> {
+    picture_kind(&media.bytes).or_else(|| Original::of_media(media).map(kind_of))
+}
+
+/// The kind of a picture by its first bytes; `None` for a format DiaCraft does not draw.
+pub(crate) fn picture_kind(bytes: &[u8]) -> Option<PictureKind> {
+    let at = match bytes {
+        [0x89, b'P', b'N', b'G', ..] => 0,
+        [0xFF, 0xD8, ..] => 1,
+        [b'G', b'I', b'F', b'8', ..] => 2,
+        [b'B', b'M', ..] => 3,
+        b if b.get(40..44) == Some(b" EMF") => 4,
+        _ => return None,
+    };
+    KINDS.get(at).copied()
+}
+
+#[cfg(test)]

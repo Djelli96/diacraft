@@ -27,9 +27,6 @@ You can lay the drawing out again at any time with [Re-Layout Page](cmd:page.rel
 |---|---|
 | Nodes | Shapes with the outline, colours, line and text the file gives. An outline DiaCraft has no match for opens as a box or a similar shape, and the card counts it. A node with no label shows its name. |
 | Edges | Connectors with their path, line, arrowheads and label. A path keeps its bends when you move a shape it joins. A curved path opens with straight lines. A loop that starts and ends at one connection point gets a second point beside it. The second point keeps the arrowhead. |
-| Groups | [Containers](topic:containers) with the group's label as the heading and its nodes as members. A closed group opens with its members shown. |
-| Data | [Shape Data](topic:shape-data) fields on the node's or the edge's shape, as text, numbers or yes and no. |
-
 Pictures are not drawn, and an address the file names is never opened.
 
 ## Save the drawing {#save}

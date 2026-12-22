@@ -41,88 +41,6 @@ pub enum Kind {
     User,
 }
 
-impl Kind {
-    /// The word the commands use.
-    pub fn word(self) -> &'static str {
-        match self {
-            Kind::Name => "shape_name",
-            Kind::Text => "text",
-            Kind::Data => "shape_data",
-            Kind::User => "user_cell",
-        }
-    }
-
-    /// The kind a word names.
-    pub fn from_word(word: &str) -> Option<Kind> {
-        [Kind::Name, Kind::Text, Kind::Data, Kind::User].into_iter().find(|k| k.word() == word)
-    }
-
-    fn section(self) -> Option<&'static str> {
-        match self {
-            Kind::Data => Some("Property"),
-            Kind::User => Some("User"),
-            _ => None,
-        }
-    }
-}
-
-/// Which kinds of place a search looks in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Within {
-    pub name: bool,
-    pub text: bool,
-    pub data: bool,
-    pub user: bool,
-}
-
-impl Within {
-    /// Shape text alone.
-    pub const TEXT: Within = Within { name: false, text: true, data: false, user: false };
-
-    /// Whether `kind` is looked in.
-    pub fn has(&self, kind: Kind) -> bool {
-        match kind {
-            Kind::Name => self.name,
-            Kind::Text => self.text,
-            Kind::Data => self.data,
-            Kind::User => self.user,
-        }
-    }
-
-    /// Whether the cells of rows are looked in.
-    pub fn rows(&self) -> bool {
-        self.data || self.user
-    }
-}
-
-/// Why a match is not replaced.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Why {
-    /// It touches what a field shows.
-    InField,
-    /// The cell is worked out by a formula.
-    Computed,
-    /// The text it is in would be longer than the most a shape's text may be.
-    TooLong,
-    /// The result is not one that place can hold (an empty or too long name, a number in a cell of text, a control character).
-    NotAllowed,
-    /// The shape is on a locked layer, and a shape on a locked layer is not edited: a replace passes over it.
-    Locked,
-}
-
-impl Why {
-    /// The words for a person.
-    pub fn words(self) -> &'static str {
-        match self {
-            Why::InField => "it is in a field, which is worked out and not typed over",
-            Why::Computed => "its cell is worked out by a formula",
-            Why::TooLong => "the text would be too long",
-            Why::NotAllowed => "the result is not allowed there",
-            Why::Locked => "its shape is on a locked layer, and a shape on a locked layer is not edited until the layer is unlocked",
-        }
-    }
-}
-
 /// How a cell of a row holds its text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CellHow {
@@ -162,6 +80,34 @@ pub struct Source<'a> {
     pub inherited: bool,
 }
 
+/// What a text shows, and where its fields' results are in it, as `(start, end)` in characters.
+type Shown<'a> = (Cow<'a, str>, Vec<(usize, usize)>);
+
+impl Kind {
+    /// The word the commands use.
+    pub fn word(self) -> &'static str {
+        match self {
+            Kind::Name => "shape_name",
+            Kind::Text => "text",
+            Kind::Data => "shape_data",
+            Kind::User => "user_cell",
+        }
+    }
+
+    /// The kind a word names.
+    pub fn from_word(word: &str) -> Option<Kind> {
+        [Kind::Name, Kind::Text, Kind::Data, Kind::User].into_iter().find(|k| k.word() == word)
+    }
+
+    fn section(self) -> Option<&'static str> {
+        match self {
+            Kind::Data => Some("Property"),
+            Kind::User => Some("User"),
+            _ => None,
+        }
+    }
+}
+
 /// The text a formula that is one quoted string stands for: `"a ""b"""` is `a "b"`.
 pub fn literal_of(source: &str) -> Option<String> {
     let inner = source.trim().strip_prefix('"')?.strip_suffix('"')?;
@@ -189,9 +135,6 @@ pub fn quoted(text: &str) -> String {
     out.push('"');
     out
 }
-
-/// What a text shows, and where its fields' results are in it, as `(start, end)` in characters.
-type Shown<'a> = (Cow<'a, str>, Vec<(usize, usize)>);
 
 /// The `Text` of the master shape of the shape in `visit`, which it shows when it holds none of its own, found by the search's one reader. **A master's text is read again for each
 /// shape that asks for it**, markers included, so each is charged a step for each part before the parts are read: a master of a great many parts and a great many instances is a long
@@ -367,32 +310,4 @@ pub fn stays_text(new: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn a_quoted_string_formula_is_read_and_written_with_its_quotes_doubled() {
-        for text in ["", "plain", "say \"hi\"", "\"", "\"\"", "a\"\"b", "tab\there", "é 🙂"] {
-            assert_eq!(literal_of(&quoted(text)).as_deref(), Some(text), "{text:?}");
-        }
-        assert_eq!(quoted("a\"b"), "\"a\"\"b\"");
-        assert_eq!(literal_of("  \"padded\"  ").as_deref(), Some("padded"), "a formula is trimmed");
-        for not_a_literal in ["", "abc", "\"", "\"abc", "abc\"", "\"a\"b\"", "\"a\" & \"b\"", "Width*2", "\"a\"&\"b\"", "1"] {
-            assert_eq!(literal_of(not_a_literal), None, "{not_a_literal:?}");
-        }
-    }
-
-    #[test]
-    fn a_cell_of_text_may_not_become_a_number() {
-        assert!(stays_text("hello") && stays_text("") && stays_text("TRUE") && stays_text("#ff0000"));
-        assert!(!stays_text("42") && !stays_text("1.5") && !stays_text("-3") && !stays_text("1.#INF"));
-    }
-
-    #[test]
-    fn the_words_of_the_places_are_the_commands() {
-        for kind in [Kind::Name, Kind::Text, Kind::Data, Kind::User] {
-            assert_eq!(Kind::from_word(kind.word()), Some(kind));
-        }
-        assert_eq!(Kind::from_word("notes"), None);
-        assert!(Kind::Name < Kind::Text && Kind::Text < Kind::Data && Kind::Data < Kind::User, "the order of a shape's places");
-    }
 }

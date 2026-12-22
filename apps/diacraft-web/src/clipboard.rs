@@ -50,6 +50,54 @@ pub const MAX_TYPES: usize = 64;
 /// The most steps of a read: the steps of [`OfferRead`] end of themselves, and the bound keeps a mistake from spinning.
 const MAX_STEPS: usize = 64;
 
+/// One part of the item a copy writes through the asynchronous API.
+#[derive(Clone, Debug)]
+pub struct Part {
+    /// The item's format it is.
+    pub format: Format,
+    /// The key in the browser's item: a MIME type, or `web ` and one.
+    pub key: String,
+    /// The type of its blob: the key without `web `.
+    pub blob_type: String,
+    pub bytes: Arc<[u8]>,
+}
+
+    event_formats: Vec<Format>,
+    order: Vec<Format>,
+}
+
+/// What a read needs next, in the browser's types.
+#[derive(Debug)]
+pub enum Need {
+    /// Whether the clipboard holds this page's own copy: [`Reading::owns`].
+    Owns,
+    /// The types it holds: [`Reading::types`].
+    Types,
+    /// The data of this type, at most this many bytes: [`Reading::loaded`].
+    Load { kind: String, cap: usize },
+    /// Nothing: this is what it holds.
+    Done(ShapesOffer),
+}
+
+/// What a paste reads from: the paste event's data, or an item of the asynchronous API.
+pub trait Source {
+    /// The types it holds, as the browser lists them (files by their own types).
+    fn types(&self) -> Vec<String>;
+    /// The data of `kind`, refused past `cap` bytes before it is copied; `None` when it holds no such type.
+    fn load(&self, kind: &str, cap: usize) -> impl Future<Output = Result<Option<Vec<u8>>, ClipboardError>>;
+    /// The mark of the copy its HTML carries.
+    fn mark(&self) -> impl Future<Output = Option<u64>>;
+}
+
+/// The browser's asynchronous clipboard, as a paste reads it.
+pub trait AsyncClipboard {
+    type Item: Source;
+    /// Whether the page may ask for it at all: a secure page in a browser that has `navigator.clipboard.read`.
+    fn can_read(&self) -> bool;
+    /// Whether the browser lets the page read it now without asking the person.
+    fn read_granted(&self) -> impl Future<Output = bool>;
+    /// Its first item, `None` when it holds none; refused, in the browser's words.
+    fn read(&self) -> impl Future<Output = Result<Option<Self::Item>, String>>;
 /// The HTML format of a copy, as the window's pictures name it.
 fn html_format() -> Option<Format> {
     CustomFormat::new("HTML Format", "public.html", "text/html").ok().map(Format::Custom)
@@ -130,35 +178,6 @@ pub fn mark_of(html: &str) -> Option<u64> {
     u64::from_str_radix(digits, 16).ok()
 }
 
-/// One part of the item a copy writes through the asynchronous API.
-#[derive(Clone, Debug)]
-pub struct Part {
-    /// The item's format it is.
-    pub format: Format,
-    /// The key in the browser's item: a MIME type, or `web ` and one.
-    pub key: String,
-    /// The type of its blob: the key without `web `.
-    pub blob_type: String,
-    pub bytes: Arc<[u8]>,
-}
-
-/// What a copy writes: the event's text and HTML, and the item of the asynchronous API.
-#[derive(Clone, Debug, Default)]
-pub struct WritePlan {
-    /// The event's plain text: the copy's text, only when the copy is text (never with shapes).
-    pub text: Option<String>,
-    /// The event's HTML, marked.
-    pub html: Option<String>,
-    /// The parts of the item, in the order of the window's item.
-    pub parts: Vec<Part>,
-    /// The formats the event's data stands for: the text, the HTML, and the shapes by the HTML's mark.
-    event_formats: Vec<Format>,
-    /// The formats that could not be made, with why.
-    pub left_out: Vec<(Format, ClipboardError)>,
-    /// The formats of the window's item, in its order.
-    order: Vec<Format>,
-}
-
 /// The plan of a copy of `item` with `mark`: each format made by `deadline` (a picture is made when it is asked for), in the browser's types; a part of
 /// the asynchronous item only where `supports` says the browser takes its type.
 pub fn plan(item: &mut Item, mark: u64, supports: &dyn Fn(&str) -> bool, deadline: Instant) -> WritePlan {
@@ -226,121 +245,6 @@ pub fn plan(item: &mut Item, mark: u64, supports: &dyn Fn(&str) -> bool, deadlin
         plan.event_formats.push(shapes);
     }
     plan
-}
-
-impl WritePlan {
-    /// What is on the clipboard: `event`, the event's data was set; `written`, how the asynchronous write ended, `None` when none was made. The shapes are
-    /// offered when the custom format was written, or when the HTML that was written carries their mark (they then paste in this page only). A part the
-    /// asynchronous write did not put there is left out with why; one the browser does not take was never offered and is not said.
-    pub fn outcome(&self, event: bool, written: Option<&Result<(), String>>) -> Result<Written, String> {
-        let mut there: Vec<&Format> = Vec::new();
-        if event {
-            there.extend(&self.event_formats);
-        }
-        let mut left_out = self.left_out.clone();
-        match written {
-            Some(Ok(())) => {
-                there.extend(self.parts.iter().map(|part| &part.format));
-                // The item takes the event's place: the shapes' mark is in its HTML too.
-                if self.parts.iter().any(|part| part.key == "text/html") {
-                    there.extend(self.event_formats.iter().filter(|f| shapes_format().as_ref() == Some(*f)));
-                }
-            }
-            Some(Err(why)) => {
-                for part in &self.parts {
-                    if !there.contains(&&part.format) {
-                        left_out.push((part.format.clone(), ClipboardError::Failed(why.clone())));
-                    }
-                }
-            }
-            None => {}
-        }
-        let offered: Vec<Format> = self.order.iter().filter(|format| there.contains(format)).cloned().collect();
-        if offered.is_empty() {
-            return Err(match written {
-                Some(Err(why)) => why.clone(),
-                _ => "the browser gave the page no clipboard to write to".to_owned(),
-            });
-        }
-        Ok(Written { offered, left_out })
-    }
-}
-
-/// What a read needs next, in the browser's types.
-#[derive(Debug)]
-pub enum Need {
-    /// Whether the clipboard holds this page's own copy: [`Reading::owns`].
-    Owns,
-    /// The types it holds: [`Reading::types`].
-    Types,
-    /// The data of this type, at most this many bytes: [`Reading::loaded`].
-    Load { kind: String, cap: usize },
-    /// Nothing: this is what it holds.
-    Done(ShapesOffer),
-}
-
-/// A read of a browser's clipboard, one step at a time: the desktop's read ([`OfferRead`]) over the browser's MIME names, so that a paste in the browser
-/// takes what a paste on the desktop takes, in the same order and within the same caps.
-#[derive(Debug)]
-pub struct Reading {
-    read: OfferRead,
-}
-
-impl Reading {
-    /// A read; `trust_own`: the window holds the copy it last put there, so that finding its mark is enough.
-    pub fn new(trust_own: bool) -> Reading {
-        Reading { read: OfferRead::on(Platform::Unix, trust_own) }
-    }
-
-    pub fn need(&mut self) -> Need {
-        for _ in 0..MAX_STEPS {
-            match self.read.want() {
-                Want::Owns => return Need::Owns,
-                Want::Types => return Need::Types,
-                // A browser keeps no count of changes: the types listed are compared instead.
-                Want::Generation => self.read.generation(None),
-                Want::Load(format, cap) => match browser_type(&format) {
-                    Some(kind) => return Need::Load { kind, cap },
-                    None => self.read.loaded(Ok(None)),
-                },
-                Want::Done(offer) => return Need::Done(offer),
-            }
-        }
-        Need::Done(ShapesOffer::Unreadable("the read did not end".to_owned()))
-    }
-
-    pub fn owns(&mut self, own: bool) {
-        self.read.owns(Ok(own));
-    }
-
-    pub fn types(&mut self, types: &[String]) {
-        self.read.types(Ok(listed(types)));
-    }
-
-    pub fn loaded(&mut self, answer: Result<Option<Vec<u8>>, ClipboardError>) {
-        self.read.loaded(answer);
-    }
-}
-
-/// What a paste reads from: the paste event's data, or an item of the asynchronous API.
-pub trait Source {
-    /// The types it holds, as the browser lists them (files by their own types).
-    fn types(&self) -> Vec<String>;
-    /// The data of `kind`, refused past `cap` bytes before it is copied; `None` when it holds no such type.
-    fn load(&self, kind: &str, cap: usize) -> impl Future<Output = Result<Option<Vec<u8>>, ClipboardError>>;
-    /// The mark of the copy its HTML carries.
-    fn mark(&self) -> impl Future<Output = Option<u64>>;
-}
-
-/// The browser's asynchronous clipboard, as a paste reads it.
-pub trait AsyncClipboard {
-    type Item: Source;
-    /// Whether the page may ask for it at all: a secure page in a browser that has `navigator.clipboard.read`.
-    fn can_read(&self) -> bool;
-    /// Whether the browser lets the page read it now without asking the person.
-    fn read_granted(&self) -> impl Future<Output = bool>;
-    /// Its first item, `None` when it holds none; refused, in the browser's words.
-    fn read(&self) -> impl Future<Output = Result<Option<Self::Item>, String>>;
 }
 
 /// Why a paste could not read the clipboard, in words for the person.

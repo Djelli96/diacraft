@@ -238,18 +238,32 @@ A step that fails ends the run. The failing step is named on standard error, and
 before it were already printed, and the steps after it do not run. **A step a lock refuses whole is a failed step**: a delete or a move of only locked shapes ends the run, while one the
 lock refuses in part, and a Cut of only locked shapes (it still copies), print an `ok` line with `locked` and `says`:
 
-```
-$ diacraft-cli run --cmd file.new --cmd page.rename --params '{"id":99,"name":"x"}' --cmd page.add
-{"command":"file.new","result":{"history":{"redo":0,"undo":0},"pages":[{"background":false,"id":1,"name":"Page-1"}],"title":"Untitled","version":1},"step":0}
-diacraft-cli: step 1 (page.rename): invalid parameters for `page.rename`: no page has id 99
+### Where steps come from
+
+| Option | Step |
+|---|---|
+| `--cmd ID` | The command `ID`, with `{}` as its parameters. |
+| `--params JSON` | The parameters of the `--cmd` just before it: a JSON object. Once per `--cmd`, and not before the first. |
+| `--commands FILE` | The steps in the file. |
+| `--commands -` | The steps on standard input. Once per run. |
+
+Both forms may be mixed and repeated; the steps run in the order the options are given. A `--commands` source is either a
+JSON array of step objects or one step object per line (JSON Lines; blank lines are skipped, and a byte order mark at the
+start is ignored). A step object has `command` (or `id`, which means the same; not both) and, if the command takes any,
+`params`, an object:
+
+```json
+[
+  {"command": "file.new"},
+  {"command": "page.add", "params": {"name": "Second"}},
+  {"id": "document.inspect"}
+]
 ```
 
-A failed command changes nothing (see the engine's rule in [`AGENTS.md`](../AGENTS.md)), and the session is as it was.
-
-**The page's routing settings and a connector's route**. `page.routing` says what a page holds of its routing (the style and direction, Separate, Overlap, Appearance, the line jump values and the four
-spacing groups in paper inches, and for each setting whether the page holds it), `page.set_routing` writes it in one undo step, and `connector.path` gives a connector's corners in paper inches, what it draws, the routing
-style it follows and its reroute setting ([Editing commands](editing-commands.md), "The page's routing settings"). A new `style` routes again the connectors that follow the page, and `routed` says how many. Set the page to the
-flowchart style from left to right, with a quarter inch by three tenths between connectors and shapes, and read the route of the connector between two boxes:
+An empty source is no steps, which is not an error. Every source is read, and every step in it checked, before the first step runs. A step that is not an object, has no
+command, has a `params` that is not an object, or has a key other than `command`, `id` and `params` stops the run before
+anything has happened, and the error names the source and the step (`--commands steps.json: step 2 (entry 3): …`). What a
+command does with its parameters is the command's to check, and happens when its step runs.
 
 ```
 $ cat steps.jsonl
@@ -286,32 +300,18 @@ $ diacraft-cli run --commands steps.jsonl | tail -2
 
 The connector now begins at the second box and ends at the first, and its route runs from 8.25, 6 back to 3.75, 4: the line it was, the other way. The window's key for it, Ctrl+Alt+R, is listed with the command by `diacraft-cli commands`.
 
-### Where steps come from
-
-| Option | Step |
-|---|---|
-| `--cmd ID` | The command `ID`, with `{}` as its parameters. |
-| `--params JSON` | The parameters of the `--cmd` just before it: a JSON object. Once per `--cmd`, and not before the first. |
-| `--commands FILE` | The steps in the file. |
-| `--commands -` | The steps on standard input. Once per run. |
-
-Both forms may be mixed and repeated; the steps run in the order the options are given. A `--commands` source is either a
-JSON array of step objects or one step object per line (JSON Lines; blank lines are skipped, and a byte order mark at the
-start is ignored). A step object has `command` (or `id`, which means the same; not both) and, if the command takes any,
-`params`, an object:
-
-```json
-[
-  {"command": "file.new"},
-  {"command": "page.add", "params": {"name": "Second"}},
-  {"id": "document.inspect"}
-]
+```
+$ diacraft-cli run --cmd file.new --cmd page.rename --params '{"id":99,"name":"x"}' --cmd page.add
+{"command":"file.new","result":{"history":{"redo":0,"undo":0},"pages":[{"background":false,"id":1,"name":"Page-1"}],"title":"Untitled","version":1},"step":0}
+diacraft-cli: step 1 (page.rename): invalid parameters for `page.rename`: no page has id 99
 ```
 
-An empty source is no steps, which is not an error. Every source is read, and every step in it checked, before the first step runs. A step that is not an object, has no
-command, has a `params` that is not an object, or has a key other than `command`, `id` and `params` stops the run before
-anything has happened, and the error names the source and the step (`--commands steps.json: step 2 (entry 3): …`). What a
-command does with its parameters is the command's to check, and happens when its step runs.
+A failed command changes nothing (see the engine's rule in [`AGENTS.md`](../AGENTS.md)), and the session is as it was.
+
+**The page's routing settings and a connector's route**. `page.routing` says what a page holds of its routing (the style and direction, Separate, Overlap, Appearance, the line jump values and the four
+spacing groups in paper inches, and for each setting whether the page holds it), `page.set_routing` writes it in one undo step, and `connector.path` gives a connector's corners in paper inches, what it draws, the routing
+style it follows and its reroute setting ([Editing commands](editing-commands.md), "The page's routing settings"). A new `style` routes again the connectors that follow the page, and `routed` says how many. Set the page to the
+flowchart style from left to right, with a quarter inch by three tenths between connectors and shapes, and read the route of the connector between two boxes:
 
 ### Limits
 

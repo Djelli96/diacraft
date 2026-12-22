@@ -23,17 +23,6 @@ use crate::formatting::Rgb;
 /// The number of the first set's theme part; the sets' numbers run from it in the order of the boards.
 pub const FIRST_COLOR_SET_SCHEME: u32 = 1101;
 
-/// One strip of the palette boards: a name, what its landscape shows, six accents, the light and the dark background and the text that goes on each (as 0xRRGGBB).
-struct Strip {
-    id: &'static str,
-    name: &'static str,
-    motif: &'static str,
-    accents: [u32; 6],
-    light: u32,
-    dark: u32,
-    on_light: u32,
-    on_dark: u32,
-}
 
 /// The 24 strips: `palettes-01` then `palettes-02`, each left to right and top to bottom.
 #[rustfmt::skip]
@@ -88,6 +77,17 @@ const RECIPES: [Strip; 24] = [
         accents: [0x1B7580, 0x4D969C, 0x83B9AC, 0xDAB366, 0xC78155, 0x696180], light: 0xEDF1E8, dark: 0x20363B, on_light: 0x233034, on_dark: 0xF5F6E9 },
 ];
 
+/// One strip of the palette boards: a name, what its landscape shows, six accents, the light and the dark background and the text that goes on each (as 0xRRGGBB).
+struct Strip {
+    id: &'static str,
+    name: &'static str,
+    motif: &'static str,
+    accents: [u32; 6],
+    light: u32,
+    dark: u32,
+    on_light: u32,
+    on_dark: u32,
+}
 /// A colour set of the catalogue: the theme part it is and what its landscape shows.
 #[derive(Debug)]
 pub struct ColorSet {

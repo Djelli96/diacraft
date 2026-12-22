@@ -8,8 +8,6 @@ site: no
 A program that copies something often puts it on the clipboard in several forms at once: a drawing as SVG and as a PNG picture, a web page as HTML and as plain text. [Paste](ctl:PasteMenu) takes the first form DiaCraft reads. Paste Special lists every form DiaCraft reads and lets you choose one.
 
 ## Paste one form {#choose}
-
-1. Copy something in another program, or in DiaCraft.
 2. Choose [Paste Special...](ctl:PasteSpecialDialog) in the Paste menu, or press its key: Ctrl+Alt+V, and Shift+Command+V on a Mac. You can also right-click an empty part of the page, or a picture, and choose Paste Special....
 3. In the **As** list, choose the form to paste. The **Result** line under it says what you get: shapes you can edit, a picture, or a text box.
 4. Choose **OK**.

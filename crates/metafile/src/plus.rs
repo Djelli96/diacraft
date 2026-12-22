@@ -23,6 +23,8 @@ use crate::model::{
 use crate::nest;
 use crate::xf::Xf;
 
+const IDENTITY_STATE: fn() -> State = || State { world: Xf::IDENTITY, unit: 2, scale: 1.0, clip: clip::unbounded() };
+
 /// What playing the EMF+ records came to.
 pub(crate) enum PlusOutcome {
     Fine,
@@ -128,21 +130,35 @@ pub(crate) struct Plus {
     failed: Option<String>,
 }
 
-const IDENTITY_STATE: fn() -> State = || State { world: Xf::IDENTITY, unit: 2, scale: 1.0, clip: clip::unbounded() };
-
-/// An EMF+ colour, 0xAARRGGBB, as red, green, blue and alpha.
-fn argb(v: u32) -> [u8; 4] {
-    [((v >> 16) & 0xFF) as u8, ((v >> 8) & 0xFF) as u8, (v & 0xFF) as u8, (v >> 24) as u8]
+/// Where the reading of a region has got to, and what the tree it makes costs to evaluate.
+struct RegionWalk {
+    at: usize,
+    seen: usize,
+    count: usize,
+    /// The nodes and the points of their paths: charged as work each time the region is used.
+    cost: u64,
+    limit: u64,
 }
 
-fn lerp(a: [u8; 4], b: [u8; 4], t: f64) -> [u8; 4] {
-    let mut c = [0u8; 4];
-    for (i, v) in c.iter_mut().enumerate() {
-        let (x, y) = (f64::from(a.get(i).copied().unwrap_or(0)), f64::from(b.get(i).copied().unwrap_or(0)));
-        *v = (x + (y - x) * t.clamp(0.0, 1.0)).round().clamp(0.0, 255.0) as u8;
-    }
-    c
+/// Where the pixels of a raw bitmap lie, as the guard of [`raw_bitmap`] finds them.
+#[derive(Clone, Copy, Debug)]
+struct RawLayout {
+    w: u32,
+    h: u32,
+    /// `w` and `h` as sizes.
+    width: usize,
+    rows: usize,
+    /// The bytes of a pixel.
+    bytes: usize,
+    /// The bytes from the start of a row to the start of the next.
+    stride: usize,
 }
+
+// ---- reading objects ----
+
+/// Colour stops: an offset and a colour each.
+type Stops = Arc<[(f64, [u8; 4])]>;
+
 
 impl Plus {
     pub fn new(depth: u32, dual: bool, origin: P) -> Plus {
@@ -707,6 +723,26 @@ impl Plus {
     }
 }
 
+impl RectF for Bytes<'_> {
+    /// The `RectF` at `at`: x, y, width, height.
+    fn rect_f(&self, at: usize) -> Option<[f64; 4]> {
+        Some([self.f64_f32(at)?, self.f64_f32(at + 4)?, self.f64_f32(at + 8)?, self.f64_f32(at + 12)?])
+    }
+}
+
+/// An EMF+ colour, 0xAARRGGBB, as red, green, blue and alpha.
+fn argb(v: u32) -> [u8; 4] {
+    [((v >> 16) & 0xFF) as u8, ((v >> 8) & 0xFF) as u8, (v & 0xFF) as u8, (v >> 24) as u8]
+}
+
+fn lerp(a: [u8; 4], b: [u8; 4], t: f64) -> [u8; 4] {
+    let mut c = [0u8; 4];
+    for (i, v) in c.iter_mut().enumerate() {
+        let (x, y) = (f64::from(a.get(i).copied().unwrap_or(0)), f64::from(b.get(i).copied().unwrap_or(0)));
+        *v = (x + (y - x) * t.clamp(0.0, 1.0)).round().clamp(0.0, 255.0) as u8;
+    }
+    c
+}
 fn f32_at(c: &[u8], at: usize) -> f32 {
     c.get(at..at + 4).and_then(|s| <[u8; 4]>::try_from(s).ok()).map_or(0.0, f32::from_le_bytes)
 }
@@ -730,13 +766,6 @@ fn rect_ltrb(r: [f64; 4]) -> [f64; 4] {
 
 trait RectF {
     fn rect_f(&self, at: usize) -> Option<[f64; 4]>;
-}
-
-impl RectF for Bytes<'_> {
-    /// The `RectF` at `at`: x, y, width, height.
-    fn rect_f(&self, at: usize) -> Option<[f64; 4]> {
-        Some([self.f64_f32(at)?, self.f64_f32(at + 4)?, self.f64_f32(at + 8)?, self.f64_f32(at + 12)?])
-    }
 }
 
 /// A linear gradient given in some space, taken through `xf` (see `nest::linear`).
@@ -774,11 +803,6 @@ fn stroke_of(pen: &Pen, xf: &Xf) -> Option<Stroke> {
     let dashes = if dashes.iter().all(|d| d.is_finite() && *d > 0.0) { dashes } else { Vec::new() };
     Some(Stroke { paint, width, cap: pen.cap, join: pen.join, miter_limit: pen.miter.max(1.0), dashes, dash_offset: pen.dash_offset * unit })
 }
-
-// ---- reading objects ----
-
-/// Colour stops: an offset and a colour each.
-type Stops = Arc<[(f64, [u8; 4])]>;
 
 fn colors_stops(start: [u8; 4], end: [u8; 4], b: Bytes, flags: u32, at: usize) -> Option<(Stops, usize)> {
     let mut at = at;
@@ -912,21 +936,7 @@ fn parse_path_gradient(b: Bytes, d: usize, limit: u64) -> Option<(Brush, usize)>
 struct Cursor {
     at: usize,
     len: usize,
-}
-
-impl Cursor {
-    /// The offset of the next `n` bytes, which are then passed.
     fn take(&mut self, n: usize) -> Option<usize> {
-        let here = self.at;
-        let end = here.checked_add(n)?;
-        if end > self.len {
-            return None;
-        }
-        self.at = end;
-        Some(here)
-    }
-
-    /// As `take`, only when `flags` has `bit`.
     fn take_if(&mut self, flags: u32, bit: u32, n: usize) -> Option<Option<usize>> {
         if flags & bit == 0 { Some(None) } else { self.take(n).map(Some) }
     }
@@ -1052,16 +1062,6 @@ fn parse_region(b: Bytes, limit: u64) -> Option<(Node, u64)> {
     Some((node, walk.cost))
 }
 
-/// Where the reading of a region has got to, and what the tree it makes costs to evaluate.
-struct RegionWalk {
-    at: usize,
-    seen: usize,
-    count: usize,
-    /// The nodes and the points of their paths: charged as work each time the region is used.
-    cost: u64,
-    limit: u64,
-}
-
 fn read_node(b: Bytes, w: &mut RegionWalk, depth: usize) -> Option<Node> {
     if depth > MAX_REGION_DEPTH {
         return None;
@@ -1181,20 +1181,6 @@ fn known_image(data: &[u8]) -> Result<Meta, &'static str> {
     } else {
         Err("an image of no known format")
     }
-}
-
-/// Where the pixels of a raw bitmap lie, as the guard of [`raw_bitmap`] finds them.
-#[derive(Clone, Copy, Debug)]
-struct RawLayout {
-    w: u32,
-    h: u32,
-    /// `w` and `h` as sizes.
-    width: usize,
-    rows: usize,
-    /// The bytes of a pixel.
-    bytes: usize,
-    /// The bytes from the start of a row to the start of the next.
-    stride: usize,
 }
 
 /// The guard of [`raw_bitmap`] over `len` bytes of pixels: where they lie, or why they cannot be read and whether that is the size cap.

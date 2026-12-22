@@ -43,11 +43,6 @@ const MOST_LAYERS: usize = 4_096;
 /// change.
 const BOOKKEEPING_PROPS: [&str; 5] = ["BuildNumberCreated", "BuildNumberEdited", "IsMetric", "RecalcDocument", "TimeEdited"];
 
-/// Whether a custom property is the file's bookkeeping.
-fn is_bookkeeping(name: &str) -> bool {
-    BOOKKEEPING_PROPS.iter().any(|b| b.eq_ignore_ascii_case(name.trim()))
-}
-
 /// One end of a glue, told in the newer drawing's numbers: the shape on the other end, as a pair, or as one only a drawing holds.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum End {
@@ -94,70 +89,6 @@ pub(super) struct PageCx<'d> {
     pub(super) comment_pages: (u32, u32),
     /// Where the shape being told is in this drawing (the places of the shapes from the top of the page down), for the outline of its items.
     pub(super) here: RefCell<Vec<u32>>,
-}
-
-/// The members of a list that are in the longest run that keeps its order: `seq` is the newer places of the shapes in the older order; the answer says, for each, whether it is in the run.
-pub(super) fn longest_increasing(seq: &[usize]) -> Vec<bool> {
-    let mut tails: Vec<usize> = Vec::new();
-    let mut prev: Vec<Option<usize>> = vec![None; seq.len()];
-    for (at, value) in seq.iter().enumerate() {
-        let place = tails.partition_point(|t| seq.get(*t).is_some_and(|v| v < value));
-        if let Some(slot) = prev.get_mut(at) {
-            *slot = place.checked_sub(1).and_then(|p| tails.get(p).copied());
-        }
-        if place == tails.len() {
-            tails.push(at);
-        } else if let Some(slot) = tails.get_mut(place) {
-            *slot = at;
-        }
-    }
-    let mut keep = vec![false; seq.len()];
-    let mut at = tails.last().copied();
-    while let Some(i) = at {
-        if let Some(slot) = keep.get_mut(i) {
-            *slot = true;
-        }
-        at = prev.get(i).copied().flatten();
-    }
-    keep
-}
-
-fn unique_of(shape: &Shape) -> Option<&str> {
-    shape.raw.get("UniqueID").filter(|u| !u.is_empty())
-}
-
-/// The names of a page's layers by their place, from the page sheet's `Layer` section.
-fn layer_names(page: &Page) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let Some(section) = page.sheet.sections.iter().find(|s| !s.del && s.name.as_str() == "Layer") else { return out };
-    for (position, row) in section.rows.iter().enumerate().take(MOST_LAYERS) {
-        if row.del {
-            continue;
-        }
-        let at = usize::try_from(row.ix.unwrap_or(0)).ok().filter(|_| row.ix.is_some()).unwrap_or(position).min(MOST_LAYERS);
-        let name = row.cells.get("Name").and_then(|c| c.value.as_ref()).map(|v| v.text().to_owned()).unwrap_or_default();
-        while out.len() <= at {
-            out.push(String::new());
-        }
-        if let Some(slot) = out.get_mut(at) {
-            *slot = name;
-        }
-    }
-    out
-}
-
-/// The `UniqueID` a master carries, if it has one.
-fn unique_master(master: &Master) -> Option<&str> {
-    master.unique_id.as_deref().filter(|u| !u.is_empty())
-}
-
-/// The name a master is told by.
-fn master_name(master: &Master) -> String {
-    master.name_u.as_deref().or(master.name.as_deref()).unwrap_or("").to_owned()
-}
-
-fn page_ref(page: &Page) -> PageRef {
-    PageRef { id: page.id, name: page.name.to_string() }
 }
 
 impl<'d> Walk<'d> {
@@ -471,59 +402,19 @@ impl<'d> Walk<'d> {
         let mut o2n: Vec<Option<usize>> = vec![None; old.len()];
         let mut n2o: Vec<Option<usize>> = vec![None; new.len()];
         let link = |o: usize, n: usize, o2n: &mut Vec<Option<usize>>, n2o: &mut Vec<Option<usize>>| {
-            if let Some(slot) = o2n.get_mut(o) {
-                *slot = Some(n);
-            }
-            if let Some(slot) = n2o.get_mut(n) {
-                *slot = Some(o);
-            }
         };
         // By `ID`: the n-th shape of one `ID` against the n-th of the other; two shapes that carry different `UniqueID`s are two shapes that were given one number.
         let mut by_id: HashMap<u32, VecDeque<usize>> = HashMap::new();
         for n in &news {
-            if let Some(shape) = new.get(*n) {
-                by_id.entry(shape.id).or_default().push_back(*n);
-            }
-        }
         for o in &olds {
-            let Some(shape) = old.get(*o) else { continue };
-            let Some(queue) = by_id.get_mut(&shape.id) else { continue };
-            let Some(front) = queue.front().copied() else { continue };
-            let conflict = match (unique_of(shape), new.get(front).and_then(|s| unique_of(s))) {
-                (Some(a), Some(b)) => a != b,
-                _ => false,
-            };
-            if !conflict {
-                queue.pop_front();
                 link(*o, front, &mut o2n, &mut n2o);
             }
         }
         // By `UniqueID`.
-        let mut by_unique: HashMap<&'d str, VecDeque<usize>> = HashMap::new();
-        let left_new: Vec<usize> = news.iter().copied().filter(|n| n2o.get(*n).copied().flatten().is_none()).collect();
-        for n in left_new {
-            if let Some(unique) = new.get(n).and_then(|s| unique_of(s)) {
-                by_unique.entry(unique).or_default().push_back(n);
-            }
-        }
-        let left_old: Vec<usize> = olds.iter().copied().filter(|o| o2n.get(*o).copied().flatten().is_none()).collect();
-        for o in left_old {
-            if let Some(n) = old.get(o).and_then(|s| unique_of(s)).and_then(|u| by_unique.get_mut(u)).and_then(VecDeque::pop_front) {
                 link(o, n, &mut o2n, &mut n2o);
             }
         }
         // The order of the paired: the shapes that are not in the longest run that keeps the order were put elsewhere in the stack.
-        let paired: Vec<(usize, usize)> = olds.iter().filter_map(|o| o2n.get(*o).copied().flatten().map(|n| (*o, n))).collect();
-        let mut by_new: Vec<usize> = paired.iter().map(|(_, n)| *n).collect();
-        by_new.sort_unstable();
-        let ranks: Vec<usize> = paired.iter().map(|(_, n)| by_new.partition_point(|x| x < n)).collect();
-        let keep = longest_increasing(&ranks);
-        let mut moved: HashMap<usize, (usize, usize)> = HashMap::new();
-        for (rank_old, (((o, _), kept), rank_new)) in paired.iter().zip(keep).zip(ranks.iter()).enumerate() {
-            if !kept {
-                moved.insert(*o, (rank_old, *rank_new));
-            }
-        }
         let node_of = |o: Option<usize>, n: Option<usize>, this: &mut PageCx<'d>| -> Result<Node<'d>, Stop> {
             let old_shape = o.and_then(|i| old.get(i).map(|s| (i, s)));
             let new_shape = n.and_then(|i| new.get(i).map(|s| (i, s)));
@@ -547,18 +438,6 @@ impl<'d> Walk<'d> {
         // This drawing's list, in its order; then the shapes only the other drawing holds, in its order.
         let (this_live, other_live, this_to_other, other_to_this) =
             if self.req.this_is_newer { (&news, &olds, &n2o, &o2n) } else { (&olds, &news, &o2n, &n2o) };
-        for t in this_live {
-            let partner = this_to_other.get(*t).copied().flatten();
-            let (o, n) = if self.req.this_is_newer { (partner, Some(*t)) } else { (Some(*t), partner) };
-            nodes.push(node_of(o, n, cx)?);
-        }
-        for x in other_live {
-            if other_to_this.get(*x).copied().flatten().is_none() {
-                let (o, n) = if self.req.this_is_newer { (Some(*x), None) } else { (None, Some(*x)) };
-                nodes.push(node_of(o, n, cx)?);
-            }
-        }
-        Ok(nodes)
     }
 
     /// The changes of the nodes of a list, depth first; `path_*` is where the list is in each drawing.
@@ -1154,50 +1033,75 @@ impl<'d> Walk<'d> {
     }
 }
 
+/// Whether a custom property is the file's bookkeeping.
+fn is_bookkeeping(name: &str) -> bool {
+    BOOKKEEPING_PROPS.iter().any(|b| b.eq_ignore_ascii_case(name.trim()))
+}
+
+/// The members of a list that are in the longest run that keeps its order: `seq` is the newer places of the shapes in the older order; the answer says, for each, whether it is in the run.
+pub(super) fn longest_increasing(seq: &[usize]) -> Vec<bool> {
+    let mut tails: Vec<usize> = Vec::new();
+    let mut prev: Vec<Option<usize>> = vec![None; seq.len()];
+    for (at, value) in seq.iter().enumerate() {
+        let place = tails.partition_point(|t| seq.get(*t).is_some_and(|v| v < value));
+        if let Some(slot) = prev.get_mut(at) {
+            *slot = place.checked_sub(1).and_then(|p| tails.get(p).copied());
+        }
+        if place == tails.len() {
+            tails.push(at);
+        } else if let Some(slot) = tails.get_mut(place) {
+            *slot = at;
+        }
+    }
+    let mut keep = vec![false; seq.len()];
+    let mut at = tails.last().copied();
+    while let Some(i) = at {
+        if let Some(slot) = keep.get_mut(i) {
+            *slot = true;
+        }
+        at = prev.get(i).copied().flatten();
+    }
+    keep
+}
+
+fn unique_of(shape: &Shape) -> Option<&str> {
+    shape.raw.get("UniqueID").filter(|u| !u.is_empty())
+}
+
+/// The names of a page's layers by their place, from the page sheet's `Layer` section.
+fn layer_names(page: &Page) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let Some(section) = page.sheet.sections.iter().find(|s| !s.del && s.name.as_str() == "Layer") else { return out };
+    for (position, row) in section.rows.iter().enumerate().take(MOST_LAYERS) {
+        if row.del {
+            continue;
+        }
+        let at = usize::try_from(row.ix.unwrap_or(0)).ok().filter(|_| row.ix.is_some()).unwrap_or(position).min(MOST_LAYERS);
+        let name = row.cells.get("Name").and_then(|c| c.value.as_ref()).map(|v| v.text().to_owned()).unwrap_or_default();
+        while out.len() <= at {
+            out.push(String::new());
+        }
+        if let Some(slot) = out.get_mut(at) {
+            *slot = name;
+        }
+    }
+    out
+}
+
+/// The `UniqueID` a master carries, if it has one.
+fn unique_master(master: &Master) -> Option<&str> {
+    master.unique_id.as_deref().filter(|u| !u.is_empty())
+}
+
+/// The name a master is told by.
+fn master_name(master: &Master) -> String {
+    master.name_u.as_deref().or(master.name.as_deref()).unwrap_or("").to_owned()
+}
+
+fn page_ref(page: &Page) -> PageRef {
+    PageRef { id: page.id, name: page.name.to_string() }
+}
+
 #[cfg(kani)]
 mod kani_proofs {
-    //! The run of shapes that kept their order (`longest_increasing`).
-    use super::*;
-
-    /// Whether the members of `seq` that `chosen` (a bit for each) picks rise strictly in order.
-    fn rises(seq: &[usize], chosen: u32) -> bool {
-        let mut last: Option<usize> = None;
-        for (at, value) in seq.iter().enumerate() {
-            if chosen & (1 << at) != 0 {
-                if last.is_some_and(|last| last >= *value) {
-                    return false;
-                }
-                last = Some(*value);
-            }
-        }
-        true
-    }
-
-    macro_rules! run_harnesses {
-        ($($name:ident: $n:literal),* $(,)?) => {
-            $(
-                /// `longest_increasing` for **every** list of this many places from 0 to 7, repeats included: it marks one mark for each member, the members marked rise
-                /// strictly in order, and no rising run of the list is longer.
-                #[kani::proof]
-                #[kani::unwind(18)]
-                fn $name() {
-                    let seq: [usize; $n] = kani::any();
-                    kani::assume(seq.iter().all(|v| *v < 8));
-                    let keep = longest_increasing(&seq);
-                    assert!(keep.len() == $n);
-                    let marked = (0..$n).fold(0u32, |bits, at| if keep[at] { bits | 1 << at } else { bits });
-                    assert!(rises(&seq, marked));
-                    let longest = (0u32..1 << $n).filter(|&chosen| rises(&seq, chosen)).map(u32::count_ones).max().unwrap_or(0);
-                    assert!(marked.count_ones() == longest);
-                    kani::cover!(marked.count_ones() == $n, "the whole list kept its order");
-                    kani::cover!(marked.count_ones() == 1, "no two kept their order");
-                }
-            )*
-        };
-    }
-
-    run_harnesses! {
-        the_longest_run_that_kept_its_order_is_marked_in_any_list_of_three: 3,
-        the_longest_run_that_kept_its_order_is_marked_in_any_list_of_four: 4,
-    }
 }

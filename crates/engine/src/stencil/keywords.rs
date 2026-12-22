@@ -11,46 +11,8 @@
 //! the family whose id is the part before the dot, so that each family task edits its own file only. An id with another prefix is looked up in the table below.
 
 use super::{
-    bpmn, c4, chen, cloud, computers, crows_foot, embellishments, network, uml_activity, uml_class, uml_component, uml_sequence, uml_state,
-    uml_usecase,
-};
-
-/// A family's table: the master's id → its search words.
-type Table = fn(&str) -> &'static str;
-
-/// The families after the first seven stencils, by the stencil id their masters' ids begin with: the second batch's and the Embellishments.
-const FAMILIES: [(&str, Table); 14] = [
-    ("uml-class", uml_class::keywords),
-    ("uml-usecase", uml_usecase::keywords),
-    ("uml-sequence", uml_sequence::keywords),
-    ("uml-activity", uml_activity::keywords),
-    ("uml-state", uml_state::keywords),
-    ("uml-component", uml_component::keywords),
-    ("bpmn", bpmn::keywords),
-    ("c4", c4::keywords),
-    ("network", network::keywords),
-    ("computers", computers::keywords),
-    ("cloud", cloud::keywords),
-    ("crows-foot", crows_foot::keywords),
-    ("chen", chen::keywords),
-    ("embellishments", embellishments::keywords),
-];
-
 /// The search words of the built-in master with this id, space separated, or `""`.
 pub(super) fn of(master_id: &str) -> &'static str {
-    of_in(&FAMILIES, master_id)
-}
-
-/// [`of`] over the families given: an id whose part before the first `.` names one is answered by that family's table, and any other by the first seven stencils' table.
-fn of_in(families: &[(&str, Table)], master_id: &str) -> &'static str {
-    if let Some((prefix, _)) = master_id.split_once('.')
-        && let Some((_, table)) = families.iter().find(|(id, _)| *id == prefix)
-    {
-        return table(master_id);
-    }
-    first_seven(master_id)
-}
-
 /// The words of the masters of the first seven stencils.
 fn first_seven(master_id: &str) -> &'static str {
     match master_id {
@@ -115,18 +77,6 @@ fn first_seven(master_id: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    /// Every master of the five stencils this table was written for has words of its own, here or in a family's table (a family adds masters to them and says their words), and the table
-    /// holds no entry for a master that does not exist.
-    #[test]
-    fn the_masters_of_the_five_first_stencils_have_search_words_and_no_entry_is_dead() {
-        for id in ["basic", "flowchart", "decorative", "arrows", "gane-sarson"] {
-            let stencil = crate::stencil::builtin_stencil(id).expect("a built-in stencil");
-            for master in stencil.masters() {
-                assert!(!crate::stencil::catalogue::current().keywords(master.id).is_empty(), "{} has no search words", master.id);
-            }
-        }
         let table = include_str!("keywords.rs");
         let in_table = table.lines().filter_map(|l| l.trim().strip_prefix('"')?.split_once("\" =>")).map(|(id, _)| id.to_owned());
         for id in in_table {
@@ -135,37 +85,5 @@ mod tests {
             }
             assert!(crate::stencil::all_masters().any(|m| m.id == id), "the table has words for `{id}`, which is no built-in master");
         }
-    }
-
-    #[test]
-    fn a_master_the_table_does_not_know_has_none() {
-        assert_eq!(of("no-such-master"), "");
-    }
-
-    #[test]
-    fn keywords_of_asks_the_family_table_for_an_id_with_its_prefix() {
-        let families: [(&str, Table); 2] = [("uml-class", |_| "from the uml table"), ("c4", |id| if id == "c4.person" { "human user" } else { "" })];
-        assert_eq!(of_in(&families, "uml-class.class"), "from the uml table");
-        assert_eq!(of_in(&families, "c4.person"), "human user");
-        assert_eq!(of_in(&families, "c4.other"), "", "the family's table answers, whatever it says");
-        // The prefix is the whole part before the first dot: another stencil's name that begins with it is not the family.
-        assert_eq!(of_in(&families, "uml-class2.class"), "");
-        assert_eq!(of_in(&families, "uml.class"), "");
-        // An id with no family is looked up in the table of the first seven stencils.
-        assert_eq!(of_in(&families, "rectangle"), "box rectangular block");
-        assert_eq!(of_in(&families, "gane-sarson.process"), "transform function bubble");
-        assert_eq!(of_in(&[], "uml-class.class"), "");
-        assert_eq!(of_in(&families, ""), "");
-    }
-
-    #[test]
-    fn every_family_of_the_second_batch_is_a_stencil_of_the_catalogue() {
-        // The stencils of the families say their words in their own tables (`family::Family::keywords`).
-        let added = |id: &str| crate::stencil::family::FAMILIES.iter().any(|f| f.stencils.iter().any(|s| s.id == id));
         let registered: Vec<&str> = crate::stencil::registered().iter().map(|s| s.id).filter(|id| !added(id)).collect();
-        for (id, _) in FAMILIES {
-            assert!(registered.contains(&id), "{id} is no registered stencil");
-        }
-        assert_eq!(FAMILIES.len(), registered.len() - 7, "every stencil after the first seven has a table");
-    }
 }

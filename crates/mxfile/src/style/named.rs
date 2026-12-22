@@ -5,29 +5,6 @@
 //! `fancy`). The pairs are written as the style strings they are, so that the one reader of values reads them, and a test holds every one of them to be a good value. The list is
 //! sorted by name for binary search. A pair whose value is `none` removes its key, as in any style (S-R4): that is how `text` takes the fill away.
 
-/// A named style: the pairs it adds, after the style it extends.
-#[derive(Debug)]
-pub struct Named {
-    /// The token that names it.
-    pub name: &'static str,
-    /// The style whose pairs are applied first, if any. An extended style extends none: the depth is two at most.
-    pub extends: Option<&'static str>,
-    /// The pairs this style adds, in order.
-    pub pairs: &'static [(&'static str, &'static str)],
-}
-
-impl Named {
-    /// How many pairs applying this style applies, those of the style it extends included.
-    pub fn len(&self) -> usize {
-        self.pairs.len().saturating_add(self.extends.and_then(find).map_or(0, |base| base.pairs.len()))
-    }
-
-    /// Whether applying this style applies no pair.
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-}
-
 /// `fillColor`, `gradientColor` and `strokeColor` of a colour style, written as a macro so that the nine colours and their nine plain twins are each said once.
 macro_rules! colours {
     ($fill:literal, $gradient:literal, $stroke:literal) => {
@@ -116,6 +93,29 @@ pub const NAMED: &[Named] = &[
     Named { name: "turquoise", extends: Some("fancy"), pairs: colours!("#D5E8D4", "#67AB9F", "#6A9153") },
     Named { name: "yellow", extends: Some("fancy"), pairs: colours!("#FFF2CC", "#FFD966", "#D6B656") },
 ];
+/// A named style: the pairs it adds, after the style it extends.
+#[derive(Debug)]
+pub struct Named {
+    /// The token that names it.
+    pub name: &'static str,
+    /// The style whose pairs are applied first, if any. An extended style extends none: the depth is two at most.
+    pub extends: Option<&'static str>,
+    /// The pairs this style adds, in order.
+    pub pairs: &'static [(&'static str, &'static str)],
+}
+
+impl Named {
+    /// How many pairs applying this style applies, those of the style it extends included.
+    pub fn len(&self) -> usize {
+        self.pairs.len().saturating_add(self.extends.and_then(find).map_or(0, |base| base.pairs.len()))
+    }
+
+    /// Whether applying this style applies no pair.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
 
 /// The named style a token names, or `None` for a name the stylesheet does not have.
 pub fn find(name: &str) -> Option<&'static Named> {

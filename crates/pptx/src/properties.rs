@@ -61,6 +61,14 @@ pub struct CustomProperty<'a> {
     pub value: &'a str,
 }
 
+/// The custom properties as a presentation holds them.
+pub(crate) struct Custom {
+    /// `docProps/custom.xml`; `None` when there is no property to write.
+    pub(crate) part: Option<String>,
+    /// The names of those that were left out, the first [`MAX_LEFT_OUT`].
+    pub(crate) left_out: Vec<String>,
+}
+
 fn element(out: &mut String, name: &str, text: Option<&str>) {
     if let Some(text) = text {
         write_text(out, format_args!("<{name}>{}</{name}>", content(text)));
@@ -105,14 +113,6 @@ pub(crate) fn app(properties: &Properties<'_>) -> String {
 pub(crate) fn app_end(mut app: String, slides: usize, hidden: usize) -> String {
     write_text(&mut app, format_args!("<Slides>{slides}</Slides><HiddenSlides>{hidden}</HiddenSlides></Properties>"));
     app
-}
-
-/// The custom properties as a presentation holds them.
-pub(crate) struct Custom {
-    /// `docProps/custom.xml`; `None` when there is no property to write.
-    pub(crate) part: Option<String>,
-    /// The names of those that were left out, the first [`MAX_LEFT_OUT`].
-    pub(crate) left_out: Vec<String>,
 }
 
 pub(crate) fn custom(properties: &[CustomProperty<'_>]) -> Custom {

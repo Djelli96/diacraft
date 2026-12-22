@@ -26,22 +26,7 @@ const ENTRY_BYTES: u64 = 192;
 /// The attributes of a font the model's table has, beside its name.
 const FACE_ATTRIBUTES: [&str; 4] = ["UnicodeRanges", "CharSets", "Panos", "Flags"];
 
-/// The colours of the file whose numbers the fixed palette names otherwise.
-#[derive(Debug, Default)]
-pub(crate) struct Palette {
     changed: BTreeMap<u32, Arc<str>>,
-}
-
-impl Palette {
-    /// The colour a cell holding the number `index` takes as its value: only where the file changed an entry below 24.
-    pub(crate) fn changed(&self, index: u32) -> Option<&Arc<str>> {
-        self.changed.get(&index)
-    }
-}
-
-/// The fonts by their numbers: the table of 2003 wins over the one of 2002.
-#[derive(Debug, Default)]
-pub(crate) struct Fonts {
     faces: HashMap<u32, Arc<str>>,
     entries: HashMap<u32, Arc<str>>,
 }
@@ -57,30 +42,6 @@ pub(crate) enum FontOf {
     Unknown,
     /// Not a number: the value is a name already.
     Text,
-}
-
-/// The cells whose 0 is no font, whatever the tables hold. In `Font` a 0 is the number of an entry like any other.
-const ZERO_IS_NO_FONT: [&str; 3] = ["AsianFont", "ComplexScriptFont", "BulletFont"];
-
-impl Fonts {
-    /// The name the table gives the number `id` in the cell `cell`: `FaceNames` first, then `Fonts`. A 0 is looked up in `Font` only.
-    pub(crate) fn named(&self, cell: &str, id: u32) -> Option<&Arc<str>> {
-        if id == 0 && ZERO_IS_NO_FONT.contains(&cell) {
-            return None;
-        }
-        self.faces.get(&id).or_else(|| self.entries.get(&id))
-    }
-
-    /// What `value` names in the cell `cell`.
-    pub(crate) fn of(&self, cell: &str, value: &str) -> FontOf {
-        let Ok(number) = value.trim().parse::<i64>() else { return FontOf::Text };
-        let found = u32::try_from(number).ok().and_then(|id| self.named(cell, id));
-        match (found, number) {
-            (Some(name), _) => FontOf::Named(Arc::clone(name)),
-            (None, 0) => FontOf::Zero,
-            (None, _) => FontOf::Unknown,
-        }
-    }
 }
 
 impl Reader<'_> {

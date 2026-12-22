@@ -38,6 +38,61 @@ pub struct Made {
     pub not_fitted: Vec<u32>,
 }
 
+// ---- the new shapes -------------------------------------------------------------------------------------------------------------
+
+/// One shape to make: its sections and the box they are shares of, in the working frame.
+struct Piece {
+    sections: Vec<Section>,
+    frame: Frame,
+}
+
+/// A piece to make with the map from the frame it is in to the container's, and the operand whose formatting it takes: the first for every command but Offset, whose copies
+/// each follow their own original.
+struct Planned {
+    piece: Piece,
+    from_work: Affine,
+    look_of: usize,
+}
+
+/// What one operand's formatting gives the shapes made of it: its look, and its sections held once (`Arc`s) for all the shapes made.
+struct Looks {
+    look: look::Look,
+    shared: Vec<Arc<Section>>,
+    /// What each shape made of it holds of the look and of its frame (the cells and the rows of the sections), as `MAX_LOOK_UNITS` counts.
+    per_shape: usize,
+}
+
+/// What a shape changed in place needs to know before its geometry is replaced: the frame the new geometry is written in, whether that is the shape's own, and the
+/// shape's pose as it was.
+struct Prior {
+    keep_frame: bool,
+    frame: Frame,
+    pose: Pose,
+
+/// One shape whose geometry is replaced in place: where it is now, the sections replaced and the `count` that take their place, made by `make` (its place among the new
+/// ones, its `IX` and the frame they are written in), and what [`prior`] found.
+struct Change<'a> {
+    id: u32,
+    at: ShapeRef,
+    replaced: BTreeSet<u32>,
+    prior: Prior,
+    count: usize,
+    make: Make<'a>,
+}
+
+/// Where the runs of one section are among the runs of the command.
+struct Candidate {
+    /// The operand and the place of the section among its sections.
+    operand: usize,
+    section: usize,
+    ix: u32,
+    /// The runs of the section: from `first`, `count` of them.
+    first: usize,
+    count: usize,
+}
+
+/// What makes a new section of a shape changed in place: its place among the new ones, its `IX` and the frame it is written in.
+type Make<'a> = Box<dyn Fn(usize, u32, &Frame) -> Section + 'a>;
 /// Whether the command may run on these shapes, and if not why not in words: everything `run` checks before it builds anything, and the reading of
 /// each shape's geometry that says whether it has a path and a fill area (for Offset and Fit Curve, which need only a path, a scan of the types of the rows). The document is
 /// not changed. It costs what reading the shapes costs, so a window asks it for a selection and not for each frame.
@@ -90,14 +145,6 @@ fn check_reach(op: Op, operands: &[Operand]) -> Result<(), Problem> {
         )));
     }
     Ok(())
-}
-
-// ---- the new shapes -------------------------------------------------------------------------------------------------------------
-
-/// One shape to make: its sections and the box they are shares of, in the working frame.
-struct Piece {
-    sections: Vec<Section>,
-    frame: Frame,
 }
 
 fn moved(mut path: BezPath, by: Affine) -> BezPath {
@@ -186,14 +233,6 @@ fn trimmed(operands: &[Operand], to_work: Affine) -> Result<Vec<Piece>, Problem>
         made.push(Piece { sections: vec![section], frame });
     }
     Ok(made)
-}
-
-/// A piece to make with the map from the frame it is in to the container's, and the operand whose formatting it takes: the first for every command but Offset, whose copies
-/// each follow their own original.
-struct Planned {
-    piece: Piece,
-    from_work: Affine,
-    look_of: usize,
 }
 
 /// Whether the rectangle is a box: its corner and its sides are numbers (a box of paths of 1E308 apart has a side that overflows).
@@ -347,14 +386,6 @@ fn shape_of(id: u32, piece: Piece, look: &look::Look, shared: &[Arc<Section>], f
 /// The names of the direct cells a produced shape has: its frame's and the look's.
 fn names_of(frame: &[(CellName, Cell)], look: &look::Look) -> BTreeSet<CellName> {
     frame.iter().map(|(n, _)| n.clone()).chain(look.cells.iter().map(|(n, _)| n.clone())).collect()
-}
-
-/// What one operand's formatting gives the shapes made of it: its look, and its sections held once (`Arc`s) for all the shapes made.
-struct Looks {
-    look: look::Look,
-    shared: Vec<Arc<Section>>,
-    /// What each shape made of it holds of the look and of its frame (the cells and the rows of the sections), as `MAX_LOOK_UNITS` counts.
-    per_shape: usize,
 }
 
 /// The look of the operand `at`, ready for the shapes made of it: the text only where the command gives it, the formulas that name what a made shape lacks frozen
@@ -522,12 +553,6 @@ fn replace_geometry(
     Ok(())
 }
 
-/// What a shape changed in place needs to know before its geometry is replaced: the frame the new geometry is written in, whether that is the shape's own, and the
-/// shape's pose as it was.
-struct Prior {
-    keep_frame: bool,
-    frame: Frame,
-    pose: Pose,
 }
 
 /// The frame for the geometry of the shape `shape` that replaces its sections `replaced`, and its pose: a shape that keeps sections of its own,
@@ -545,20 +570,6 @@ fn prior(reader: &Reader<'_>, shape: &Operand, replaced: &BTreeSet<u32>, rect: R
         Frame::of(rect)
     };
     Ok(Prior { keep_frame, frame, pose: reader.pose(&sheet) })
-}
-
-/// What makes a new section of a shape changed in place: its place among the new ones, its `IX` and the frame it is written in.
-type Make<'a> = Box<dyn Fn(usize, u32, &Frame) -> Section + 'a>;
-
-/// One shape whose geometry is replaced in place: where it is now, the sections replaced and the `count` that take their place, made by `make` (its place among the new
-/// ones, its `IX` and the frame they are written in), and what [`prior`] found.
-struct Change<'a> {
-    id: u32,
-    at: ShapeRef,
-    replaced: BTreeSet<u32>,
-    prior: Prior,
-    count: usize,
-    make: Make<'a>,
 }
 
 /// Replaces the sections of each shape of `changes` by those it makes in the frame of its `prior`, and when that frame is the geometry's own (the box refitted) writes the
@@ -654,17 +665,6 @@ fn flags_of(section: &operand::Sect) -> Flags {
     Flags { no_fill: section.flags.no_fill, no_line: section.flags.no_line, no_snap: section.no_snap, no_quick_drag: section.no_quick_drag }
 }
 
-/// Where the runs of one section are among the runs of the command.
-struct Candidate {
-    /// The operand and the place of the section among its sections.
-    operand: usize,
-    section: usize,
-    ix: u32,
-    /// The runs of the section: from `first`, `count` of them.
-    first: usize,
-    count: usize,
-}
-
 /// Fit Curve: each shape stays the same shape, with every cell, and the sections whose paths the fit makes smaller get new rows in their place, with the
 /// flags they had. A shape whose paths the fit does not make smaller is not touched, and when none is the command changes nothing and makes no undo step.
 ///
@@ -740,140 +740,12 @@ fn fit_curve(doc: &mut Document, page: u32, operands: &[Operand], args: &Args) -
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-    use crate::draw::shapeops::runs::Seg;
-
-    fn p(x: f64, y: f64) -> Point {
-        Point::new(x, y)
-    }
-
-    #[test]
-    fn a_piece_of_runs_is_the_box_that_holds_them_and_a_point_a_sliver_and_a_number_that_is_not_one_make_none() {
-        let line = |a: (f64, f64), b: (f64, f64)| Run { start: p(a.0, a.1), segs: vec![Seg::Line(p(b.0, b.1))] };
-        let piece = piece_of_runs(&[line((1.0, 1.0), (4.0, 3.0))]).unwrap().unwrap();
-        assert_eq!((piece.frame.min, piece.frame.width, piece.frame.height), (p(1.0, 1.0), 3.0, 2.0));
-        assert_eq!(piece.sections.len(), 1);
-        // Two runs in one box, a section each.
-        let two = piece_of_runs(&[line((0.0, 0.0), (1.0, 0.0)), line((5.0, 5.0), (6.0, 7.0))]).unwrap().unwrap();
-        assert_eq!((two.frame.width, two.frame.height, two.sections.len()), (6.0, 7.0, 2));
-        // Nothing: no run, a run of no segment, a run shorter than 1E-5, and a number that is not a number.
-        assert!(piece_of_runs(&[]).unwrap().is_none());
-        assert!(piece_of_runs(&[Run { start: p(1.0, 1.0), segs: vec![] }]).unwrap().is_none());
-        assert!(piece_of_runs(&[line((1.0, 1.0), (1.000_001, 1.0))]).unwrap().is_none(), "shorter than a hundred-thousandth");
-        assert!(piece_of_runs(&[line((1.0, 1.0), (1.000_02, 1.0))]).unwrap().is_some(), "longer than it");
-        for bad in [
-            line((1.0, 1.0), (f64::NAN, 1.0)),
-            line((1.0, 1.0), (f64::INFINITY, 1.0)),
-            line((f64::NAN, 1.0), (4.0, 3.0)),
-            line((-1.0e308, 0.0), (1.0e308, 1.0)),
-        ] {
-            let Err(error) = piece_of_runs(&[bad]) else { panic!("refused") };
-            assert!(!error.bad_params && (error.message.contains("not finite") || error.message.contains("too large")), "{error:?}");
-        }
-    }
-
-    #[test]
-    fn a_closed_run_takes_the_fill_and_an_open_one_does_not() {
-        let open = Run { start: p(0.0, 0.0), segs: vec![Seg::Line(p(2.0, 0.0)), Seg::Line(p(2.0, 1.0))] };
-        let closed = Run { start: p(0.0, 0.0), segs: vec![Seg::Line(p(2.0, 0.0)), Seg::Line(p(2.0, 1.0)), Seg::Line(p(0.0, 0.0))] };
-        let piece = piece_of_runs(&[open, closed]).unwrap().unwrap();
         let no_fill =
             |k: usize| piece.sections.get(k).and_then(|s| s.cells.get("NoFill")).and_then(|c| c.value.as_ref()).map(|v| v.text().to_owned());
-        assert_eq!((no_fill(0).as_deref(), no_fill(1).as_deref()), (Some("1"), Some("0")), "R11");
-    }
-
-    #[test]
-    fn a_box_is_a_corner_and_two_sides_that_are_numbers() {
-        assert!(is_box(&Rect::new(0.0, 0.0, 3.0, 2.0)));
-        assert!(is_box(&Rect::new(-1.0e300, -1.0e300, -1.0e300, 0.0)), "a flat box is a box");
-        assert!(!is_box(&Rect::new(f64::NAN, 0.0, 3.0, 2.0)));
-        assert!(!is_box(&Rect::new(0.0, f64::NAN, 3.0, 2.0)));
-        assert!(!is_box(&Rect::new(0.0, 0.0, f64::INFINITY, 2.0)));
-        assert!(!is_box(&Rect::new(0.0, 0.0, 3.0, f64::NEG_INFINITY)));
-        assert!(!is_box(&Rect::new(-1.0e308, 0.0, 1.0e308, 2.0)), "a side that overflows");
-        assert!(!is_box(&Rect::new(0.0, -1.0e308, 3.0, 1.0e308)));
-    }
-
-    #[test]
-    fn a_piece_of_more_runs_than_a_shape_holds_sections_is_refused_in_words() {
-        let runs: Vec<Run> = (0..=MAX_SECTIONS_PER_SHEET).map(|k| Run { start: p(k as f64, 0.0), segs: vec![Seg::Line(p(k as f64, 1.0))] }).collect();
-        let Err(error) = piece_of_runs(&runs) else { panic!("refused") };
-        assert!(!error.bad_params && error.message.contains("a shape holds at most"), "{error:?}");
-        assert!(piece_of_runs(&runs[..MAX_SECTIONS_PER_SHEET]).unwrap().is_some(), "the most a shape holds is made");
-    }
-
-    /// A circle of radius 1 as 36 lines, at the page's point `at`, as a shape of constants.
-    fn circle_shape(id: u32, at: (f64, f64)) -> Shape {
-        use diacraft_doc::{Links, Row, Value};
-        let constant = |n: f64| Cell::constant(Value::from_text(&format!("{n}")));
-        let mut sheet = Sheet { links: Links { line: Some(0), fill: Some(0), text: Some(0) }, ..Sheet::default() };
-        for (name, v) in [
-            ("PinX", at.0),
-            ("PinY", at.1),
-            ("Width", 2.0),
-            ("Height", 2.0),
-            ("LocPinX", 1.0),
-            ("LocPinY", 1.0),
-            ("Angle", 0.0),
-            ("FlipX", 0.0),
-            ("FlipY", 0.0),
-        ] {
-            sheet.cells.insert(CellName::new(name), constant(v));
-        }
-        let mut section = Section::new("Geometry", Some(0));
-        for flag in ["NoFill", "NoLine", "NoShow", "NoSnap", "NoQuickDrag"] {
-            section.cells.insert(CellName::new(flag), constant(0.0));
-        }
-        for i in 0..=36_u32 {
-            let a = f64::from(i % 36) * 10.0_f64.to_radians();
-            let mut row = Row { ix: Some(i + 1), row_type: Some(Arc::from(if i == 0 { "MoveTo" } else { "LineTo" })), ..Row::default() };
-            row.cells.insert(CellName::new("X"), constant(1.0 + a.cos()));
-            row.cells.insert(CellName::new("Y"), constant(1.0 + a.sin()));
-            section.rows.push(Arc::new(row));
-        }
-        sheet.sections.push(Arc::new(section));
-        let mut shape = Shape::new(id);
-        shape.kind = ShapeType::Shape;
-        shape.sheet = Arc::new(sheet);
-        shape
-    }
-
-    fn page_of_circles(n: u32) -> Document {
-        let mut doc = Document::empty();
-        let mut page = diacraft_doc::Page::new(1, "P");
-        let shapes = (1..=n).map(|id| Arc::new(circle_shape(id, (f64::from(id % 20) * 3.0, f64::from(id / 20) * 3.0)))).collect();
-        page.shapes = diacraft_doc::ShapeList::from_vec(shapes);
-        doc.pages.push(Arc::new(page));
-        doc
-    }
-
-    #[test]
-    fn fit_curve_of_every_shape_of_a_page_walks_the_page_a_few_times_and_recalculates_twice_whatever_the_number_of_shapes() {
-        // Counted, not timed: the shapes are found by the walks of the page (a visit to each shape of it, a few times over) and the page is recalculated twice (the rows and
-        // the sizes, then the pins), not a walk and two recalculations for each shape, which was the product of the shapes and the page (87 s for 4,096 circles).
-        for n in [10_u32, 40, 160] {
-            let mut doc = page_of_circles(n);
-            let ids: Vec<u32> = (1..=n).collect();
             crate::draw::NODES_WALKED.with(|c| c.set(0));
             crate::draw::SETTLES.with(|c| c.set(0));
-            let args = Args { tolerance: 0.02, flags: Args::DO_CIRCLES, ..Args::default() };
-            let made = run_with(&mut doc, 1, Op::FitCurve, &ids, 10_000, &args).unwrap();
-            assert_eq!(made.changed.len(), n as usize, "every circle is fitted");
             let walked = crate::draw::NODES_WALKED.with(std::cell::Cell::get);
             let settles = crate::draw::SETTLES.with(std::cell::Cell::get);
-            assert!(walked <= 4 * n as usize, "{walked} visits for {n} shapes on a page of {n}");
-            assert_eq!(settles, 2, "the rows and sizes, then the pins");
-        }
-    }
-
-    #[test]
-    fn a_check_of_offset_and_fit_curve_reads_the_first_rows_of_each_shape_and_no_more() {
-        // Counted, not timed: each shape here is a `MoveTo` and 36 `LineTo`s, and the scan for a shown path stops at the second row, so the rows looked at are two for each
-        // shape and not thirty-seven, however many shapes there are, and the shapes are not built (the reading that the check was before looked at, and built from, every row).
-        for n in [10_u32, 40, 160] {
-            let doc = page_of_circles(n);
-            let ids: Vec<u32> = (1..=n).collect();
-            for op in [Op::Offset, Op::FitCurve] {
                 super::operand::ROWS_SCANNED.with(|c| c.set(0));
                 assert_eq!(check(&doc, 1, op, &ids), Ok(()), "{}", op.id());
                 assert_eq!(super::operand::ROWS_SCANNED.with(std::cell::Cell::get), 2 * n as usize, "{} on {n} shapes", op.id());

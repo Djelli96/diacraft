@@ -24,6 +24,14 @@ pub enum MyShapesRule {
     NoDocumentsFolder,
 }
 
+/// Where My Shapes goes: a folder, or none, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MyShapesPlace {
+    /// The folder; `None`: My Shapes is kept in memory for the run.
+    pub dir: Option<PathBuf>,
+    pub rule: MyShapesRule,
+}
+
 impl std::fmt::Display for MyShapesRule {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
@@ -34,14 +42,6 @@ impl std::fmt::Display for MyShapesRule {
             MyShapesRule::NoDocumentsFolder => "the Documents folder could not be found: My Shapes is kept for this run only",
         })
     }
-}
-
-/// Where My Shapes goes: a folder, or none, and why.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MyShapesPlace {
-    /// The folder; `None`: My Shapes is kept in memory for the run.
-    pub dir: Option<PathBuf>,
-    pub rule: MyShapesRule,
 }
 
 /// An absolute path, or nothing: a relative or empty one is ignored (the rule every folder here follows).

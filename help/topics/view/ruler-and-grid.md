@@ -18,15 +18,6 @@ You can also right-click a blank part of the drawing area and choose **Grid** > 
 ## The settings
 
 Each setting has a Horizontal and a Vertical column, so the two directions can differ.
-
-| Setting | What it does |
-|---|---|
-| Subdivisions | How many tick marks a ruler shows: Fine, Normal or Coarse. |
-| Ruler zero | Where a ruler reads 0, from the page's left edge, or up from its bottom edge. |
-| Grid spacing | Fine, Normal and Coarse change the lines as you zoom. Fixed keeps them the same distance apart at every zoom. |
-| Minimum spacing | The smallest gap between two lines. For a fixed grid it is the gap itself, and it must be more than 0. |
-| Grid origin | Where the grid starts, from the page's left edge, or up from its bottom edge. |
-
 A blank drawing starts with Fine grids, Fine rulers and every length at 0, and some templates start with a fixed grid. Lengths are shown in the page's units. Type a number alone to use those units, or add a unit such as in, mm or cm. Moving the ruler zero here does not move the grid origin: set each one.
 
 ## What OK does

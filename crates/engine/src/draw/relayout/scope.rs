@@ -70,24 +70,6 @@ pub(super) struct Piece {
     pub with_graphic: Option<(f64, f64, f64, f64)>,
 }
 
-impl Piece {
-    /// The box as `(x0, y0, x1, y1)`.
-    pub(super) fn bounds(&self) -> (f64, f64, f64, f64) {
-        (self.centre.0 - self.size.0 / 2.0, self.centre.1 - self.size.1 / 2.0, self.centre.0 + self.size.0 / 2.0, self.centre.1 + self.size.1 / 2.0)
-    }
-
-    /// The box Auto Space keeps its gaps from: the shape's own box joined with its data graphic's, or its own box when it has none.
-    pub(super) fn extent(&self) -> (f64, f64, f64, f64) {
-        self.with_graphic.unwrap_or_else(|| self.bounds())
-    }
-
-    /// The shape gone `d` from where it is, its data graphic with it.
-    pub(super) fn moved(&self, d: P) -> Piece {
-        let with_graphic = self.with_graphic.map(|b| (b.0 + d.0, b.1 + d.1, b.2 + d.0, b.3 + d.1));
-        Piece { centre: (self.centre.0 + d.0, self.centre.1 + d.1), with_graphic, ..self.clone() }
-    }
-}
-
 /// A connector, and the shapes of the scope its two ends are glued to (the begin, then the end).
 #[derive(Clone, Debug)]
 pub(super) struct Wire {
@@ -141,6 +123,41 @@ enum Keep {
     Joined,
 }
 
+/// What Rotate Diagram reads of a page ([`read_diagram`]).
+#[derive(Debug)]
+pub(super) struct Diagram {
+    /// The shapes of the page that a connector joins to another shape, as a layout reads them.
+    pub scope: Scope,
+    /// `(from, to)`, places in `scope.nodes`: one for each connector that joins two of them, from the shape its begin is glued to, to the one at its end.
+    pub links: Vec<(usize, usize)>,
+    /// The shapes named that are at the top of the page; `None` when none was named, and every joined set turns.
+    pub selected: Option<HashSet<u32>>,
+}
+
+/// What [`classify`] found: the shapes to lay out, with their boxes, and the connectors with their places.
+type Classified = (Vec<Piece>, Vec<(u32, ShapeRef)>);
+
+/// What [`tops_and_wires`] found: every shape at the top of the page, and the connectors among them.
+type TopsAndWires = (Vec<(u32, ShapeRef)>, Vec<(u32, ShapeRef)>);
+
+impl Piece {
+    /// The box as `(x0, y0, x1, y1)`.
+    pub(super) fn bounds(&self) -> (f64, f64, f64, f64) {
+        (self.centre.0 - self.size.0 / 2.0, self.centre.1 - self.size.1 / 2.0, self.centre.0 + self.size.0 / 2.0, self.centre.1 + self.size.1 / 2.0)
+    }
+
+    /// The box Auto Space keeps its gaps from: the shape's own box joined with its data graphic's, or its own box when it has none.
+    pub(super) fn extent(&self) -> (f64, f64, f64, f64) {
+        self.with_graphic.unwrap_or_else(|| self.bounds())
+    }
+
+    /// The shape gone `d` from where it is, its data graphic with it.
+    pub(super) fn moved(&self, d: P) -> Piece {
+        let with_graphic = self.with_graphic.map(|b| (b.0 + d.0, b.1 + d.1, b.2 + d.0, b.3 + d.1));
+        Piece { centre: (self.centre.0 + d.0, self.centre.1 + d.1), with_graphic, ..self.clone() }
+    }
+}
+
 /// Reads the scope: the shapes `ids` of page `page`, or every shape of the page when `ids` is `None`.
 pub(super) fn read(doc: &Document, page: u32, ids: Option<&[u32]>) -> Result<Scope, Problem> {
     check_glue_rows(doc, page)?;
@@ -190,17 +207,6 @@ fn end_index(c: &Connect) -> Option<usize> {
         Some("EndX") => Some(1),
         _ => None,
     }
-}
-
-/// What Rotate Diagram reads of a page ([`read_diagram`]).
-#[derive(Debug)]
-pub(super) struct Diagram {
-    /// The shapes of the page that a connector joins to another shape, as a layout reads them.
-    pub scope: Scope,
-    /// `(from, to)`, places in `scope.nodes`: one for each connector that joins two of them, from the shape its begin is glued to, to the one at its end.
-    pub links: Vec<(usize, usize)>,
-    /// The shapes named that are at the top of the page; `None` when none was named, and every joined set turns.
-    pub selected: Option<HashSet<u32>>,
 }
 
 /// Reads what Rotate Diagram turns on page `page`: the joined shapes of the whole page, whether shapes are named or not, since a shape named turns
@@ -280,12 +286,6 @@ fn read_with(
     }
     Ok(scope)
 }
-
-/// What [`classify`] found: the shapes to lay out, with their boxes, and the connectors with their places.
-type Classified = (Vec<Piece>, Vec<(u32, ShapeRef)>);
-
-/// What [`tops_and_wires`] found: every shape at the top of the page, and the connectors among them.
-type TopsAndWires = (Vec<(u32, ShapeRef)>, Vec<(u32, ShapeRef)>);
 
 /// The shapes of `tops` told apart: those that can be laid out, with their boxes, and the connectors (one-dimensional shapes with a glued end). A guide is neither, and
 /// neither is a data graphic (it follows its shape by its formulas). **The counts are checked as each is found**: of the shapes that can be laid out, only those `kept` says count
@@ -649,20 +649,4 @@ fn inside_groups(
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    fn set(ids: &[u32]) -> HashSet<u32> {
-        ids.iter().copied().collect()
-    }
-
-    #[test]
-    fn the_chains_of_a_selection_are_every_shape_joined_to_it_directly_or_through_others() {
-        // 1-2-3 and 4-5 are two chains, 6 is joined to nothing; 3 is joined to 1 too, so the walk meets a shape it has seen.
-        let pairs = [(1, 2), (2, 3), (3, 1), (4, 5)];
-        assert_eq!(chains(&pairs, &set(&[2])), set(&[1, 2, 3]));
-        assert_eq!(chains(&pairs, &set(&[2, 5])), set(&[1, 2, 3, 4, 5]));
-        assert_eq!(chains(&pairs, &set(&[5, 6])), set(&[4, 5]), "a loose shape selected is not part of a chain");
-        assert!(chains(&pairs, &set(&[6, 7])).is_empty(), "no shape selected is joined");
-        assert!(chains(&[], &set(&[1])).is_empty());
-    }
 }

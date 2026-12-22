@@ -19,15 +19,6 @@ use crate::canvas::view::{self, TOP_FLOOR, View};
 use crate::inner_window::FloatAsk;
 use crate::state::BackstagePage;
 
-/// A command of the window.
-pub struct UiCommand {
-    pub id: &'static str,
-    pub label: &'static str,
-    pub menu: &'static [&'static str],
-    pub shortcut: Option<&'static str>,
-    /// What it takes, in the engine's format (`none`, or `name: description` entries joined by `;`).
-    pub params: &'static str,
-}
 
 /// The window's commands, in the order they are listed.
 pub const UI_COMMANDS: &[UiCommand] = &[
@@ -1906,212 +1897,18 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     },
 ];
 
-/// The window command with this id.
-pub fn find_ui_command(id: &str) -> Option<&'static UiCommand> {
-    UI_COMMANDS.iter().find(|c| c.id == id)
-}
-
-/// Whether `id` names a command in either registry.
-pub fn known(id: &str) -> bool {
-    find_command(id).is_some() || find_ui_command(id).is_some()
-}
-
-/// Whether an Undo of the step the command `id` makes opens again the text editor the command closed (`edit/reopen.rs`): Duplicate, as the reference application
-/// does. Another command that ends a text edit and makes one step can join here.
-pub(crate) fn reopens_editor_on_undo(id: &str) -> bool {
-    id == "clipboard.duplicate"
-}
-
-/// Whether running the command `id` first ends a text edit that is open and sends what was typed (of the M3 review): every engine
-/// command that changes something (a query does not: a program that polls `document.inspect` must not close a person's text box), and the
-/// window's commands that change the page or the shapes selected, or leave the drawing area for the File view. Zoom, panels, the theme and
-/// the tool leave the box open, and so do Copy and Cut while a box is open ([`DiacraftApp::acts_on_the_box_text`]).
-pub(crate) fn ends_text_edit(id: &str) -> bool {
-    match find_command(id) {
-        Some(spec) => spec.journal,
-        // `format.*` send what was typed themselves, because they need the characters selected in the box before it closes (`format.rs`).
-        None => matches!(
-            id,
-            "page.select"
-                | "window.insertPage"
-                | "edit.select"
-                | "edit.selectAll"
-                | "window.editText"
-                | "edit.selectByType"
-                | "edit.selectRegion"
-                | "window.selectByType"
-                | "window.protection"
-                | "window.behavior"
-                | "window.themeColors"
-                | "window.dataGraphicItem"
-                | "window.newDataGraphic"
-                | "window.editDataGraphic"
-                | "window.insertPicture"
-                | "window.callout"
-                | "window.calloutFields"
-                | "window.relayout"
-                | "window.autoSpace"
-                | "window.autoAlign"
-                | "window.autoAlignAndSpace"
-                | "arrange.moveOffPageBreaks"
-                | "arrange.avoidPageBreaks"
-                | "arrange.rotate_diagram"
-                | "window.followLink"
-                | "window.presentation"
-                | "window.backstage"
-                | "window.customProperties"
-                | "window.openView"
-                | "window.pageSetup"
-                | "window.altText"
-                | "window.linkData"
-                | "window.linkRow"
-                | "window.unlinkFromRow"
-                | "window.showFinding"
-                | "window.checkDiagram"
-                | "window.showIssue"
-                | "window.ignoreIssue"
-                | "window.showIgnoredIssues"
-                | "window.reorderPages"
-                | "window.snapGlue"
-                | "window.layerProperties"
-                | "window.assignLayer"
-                | "window.defineShapeData"
-                | "window.addShapeDataSet"
-                | "window.deleteShapeDataSet"
-                | "window.deleteDataGraphic"
-                | "window.renameDataGraphic"
-                | "window.askShapeData"
-                | "window.columnSettings"
-                | "window.showLinkedShapes"
-                | "window.renameDataSet"
-                | "window.sourceProperties"
-                | "window.dataGraphicPosition"
-                | "window.dataGraphicConfigure"
-                | "window.containerAdd"
-                | "window.containerDo"
-                | "window.connectionPointsDo"
-                | "window.swimlaneDo"
-                | "window.orgChartDo"
-                | "window.zoomDialog"
-                | "window.rulerGrid"
-                | "window.find"
-                | "window.quickImport"
-                | "window.dataSelector"
-                | "format.rotateText"
-                | "format.painter"
-                | "window.tab"
-                | "arrange.rotate"
-                | "arrange.flip"
-                | "arrange.reverseEnds"
-                | "arrange.order"
-                | "arrange.align"
-                | "arrange.distribute"
-                | "arrange.array_shapes"
-                | "arrange.move_shapes"
-                | "arrange.changeShape"
-                | "arrange.group"
-                | "arrange.ungroup"
-                | "arrange.convert_to_group"
-                | "arrange.add_to_group"
-                | "arrange.remove_from_group"
-                | "clipboard.copy"
-                | "clipboard.copyDrawio"
-                | "clipboard.copyExcalidraw"
-                | "clipboard.copyPageExcalidraw"
-                | "clipboard.cut"
-                | "clipboard.paste"
-                | "window.pasteSpecial"
-                | "window.pasteAsHyperlink"
-                | "clipboard.duplicate"
-                | "operations.union"
-                | "operations.combine"
-                | "operations.fragment"
-                | "operations.intersect"
-                | "operations.subtract"
-                | "operations.join"
-                | "operations.trim"
-                | "operations.offset"
-                | "operations.fitCurve"
-                | "operations.updateAlignmentBox"
-        ),
-    }
-}
-
-fn bad(cmd: &str, msg: impl Into<String>) -> EngineError {
-    EngineError::BadParams { cmd: cmd.to_owned(), msg: msg.into() }
-}
-
-fn number(cmd: &str, p: &Map<String, Value>, key: &str) -> Result<Option<f64>> {
-    match p.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(v) => v.as_f64().filter(|n| n.is_finite()).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a finite number"))),
-    }
-}
-
-/// A place or a size in points, that may be left out: a finite number, held to a hundred thousand points either way.
-fn points(cmd: &str, p: &Map<String, Value>, key: &str) -> Result<Option<f32>> {
-    Ok(number(cmd, p, key)?.map(|v| v.clamp(-100_000.0, 100_000.0) as f32))
-}
-
-fn flag(cmd: &str, p: &Map<String, Value>, key: &str) -> Result<Option<bool>> {
-    match p.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::Bool(b)) => Ok(Some(*b)),
-        Some(_) => Err(bad(cmd, format!("`{key}` must be true or false"))),
-    }
-}
-
-/// A whole number, of either sign, that may be left out.
-fn signed(cmd: &str, p: &Map<String, Value>, key: &str) -> Result<Option<i64>> {
-    match p.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(v) => v.as_i64().map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a whole number"))),
-    }
-}
-
-fn text<'a>(cmd: &str, p: &'a Map<String, Value>, key: &str) -> Result<&'a str> {
-    match p.get(key) {
-        Some(Value::String(s)) => Ok(s),
-        Some(_) => Err(bad(cmd, format!("`{key}` must be text"))),
-        None => Err(bad(cmd, format!("missing `{key}`"))),
-    }
-}
-
-/// A whole number that may be left out.
-fn optional_whole(cmd: &str, p: &Map<String, Value>, key: &str) -> Result<Option<u32>> {
-    match p.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(v) => v.as_u64().and_then(|n| u32::try_from(n).ok()).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a whole number"))),
-    }
-}
 
 /// The most row ids `window.externalDataSelect` takes in one list.
 const MAX_SELECTED_ROWS: usize = 100_000;
 
-/// A list of at most `most` whole numbers that may be left out.
-fn optional_wholes(cmd: &str, p: &Map<String, Value>, key: &str, most: usize) -> Result<Option<Vec<u32>>> {
-    let wrong = || bad(cmd, format!("`{key}` must be a list of whole numbers"));
-    match p.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::Array(items)) if items.len() <= most => {
-            items.iter().map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(wrong)).collect::<Result<Vec<u32>>>().map(Some)
-        }
-        Some(Value::Array(_)) => Err(bad(cmd, format!("`{key}` holds at most {most} numbers"))),
-        Some(_) => Err(wrong()),
-    }
-}
-
-fn optional_text<'a>(cmd: &str, p: &'a Map<String, Value>, key: &str) -> Result<Option<&'a str>> {
-    match p.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::String(s)) => Ok(Some(s)),
-        Some(_) => Err(bad(cmd, format!("`{key}` must be text"))),
-    }
-}
-
-/// The rectangle the zoom and fit commands work in before the window has drawn a frame to say how big the drawing area is.
-fn fallback_area() -> egui::Rect {
-    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 600.0))
+/// A command of the window.
+pub struct UiCommand {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub menu: &'static [&'static str],
+    pub shortcut: Option<&'static str>,
+    /// What it takes, in the engine's format (`none`, or `name: description` entries joined by `;`).
+    pub params: &'static str,
 }
 
 impl DiacraftApp {
@@ -2309,10 +2106,6 @@ impl DiacraftApp {
         }
         match id {
             crate::operations::UPDATE_ALIGNMENT_BOX => self.alignment_box_verdict(),
-            "shapes.insertSelected" => self.insert_selected_enabled(),
-            "shapes.moreResults" => self.more_results_enabled(),
-            "window.ignoreIssue" => self.ignore_issue_verdict(""),
-            "window.showIgnoredIssues" => self.show_ignored_verdict(),
             "shapes.copy" => self.copy_masters_enabled(),
             "view.zoomIn"
             | "view.zoomOut"
@@ -2334,38 +2127,7 @@ impl DiacraftApp {
             | "page.select"
             | "window.pane"
             | "window.externalData"
-            | "window.paneDock"
-            | "window.paneFloat"
-            | "window.paneTab"
-            | "window.paneMove"
-            | "window.explorerBranch"
-            | "window.explorerPick"
-            | "window.explorerRename"
-            | "window.newComment"
-            | "window.showComment"
-            | "window.stepComment"
-            | "window.altText"
-            | "window.showFinding"
-            | "window.checkDiagram"
             | "window.showIssue"
-            | "tool.pointer"
-            | "tool.connector"
-            | "tool.text"
-            | "tool.vertical_text"
-            | "tool.text_block"
-            | "tool.rectangle"
-            | "tool.ellipse"
-            | "tool.line"
-            | "tool.freeform"
-            | "tool.arc"
-            | "tool.pencil"
-            | "tool.area_select"
-            | "tool.lasso_select"
-            | "window.selectByType"
-            | "edit.selectByType"
-            | "edit.selectRegion"
-            | "window.selectPartially"
-            | "window.freeformSmoothing"
             | "window.pageSetup"
             // Any page can be copied as a picture: it needs a drawing and nothing else, as the page is the argument.
             | "window.copyPagePicture"
@@ -2374,12 +2136,6 @@ impl DiacraftApp {
             | "print.set"
             | "print.start"
             | "window.headerFooter"
-            // The Font, Paragraph and Shape Styles controls act on the selection, and with nothing selected on what the next shapes drawn take.
-            | "format.shape"
-            | "format.text"
-            | "format.toggle"
-            | "format.size"
-            // The Colors dialog opens on a drawing; what its target sends says whether it can, at its opening (a selection for a shape's colours, a ground for Background Color).
             | "window.colorsDialog"
             // Edit Item opens on a data graphic of the drawing, which the command names.
             | "window.dataGraphicItem" => {
@@ -2389,35 +2145,9 @@ impl DiacraftApp {
                     Ok(())
                 }
             }
-            // The buttons of the Spelling window act on the word it shows.
-            "window.spellingAct" => {
-                if self.spelling_dialog_open() { Ok(()) } else { Err("the Spelling window is not open".to_owned()) }
-            }
-            // Help works with no drawing open and with nothing selected.
-            "window.help" | "window.contextHelp" | "window.masterHelp" => Ok(()),
-            "window.search" => self.search_verdict(),
             "window.themeColors" => self.theme_colours_enabled(),
             // The key adds a page at the end from the page on view, so there must be one that is not a background.
             "window.insertPage" => self.insert_page_enabled(),
-            // Remove Theme waits for a shape selected that has a theme it can lose.
-            "format.removeTheme" => self.remove_theme_verdict(),
-            // They act on the selection.
-            "draw.closeShape"
-            | "format.gradient"
-            | "format.shadow"
-            | "format.reflection"
-            | "format.glow"
-            | "format.softEdges"
-            | "format.bevel"
-            | "format.rotation3d"
-            | "format.allowThemes"
-            | "format.options"
-            | "format.rotateText"
-            | "window.textDialog"
-            | "window.protection"
-            | "window.behavior"
-            | "arrange.rotate"
-            | "arrange.flip"
             | "arrange.order" => {
                 if self.session().document().is_none() {
                     Err("no document open".to_owned())
@@ -2427,143 +2157,19 @@ impl DiacraftApp {
                     Ok(())
                 }
             }
-            // Putting pages in order needs two pages, as `page.move` does, and the dialog puts the pages that are not backgrounds in order (a background has no place among
-            // them), so it needs two of those.
             "window.reorderPages" => {
-                self.command_enabled("page.move")?;
-                let pages = self.session().document().map_or(0, |doc| doc.pages.iter().filter(|p| !p.background).count());
-                if pages < 2 { Err("the drawing has one page that is not a background".to_owned()) } else { Ok(()) }
-            }
-            // Background Color paints the ground of the background design the page on view shows (provisional: `page_design_ui.rs`).
-            "format.backgroundColor" => self.background_ground().map(|_| ()),
-            // Add Paper and Remove Paper send `page.design_background`, which needs a document.
-            "format.paper" => self.command_enabled("page.design_background"),
-            // The dialog sends `snap.set`, which needs a document.
-            "window.snapGlue" => self.command_enabled("snap.set"),
-            // The Ruler & Grid dialog sends `page.ruler_grid`, which needs a document ("a drawing page is open").
-            "window.rulerGrid" => self.command_enabled("page.ruler_grid"),
             // The ShapeSheet window: a sheet opens on a drawing, and the rest act on a sheet that is open (`sheet/mod.rs`).
-            "window.shapesheet" => self.sheet_open_verdict("{}"),
-            "window.sheetTab"
-            | "window.sheetClose"
-            | "window.sheetDock"
-            | "window.sheetView"
-            | "window.sheetSections"
-            | "window.sheetCollapse"
-            | "window.sheetSelect"
-            | "window.sheetEdit" => self.sheet_acts_verdict(),
-            // The rows, sections and Editing group: what the selection allows, as the ribbon's controls say it (`sheet/rows.rs`).
-            "window.sheetInsertRow"
-            | "window.sheetDeleteRow"
-            | "window.sheetInsertSection"
-            | "window.sheetDeleteSection"
-            | "window.sheetEditFormula"
-            | "window.sheetAddRow" => self.sheet_command_verdict(id),
             // The Insert tab: a picture needs a document, Link the one shape selected, Field and Symbol a text box that is open or the one shape selected.
-            "window.insertPicture" => self.command_enabled("insert.picture"),
-            "window.callout" => self.callout_enabled(),
-            "window.calloutFields" => self.command_enabled("callout.fields"),
-            // Re-Layout Page, Auto Space and the Position menu's items work on a drawing with shapes ("Auto Space ... work on the selected
-            // shapes, or on every shape when nothing is selected"), so the menu is quiet in an empty drawing.
-            "window.relayout"
-            | "window.relayoutOptions"
-            | "window.autoSpace"
-            | "window.autoAlign"
-            | "window.autoAlignAndSpace"
-            | "arrange.moveOffPageBreaks"
-            | "window.spacingOptions"
-            | "arrange.avoidPageBreaks"
-            | "arrange.rotate_diagram" => self.relayout_enabled(),
             "view.pageBreaks" => self.command_enabled("page_breaks.set"),
-            // The detail of a template and the pane of a sample make the drawing with `file.new`.
-            "window.templateDetail" | "window.sampleDetail" => self.command_enabled("file.new"),
-            "window.hyperlinks" => self.links_enabled(),
-            "window.screenTip" => self.screen_tip_enabled(),
             // Edit Text opens the text of the one shape selected, unless it is locked (`edit/text.rs`).
-            "window.editText" => self.edit_text_verdict(None).map(|_| ()),
-            "window.followLink" => self.command_enabled("hyperlink.follow"),
-            "window.field" => self.field_enabled(),
-            "window.symbols" | "window.symbol" => self.symbol_enabled(),
-            // The layers' dialogs send `layer.*`, which need a document; Assign to Layer works on the shapes selected.
-            "window.layerProperties" => self.command_enabled("layer.add"),
-            // The Custom Properties dialog sends `document.set_properties`, which needs a document.
-            "window.customProperties" => self.command_enabled("document.set_properties"),
-            // The Shape Data dialog sends `shapedata.define` for the one shape selected.
-            "window.defineShapeData" => self.define_data_enabled(),
-            "window.dataField" => self.command_enabled("data_graphic.field"),
-            "window.dataGraphicPosition" => self.data_position_verdict(),
-            "window.dataGraphicConfigure" => self.data_configure_verdict(),
-            "window.dataGraphicSelect" => self.command_enabled("data_graphic.list"),
-            "window.deleteDataGraphic" => self.command_enabled("data_graphic.delete"),
-            "window.renameDataGraphic" => self.command_enabled("data_graphic.rename"),
-            "window.newDataGraphic" | "window.editDataGraphic" => self.data_graphic_edit_verdict(id),
-            "window.addShapeDataSet" => self.command_enabled("shapedata.set_add"),
             "window.deleteShapeDataSet" => {
-                self.command_enabled("shapedata.set_delete")?;
-                let any = self.session.document().is_some_and(|doc| !doc.shape_data_sets.sets.is_empty());
-                if any { Ok(()) } else { Err("the drawing has no shape data sets".to_owned()) }
-            }
-            "window.askShapeData" => self.command_enabled("shapedata.set"),
-            // Link Data needs a data set, Link to Selected Shapes shapes too, and Unlink from Row a linked shape selected (`link_data_wizard.rs`).
-            "window.linkData" => self.link_data_enabled(),
-            // Refresh All and Refresh Data need a data set, Configure Refresh too, Autolink After Refresh a drawing, and Select Matching Row the engine's `data.resolve` (`refresh_data.rs`).
-            "window.refreshAll" | "window.refreshData" => self.refresh_enabled(),
-            "window.configureRefresh" => self.configure_refresh_enabled(),
-            "window.autolinkAfterRefresh" => self.autolink_after_refresh_enabled(),
-            "window.selectMatchingRow" => self.select_matching_row_enabled(),
-            "window.linkRow" => self.link_row_enabled(),
-            "window.unlinkFromRow" => self.unlink_row_enabled(),
-            // Arrange by needs a data set with a tab in the External Data window, and Show Linked Row a shape linked to a row (`external_data/`).
-            "window.externalDataArrange"
-            | "window.showLinkedRow"
-            | "window.columnSettings"
-            | "window.externalDataSelect"
-            | "window.showLinkedShapes"
-            | "window.renameDataSet"
-            | "window.sourceProperties" => self.external_data_row_verdict(id),
             "window.assignLayer" => {
-                self.command_enabled("layer.assign")?;
-                if self.ui.edit.selection().is_empty() { Err("nothing is selected".to_owned()) } else { Ok(()) }
-            }
             // The containers: one is added anywhere there is a drawing; the rest act on the shapes selected (`container_ui.rs`).
             "window.containerAdd" => self.command_enabled("container.add"),
             // Doubling and halving connection points (`edit/conn_edges.rs`): a command with no action named can run when a doubling or a halving of every edge of the shapes selected can; the
-            // controls and the keys ask with their action (`connection_verdict_for`).
-            "window.connectionPointsDo" => self.connection_verdict_any(),
-            // The swimlanes: the page on view has a structure of lanes (`swimlane_ui.rs`).
             "window.swimlaneDo" => {
-                self.command_enabled("swimlane.info")?;
-                if self.swimlane_present() { Ok(()) } else { Err("the page has no swimlanes".to_owned()) }
-            }
             "window.containerDo" => {
-                self.command_enabled("container.info")?;
-                if self.ui.edit.selection().is_empty() { Err("nothing is selected".to_owned()) } else { Ok(()) }
-            }
-            // The Org Chart tab (`org_ui.rs`): where there is a chart.
-            "window.orgChartDo" => self.command_enabled("orgchart.relayout"),
-            // Change Style's check item: where the gallery is (a drawing open, a page with no position too).
-            "window.orgChartAutoLayout" => self.command_enabled("orgchart.change_family"),
             // The box is the drawing's and the program's setting is over it: greyed out while that is off.
-            // The browser version's own commands (`page_host.rs`): they need the page of a browser.
-            "app.ownWindow" => self.own_window_enabled(),
-            "window.fullScreen" => self.full_screen_enabled(),
-            "app.closeWindow" => self.close_window_enabled(),
-            // Presentation Mode (`presentation.rs`): with a drawing, and not from the File view or a dialog.
-            "window.presentation" => self.presentation_enabled(),
-            // Several views of the drawing (`drawing_views.rs`): with a drawing, and with the room the limits leave.
-            "window.newView" | "window.showView" | "window.nextView" | "window.previousView" | "window.closeView" => self.view_command_enabled(id),
-            // The ribbon's KeyTips (`ribbon/keytips.rs`): where a key shows them, with no dialog or Presentation Mode over the window, and shown from nothing not over the File view.
-            "window.keyTips" => self.keytips_enabled(),
-            "window.macKeyTips" => self.mac_keytips_enabled(),
-            "view.autoConnect" => {
-                if !self.ui.enable_autoconnect {
-                    Err("AutoConnect is turned off for the program (File, Options, Advanced, Enable AutoConnect)".to_owned())
-                } else {
-                    self.command_enabled("autoconnect.set")
-                }
-            }
-            // Reverse Ends works on the connectors and lines among the shapes selected (`arrange.rs`).
-            "arrange.reverseEnds" => self.reverse_ends_enabled(),
             "arrange.align" => {
                 if self.session().document().is_none() {
                     Err("no document open".to_owned())
@@ -2573,9 +2179,6 @@ impl DiacraftApp {
                     Ok(())
                 }
             }
-            // Distribute works on three shapes or more (`distribute_ui.rs`).
-            "arrange.distribute" | "window.distributeShapes" => self.distribute_enabled(),
-            // Change Shape works on the shapes selected, and the document may turn swapping off (`DocLockReplace`).
             "arrange.changeShape" => {
                 if self.session().document().is_none() {
                     Err("no document open".to_owned())
@@ -2595,30 +2198,10 @@ impl DiacraftApp {
                     Ok(())
                 }
             }
-            "clipboard.copy" | "clipboard.copyDrawio" | "clipboard.copyExcalidraw" | "clipboard.copyPageExcalidraw" | "clipboard.cut" => {
-                self.copy_enabled(id)
-            }
-            "window.pasteSpecial" => self.paste_special_enabled(),
-            "window.pasteAsHyperlink" => self.paste_hyperlink_enabled(),
             "clipboard.paste" => {
                 if self.session().document().is_none() {
                     Err("no document open".to_owned())
                 } else if self.ui.edit.editing_text() {
-                    Err("a text box is open: its text is pasted by its own key".to_owned())
-                } else if !self.pastes_from_the_system() && self.session().clipboard().is_none_or(|clip| clip.is_empty()) {
-                    // Where the person's paste asks the system clipboard, what it holds is known only when it is asked.
-                    Err("the clipboard is empty".to_owned())
-                } else {
-                    Ok(())
-                }
-            }
-            "format.painter" => self.format_painter_enabled(),
-            "format.quickStyle" => match self.quick_refusal() {
-                Some(why) => Err(why),
-                None if self.ui.edit.selection().is_empty() => Err("nothing is selected".to_owned()),
-                None => Ok(()),
-            },
-            "arrange.group" => self.group_enabled(),
             "arrange.ungroup" => {
                 if self.session().document().is_none() {
                     Err("no document open".to_owned())
@@ -2630,13 +2213,6 @@ impl DiacraftApp {
                     Ok(())
                 }
             }
-            "arrange.convert_to_group" => self.convert_to_group_enabled(),
-            "arrange.add_to_group" | "arrange.remove_from_group" => self.group_members_enabled(id),
-            // The Open page is the desktop's: in the browser version Ctrl+O is the page's chooser, which this command does not open (a program's call opens no dialog).
-            "window.openView" => self.open_view_enabled(),
-            // Recover Drawings lists the copies a start found: with none, it is greyed in the File view and refused here.
-            #[cfg(not(target_arch = "wasm32"))]
-            "window.recover" => self.recover_verdict(),
             _ => Ok(()),
         }
     }
@@ -2750,241 +2326,15 @@ impl DiacraftApp {
     }
 
     fn apply_window_command(&mut self, id: &str, p: &Map<String, Value>) -> Result<Value> {
-        match id {
-            "view.zoomIn" => self.zoom_step(true),
-            "view.zoomOut" => self.zoom_step(false),
-            "view.zoom" => {
-                let percent = number(id, p, "percent")?.ok_or_else(|| bad(id, "missing `percent`"))?;
-                let (x, y) = (number(id, p, "x")?, number(id, p, "y")?);
-                let anchor = match (x, y) {
-                    (Some(x), Some(y)) => Some(egui::pos2(x as f32, y as f32)),
-                    (None, None) => None,
-                    _ => return Err(bad(id, "`x` and `y` go together")),
-                };
-                self.zoom_to(percent / 100.0, anchor);
-            }
-            "view.fitPage" => self.fit(false),
-            "view.fitWidth" => self.fit(true),
-            "window.zoomDialog" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_zoom_dialog();
-                } else {
-                    self.open_zoom_dialog();
-                }
-            }
-            "window.shapeReports" => self.shape_reports_command(id, p)?,
-            "window.compareDrawings" => self.compare_command(id, p)?,
             "window.quickImport" | "window.dataSelector" => self.data_import_command(id, flag(id, p, "close")?.unwrap_or(false)),
             "window.rulerGrid" => self.ruler_grid_command(id, p)?,
-            "window.colorsDialog" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_colors_dialog();
-                } else {
-                    let target = match p.get("target") {
-                        Some(Value::String(word)) => word.as_str(),
-                        _ => {
-                            return Err(bad(
-                                id,
-                                "`target` must be fill, line, color, stop_color, line_stop_color, fill_background, shadow_color, glow_colour, depth_colour, contour_colour, background_color, data_graphic_fill, data_graphic_text or a theme_ colour of New Theme Colors",
-                            ));
-                        }
-                    };
-                    self.open_colors_dialog(target)?;
-                }
-            }
-            "window.dataGraphicItem" => self.data_graphic_item_command(p)?,
-            "window.newDataGraphic" | "window.editDataGraphic" => {
-                self.data_graphic_edit_command(id, flag(id, p, "close")?.unwrap_or(false), optional_text(id, p, "name")?)?
-            }
-            "window.themeColors" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_theme_colours();
-                } else {
-                    let set = optional_text(id, p, "edit")?;
-                    self.open_theme_colours(set)?;
-                }
-            }
             "window.find" => self.find_command(p)?,
-            "view.pan" => {
-                let (dx, dy) = (number(id, p, "dx")?.unwrap_or(0.0), number(id, p, "dy")?.unwrap_or(0.0));
-                self.with_view(|v, _| v.pan_by(egui::vec2(dx as f32, dy as f32)));
-            }
-            // The View settings are the drawing's: the box turned is shown, and written into the drawing by `window.settings.set` (`window_settings.rs`).
-            "view.grid" => {
-                let on = flag(id, p, "on")?.unwrap_or(!self.ui.show_grid);
-                self.turn_view_settings(WindowFlags { grid: Some(on), ..WindowFlags::default() });
-            }
-            "view.rulers" => {
-                let on = flag(id, p, "on")?.unwrap_or(!self.ui.show_rulers);
-                self.turn_view_settings(WindowFlags { rulers: Some(on), ..WindowFlags::default() });
-            }
-            "view.guides" => {
-                let on = flag(id, p, "on")?.unwrap_or(!self.ui.show_guides);
-                self.turn_view_settings(WindowFlags { guides: Some(on), ..WindowFlags::default() });
-            }
-            "view.connectionPoints" => {
-                let on = flag(id, p, "on")?.unwrap_or(!self.ui.show_connection_points);
-                self.turn_view_settings(WindowFlags { connection_points: Some(on), ..WindowFlags::default() });
-            }
-            // The drawing's own box (`autoconnect.set`: a change a save keeps and no undo step) and the program-wide switch over it.
-            "view.autoConnect" => {
-                let on = flag(id, p, "on")?.unwrap_or(!self.autoconnect_box());
-                self.execute("autoconnect.set", &json!({ "on": on }))?;
-            }
-            "window.enableAutoConnect" => {
-                self.ui.enable_autoconnect = flag(id, p, "on")?.unwrap_or(!self.ui.enable_autoconnect);
-                self.autoconnect_settings_changed();
-            }
-            "window.snapGlue" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_snap_dialog();
-                } else {
-                    let name = text(id, p, "tab")?;
                     let tab = crate::snap_dialog::SnapTab::from_name(name)
-                        .ok_or_else(|| bad(id, format!("no tab `{}`; the tabs are: General, Advanced", shown(name, 32))))?;
-                    self.open_snap_dialog(tab)?;
-                }
-            }
-            "window.layerProperties" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_layer_properties();
-                } else {
-                    self.open_layer_properties()?;
-                }
-            }
-            "window.customProperties" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.ui.doc_properties = None;
-                } else {
-                    self.open_custom_properties()?;
-                }
-            }
-            "window.defineShapeData" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_define_shape_data();
-                } else if let Some(set) = optional_text(id, p, "set")? {
-                    self.open_define_data_set(set)?;
-                } else {
-                    self.open_define_shape_data()?;
-                }
-            }
-            "window.addShapeDataSet" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_add_data_set();
-                } else {
-                    self.open_add_data_set();
-                }
-            }
-            "window.deleteShapeDataSet" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_delete_data_set();
-                } else {
-                    self.ask_delete_data_set(text(id, p, "name")?)?;
-                }
-            }
-            "window.askShapeData" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_ask_data();
-                } else {
-                    let shape = number(id, p, "id")?
-                        .filter(|n| *n >= 0.0 && n.fract() == 0.0 && *n <= f64::from(u32::MAX))
-                        .ok_or_else(|| bad(id, "`id` must be a whole number, the shape"))?;
-                    let page = match number(id, p, "page")? {
-                        Some(n) if n >= 0.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX) => n as u32,
-                        Some(_) => return Err(bad(id, "`page` must be a whole number, the id of a page")),
-                        None => self.current_page().ok_or_else(|| bad(id, "no document open"))?,
-                    };
-                    self.ask_for_data(page, shape as u32);
-                }
-            }
             "window.linkData" => self.link_data_command(p)?,
             "window.refreshAll" => return self.refresh_all_command(),
-            "window.refreshData" => self.refresh_data_command(p)?,
-            "window.configureRefresh" => self.configure_refresh_command(p)?,
-            "window.autolinkAfterRefresh" => self.autolink_after_refresh_command(p)?,
-            "window.selectMatchingRow" => self.select_matching_row_command(p)?,
             "window.linkRow" => return self.link_row_command(p),
             "window.unlinkFromRow" => return self.unlink_from_row(),
-            "window.assignLayer" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_assign_layer();
-                } else {
-                    self.open_assign_layer()?;
-                }
-            }
-            "window.containerAdd" | "window.containerDo" => self.container_window_command(id, p)?,
-            "window.connectionPointsDo" => self.connection_points_window_command(p)?,
-            "window.connectionMinGap" => self.connection_min_gap_command(p)?,
-            "window.swimlaneDo" => self.swimlane_window_command(id, p)?,
-            "window.orgChartDo" => self.org_window_command(p)?,
-            // Change Style's Apply Automatic Layouts to Shape Styles: the window's own mark (`org_ui.rs`).
-            "window.orgChartAutoLayout" => self.ui.org_auto_layout = flag(id, p, "on")?.unwrap_or(!self.ui.org_auto_layout),
             "window.ribbon" => self.ui.ribbon_collapsed = flag(id, p, "collapsed")?.unwrap_or(!self.ui.ribbon_collapsed),
-            "window.shapes" => self.ui.shapes_collapsed = !flag(id, p, "shown")?.unwrap_or(self.ui.shapes_collapsed),
-            "window.stencil" => {
-                let which = text(id, p, "stencil")?;
-                if !self.show_stencil(which) {
-                    let names: Vec<String> = self.stencil_list().iter().map(|s| s.name.clone()).collect();
-                    return Err(bad(id, format!("no stencil `{}`; the stencils are: {}", shown(which, 32), names.join(", "))));
-                }
-            }
-            "window.shapeFilter" => self.set_shape_filter(text(id, p, "query")?),
-            "shapes.search" => {
-                let text = match p.get("text") {
-                    None | Some(Value::Null) => None,
-                    Some(Value::String(text)) => Some(text.as_str()),
-                    Some(_) => return Err(bad(id, "`text` must be text")),
-                };
-                let mode = match p.get("mode") {
-                    None | Some(Value::Null) => None,
-                    Some(Value::String(mode)) => Some(mode.as_str()),
-                    Some(_) => return Err(bad(id, "`mode` must be text")),
-                };
-                self.command_search(text, mode)?;
-            }
-            "shapes.moreResults" => self.command_more_results(text(id, p, "stencil")?)?,
-            "shapes.openStencil" => {
-                let path = match p.get("path") {
-                    None | Some(Value::Null) => None,
-                    Some(Value::String(path)) => Some(path.as_str()),
-                    Some(_) => return Err(bad(id, "`path` must be text")),
-                };
-                self.command_open_stencil(path)?;
-            }
-            "shapes.closeStencil" => self.close_stencil(text(id, p, "id")?)?,
-            "shapes.retryStencil" => self.command_retry_stencil(text(id, p, "id")?)?,
-            "shapes.moveStencil" => {
-                let (to, by) = (signed(id, p, "to")?, signed(id, p, "by")?);
-                self.command_move_stencil(text(id, p, "id")?, to, by)?;
-            }
-            "shapes.insertSelected" => self.command_insert_selected()?,
-            "shapes.copy" => self.command_copy_masters(optional_text(id, p, "master")?, optional_text(id, p, "stencil")?)?,
-            "window.paneFloat" => {
-                let ask =
-                    FloatAsk { x: points(id, p, "x")?, y: points(id, p, "y")?, width: points(id, p, "width")?, height: points(id, p, "height")? };
-                self.pane_float_command(text(id, p, "pane")?, flag(id, p, "floating")?, ask)?;
-            }
-            "window.shapesTips" => {
-                let shown = flag(id, p, "shown")?.unwrap_or(!self.shapes_tips());
-                self.set_shapes_tips(shown);
-            }
-            "window.screentipStyle" => {
-                let style = crate::help::ScreenTipStyle::from_word(text(id, p, "style")?)
-                    .ok_or_else(|| bad(id, "`style` must be descriptions, names or none"))?;
-                self.set_screentip_style(style);
-            }
-            "window.otherTips" => {
-                let shown = flag(id, p, "shown")?.unwrap_or(!self.other_tips());
-                self.set_other_tips(shown);
-            }
-            "window.tipKeys" => {
-                let shown = flag(id, p, "shown")?.unwrap_or(!self.tip_keys());
-                self.set_tip_keys(shown);
-            }
-            "window.collapseSearch" => {
-                let on = flag(id, p, "on")?.unwrap_or(!self.search_collapsed());
-                self.set_search_collapsed(on);
-            }
             "window.recentNumber" => {
                 let most = crate::recent_menu::MOST_RECENT_COUNT;
                 let count = p
@@ -2993,10 +2343,6 @@ impl DiacraftApp {
                     .and_then(|n| u32::try_from(n).ok())
                     .filter(|n| *n <= most)
                     .ok_or_else(|| bad(id, format!("`count` must be a whole number from 0 to {most}")))?;
-                self.set_recent_count(count);
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            "window.recoveryInterval" => {
                 let minutes = p
                     .get("minutes")
                     .and_then(Value::as_u64)
@@ -3005,185 +2351,17 @@ impl DiacraftApp {
                     .ok_or_else(|| bad(id, "minutes must be a whole number from 0 to 120"))?;
                 self.set_recovery_interval(minutes);
             }
-            #[cfg(not(target_arch = "wasm32"))]
-            "window.recover" => self.show_recovery(),
-            "window.displayLanguage" => self.set_display_language(text(id, p, "code")?).map_err(|words| bad(id, words))?,
-            "window.regionalFormat" => {
                 let format =
                     crate::i18n::RegionalFormat::from_word(text(id, p, "format")?).ok_or_else(|| bad(id, "`format` must be system or language"))?;
-                self.set_regional_format(format);
-            }
-            "window.newScreenOnLaunch" => {
-                let on = flag(id, p, "on")?.unwrap_or(!self.new_screen_on_launch());
-                self.set_new_screen_on_launch(on);
-            }
-            "window.statusBar" => {
-                let name = text(id, p, "item")?;
                 let item = crate::status_menu::StatusItem::find(name)
-                    .ok_or_else(|| bad(id, format!("`item` must be an item of the Customize Status Bar menu, not `{}`", shown(name, 40))))?;
-                self.turn_status_item(item, flag(id, p, "shown")?);
-            }
-            "window.tab" => self.open_tab(text(id, p, "tab")?)?,
-            "window.theme" => {
-                self.ui.theme = match text(id, p, "theme")? {
-                    "light" => egui::Theme::Light,
-                    "dark" => egui::Theme::Dark,
-                    other => return Err(bad(id, format!("`theme` must be light or dark, not `{}`", shown(other, 32)))),
-                };
-            }
-            "window.backstage" => {
-                let page = backstage_page(id, text(id, p, "page")?)?;
-                if (page == Some(BackstagePage::Print) && !self.can_open_print())
-                    || (page == Some(BackstagePage::Info) && self.session().document().is_none())
-                {
-                    return Err(EngineError::Disabled { cmd: id.to_owned(), reason: "no document open".to_owned() });
-                }
-                if page == Some(BackstagePage::Open) && self.browser_files() {
-                    return Err(EngineError::Disabled { cmd: id.to_owned(), reason: "the browser version has no Open page".to_owned() });
-                }
-                self.ui.new_page.close_detail();
-                self.ui.backstage = page;
-            }
-            "window.openView" => self.show_open_page(),
             "window.recent" => return self.recent_command(p),
-            "window.templateDetail" => self.template_detail_command(p)?,
-            "window.sampleDetail" => self.sample_detail_command(p)?,
-            "print.set" => self.print_set(p)?,
-            "print.start" => self.print_start(p)?,
-            "window.headerFooter" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_print_header_footer();
-                } else {
-                    self.open_print_header_footer();
-                }
-            }
-            "window.developer" => {
-                self.ui.developer_tab = flag(id, p, "on")?.unwrap_or(!self.ui.developer_tab);
-                if !self.ui.developer_tab && self.ui.tab == "Developer" {
-                    self.ui.tab = crate::state::FIRST_TAB.to_owned();
-                }
-            }
-            "window.developerMode" => {
-                let on = flag(id, p, "on")?.unwrap_or(!self.developer_mode());
-                self.set_developer_mode(on);
-            }
-            "window.keyTips" => self.set_keytips(flag(id, p, "show")?),
-            "window.macKeyTips" => {
-                let word = text(id, p, "key")?;
-                let choice = crate::ribbon::keytips::MacKeyTips::from_word(word).ok_or_else(|| {
-                    let [off, option, shift_option] = crate::ribbon::keytips::MacKeyTips::WORDS;
-                    bad(id, format!("`key` must be {off}, {option} or {shift_option}"))
-                })?;
-                self.set_mac_keytips(choice);
-            }
-            "window.insertPage" => self.insert_page_at_end()?,
-            "page.select" => self.select_page(number(id, p, "id")?.ok_or_else(|| bad(id, "missing `id`"))?)?,
-            "tool.pointer" => self.set_tool(crate::edit::Tool::Pointer),
-            "tool.connector" => self.set_tool(crate::edit::Tool::Connector),
-            "window.textDialog" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_text_dialog();
-                } else {
-                    let name = text(id, p, "tab")?;
                     let tab = crate::text_dialog::TextTab::from_name(name).ok_or_else(|| {
-                        bad(id, format!("no tab `{}`; the tabs are: Font, Character, Paragraph, Text Block, Tabs, Bullets", shown(name, 32)))
-                    })?;
-                    self.open_text_dialog(tab)?;
-                }
-            }
-            "app.about" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_splash();
-                } else {
-                    self.show_about();
-                }
-            }
             "app.feedback" => return self.feedback_command(p),
-            "app.ownWindow" => self.run_own_window(),
-            "window.fullScreen" => self.run_full_screen(flag(id, p, "on")?),
-            "app.closeWindow" => self.ask_to_close(),
-            "window.presentation" => self.run_presentation(flag(id, p, "on")?),
-            "window.newView" | "window.showView" | "window.nextView" | "window.previousView" | "window.closeView" => self.run_view_command(id, p)?,
-            "app.licenses" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_licenses();
-                } else {
-                    // The About panel hands over to the window: both are modals, and the window is the one that is wanted.
-                    self.close_splash();
-                    self.open_licenses();
-                }
-            }
-            "window.shapesheet"
-            | "window.sheetTab"
-            | "window.sheetClose"
-            | "window.sheetDock"
-            | "window.sheetView"
-            | "window.sheetSections"
-            | "window.sheetCollapse"
-            | "window.sheetSelect"
-            | "window.sheetEdit"
-            | "window.sheetInsertRow"
-            | "window.sheetDeleteRow"
-            | "window.sheetInsertSection"
-            | "window.sheetDeleteSection"
-            | "window.sheetEditFormula"
-            | "window.sheetAddRow" => self.sheet_window_command(id, p)?,
             "window.pane" => self.pane_command(text(id, p, "pane")?, flag(id, p, "shown")?)?,
-            "window.dataField" => self.data_field_command(optional_text(id, p, "field")?)?,
-            "window.dataGraphicPosition" => self.data_position_command(optional_text(id, p, "horizontal")?, optional_text(id, p, "vertical")?)?,
-            "window.dataGraphicConfigure" => self.data_configure_command()?,
-            "window.dataGraphicSelect" => self.data_graphic_select_command(text(id, p, "name")?)?,
-            "window.renameDataGraphic" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_rename_data_graphic();
-                } else {
-                    self.open_rename_data_graphic(text(id, p, "name")?)?;
-                }
-            }
-            "window.deleteDataGraphic" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_delete_data_graphic();
-                } else {
-                    self.delete_data_graphic_command(text(id, p, "name")?)?;
-                }
-            }
-            "window.externalData" => self.external_data_command(flag(id, p, "shown")?, optional_text(id, p, "dock")?)?,
-            "window.externalDataArrange"
-            | "window.showLinkedRow"
-            | "window.columnSettings"
-            | "window.externalDataSelect"
-            | "window.showLinkedShapes"
-            | "window.renameDataSet"
-            | "window.sourceProperties" => self.external_data_row_command(id, p)?,
             "window.help" => return self.help_command(p),
             "window.contextHelp" => return self.context_help_command(p),
             "window.masterHelp" => return self.master_help_command(p),
             "window.search" => return self.search_command(p),
-            "window.paneDock" => {
-                let with = match p.get("with") {
-                    None | Some(Value::Null) => None,
-                    Some(Value::String(w)) => Some(w.as_str()),
-                    Some(_) => return Err(bad(id, "`with` must be text")),
-                };
-                self.pane_dock_command(text(id, p, "pane")?, with)?;
-            }
-            "window.paneTab" => self.pane_tab_command(text(id, p, "pane")?)?,
-            "window.paneMove" => self.pane_move_command(text(id, p, "pane")?, flag(id, p, "up")?.ok_or_else(|| bad(id, "missing `up`"))?)?,
-            "window.explorerBranch" => self.explorer_branch_command(
-                text(id, p, "branch")?,
-                optional_whole(id, p, "page")?,
-                optional_whole(id, p, "shape")?,
-                flag(id, p, "open")?,
-            )?,
-            "window.explorerPick" => {
-                let shape = optional_whole(id, p, "id")?.ok_or_else(|| bad(id, "missing `id`"))?;
-                self.explorer_pick_command(shape, optional_whole(id, p, "page")?)?;
-            }
-            "window.explorerRename" => {
-                let item = optional_whole(id, p, "id")?.ok_or_else(|| bad(id, "missing `id`"))?;
-                self.explorer_rename_command(text(id, p, "of")?, item, optional_whole(id, p, "page")?)?;
-            }
-            "window.newComment" => {
                 let whole = |key: &str| -> Result<Option<u32>> {
                     match p.get(key) {
                         None | Some(Value::Null) => Ok(None),
@@ -3201,332 +2379,23 @@ impl DiacraftApp {
                     .and_then(Value::as_u64)
                     .and_then(|n| u32::try_from(n).ok())
                     .ok_or_else(|| bad(id, "`comment` must be a whole number"))?;
-                self.show_comment_command(comment)?;
-            }
-            "window.stepComment" => self.step_comment_command(flag(id, p, "forward")?.unwrap_or(true))?,
-            "window.altText" => {
-                let of = optional_text(id, p, "of")?;
-                self.alt_text_command(of, optional_whole(id, p, "id")?, optional_whole(id, p, "page")?)?;
-            }
-            "window.checkDiagram" => self.check_diagram_command()?,
-            "window.showIssue" => {
-                let issue = optional_whole(id, p, "issue")?.ok_or_else(|| bad(id, "missing `issue`"))?;
-                self.show_issue_command(issue)?;
-            }
-            "window.ignoreIssue" => {
-                let rule = flag(id, p, "rule")?.ok_or_else(|| bad(id, "missing `rule`"))?;
-                let on = flag(id, p, "on")?.ok_or_else(|| bad(id, "missing `on`"))?;
-                self.ignore_issue_command(rule, on)?;
-            }
-            "window.showIgnoredIssues" => self.show_ignored_command(flag(id, p, "on")?)?,
-            "window.showFinding" => {
-                let rule = text(id, p, "rule")?;
-                let page = optional_whole(id, p, "page")?.ok_or_else(|| bad(id, "missing `page`"))?;
-                let row = p.get("row").filter(|v| !v.is_null()).cloned();
-                self.show_finding_command(rule, page, optional_whole(id, p, "shape")?, row)?;
-            }
-            "tool.area_select" => self.set_tool(crate::edit::Tool::AreaSelect),
-            "tool.lasso_select" => self.set_tool(crate::edit::Tool::Lasso),
-            "window.selectByType" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_select_by_type();
-                } else {
-                    self.open_select_by_type()?;
-                }
-            }
-            "window.protection" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_protection();
-                } else {
-                    self.open_protection()?;
-                }
-            }
-            "window.behavior" => self.window_behavior(id, p)?,
             "window.dropFiles" => return self.command_drop_files(p),
-            "window.insertPicture" => {
-                let path = match p.get("path") {
-                    None | Some(Value::Null) => None,
-                    Some(Value::String(path)) => Some(path.as_str()),
-                    Some(_) => return Err(bad(id, "`path` must be text")),
-                };
-                self.command_insert_picture(path)?;
-            }
-            "window.relayout" => self.window_relayout(p)?,
-            "window.relayoutOptions" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_relayout_dialog();
-                } else {
-                    self.open_relayout_dialog()?;
-                }
-            }
-            "window.autoSpace" | "window.autoAlign" | "window.autoAlignAndSpace" => self.window_space(id)?,
-            "window.spacingOptions" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_spacing_dialog();
-                } else {
-                    self.open_spacing_dialog()?;
-                }
-            }
-            "arrange.moveOffPageBreaks" => self.window_move_off_breaks()?,
-            "arrange.avoidPageBreaks" => self.window_avoid_breaks(flag(id, p, "on")?)?,
-            "arrange.rotate_diagram" => self.window_rotate_diagram(text(id, p, "how")?)?,
             "view.pageBreaks" => self.window_page_breaks(flag(id, p, "on")?)?,
-            "window.callout" => {
-                let style = match p.get("style") {
-                    None | Some(Value::Null) => None,
-                    Some(Value::String(style)) => Some(style.as_str()),
-                    Some(_) => return Err(bad(id, "`style` must be text")),
-                };
-                self.insert_callout(style)?;
-            }
-            "window.calloutFields" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_callout_fields();
-                } else {
-                    self.callout_fields_command(p)?;
-                }
-            }
-            "window.hyperlinks" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_links();
-                } else {
-                    self.open_links()?;
-                }
-            }
-            "window.screenTip" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_screen_tip();
-                } else {
-                    self.open_screen_tip()?;
-                }
-            }
-            "window.followLink" => {
-                let shape = number(id, p, "id")?
-                    .filter(|n| *n >= 0.0 && n.fract() == 0.0 && *n <= f64::from(u32::MAX))
-                    .ok_or_else(|| bad(id, "`id` must be a whole number, the shape"))?;
                 return self.command_follow_link(shape as u32);
-            }
-            "window.field" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_field();
-                } else {
-                    self.open_field()?;
-                }
-            }
-            "window.symbols" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_symbols();
-                } else {
-                    self.open_symbols()?;
-                }
-            }
-            "window.symbol" => {
-                self.command_symbol(text(id, p, "text")?)?;
-            }
-            "edit.selectByType" => self.select_by_type_command(p)?,
-            "edit.selectRegion" => self.select_region_command(p)?,
-            "window.selectPartially" => self.ui.select_partial = flag(id, p, "on")?.unwrap_or(!self.ui.select_partial),
-            "tool.text" => self.set_tool(crate::edit::Tool::Text),
-            "tool.vertical_text" => self.set_tool(crate::edit::Tool::VerticalText),
-            "tool.text_block" => self.set_tool(crate::edit::Tool::TextBlock),
-            "tool.rectangle" | "tool.ellipse" | "tool.line" | "tool.freeform" | "tool.arc" | "tool.pencil" => {
-                if let Some(pen) = crate::edit::tool_of_command(id) {
-                    self.set_tool(crate::edit::Tool::Draw(pen));
-                }
-            }
             "draw.closeShape" => self.close_selected_shapes()?,
-            "window.freeformSmoothing" => {
-                let smoothing = number(id, p, "smoothing")?;
-                let percent = number(id, p, "percent")?;
-                match (smoothing, percent) {
-                    (Some(_), Some(_)) => return Err(bad(id, "`smoothing` and `percent` name the same setting; give one, not both")),
-                    (Some(smoothing), None) => {
-                        if !(0.0..=10.0).contains(&smoothing) {
-                            return Err(bad(id, "`smoothing` must be a number from 0 to 10"));
-                        }
-                        self.ui.freeform_smoothing = smoothing / 10.0;
-                    }
-                    (None, Some(percent)) => {
-                        if !(0.0..=100.0).contains(&percent) {
-                            return Err(bad(id, "`percent` must be a number from 0 to 100"));
-                        }
-                        self.ui.freeform_smoothing = percent / 100.0;
-                    }
-                    (None, None) => {}
-                }
-            }
             "format.rotateText" => self.rotate_text(number(id, p, "by")?.ok_or_else(|| bad(id, "missing `by`"))?)?,
-            "window.pageSetup" => self.page_setup_command(p)?,
-            "window.reorderPages" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.ui.page_setup.reorder = None;
-                } else {
-                    self.open_reorder_pages();
-                }
-            }
             "window.copyPagePicture" => self.copy_page_picture(optional_whole(id, p, "page")?)?,
-            "edit.select" => self.select_by_command(p)?,
-            "edit.selectAll" => self.select_all(),
-            "format.shape" => self.format_shape(p)?,
-            "format.gradient" => self.format_gradient(p)?,
-            "format.shadow" => self.format_shadow(p)?,
-            "format.reflection" | "format.glow" | "format.softEdges" | "format.bevel" | "format.rotation3d" => self.format_effect(id, p)?,
-            "format.backgroundColor" => self.format_background_colour(p)?,
-            "format.paper" => self.format_paper(flag(id, p, "on")?)?,
-            "format.quickStyle" => self.format_quick_style(p)?,
-            "format.allowThemes" => self.format_allow_themes(p)?,
-            "format.removeTheme" => self.format_remove_theme()?,
-            "format.options" => {
-                let tab = match p.get("tab") {
-                    None | Some(Value::Null) => None,
-                    Some(Value::String(tab)) => Some(tab.as_str()),
-                    Some(_) => return Err(bad(id, "`tab` must be text")),
-                };
-                let section = match p.get("section") {
-                    None | Some(Value::Null) => None,
-                    Some(Value::String(section)) => Some(section.as_str()),
-                    Some(_) => return Err(bad(id, "`section` must be text")),
-                };
-                self.format_options_command(tab, section)?;
-            }
-            "format.painter" => {
-                let to = match p.get("to") {
-                    None | Some(Value::Null) => None,
-                    Some(Value::Array(list)) => Some(
-                        list.iter()
-                            .take(65_536)
-                            .map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| bad(id, "`to` must hold whole numbers")))
-                            .collect::<Result<Vec<u32>>>()?,
-                    ),
-                    Some(_) => return Err(bad(id, "`to` must be an array of whole numbers")),
-                };
-                self.format_painter_command(flag(id, p, "on")?, flag(id, p, "keep")?.unwrap_or(false), to)?;
-            }
-            "format.text" => self.format_text(p)?,
-            "format.toggle" => self.format_toggle(text(id, p, "what")?)?,
-            "format.size" => self.format_size_step(text(id, p, "step")?)?,
-            "arrange.rotate" => self.arrange_rotate(number(id, p, "by")?.ok_or_else(|| bad(id, "missing `by`"))?)?,
-            "arrange.flip" => self.arrange_flip(text(id, p, "axis")?)?,
-            "arrange.reverseEnds" => self.arrange_reverse_ends()?,
-            "arrange.order" => self.arrange_order(text(id, p, "to")?)?,
-            "arrange.align" => self.arrange_align(text(id, p, "how")?)?,
-            "arrange.distribute" => self.arrange_distribute(text(id, p, "how")?, flag(id, p, "guides")?.unwrap_or(false))?,
-            "arrange.array_shapes" | "arrange.move_shapes" => self.arrange_dialog(id, flag(id, p, "close")?.unwrap_or(false))?,
-            "window.distributeShapes" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_distribute_dialog();
-                } else {
-                    self.open_distribute_dialog()?;
-                }
-            }
-            "arrange.changeShape" => self.arrange_change_shape(text(id, p, "master")?, optional_text(id, p, "stencil")?)?,
-            "arrange.group" => self.arrange_group()?,
-            "arrange.ungroup" => self.arrange_ungroup()?,
             "arrange.convert_to_group" => self.arrange_convert_to_group(p.get("break_master").and_then(Value::as_bool) == Some(true))?,
-            "arrange.add_to_group" => self.arrange_add_to_group()?,
-            "arrange.remove_from_group" => self.arrange_remove_from_group()?,
-            "operations.union" => self.run_shape_op(Op::Union)?,
-            "operations.combine" => self.run_shape_op(Op::Combine)?,
-            "operations.fragment" => self.run_shape_op(Op::Fragment)?,
-            "operations.intersect" => self.run_shape_op(Op::Intersect)?,
-            "operations.subtract" => self.run_shape_op(Op::Subtract)?,
-            "operations.join" => self.run_shape_op(Op::Join)?,
-            "operations.trim" => self.run_shape_op(Op::Trim)?,
-            "operations.updateAlignmentBox" => self.update_alignment_box()?,
-            "operations.offset" => {
-                let distance = number(id, p, "distance")?.ok_or_else(|| bad(id, "missing `distance`"))?;
-                self.run_shape_op_with(Op::Offset, json!({ "distance": distance }))?;
-            }
-            "operations.fitCurve" => {
-                let tolerance = number(id, p, "tolerance")?.ok_or_else(|| bad(id, "missing `tolerance`"))?;
-                let mut args = json!({ "tolerance": tolerance });
-                if let Some(flags) = p.get("flags").filter(|v| !v.is_null()) {
-                    args["flags"] = flags.clone();
-                }
-                self.run_shape_op_with(Op::FitCurve, args)?;
-            }
-            "operations.offsetDialog" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_offset_dialog();
-                } else {
-                    self.open_offset_dialog();
-                }
-            }
-            "operations.fitCurveDialog" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_fit_curve_dialog();
-                } else {
-                    self.open_fit_curve_dialog();
-                }
-            }
-            "window.language" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_language_dialog();
-                } else {
-                    self.open_language_dialog().map_err(|words| bad(id, words))?;
-                }
-            }
             "window.languagePreferences" => self.open_options_dialog(crate::options_dialog::OptionsTab::Language),
-            "window.spelling" => self.spelling_command()?,
-            "window.spellingAct" => self.spelling_act_command(p)?,
             "window.proofingOptions" => self.open_options_dialog(crate::options_dialog::OptionsTab::Proofing),
-            "window.customDictionaries" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_custom_dictionaries();
-                } else {
-                    self.custom_dictionaries_command().map_err(|msg| EngineError::Failed { cmd: id.to_owned(), msg })?;
-                }
-            }
             "window.options" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_options_dialog();
-                } else {
-                    let name = text(id, p, "tab")?;
                     let tab = crate::options_dialog::OptionsTab::from_name(name).ok_or_else(|| {
                         let names: Vec<&str> = crate::options_dialog::OptionsTab::ALL.iter().map(|tab| tab.name()).collect();
-                        bad(id, format!("no tab `{}`; the tabs that work are: {}", shown(name, 32), names.join(", ")))
-                    })?;
-                    self.open_options_dialog(tab);
-                }
             }
-            "clipboard.copy" => self.clipboard_copy()?,
-            "clipboard.copyDrawio" => self.clipboard_copy_drawio()?,
-            "clipboard.copyExcalidraw" => self.clipboard_copy_excalidraw()?,
-            "clipboard.copyPageExcalidraw" => self.clipboard_copy_page_excalidraw()?,
-            "clipboard.cut" => self.clipboard_cut()?,
-            "clipboard.paste" => self.clipboard_paste(number(id, p, "x")?, number(id, p, "y")?)?,
-            "window.pasteSpecial" => {
-                if flag(id, p, "close")?.unwrap_or(false) {
-                    self.close_paste_special();
-                } else {
-                    let at = match (number(id, p, "x")?, number(id, p, "y")?) {
-                        (Some(x), Some(y)) => Some((x, y)),
-                        (None, None) => None,
-                        _ => return Err(bad(id, "`x` and `y` go together: give both or neither")),
-                    };
-                    match optional_text(id, p, "format")? {
-                        Some(word) => {
                             let format = crate::system_clipboard::PasteFormat::from_id(word).ok_or_else(|| {
                                 bad(
                                     id,
                                     format!("no format `{}`; the formats are: {}", shown(word, 32), crate::system_clipboard::paste_format_words()),
-                                )
-                            })?;
-                            self.paste_special_as(format, at)?;
-                        }
-                        None => self.open_paste_special(at)?,
-                    }
-                }
-            }
-            "window.pasteAsHyperlink" => {
-                let at = match (number(id, p, "x")?, number(id, p, "y")?) {
-                    (Some(x), Some(y)) => Some((x, y)),
-                    (None, None) => None,
-                    _ => return Err(bad(id, "`x` and `y` go together: give both or neither")),
-                };
-                self.paste_as_hyperlink(at)?;
-            }
-            "clipboard.duplicate" => self.clipboard_duplicate(number(id, p, "dx")?, number(id, p, "dy")?)?,
             other => return Err(EngineError::UnknownCommand(shown(other, 64))),
         }
         Ok(self.window_state())
@@ -3555,8 +2424,6 @@ impl DiacraftApp {
             "zoomPercent": view.map(|v| (v.zoom * 1000.0).round() / 10.0),
             "backstage": self.ui.backstage.map(BackstagePage::name),
             "theme": if self.ui.theme == egui::Theme::Dark { "dark" } else { "light" },
-            // Where the page is on the screen, in points (left, top, width, height), and points to a paper inch: what a client needs to aim
-            // a drag at a place of the page.
             "pageRect": self.shown_page_rect(),
             "pointsPerInch": view.map(|v| v.scale()),
             "tool": self.ui.edit.tool.name(),
@@ -3577,12 +2444,6 @@ impl DiacraftApp {
             "print": self.print_state_json(),
             // Where the drag in progress would land, and the `snap` the last drag's command answered with.
             "drag": self.drag_preview().map(|d| json!({
-                "delta": d.delta,
-                "sized": d.sized,
-                "turned": d.turned,
-                "corners": d.corners,
-                "guideAt": d.guide_at,
-                "snap": d.snap,
                 "marks": d.marks.iter().map(crate::edit::snapping::mark_json).collect::<Vec<_>>(),
             })),
             "lastSnap": self.last_snap(),
@@ -3627,8 +2488,6 @@ impl DiacraftApp {
             );
             // The Third-party licences window while it is open: its rows and where it is scrolled to; else null.
             map.insert("licenses".to_owned(), self.licenses_state());
-            // The desktop's recovery copies: the minutes between them (0: off), how many the list holds and whether its card is open; the browser has none.
-            #[cfg(not(target_arch = "wasm32"))]
             map.insert("recovery".to_owned(), self.recovery_state());
             // The list of recent drawings: how many entries it has, and the place the Open page shows; never a path of the list.
             map.insert("recentCount".to_owned(), json!(self.recent.count()));
@@ -3933,6 +2792,219 @@ impl DiacraftApp {
     }
 }
 
+/// The window command with this id.
+pub fn find_ui_command(id: &str) -> Option<&'static UiCommand> {
+    UI_COMMANDS.iter().find(|c| c.id == id)
+}
+
+/// Whether `id` names a command in either registry.
+pub fn known(id: &str) -> bool {
+    find_command(id).is_some() || find_ui_command(id).is_some()
+}
+
+/// Whether an Undo of the step the command `id` makes opens again the text editor the command closed (`edit/reopen.rs`): Duplicate, as the reference application
+/// does. Another command that ends a text edit and makes one step can join here.
+pub(crate) fn reopens_editor_on_undo(id: &str) -> bool {
+    id == "clipboard.duplicate"
+}
+
+/// Whether running the command `id` first ends a text edit that is open and sends what was typed (of the M3 review): every engine
+/// command that changes something (a query does not: a program that polls `document.inspect` must not close a person's text box), and the
+/// window's commands that change the page or the shapes selected, or leave the drawing area for the File view. Zoom, panels, the theme and
+/// the tool leave the box open, and so do Copy and Cut while a box is open ([`DiacraftApp::acts_on_the_box_text`]).
+pub(crate) fn ends_text_edit(id: &str) -> bool {
+    match find_command(id) {
+        Some(spec) => spec.journal,
+        // `format.*` send what was typed themselves, because they need the characters selected in the box before it closes (`format.rs`).
+        None => matches!(
+            id,
+            "page.select"
+                | "window.insertPage"
+                | "edit.select"
+                | "edit.selectAll"
+                | "window.editText"
+                | "edit.selectByType"
+                | "edit.selectRegion"
+                | "window.selectByType"
+                | "window.protection"
+                | "window.behavior"
+                | "window.themeColors"
+                | "window.dataGraphicItem"
+                | "window.newDataGraphic"
+                | "window.editDataGraphic"
+                | "window.insertPicture"
+                | "window.callout"
+                | "window.calloutFields"
+                | "window.relayout"
+                | "window.autoSpace"
+                | "window.autoAlign"
+                | "window.autoAlignAndSpace"
+                | "arrange.moveOffPageBreaks"
+                | "arrange.avoidPageBreaks"
+                | "arrange.rotate_diagram"
+                | "window.followLink"
+                | "window.presentation"
+                | "window.backstage"
+                | "window.customProperties"
+                | "window.openView"
+                | "window.pageSetup"
+                | "window.altText"
+                | "window.linkData"
+                | "window.linkRow"
+                | "window.unlinkFromRow"
+                | "window.showFinding"
+                | "window.checkDiagram"
+                | "window.showIssue"
+                | "window.ignoreIssue"
+                | "window.showIgnoredIssues"
+                | "window.reorderPages"
+                | "window.snapGlue"
+                | "window.layerProperties"
+                | "window.assignLayer"
+                | "window.defineShapeData"
+                | "window.addShapeDataSet"
+                | "window.deleteShapeDataSet"
+                | "window.deleteDataGraphic"
+                | "window.renameDataGraphic"
+                | "window.askShapeData"
+                | "window.columnSettings"
+                | "window.showLinkedShapes"
+                | "window.renameDataSet"
+                | "window.sourceProperties"
+                | "window.dataGraphicPosition"
+                | "window.dataGraphicConfigure"
+                | "window.containerAdd"
+                | "window.containerDo"
+                | "window.connectionPointsDo"
+                | "window.swimlaneDo"
+                | "window.orgChartDo"
+                | "window.zoomDialog"
+                | "window.rulerGrid"
+                | "window.find"
+                | "window.quickImport"
+                | "window.dataSelector"
+                | "format.rotateText"
+                | "format.painter"
+                | "window.tab"
+                | "arrange.rotate"
+                | "arrange.flip"
+                | "arrange.reverseEnds"
+                | "arrange.order"
+                | "arrange.align"
+                | "arrange.distribute"
+                | "arrange.array_shapes"
+                | "arrange.move_shapes"
+                | "arrange.changeShape"
+                | "arrange.group"
+                | "arrange.ungroup"
+                | "arrange.convert_to_group"
+                | "arrange.add_to_group"
+                | "arrange.remove_from_group"
+                | "clipboard.copy"
+                | "clipboard.copyDrawio"
+                | "clipboard.copyExcalidraw"
+                | "clipboard.copyPageExcalidraw"
+                | "clipboard.cut"
+                | "clipboard.paste"
+                | "window.pasteSpecial"
+                | "window.pasteAsHyperlink"
+                | "clipboard.duplicate"
+                | "operations.union"
+                | "operations.combine"
+                | "operations.fragment"
+                | "operations.intersect"
+                | "operations.subtract"
+                | "operations.join"
+                | "operations.trim"
+                | "operations.offset"
+                | "operations.fitCurve"
+                | "operations.updateAlignmentBox"
+        ),
+    }
+}
+
+fn bad(cmd: &str, msg: impl Into<String>) -> EngineError {
+    EngineError::BadParams { cmd: cmd.to_owned(), msg: msg.into() }
+}
+
+fn number(cmd: &str, p: &Map<String, Value>, key: &str) -> Result<Option<f64>> {
+pub(crate) fn bad(cmd: &str, msg: impl Into<String>) -> EngineError {
+    EngineError::BadParams { cmd: cmd.to_owned(), msg: msg.into() }
+}
+
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v.as_f64().filter(|n| n.is_finite()).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a finite number"))),
+    }
+}
+
+/// A place or a size in points, that may be left out: a finite number, held to a hundred thousand points either way.
+fn points(cmd: &str, p: &Map<String, Value>, key: &str) -> Result<Option<f32>> {
+    Ok(number(cmd, p, key)?.map(|v| v.clamp(-100_000.0, 100_000.0) as f32))
+}
+
+fn flag(cmd: &str, p: &Map<String, Value>, key: &str) -> Result<Option<bool>> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        Some(_) => Err(bad(cmd, format!("`{key}` must be true or false"))),
+    }
+}
+
+/// A whole number, of either sign, that may be left out.
+fn signed(cmd: &str, p: &Map<String, Value>, key: &str) -> Result<Option<i64>> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v.as_i64().map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a whole number"))),
+    }
+}
+
+fn text<'a>(cmd: &str, p: &'a Map<String, Value>, key: &str) -> Result<&'a str> {
+    match p.get(key) {
+        Some(Value::String(s)) => Ok(s),
+        Some(_) => Err(bad(cmd, format!("`{key}` must be text"))),
+        None => Err(bad(cmd, format!("missing `{key}`"))),
+    }
+}
+
+/// A whole number that may be left out.
+fn optional_whole(cmd: &str, p: &Map<String, Value>, key: &str) -> Result<Option<u32>> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v.as_u64().and_then(|n| u32::try_from(n).ok()).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a whole number"))),
+    }
+}
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v.as_u64().and_then(|n| u32::try_from(n).ok()).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a whole number"))),
+    }
+}
+
+/// A list of at most `most` whole numbers that may be left out.
+fn optional_wholes(cmd: &str, p: &Map<String, Value>, key: &str, most: usize) -> Result<Option<Vec<u32>>> {
+    let wrong = || bad(cmd, format!("`{key}` must be a list of whole numbers"));
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(items)) if items.len() <= most => {
+            items.iter().map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(wrong)).collect::<Result<Vec<u32>>>().map(Some)
+        }
+        Some(Value::Array(_)) => Err(bad(cmd, format!("`{key}` holds at most {most} numbers"))),
+        Some(_) => Err(wrong()),
+    }
+}
+
+fn optional_text<'a>(cmd: &str, p: &'a Map<String, Value>, key: &str) -> Result<Option<&'a str>> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s)),
+        Some(_) => Err(bad(cmd, format!("`{key}` must be text"))),
+    }
+}
+
+/// The rectangle the zoom and fit commands work in before the window has drawn a frame to say how big the drawing area is.
+fn fallback_area() -> egui::Rect {
+    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 600.0))
+}
 fn backstage_page(cmd: &str, page: &str) -> Result<Option<BackstagePage>> {
     if page.eq_ignore_ascii_case("close") {
         return Ok(None);
@@ -3944,53 +3016,4 @@ fn backstage_page(cmd: &str, page: &str) -> Result<Option<BackstagePage>> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn every_window_command_has_a_parameter_doc_the_engine_can_read() {
-        for c in UI_COMMANDS {
-            param_keys(c.params).unwrap_or_else(|e| panic!("{}: {e}", c.id));
-        }
-        let mut ids: Vec<_> = UI_COMMANDS.iter().map(|c| c.id).collect();
-        ids.sort_unstable();
-        ids.dedup();
-        assert_eq!(ids.len(), UI_COMMANDS.len(), "an id is listed twice");
-    }
-
-    /// A label being typed is sent before a shape operation changes the drawing, as it is before every command that changes it.
-    #[test]
-    fn a_shape_operation_ends_the_text_edit_that_is_open() {
-        for op in crate::operations::OPERATIONS {
-            assert!(ends_text_edit(crate::operations::command_of(op)), "{}", crate::operations::command_of(op));
-        }
-        assert!(!ends_text_edit("view.zoomIn"), "zoom leaves the box open");
-    }
-
-    #[test]
-    fn no_window_command_shares_an_id_with_an_engine_command() {
-        for c in UI_COMMANDS {
-            assert!(find_command(c.id).is_none(), "{} is in both registries", c.id);
-        }
-    }
-
-    /// A command of the window with no parameters says `none` alone, never `none: ...` that reads as a key named `none`.
-    #[test]
-    fn every_window_command_that_takes_no_parameters_says_none() {
-        for c in UI_COMMANDS {
-            let keys = param_keys(c.params).unwrap_or_else(|e| panic!("{}: {e}", c.id));
-            if c.params.starts_with("none") || keys.is_empty() {
-                assert_eq!(c.params, "none", "{}", c.id);
-            }
-        }
-    }
-
-    /// `window.languagePreferences` takes no parameters, so a key is refused as it is for every other command with none.
-    #[test]
-    fn the_language_preferences_command_refuses_a_key_named_none() {
-        let mut app = DiacraftApp::new(diacraft_engine::Session::new(), None);
-        for id in ["window.languagePreferences", "window.spelling"] {
-            let refused = app.execute(id, &json!({"none": 1})).unwrap_err().to_string();
-            assert!(refused.contains("unknown parameter `none`") && refused.contains("takes no parameters"), "{id}: {refused}");
-        }
-    }
 }

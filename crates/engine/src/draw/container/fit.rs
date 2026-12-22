@@ -32,9 +32,6 @@ use crate::stencil::container::{Side, StyleSpec, find_style};
 /// shapes are not, and the plan is refused before anything is written.
 pub const MAX_FITTED: usize = 4_096;
 
-/// Shapes to move and the distance each goes by, in drawing units.
-pub(super) type Moves = Vec<(u32, (f64, f64))>;
-
 /// The smallest a container is made, in drawing units: a box of no width or height is not a box.
 const LEAST: f64 = 1.0e-3;
 
@@ -51,6 +48,16 @@ pub struct Fitted {
     /// answer notes ([`super::locked_notes`]).
     pub locked: Vec<u32>,
 }
+
+/// What one container becomes: its new box and the shapes to move to keep the ones on its edges there.
+struct Plan {
+    id: u32,
+    to: Rect,
+    moves: Moves,
+    /// Where the container is in the page's list and its style, for the outline to be made again for the new size, when it is one of the gallery's.
+    outline: Option<(usize, &'static StyleSpec, Side, f64)>,
+/// Shapes to move and the distance each goes by, in drawing units.
+pub(super) type Moves = Vec<(u32, (f64, f64))>;
 
 impl Fitted {
     /// Adds the containers `more` to those passed over, each once.
@@ -87,13 +94,6 @@ pub(super) fn needed(page: &Page<'_>, id: u32, settings: &Settings, planned: &Ha
     Ok(Some(Rect { x0: r.x0 - m, y0: r.y0 - m, x1: r.x1 + m, y1: r.y1 + m }))
 }
 
-/// What one container becomes: its new box and the shapes to move to keep the ones on its edges there.
-struct Plan {
-    id: u32,
-    to: Rect,
-    moves: Moves,
-    /// Where the container is in the page's list and its style, for the outline to be made again for the new size, when it is one of the gallery's.
-    outline: Option<(usize, &'static StyleSpec, Side, f64)>,
 }
 
 /// The containers a fit reaches, each after the containers it holds: `ids` and every container above them, in the order a plan can take them (a container's members that are

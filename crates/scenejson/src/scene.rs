@@ -4,6 +4,25 @@ use crate::{ErrorKind, ImportError, json, work::Budget};
 use serde::{Deserialize, Deserializer};
 use std::collections::BTreeSet;
 use std::f64::consts::TAU;
+/// How far short of a whole turn a sweep written with few decimals may fall and still be one.
+const WHOLE_TURN_SLACK: f64 = 1e-6;
+/// The element types the source editor keeps when it loads a file (`draw` is read as `line`, `selection` is an editor helper). Any other type is dropped.
+const KNOWN_TYPES: [&str; 14] = [
+    "rectangle",
+    "diamond",
+    "ellipse",
+    "text",
+    "line",
+    "arrow",
+    "freedraw",
+    "image",
+    "frame",
+    "magicframe",
+    "iframe",
+    "embeddable",
+    "stickynote",
+    "selection",
+];
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct Binding {
@@ -25,56 +44,11 @@ struct Inner {
     constant_width: bool,
     arc: EllipseArc,
 }
-impl Inner {
-    fn read(&mut self, key: &str, value: Option<&[u8]>) -> Result<(), ImportError> {
-        let Some(value) = value else {
-            return Err(ImportError::malformed());
-        };
-        match key {
-            "roundness" => self.corner = corner(value)?,
-            "strokeOptions" => self.constant_width = constant_width(value)?,
-            "arc" => self.arc = ellipse_arc(value)?,
-            _ => {}
-        }
-        Ok(())
-    }
-}
 /// What a `roundness` object says: its `type` and, for the adaptive type, its `value`.
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct Corner {
     pub kind: Option<f64>,
     pub value: Option<f64>,
-}
-/// The fields of a `roundness` object; anything else names neither.
-fn corner(raw: &[u8]) -> Result<Corner, ImportError> {
-    let mut found = Corner::default();
-    if raw.first() == Some(&b'{') {
-        json::object(raw, |key, span| {
-            let number = raw.get(span).and_then(|v| serde_json::from_slice::<f64>(v).ok());
-            match key {
-                "type" => found.kind = number,
-                "value" => found.value = number,
-                _ => {}
-            }
-            Ok(())
-        })?;
-    }
-    Ok(found)
-}
-/// Whether a freehand stroke's `strokeOptions` asks for one width all along (`variability` `constant`).
-fn constant_width(raw: &[u8]) -> Result<bool, ImportError> {
-    let mut constant = false;
-    if raw.first() == Some(&b'{') {
-        json::object(raw, |key, span| {
-            if key == "variability" {
-                // The longest spelling of the word, every letter escaped, is 50 bytes: a longer value is another word.
-                constant =
-                    raw.get(span).filter(|v| v.len() <= 50).is_some_and(|v| serde_json::from_slice::<String>(v).is_ok_and(|s| s == "constant"));
-            }
-            Ok(())
-        })?;
-    }
-    Ok(constant)
 }
 /// What an ellipse's `arc` says.
 #[derive(Debug, Default, Clone, Copy)]
@@ -87,61 +61,12 @@ pub(crate) enum EllipseArc {
     /// An `arc` that does not say both, or goes nowhere.
     Unreadable,
 }
-/// How far short of a whole turn a sweep written with few decimals may fall and still be one.
-const WHOLE_TURN_SLACK: f64 = 1e-6;
-fn ellipse_arc(raw: &[u8]) -> Result<EllipseArc, ImportError> {
-    if raw == b"null" {
-        return Ok(EllipseArc::Whole);
-    }
-    let (mut start, mut sweep) = (None, None);
-    if raw.first() == Some(&b'{') {
-        json::object(raw, |key, span| {
-            let number = raw.get(span).and_then(|v| serde_json::from_slice::<f64>(v).ok()).filter(|n| n.is_finite());
-            match key {
-                "start" => start = number,
-                "sweep" => sweep = number,
-                _ => {}
-            }
-            Ok(())
-        })?;
-    }
-    Ok(match (start, sweep) {
-        (Some(_), Some(sweep)) if sweep >= TAU - WHOLE_TURN_SLACK => EllipseArc::Whole,
-        (Some(start), Some(sweep)) if sweep > 0. => EllipseArc::Wedge { start: start % TAU, sweep },
-        _ => EllipseArc::Unreadable,
-    })
-}
 #[derive(Debug, Deserialize)]
 pub(crate) struct BoundElement {
     pub id: String,
     #[serde(rename = "type")]
     pub kind: String,
 }
-/// A number the file may leave out or write as `null`: both read as 0 (and `decode` counts the repair).
-fn number_or_zero<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
-    Ok(Option::<f64>::deserialize(d)?.unwrap_or(0.0))
-}
-/// A text the file may leave out or write as `null`: both read as empty.
-fn text_or_empty<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
-    Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
-}
-/// The element types the source editor keeps when it loads a file (`draw` is read as `line`, `selection` is an editor helper). Any other type is dropped.
-const KNOWN_TYPES: [&str; 14] = [
-    "rectangle",
-    "diamond",
-    "ellipse",
-    "text",
-    "line",
-    "arrow",
-    "freedraw",
-    "image",
-    "frame",
-    "magicframe",
-    "iframe",
-    "embeddable",
-    "stickynote",
-    "selection",
-];
 #[derive(Debug, Default, Deserialize)]
 pub(crate) struct Element {
     #[serde(default, deserialize_with = "text_or_empty")]
@@ -252,6 +177,81 @@ pub(crate) struct Scene {
     pub background: Setting,
 }
 
+impl Inner {
+    fn read(&mut self, key: &str, value: Option<&[u8]>) -> Result<(), ImportError> {
+        let Some(value) = value else {
+            return Err(ImportError::malformed());
+        };
+        match key {
+            "roundness" => self.corner = corner(value)?,
+            "strokeOptions" => self.constant_width = constant_width(value)?,
+            "arc" => self.arc = ellipse_arc(value)?,
+            _ => {}
+        }
+        Ok(())
+    }
+}
+/// The fields of a `roundness` object; anything else names neither.
+fn corner(raw: &[u8]) -> Result<Corner, ImportError> {
+    let mut found = Corner::default();
+    if raw.first() == Some(&b'{') {
+        json::object(raw, |key, span| {
+            let number = raw.get(span).and_then(|v| serde_json::from_slice::<f64>(v).ok());
+            match key {
+                "type" => found.kind = number,
+                "value" => found.value = number,
+                _ => {}
+            }
+            Ok(())
+        })?;
+    }
+    Ok(found)
+}
+/// Whether a freehand stroke's `strokeOptions` asks for one width all along (`variability` `constant`).
+fn constant_width(raw: &[u8]) -> Result<bool, ImportError> {
+    let mut constant = false;
+    if raw.first() == Some(&b'{') {
+        json::object(raw, |key, span| {
+            if key == "variability" {
+                // The longest spelling of the word, every letter escaped, is 50 bytes: a longer value is another word.
+                constant =
+                    raw.get(span).filter(|v| v.len() <= 50).is_some_and(|v| serde_json::from_slice::<String>(v).is_ok_and(|s| s == "constant"));
+            }
+            Ok(())
+        })?;
+    }
+    Ok(constant)
+}
+fn ellipse_arc(raw: &[u8]) -> Result<EllipseArc, ImportError> {
+    if raw == b"null" {
+        return Ok(EllipseArc::Whole);
+    }
+    let (mut start, mut sweep) = (None, None);
+    if raw.first() == Some(&b'{') {
+        json::object(raw, |key, span| {
+            let number = raw.get(span).and_then(|v| serde_json::from_slice::<f64>(v).ok()).filter(|n| n.is_finite());
+            match key {
+                "start" => start = number,
+                "sweep" => sweep = number,
+                _ => {}
+            }
+            Ok(())
+        })?;
+    }
+    Ok(match (start, sweep) {
+        (Some(_), Some(sweep)) if sweep >= TAU - WHOLE_TURN_SLACK => EllipseArc::Whole,
+        (Some(start), Some(sweep)) if sweep > 0. => EllipseArc::Wedge { start: start % TAU, sweep },
+        _ => EllipseArc::Unreadable,
+    })
+}
+/// A number the file may leave out or write as `null`: both read as 0 (and `decode` counts the repair).
+fn number_or_zero<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    Ok(Option::<f64>::deserialize(d)?.unwrap_or(0.0))
+}
+/// A text the file may leave out or write as `null`: both read as empty.
+fn text_or_empty<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
+}
 pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, ImportError> {
     let mut elements = Vec::new();
     let mut ids = BTreeSet::new();
@@ -263,22 +263,6 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
     json::object(bytes, |key, range| {
         if key == "appState" {
             let raw = bytes.get(range.clone()).ok_or_else(ImportError::malformed)?;
-            if raw != b"null" {
-                json::object(raw, |key, span| {
-                    if key == "viewBackgroundColor" {
-                        if seen_background {
-                            return Err(ImportError::malformed());
-                        }
-                        seen_background = true;
-                        json::capped_string(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, 256)?;
-                        if span.len() > 1538 {
-                            return Err(ImportError::limit());
-                        }
-                        background =
-                            serde_json::from_slice(raw.get(span).ok_or_else(ImportError::malformed)?).map_err(|_| ImportError::malformed())?;
-                    }
-                    Ok(())
-                })?;
             }
         }
         if key != "elements" {
@@ -294,60 +278,72 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                 return Err(ImportError::limit());
             }
             budget.charge(u64::try_from(raw.len()).map_err(|_| ImportError::limit())?, 1536)?;
-            // Which of x, y, width and height the file wrote (`null` counts as left out).
-            let mut written = [false; 4];
-            let mut inner = Inner::default();
-            json::object(raw, |key, span| {
-                let present = raw.get(span.clone()) != Some(b"null".as_slice());
+                renamed.try_reserve(1).map_err(|_| memory())?;
+                renamed.push(elements.len());
+            }
+            elements.try_reserve(1).map_err(|_| memory())?;
+            elements.push(e);
+            budget.report.work.elements += 1;
+            Ok(())
+        })
+    })?;
+    if !has_elements {
+        budget.note("elements_missing", "elements")?;
+    }
+    renumber(&mut elements, &renamed, &mut ids, budget)?;
+    Ok(Scene { elements, background })
+}
+    if raw != b"null" {
+        json::object(raw, |key, span| {
+            if key == "viewBackgroundColor" {
+                        if seen_background {
+                            return Err(ImportError::malformed());
+                        }
+                        seen_background = true;
+                json::capped_string(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, 256)?;
+                if span.len() > 1538 {
+                    return Err(ImportError::limit());
+                }
+                        background =
+                            serde_json::from_slice(raw.get(span).ok_or_else(ImportError::malformed)?).map_err(|_| ImportError::malformed())?;
+                    }
+                    Ok(())
+                })?;
+    // Which of x, y, width and height the file wrote (`null` counts as left out).
+    let mut written = [false; 4];
+    let mut inner = Inner::default();
+    json::object(raw, |key, span| {
+        let present = raw.get(span.clone()) != Some(b"null".as_slice());
                 match key {
                     "x" => written[0] = present,
                     "y" => written[1] = present,
                     "width" => written[2] = present,
                     "height" => written[3] = present,
                     _ => {}
-                }
-                let string_cap = match key {
-                    "id" | "containerId" | "frameId" | "fileId" => Some(budget.limits.max_id_bytes.min(256)),
-                    "text" | "originalText" | "link" | "name" => Some(budget.limits.max_label_bytes.min(1 << 20)),
+        }
+        let string_cap = match key {
+            "id" | "containerId" | "frameId" | "fileId" => Some(budget.limits.max_id_bytes.min(256)),
+            "text" | "originalText" | "link" | "name" => Some(budget.limits.max_label_bytes.min(1 << 20)),
                     "type" | "strokeColor" | "backgroundColor" | "strokeStyle" | "fillStyle" | "textAlign" | "verticalAlign" | "fontFamily"
                     | "strokeWidth" | "opacity" | "roughness" | "fontSize" | "lineHeight" | "startArrowhead" | "endArrowhead" | "strokeSharpness"
                     | "font" => Some(256),
-                    _ => None,
-                };
-                if let Some(cap) = string_cap {
-                    json::capped_string(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, cap)?;
-                }
-                if key == "boundElements" {
+            _ => None,
+        };
+        if let Some(cap) = string_cap {
+            json::capped_string(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, cap)?;
+        }
+        if key == "boundElements" {
                     let v = raw.get(span.clone()).ok_or_else(ImportError::malformed)?;
                     if v != b"null" {
                         let mut count = 0usize;
                         json::array(v, |item| {
                             count += 1;
-                            if count > budget.limits.max_elements.min(100_000) {
-                                return Err(ImportError::limit());
-                            }
-                            budget.charge(1, 1024)?;
-                            json::object(item, |key, span| {
-                                if matches!(key, "id" | "type") {
-                                    json::capped_string(
-                                        item.get(span).ok_or_else(ImportError::malformed)?,
-                                        if key == "id" { budget.limits.max_id_bytes.min(256) } else { 256 },
-                                    )?;
-                                }
-                                Ok(())
-                            })?;
-                            if item.len() > 4096 {
-                                return Err(ImportError::limit());
-                            }
-                            Ok(())
-                        })?;
-                    }
-                }
-                inner.read(key, raw.get(span.clone()))?;
-                if matches!(key, "roundness" | "crop" | "seed") {
-                    // Read as an object or a number, and kept as it is when the file writes a text there.
-                    budget.charge(0, u64::try_from(span.len()).map_err(|_| ImportError::limit())?)?;
-                }
+        }
+        inner.read(key, raw.get(span.clone()))?;
+        if matches!(key, "roundness" | "crop" | "seed") {
+            // Read as an object or a number, and kept as it is when the file writes a text there.
+            budget.charge(0, u64::try_from(span.len()).map_err(|_| ImportError::limit())?)?;
+        }
                 if key == "scale" {
                     let mut count = 0;
                     json::array(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, |_| {
@@ -383,41 +379,14 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                         }
                         budget.charge(1, 64)
                     })?;
-                }
-                if matches!(key, "startBinding" | "endBinding") {
+        }
+        if matches!(key, "startBinding" | "endBinding") {
                     let binding = raw.get(span.clone()).ok_or_else(ImportError::malformed)?;
-                    if binding != b"null" {
-                        json::object(binding, |field, value| {
-                            if matches!(field, "elementId" | "mode") {
-                                json::capped_string(
-                                    binding.get(value.clone()).ok_or_else(ImportError::malformed)?,
-                                    if field == "elementId" { budget.limits.max_id_bytes.min(256) } else { 256 },
-                                )?;
-                            }
-                            if field == "elementId" && value.len() > budget.limits.max_id_bytes.min(256).saturating_mul(6).saturating_add(2) {
-                                return Err(ImportError::limit());
-                            }
-                            Ok(())
-                        })?;
-                    }
-                }
-                if key == "groupIds" {
-                    let mut count = 0usize;
-                    json::array(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, |id| {
-                        count = count.checked_add(1).ok_or_else(ImportError::limit)?;
-                        if count > budget.limits.max_group_depth.min(64)
-                            || id.len() > budget.limits.max_id_bytes.min(256).saturating_mul(6).saturating_add(2)
-                        {
-                            return Err(ImportError::limit());
-                        }
-                        json::capped_string(id, budget.limits.max_id_bytes.min(256))?;
-                        budget.charge(u64::try_from(id.len()).map_err(|_| ImportError::limit())?, 512)
-                    })?;
-                }
-                let max = if key == "id" { budget.limits.max_id_bytes.min(256) } else { 256 };
-                if matches!(key, "id" | "type" | "containerId" | "fileId" | "frameId") && span.len() > max.saturating_mul(6).saturating_add(2) {
-                    return Err(ImportError::limit());
-                }
+        }
+        let max = if key == "id" { budget.limits.max_id_bytes.min(256) } else { 256 };
+        if matches!(key, "id" | "type" | "containerId" | "fileId" | "frameId") && span.len() > max.saturating_mul(6).saturating_add(2) {
+            return Err(ImportError::limit());
+        }
                 let cap = if matches!(key, "text" | "originalText" | "link" | "name") {
                     budget.limits.max_label_bytes.min(1 << 20)
                 } else if matches!(
@@ -443,31 +412,62 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                 } else {
                     return Ok(());
                 };
-                if span.len() > cap.saturating_mul(6).saturating_add(2) {
-                    return Err(ImportError::limit());
+        if span.len() > cap.saturating_mul(6).saturating_add(2) {
+            return Err(ImportError::limit());
+        }
+        Ok(())
+    })?;
+    if binding != b"null" {
+        json::object(binding, |field, value| {
+            if matches!(field, "elementId" | "mode") {
+                json::capped_string(
+                    binding.get(value.clone()).ok_or_else(ImportError::malformed)?,
+                    if field == "elementId" { budget.limits.max_id_bytes.min(256) } else { 256 },
+                )?;
+            }
+            if field == "elementId" && value.len() > budget.limits.max_id_bytes.min(256).saturating_mul(6).saturating_add(2) {
+                return Err(ImportError::limit());
+            }
+            Ok(())
+        })?;
+    }
+                }
+                if key == "groupIds" {
+                    let mut count = 0usize;
+                    json::array(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, |id| {
+                        count = count.checked_add(1).ok_or_else(ImportError::limit)?;
+                        if count > budget.limits.max_group_depth.min(64)
+                            || id.len() > budget.limits.max_id_bytes.min(256).saturating_mul(6).saturating_add(2)
+                        {
+            if count > budget.limits.max_elements.min(100_000) {
+                return Err(ImportError::limit());
+            }
+            budget.charge(1, 1024)?;
+            json::object(item, |key, span| {
+                if matches!(key, "id" | "type") {
+                    json::capped_string(
+                        item.get(span).ok_or_else(ImportError::malformed)?,
+                        if key == "id" { budget.limits.max_id_bytes.min(256) } else { 256 },
+                    )?;
                 }
                 Ok(())
             })?;
-            let mut e: Element = serde_json::from_slice(raw).map_err(|_| ImportError::malformed())?;
-            (e.corner, e.constant_width, e.arc) = (inner.corner, inner.constant_width, inner.arc);
-            if admit(&mut e, &mut ids, budget)? {
-                renamed.try_reserve(1).map_err(|_| memory())?;
-                renamed.push(elements.len());
+            if item.len() > 4096 {
+                return Err(ImportError::limit());
             }
-            crate::legacy::upgrade(&mut e, budget)?;
-            repair(&mut e, written, budget)?;
-            elements.try_reserve(1).map_err(|_| memory())?;
-            elements.push(e);
-            budget.report.work.elements += 1;
             Ok(())
-        })
-    })?;
-    if !has_elements {
-        budget.note("elements_missing", "elements")?;
+        })?;
     }
-    renumber(&mut elements, &renamed, &mut ids, budget)?;
-    Ok(Scene { elements, background })
-}
+            return Err(ImportError::limit());
+        }
+        json::capped_string(id, budget.limits.max_id_bytes.min(256))?;
+        budget.charge(u64::try_from(id.len()).map_err(|_| ImportError::limit())?, 512)
+                    })?;
+    let mut e: Element = serde_json::from_slice(raw).map_err(|_| ImportError::malformed())?;
+    (e.corner, e.constant_width, e.arc) = (inner.corner, inner.constant_width, inner.arc);
+            if admit(&mut e, &mut ids, budget)? {
+    crate::legacy::upgrade(&mut e, budget)?;
+    repair(&mut e, written, budget)?;
 /// The new ids of the elements at `renamed`, which have none or repeat one: `~1`, `~2` and on, each one that no element of the file holds, so that what the file says
 /// of an id is about the element that holds it first. The counter only rises, so a file of many repeats costs linear work. What is repaired of an element that is
 /// drawn is counted.

@@ -16,6 +16,18 @@ use crate::draw::alt_text::{self, Located, Part, Target};
 use crate::error::{Result, bad, failed};
 use diacraft_doc::alt_text::Where;
 
+/// What a call asks of the texts: what to set, if anything.
+struct Given<'p> {
+    title: Option<&'p str>,
+    description: Option<&'p str>,
+}
+
+impl Given<'_> {
+    fn writes(&self) -> bool {
+        self.title.is_some() || self.description.is_some()
+    }
+}
+
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(
@@ -81,18 +93,6 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             check
         ),
     ]
-}
-
-/// What a call asks of the texts: what to set, if anything.
-struct Given<'p> {
-    title: Option<&'p str>,
-    description: Option<&'p str>,
-}
-
-impl Given<'_> {
-    fn writes(&self) -> bool {
-        self.title.is_some() || self.description.is_some()
-    }
 }
 
 /// The texts a call gives (`title` and `description`), or the empty text for both when it says `clear`.

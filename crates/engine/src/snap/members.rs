@@ -28,6 +28,13 @@ pub(super) struct Members {
     pub cut: bool,
 }
 
+/// A group to read the members of: where it is, its `ID` and what it holds.
+struct Open<'a> {
+    list: &'a ShapeList,
+    base: Vec<u32>,
+    id: u32,
+}
+
 /// Whether the shape holds members.
 fn holds_members(shape: &Shape) -> bool {
     shape.kind == ShapeType::Group || !shape.children.is_empty()
@@ -37,13 +44,6 @@ fn holds_members(shape: &Shape) -> bool {
 fn reads_on(reader: &Reader<'_>, at: &ShapeRef) -> bool {
     let sheet = SheetRef::Shape(at.clone());
     !reader.is_set(&sheet, &CellAddr::direct("IsSnapTarget")) || reader.number(&sheet, "IsSnapTarget") != 0.0
-}
-
-/// A group to read the members of: where it is, its `ID` and what it holds.
-struct Open<'a> {
-    list: &'a ShapeList,
-    base: Vec<u32>,
-    id: u32,
 }
 
 /// Reads the members of the groups among the first `read` shapes of `shapes`, the top level of the page, that read `IsSnapTarget` 1, and of the groups in them that do, into `found`: at

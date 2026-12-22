@@ -50,16 +50,6 @@ impl SharedRows {
     }
 }
 
-/// The bytes a parsed rowset takes, about: a place for each heading, row and value, and their texts. Short values take several times what the part wrote them in.
-fn rowset_size(rowset: &Rowset) -> u64 {
-    let headings = rowset.headings.iter().fold(0_usize, |n, h| n.saturating_add(size_of::<String>()).saturating_add(h.len()));
-    let all = rowset.rows.iter().fold(headings, |n, row| {
-        let row_and_values = n.saturating_add(size_of::<RowsetRow>());
-        row.values.iter().fold(row_and_values, |n, (_, value)| n.saturating_add(size_of::<(usize, String)>()).saturating_add(value.len()))
-    });
-    all as u64
-}
-
 impl Reader<'_> {
     /// The rowset of the part `part`, parsed once when more than one data set names it; `None` for a part that does not read as a rowset.
     pub(super) fn rowset_of_part(&mut self, part: &str, shared: &mut SharedRows) -> Result<Option<Arc<Rowset>>, Held> {
@@ -99,4 +89,14 @@ impl Reader<'_> {
         shared.bytes.insert(part.to_owned(), Arc::clone(&bytes));
         Ok(Some(bytes))
     }
+/// The bytes a parsed rowset takes, about: a place for each heading, row and value, and their texts. Short values take several times what the part wrote them in.
+fn rowset_size(rowset: &Rowset) -> u64 {
+    let headings = rowset.headings.iter().fold(0_usize, |n, h| n.saturating_add(size_of::<String>()).saturating_add(h.len()));
+    let all = rowset.rows.iter().fold(headings, |n, row| {
+        let row_and_values = n.saturating_add(size_of::<RowsetRow>());
+        row.values.iter().fold(row_and_values, |n, (_, value)| n.saturating_add(size_of::<(usize, String)>()).saturating_add(value.len()))
+    });
+    all as u64
+}
+
 }

@@ -1,0 +1,32 @@
+/// The letters of an id, as the source editor makes them.
+const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
+const ID_LETTERS: usize = 21;
+        let at = self.0.entry(stream).or_insert_with(|| splitmix64(stream.0));
+        let drawn = splitmix64(*at);
+        *at = at.wrapping_add(1);
+        drawn
+    }
+    fn id(&mut self, stream: Stream) -> String {
+        let mut id = String::with_capacity(ID_LETTERS);
+        while id.len() < ID_LETTERS {
+            let mut bits = self.draw(stream);
+            for _ in 0..10 {
+                let letter = LETTERS.get((bits & 63) as usize).copied().unwrap_or(b'A');
+                if id.len() < ID_LETTERS {
+                    id.push(char::from(letter));
+                }
+                bits >>= 6;
+            }
+        }
+        id
+    }
+    /// The next id of the series that is not among `taken`, which then holds it.
+        loop {
+            let id = self.id(stream);
+            if taken.insert(id.clone()) {
+                return id;
+            }
+        }
+    }
+}
+

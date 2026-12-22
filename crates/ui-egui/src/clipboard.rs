@@ -35,12 +35,6 @@ use crate::format::OnView;
 use crate::system_clipboard::{Ask, Cut, PageCopy, SystemCopy};
 use crate::theme::Tokens;
 
-/// What Convert to Group asks the person about: the shapes selected when it was chosen, and the drawing's revision then.
-#[derive(Clone, Debug)]
-pub struct BreakMaster {
-    ids: Vec<u32>,
-    revision: u64,
-}
 
 /// The most shapes whose labels go to the system clipboard, and the most characters: a selection of thousands is not a text.
 const MAX_LABEL_SHAPES: usize = 2_000;
@@ -50,6 +44,12 @@ const MAX_LABEL_CHARS: usize = 100_000;
 /// instances of a master whose text is long and blank would read it through 2,000 times.
 const MAX_LABEL_READ: usize = 10 * MAX_LABEL_CHARS;
 
+/// What Convert to Group asks the person about: the shapes selected when it was chosen, and the drawing's revision then.
+#[derive(Clone, Debug)]
+pub struct BreakMaster {
+    ids: Vec<u32>,
+    revision: u64,
+}
 /// The lines of the labels, one to a shape, as far as the bounds on what goes to the system clipboard and on what is read allow.
 struct Labels {
     out: String,
@@ -117,55 +117,6 @@ impl Labels {
             }
         }
     }
-}
-
-/// The text of the labels that the shapes `ids` of `page` show and, after each, of the shapes inside it: one non-empty label to a line. A shape shows its own
-/// text, and when it holds none its master's ([`shown_parts_with`]); a shape on hidden layers shows none.
-pub fn labels_of(doc: &Document, page: u32, ids: &[u32]) -> String {
-    // One reader for the whole copy: it maps the pages, the masters and the shapes of each master once, however many shapes inherit their text.
-    let res = Resolver::new(doc);
-    // A shape on layers that are all hidden shows no label. A page whose table is past what is read has no standing, and every shape shows.
-    let standing = layers::page_standing(doc, page).unwrap_or_default();
-    let mut labels = Labels::new();
-    let mut seen = 0_usize;
-    'copy: for id in ids {
-        let Some(mut at) = doc.find_shape(Owner::Page(page), *id) else { continue };
-        let mut next = res.shape(&at);
-        // Depth first, a shape and then its members in order. `at` is the path to the shape being read, and `levels` holds the members not yet read of the selected
-        // shape and of each shape on the way down from it. The selected shape's own path is `top` places long.
-        let top = at.path.len();
-        let mut levels = Vec::new();
-        while let Some(shape) = next {
-            seen += 1;
-            if seen > MAX_LABEL_SHAPES || labels.full() {
-                break 'copy;
-            }
-            if !standing.get(&shape.id).is_some_and(|s| s.hidden) {
-                labels.add(&shown_parts_with(&res, &at));
-            }
-            levels.push(shape.children.iter().enumerate());
-            next = loop {
-                let depth = levels.len();
-                let Some(members) = levels.last_mut() else { break None };
-                if let Some((n, member)) = members.next() {
-                    at.path.truncate(top + depth - 1);
-                    at.path.push(u32::try_from(n).unwrap_or(u32::MAX));
-                    break Some(member);
-                }
-                levels.pop();
-            };
-        }
-    }
-    labels.out
-}
-
-/// The `ID`s an answer holds under `key`, as numbers.
-pub(crate) fn ids_of(answer: &Value, key: &str) -> Vec<u32> {
-    answer
-        .get(key)
-        .and_then(Value::as_array)
-        .map(|list| list.iter().filter_map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok())).collect())
-        .unwrap_or_default()
 }
 
 impl DiacraftApp {
@@ -476,4 +427,53 @@ impl DiacraftApp {
     pub(crate) fn take_system_copy(&mut self) -> Option<SystemCopy> {
         self.ui.system_copy.take()
     }
+/// The text of the labels that the shapes `ids` of `page` show and, after each, of the shapes inside it: one non-empty label to a line. A shape shows its own
+/// text, and when it holds none its master's ([`shown_parts_with`]); a shape on hidden layers shows none.
+pub fn labels_of(doc: &Document, page: u32, ids: &[u32]) -> String {
+    // One reader for the whole copy: it maps the pages, the masters and the shapes of each master once, however many shapes inherit their text.
+    let res = Resolver::new(doc);
+    // A shape on layers that are all hidden shows no label. A page whose table is past what is read has no standing, and every shape shows.
+    let standing = layers::page_standing(doc, page).unwrap_or_default();
+    let mut labels = Labels::new();
+    let mut seen = 0_usize;
+    'copy: for id in ids {
+        let Some(mut at) = doc.find_shape(Owner::Page(page), *id) else { continue };
+        let mut next = res.shape(&at);
+        // Depth first, a shape and then its members in order. `at` is the path to the shape being read, and `levels` holds the members not yet read of the selected
+        // shape and of each shape on the way down from it. The selected shape's own path is `top` places long.
+        let top = at.path.len();
+        let mut levels = Vec::new();
+        while let Some(shape) = next {
+            seen += 1;
+            if seen > MAX_LABEL_SHAPES || labels.full() {
+                break 'copy;
+            }
+            if !standing.get(&shape.id).is_some_and(|s| s.hidden) {
+                labels.add(&shown_parts_with(&res, &at));
+            }
+            levels.push(shape.children.iter().enumerate());
+            next = loop {
+                let depth = levels.len();
+                let Some(members) = levels.last_mut() else { break None };
+                if let Some((n, member)) = members.next() {
+                    at.path.truncate(top + depth - 1);
+                    at.path.push(u32::try_from(n).unwrap_or(u32::MAX));
+                    break Some(member);
+                }
+                levels.pop();
+            };
+        }
+    }
+    labels.out
+}
+
+/// The `ID`s an answer holds under `key`, as numbers.
+pub(crate) fn ids_of(answer: &Value, key: &str) -> Vec<u32> {
+    answer
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|list| list.iter().filter_map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok())).collect())
+        .unwrap_or_default()
+}
+
 }

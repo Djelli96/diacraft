@@ -15,6 +15,13 @@ use crate::read::values::PX_PER_IN;
 /// The most stops a shape's gradient holds.
 const SHAPE_STOPS: usize = 10;
 
+/// What a gradient is on a shape: its stops laid over the frame, its direction type and its angle.
+struct Laid {
+    dir: u8,
+    angle: f64,
+    stops: Vec<(f64, Colour)>,
+}
+
 /// The colour at `t` of stops sorted by position: held beyond the ends, blended between.
 fn at(stops: &[(f64, Colour)], t: f64) -> Colour {
     let first = stops.first().map_or(Colour { rgb: Rgba::BLACK, trans: 1.0 }, |s| s.1);
@@ -36,13 +43,6 @@ fn at(stops: &[(f64, Colour)], t: f64) -> Colour {
         before = (position, c);
     }
     before.1
-}
-
-/// What a gradient is on a shape: its stops laid over the frame, its direction type and its angle.
-struct Laid {
-    dir: u8,
-    angle: f64,
-    stops: Vec<(f64, Colour)>,
 }
 
 /// A linear gradient of the viewport laid over the frame `pose`. The shape's gradient runs from 0 to 1 over the box's extent in its

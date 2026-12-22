@@ -7,13 +7,6 @@
 //! View tab's check boxes (the guides are `edit/guides.rs`). The grid's lines are those the engine's
 //! snap pulls a drag to (`edit/snapping.rs`), in the drawing's units and at its scale. A drag out of a ruler makes a guide.
 
-use egui::{Align2, CursorIcon, Frame, PointerButton, Rect, Sense, Ui, vec2};
-
-use crate::app::DiacraftApp;
-use crate::mini_toolbar::MenuNow;
-use crate::state::CanvasReport;
-use crate::theme::{self, Tokens, size};
-
 pub mod grid;
 mod magnifier;
 pub mod page_drawing;
@@ -21,6 +14,13 @@ mod page_resize;
 pub mod picture;
 pub mod view;
 
+
+use egui::{Align2, CursorIcon, Frame, PointerButton, Rect, Sense, Ui, vec2};
+
+use crate::app::DiacraftApp;
+use crate::mini_toolbar::MenuNow;
+use crate::state::CanvasReport;
+use crate::theme::{self, Tokens, size};
 use page_drawing::{PageFrame, PageSettings, paint_page_lost, paint_page_paper, paint_page_picture};
 use view::View;
 
@@ -248,21 +248,7 @@ impl DiacraftApp {
         Some([r.min.x, r.min.y, r.width(), r.height()])
     }
 
-    /// The point of the current page, in inches, under the screen point `at`, as the last frame drew the view.
-    pub fn page_point_at(&self, at: egui::Pos2) -> Option<(f64, f64)> {
-        let area = self.ui.canvas_rect?;
-        let view = self.ui.views.get(&self.ui.page?)?;
-        Some(view.to_page(area, at))
-    }
-
-    /// The screen point of the point `p` of the current page, in inches, as the last frame drew the view: the other way from
     /// [`DiacraftApp::page_point_at`].
-    pub fn screen_point_at(&self, p: (f64, f64)) -> Option<egui::Pos2> {
-        let area = self.ui.canvas_rect?;
-        let view = self.ui.views.get(&self.ui.page?)?;
-        Some(view.to_screen(area, p))
-    }
-
     /// The picture of the page on view, for `ui.inspect`: how many pictures were asked for and came, and the one on the screen.
     pub fn picture_state(&self) -> serde_json::Value {
         let p = &self.ui.pictures;
@@ -281,9 +267,6 @@ impl DiacraftApp {
         })
     }
 
-    /// What the drawing area drew in the last frame.
-    pub fn canvas_report(&self) -> CanvasReport {
-        self.ui.report
     }
 }
 

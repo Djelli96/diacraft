@@ -3,25 +3,6 @@
 //! Resolution starts from a copy of the default of the cell's kind, **unless the style string starts with `;`** (S-R2), and then applies the string's pieces over it. The pairs are
 //! written as the style strings they are and read by the same rules as any style, so that `default` is the colour keyword and a number is a number.
 
-/// What a cell is, for the default it starts from (S-R2, S-R7).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum CellKind {
-    /// A shape: a vertex, a layer, a group, a connector's label or a port.
-    Shape,
-    /// A connector: `edge="1"`.
-    Connector,
-}
-
-impl CellKind {
-    /// The kind's place in the pair of tables a cache keeps.
-    pub(crate) fn slot(self) -> usize {
-        match self {
-            CellKind::Shape => 0,
-            CellKind::Connector => 1,
-        }
-    }
-}
-
 /// What every shape has before its own style (S-R7): `shape=label`, the rectangle perimeter, 12 px Helvetica centred in the middle of its box, and `default` colours.
 const SHAPE: &[(&str, &str)] = &[
     ("shape", "label"),
@@ -49,6 +30,25 @@ const CONNECTOR: &[(&str, &str)] = &[
     ("strokeColor", "default"),
     ("fontColor", "default"),
 ];
+/// What a cell is, for the default it starts from (S-R2, S-R7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CellKind {
+    /// A shape: a vertex, a layer, a group, a connector's label or a port.
+    Shape,
+    /// A connector: `edge="1"`.
+    Connector,
+}
+
+impl CellKind {
+    /// The kind's place in the pair of tables a cache keeps.
+    pub(crate) fn slot(self) -> usize {
+        match self {
+            CellKind::Shape => 0,
+            CellKind::Connector => 1,
+        }
+    }
+}
+
 
 /// The default style of a cell of `kind`, as the pairs to apply in order.
 pub fn pairs(kind: CellKind) -> &'static [(&'static str, &'static str)] {

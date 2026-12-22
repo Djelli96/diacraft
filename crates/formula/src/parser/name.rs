@@ -28,17 +28,6 @@ impl Part {
     }
 }
 
-/// `TRUE` or `FALSE`, in any case.
-fn boolean(name: &str) -> Option<bool> {
-    if name.eq_ignore_ascii_case("TRUE") {
-        Some(true)
-    } else if name.eq_ignore_ascii_case("FALSE") {
-        Some(false)
-    } else {
-        None
-    }
-}
-
 impl Parser<'_> {
     /// A reference, a call, or a Boolean word. The position is at a name or a quote.
     pub(super) fn reference(&mut self) -> Res<Node> {
@@ -297,5 +286,16 @@ impl Parser<'_> {
             }
         };
         if self.eat(']') { Ok((index, digits)) } else { self.fail(ParseErrorKind::BadIndex) }
+/// `TRUE` or `FALSE`, in any case.
+fn boolean(name: &str) -> Option<bool> {
+    if name.eq_ignore_ascii_case("TRUE") {
+        Some(true)
+    } else if name.eq_ignore_ascii_case("FALSE") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
     }
 }

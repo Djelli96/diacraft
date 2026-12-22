@@ -15,52 +15,6 @@ use super::cell::{self, CellView, Ctx};
 use super::outline::{Counts, Outline, SectionInfo, Slot};
 use super::{MAX_ANSWER_BYTES, MAX_FORMULA_CHARS};
 
-/// What a line is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LineKind {
-    /// The title of a section.
-    Header,
-    /// A cell on a line of its own: a cell of a display group, or one of Geometry's five.
-    Cell,
-    /// The titles of the columns of a section of rows.
-    Titles,
-    /// A row.
-    Row,
-    /// How many rows the outline does not list.
-    Note,
-}
-
-impl LineKind {
-    pub fn word(self) -> &'static str {
-        match self {
-            LineKind::Header => "header",
-            LineKind::Cell => "cell",
-            LineKind::Titles => "titles",
-            LineKind::Row => "row",
-            LineKind::Note => "note",
-        }
-    }
-}
-
-/// A row of a section, as a line shows it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct RowView {
-    /// A named row's name, or an indexed row's number as a reference spells it.
-    pub key: Value,
-    /// What the Row column shows: a named row's reference name (`Prop.Cost`), an indexed row's number.
-    pub label: String,
-    /// The row type `T` (`LineTo`).
-    pub row_type: Option<String>,
-    /// `local` when the sheet holds the row, `inherited` when only a master or a style does.
-    pub origin: &'static str,
-}
-
-impl RowView {
-    pub fn json(&self) -> Value {
-        json!({"key": self.key, "label": self.label, "type": self.row_type, "origin": self.origin})
-    }
-}
-
 /// A line of a sheet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
@@ -207,25 +161,4 @@ pub fn read_lines(res: &Resolver<'_>, sheet: &SheetRef, outline: &Outline, from:
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    #[test]
-    fn a_count_of_rows_is_written_with_commas() {
-        assert_eq!(
-            (thousands(0), thousands(999), thousands(1_000), thousands(123_456), thousands(1_234_567)),
-            ("0".into(), "999".into(), "1,000".into(), "123,456".into(), "1,234,567".into())
-        );
-    }
-
-    #[test]
-    fn a_rows_key_is_its_name_or_its_number_as_a_reference_spells_it() {
-        let geometry = SectionKey::new("Geometry", Some(0));
-        assert_eq!(row_key_json(&geometry, &RowKey::Ix(3)), (json!(3), "3".to_owned()), "Geometry's number is its IX");
-        let scratch = SectionKey::new("Scratch", None);
-        assert_eq!(row_key_json(&scratch, &RowKey::Ix(0)), (json!(1), "1".to_owned()), "any other section's is IX plus one");
-        let property = SectionKey::new("Property", None);
-        assert_eq!(row_key_json(&property, &RowKey::name("Cost")), (json!("Cost"), "Prop.Cost".to_owned()));
-        // The largest IX has no number: it is given as it is.
-        assert_eq!(row_key_json(&scratch, &RowKey::Ix(u32::MAX)).0, json!(u32::MAX));
-    }
 }

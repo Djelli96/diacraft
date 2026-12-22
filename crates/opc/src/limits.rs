@@ -63,6 +63,21 @@ pub struct Limits {
     pub xml: XmlLimits,
 }
 
+impl Limits {
+    /// The limits of the tree of `[Content_Types].xml` or of a relationships part: `xml`, with the item limit the smaller of the two.
+    pub(crate) fn package_xml(&self) -> XmlLimits {
+        XmlLimits { max_nodes: self.xml.max_nodes.min(self.max_package_xml_nodes), ..self.xml.clone() }
+    }
+
+    /// The limits the archive is read with: the caps that are the container's, as they are here.
+    pub(crate) fn container(&self) -> diacraft_container::Limits {
+        diacraft_container::Limits {
+            max_parts: self.max_parts,
+            max_package_bytes: self.max_package_bytes,
+            max_part_bytes: self.max_part_bytes,
+            max_ratio: self.max_ratio,
+            max_part_name_bytes: self.max_part_name_bytes,
+            xml: self.xml.clone(),
 impl Default for Limits {
     fn default() -> Self {
         Limits {
@@ -80,21 +95,6 @@ impl Default for Limits {
     }
 }
 
-impl Limits {
-    /// The limits of the tree of `[Content_Types].xml` or of a relationships part: `xml`, with the item limit the smaller of the two.
-    pub(crate) fn package_xml(&self) -> XmlLimits {
-        XmlLimits { max_nodes: self.xml.max_nodes.min(self.max_package_xml_nodes), ..self.xml.clone() }
-    }
-
-    /// The limits the archive is read with: the caps that are the container's, as they are here.
-    pub(crate) fn container(&self) -> diacraft_container::Limits {
-        diacraft_container::Limits {
-            max_parts: self.max_parts,
-            max_package_bytes: self.max_package_bytes,
-            max_part_bytes: self.max_part_bytes,
-            max_ratio: self.max_ratio,
-            max_part_name_bytes: self.max_part_name_bytes,
-            xml: self.xml.clone(),
         }
     }
 }

@@ -32,6 +32,41 @@ use skrifa::raw::TableProvider;
 use crate::HANDWRITING_FAMILY;
 use crate::face::{Face, FontBytes, contained, declared_style, face_names, face_upem, legacy_family};
 use crate::standin::{GenericClass, class_of_name, key};
+/// The most faces one file or collection adds, and the most faces a database holds.
+pub(crate) const MAX_FACES_PER_FILE: u32 = 64;
+pub(crate) const MAX_ENTRIES: usize = 60_000;
+
+/// The largest font file read for a face, in bytes (the biggest CJK collections are some hundreds of megabytes).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const MAX_FONT_FILE: u64 = 512 << 20;
+/// The largest `name` table read for cataloguing, the largest `OS/2` and `head`, and the most tables a font directory may claim.
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_NAME_TABLE: u32 = 1 << 20;
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_SMALL_TABLE: u32 = 1 << 12;
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_TABLES: usize = 512;
+    held: AtomicU64,
+    index: AtomicU64,
+    ranges: AtomicU64,
+    ranges_cap: u64,
+    // Only a file has bytes to hold or tables to read, so on `wasm32` these two are never looked at.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    held_cap: u64,
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    index_cap: u64,
+}
+
+    fn take(counter: &AtomicU64, cap: u64, n: u64) -> bool {
+    fn take_ranges(&self, n: u64) -> bool {
+    fn give_back(counter: &AtomicU64, n: u64) {
+    #[cfg(feature = "test-support")]
+    pub fn with_ranges_cap(mut self, ranges_cap: u64) -> Budgets {
+        self.ranges_cap = ranges_cap;
+        self
+    }
+
+    path: PathBuf,
 
 /// Where a face came from, which is also its priority when two faces answer to one name: the nearer the front, the sooner it is used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -46,127 +81,6 @@ pub enum Origin {
     Bundled,
 }
 
-/// The most faces one file or collection adds, and the most faces a database holds.
-pub(crate) const MAX_FACES_PER_FILE: u32 = 64;
-pub(crate) const MAX_ENTRIES: usize = 60_000;
-
-/// The family names of the last-resort faces a system keeps, which draw a box for every character no other face has: macOS names its
-/// face `.LastResort`, and older versions of it named the face `LastResort`. The boxes are inked outlines, so a search for a face that
-/// draws a missing character would take one as if it had the character; such a face is never looked at for a fallback.
-const SYSTEM_LAST_RESORT_FAMILIES: [&str; 2] = [".LastResort", "LastResort"];
-
-/// The largest font file read for a face, in bytes (the biggest CJK collections are some hundreds of megabytes).
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) const MAX_FONT_FILE: u64 = 512 << 20;
-/// The most bytes of font files a database holds in memory at once, whole, for faces it draws with. A file that would take it past
-/// this is not loaded and the face is skipped; the text it would have drawn falls to another face.
-pub(crate) const MAX_HELD_BYTES: u64 = 1 << 30;
-/// The most bytes of `cmap` tables read in a database's life, to find which face has a character.
-pub(crate) const MAX_INDEX_BYTES: u64 = 512 << 20;
-/// The most ranges of code points a database keeps from all the `cmap` tables it has read (32 MiB of them): a hostile `cmap` can make
-/// a few bytes into many ranges, and what is kept must be bounded by more than what is read.
-pub(crate) const MAX_INDEX_RANGES: u64 = 4 << 20;
-/// The largest `cmap` table read for one face.
-#[cfg(not(target_arch = "wasm32"))]
-const MAX_CMAP_TABLE: u32 = 8 << 20;
-/// The most mappings read from one face's `cmap`, and the most ranges kept from them.
-const MAX_INDEXED_MAPPINGS: usize = 0x11_0000 + 4096;
-const MAX_COVERAGE_RANGES: usize = 16_384;
-/// The largest `name` table read for cataloguing, the largest `OS/2` and `head`, and the most tables a font directory may claim.
-#[cfg(not(target_arch = "wasm32"))]
-const MAX_NAME_TABLE: u32 = 1 << 20;
-#[cfg(not(target_arch = "wasm32"))]
-const MAX_SMALL_TABLE: u32 = 1 << 12;
-#[cfg(not(target_arch = "wasm32"))]
-const MAX_TABLES: usize = 512;
-/// The most bytes read from the disk to catalogue one file, whatever it claims: a collection of 64 faces that each name a megabyte.
-#[cfg(not(target_arch = "wasm32"))]
-const MAX_CATALOGUE_BYTES_PER_FILE: u64 = 16 << 20;
-
-/// The two counters that bound what one database keeps, shared by all its entries.
-#[derive(Debug)]
-pub(crate) struct Budgets {
-    held: AtomicU64,
-    index: AtomicU64,
-    ranges: AtomicU64,
-    ranges_cap: u64,
-    // Only a file has bytes to hold or tables to read, so on `wasm32` these two are never looked at.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    held_cap: u64,
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    index_cap: u64,
-}
-
-impl Default for Budgets {
-    fn default() -> Budgets {
-        Budgets::with_caps(MAX_HELD_BYTES, MAX_INDEX_BYTES)
-    }
-}
-
-impl Budgets {
-    /// Add `n` to `counter` if the total stays within `cap`.
-    fn take(counter: &AtomicU64, cap: u64, n: u64) -> bool {
-        let mut now = counter.load(Ordering::Relaxed);
-        loop {
-            let Some(next) = now.checked_add(n).filter(|t| *t <= cap) else { return false };
-            match counter.compare_exchange_weak(now, next, Ordering::Relaxed, Ordering::Relaxed) {
-                Ok(_) => return true,
-                Err(seen) => now = seen,
-            }
-        }
-    }
-
-    /// Keep `n` more ranges, if that stays within [`MAX_INDEX_RANGES`].
-    fn take_ranges(&self, n: u64) -> bool {
-        Budgets::take(&self.ranges, self.ranges_cap, n)
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    fn give_back(counter: &AtomicU64, n: u64) {
-        let mut now = counter.load(Ordering::Relaxed);
-        while let Err(seen) = counter.compare_exchange_weak(now, now.saturating_sub(n), Ordering::Relaxed, Ordering::Relaxed) {
-            now = seen;
-        }
-    }
-}
-
-impl Budgets {
-    pub fn with_caps(held_cap: u64, index_cap: u64) -> Budgets {
-        Budgets { held: AtomicU64::new(0), index: AtomicU64::new(0), ranges: AtomicU64::new(0), ranges_cap: MAX_INDEX_RANGES, held_cap, index_cap }
-    }
-
-    #[cfg(feature = "test-support")]
-    pub fn with_ranges_cap(mut self, ranges_cap: u64) -> Budgets {
-        self.ranges_cap = ranges_cap;
-        self
-    }
-
-    /// Bytes of whole font files held so far.
-    pub fn held(&self) -> u64 {
-        self.held.load(Ordering::Relaxed)
-    }
-
-    /// Bytes of `cmap` tables read so far.
-    pub fn indexed(&self) -> u64 {
-        self.index.load(Ordering::Relaxed)
-    }
-}
-
-/// A font file on disk that several faces may share: read whole the first time any of them is wanted, and the bytes then held once.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) struct FileCell {
-    path: PathBuf,
-    size: u64,
-    state: Mutex<FileState>,
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-enum FileState {
-    Unread,
-    Held(Arc<Vec<u8>>),
-    Failed,
-}
-
 /// What asking a [`FileCell`] for its bytes gave.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) enum FileRead {
@@ -177,49 +91,6 @@ pub(crate) enum FileRead {
     OverBudget,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-impl FileCell {
-    pub fn new(path: PathBuf, size: u64) -> FileCell {
-        FileCell { path, size, state: Mutex::new(FileState::Unread) }
-    }
-
-    pub fn bytes(&self, budgets: &Budgets) -> FileRead {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        match &*state {
-            FileState::Held(b) => return FileRead::Bytes(b.clone()),
-            FileState::Failed => return FileRead::Failed,
-            FileState::Unread => {}
-        }
-        if self.size > MAX_FONT_FILE {
-            *state = FileState::Failed;
-            return FileRead::Failed;
-        }
-        if !Budgets::take(&budgets.held, budgets.held_cap, self.size) {
-            return FileRead::OverBudget;
-        }
-        match read_font_file(&self.path) {
-            Some(b) => {
-                // The file may have changed size since it was catalogued: what was read is what is held.
-                let read = b.len() as u64;
-                if read > self.size {
-                    if !Budgets::take(&budgets.held, budgets.held_cap, read - self.size) {
-                        Budgets::give_back(&budgets.held, self.size);
-                        return FileRead::OverBudget;
-                    }
-                } else {
-                    Budgets::give_back(&budgets.held, self.size - read);
-                }
-                let b = Arc::new(b);
-                *state = FileState::Held(b.clone());
-                FileRead::Bytes(b)
-            }
-            None => {
-                Budgets::give_back(&budgets.held, self.size);
-                *state = FileState::Failed;
-                FileRead::Failed
-            }
-        }
-    }
 }
 
 #[derive(Clone)]
@@ -259,243 +130,28 @@ pub(crate) struct Info {
     pub ranges: [u32; 4],
 }
 
-/// The code points a face maps, as sorted, disjoint, inclusive ranges: what a search for a fallback face reads without loading the
-/// face. A font that maps more ranges than [`MAX_COVERAGE_RANGES`] has the rest left out.
-#[derive(Debug, Default)]
-pub(crate) struct Coverage {
     ranges: Vec<(u32, u32)>,
-}
-
-impl Coverage {
-    pub fn contains(&self, c: char) -> bool {
-        let cp = c as u32;
-        let i = self.ranges.partition_point(|(lo, _)| *lo <= cp);
-        i.checked_sub(1).and_then(|j| self.ranges.get(j)).is_some_and(|(_, hi)| *hi >= cp)
-    }
-
-    /// The ranges of the code points the font's `cmap` maps.
     fn of_font(font: &Font) -> Coverage {
-        let mut cps: Vec<u32> = font.charmap().unicodes().take(MAX_INDEXED_MAPPINGS).map(|(cp, _)| cp).collect();
-        cps.sort_unstable();
-        cps.dedup();
-        let mut ranges: Vec<(u32, u32)> = Vec::new();
-        for cp in cps {
-            match ranges.last_mut() {
-                Some((_, hi)) if hi.checked_add(1) == Some(cp) => *hi = cp,
-                _ => {
-                    if ranges.len() >= MAX_COVERAGE_RANGES {
-                        break;
-                    }
-                    ranges.push((cp, cp));
-                }
-            }
-        }
-        Coverage { ranges }
-    }
-}
-
-/// What asking an entry which characters it maps gave.
-pub(crate) enum Cov<'a> {
-    Known(&'a Coverage),
-    /// The face's `cmap` can't be read: it covers nothing. Decided once.
-    Unreadable,
-    /// The database has read as many `cmap` bytes as it may. Not decided. (Only a file has `cmap` bytes to read.)
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    OverBudget,
-}
-
-pub(crate) struct Entry {
-    pub keys: Vec<String>,
-    pub info: Info,
-    pub origin: Origin,
-    pub source: Source,
-    /// The class the family's name says it is, if it says.
-    pub class: Option<GenericClass>,
-    /// A face of the handwriting family, wherever it came from (built in, installed on the machine, handed in at run time): a search for
     /// a face that has some letter looks at it after every other face, so that no label another face can draw shows a handwritten letter
     /// (the owner's ruling (a), 2026-12-08).
-    pub last_resort: bool,
-    face: OnceLock<Option<Face>>,
-    coverage: OnceLock<Option<Coverage>>,
-}
-
-impl Entry {
-    pub fn new(info: Info, origin: Origin, source: Source) -> Entry {
-        let mut keys = vec![key(&info.family)];
-        keys.extend(info.legacy.as_deref().map(key));
-        keys.retain(|k| !k.is_empty());
-        keys.dedup();
-        let class = keys.first().and_then(|k| class_of_name(k));
-        let last_resort = keys.contains(&key(HANDWRITING_FAMILY));
-        Entry { keys, info, origin, source, class, last_resort, face: OnceLock::new(), coverage: OnceLock::new() }
-    }
-
-    /// The face, parsed the first time it is asked for. `None` if the bytes can't be read or don't parse, which is decided once, or
     /// if the database already holds [`MAX_HELD_BYTES`] of files, which is not.
     #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
-    pub fn face(&self, budgets: &Budgets) -> Option<&Face> {
-        if let Some(f) = self.face.get() {
-            return f.as_ref();
-        }
-        let (bytes, index) = match &self.source {
-            Source::Static { bytes, index } => (FontBytes::Static(bytes), *index),
-            Source::Shared { bytes, index } => (FontBytes::Shared(bytes.clone()), *index),
-            #[cfg(not(target_arch = "wasm32"))]
-            Source::File { file, index, .. } => match file.bytes(budgets) {
-                FileRead::Bytes(b) => (FontBytes::Shared(b), *index),
-                FileRead::Failed => return self.face.get_or_init(|| None).as_ref(),
-                FileRead::OverBudget => return None,
-            },
-        };
-        self.face
-            .get_or_init(|| {
-                let face = Face::new(bytes, index);
-                if face.is_none() {
-                    log::warn!("font face {} {} could not be read and is skipped", self.info.family, self.info.style);
-                }
-                face
-            })
-            .as_ref()
-    }
-
-    /// The face, if it has been loaded.
-    pub fn loaded(&self) -> Option<&Face> {
-        self.face.get().and_then(Option::as_ref)
-    }
-
-    /// Is this one of the last-resort faces a system keeps ([`SYSTEM_LAST_RESORT_FAMILIES`])? Its glyphs are place-holder boxes with ink,
-    /// so a search for a face that draws a missing character must pass it over.
     pub fn is_system_last_resort(&self) -> bool {
-        let named = |name: &str| SYSTEM_LAST_RESORT_FAMILIES.iter().any(|last| name.eq_ignore_ascii_case(last));
-        named(&self.info.family) || self.info.legacy.as_deref().is_some_and(named)
-    }
-
-    /// The font file the face is read from: `None` for a face whose bytes are in memory (built in, or added by a caller).
-    pub fn file(&self) -> Option<std::path::PathBuf> {
-        match &self.source {
-            #[cfg(not(target_arch = "wasm32"))]
-            Source::File { file, .. } => Some(file.path.clone()),
-            Source::Static { .. } | Source::Shared { .. } => None,
-        }
-    }
-
-    /// The face's index in its file or collection: 0 for a plain font.
-    pub fn index(&self) -> u32 {
-        match &self.source {
-            Source::Static { index, .. } | Source::Shared { index, .. } => *index,
-            #[cfg(not(target_arch = "wasm32"))]
-            Source::File { index, .. } => *index,
-        }
-    }
-
-    /// Was this face tried and found unreadable, for good?
     pub fn face_failed(&self) -> bool {
-        matches!(self.face.get(), Some(None))
-    }
-
-    /// Which code points the face maps, found from its `cmap` table alone the first time it is asked for.
     #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
-    pub fn coverage(&self, budgets: &Budgets) -> Cov<'_> {
-        fn known(c: &Option<Coverage>) -> Cov<'_> {
-            c.as_ref().map_or(Cov::Unreadable, Cov::Known)
-        }
-        if let Some(c) = self.coverage.get() {
-            return known(c);
-        }
-        let built: Option<Coverage> = match &self.source {
-            Source::Static { bytes, index } => coverage_of_bytes(FontBytes::Static(bytes), *index),
-            Source::Shared { bytes, index } => coverage_of_bytes(FontBytes::Shared(bytes.clone()), *index),
-            #[cfg(not(target_arch = "wasm32"))]
-            Source::File { file, dir_start, glyphs, .. } => match file_cmap(&file.path, *dir_start, budgets) {
-                CmapRead::Table(table) => {
-                    // The reader limits a character map by the glyph count in `maxp` and takes a font with none for a font of no glyphs,
-                    // which maps nothing. Only the `cmap` is read here, and the glyph count is the one the catalogue read from the font's
-                    // own `maxp`, so a map is cut where it is cut when the whole font is read.
-                    let tables = vec![(*b"cmap", table), (*b"maxp", maxp_of(*glyphs))];
-                    contained(|| partial_font(tables).map(|f| Coverage::of_font(&f))).flatten()
-                }
-                CmapRead::Missing => None,
-                CmapRead::OverBudget => return Cov::OverBudget,
-            },
-        };
-        // What is kept is bounded as well as what is read.
-        if let Some(c) = &built
-            && !budgets.take_ranges(c.ranges.len() as u64)
-        {
-            return Cov::OverBudget;
-        }
-        known(self.coverage.get_or_init(|| built))
-    }
+/// How well a face's declared `OS/2` ranges say it has a glyph for `c`: the order a search for a fallback looks in (the passes of
+/// [`FontDb::explain_cover`](crate::FontDb::explain_cover)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Hint {
+    /// The face sets the bit for `c`'s block, or `c` is in no block with a bit.
+    Declared,
+    /// The face's ranges are all zero: it doesn't say.
+    Silent,
+    /// The face declares ranges and the block's bit is clear.
+    Denied,
 }
 
-/// The coverage of a face whose bytes are all in memory.
-fn coverage_of_bytes(bytes: FontBytes, index: u32) -> Option<Coverage> {
-    contained(|| Font::new(bytes.blob(), index).map(|f| Coverage::of_font(&f))).flatten()
-}
-
-/// A `maxp` table of version 0.5 that states `glyphs` glyphs: all the reader needs of one to limit a character map.
-#[cfg(not(target_arch = "wasm32"))]
-fn maxp_of(glyphs: u16) -> Vec<u8> {
-    let [hi, lo] = glyphs.to_be_bytes();
-    vec![0x00, 0x00, 0x50, 0x00, hi, lo]
-}
-
-/// A font file read whole, if it is a regular file of a size a font can have.
-#[cfg(not(target_arch = "wasm32"))]
-fn read_font_file(path: &std::path::Path) -> Option<Vec<u8>> {
-    let meta = std::fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() < 12 || meta.len() > MAX_FONT_FILE {
-        return None;
-    }
-    std::fs::read(path).ok()
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-enum CmapRead {
-    Table(Vec<u8>),
-    /// No `cmap` in the face's directory, or one too big or past the end of the file.
-    Missing,
-    OverBudget,
-}
-
-/// Read a face's `cmap` table alone out of a file: the directory at `dir_start`, then the table, by bounded reads.
-#[cfg(not(target_arch = "wasm32"))]
-fn file_cmap(path: &std::path::Path, dir_start: u32, budgets: &Budgets) -> CmapRead {
-    use std::io::{Read, Seek, SeekFrom};
-    let Ok(mut file) = std::fs::File::open(path) else { return CmapRead::Missing };
-    let Ok(meta) = file.metadata() else { return CmapRead::Missing };
-    let size = meta.len();
-    let mut read_at = |offset: u64, len: usize| -> Option<Vec<u8>> {
-        if offset.checked_add(len as u64)? > size {
-            return None;
-        }
-        let mut buf = vec![0; len];
-        file.seek(SeekFrom::Start(offset)).ok()?;
-        file.read_exact(&mut buf).ok()?;
-        Some(buf)
-    };
-    let Some(count) = read_at(u64::from(dir_start), 12).and_then(|d| d.get(4..6).and_then(|b| b.try_into().ok()).map(u16::from_be_bytes)) else {
-        return CmapRead::Missing;
-    };
-    let count = usize::from(count);
-    if count == 0 || count > MAX_TABLES {
-        return CmapRead::Missing;
-    }
-    let Some(records) = read_at(u64::from(dir_start) + 12, count * 16) else { return CmapRead::Missing };
-    let found = records.as_chunks::<16>().0.iter().find(|rec| rec.get(0..4) == Some(b"cmap".as_slice()));
-    let Some(rec) = found else { return CmapRead::Missing };
-    let be32 = |at: usize| rec.get(at..at + 4).and_then(|s| s.try_into().ok()).map(u32::from_be_bytes);
-    let (Some(offset), Some(len)) = (be32(8), be32(12)) else { return CmapRead::Missing };
-    if len == 0 || len > MAX_CMAP_TABLE {
-        return CmapRead::Missing;
-    }
-    if !Budgets::take(&budgets.index, budgets.index_cap, u64::from(len)) {
-        return CmapRead::OverBudget;
-    }
-    match read_at(u64::from(offset), len as usize) {
-        Some(t) => CmapRead::Table(t),
-        None => CmapRead::Missing,
-    }
 }
 
 /// What a parsed face says about itself, for the catalogue.
@@ -578,42 +234,12 @@ fn face_indices(data: &[u8]) -> Vec<u32> {
     }
 }
 
-/// The reads made to catalogue one file: each range is read once, and the total is capped.
-#[cfg(not(target_arch = "wasm32"))]
 struct FileReads {
     file: std::fs::File,
     size: u64,
     cache: std::collections::HashMap<(u64, usize), Option<Vec<u8>>>,
     spent: u64,
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl FileReads {
-    /// `len` bytes at `offset`, or `None` if the file is too short, the read fails or the file's byte budget is spent. A range read
-    /// before is not read again: the faces of a collection share tables, and a hostile one may name the same megabyte many times.
     fn at(&mut self, offset: u64, len: usize) -> Option<Vec<u8>> {
-        use std::io::{Read, Seek, SeekFrom};
-        if let Some(hit) = self.cache.get(&(offset, len)) {
-            return hit.clone();
-        }
-        let got = (|| {
-            if offset.checked_add(len as u64)? > self.size || self.spent.checked_add(len as u64)? > MAX_CATALOGUE_BYTES_PER_FILE {
-                return None;
-            }
-            self.spent += len as u64;
-            crate::work::file_bytes(len as u64);
-            let mut buf = vec![0; len];
-            self.file.seek(SeekFrom::Start(offset)).ok()?;
-            self.file.read_exact(&mut buf).ok()?;
-            Some(buf)
-        })();
-        if self.cache.len() < 4096 {
-            self.cache.insert((offset, len), got.clone());
-        }
-        got
-    }
-}
-
 /// Entries for the faces of one font file, catalogued from its `name`, `OS/2` and `head` tables alone. The file is not kept in
 /// memory: the face is read from it when first wanted. At most [`MAX_CATALOGUE_BYTES_PER_FILE`] of it is read.
 #[cfg(not(target_arch = "wasm32"))]
@@ -724,18 +350,6 @@ pub(crate) fn range_bit(c: char) -> Option<u32> {
         0xAC00..=0xD7AF => 56,
         _ => return None,
     })
-}
-
-/// How well a face's declared `OS/2` ranges say it has a glyph for `c`: the order a search for a fallback looks in (the passes of
-/// [`FontDb::explain_cover`](crate::FontDb::explain_cover)).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Hint {
-    /// The face sets the bit for `c`'s block, or `c` is in no block with a bit.
-    Declared,
-    /// The face's ranges are all zero: it doesn't say.
-    Silent,
-    /// The face declares ranges and the block's bit is clear.
-    Denied,
 }
 
 pub(crate) fn hint(ranges: &[u32; 4], c: char) -> Hint {

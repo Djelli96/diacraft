@@ -10,11 +10,6 @@ use crate::format::Mix;
 use crate::panes::size_position::MAX_SHAPES;
 use crate::theme::Tokens;
 
-/// A preset: its words and its length in inches on paper.
-pub(super) struct Preset {
-    pub label: &'static str,
-    pub inches: f64,
-}
 
 /// The presets of a page in inches or feet (or any ruler that is not metric).
 pub(super) const IMPERIAL: [Preset; 6] = [
@@ -36,14 +31,11 @@ pub(super) const METRIC: [Preset; 6] = [
     Preset { label: "10 mm", inches: 0.393701 },
 ];
 
-/// The list a page whose ruler is in `unit` offers.
-pub(super) fn presets_for(unit: Unit) -> &'static [Preset; 6] {
-    if crate::operations_dialog::is_metric(unit) { &METRIC } else { &IMPERIAL }
+/// A preset: its words and its length in inches on paper.
+pub(super) struct Preset {
+    pub label: &'static str,
+    pub inches: f64,
 }
-
-/// A length on paper in millionths of an inch, as a whole number that compares.
-pub(super) fn micro(inches: f64) -> i64 {
-    if inches.is_finite() { (inches * 1.0e6).round() as i64 } else { 0 }
 }
 
 impl DiacraftApp {
@@ -62,6 +54,14 @@ impl DiacraftApp {
         let items: Vec<(String, serde_json::Value)> = list.iter().map(|p| (p.label.to_owned(), json!({"rounding": p.inches}))).collect();
         self.choice_list(ui, t, "Rounding presets", "pane.format.line.rounding.presets", shown, &items, "format.shape", enabled);
     }
+/// The list a page whose ruler is in `unit` offers.
+pub(super) fn presets_for(unit: Unit) -> &'static [Preset; 6] {
+    if crate::operations_dialog::is_metric(unit) { &METRIC } else { &IMPERIAL }
+}
+
+/// A length on paper in millionths of an inch, as a whole number that compares.
+pub(super) fn micro(inches: f64) -> i64 {
+    if inches.is_finite() { (inches * 1.0e6).round() as i64 } else { 0 }
 }
 
 #[cfg(test)]

@@ -15,6 +15,10 @@ DiaCraft remembers the drawings you open and save in its window, newest first, s
 
 Each row shows the file's name, its folder and when you last opened or saved it: the time for today, Yesterday, or the date. The times are your computer's local time. **More drawings** shows the whole list on the Open page. The **Favorites** tab beside Recent lists the drawings you keep there, by name. Opening a drawing again brings its row to the top of both lists.
 
+Choosing the row of the drawing you have open only closes the File view.
+
+Right-click a row for its menu: favourites, removing drawings from the list, clearing it, moving a file to the bin and opening a copy are in [Manage the list of recent drawings](topic:manage-the-recent-list).
+
 ## The Open page {#open-page}
 
 [Open](cmd:window.openView) ([Ctrl+O](key:Cmd+O)) opens the File view on its Open page. Its places are:
@@ -28,14 +32,27 @@ Each row shows the file's name, its folder and when you last opened or saved it:
 ## Use the keyboard {#keys}
 
 [Ctrl+O](key:Cmd+O) puts the focus on the newest drawing. [Down](key:Down) and [Up](key:Up) move from row to row, [Home](key:Home) and [End](key:End) go to the first and the last, and [Enter](key:Enter) opens the drawing. [Escape](key:Escape) leaves the File view.
+- **Copy path to clipboard** puts the file's full path on the clipboard as text.
+- **Add to Favorites** keeps the drawing under Favorites. On a favourite the row reads **Remove from Favorites**.
+- **Remove from list** takes the drawing off Recent and Favorites. The file is not touched.
+- **Clear non-favorite items** takes every drawing that is not a favourite off the list.
+- **Delete file** moves the file to the bin. See [Move a file to the bin](#delete).
+
+A row that cannot be used now is greyed, and its tip says why. What a row did is said at the bottom of the File view.
+
+## Favorites {#favorites}
+
+
+## Clear the list {#clear}
+
+**Clear non-favorite items** asks first. Choose **Clear** to take every drawing that is not a favourite off the list. Your favourites stay, and no file is deleted. This cannot be undone. **Cancel** and [Escape](key:Escape) keep the list as it is.
+
+## Move a file to the bin {#delete}
+
 
 ## A drawing that was moved or deleted {#moved}
 
 The list does not follow a file. DiaCraft does not look at the files while it shows the list, so a row stays as it was even when its file is gone. When you open such a row, DiaCraft says that the file is no longer in its folder and offers **Remove from list**. The file itself is never touched. Open the drawing from its new place to put that place on the list.
-
-Choosing the row of the drawing you have open only closes the File view.
-
-Right-click a row for its menu: favourites, removing drawings from the list, clearing it, moving a file to the bin and opening a copy are in [Manage the list of recent drawings](topic:manage-the-recent-list).
 
 ## What goes on the list {#what}
 

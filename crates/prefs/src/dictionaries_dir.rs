@@ -18,10 +18,6 @@ const FOLDER: &str = "dictionaries";
 /// The folder for the dictionaries the person adds, for settings opened at `location` with `probe`, `data` being the platform's data folder of DiaCraft. `None` for a run that
 /// keeps nothing, and for a platform that names no data folder.
 pub fn dictionaries_dir(location: &Location, probe: &Probe, data: Option<&Path>) -> Option<PathBuf> {
-    if (probe.env)(NO_PREFS).is_some() {
-        return None;
-    }
-    let portable = Portable { markers: <EnginePrefs as Settings>::PORTABLE_MARKERS, dir: <EnginePrefs as Settings>::PORTABLE_DIR };
     let resolved = paths::resolve(<EnginePrefs as Settings>::APP_ID, &portable, location, probe);
     match resolved.rule {
         Rule::Memory | Rule::Isolated(_) => None,

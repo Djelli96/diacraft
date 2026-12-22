@@ -70,13 +70,13 @@ pub mod class {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Classes;
 
+/// What was not kept of a process model.
+pub type Notes = notes::Notes<Classes>;
 impl notes::Classes for Classes {
     const ALL: &'static [&'static str] = &class::ALL;
     const INVALID: &'static str = class::BOUNDS_INVALID;
 }
 
-/// What was not kept of a process model.
-pub type Notes = notes::Notes<Classes>;
 
 /// A case that names an element by its id and what of it is meant: `f2: targetRef`, or the word alone for an element with no id.
 pub(crate) fn case(id: &str, word: &str) -> String {

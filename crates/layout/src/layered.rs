@@ -24,11 +24,6 @@ use crate::lanes::{Laid, lane};
 use crate::model::{Error, MAX_DUMMIES, Work, size};
 use crate::place::place_row;
 
-/// How many sweeps and passes a diagram of this many shapes and connectors gets: many for a small one, few for the largest.
-fn rounds(size: usize) -> usize {
-    (4_000_000 / (size as u64 + 1)).clamp(2, 24) as usize
-}
-
 /// Shapes and stand-ins, with the layer of each and the links from one layer to the next.
 struct Skeleton {
     /// The layer of each point: the shapes first, then the stand-ins.
@@ -47,6 +42,28 @@ struct Skeleton {
     down: Csr,
 }
 
+// ---- cycles and layers -------------------------------------------------------------------------------------------------
+
+/// The connectors with none pointing back.
+struct Acyclic {
+    /// Each turned if it pointed back along the walk, with none twice.
+    dag: Vec<(u32, u32)>,
+    /// For each connector given, its place in `dag` and whether it was turned.
+    of: Vec<(u32, bool)>,
+}
+
+/// Where a layer is along the flow.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Band {
+    /// The line its shapes are centred on.
+    pub middle: f64,
+    /// The middle of the space between it and the next layer.
+    pub after: f64,
+
+/// How many sweeps and passes a diagram of this many shapes and connectors gets: many for a small one, few for the largest.
+fn rounds(size: usize) -> usize {
+    (4_000_000 / (size as u64 + 1)).clamp(2, 24) as usize
+}
 /// Where each shape goes in the frame, `(across, along)` of its middle, and the lane of each connector. `rooms` is the room across the flow that the label of each connector asks for.
 pub(crate) fn flowchart(items: &[Item], edges: &[(u32, u32)], rooms: &[f64], gaps: (f64, f64), work: &mut Work) -> Result<Laid, Error> {
     let (gap_c, gap_m) = gaps;
@@ -85,16 +102,6 @@ pub(crate) fn flowchart(items: &[Item], edges: &[(u32, u32)], rooms: &[f64], gap
 /// `span / 2`, where the run of a connector over `span` layers holds `span - 1`). `None` for an empty run.
 pub(crate) fn room_of(count: u32) -> Option<usize> {
     (count as usize).div_ceil(2).checked_sub(1)
-}
-
-// ---- cycles and layers -------------------------------------------------------------------------------------------------
-
-/// The connectors with none pointing back.
-struct Acyclic {
-    /// Each turned if it pointed back along the walk, with none twice.
-    dag: Vec<(u32, u32)>,
-    /// For each connector given, its place in `dag` and whether it was turned.
-    of: Vec<(u32, bool)>,
 }
 
 /// The connectors, each turned if it pointed back along the walk, with none twice. A walk starts at the shapes nothing points at, in reading order, and then at
@@ -244,159 +251,9 @@ struct Order {
     lay: Vec<u32>,
     /// Where each layer starts in `lay`.
     start: Vec<usize>,
-    /// The place of each point in its layer.
-    pos: Vec<u32>,
-    scratch: Vec<(f64, u32, u32)>,
-    slots: Vec<u32>,
-}
-
-impl Order {
-    /// The layers in the order their points are across now.
     fn new(sk: &Skeleton) -> Order {
-        let nv = sk.layer.len();
-        let mut lay: Vec<u32> = (0..nv as u32).collect();
-        lay.sort_by(|&a, &b| sk.layer[a as usize].cmp(&sk.layer[b as usize]).then(sk.c0[a as usize].total_cmp(&sk.c0[b as usize])).then(a.cmp(&b)));
-        let mut start = vec![0_usize; sk.layers + 1];
-        for &l in &sk.layer {
-            start[l as usize + 1] += 1;
-        }
-        for i in 0..sk.layers {
-            start[i + 1] += start[i];
-        }
-        let mut order = Order { lay, start, pos: vec![0; nv], scratch: Vec::new(), slots: Vec::new() };
-        order.number();
-        order
-    }
-
-    /// The place of each point in its layer, from the lists.
-    fn number(&mut self) {
-        for w in self.start.windows(2) {
-            for (slot, &v) in self.lay[w[0]..w[1]].iter().enumerate() {
-                self.pos[v as usize] = slot as u32;
-            }
-        }
-    }
-
-    /// The sweeps: each down the layers and up them, the order kept for the fewest crossings. It stops after two sweeps that gain nothing, or at none.
     fn sweep(&mut self, sk: &Skeleton, rounds: usize) {
-        let mut tree = Vec::new();
-        let mut best = self.crossings(sk, &mut tree);
-        let mut best_lay = self.lay.clone();
-        let mut stalled = 0;
-        for _ in 0..rounds {
-            if best == 0 || stalled >= 2 {
-                break;
-            }
-            for l in 1..sk.layers {
-                self.arrange(sk, l, true);
-            }
-            for l in (0..sk.layers.saturating_sub(1)).rev() {
-                self.arrange(sk, l, false);
-            }
-            let now = self.crossings(sk, &mut tree);
-            if now < best {
-                (best, stalled) = (now, 0);
-                best_lay.clone_from(&self.lay);
-            } else {
-                stalled += 1;
-            }
-        }
-        self.lay = best_lay;
-        self.number();
-    }
-
-    /// Layer `l` put in the order of the mean places of its points' neighbours in the layer above (`above`) or below. A point with no such neighbour keeps its place.
-    fn arrange(&mut self, sk: &Skeleton, l: usize, above: bool) {
-        let (a, b) = (self.start[l], self.start[l + 1]);
-        self.scratch.clear();
-        self.slots.clear();
-        self.slots.resize(b - a, u32::MAX);
-        let rows = if above { &sk.up } else { &sk.down };
-        for (slot, &v) in self.lay[a..b].iter().enumerate() {
-            let (mut sum, mut count) = (0.0, 0_u32);
-            for &id in rows.row(v as usize) {
-                let link = sk.links[id as usize];
-                sum += f64::from(self.pos[(if above { link.0 } else { link.1 }) as usize]);
-                count += 1;
-            }
-            if count == 0 {
-                self.slots[slot] = v;
-            } else {
-                self.scratch.push((sum / f64::from(count), slot as u32, v));
-            }
-        }
-        self.scratch.sort_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)));
-        let mut moving = self.scratch.iter();
-        for (slot, taken) in self.slots.iter_mut().enumerate() {
-            if *taken == u32::MAX
-                && let Some(m) = moving.next()
-            {
-                *taken = m.2;
-            }
-            if let Some(&v) = self.lay.get(a + slot).filter(|_| *taken == u32::MAX) {
-                // Cannot happen (as many points move as have a slot to move to); the point keeps the place it had.
-                *taken = v;
-            }
-            self.lay[a + slot] = *taken;
-            self.pos[*taken as usize] = slot as u32;
-        }
-    }
-
-    /// The shapes of every layer in their order, the stand-ins left out.
     fn shapes(&self, real: usize) -> Layers {
-        let mut shapes = Layers { lay: Vec::with_capacity(real), start: vec![0] };
-        for w in self.start.windows(2) {
-            shapes.lay.extend(self.lay[w[0]..w[1]].iter().copied().filter(|&v| (v as usize) < real));
-            shapes.start.push(shapes.lay.len());
-        }
-        shapes
-    }
-
-    /// How many pairs of links between neighbouring layers cross: each pair counted with a tree of the places in the lower layer (a link crosses the ones before it
-    /// that end further along).
-    fn crossings(&self, sk: &Skeleton, tree: &mut Vec<u32>) -> u64 {
-        let mut total = 0_u64;
-        let mut ends: Vec<u32> = Vec::new();
-        for l in 0..sk.layers.saturating_sub(1) {
-            let width = self.start[l + 2] - self.start[l + 1];
-            tree.clear();
-            tree.resize(width + 1, 0);
-            let mut inserted = 0_u64;
-            for &u in &self.lay[self.start[l]..self.start[l + 1]] {
-                ends.clear();
-                ends.extend(sk.down.row(u as usize).iter().map(|&id| self.pos[sk.links[id as usize].1 as usize]));
-                ends.sort_unstable();
-                for &p in &ends {
-                    total += inserted - u64::from(prefix(tree, p as usize + 1));
-                }
-                for &p in &ends {
-                    add(tree, p as usize + 1);
-                    inserted += 1;
-                }
-            }
-        }
-        total
-    }
-}
-
-/// How many were added at places `1..=i` of the tree.
-fn prefix(tree: &[u32], mut i: usize) -> u32 {
-    let mut sum = 0;
-    while i > 0 {
-        sum += tree.get(i).copied().unwrap_or(0);
-        i &= i - 1;
-    }
-    sum
-}
-
-/// Adds one at place `i` of the tree.
-fn add(tree: &mut [u32], mut i: usize) {
-    while i < tree.len() {
-        tree[i] += 1;
-        i += i & i.wrapping_neg();
-    }
-}
-
 // ---- places across and along -----------------------------------------------------------------------------------------------
 
 /// The least distance between the middles of two points that are next to each other in a layer.
@@ -452,64 +309,12 @@ struct Layers {
 
 impl Layers {
     fn layer(&self, l: usize) -> &[u32] {
-        let (Some(&a), Some(&b)) = (self.start.get(l), self.start.get(l + 1)) else { return &[] };
-        self.lay.get(a..b).unwrap_or_default()
-    }
-}
-
-/// The vectors one layer's placing uses, kept between layers.
-#[derive(Default)]
 struct Row {
     want: Vec<f64>,
     weight: Vec<f64>,
     sep: Vec<f64>,
     out: Vec<f64>,
-}
-
-impl Row {
-    /// The shapes `members` of one layer moved as near as the order and the spaces allow to the mean place of their neighbours in the layer above (`above`) or below.
     fn relax(&mut self, sk: &Skeleton, members: &[u32], above: bool, gap: f64, x: &mut [f64]) {
-        self.want.clear();
-        self.weight.clear();
-        self.sep.clear();
-        let rows = if above { &sk.up } else { &sk.down };
-        for (i, &v) in members.iter().enumerate() {
-            let (mut pull, mut sum) = (0.0, 0.0);
-            for &id in rows.row(v as usize) {
-                let link = sk.links[id as usize];
-                let other = if above { link.0 } else { link.1 } as usize;
-                if other < sk.real {
-                    pull += link.2;
-                    sum += link.2 * x[other];
-                }
-            }
-            if pull > 0.0 {
-                self.want.push(sum / pull);
-                self.weight.push(pull);
-            } else {
-                self.want.push(x[v as usize]);
-                self.weight.push(1.0e-3);
-            }
-            if i > 0 {
-                self.sep.push(separation(sk, members[i - 1], v, gap));
-            }
-        }
-        self.out.clear();
-        self.out.resize(members.len(), 0.0);
-        place_row(&self.want, &self.weight, &self.sep, &mut self.out);
-        for (&v, &p) in members.iter().zip(&self.out) {
-            x[v as usize] = p;
-        }
-    }
-}
-
-/// Where a layer is along the flow.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct Band {
-    /// The line its shapes are centred on.
-    pub middle: f64,
-    /// The middle of the space between it and the next layer.
-    pub after: f64,
 }
 
 /// Where each layer is along the flow: it is as thick as its thickest shape, with the space between layers.

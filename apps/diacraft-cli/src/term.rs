@@ -18,58 +18,12 @@ use std::io::{self, IsTerminal, Write};
 
 use anstream::AutoStream;
 use anstyle::{AnsiColor, Color, Style};
-
-/// What `--color` says.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum When {
-    /// The environment and the stream decide.
-    #[default]
-    Auto,
-    Always,
-    Never,
-}
-
-impl When {
-    /// The words `--color` takes, in the order the help lists them.
-    pub const WORDS: [&'static str; 3] = ["auto", "always", "never"];
-
-    /// The choice a word names: exactly, in lower case.
-    pub fn of(word: &str) -> Option<When> {
-        match word {
-            "auto" => Some(When::Auto),
-            "always" => Some(When::Always),
-            "never" => Some(When::Never),
-            _ => None,
-        }
-    }
-}
-
-/// The two streams a person reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stream {
-    Out,
-    Err,
-}
-
-impl Stream {
-    pub fn is_terminal(self) -> bool {
-        match self {
-            Stream::Out => io::stdout().is_terminal(),
-            Stream::Err => io::stderr().is_terminal(),
-        }
-    }
-
-    /// The width of the terminal this stream is, in columns; `None` when it is not a terminal or does not say.
-    pub fn columns(self) -> Option<usize> {
-        let size = match self {
-            Stream::Out => terminal_size::terminal_size_of(io::stdout()),
-            Stream::Err => terminal_size::terminal_size_of(io::stderr()),
-        };
-        size.map(|(width, _)| usize::from(width.0)).filter(|&columns| columns > 0)
-    }
-}
-
 /// Whether to colour, by the rules in the module's text. `var` reads an environment variable (`None`: not set, or not text).
+/// The widest the page is wrapped to, however wide the terminal: a line much longer than this is hard to read.
+const WIDEST: usize = 120;
+/// The narrowest it is wrapped to: below this a line cannot hold a few words, and the terminal wraps what is left.
+const NARROWEST: usize = 40;
+
 pub fn colours(when: When, var: &dyn Fn(&str) -> Option<String>, is_terminal: bool) -> bool {
     match when {
         When::Always => return true,
@@ -103,11 +57,6 @@ pub fn colours_for(when: When, stream: Stream) -> bool {
     colours(when, &|name| std::env::var(name).ok(), stream.is_terminal())
 }
 
-/// The widest the page is wrapped to, however wide the terminal: a line much longer than this is hard to read.
-const WIDEST: usize = 120;
-/// The narrowest it is wrapped to: below this a line cannot hold a few words, and the terminal wraps what is left.
-const NARROWEST: usize = 40;
-
 /// The width the help page is wrapped to on `stream`: the terminal's, kept between [`NARROWEST`] and [`WIDEST`]; `None` for what is not a terminal, which is not wrapped.
 pub fn page_width(stream: Stream) -> Option<usize> {
     clamp_width(stream.columns())
@@ -116,16 +65,6 @@ pub fn page_width(stream: Stream) -> Option<usize> {
 /// The width the page is wrapped to for a terminal of `columns`: kept between [`NARROWEST`] and [`WIDEST`].
 fn clamp_width(columns: Option<usize>) -> Option<usize> {
     columns.map(|columns| columns.clamp(NARROWEST, WIDEST))
-}
-
-/// What is shown in the help and the messages: headings, the names a person types, the places they fill in, and a failure.
-pub struct Palette;
-
-impl Palette {
-    pub const HEADING: Style = Style::new().bold().fg_color(Some(Color::Ansi(AnsiColor::Green)));
-    pub const LITERAL: Style = Style::new().bold().fg_color(Some(Color::Ansi(AnsiColor::Cyan)));
-    pub const PLACEHOLDER: Style = Style::new().fg_color(Some(Color::Ansi(AnsiColor::Cyan)));
-    pub const ERROR: Style = Style::new().bold().fg_color(Some(Color::Ansi(AnsiColor::Red)));
 }
 
 /// Writes `text` to `stream`, in colour or with every escape stripped, ignoring failure: these streams are for people, and a closed one has nobody left. Not `print!`, which

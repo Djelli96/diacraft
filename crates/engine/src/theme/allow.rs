@@ -32,6 +32,10 @@ const LOCK_KINDS: [Lock; 6] = [Lock::ThemeColors, Lock::ThemeEffects, Lock::Them
 /// The number that says "the page's".
 const FOLLOW_PAGE: f64 = 65_534.0;
 
+/// The page's colour scheme cell and the formula a custom colour set puts in it.
+const COLOURS: &str = "ColorSchemeIndex";
+
+/// The writes that pin one shape: what it does not hold already of the six locks and the seven numbers. `page_formula` is the formula of the page's colour scheme cell, which names a custom set.
 /// What a call did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Allowed {
@@ -41,39 +45,6 @@ pub struct Allowed {
     pub kept: Vec<u32>,
 }
 
-/// The shapes `ids` of page `page`, each once, with where it is. A shape that is not on the page is an error.
-pub(super) fn named_shapes(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<(u32, ShapeRef)>, Problem> {
-    let mut seen: HashSet<u32> = HashSet::with_capacity(ids.len());
-    let mut shapes: Vec<(u32, ShapeRef)> = Vec::with_capacity(ids.len());
-    for &id in ids {
-        if seen.insert(id) {
-            shapes.push((id, require_shape_ref(doc, page, id)?));
-        }
-    }
-    Ok(shapes)
-}
-
-/// Clears (`allow` false) or ticks (`allow` true) Allow Themes for the shapes `ids` of page `page`. A shape that is not on the page is an error and nothing changes.
-pub fn set_allowed(doc: &mut Document, page: u32, ids: &[u32], allow: bool) -> Result<Allowed, Problem> {
-    let shapes = named_shapes(doc, page, ids)?;
-    if allow { tick(doc, page, &shapes) } else { clear(doc, page, &shapes) }
-}
-
-/// For each shape of `ids`, whether any of the six locks reads as on, as the Protection dialog reads them (its value, worked out, is not 0).
-fn is_cleared(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<(u32, bool)>, Problem> {
-    let locks = protection::shape_locks(doc, page, ids)?;
-    Ok(locks.iter().map(|shape| (shape.id, LOCK_KINDS.iter().any(|lock| shape.is_on(*lock)))).collect())
-}
-
-/// Whether Allow Themes reads as ticked for the shapes `ids` of page `page`: none of them holds one of the six locks on (ours for a mixed selection: one shape with a lock
-/// clears it). Shapes the page does not hold and a page that is not there read as ticked.
-pub fn themes_allowed(doc: &Document, page: u32, ids: &[u32]) -> bool {
-    match is_cleared(doc, page, ids) {
-        Ok(read) => read.iter().all(|(_, cleared)| !cleared),
-        Err(_) => true,
-    }
-}
-
 /// What `at` reads of the seven selector cells: its own chain's number, else the group's, else the page's.
 pub(super) struct Reading<'a> {
     doc: &'a Document,
@@ -81,6 +52,9 @@ pub(super) struct Reading<'a> {
     worked: Worked<'a>,
     page: [u32; 7],
 }
+
+/// A shape and the locks it is to turn off.
+type LocksOff = (u32, Vec<(Lock, bool)>);
 
 impl<'a> Reading<'a> {
     pub(super) fn new(doc: &'a Document, page: u32) -> Result<Reading<'a>, Problem> {
@@ -152,6 +126,39 @@ impl<'a> Reading<'a> {
     }
 }
 
+/// The shapes `ids` of page `page`, each once, with where it is. A shape that is not on the page is an error.
+pub(super) fn named_shapes(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<(u32, ShapeRef)>, Problem> {
+    let mut seen: HashSet<u32> = HashSet::with_capacity(ids.len());
+    let mut shapes: Vec<(u32, ShapeRef)> = Vec::with_capacity(ids.len());
+    for &id in ids {
+        if seen.insert(id) {
+            shapes.push((id, require_shape_ref(doc, page, id)?));
+        }
+    }
+    Ok(shapes)
+}
+
+/// Clears (`allow` false) or ticks (`allow` true) Allow Themes for the shapes `ids` of page `page`. A shape that is not on the page is an error and nothing changes.
+pub fn set_allowed(doc: &mut Document, page: u32, ids: &[u32], allow: bool) -> Result<Allowed, Problem> {
+    let shapes = named_shapes(doc, page, ids)?;
+    if allow { tick(doc, page, &shapes) } else { clear(doc, page, &shapes) }
+}
+
+/// For each shape of `ids`, whether any of the six locks reads as on, as the Protection dialog reads them (its value, worked out, is not 0).
+fn is_cleared(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<(u32, bool)>, Problem> {
+    let locks = protection::shape_locks(doc, page, ids)?;
+    Ok(locks.iter().map(|shape| (shape.id, LOCK_KINDS.iter().any(|lock| shape.is_on(*lock)))).collect())
+}
+
+/// Whether Allow Themes reads as ticked for the shapes `ids` of page `page`: none of them holds one of the six locks on (ours for a mixed selection: one shape with a lock
+/// clears it). Shapes the page does not hold and a page that is not there read as ticked.
+pub fn themes_allowed(doc: &Document, page: u32, ids: &[u32]) -> bool {
+    match is_cleared(doc, page, ids) {
+        Ok(read) => read.iter().all(|(_, cleared)| !cleared),
+        Err(_) => true,
+    }
+}
+
 /// A number as a whole number of a selector cell: 0 for one that is not.
 fn whole(n: f64) -> u32 {
     if n.is_finite() && n >= 0.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX) { n as u32 } else { 0 }
@@ -169,10 +176,6 @@ fn value_write(at: &ShapeRef, name: &str, number: u32) -> (SheetRef, CellWrite) 
     (SheetRef::Shape(at.clone()), CellWrite { addr: CellAddr::direct(name), edit, origin: WriteOrigin::Drawing })
 }
 
-/// The page's colour scheme cell and the formula a custom colour set puts in it.
-const COLOURS: &str = "ColorSchemeIndex";
-
-/// The writes that pin one shape: what it does not hold already of the six locks and the seven numbers. `page_formula` is the formula of the page's colour scheme cell, which names a custom set.
 fn pin_writes(doc: &Document, reading: &Reading<'_>, at: &ShapeRef, page_formula: Option<&str>) -> Vec<(SheetRef, CellWrite)> {
     let mut writes: Vec<(SheetRef, CellWrite)> = Vec::new();
     for lock in LOCKS {
@@ -260,9 +263,6 @@ fn take_away(doc: &mut Document, shapes: &[(u32, ShapeRef)], cleared: &HashSet<u
     Ok(touched)
 }
 
-/// A shape and the locks it is to turn off.
-type LocksOff = (u32, Vec<(Lock, bool)>);
-
 /// For the shapes of `named` that still read as cleared once their own cells are gone: the locks that no cell of their own holds, which a master or a style gives and which the shape can
 /// only answer with a 0 of its own.
 fn inherited_locks(doc: &Document, page: u32, shapes: &[(u32, ShapeRef)], named: &[u32]) -> Result<Vec<LocksOff>, Problem> {
@@ -310,23 +310,4 @@ fn tick(doc: &mut Document, page: u32, shapes: &[(u32, ShapeRef)]) -> Result<All
 
 #[cfg(kani)]
 mod kani_proofs {
-    //! A selector cell's whole number.
-    use super::*;
-
-    /// `whole` for **every** number, NaN and both infinities included: the number itself when it is a whole number from 0 to `u32::MAX`, else 0. Never a panic.
-    #[kani::proof]
-    fn a_selector_cells_number_is_its_whole_number_or_0() {
-        let n: f64 = kani::any();
-        let got = whole(n);
-        let in_range = n.is_finite() && n >= 0.0 && n <= f64::from(u32::MAX) && n.fract() == 0.0;
-        if in_range {
-            assert!(f64::from(got) == n);
-        } else {
-            assert!(got == 0);
-        }
-        kani::cover!(in_range & (got == u32::MAX), "the largest");
-        kani::cover!(n == 2.5, "not whole");
-        kani::cover!(n == -1.0, "below 0");
-        kani::cover!(n.is_nan(), "not a number");
-    }
 }

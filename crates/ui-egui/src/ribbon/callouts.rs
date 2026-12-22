@@ -53,9 +53,6 @@ pub struct CalloutTile {
     pub texture: Option<TextureHandle>,
 }
 
-/// What the style of the callout selected was asked of: the drawing, its revision, the page and the shape.
-type Asked = (u64, u64, u32, u32);
-
 /// What the window keeps of the gallery: the tiles, made for the screen's scale, and what the tile of the callout selected is.
 #[derive(Default)]
 pub struct CalloutsState {
@@ -66,13 +63,19 @@ pub struct CalloutsState {
     selected: Option<(Asked, Option<String>)>,
 }
 
-/// The picture of the tile `style` at `ppi` pixels to an inch as a texture of `ctx`.
-fn picture(ctx: &Context, style: &'static CalloutStyle, ppi: f64) -> Option<TextureHandle> {
-    let picture = preview(style, ppi).ok()?;
-    // The paper is opaque, so the straight bytes are the premultiplied ones.
-    let image = ColorImage::from_rgba_premultiplied([picture.width as usize, picture.height as usize], &picture.rgba);
-    Some(ctx.load_texture(format!("callout-tile-{}-{}", style.id, picture.width), image, TextureOptions::LINEAR))
-}
+/// What a tile is drawn with.
+#[derive(Clone, Copy)]
+struct Look {
+    id: &'static str,
+    name: &'static str,
+    texture: Option<egui::TextureId>,
+    size: egui::Vec2,
+    /// Whether it is the tile of the callout selected.
+    current: bool,
+    enabled: bool,
+/// What the style of the callout selected was asked of: the drawing, its revision, the page and the shape.
+type Asked = (u64, u64, u32, u32);
+
 
 impl CalloutsState {
     /// Makes the pictures when there are none, and the designs' again when the screen's scale changed.
@@ -117,16 +120,13 @@ impl DiacraftApp {
     }
 }
 
-/// What a tile is drawn with.
-#[derive(Clone, Copy)]
-struct Look {
-    id: &'static str,
-    name: &'static str,
-    texture: Option<egui::TextureId>,
-    size: egui::Vec2,
-    /// Whether it is the tile of the callout selected.
-    current: bool,
-    enabled: bool,
+/// The picture of the tile `style` at `ppi` pixels to an inch as a texture of `ctx`.
+fn picture(ctx: &Context, style: &'static CalloutStyle, ppi: f64) -> Option<TextureHandle> {
+    let picture = preview(style, ppi).ok()?;
+    // The paper is opaque, so the straight bytes are the premultiplied ones.
+    let image = ColorImage::from_rgba_premultiplied([picture.width as usize, picture.height as usize], &picture.rgba);
+    Some(ctx.load_texture(format!("callout-tile-{}-{}", style.id, picture.width), image, TextureOptions::LINEAR))
+}
 }
 
 fn tile(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, look: Look) {

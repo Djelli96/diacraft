@@ -31,6 +31,36 @@ pub const SAMPLE_W: f32 = 84.0;
 const LIGHTNESS: [f32; 5] = [0.88, 0.72, 0.55, 0.40, 0.26];
 const SATURATION: f32 = 0.65;
 
+/// The marks and gaps of line patterns 2 to 23, in multiples of the weight.
+const DASHES: [&[f32]; 22] = [
+    &[7.0, 5.0],
+    &[0.0, 5.0],
+    &[7.0, 5.0, 0.0, 5.0],
+    &[7.0, 5.0, 0.0, 5.0, 0.0, 5.0],
+    &[7.0, 5.0, 7.0, 5.0, 0.0, 5.0],
+    &[19.0, 5.0, 7.0, 5.0],
+    &[19.0, 5.0, 7.0, 5.0, 7.0, 5.0],
+    &[3.0, 3.0],
+    &[0.0, 3.0],
+    &[3.0, 3.0, 0.0, 3.0],
+    &[3.0, 3.0, 0.0, 3.0, 0.0, 3.0],
+    &[3.0, 3.0, 3.0, 3.0, 0.0, 3.0],
+    &[9.0, 3.0, 3.0, 3.0],
+    &[9.0, 3.0, 3.0, 3.0, 3.0, 3.0],
+    &[15.0, 9.0],
+    &[0.0, 9.0],
+    &[15.0, 9.0, 0.0, 9.0],
+    &[15.0, 9.0, 0.0, 9.0, 0.0, 9.0],
+    &[15.0, 9.0, 15.0, 9.0, 0.0, 9.0],
+    &[39.0, 9.0, 15.0, 9.0],
+    &[39.0, 9.0, 15.0, 9.0, 15.0, 9.0],
+    &[1.0, 2.0],
+];
+
+
+/// The most a list of named sizes is tall before it scrolls, in points.
+const SIZES_HEIGHT: f32 = 300.0;
+
 fn hsl(h: f32, s: f32, l: f32) -> Rgb {
     let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
     let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
@@ -325,32 +355,6 @@ pub fn is_current(app: &DiacraftApp, item: &Ctl) -> bool {
     }
 }
 
-/// The marks and gaps of line patterns 2 to 23, in multiples of the weight.
-const DASHES: [&[f32]; 22] = [
-    &[7.0, 5.0],
-    &[0.0, 5.0],
-    &[7.0, 5.0, 0.0, 5.0],
-    &[7.0, 5.0, 0.0, 5.0, 0.0, 5.0],
-    &[7.0, 5.0, 7.0, 5.0, 0.0, 5.0],
-    &[19.0, 5.0, 7.0, 5.0],
-    &[19.0, 5.0, 7.0, 5.0, 7.0, 5.0],
-    &[3.0, 3.0],
-    &[0.0, 3.0],
-    &[3.0, 3.0, 0.0, 3.0],
-    &[3.0, 3.0, 0.0, 3.0, 0.0, 3.0],
-    &[3.0, 3.0, 3.0, 3.0, 0.0, 3.0],
-    &[9.0, 3.0, 3.0, 3.0],
-    &[9.0, 3.0, 3.0, 3.0, 3.0, 3.0],
-    &[15.0, 9.0],
-    &[0.0, 9.0],
-    &[15.0, 9.0, 0.0, 9.0],
-    &[15.0, 9.0, 0.0, 9.0, 0.0, 9.0],
-    &[15.0, 9.0, 15.0, 9.0, 0.0, 9.0],
-    &[39.0, 9.0, 15.0, 9.0],
-    &[39.0, 9.0, 15.0, 9.0, 15.0, 9.0],
-    &[1.0, 2.0],
-];
-
 /// Paints a menu row's sample in `rect`, in the icon colours.
 pub fn paint_sample(painter: &Painter, rect: Rect, sample: Sample, t: &Tokens, enabled: bool) {
     let ink = if enabled { t.icon_ink } else { t.icon_ink_disabled };
@@ -423,10 +427,6 @@ fn paint_ends(painter: &Painter, rect: Rect, (begin, end): (u8, u8), t: &Tokens,
 
 /// The width of the Size menu's list of named sizes, in points.
 pub const SIZES_WIDTH: f32 = 230.0;
-
-/// The most a list of named sizes is tall before it scrolls, in points.
-const SIZES_HEIGHT: f32 = 300.0;
-
 /// The inside of the Size menu above its fixed rows: the named sizes of `page.presets`, in their groups, with the one the page has marked. A press
 /// sends `page.size` with the size's id. **The sizes and their groups are the engine's** (`draw::paper::SIZES`), and the dimensions shown are
 /// the portrait ones on paper (inches, or millimetres for the metric groups).

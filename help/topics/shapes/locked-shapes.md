@@ -9,6 +9,36 @@ A drawing or a stencil can lock a shape against some changes. Each lock stops on
 
 The locks stop changes that you make with the drawing window, the ribbon, the panes and a program that drives DiaCraft. They do not stop a change that you type in the ShapeSheet. Locks against moving are in [Shapes locked against moving](topic:shapes-that-do-not-move).
 
+## Set the locks {#dialog}
+
+1. Turn on the Developer tab in the Options dialog, if it is not shown.
+2. Select the shapes to protect.
+3. On the Developer tab, in the Shape Design group, choose [Protection](ctl:ShapeProtection).
+4. Tick the locks you want, and clear the ones you do not want. **All** ticks every box, and **None** clears every box.
+5. Choose **OK**.
+
+
+## The boxes {#boxes}
+
+| Box | What the lock guards |
+|---|---|
+| Width, Height, Aspect ratio | The size of the shape, or its proportions when you resize it |
+| X position, Y position | Moving the shape left and right, or up and down |
+| Begin point, End point | The ends of a line or a connector |
+| Text, Format | Editing the shape's text, and changing its line, fill and text format |
+| From selection | Selecting the shape |
+| From deletion | Deleting the shape |
+| From group formatting | The format of a group reaching this part of it |
+| From replacement | Swapping the shape for another one |
+| From theme colors, From theme effects, From theme fonts, From theme connectors, From theme index | A theme changing the shape |
+
+A drawing or a stencil can hold more locks than the dialog shows, such as locks against cropping, editing the points of a shape and editing a group. The dialog leaves them as they are. The ShapeSheet shows all of them, in its Protection section.
+
+
+- A group moves all its parts. Select the whole group and drag it: a locked part goes with it. In an organization chart, drag the position, not one of its parts.
+- The layout of an organization chart places its positions, even when they are locked.
+- A shape in a container follows the container that you move.
+
 ## Size {#size}
 
 - A shape locked in width keeps its width when you drag its handles or type a size in Size & Position. Its height changes.

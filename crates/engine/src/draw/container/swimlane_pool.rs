@@ -13,6 +13,9 @@ use crate::draw::ties::{IN_CONTAINER, IN_LIST, LIST_MEMBERS, MEMBERS, Ties};
 use crate::stencil::container::Side;
 use crate::stencil::swimlane::{pool_frame_shape, pool_lane_shape, pool_list_shape};
 
+/// The shapes a pool has beside its lanes: the frame and the list.
+const PARTS: u32 = 2;
+
 /// A pool to make. Every length is in drawing units, y up.
 #[derive(Clone, Debug)]
 pub(crate) struct Pool<'a> {
@@ -30,9 +33,6 @@ pub(crate) struct Pool<'a> {
     /// The drawing units to a paper inch.
     pub(crate) inch: f64,
 }
-
-/// The shapes a pool has beside its lanes: the frame and the list.
-const PARTS: u32 = 2;
 
 /// The shapes of `pool` with the `ID`s from `first` on, the hindmost first. `None` when there are not so many `ID`s.
 pub(crate) fn shapes(pool: &Pool<'_>, first: u32) -> Option<(Vec<Shape>, Created)> {

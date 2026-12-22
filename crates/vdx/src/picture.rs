@@ -11,6 +11,9 @@ use crate::error::Error;
 use crate::reader::Reader;
 use crate::report::{BINARY_INVALID, PICTURE_LEFT_OUT};
 
+/// The attributes of a picture that mean the same in the model, whatever its bytes are.
+const KEPT: [&str; 7] = ["ShowAsIcon", "ObjectWidth", "ObjectHeight", "MappingMode", "ExtentX", "ExtentY", "CompressionLevel"];
+
 /// What a file's first bytes say it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -76,26 +79,6 @@ impl Kind {
             Kind::EnhancedMetafile | Kind::WindowsMetafile => ("emf", "image/x-emf"),
         }
     }
-}
-
-/// The attributes of a picture that mean the same in the model, whatever its bytes are.
-const KEPT: [&str; 7] = ["ShowAsIcon", "ObjectWidth", "ObjectHeight", "MappingMode", "ExtentX", "ExtentY", "CompressionLevel"];
-
-/// The pieces of text an element holds, which are one text.
-pub(crate) fn pieces(el: &El) -> impl Iterator<Item = &str> + Clone {
-    el.children.iter().filter_map(|node| match node {
-        Node::Text(text) | Node::CData(text) => Some(text.as_str()),
-        _ => None,
-    })
-}
-
-/// Whether a picture's words name another kind of file than `kind`. Either metafile word over the other metafile is not one: the files of the format's own
-/// application do it.
-fn misnamed(kind: Kind, foreign_type: Option<&str>, compression: Option<&str>) -> bool {
-    if kind.is_metafile() {
-        return foreign_type == Some("Bitmap");
-    }
-    matches!(foreign_type, Some("MetaFile" | "EnhMetaFile")) || compression.is_some_and(|word| word != kind.compression().unwrap_or("None"))
 }
 
 impl Reader<'_> {
@@ -170,6 +153,23 @@ impl Reader<'_> {
         let media = Media { part, content_type: Arc::from(content_type), bytes };
         Ok(Some(ForeignData { attrs, picture: Some(Arc::new(media)), ..ForeignData::default() }))
     }
+}
+
+/// The pieces of text an element holds, which are one text.
+pub(crate) fn pieces(el: &El) -> impl Iterator<Item = &str> + Clone {
+    el.children.iter().filter_map(|node| match node {
+        Node::Text(text) | Node::CData(text) => Some(text.as_str()),
+        _ => None,
+    })
+}
+
+/// Whether a picture's words name another kind of file than `kind`. Either metafile word over the other metafile is not one: the files of the format's own
+/// application do it.
+fn misnamed(kind: Kind, foreign_type: Option<&str>, compression: Option<&str>) -> bool {
+    if kind.is_metafile() {
+        return foreign_type == Some("Bitmap");
+    }
+    matches!(foreign_type, Some("MetaFile" | "EnhMetaFile")) || compression.is_some_and(|word| word != kind.compression().unwrap_or("None"))
 }
 
 #[cfg(test)]

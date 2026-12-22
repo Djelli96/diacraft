@@ -75,21 +75,6 @@ pub(super) enum GoesOn {
     Straight,
 }
 
-/// The way a piece runs at `t`, as a unit vector: that of a place a little way along where the curve stands still at `t`.
-fn along(piece: &PathSeg, t: f64) -> Option<Vec2> {
-    let way = match piece {
-        PathSeg::Line(l) => l.p1 - l.p0,
-        PathSeg::Quad(q) => q.deriv().eval(t).to_vec2(),
-        PathSeg::Cubic(c) => c.deriv().eval(t).to_vec2(),
-    };
-    let unit = |w: Vec2| Some(w / w.hypot()).filter(|u| u.is_finite());
-    if way.hypot() > SHORTEST {
-        return unit(way);
-    }
-    let (a, b) = if t < 0.5 { (t, t + 0.01) } else { (t - 0.01, t) };
-    unit(piece.eval(b) - piece.eval(a))
-}
-
 impl Segment {
     pub fn is_straight(&self) -> bool {
         self.bend == Bend::Straight
@@ -171,6 +156,21 @@ impl Segment {
             }
         }
     }
+/// The way a piece runs at `t`, as a unit vector: that of a place a little way along where the curve stands still at `t`.
+fn along(piece: &PathSeg, t: f64) -> Option<Vec2> {
+    let way = match piece {
+        PathSeg::Line(l) => l.p1 - l.p0,
+        PathSeg::Quad(q) => q.deriv().eval(t).to_vec2(),
+        PathSeg::Cubic(c) => c.deriv().eval(t).to_vec2(),
+    };
+    let unit = |w: Vec2| Some(w / w.hypot()).filter(|u| u.is_finite());
+    if way.hypot() > SHORTEST {
+        return unit(way);
+    }
+    let (a, b) = if t < 0.5 { (t, t + 0.01) } else { (t - 0.01, t) };
+    unit(piece.eval(b) - piece.eval(a))
+}
+
 }
 
 /// One over the radius of the circle that fits a curve whose first and second derivatives are `d` and `dd`.

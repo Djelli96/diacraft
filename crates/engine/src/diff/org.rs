@@ -16,15 +16,6 @@ use super::{Item, Kind, MarkStyle, OtherAt, PageRef, Walk};
 use crate::check::meter::Stop;
 use crate::draw::relayout::org::{self, Chart};
 
-/// The text of the Shape Data row `row` of a position, of its own or through its master.
-fn data_of(doc: &Document, chart: &Chart, id: u32, row: &str) -> Option<String> {
-    let at = chart.position(id)?.at.clone();
-    let found = diacraft_doc::Resolver::new(doc)
-        .resolve(&SheetRef::Shape(at), &diacraft_doc::CellAddr::in_row("Property", None, diacraft_doc::RowKey::name(row), "Value"))?;
-    let text = found.value.cell?.value.as_ref()?.text().to_owned();
-    (!text.is_empty()).then_some(text)
-}
-
 impl<'d> Walk<'d> {
     /// The positions of two drawings compared: the pages in this drawing's order, then the pages only the other holds.
     pub(crate) fn run_org(&self) -> Result<(), Stop> {
@@ -222,4 +213,13 @@ impl<'d> Walk<'d> {
         }
         Ok(())
     }
+/// The text of the Shape Data row `row` of a position, of its own or through its master.
+fn data_of(doc: &Document, chart: &Chart, id: u32, row: &str) -> Option<String> {
+    let at = chart.position(id)?.at.clone();
+    let found = diacraft_doc::Resolver::new(doc)
+        .resolve(&SheetRef::Shape(at), &diacraft_doc::CellAddr::in_row("Property", None, diacraft_doc::RowKey::name(row), "Value"))?;
+    let text = found.value.cell?.value.as_ref()?.text().to_owned();
+    (!text.is_empty()).then_some(text)
+}
+
 }

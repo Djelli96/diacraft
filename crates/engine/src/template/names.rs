@@ -56,6 +56,19 @@ pub struct StencilNames {
     pub cut: bool,
 }
 
+/// What `file.open` opens for a drawing, and what it tells of the list.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DrawingStencils {
+    /// The built-in stencils to open, in the order the Shapes window lists them, each once.
+    pub ids: Vec<&'static str>,
+    /// How many entries of the list named something else (see [`StencilNames::ignored`]).
+    pub ignored: usize,
+    /// Whether the list named more than was looked at (see [`StencilNames::cut`]).
+    pub cut: bool,
+    /// Whether the drawing holds a list that names stencils, and the stencils are its list's.
+    pub listed: bool,
+}
+
 impl StencilNames {
     /// The built-in stencils a template with this list opens: the ones it names, or, when it names stencils and none of them can be opened (a template
     /// made for stencils this app does not have), the stencils a new session has and not an empty Shapes window. An empty list opens none.
@@ -163,19 +176,6 @@ pub fn stencils_of_masters(doc: &Document) -> Vec<&'static str> {
         }
     }
     stencil::stencils().iter().map(|s| s.id).filter(|id| found.contains(id)).collect()
-}
-
-/// What `file.open` opens for a drawing, and what it tells of the list.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct DrawingStencils {
-    /// The built-in stencils to open, in the order the Shapes window lists them, each once.
-    pub ids: Vec<&'static str>,
-    /// How many entries of the list named something else (see [`StencilNames::ignored`]).
-    pub ignored: usize,
-    /// Whether the list named more than was looked at (see [`StencilNames::cut`]).
-    pub cut: bool,
-    /// Whether the drawing holds a list that names stencils, and the stencils are its list's.
-    pub listed: bool,
 }
 
 /// The built-in stencils a drawing opens with: **exactly the ones its list names** when it has one that names a stencil that can be opened (the same rules as a template's, [`StencilNames`]),

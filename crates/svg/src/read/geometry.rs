@@ -11,13 +11,6 @@ use super::values::{Measure, bounded, length, numbers};
 
 /// The control points' share of a quarter circle's radius.
 const KAPPA: f64 = 0.552_284_749_830_793_4;
-/// A chord no longer than this is a point.
-const MIN_CHORD: f64 = 1.0e-9;
-/// A radius no longer than this makes an arc a line (the parser of arcs takes it so).
-const MIN_RADIUS: f64 = 1.0e-4;
-/// The largest radius an arc may be given, as a share of the tolerance it is flattened with: it holds an arc to about a hundred curves.
-const MOST_RADII_PER_TOLERANCE: f64 = 1.0e12;
-
 /// How many path segments may still be made.
 pub(super) struct Segments {
     pub used: u64,
@@ -30,41 +23,9 @@ impl Segments {
     }
 
     pub(super) fn take(&mut self, n: u64) -> Result<(), ReadError> {
-        self.used = self.used.saturating_add(n);
-        if self.used > self.max {
-            return Err(ReadError::TooLarge { what: "path segments", limit: self.max });
-        }
-        Ok(())
-    }
-}
-
 /// A path being built, with every segment counted and every coordinate held to what a drawing may.
 pub(super) struct Pen<'s> {
-    pub path: BezPath,
-    segments: &'s mut Segments,
-    element: &'static str,
-}
-
-impl<'s> Pen<'s> {
     pub(super) fn new(segments: &'s mut Segments, element: &'static str) -> Pen<'s> {
-        Pen { path: BezPath::new(), segments, element }
-    }
-
-    fn check(&self, points: &[Point]) -> Result<(), ReadError> {
-        if points.iter().all(|p| bounded(p.x).is_some() && bounded(p.y).is_some()) {
-            Ok(())
-        } else {
-            Err(ReadError::Malformed { element: self.element, what: "a coordinate too large to draw" })
-        }
-    }
-
-    fn push(&mut self, el: PathEl, points: &[Point]) -> Result<(), ReadError> {
-        self.check(points)?;
-        self.segments.take(1)?;
-        self.path.push(el);
-        Ok(())
-    }
-
     pub(super) fn move_to(&mut self, p: Point) -> Result<(), ReadError> {
         self.push(PathEl::MoveTo(p), &[p])
     }
@@ -82,35 +43,7 @@ impl<'s> Pen<'s> {
     }
 
     pub(super) fn close(&mut self) -> Result<(), ReadError> {
-        self.push(PathEl::ClosePath, &[])
-    }
-
-    /// An elliptical arc from `from` to `to` as curves, as the SVG implementation notes define it (the radii made larger when too small).
     fn arc(&mut self, from: Point, to: Point, radii: Vec2, turn: f64, flags: (bool, bool), tolerance: f64) -> Result<(), ReadError> {
-        if from == to {
-            return Ok(());
-        }
-        let (rx, ry) = (radii.x.abs(), radii.y.abs());
-        if (to - from).hypot() < MIN_CHORD || rx < MIN_RADIUS || ry < MIN_RADIUS {
-            return self.line_to(to);
-        }
-        let svg = SvgArc { from, to, radii: Vec2::new(rx, ry), x_rotation: (turn % 360.0).to_radians(), large_arc: flags.0, sweep: flags.1 };
-        let Some(arc) = Arc::from_svg_arc(&svg) else { return self.line_to(to) };
-        let reach = arc.radii.x.max(arc.radii.y);
-        if !(reach.is_finite() && reach <= MOST_RADII_PER_TOLERANCE) {
-            return Err(ReadError::Malformed { element: self.element, what: "an arc too large to draw" });
-        }
-        let tolerance = tolerance.max(reach / MOST_RADII_PER_TOLERANCE).max(1.0e-9);
-        let mut pieces = arc.append_iter(tolerance);
-        // The curves end at the arc's own end, so the last is put on `to` exactly.
-        let mut next = pieces.next();
-        while let Some(PathEl::CurveTo(a, b, p)) = next {
-            next = pieces.next();
-            self.curve_to(a, b, if next.is_none() { to } else { p })?;
-        }
-        Ok(())
-    }
-}
 
 /// Where a path's data stands between commands.
 #[derive(Default)]
@@ -125,6 +58,16 @@ struct State {
     closed: bool,
 }
 
+/// A basic shape: its outline and, for a circle or an ellipse, its centre and radii.
+pub(super) struct Outline {
+    pub path: BezPath,
+    pub ellipse: Option<(Point, f64, f64)>,
+}
+
+pub(super) struct Frame {
+    pub(super) fn x(&self) -> Measure {
+    pub(super) fn y(&self) -> Measure {
+    pub(super) fn diagonal(&self) -> Measure {
 fn reflect(pen: Point, last: Option<Point>) -> Point {
     last.map_or(pen, |p| Point::new(2.0 * pen.x - p.x, 2.0 * pen.y - p.y))
 }
@@ -205,35 +148,6 @@ pub(super) fn path_data(d: &str, tolerance: f64, segments: &mut Segments) -> Res
         command(&mut pen, &mut state, segment, tolerance)?;
     }
     Ok(pen.path)
-}
-
-/// A basic shape: its outline and, for a circle or an ellipse, its centre and radii.
-pub(super) struct Outline {
-    pub path: BezPath,
-    pub ellipse: Option<(Point, f64, f64)>,
-}
-
-/// What an element's lengths are measured against: the viewport and the letter size.
-#[derive(Clone, Copy)]
-pub(super) struct Frame {
-    pub width: f64,
-    pub height: f64,
-    pub font_size: f64,
-}
-
-impl Frame {
-    pub(super) fn x(&self) -> Measure {
-        Measure { percent_of: self.width, font_size: self.font_size }
-    }
-
-    pub(super) fn y(&self) -> Measure {
-        Measure { percent_of: self.height, font_size: self.font_size }
-    }
-
-    /// What a radius or a line width in percent is of.
-    pub(super) fn diagonal(&self) -> Measure {
-        Measure { percent_of: self.width.hypot(self.height) / std::f64::consts::SQRT_2, font_size: self.font_size }
-    }
 }
 
 /// A length attribute of `el`, `absent` when it has none.

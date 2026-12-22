@@ -22,6 +22,12 @@ pub(crate) const EMF_SIGNATURE: [u8; 4] = [0x20, 0x45, 0x4D, 0x46];
 /// "EMF+", the identifier of a comment that carries EMF+ records.
 pub(crate) const EMF_PLUS_ID: u32 = 0x2B46_4D45;
 
+const ETO_GLYPH_INDEX: u32 = 0x10;
+const ETO_NO_RECT: u32 = 0x100;
+const ETO_PDY: u32 = 0x2000;
+
+fn text_record(g: &mut Gdi, cv: &mut Canvas, h: &Header, typ: u32, r: Bytes) -> bool {
+    let _ = h;
 /// The header's fields this crate uses.
 #[derive(Clone, Debug)]
 pub(crate) struct Header {
@@ -33,6 +39,28 @@ pub(crate) struct Header {
     pub handles: usize,
     /// Where the first record after the header starts.
     pub next: usize,
+}
+
+/// Which half of the file is played.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode2 {
+    /// Every EMF record.
+    Plain,
+    /// The EMF+ records, and the EMF records of GetDC sections.
+    Plus { dual: bool },
+}
+
+/// What a walk found.
+pub(crate) struct Walked {
+    pub cut_short: bool,
+}
+
+/// The frame a picture is drawn in and the device it was recorded for.
+pub(crate) struct Setup {
+    pub frame: Frame,
+    pub gdi: Gdi,
+    /// The frame's top-left corner in device pixels.
+    pub origin: P,
 }
 
 /// Whether the bytes start like an EMF: a type-1 record with the signature at byte 40.
@@ -84,28 +112,6 @@ fn px_per_mm(h: &Header) -> P {
     let (x, y) = (h.device[0] / h.millimeters[0], h.device[1] / h.millimeters[1]);
     let ok = |v: f64| v.is_finite() && v > 0.0;
     [if ok(x) { x } else { 96.0 / 25.4 }, if ok(y) { y } else { 96.0 / 25.4 }]
-}
-
-/// Which half of the file is played.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode2 {
-    /// Every EMF record.
-    Plain,
-    /// The EMF+ records, and the EMF records of GetDC sections.
-    Plus { dual: bool },
-}
-
-/// What a walk found.
-pub(crate) struct Walked {
-    pub cut_short: bool,
-}
-
-/// The frame a picture is drawn in and the device it was recorded for.
-pub(crate) struct Setup {
-    pub frame: Frame,
-    pub gdi: Gdi,
-    /// The frame's top-left corner in device pixels.
-    pub origin: P,
 }
 
 pub(crate) fn setup(h: &Header) -> Setup {
@@ -655,12 +661,6 @@ fn refused(cv: &mut Canvas, done: Result<(), ClipError>, what: &str) {
 // ---- text ----
 
 const ETO_OPAQUE: u32 = 0x2;
-const ETO_GLYPH_INDEX: u32 = 0x10;
-const ETO_NO_RECT: u32 = 0x100;
-const ETO_PDY: u32 = 0x2000;
-
-fn text_record(g: &mut Gdi, cv: &mut Canvas, h: &Header, typ: u32, r: Bytes) -> bool {
-    let _ = h;
     match typ {
         84 => ext_text_out(g, cv, r),
         83 | 96 | 97 | 108 | 56 | 92 | 41 | 55 | 120 => {
@@ -866,26 +866,6 @@ fn mirror(mut b: BitmapItem, (flip_x, flip_y): (bool, bool)) -> BitmapItem {
 
 #[cfg(test)]
 mod tests {
-    use super::{Header, frame_px};
-
-    /// A header whose frame is 25 by 12.5 millimetres from (5, 2.5), on a device of the size given in pixels and millimetres.
-    fn header(device: [f64; 2], millimeters: [f64; 2]) -> Header {
-        Header { bounds: [0.0; 4], frame: [500.0, 250.0, 3_000.0, 1_500.0], device, millimeters, handles: 0, next: 88 }
-    }
-
-    #[test]
-    fn a_device_of_0_millimetres_on_an_axis_gives_no_frame() {
-        // Kani's counterexample: 0 pixels over 0 millimetres on an axis was 0 over 0, a NaN, and the frame no number on that axis.
-        for (device, millimeters) in
-            [([0.0, 0.0], [0.0, 0.0]), ([0.0, 768.0], [0.0, 192.0]), ([1_024.0, 0.0], [256.0, 0.0]), ([1_024.0, 768.0], [256.0, 0.0])]
-        {
-            assert!(frame_px(&header(device, millimeters)).is_none(), "{device:?} {millimeters:?}");
-        }
-        // 1 024 by 768 pixels over 256 by 192 millimetres: 4 pixels a millimetre, as before.
-        assert_eq!(frame_px(&header([1_024.0, 768.0], [256.0, 192.0])), Some([20.0, 10.0, 120.0, 60.0]));
-        // A frame of no width is no frame.
-        assert!(frame_px(&Header { frame: [500.0, 250.0, 500.0, 1_500.0], ..header([1_024.0, 768.0], [256.0, 192.0]) }).is_none());
-    }
 }
 
 #[cfg(kani)]

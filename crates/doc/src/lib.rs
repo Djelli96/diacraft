@@ -90,6 +90,12 @@ pub use comments::{
     Comment, CommentAuthor, CommentError, Comments, MAX_COMMENT_AUTHORS, MAX_COMMENT_TEXT_BYTES, MAX_COMMENTS, MAX_COMMENTS_TEXT_BYTES, NewComment,
 };
 pub use diacraft_data::{DIACRAFT_URN, DIACRAFT_VERSION, DataChild, PAGE_BREAKS_CHILD};
+    Issue, MAX_EXPRESSION_BYTES, MAX_ISSUES, MAX_RULE_SETS, MAX_RULES, MAX_VALIDATION_TEXT_BYTES, Properties, Rule, RuleSet, Validation,
+    ValidationError,
+};
+pub use value::{Reading, Value, ValueKind};
+pub use window_flags::{WindowFlags, with_drawing_window};
+pub use write::{CellEdit, CellWrite, WriteOrigin, WriteOutcome};
 pub use diacraft_formula::Formula;
 pub use document::{ColorEntry, DocProps, Document, FaceName};
 pub use name::{CellName, SectionName};
@@ -107,6 +113,8 @@ pub use part::{Connect, Connects, Master, Page, SchemeId, Style, Theme};
 pub use places::{Counted, cell_names, cells_changed, owner_places_after, owner_places_after_where, places_as_new};
 pub use raw::{Passthrough, Placed, RawAttrs, RawElement, RawNode};
 pub use resolve::{
+    Digest, Stamp, stamp_all, stamp_cells, stamp_row, stamp_rows_named, stamp_section, stamp_sections, stamp_text_group, stamp_text_row,
+};
     DefaultSpec, EffectiveRow, INSTANCE_ANSWERED_CALLS, Located, MAX_STYLE_STEPS, MasterStep, Member, Rebind, Resolved, Resolver, ResolverStats,
     RowShape, Source, Warnings, resolve,
 };
@@ -125,20 +133,12 @@ pub use sheet_ref::{Owner, ShapeRef, SheetRef};
 pub use snap_words::{MAX_SNAP_ANGLES_READ, SnapWords, is_other_namespace, namespace_attribute};
 pub use splitmix::splitmix64;
 pub use stamp::{
-    Digest, Stamp, stamp_all, stamp_cells, stamp_row, stamp_rows_named, stamp_section, stamp_sections, stamp_text_group, stamp_text_row,
-};
 pub use theme_data::{
     BevelEntry, CameraEntry, ColourVariant, EffectEntry, FillEntry, FillProps, FillToRect, FontProps, GlowEntry, GradientEntry, GradientKind,
     LightRigEntry, LineEntry, LineEx, MAX_THEME_ENTRIES, MAX_THEME_MODIFIERS, MAX_THEME_STOPS, ReflectionEntry, Rotation3d, Scene3dEntry,
     ShadowEntry, Shape3dEntry, SketchEntry, StyleLists, StyleVariant, ThemeBase, ThemeColour, ThemeEntries, ThemeStop, VarStyle,
 };
 pub use validation::{
-    Issue, MAX_EXPRESSION_BYTES, MAX_ISSUES, MAX_RULE_SETS, MAX_RULES, MAX_VALIDATION_TEXT_BYTES, Properties, Rule, RuleSet, Validation,
-    ValidationError,
-};
-pub use value::{Reading, Value, ValueKind};
-pub use window_flags::{WindowFlags, with_drawing_window};
-pub use write::{CellEdit, CellWrite, WriteOrigin, WriteOutcome};
 
 // The caps of a document. Each is a project rule, not a number from a spec or a file: gives
 // the nesting depth (200) and nothing for pages, masters, styles or shapes, so the others are ours and the sample-file run of M2's Task 5

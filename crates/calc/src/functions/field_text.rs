@@ -1,0 +1,173 @@
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use diacraft_color::{FIXED_PALETTE, Rgba};
+use diacraft_doc::{CellAddr, Document, Resolver, RowKey, ShapeRef, SheetRef, Source, Text, TextPart};
+use diacraft_units::{Quantity, Unit};
+use jiff::SignedDuration;
+use jiff::civil::DateTime;
+
+use crate::eval::Clock;
+
+/// The most distinct fields of one inherited text that [`inherited_parts`] works out for a shape (as many as a shape holds, the engine's `MAX_FIELDS`): a field past them
+/// shows the master's characters.
+
+/// What a reader of cells works out for a cell it asks of: the cell's value when the reader works it out on its shape in place of reading it as saved
+pub type Worker<'w> = &'w mut dyn FnMut(&SheetRef, &CellAddr) -> Option<Value>;
+
+pub fn field_text(value: &Value, picture: &str, language: Option<&str>) -> Option<String> {
+    let subject = match value {
+        Value::Text(text) => Subject::Text(text.to_string()),
+        Value::Number(q) if q.unit == Unit::Date => Subject::Date(q.stored),
+        // A length in the drawing's default unit (a cell that no `U` says the unit of) shows in inches, which is what the drawing unit is (ours).
+        Value::Number(q) if q.unit == Unit::DrawingDefault => Subject::Number(Quantity::new(q.stored, Unit::Inch)),
+        Value::Number(q) => Subject::Number(*q),
+        Value::Currency { amount, .. } => Subject::Number(Quantity::new(*amount, Unit::Unitless)),
+        _ => return None,
+    };
+    let picture = picture.trim();
+    if picture.is_empty() {
+        return match subject {
+            Subject::Text(text) => Some(text),
+            Subject::Number(q) => Some(format_number(q.stored)),
+            Subject::Date(_) => None,
+        };
+    }
+    let marks = language.map_or(Locale::EN_US, Locale::of_tag);
+    picture::format(&subject, picture, Cast::NONE, marks).ok()
+}
+
+/// The value a field shows, for a row whose `Type` is `type_cell`: **a `Type` 5 (date) row whose value is a plain number with no unit is a date serial** (days since 1899-12-30),
+/// and any other value is itself.
+    match value {
+        Value::Number(q) if type_cell == Some(DATE_TYPE) && q.unit == Unit::Unitless => Value::date(q.stored),
+        other => other,
+    }
+}
+
+/// A field whose value is a colour shows the number that names the colour in the drawing: 0 to 23 for the fixed palette,
+/// else the `IX` of the entry of the `Colors` list that holds it (the first, where more than one does). Any other value is itself, and so is a colour
+/// that no number names, which has no text.
+pub fn colour_as_number(doc: &Document, value: Value) -> Value {
+    let Value::Color(rgb) = value else { return value };
+    let same = |c: Rgba| (c.r, c.g, c.b) == (rgb.r, rgb.g, rgb.b);
+    let fixed = FIXED_PALETTE.iter().position(|c| same(*c)).and_then(|n| u32::try_from(n).ok());
+    // An entry of the list below 24 names nothing: those numbers are the fixed palette's.
+    let held = || doc.colors.iter().find(|e| e.ix > 23 && Rgba::from_hex(&e.rgb).is_some_and(same)).map(|e| e.ix);
+    fixed.or_else(held).map_or(Value::Color(rgb), |n| Value::num(f64::from(n)))
+}
+
+/// The address of cell `cell` of the `Field` row `ix`.
+fn field_addr(ix: u32, cell: &str) -> CellAddr {
+    CellAddr::in_row("Field", None, RowKey::Ix(ix), cell)
+}
+
+/// A cell's saved value, found by inheritance, as its `V` and `U` hold it, and whether the sheet asked holds it; `None` for a cell with no value saved on the way to it, and for
+/// one whose last evaluation failed (`E`).
+fn saved<'a>(res: &Resolver<'a>, sheet: &SheetRef, addr: &CellAddr) -> Option<(&'a str, Option<&'a str>, bool)> {
+    let found = res.resolve(sheet, addr)?;
+    let cell = found.value.cell?;
+    if cell.error.is_some() {
+        return None;
+    }
+    let held = cell.value.as_ref()?;
+    Some((held.text(), cell.unit.as_deref(), found.value.source == Source::Local))
+}
+/// when no value is saved, and when the value has no text: the caller shows the master's characters.
+pub fn saved_field_text(res: &Resolver<'_>, at: &ShapeRef, ix: u32, language: Option<&str>) -> Option<String> {
+    saved_field_text_with(res, at, ix, language, &mut |_, _| None)
+}
+
+/// [`saved_field_text`] for a reader that **works the cells out that follow a call that answers for the shape**: where `worked` gives the
+/// value of the row's `Value` cell, that value is the shape's own answer, as a value the shape holds is, and not the master's cache.
+    let sheet = SheetRef::Shape(at.clone());
+    let value_addr = field_addr(ix, "Value");
+    let (value, own_value) = match worked(&sheet, &value_addr) {
+        Some(answer) => (answer, true),
+        None => {
+            let (value, unit, own_value) = saved(res, &sheet, &value_addr)?;
+            (decode(value, unit, None), own_value)
+        }
+    };
+    let format = saved(res, &sheet, &field_addr(ix, "Format"));
+    let kind = saved(res, &sheet, &field_addr(ix, "Type"));
+    if !(own_value || format.is_some_and(|f| f.2) || kind.is_some_and(|k| k.2)) {
+        return None;
+    }
+    // The picture is the text `Format` holds: one that looks like a number (`0.0`) is a picture, and no number.
+    let picture = format.map_or("", |f| f.0);
+    let held = colour_as_number(res.document(), as_field_value(value, type_cell));
+    field_text(&held, picture, language)
+}
+
+/// **The parts of a master's text as the shape `at` that inherits them shows them**: each field shows the shape's own row ([`saved_field_text`]), and the
+pub fn inherited_parts<'p>(res: &Resolver<'_>, at: &ShapeRef, parts: &'p [TextPart]) -> Cow<'p, [TextPart]> {
+    inherited_parts_with(res, at, parts, &mut |_, _| None)
+}
+
+/// [`inherited_parts`] through a reader that works out the cells a field's value follows ([`saved_field_text_with`]).
+    if !parts.iter().any(|p| matches!(p, TextPart::Fld { .. })) {
+        return Cow::Borrowed(parts);
+    }
+    let language = res.document().props.language.clone();
+    let mut done: HashMap<u32, Option<Arc<str>>> = HashMap::new();
+    let mut out: Option<Vec<TextPart>> = None;
+    for (n, part) in parts.iter().enumerate() {
+        let TextPart::Fld { ix, text } = part else { continue };
+        let shown = match done.get(ix) {
+            Some(known) => known.clone(),
+            None if done.len() < MAX_INHERITED_FIELDS => {
+                let made = saved_field_text_with(res, at, *ix, language.as_deref(), &mut *worked).map(Arc::<str>::from);
+                done.insert(*ix, made.clone());
+                made
+            }
+            None => None,
+        };
+        let Some(shown) = shown.filter(|s| s.as_ref() != text.as_ref()) else { continue };
+        let parts_out = out.get_or_insert_with(|| parts.to_vec());
+        if let Some(TextPart::Fld { text: slot, .. }) = parts_out.get_mut(n) {
+            *slot = shown;
+        }
+    }
+    out.map_or(Cow::Borrowed(parts), Cow::Owned)
+}
+
+/// [`inherited_parts`] for the whole `Text` of a master that the shape `at` shows: the master's own `Text` when no field shows other characters, and otherwise one made for the shape,
+/// with the master's ODF data.
+pub fn inherited_text(res: &Resolver<'_>, at: &ShapeRef, master: &Arc<Text>) -> Arc<Text> {
+    inherited_text_with(res, at, master, &mut |_, _| None)
+}
+
+pub fn inherited_text_with(res: &Resolver<'_>, at: &ShapeRef, master: &Arc<Text>, worked: Worker<'_>) -> Arc<Text> {
+    match inherited_parts_with(res, at, &master.parts, worked) {
+        Cow::Borrowed(_) => Arc::clone(master),
+        Cow::Owned(parts) => Arc::new(Text { parts, ext: master.ext.clone() }),
+    }
+}
+
+/// What `FIELDPICTURE(code)` gives: the text a `Format` cell holds for a field picture code. Empty for a code that names none.
+pub fn field_picture(code: u32) -> String {
+    picture::field_picture(code)
+}
+
+/// The date and time of `unix_seconds` (since 1970, UTC) on the UTC calendar; `None` past the years the calendar holds.
+fn utc_datetime(unix_seconds: i64) -> Option<DateTime> {
+    let at = jiff::Timestamp::from_second(unix_seconds).ok()?;
+    Some(jiff::tz::TimeZone::UTC.to_datetime(at))
+}
+
+/// The clock of a wall time given as seconds since 1970 (UTC) and the machine's offset from UTC in seconds: what `NOW()` reads. `now` is `None` past the years the calendar holds.
+pub fn clock_at(unix_seconds: i64, utc_offset_seconds: i32) -> Clock {
+    let now = utc_datetime(unix_seconds).and_then(|dt| dt.checked_add(SignedDuration::from_secs(i64::from(utc_offset_seconds))).ok());
+    Clock { now, utc_offset_seconds }
+}
+
+/// `unix_seconds` as the `YYYY-MM-DDThh:mm:ssZ` text the core properties hold their dates in (`created`, `modified`, `lastPrinted`); `None` past the years the calendar holds.
+pub fn utc_iso(unix_seconds: i64) -> Option<String> {
+    let iso = serial_to_iso(datetime_to_serial(utc_datetime(unix_seconds)?))?;
+    Some(format!("{iso}Z"))
+}
+
+#[cfg(test)]

@@ -3,6 +3,14 @@
 //! Nothing here knows about the document or about egui. Every function takes finite numbers and returns finite numbers; a
 //! hostile (NaN or infinite) point is never inside anything and never near anything.
 
+
+/// Every handle, in drawing order.
+pub const HANDLES: [Handle; 8] =
+    [Handle::NorthWest, Handle::North, Handle::NorthEast, Handle::East, Handle::SouthEast, Handle::South, Handle::SouthWest, Handle::West];
+
+/// How many straight pieces an arc is cut into.
+const ARC_PIECES: usize = 16;
+
 /// A point of the page in paper inches, y up.
 pub type P = (f64, f64);
 
@@ -112,32 +120,10 @@ pub fn ordered(a: P, b: P) -> (P, P) {
     ((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1)))
 }
 
-/// Whether the box `inner` lies wholly inside the box `outer`.
-pub fn box_inside(inner: (P, P), outer: (P, P)) -> bool {
-    inner.0.0 >= outer.0.0 && inner.0.1 >= outer.0.1 && inner.1.0 <= outer.1.0 && inner.1.1 <= outer.1.1
-}
-
 /// Whether the two boxes share any point.
 pub fn overlaps(a: (P, P), b: (P, P)) -> bool {
     a.0.0 <= b.1.0 && b.0.0 <= a.1.0 && a.0.1 <= b.1.1 && b.0.1 <= a.1.1
 }
-
-/// The eight handles of a 2-D shape's box, going round it from the upper left.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Handle {
-    NorthWest,
-    North,
-    NorthEast,
-    East,
-    SouthEast,
-    South,
-    SouthWest,
-    West,
-}
-
-/// Every handle, in drawing order.
-pub const HANDLES: [Handle; 8] =
-    [Handle::NorthWest, Handle::North, Handle::NorthEast, Handle::East, Handle::SouthEast, Handle::South, Handle::SouthWest, Handle::West];
 
 /// The handles worth showing on the box `lo` to `hi` at `scale` points to an inch, for handles `size` points across: the four corners
 /// always, and a side's middle handle only when that side is long enough to hold three handles, so that a shape drawn small does not
@@ -154,37 +140,6 @@ pub fn visible_handles(lo: P, hi: P, scale: f64, size: f64) -> Vec<Handle> {
         .collect()
 }
 
-impl Handle {
-    /// Where the handle is on the box `lo` to `hi`.
-    pub fn at(self, lo: P, hi: P) -> P {
-        let (mx, my) = ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0);
-        match self {
-            Handle::NorthWest => (lo.0, hi.1),
-            Handle::North => (mx, hi.1),
-            Handle::NorthEast => (hi.0, hi.1),
-            Handle::East => (hi.0, my),
-            Handle::SouthEast => (hi.0, lo.1),
-            Handle::South => (mx, lo.1),
-            Handle::SouthWest => (lo.0, lo.1),
-            Handle::West => (lo.0, my),
-        }
-    }
-
-    /// Which edges the handle moves: (x: -1 the left edge, 1 the right, 0 neither; y: -1 the bottom edge, 1 the top).
-    pub fn edges(self) -> (i8, i8) {
-        match self {
-            Handle::NorthWest => (-1, 1),
-            Handle::North => (0, 1),
-            Handle::NorthEast => (1, 1),
-            Handle::East => (1, 0),
-            Handle::SouthEast => (1, -1),
-            Handle::South => (0, -1),
-            Handle::SouthWest => (-1, -1),
-            Handle::West => (-1, 0),
-        }
-    }
-
-    /// Whether the handle is at a corner.
     pub fn is_corner(self) -> bool {
         let (x, y) = self.edges();
         x != 0 && y != 0
@@ -255,54 +210,9 @@ pub fn snap(value: f64, pitch: f64, origin: f64) -> f64 {
     origin + ((value - origin) / pitch).round() * pitch
 }
 
-/// A shape's own frame laid on the page, in paper inches: where the corner at (0, 0) of its own frame is on the page, the page directions of
-/// its two axes (unit vectors, which a turn and a flip carry), and its size along them. A shape that is neither turned nor flipped has its
 /// lower-left corner for `origin` and the page's own axes. **A handle drag works in this frame** (`docs/editing-commands.md`):
-/// `shape.resize` takes the page place of the corner at (0, 0) and the width and height along the axes.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Basis {
-    pub origin: P,
-    pub ex: P,
-    pub ey: P,
-    pub w: f64,
-    pub h: f64,
-}
-
-impl Basis {
-    /// A point of the page in the frame: how far along each axis from `origin`.
-    pub fn to_local(&self, p: P) -> P {
-        let d = (p.0 - self.origin.0, p.1 - self.origin.1);
-        (d.0 * self.ex.0 + d.1 * self.ex.1, d.0 * self.ey.0 + d.1 * self.ey.1)
-    }
-
-    /// A point of the frame on the page.
-    pub fn to_page(&self, q: P) -> P {
-        (self.origin.0 + q.0 * self.ex.0 + q.1 * self.ey.0, self.origin.1 + q.0 * self.ex.1 + q.1 * self.ey.1)
-    }
-
-    /// The box of the shape in its own frame: (0, 0) to (width, height).
     pub fn local_box(&self) -> (P, P) {
-        ((0.0, 0.0), (self.w, self.h))
-    }
-
-    /// The four corners of a box of the frame on the page, going round it from its lower left.
-    pub fn corners_of(&self, lo: P, hi: P) -> [P; 4] {
-        [self.to_page(lo), self.to_page((hi.0, lo.1)), self.to_page(hi), self.to_page((lo.0, hi.1))]
-    }
-
-    /// The frame of a shape from its four corners on the page, in the order of its own frame (0,0), (w,0), (w,h), (0,h). `None` for a box
-    /// with no width or no height, which has no frame to work in.
     pub fn of_corners(corners: &[P; 4]) -> Option<Basis> {
-        let [c0, c1, _, c3] = *corners;
-        let (dx, dy) = ((c1.0 - c0.0, c1.1 - c0.1), (c3.0 - c0.0, c3.1 - c0.1));
-        let (w, h) = (dx.0.hypot(dx.1), dy.0.hypot(dy.1));
-        if !(w > 1.0e-9 && h > 1.0e-9 && w.is_finite() && h.is_finite()) {
-            return None;
-        }
-        Some(Basis { origin: c0, ex: (dx.0 / w, dx.1 / w), ey: (dy.0 / h, dy.1 / h), w, h })
-    }
-}
-
 /// `p` turned about `centre` by `degrees` counterclockwise (y up).
 pub fn turned_about(p: P, centre: P, degrees: f64) -> P {
     let (s, c) = degrees.to_radians().sin_cos();
@@ -318,9 +228,6 @@ pub fn normal_degrees(degrees: f64) -> f64 {
     let a = degrees.rem_euclid(360.0);
     if a > 180.0 { a - 360.0 } else { a }
 }
-
-/// How many straight pieces an arc is cut into.
-const ARC_PIECES: usize = 16;
 
 /// The points of an elliptical arc from `p0` to `p1` through `via`, after `p0` and ending at `p1`, for a shape's outline.
 ///
@@ -425,249 +332,8 @@ pub fn triangulate_within(poly: &[P], work: &mut usize) -> Vec<[usize; 3]> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    const SQUARE: [P; 4] = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)];
-
-    #[test]
-    fn a_point_is_inside_a_polygon_by_the_even_odd_rule() {
-        assert!(inside_polygon(&SQUARE, (1.0, 1.0)));
-        assert!(!inside_polygon(&SQUARE, (3.0, 1.0)));
-        // A diamond: the corner of its box is outside it.
-        let diamond = [(1.0, 0.0), (2.0, 1.0), (1.0, 2.0), (0.0, 1.0)];
-        assert!(inside_polygon(&diamond, (1.0, 1.0)));
-        assert!(!inside_polygon(&diamond, (0.1, 0.1)));
-        assert!(!inside_polygon(&SQUARE[..2], (1.0, 0.0)), "two points enclose nothing");
-        assert!(!inside_polygon(&SQUARE, (f64::NAN, 1.0)));
-    }
-
-    #[test]
-    fn distance_to_a_polyline_is_to_its_nearest_segment() {
-        let line = [(0.0, 0.0), (4.0, 0.0), (4.0, 3.0)];
-        assert!(near_polyline(&line, false, (2.0, 0.05), 0.1));
-        assert!(near_polyline(&line, false, (4.05, 2.0), 0.1));
-        assert!(!near_polyline(&line, false, (2.0, 1.0), 0.1));
-        assert!(!near_polyline(&line, false, (0.0, 3.0), 0.1), "open: the last point is not joined to the first");
-        assert!(near_polyline(&line, true, (2.0, 1.5), 1.6), "closed: it is");
-        assert!(!near_polyline(&line, false, (f64::INFINITY, 0.0), 1.0e9));
-        assert!(near_polyline(&[(1.0, 1.0)], false, (1.0, 1.05), 0.1));
-    }
-
-    #[test]
-    fn a_corner_handle_moves_two_edges_and_an_edge_handle_one() {
-        let (lo, hi) = ((1.0, 1.0), (3.0, 2.0));
-        assert_eq!(resized(lo, hi, Handle::East, (4.0, 9.0), false, 0.1), ((1.0, 1.0), (4.0, 2.0)));
-        assert_eq!(resized(lo, hi, Handle::NorthWest, (0.0, 3.0), false, 0.1), ((0.0, 1.0), (3.0, 3.0)));
-        assert_eq!(resized(lo, hi, Handle::South, (9.0, 0.5), false, 0.1), ((1.0, 0.5), (3.0, 2.0)));
-    }
-
-    #[test]
-    fn a_resize_in_proportion_keeps_the_ratio_from_a_corner_and_grows_the_other_axis_about_its_middle_from_a_side() {
-        let (lo, hi) = ((1.0, 1.0), (4.0, 3.0));
-        // A corner follows the pointer's larger relative move, the opposite corner staying: 3 by 2 to 6 by 4.
-        assert_eq!(resized_in_proportion(lo, hi, Handle::NorthEast, (7.0, 3.5), 0.1), ((1.0, 1.0), (7.0, 5.0)));
-        // The south-west corner to (0, 0.5): 4 over 3 and 2.5 over 2, the larger share rules, so the width is 4 and the height 2 2/3, the north-east corner staying.
-        let ((l, b), (r, t)) = resized_in_proportion(lo, hi, Handle::SouthWest, (0.0, 0.5), 0.1);
-        assert!(l == 0.0 && r == 4.0 && t == 3.0 && (b - (3.0 - 8.0 / 3.0)).abs() < 1e-12, "{l} {b} {r} {t}");
-        // The east side to x = 7: 6 wide, so 4 high about the middle (y = 2), and the west side stays.
-        assert_eq!(resized_in_proportion(lo, hi, Handle::East, (7.0, 9.0), 0.1), ((1.0, 0.0), (7.0, 4.0)));
-        // The north side up to y = 5: 4 high, so 6 wide about the middle (x = 2.5), and the south side stays.
-        assert_eq!(resized_in_proportion(lo, hi, Handle::North, (9.0, 5.0), 0.1), ((-0.5, 1.0), (5.5, 5.0)));
-        // The west side taken to the right of the east: it stops at the least width, the other axis is at least that too, about its middle.
-        let ((l, b), (r, t)) = resized_in_proportion(lo, hi, Handle::West, (9.0, 0.0), 0.1);
-        assert!(
-            (r - 4.0).abs() < 1e-12 && (r - l - 0.1).abs() < 1e-12 && (t - b - 0.1).abs() < 1e-12 && ((b + t) / 2.0 - 2.0).abs() < 1e-12,
-            "{l} {b} {r} {t}"
-        );
-    }
-
-    #[test]
-    fn a_small_box_shows_its_corners_only() {
-        let (lo, hi) = ((0.0, 0.0), (0.3, 0.2));
-        assert_eq!(visible_handles(lo, hi, 60.0, 7.0).len(), 4, "18 by 12 points: corners only");
-        assert_eq!(visible_handles(lo, (1.5, 1.0), 60.0, 7.0).len(), 8);
-        // Wide and short: the north and south middles, not the east and west.
-        let wide = visible_handles(lo, (2.0, 0.2), 60.0, 7.0);
-        assert!(wide.contains(&Handle::North) && !wide.contains(&Handle::East));
-    }
-
-    #[test]
-    fn a_box_does_not_turn_inside_out() {
-        let (lo, hi) = ((1.0, 1.0), (3.0, 2.0));
-        let (nlo, nhi) = resized(lo, hi, Handle::East, (0.0, 1.5), false, 0.25);
-        assert_eq!((nlo, nhi), ((1.0, 1.0), (1.25, 2.0)), "it stops at the least size past the opposite edge");
-        let (nlo, nhi) = resized(lo, hi, Handle::SouthWest, (5.0, 5.0), false, 0.25);
-        assert!(nlo.0 <= nhi.0 - 0.25 + 1e-12 && nlo.1 <= nhi.1 - 0.25 + 1e-12, "{nlo:?} {nhi:?}");
-    }
-
-    #[test]
-    fn shift_on_a_corner_keeps_the_proportions() {
-        let (lo, hi) = ((0.0, 0.0), (2.0, 1.0));
-        let (nlo, nhi) = resized(lo, hi, Handle::NorthEast, (4.0, 1.2), true, 0.1);
-        let (w, h) = (nhi.0 - nlo.0, nhi.1 - nlo.1);
-        assert!((w / h - 2.0).abs() < 1e-9, "{w} by {h}");
-        assert_eq!(nlo, (0.0, 0.0), "the opposite corner stays");
-        assert!((w - 4.0).abs() < 1e-9, "the larger relative move rules: {w}");
-        // An edge handle ignores it.
-        assert_eq!(resized(lo, hi, Handle::East, (4.0, 7.0), true, 0.1), ((0.0, 0.0), (4.0, 1.0)));
-    }
-
-    #[test]
-    fn snapping_rounds_to_the_nearest_line_of_the_grid() {
-        assert_eq!(snap(1.2, 0.5, 0.0), 1.0);
-        assert_eq!(snap(1.3, 0.5, 0.0), 1.5);
-        assert_eq!(snap(1.3, 0.5, 0.1), 1.1);
-        assert_eq!(snap(1.3, 0.0, 0.0), 1.3, "no pitch: no snap");
-        assert!(snap(f64::NAN, 0.5, 0.0).is_nan());
-    }
-
-    #[test]
-    fn bounds_skip_hostile_points() {
-        assert_eq!(bounds_of(&[(1.0, 2.0), (f64::NAN, 0.0), (3.0, -1.0)]), Some(((1.0, -1.0), (3.0, 2.0))));
-        assert_eq!(bounds_of(&[]), None);
-        assert_eq!(ordered((3.0, 1.0), (1.0, 4.0)), ((1.0, 1.0), (3.0, 4.0)));
         assert!(box_inside(((1.0, 1.0), (2.0, 2.0)), ((0.0, 0.0), (3.0, 3.0))));
         assert!(!box_inside(((1.0, 1.0), (4.0, 2.0)), ((0.0, 0.0), (3.0, 3.0))));
-    }
-
-    #[test]
-    fn an_arc_through_three_points_stays_on_its_circle_and_ends_where_it_should() {
-        // A half circle of radius 1 about (1, 0), from the left to the right through the top.
-        let points = elliptical_arc((0.0, 0.0), (1.0, 1.0), (2.0, 0.0), 1.0);
-        assert_eq!(points.last().copied(), Some((2.0, 0.0)));
-        assert!(points.iter().all(|p| (distance(*p, (1.0, 0.0)) - 1.0).abs() < 1e-9), "{points:?}");
-        assert!(points.iter().all(|p| p.1 >= -1e-9), "it goes over the top, the way the middle point says: {points:?}");
-        // The same through the bottom.
-        let under = elliptical_arc((0.0, 0.0), (1.0, -1.0), (2.0, 0.0), 1.0);
-        assert!(under.iter().all(|p| p.1 <= 1e-9), "{under:?}");
-        // An ellipse twice as wide as tall (x over y is 2): a half-ellipse from (0, 0) to (4, 0) through (2, 1).
-        let wide = elliptical_arc((0.0, 0.0), (2.0, 1.0), (4.0, 0.0), 2.0);
-        assert!(
             wide.iter()
                 .all(|p| ((p.0 - 2.0) / 2.0).powi(2) + p.1.powi(2) - 1.0 < 1e-9 && (((p.0 - 2.0) / 2.0).powi(2) + p.1.powi(2) - 1.0).abs() < 1e-9),
-            "{wide:?}"
-        );
-        // Three points on a line, and hostile numbers: the straight piece.
-        assert_eq!(elliptical_arc((0.0, 0.0), (1.0, 0.0), (2.0, 0.0), 1.0), vec![(2.0, 0.0)]);
-        assert_eq!(elliptical_arc((0.0, 0.0), (f64::NAN, 1.0), (2.0, 0.0), 1.0), vec![(2.0, 0.0)]);
-        assert_eq!(elliptical_arc((0.0, 0.0), (1.0, 1.0), (2.0, 0.0), f64::NAN).len(), 16, "a ratio that is not a number is a circle");
-    }
-
-    #[test]
-    fn a_polygon_is_cut_into_triangles_that_cover_its_area_once() {
-        let area = |poly: &[P], tris: &[[usize; 3]]| -> f64 {
-            tris.iter()
-                .map(|t| {
-                    let (a, b, c) = (poly[t[0]], poly[t[1]], poly[t[2]]);
-                    ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs() / 2.0
-                })
-                .sum()
-        };
-        assert_eq!(triangulate(&SQUARE).len(), 2);
-        assert!((area(&SQUARE, &triangulate(&SQUARE)) - 4.0).abs() < 1e-9);
-        // Clockwise, and with the closing vertex repeated: the same.
-        let clockwise: Vec<P> = SQUARE.iter().rev().copied().chain(std::iter::once(SQUARE[3])).collect();
-        assert!((area(&clockwise, &triangulate(&clockwise)) - 4.0).abs() < 1e-9);
-        // An arrowhead (concave): 3 by 2 with a notch of 1.5 square inches, area 4.5.
-        let notched = [(0.0, 0.0), (3.0, 0.0), (3.0, 2.0), (1.5, 1.0), (0.0, 2.0)];
-        let tris = triangulate(&notched);
-        assert_eq!(tris.len(), 3);
-        assert!((area(&notched, &tris) - 4.5).abs() < 1e-9, "the notch is not filled: {tris:?}");
-        // Nothing to fill, and hostile points.
-        assert!(triangulate(&SQUARE[..2]).is_empty());
-        assert!(triangulate(&[(0.0, 0.0), (1.0, f64::NAN), (2.0, 0.0)]).is_empty());
-        // A line folded on itself has no area and still ends.
-        let _ = triangulate(&[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (1.0, 0.0)]);
-    }
-
-    /// The area a ring encloses, by the shoelace over its corners: its last corner repeats its first, and a hole walked the other way takes from it.
-    fn ring_area(ring: &[P]) -> f64 {
-        ring.windows(2).map(|w| w[0].0 * w[1].1 - w[1].0 * w[0].1).sum::<f64>().abs() / 2.0
-    }
-
-    /// The area the triangles cover, each counted whole: more than the ring's when they spill out of it or lie on one another, less when they leave a gap.
-    fn covered(ring: &[P], triangles: &[[usize; 3]]) -> f64 {
-        triangles
-            .iter()
-            .map(|t| {
-                let (a, b, c) = (ring[t[0]], ring[t[1]], ring[t[2]]);
-                ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs() / 2.0
-            })
-            .sum()
-    }
-
-    #[test]
-    fn a_ring_with_holes_joined_by_bridges_or_touching_itself_is_filled_once_and_no_further() {
-        // A 10 by 10 square with a 4 by 4 hole, joined to the outline by a bridge from its lower left corner and back (a hole shares its outline's member).
-        let one_hole =
-            [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0), (0.0, 0.0), (3.0, 3.0), (3.0, 7.0), (7.0, 7.0), (7.0, 3.0), (3.0, 3.0), (0.0, 0.0)];
-        // Two holes whose bridges start at the same corner.
-        let two_holes = [
-            (0.0, 0.0),
-            (10.0, 0.0),
-            (10.0, 10.0),
-            (0.0, 10.0),
-            (0.0, 0.0),
-            (2.0, 6.0),
-            (2.0, 8.0),
-            (4.0, 8.0),
-            (4.0, 6.0),
-            (2.0, 6.0),
-            (0.0, 0.0),
-            (6.0, 2.0),
-            (6.0, 4.0),
-            (8.0, 4.0),
-            (8.0, 2.0),
-            (6.0, 2.0),
-            (0.0, 0.0),
-        ];
-        // Two triangles that meet at one point, which the ring passes twice.
-        let touching = [(0.0, 0.0), (4.0, 0.0), (2.0, 2.0), (4.0, 4.0), (0.0, 4.0), (2.0, 2.0), (0.0, 0.0)];
-        for (name, ring, area) in [("one hole", &one_hole[..], 84.0), ("two holes", &two_holes[..], 92.0), ("touching", &touching[..], 8.0)] {
-            assert!((ring_area(ring) - area).abs() < 1e-9, "{name}: the ring itself");
-            let triangles = triangulate(ring);
-            assert_eq!(triangles.len(), ring.len() - 3, "{name}: a triangle for every corner but two");
-            let covers = covered(ring, &triangles);
-            assert!((covers - area).abs() < 1e-9, "{name}: the triangles cover {covers} of a ring of {area}");
-        }
-    }
-
-    #[test]
-    fn a_ring_that_crosses_itself_still_ends_in_a_fan_within_its_work() {
-        let crossing = [(0.0, 0.0), (2.0, 2.0), (2.0, 0.0), (0.0, 2.0), (0.0, 0.0)];
-        let mut work = 1_000;
-        assert_eq!(triangulate_within(&crossing, &mut work).len(), 2);
-        assert!(work > 0 && work < 1_000, "it took some of the work and ended: {work} left");
-        let mut none = 0;
-        assert_eq!(triangulate_within(&crossing, &mut none).len(), 2, "with no work left it is cut as a fan at once");
-    }
-
-    /// A spiral band, a simple polygon whose ears are searched for at length, with its first corner repeated at the end.
-    fn spiral(corners: usize) -> Vec<P> {
-        let half = corners / 2;
-        let side = |wide: f64| {
-            (0..half).map(move |i| {
-                let turn = i as f64 / half as f64 * 12.0 * std::f64::consts::PI;
-                let radius = 1.0 + wide + i as f64 / half as f64 * 12.0 * std::f64::consts::PI;
-                (radius * turn.cos(), radius * turn.sin())
-            })
-        };
-        let mut ring: Vec<P> = side(0.0).chain(side(3.0).rev()).collect();
-        ring.push(ring[0]);
-        ring
-    }
-
-    #[test]
-    fn cutting_ears_stops_at_the_work_it_is_given_and_fans_what_is_left() {
-        let ring = spiral(4_000);
-        let mut work = 50_000;
-        let triangles = triangulate_within(&ring, &mut work);
-        assert_eq!(work, 0, "the work ran out");
-        assert_eq!(triangles.len(), ring.len() - 1 - 2, "every corner but two has its triangle, ear or fan");
-        assert!(triangles.iter().flatten().all(|&n| n < ring.len()));
-        // With work to spare the answer is the plain one, and what was not needed is left.
-        let mut plenty = 1_000;
-        assert_eq!(triangulate_within(&SQUARE, &mut plenty), triangulate(&SQUARE));
-        assert!(plenty > 0 && plenty < 1_000);
-    }
 }

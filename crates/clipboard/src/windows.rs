@@ -35,82 +35,6 @@ pub struct Windows {
     written: Option<NonZeroU32>,
 }
 
-fn failed(why: clipboard_win::ErrorCode) -> ClipboardError {
-    ClipboardError::Failed(format!("{why}"))
-}
-
-/// The clipboard opened, tried again while another program holds it open and until `deadline`: never without end. Dropping the guard closes it.
-fn opened(deadline: Instant) -> Result<clipboard_win::Clipboard, ClipboardError> {
-    loop {
-        match clipboard_win::Clipboard::new() {
-            Ok(guard) => return Ok(guard),
-            Err(why) if Instant::now() >= deadline => {
-                log::debug!("another program holds the clipboard open: {why}");
-                return Err(ClipboardError::Timeout);
-            }
-            Err(_) => std::thread::sleep(HELD_OPEN_PAUSE),
-        }
-    }
-}
-
-/// The number of `format`: a standard format's own (`CF_UNICODETEXT`, `CF_DIBV5`), else the one registered under its name.
-fn number(format: &Format) -> Result<u32, ClipboardError> {
-    if let Some(standard) = format.windows_standard() {
-        return Ok(standard);
-    }
-    match format.windows_name() {
-        Some(name) => raw::register_format(name).map(NonZeroU32::get).ok_or_else(|| ClipboardError::Failed(format!("`{name}` cannot be registered"))),
-        None => Err(ClipboardError::Unsupported("the format has no name on Windows".to_owned())),
-    }
-}
-
-/// A name for a listed format: the registered name, or the number.
-fn listed_name(id: u32) -> String {
-    match id {
-        formats::CF_UNICODETEXT => "CF_UNICODETEXT".to_owned(),
-        formats::CF_TEXT => "CF_TEXT".to_owned(),
-        formats::CF_BITMAP => "CF_BITMAP".to_owned(),
-        formats::CF_DIB => "CF_DIB".to_owned(),
-        formats::CF_DIBV5 => "CF_DIBV5".to_owned(),
-        formats::CF_ENHMETAFILE => "CF_ENHMETAFILE".to_owned(),
-        formats::CF_HDROP => "CF_HDROP".to_owned(),
-        id => raw::format_name_big(id).unwrap_or_else(|| format!("format {id}")),
-    }
-}
-
-/// The clipboard while it is open. Each of `clipboard-win`'s setters makes its memory block or its metafile handle first and empties the clipboard
-/// only then, when it is the setter that empties.
-struct Open;
-
-impl Board for Open {
-    fn put(&mut self, format: &Format, bytes: &[u8], empty: bool) -> Result<(), ClipboardError> {
-        match format.windows_data() {
-            WindowsData::Text => {
-                let text = to_windows(std::str::from_utf8(bytes).map_err(|_| ClipboardError::NotText)?);
-                if empty { raw::set_string(&text) } else { raw::set_string_with(&text, NoClear) }.map_err(failed)
-            }
-            // A handle the system makes from the bytes, and owns once it holds it: a refusal leaves the EMF out.
-            WindowsData::EnhancedMetafile => {
-                if empty { raw::set_enh_metafile(bytes) } else { raw::set_enh_metafile_with(bytes, NoClear) }.map_err(failed)
-            }
-            WindowsData::Memory => {
-                let id = number(format)?;
-                if empty { raw::set(id, bytes) } else { raw::set_without_clear(id, bytes) }.map_err(failed)
-            }
-        }
-    }
-}
-
-/// The bytes of the enhanced metafile the open clipboard holds a handle to, at most `cap`: copied out of the handle, which stays the system's.
-fn metafile(cap: usize) -> Result<Vec<u8>, ClipboardError> {
-    let mut data = Vec::new();
-    match raw::get_enh_metafile(&mut data, cap) {
-        Ok(_) => Ok(data),
-        Err(why) if why.raw_code() == ERROR_INSUFFICIENT_BUFFER => Err(ClipboardError::TooLarge { limit: cap }),
-        Err(why) => Err(failed(why)),
-    }
-}
-
 impl Backend for Windows {
     fn capabilities(&self) -> Capabilities {
         Capabilities { name: "Windows", late_render: false, persistence: Persistence::AfterExit }
@@ -169,4 +93,59 @@ impl Backend for Windows {
     fn change_count(&mut self) -> Option<u64> {
         raw::seq_num().map(|n| u64::from(n.get()))
     }
+fn failed(why: clipboard_win::ErrorCode) -> ClipboardError {
+    ClipboardError::Failed(format!("{why}"))
+}
+
+/// The clipboard opened, tried again while another program holds it open and until `deadline`: never without end. Dropping the guard closes it.
+fn opened(deadline: Instant) -> Result<clipboard_win::Clipboard, ClipboardError> {
+    loop {
+        match clipboard_win::Clipboard::new() {
+            Ok(guard) => return Ok(guard),
+            Err(why) if Instant::now() >= deadline => {
+                log::debug!("another program holds the clipboard open: {why}");
+                return Err(ClipboardError::Timeout);
+            }
+            Err(_) => std::thread::sleep(HELD_OPEN_PAUSE),
+        }
+    }
+}
+
+/// The number of `format`: a standard format's own (`CF_UNICODETEXT`, `CF_DIBV5`), else the one registered under its name.
+fn number(format: &Format) -> Result<u32, ClipboardError> {
+    if let Some(standard) = format.windows_standard() {
+        return Ok(standard);
+    }
+    match format.windows_name() {
+        Some(name) => raw::register_format(name).map(NonZeroU32::get).ok_or_else(|| ClipboardError::Failed(format!("`{name}` cannot be registered"))),
+        None => Err(ClipboardError::Unsupported("the format has no name on Windows".to_owned())),
+    }
+}
+
+/// A name for a listed format: the registered name, or the number.
+fn listed_name(id: u32) -> String {
+    match id {
+        formats::CF_UNICODETEXT => "CF_UNICODETEXT".to_owned(),
+        formats::CF_TEXT => "CF_TEXT".to_owned(),
+        formats::CF_BITMAP => "CF_BITMAP".to_owned(),
+        formats::CF_DIB => "CF_DIB".to_owned(),
+        formats::CF_DIBV5 => "CF_DIBV5".to_owned(),
+        formats::CF_ENHMETAFILE => "CF_ENHMETAFILE".to_owned(),
+        formats::CF_HDROP => "CF_HDROP".to_owned(),
+        id => raw::format_name_big(id).unwrap_or_else(|| format!("format {id}")),
+    }
+}
+
+struct Open;
+                if empty { raw::set_enh_metafile(bytes) } else { raw::set_enh_metafile_with(bytes, NoClear) }.map_err(failed)
+/// The bytes of the enhanced metafile the open clipboard holds a handle to, at most `cap`: copied out of the handle, which stays the system's.
+fn metafile(cap: usize) -> Result<Vec<u8>, ClipboardError> {
+    let mut data = Vec::new();
+    match raw::get_enh_metafile(&mut data, cap) {
+        Ok(_) => Ok(data),
+        Err(why) if why.raw_code() == ERROR_INSUFFICIENT_BUFFER => Err(ClipboardError::TooLarge { limit: cap }),
+        Err(why) => Err(failed(why)),
+    }
+}
+
 }

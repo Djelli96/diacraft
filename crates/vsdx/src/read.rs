@@ -50,38 +50,32 @@ const VIS: &str = "http://schemas.microsoft.com/visio/2010/relationships/"; // b
 const OD: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
 const PK: &str = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/";
 
-fn rel_type(base: &str, word: &str) -> String {
-    format!("{base}{word}")
-}
-
-/// Reads the package in `bytes` into a document within `limits`, and says what it made of it. See the module documentation.
-///
-/// The result is all of it or nothing: a file past a cap, or not a package, or whose document part is not XML we accept, is an error and no
-/// document. What cannot go in the model (`Skipped`, counted by class, exactly) and what was odd (`warnings`) are in the report, and the file is
-/// read all the same.
-///
-/// **The model holds what the file has that no field of it reads** (`held.rs` and `unheld.rs`): the parts of the package it does not rebuild (a VBA
-/// project, an embedded object, the thumbnail) as `Document::parts`, the relationships, content-type rows, property parts and `windows.xml` no field says as
-/// `Document::vsdx`, and the elements and attributes of each place it types and has no field for in the `vsdx` side of the extension slots. The `Package` is dropped when
-/// this returns, and nothing a read leaves out is only in `bytes`. A caller that saves into the same file still keeps `bytes` (the engine's session holds
-/// them behind an `Arc`, with the path, and the splice writer takes every part it does not edit from them). All of it is charged to the read's budget before it is kept.
-pub fn read(bytes: &[u8], limits: &Limits) -> Result<(Document, ReadReport), VsdxError> {
-    let (result, report) = read_partial(bytes, limits);
-    result.map(|doc| (doc, report))
-}
-
-/// As [`read`], and the report is given whether or not the file was read: **a refused file reports what the reader knew when it refused it**
-/// (its size, the rows of its archive, the sizes of the parts it got to, and the budgets spent), which is what the sample-file run needs to move a
-/// cap that a real file hit. The figures of a refused file are as far as the reader got and no further.
-pub fn read_partial(bytes: &[u8], limits: &Limits) -> (Result<Document, VsdxError>, ReadReport) {
-    read_with_parts(bytes, limits, true, None, None)
-}
-
 /// The bytes of the parts a model holds (`Document::parts`, VSDX's), by folded name: what a save wrote them from, so that the check of the file it made and the read of the file it splices
 /// into **share them and do not inflate a copy beside them** (`Package::read_knowing`). A part of the file is the model's bytes only when its entry holds them (their
 /// size and checksum); any other is inflated.
 pub(crate) struct Known {
     by_name: HashMap<String, Arc<[u8]>>,
+}
+
+/// What [`read_back`] gives: the document, the report, and the names of the parts of the package, folded.
+pub(crate) struct ReadBack {
+    pub doc: Document,
+    pub report: ReadReport,
+    pub names: Vec<String>,
+}
+
+/// How a theme part was found: by a relationship of the document part, or, where the document part has no theme relationship at all, by its content type or by
+/// the place themes have (`Reader::read_themes`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ThemeFound {
+    Relationship,
+    ContentType,
+    Place,
+}
+
+/// `HashMap::insert` that keeps the first value: whether the key was already there.
+trait InsertFirst {
+    fn insert_first(&mut self, key: u32, value: usize) -> bool;
 }
 
 impl Known {
@@ -118,127 +112,6 @@ impl Known {
         }
         Package::read_knowing(bytes, limits, &|name| self.get(name))
     }
-}
-
-/// What [`read_back`] gives: the document, the report, and the names of the parts of the package, folded.
-pub(crate) struct ReadBack {
-    pub doc: Document,
-    pub report: ReadReport,
-    pub names: Vec<String>,
-}
-
-/// The read a save checks the file it made with: the same read, **but the parts the model holds as bytes are not moved out of the package into the document** (`Document::parts` is left empty). The
-/// bytes of a held part are the caller's model's already, and a document made from the file written would hold them a second time, beside the model, for as long as the engine keeps it as the
-/// baseline. **Nor does the package inflate a copy of them** (`known`, the model's parts): an entry that holds the bytes of the model's part is that part, checked by its size
-/// and checksum as it is read and kept nowhere, so that the check holds the parts once, as the model does. What the check needs of the file is that it reads, what it holds, and the names of
-/// its parts.
-pub(crate) fn read_back(bytes: &[u8], limits: &Limits, known: &Known) -> Result<ReadBack, VsdxError> {
-    let mut names = Vec::new();
-    let (result, report) = read_with_parts(bytes, limits, false, Some(known), Some(&mut names));
-    result.map(|doc| ReadBack { doc, report, names })
-}
-
-fn read_with_parts(
-    bytes: &[u8],
-    limits: &Limits,
-    move_held: bool,
-    known: Option<&Known>,
-    names: Option<&mut Vec<String>>,
-) -> (Result<Document, VsdxError>, ReadReport) {
-    // The threads of this read: its own and the ones that work ahead (`ahead.rs`), as many as its caller asks and its address space has room for beside the budget it may hold; none on the web.
-    let threads = if cfg!(target_arch = "wasm32") { 1 } else { diacraft_container::spare::threads_beside(limits.threads, limits.max_memory) };
-    let read = match known {
-        Some(known) => known.package(bytes, &limits.opc),
-        None => Package::read_threads(bytes, &limits.opc, threads),
-    };
-    let mut pkg = match read {
-        Ok(pkg) => pkg,
-        Err(e) => {
-            let mut report = ReadReport::default();
-            report.stats.file_bytes = bytes.len() as u64;
-            return (Err(VsdxError::Package(e)), report);
-        }
-    };
-    // The reader borrows the package for the whole read; when it is done, the bytes of the parts the document holds move out of the package into it (`held::move_parts`).
-    let workers = (threads - 1).min(AHEAD_THREADS_MOST);
-    let ahead: Option<Arc<Ahead>> = (workers > 0).then(|| Arc::new(Ahead::new(limits.opc.xml.clone())));
-    let pkg_ref = &pkg;
-    let (outcome, mut report, pending) = std::thread::scope(|scope| {
-        // Whatever ends the read (it returns, or it unwinds), the threads are told to go, so that the scope can join them.
-        let _closer = ahead.as_deref().map(Closer);
-        let mut started = 0usize;
-        for _ in 0..workers {
-            let Some(work) = ahead.as_ref().map(Arc::clone) else { break };
-            // A thread that cannot be made is a thread that is not there: the parts wait for the read, which parses them.
-            let spawned = std::thread::Builder::new()
-                .name("diacraft-vsdx-ahead".to_owned())
-                .spawn_scoped(scope, move || work.serve(&|name| pkg_ref.part(name)));
-            if spawned.is_err() {
-                break;
-            }
-            started += 1;
-        }
-        let mut reader = Reader::new(pkg_ref, limits, bytes.len());
-        if let Some(ahead) = &ahead
-            && started > 0
-        {
-            reader.look = Some(Lookahead::new(Arc::clone(ahead), started));
-            reader.sheets.set_lookahead_hook(Arc::new(Hook(Arc::clone(ahead))));
-        }
-        reader.package_warnings(pkg_ref.warnings());
-        // The model is whole; then the room for the move of the held parts is looked for, as the last thing the budget is asked.
-        let read = reader.read_document().and_then(|doc| if move_held { reader.room_to_move().map(|()| doc) } else { Ok(doc) });
-        match read {
-            Ok(doc) => {
-                let pending = std::mem::take(&mut reader.held.pending);
-                let report = reader.finish(Some(&doc), bytes.len());
-                (Ok(doc), report, pending)
-            }
-            Err(e) => {
-                let mut report = reader.finish(None, bytes.len());
-                report.refused_at = Some(crate::report::RefusedAt {
-                    part: reader.current_part.as_deref().unwrap_or("").to_owned(),
-                    section: reader.sheets.current_section(),
-                });
-                // A refusal for memory says the budget of the read, whichever of the charges made it (the pool is what is left of it).
-                let e = match e {
-                    VsdxError::Limit { kind: LimitKind::Memory, .. } => VsdxError::Limit { kind: LimitKind::Memory, max: limits.max_memory },
-                    other => other,
-                };
-                (Err(e), report, Vec::new())
-            }
-        }
-    });
-    drop(ahead);
-    if let Some(names) = names {
-        names.extend(pkg.parts().map(diacraft_opc::name::fold));
-    }
-    match outcome {
-        Ok(mut doc) => {
-            if move_held {
-                crate::held::move_parts(&mut pkg, pending, &mut doc, &mut report);
-            }
-            // The cap of every sheet and the document as a whole, once more over what was built: the reader keeps each cap as it builds, so
-            // this finds nothing, and a document that fails it must not be handed out.
-            match doc.check_limits() {
-                Ok(()) => (Ok(doc), report),
-                Err(e) => (Err(VsdxError::Model(e)), report),
-            }
-        }
-        Err(e) => (Err(e), report),
-    }
-}
-
-/// The most threads that work ahead on the parts of a read: the read builds the model on its own thread and is the one that limits the speed, so a few threads keep ahead of it (`ahead.rs`).
-const AHEAD_THREADS_MOST: usize = 3;
-
-/// How a theme part was found: by a relationship of the document part, or, where the document part has no theme relationship at all, by its content type or by
-/// the place themes have (`Reader::read_themes`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ThemeFound {
-    Relationship,
-    ContentType,
-    Place,
 }
 
 impl<'p> Reader<'p> {
@@ -769,80 +642,14 @@ impl<'p> Reader<'p> {
         }
         self.notes.report.namespaces.count(sc.ns_of(&root));
         let mut kept = self.note_root(&part, &root, &sc)?;
-        self.rebuild(&part)?;
-        let rels = RelMap::new(self.rels_of(&part)?);
         let mut derived = Derived::default();
-        let mut unique_ids: HashSet<String> = HashSet::new();
-        let mut masters: Vec<Arc<Master>> = Vec::new();
         self.plan_ahead(&root, &sc, &rels, "Master", &rel_type(VIS, "master"));
-        for node in &root.children {
-            let Node::El(child) = node else {
-                self.pass_other(&mut kept.kept, masters.len(), node)?;
-                continue;
-            };
-            let csc = sc.enter(child);
-            // A child that is no master (another element, a `MasterShortcut`, whose `ShortcutURL` is never fetched) is held in place.
-            if !csc.ns_of(child).is_ours() || !child.is("Master") {
-                self.pass_element(&mut kept.kept, masters.len(), child)?;
-                continue;
-            }
-            if masters.len() >= self.caps.masters {
-                return Err(VsdxError::Limit { kind: LimitKind::Masters, max: self.caps.masters as u64 });
-            }
             let Some(mut master) = self.read_master_row(child, &csc, &part)? else {
-                self.pass_element(&mut kept.kept, masters.len(), child)?;
-                continue;
-            };
-            if let Some(unique) = &master.unique_id
-                && !unique_ids.insert(unique.to_string())
-            {
-                self.notes
-                    .warn("duplicate_master_unique_id", || format!("two masters have one UniqueID (master {}); they are not merged", master.id));
-            }
-            let at = masters.len();
-            if self.master_index.insert_first(master.id, at) {
-                self.notes.warn("duplicate_master_id", || format!("two masters have ID {}; the first is the one found", master.id));
-            }
-            let parsed = match master.rel_id.clone().as_deref() {
-                None => None,
                 Some(id) => match self.row_part(&rels, id, &rel_type(VIS, "master"), "master", master.id, &part) {
-                    Some((target, whole)) => {
-                        let parsed = self.parse_content_part(&target, true)?;
-                        if parsed.is_some() {
-                            // The part was read as this master's: its name is the master's, and the row is the master's too when it says no more than the
-                            // master's fields do.
-                            self.take_bytes(arc_str(target.len()))?;
-                            master.part_name = Some(Arc::from(target.as_str()));
-                            if whole {
                                 self.derive(&mut derived, id)?;
-                            }
-                        }
-                        parsed
-                    }
-                    None => None,
-                },
-            };
-            if let Some(parsed) = &parsed {
-                master.shapes = parsed.shapes.clone();
-                master.connects = parsed.connects.clone();
-                self.attach_rest(&mut master.ext, &parsed.ext)?;
-                self.notes.report.stats.max_shapes_in_a_master =
-                    self.notes.report.stats.max_shapes_in_a_master.max(parsed.shape_count.saturating_sub(parsed.markers));
-            }
-            self.masters_parsed.push(parsed);
-            self.masters_read += 1;
-            self.take_bytes(push_bytes(masters.len(), price::POINTER_BYTES))?;
-            masters.push(Arc::new(master));
-        }
         self.end_ahead();
         doc.masters = SharedVec::from_vec(masters);
         self.put_rest(&mut doc.ext, "Masters", kept)?;
-        self.hold_rows(&part, rels.rows(), &derived.ids)?;
-        self.finish_derived(derived);
-        drop(sc);
-        drop(root);
-        self.give_bytes(held);
-        Ok(())
     }
 
     /// A `Master` row of the masters index: its attributes, `PageSheet` and `Icon`, and the `r:id` of its `Rel`. `None` without an `ID`.
@@ -952,66 +759,12 @@ impl<'p> Reader<'p> {
         self.rebuild(&part)?;
         let rels = RelMap::new(self.rels_of(&part)?);
         let mut derived = Derived::default();
-        let mut pages: Vec<Arc<Page>> = Vec::new();
-        let mut ids: HashSet<u32> = HashSet::new();
-        let mut shapes_per_page = Vec::new();
         self.plan_ahead(&root, &sc, &rels, "Page", &rel_type(VIS, "page"));
-        for node in &root.children {
-            let Node::El(child) = node else {
-                self.pass_other(&mut kept.kept, pages.len(), node)?;
-                continue;
-            };
-            let csc = sc.enter(child);
-            if !csc.is(child, "Page") {
-                self.pass_element(&mut kept.kept, pages.len(), child)?;
-                continue;
-            }
-            if pages.len() >= self.caps.pages {
-                return Err(VsdxError::Limit { kind: LimitKind::Pages, max: self.caps.pages as u64 });
-            }
             let Some(mut page) = self.read_page_row(child, &csc, &part)? else {
-                self.pass_element(&mut kept.kept, pages.len(), child)?;
-                continue;
-            };
-            if !ids.insert(page.id) {
-                self.notes.warn("duplicate_page_id", || format!("two pages have ID {}; the first is the one found", page.id));
-            }
-            let mut count = 0;
-            match page.rel_id.clone().as_deref() {
-                // A page row with no part is a page with a sheet and no shapes.
-                None => {}
-                Some(id) => {
                     if let Some((target, whole)) = self.row_part(&rels, id, &rel_type(VIS, "page"), "page", page.id, &part)
-                        && let Some(parsed) = self.parse_content_part(&target, false)?
-                    {
-                        page.shapes = parsed.shapes.clone();
-                        page.connects = parsed.connects.clone();
-                        count = parsed.shape_count.saturating_sub(parsed.markers);
-                        // The part was read as this page's: its name is the page's, and the row is the page's too when it says no more than the page's fields do.
-                        self.take_bytes(arc_str(target.len()))?;
-                        page.part_name = Some(Arc::from(target.as_str()));
-                        if whole {
                             self.derive(&mut derived, id)?;
-                        }
-                        self.attach_rest(&mut page.ext, &parsed.ext)?;
-                    }
-                }
-            }
-            self.take_bytes(push_bytes(pages.len(), price::POINTER_BYTES).saturating_add(push_bytes(shapes_per_page.len(), size_of::<usize>())))?;
-            shapes_per_page.push(count);
-            self.pages_read += 1;
-            pages.push(Arc::new(page));
-        }
         for page in &pages {
-            if let Some(back) = page.back_page
-                && !ids.contains(&back)
-            {
-                self.notes.warn("back_page_not_found", || format!("page {} names background page {back}, which the document does not have", page.id));
-            }
-        }
         self.end_ahead();
-        self.notes.report.stats.max_shapes_in_a_page = shapes_per_page.iter().copied().max().unwrap_or(0);
-        self.notes.report.stats.shapes_per_page = shapes_per_page;
         doc.pages = SharedVec::from_vec(pages);
         self.put_rest(&mut doc.ext, "Pages", kept)?;
         self.hold_rows(&part, rels.rows(), &derived.ids)?;
@@ -1032,42 +785,6 @@ impl<'p> Reader<'p> {
         self.take_bytes(bytes)?;
         let mut page = Page::new(0, "");
         page.name_u = None;
-        let mut has_id = false;
-        let mut has_name = false;
-        for (k, v) in &el.attrs {
-            match k.as_str() {
-                "ID" => {
-                    let (id, needs_raw) = read_u32(v);
-                    if let Some(id) = id {
-                        has_id = true;
-                        page.id = id;
-                        if needs_raw {
-                            page.raw.push(k, v);
-                        }
-                    }
-                }
-                "Name" => {
-                    has_name = true;
-                    page.name = Arc::from(v.as_str());
-                }
-                "NameU" => page.name_u = Some(Arc::from(v.as_str())),
-                "Background" => {
-                    let (flag, needs_raw) = read_flag(v);
-                    page.background = flag;
-                    if needs_raw {
-                        page.raw.push(k, v);
-                    }
-                }
-                "BackPage" => {
-                    let (back, needs_raw) = read_u32(v);
-                    page.back_page = back;
-                    if needs_raw {
-                        page.raw.push(k, v);
-                    }
-                }
-                _ => page.raw.push(k, v),
-            }
-        }
         if !has_id {
             return Ok(None);
         }
@@ -1083,37 +800,6 @@ impl<'p> Reader<'p> {
             self.notes.warn("page_name_not_valid", || {
                 format!("the name of page {} is blank, too long or holds a control character; it is kept as it is", page.id)
             });
-        }
-        let mut sheet_seen = false;
-        let mut typed = 0usize;
-        for node in &el.children {
-            let Node::El(child) = node else {
-                self.pass_other(&mut page.passthrough, typed, node)?;
-                continue;
-            };
-            let csc = sc.enter(child);
-            let ours = csc.ns_of(child).is_ours();
-            let taken = if ours && child.is("PageSheet") && !sheet_seen {
-                sheet_seen = true;
-                page.sheet = Arc::new(self.read_sheet_only(child, &csc, part)?);
-                true
-            } else if ours && child.is("Rel") && page.rel_id.is_none() && csc.rel_id(child).is_some() {
-                page.rel_id = csc.rel_id(child).map(Arc::from);
-                self.take_bytes(arc_str(page.rel_id.as_deref().map_or(0, str::len)))?;
-                let rest = self.hold_rel(child, &csc)?;
-                self.put_rest(&mut page.ext, "Rel", rest)?;
-                true
-            } else {
-                false
-            };
-            if taken {
-                typed += 1;
-            } else {
-                self.pass_element(&mut page.passthrough, typed, child)?;
-            }
-        }
-        if !sheet_seen {
-            self.put_mark(&mut page.ext, "NoPageSheet", Kept::default())?;
         }
         Ok(Some(page))
     }
@@ -1194,8 +880,6 @@ impl<'p> Reader<'p> {
         };
         // A part that is not XML this reader accepts refuses the file, whatever the reason: not well-formed, a DTD or an entity, or past an
         // XML limit. A page that opened empty with a warning no one reads would look like a drawing with nothing on it.
-        let (root, held) = self.parse_part(name, bytes)?;
-        let sc = Scope::empty().enter(&root);
         let expected = if is_master { "MasterContents" } else { "PageContents" };
         if !sc.is(&root, expected) {
             self.notes.warn("part_unexpected_root", || {
@@ -1207,9 +891,6 @@ impl<'p> Reader<'p> {
             });
             drop(sc);
             self.release_tree(root, held);
-            return Ok(None);
-        }
-        self.notes.report.namespaces.count(sc.ns_of(&root));
         let mut root_kept = self.note_root(name, &root, &sc)?;
         let rels = match self.rels_of(name) {
             Ok(rels) => RelMap::new(rels),
@@ -1235,33 +916,6 @@ impl<'p> Reader<'p> {
             items: 0,
             cells: 0,
         };
-        let (mut shapes_seen, mut connects_seen) = (false, false);
-        let (mut shapes_kept, mut connects_kept) = (Kept::default(), Kept::default());
-        let mut typed = 0usize;
-        for node in &root.children {
-            let Node::El(child) = node else {
-                self.pass_other(&mut root_kept.kept, typed, node)?;
-                continue;
-            };
-            let csc = sc.enter(child);
-            if csc.ns_of(child).is_ours() && child.is("Shapes") && !shapes_seen {
-                shapes_seen = true;
-                let (list, rest) = self.read_shapes(&mut ps, child, &csc, 1, None)?;
-                parsed.shapes = list;
-                shapes_kept = rest;
-                typed += 1;
-            } else if csc.ns_of(child).is_ours() && child.is("Connects") && !connects_seen {
-                connects_seen = true;
-                let (list, rest) = self.read_connects(child, &csc)?;
-                parsed.connects = list;
-                connects_kept = rest;
-                typed += 1;
-            } else {
-                self.pass_element(&mut root_kept.kept, typed, child)?;
-            }
-        }
-        parsed.shape_count = ps.shapes;
-        parsed.markers = ps.markers;
         // What the part's root, its `Shapes` and its `Connects` hold that the model has no field for goes to the page or master that names the part.
         self.push_rest(&mut parsed.ext, expected, root_kept)?;
         self.push_rest(&mut parsed.ext, "Shapes", shapes_kept)?;
@@ -1360,59 +1014,13 @@ impl<'p> Reader<'p> {
         }
         // The part's bytes are kept, and what is read from them is lists of a few entries: charged at three times the part, at the least a few kilobytes. The tree
         // of the parse is bounded by what the pool holds beside that, and is let go before anything else is made.
-        let kept = size.saturating_mul(3).saturating_add(4096);
-        let Some(xml) = self.begin_small_part(bytes, kept) else {
-            self.notes.warn("themes_over_budget", || format!("the memory is spent: the theme part {} is not read", target.escape_debug()));
             return true;
         };
         // The part is looked at whether or not it is a theme, and its bytes count against the budget of theme bytes: a package of parts that only say they are themes
         // costs a parse of what the budget allows, as the same parts behind relationships would.
         *bytes_kept += size;
         let read = read_theme(target, bytes, &xml);
-        if found != ThemeFound::Relationship && read.problem.is_some() {
-            // Not a theme: a part nothing says is one, and it is not taken for one. It stays an unknown part, and its charge is given back.
-            self.give_bytes(price::with_margin(kept));
             return true;
-        }
-        if let Some(class) = read.problem {
-            self.notes.warn("theme_unreadable", || {
-                format!("nothing could be read from the theme part {} ({class}); its bytes are kept", target.escape_debug())
-            });
-        }
-        if read.unread > 0 {
-            self.notes.warn("theme_entry_unreadable", || {
-                format!(
-                    "{} entries of the theme part {} could not be read and are left unread; its bytes are kept",
-                    read.unread,
-                    target.escape_debug()
-                )
-            });
-        }
-        if read.capped > 0 {
-            self.notes.warn("theme_list_capped", || {
-                format!(
-                    "{} lists of the theme part {} are longer than the reader keeps; the rest are left unread",
-                    read.capped,
-                    target.escape_debug()
-                )
-            });
-        }
-        if read.unknown_names > 0 {
-            self.notes.warn("theme_name_unknown", || {
-                format!(
-                    "{} 3-D effect names of the theme part {} are not in the DrawingML schema; they are kept as they are",
-                    read.unknown_names,
-                    target.escape_debug()
-                )
-            });
-        }
-        if found != ThemeFound::Relationship {
-            self.notes.warn("theme_without_relationship", || {
-                let how = if found == ThemeFound::Place { "the place themes have" } else { "its content type" };
-                format!("the document part has no relationship to a theme part: {} is read as a theme, found by {how}", target.escape_debug())
-            });
-        }
-        themes.push(Arc::new(read.theme));
         true
     }
 
@@ -1553,8 +1161,6 @@ impl<'p> Reader<'p> {
     /// The DiaCraft solution named by the row of `root`, the tree of the solutions index, and its `Data` in `kept` ([`Reader::diacraft_in`]). `sets` is the row of the shape data sets
     /// when the model writes their part.
     fn diacraft_solution(&mut self, index: &str, root: &El, sets: Option<crate::shape_data_sets::ModelRow<'_>>, doc: &mut Document) -> DiacraftPart {
-        let sc = Scope::empty().enter(root);
-        let Some(row) = root.elements().find(|e| sc.enter(e).is(e, "Solution") && e.attr("Name") == Some("DiaCraft")) else {
             return DiacraftPart::Absent;
         };
         let rsc = sc.enter(row);
@@ -1563,11 +1169,6 @@ impl<'p> Reader<'p> {
         let target: Option<&Rel> = rels.get(rel_id);
         let Some(part) = target.and_then(|r| r.target.clone()) else { return DiacraftPart::Unreadable("solution relationship leads nowhere") };
         let Some(bytes) = self.bytes_of(&part) else { return DiacraftPart::Unreadable("solution part missing") };
-        if bytes.len() as u64 > self.limits.max_solution_part_bytes {
-            self.notes.warn("diacraft_not_kept", || {
-                "the DiaCraft part of the file is larger than DiaCraft reads, so DiaCraft's own settings are not read and are left as they are"
-                    .to_owned()
-            });
             return DiacraftPart::Unreadable("solution part too large");
         }
         let Ok(xml) = self.xml_limits(bytes) else { return DiacraftPart::Unreadable("solution part not read: the memory is spent") };
@@ -1582,15 +1183,6 @@ impl<'p> Reader<'p> {
         };
         // `dc:version`: an attribute named `version` whose prefix is bound to DiaCraft's namespace, not any other vocabulary's `version`.
         let dsc = ssc.enter(data);
-        let version = data
-            .attrs
-            .iter()
-            .find(|(k, _)| dsc.is_attr_in(k, "version", diacraft_doc::DIACRAFT_URN))
-            .map(|(_, v)| v.chars().take(32).collect::<String>());
-        let Some(version) = version else {
-            self.notes.warn("diacraft_not_kept", || {
-                "the DiaCraft data of the file states no version, so DiaCraft's own settings are not read and are left as they are".to_owned()
-            });
             return DiacraftPart::Unreadable("no version");
         };
         let children = data.elements().count();
@@ -1616,27 +1208,11 @@ impl<'p> Reader<'p> {
         let skipped: std::collections::HashSet<usize> = known.iter().map(|(at, _)| *at).collect();
         let (mut item_bytes, mut item_items) = (0u64, 0usize);
         for (_, item) in &known {
-            item_bytes = item_bytes.saturating_add(kept_bytes(item.wrapper));
-            item_items = item_items.saturating_add(element_cost(item.wrapper));
-        }
         // Kept in the model when the items it costs are within the document's budget. A part that would go over is not read: the report says so, and the
         // writer, which compares with what the model holds, leaves the file's data as it is.
         // The tree of the whole part is alive beside the copy, and beside the tree of the index (held by the caller): each is charged, the tree to be given back once the
         // items are judged (they are in it). A charge that is taken and not kept is given back at once: what is charged last, the items, is the one that can still refuse.
         let tree = crate::unheld::tree_bytes(&solution);
-        let copy = kept_bytes(data).saturating_sub(item_bytes).saturating_add(price::SEEN_ENTRY_BYTES);
-        let tree_held = self.take_exact(tree).is_ok();
-        let copy_held = tree_held && self.take_bytes(copy).is_ok();
-        if !(copy_held && self.take_items(element_cost(data).saturating_sub(item_items)).is_ok()) {
-            if copy_held {
-                self.give_bytes(price::with_margin(copy));
-            }
-            if tree_held {
-                self.give_bytes(tree);
-            }
-            self.notes.warn("diacraft_not_kept", || {
-                "the DiaCraft data of the file has more items than the document can keep, so DiaCraft's own settings are not read".to_owned()
-            });
             return DiacraftPart::Unreadable("too many items to keep");
         }
         // The data without its items: DiaCraft's own settings and what else it holds. Data that holds nothing besides (no child but blanks, no attribute but the declaration of
@@ -1735,6 +1311,80 @@ impl<'p> Reader<'p> {
     }
 }
 
+impl InsertFirst for HashMap<u32, usize> {
+    fn insert_first(&mut self, key: u32, value: usize) -> bool {
+        match self.entry(key) {
+            std::collections::hash_map::Entry::Occupied(_) => true,
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                slot.insert(value);
+                false
+            }
+        }
+    }
+fn rel_type(base: &str, word: &str) -> String {
+    format!("{base}{word}")
+}
+
+/// Reads the package in `bytes` into a document within `limits`, and says what it made of it. See the module documentation.
+///
+/// The result is all of it or nothing: a file past a cap, or not a package, or whose document part is not XML we accept, is an error and no
+/// document. What cannot go in the model (`Skipped`, counted by class, exactly) and what was odd (`warnings`) are in the report, and the file is
+/// read all the same.
+///
+/// **The model holds what the file has that no field of it reads** (`held.rs` and `unheld.rs`): the parts of the package it does not rebuild (a VBA
+/// project, an embedded object, the thumbnail) as `Document::parts`, the relationships, content-type rows, property parts and `windows.xml` no field says as
+/// `Document::vsdx`, and the elements and attributes of each place it types and has no field for in the `vsdx` side of the extension slots. The `Package` is dropped when
+/// this returns, and nothing a read leaves out is only in `bytes`. A caller that saves into the same file still keeps `bytes` (the engine's session holds
+/// them behind an `Arc`, with the path, and the splice writer takes every part it does not edit from them). All of it is charged to the read's budget before it is kept.
+pub fn read(bytes: &[u8], limits: &Limits) -> Result<(Document, ReadReport), VsdxError> {
+    let (result, report) = read_partial(bytes, limits);
+    result.map(|doc| (doc, report))
+}
+
+/// As [`read`], and the report is given whether or not the file was read: **a refused file reports what the reader knew when it refused it**
+/// (its size, the rows of its archive, the sizes of the parts it got to, and the budgets spent), which is what the sample-file run needs to move a
+/// cap that a real file hit. The figures of a refused file are as far as the reader got and no further.
+pub fn read_partial(bytes: &[u8], limits: &Limits) -> (Result<Document, VsdxError>, ReadReport) {
+    read_with_parts(bytes, limits, true, None, None)
+}
+
+/// The read a save checks the file it made with: the same read, **but the parts the model holds as bytes are not moved out of the package into the document** (`Document::parts` is left empty). The
+/// bytes of a held part are the caller's model's already, and a document made from the file written would hold them a second time, beside the model, for as long as the engine keeps it as the
+/// baseline. **Nor does the package inflate a copy of them** (`known`, the model's parts): an entry that holds the bytes of the model's part is that part, checked by its size
+/// and checksum as it is read and kept nowhere, so that the check holds the parts once, as the model does. What the check needs of the file is that it reads, what it holds, and the names of
+/// its parts.
+pub(crate) fn read_back(bytes: &[u8], limits: &Limits, known: &Known) -> Result<ReadBack, VsdxError> {
+    let mut names = Vec::new();
+    let (result, report) = read_with_parts(bytes, limits, false, Some(known), Some(&mut names));
+    result.map(|doc| ReadBack { doc, report, names })
+}
+
+fn read_with_parts(
+    bytes: &[u8],
+    limits: &Limits,
+    move_held: bool,
+    known: Option<&Known>,
+    names: Option<&mut Vec<String>>,
+) -> (Result<Document, VsdxError>, ReadReport) {
+    // The threads of this read: its own and the ones that work ahead (`ahead.rs`), as many as its caller asks and its address space has room for beside the budget it may hold; none on the web.
+    let mut pkg = match read {
+        Ok(pkg) => pkg,
+        Err(e) => {
+            let mut report = ReadReport::default();
+            report.stats.file_bytes = bytes.len() as u64;
+            return (Err(VsdxError::Package(e)), report);
+        }
+    };
+    // The reader borrows the package for the whole read; when it is done, the bytes of the parts the document holds move out of the package into it (`held::move_parts`).
+    let pkg_ref = &pkg;
+    let (outcome, mut report, pending) = std::thread::scope(|scope| {
+    if let Some(names) = names {
+        names.extend(pkg.parts().map(diacraft_opc::name::fold));
+    }
+    match outcome {
+        Ok(mut doc) => {
+            if move_held {
+                crate::held::move_parts(&mut pkg, pending, &mut doc, &mut report);
 /// The URI an element's name is in, by the scope it was entered into.
 fn uri_of(sc: &Scope, el: &El) -> Option<String> {
     sc.uri_of_element(el)
@@ -1771,19 +1421,4 @@ fn face_name(el: &El) -> Option<FaceName> {
     Some(FaceName { name_u: Arc::from(name_u), raw, ext: Default::default() })
 }
 
-/// `HashMap::insert` that keeps the first value: whether the key was already there.
-trait InsertFirst {
-    fn insert_first(&mut self, key: u32, value: usize) -> bool;
-}
-
-impl InsertFirst for HashMap<u32, usize> {
-    fn insert_first(&mut self, key: u32, value: usize) -> bool {
-        match self.entry(key) {
-            std::collections::hash_map::Entry::Occupied(_) => true,
-            std::collections::hash_map::Entry::Vacant(slot) => {
-                slot.insert(value);
-                false
-            }
-        }
-    }
 }

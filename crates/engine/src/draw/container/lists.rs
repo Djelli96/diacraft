@@ -48,69 +48,189 @@ pub const PHASE_BAND_INCHES: f64 = 0.35;
 
 /// The least and the most paper inches a phase list's own band may be: `swimlane.create` takes no other, and a list that says otherwise has the usual one.
 pub const PHASE_BAND_LIMITS: (f64, f64) = (0.1, 4.0);
+/// Boxes that differ by less than this (in drawing units) are the same.
+const EPS: f64 = 1.0e-9;
+
+    fn from_word(word: &str) -> Role {
+const NAMES: [(&str, Named); 6] = [
+    ("Swimlane List", Named::Lanes),
+    ("Phase List", Named::Phases),
+    ("Swimlane", Named::Lane),
+    ("Swimlane (vertical)", Named::Lane),
+    ("Separator", Named::Phase),
+    ("Separator (vertical)", Named::Phase),
+];
+
+/// How near two edges are to be one, in paper inches, when the lanes of a file are read for the way they lie.
+const LIE_TOLERANCE_INCHES: f64 = 1.0e-3;
+
+// ---- the lists another program wrote ----------------------------------------------------------------------------------------------------------------
+
+/// What a master's name says a shape is: the names C2 gives the masters of the cross-functional samples (`Swimlane List`, `Phase List`, `Swimlane (vertical)`,
+/// `Separator (vertical)`) and of the stencil (`Swimlane`, `Separator`). The frame (`CFF Container`) needs no name: it is the container that holds the lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Named {
+    Lanes,
+    Phases,
+    Lane,
+    Phase,
+}
+
+/// What a list of a file is by the names: a list of lanes, of phases, or one no name tells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Lanes,
+    Phases,
+    Unknown,
+}
+
+/// What the file's own cells make of the swimlanes of a page, for the shapes that have no row of DiaCraft's (ours: the specifications give the cells of a list and of a
+/// container, the structure, B1 and R5, and the masters' names, C2, and **no cell that says which way a list runs**):
+///
+/// * **A list of lanes or of phases** is a shape typed `List` by `User.msvStructureType` that holds at least one member under code 2, at most [`MAX_LIST_MEMBERS`], each typed `Container`
+///   (B1: a lane is a container inside a list). A list of anything else, a legend's say, is no list of lanes.
+/// * **Which it is**: the name of its master (`Swimlane List`, `Phase List`), else the names of its members' masters (`Swimlane`, `Separator`, and their `(vertical)` forms), else none.
+/// * **The frame** is the first container typed `Container` the list names under code 4. Of the lists the frame holds, the one named for lanes is the lanes and the one named for phases the
+///   phases; one that no name tells is what the frame still lacks. **A frame whose lists the names do not tell apart** (two lists that none names, two of one kind, or more than two) **is
+///   left as it is**, and so are its lists: which is the lanes would be a guess. A list in no frame is a list of lanes unless its name says phases.
+/// * **The direction** ([`file_direction`]) is read from the lanes' boxes.
+///
+/// Each is found once for a page read, when first asked, and every read is charged to the command's budget.
+#[derive(Debug, Default)]
+pub(super) struct FileParts {
+    /// What the masters' names say, by the master's `ID`: built in one pass over the masters, on the first shape that has a master.
+    names: Option<HashMap<u32, Named>>,
+    lists: HashMap<u32, Option<Kind>>,
+    frames: HashMap<u32, Option<(u32, Option<u32>)>>,
+    roles: HashMap<u32, Role>,
+    dirs: HashMap<u32, Option<Dir>>,
+}
+
+/// A box with the y axis down and the origin at the top left, in which "first" is "up and to the left" whatever the page's own axis.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Screen {
+    pub l: f64,
+    pub t: f64,
+    pub r: f64,
+    pub b: f64,
+}
+
+/// The parts of a cross-functional flowchart that belong together: the frame, the list of lanes and the list of phases.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Structure {
+    pub frame: Option<u32>,
+    pub lanes: u32,
+    pub phases: Option<u32>,
+}
+
+/// What a layout is asked for: what changed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Trigger {
+    /// The lanes (or their order, or their number) changed: every lane is as long as the longest, and the last phase takes what is left.
+    Lanes,
+    /// The lanes are this long, in drawing units.
+    Length(f64),
+    /// This phase was made wider or narrower: the phase after it, or before it for the last, takes the difference and the lanes keep their length.
+    Phase(u32),
+}
+
+/// Where the layout begins: the list's own top left corner (a lane that was moved is put back), or the box of the lanes as they are now (a lane resized takes the room it needs, on the side
+/// it was dragged to).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Anchor {
+    List,
+    Lanes,
+}
+
+/// A box to write: the shape, its new box, and what makes its outline again for the new size (a shape of the gallery's looks).
+struct Write {
+    id: u32,
+    to: Rect,
+    outline: Option<Outline>,
+}
+
+/// What a layout does: shapes to move (with what they hold) and boxes to write.
+pub(super) struct Plan {
+    moves: Vec<(u32, (f64, f64))>,
+    writes: Vec<Write>,
+}
+
+impl Plan {
+    pub(super) fn is_empty(&self) -> bool {
+        self.moves.is_empty() && self.writes.is_empty()
+    }
+}
+
+/// The members of a list in the order they have and in the order their middles lie.
+pub(super) struct Order {
+    pub now: Vec<u32>,
+    pub wanted: Vec<u32>,
+}
+
+/// What makes the outline of a shape of the gallery's looks again for a new size: where the shape is in the page's list, its style, the side of its heading and its strip's thickness.
+pub(super) type Outline = (usize, &'static StyleSpec, Side, f64);
+
+impl Screen {
+    pub(super) fn of(r: Rect) -> Screen {
+        Screen { l: r.x0, t: -r.y1, r: r.x1, b: -r.y0 }
+    }
+
+    pub(super) fn rect(self) -> Rect {
+        Rect { x0: self.l, y0: -self.b, x1: self.r, y1: -self.t }
+    }
+
+    /// The box as a mirror standing on the line x = 0 shows it: mirrored twice, it is the box again.
+    pub(super) fn mirrored(self) -> Screen {
+        Screen { l: -self.r, r: -self.l, ..self }
+    }
+
+    pub(super) fn width(self) -> f64 {
+        self.r - self.l
+    }
+
+    pub(super) fn height(self) -> f64 {
+        self.b - self.t
+    }
+
+    pub(super) fn union(self, o: Screen) -> Screen {
+        Screen { l: self.l.min(o.l), t: self.t.min(o.t), r: self.r.max(o.r), b: self.b.max(o.b) }
+    }
+
+    /// How far the box goes along the way the members of a list lie.
+    pub(super) fn main(self, dir: Dir) -> f64 {
+        match dir {
+            Dir::Down => self.height(),
+            Dir::Across => self.width(),
+        }
+    }
+
+    /// How far the box goes across it.
+    pub(super) fn cross(self, dir: Dir) -> f64 {
+        match dir {
+            Dir::Down => self.width(),
+            Dir::Across => self.height(),
+        }
+    }
+
+    /// The middle, along the way the members lie.
+    fn middle(self, dir: Dir) -> f64 {
+        match dir {
+            Dir::Down => self.t.midpoint(self.b),
+            Dir::Across => self.l.midpoint(self.r),
+        }
+    }
+
+    fn differs(self, o: Screen) -> bool {
+        (self.l - o.l).abs() > EPS || (self.t - o.t).abs() > EPS || (self.r - o.r).abs() > EPS || (self.b - o.b).abs() > EPS
+    }
+}
+
 
 /// The band of a phase list that holds the length `held` (its `User.DiaCraftPhaseBand`) in drawing units where a paper inch is `k` of them: `held` where it is
 /// a length within [`PHASE_BAND_LIMITS`], else [`PHASE_BAND_INCHES`]. A number that is none (not finite) is no length.
 pub(super) fn band_of(held: Option<f64>, k: f64) -> f64 {
     let (least, most) = (PHASE_BAND_LIMITS.0 * k, PHASE_BAND_LIMITS.1 * k);
     held.filter(|b| b.is_finite() && *b >= least - EPS && *b <= most + EPS).unwrap_or(PHASE_BAND_INCHES * k)
-}
-
-/// Boxes that differ by less than this (in drawing units) are the same.
-const EPS: f64 = 1.0e-9;
-
-/// What a shape is in a cross-functional flowchart.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Role {
-    Frame,
-    Lanes,
-    Phases,
-    Lane,
-    Phase,
-    Other,
-}
-
-impl Role {
-    fn from_word(word: &str) -> Role {
-        match word {
-            FRAME | POOL => Role::Frame,
-            LANES => Role::Lanes,
-            PHASES => Role::Phases,
-            LANE => Role::Lane,
-            PHASE => Role::Phase,
-            _ => Role::Other,
-        }
-    }
-}
-
-/// Which way the members of a list lie.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Dir {
-    /// One under the next (horizontal lanes).
-    Down,
-    /// Side by side (vertical lanes).
-    Across,
-}
-
-impl Dir {
-    pub fn number(self) -> f64 {
-        match self {
-            Dir::Down => 0.0,
-            Dir::Across => 1.0,
-        }
-    }
-
-    pub fn from_number(n: f64) -> Dir {
-        if (n - 1.0).abs() < 0.5 { Dir::Across } else { Dir::Down }
-    }
-
-    /// The other way.
-    pub fn turned(self) -> Dir {
-        match self {
-            Dir::Down => Dir::Across,
-            Dir::Across => Dir::Down,
-        }
-    }
 }
 
 /// The side a heading is on when its structure is seen in a mirror from the side: left and right change places, the top and the bottom stay.
@@ -191,22 +311,7 @@ pub(super) fn is_pool(page: &Page<'_>, id: u32) -> Result<bool, Problem> {
 /// Which of the reference's cells holds a part's margin (census).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MarginCell {
-    /// A cross-functional frame's `User.visMargins`: the length the Margins menu marks.
-    Frame,
-    /// A lane's `User.msvSDContainerMargin`, which takes the frame's length.
-    Lane,
-}
-
-impl MarginCell {
-    /// The `User` row that holds it.
     pub(super) fn row(self) -> &'static str {
-        match self {
-            MarginCell::Frame => FRAME_MARGIN_ROW,
-            MarginCell::Lane => LANE_MARGIN_ROW,
-        }
-    }
-}
-
 /// The reference cell that holds the margin of `id`: a cross-functional frame's `User.visMargins` and a lane's `User.msvSDContainerMargin`, for the parts DiaCraft made and
 /// for those a file's own cells make. `None` for any other container, which keeps DiaCraft's own row, and for **the parts of a pool DiaCraft made** (its frame's own row says
 /// `pool`, its lanes hold `User.BPMNPool`), whose own rows and BPMN's cells hold different lengths. The reads are charged.
@@ -339,60 +444,9 @@ pub(super) fn direction(page: &Page<'_>, id: u32) -> Result<Option<Dir>, Problem
     file_direction(page, id)
 }
 
-// ---- the lists another program wrote ----------------------------------------------------------------------------------------------------------------
-
-/// What a master's name says a shape is: the names C2 gives the masters of the cross-functional samples (`Swimlane List`, `Phase List`, `Swimlane (vertical)`,
-/// `Separator (vertical)`) and of the stencil (`Swimlane`, `Separator`). The frame (`CFF Container`) needs no name: it is the container that holds the lists.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Named {
-    Lanes,
-    Phases,
-    Lane,
-    Phase,
-}
-
-const NAMES: [(&str, Named); 6] = [
-    ("Swimlane List", Named::Lanes),
-    ("Phase List", Named::Phases),
-    ("Swimlane", Named::Lane),
-    ("Swimlane (vertical)", Named::Lane),
-    ("Separator", Named::Phase),
-    ("Separator (vertical)", Named::Phase),
-];
-
 fn named_by(name: &str) -> Option<Named> {
     let name = name.trim();
     NAMES.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, named)| *named)
-}
-
-/// What a list of a file is by the names: a list of lanes, of phases, or one no name tells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    Lanes,
-    Phases,
-    Unknown,
-}
-
-/// What the file's own cells make of the swimlanes of a page, for the shapes that have no row of DiaCraft's (ours: the specifications give the cells of a list and of a
-/// container, the structure, B1 and R5, and the masters' names, C2, and **no cell that says which way a list runs**):
-///
-/// * **A list of lanes or of phases** is a shape typed `List` by `User.msvStructureType` that holds at least one member under code 2, at most [`MAX_LIST_MEMBERS`], each typed `Container`
-///   (B1: a lane is a container inside a list). A list of anything else, a legend's say, is no list of lanes.
-/// * **Which it is**: the name of its master (`Swimlane List`, `Phase List`), else the names of its members' masters (`Swimlane`, `Separator`, and their `(vertical)` forms), else none.
-/// * **The frame** is the first container typed `Container` the list names under code 4. Of the lists the frame holds, the one named for lanes is the lanes and the one named for phases the
-///   phases; one that no name tells is what the frame still lacks. **A frame whose lists the names do not tell apart** (two lists that none names, two of one kind, or more than two) **is
-///   left as it is**, and so are its lists: which is the lanes would be a guess. A list in no frame is a list of lanes unless its name says phases.
-/// * **The direction** ([`file_direction`]) is read from the lanes' boxes.
-///
-/// Each is found once for a page read, when first asked, and every read is charged to the command's budget.
-#[derive(Debug, Default)]
-pub(super) struct FileParts {
-    /// What the masters' names say, by the master's `ID`: built in one pass over the masters, on the first shape that has a master.
-    names: Option<HashMap<u32, Named>>,
-    lists: HashMap<u32, Option<Kind>>,
-    frames: HashMap<u32, Option<(u32, Option<u32>)>>,
-    roles: HashMap<u32, Role>,
-    dirs: HashMap<u32, Option<Dir>>,
 }
 
 /// What the name of the shape's master says it is.
@@ -601,9 +655,6 @@ fn file_direction(page: &Page<'_>, list: u32) -> Result<Option<Dir>, Problem> {
     }
 }
 
-/// How near two edges are to be one, in paper inches, when the lanes of a file are read for the way they lie.
-const LIE_TOLERANCE_INCHES: f64 = 1.0e-3;
-
 /// Our rule: no cell the specifications give says which way a list runs. The way the lanes of a list lie, from their boxes: one under the next when they share their left
 /// and right edges and not their top and bottom ones, side by side for the other way round; otherwise (a lane dragged out of line, or a list of one) by what most of them are, wider than
 /// tall (one under the next) or taller than wide (side by side); one under the next when that is even.
@@ -624,78 +675,6 @@ pub(super) fn lie_of(boxes: &[Screen], tolerance: f64) -> Dir {
     let wide = boxes.iter().filter(|b| b.width() > b.height() + tolerance).count();
     let tall = boxes.iter().filter(|b| b.height() > b.width() + tolerance).count();
     if tall > wide { Dir::Across } else { Dir::Down }
-}
-
-/// A box with the y axis down and the origin at the top left, in which "first" is "up and to the left" whatever the page's own axis.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Screen {
-    pub l: f64,
-    pub t: f64,
-    pub r: f64,
-    pub b: f64,
-}
-
-impl Screen {
-    pub(super) fn of(r: Rect) -> Screen {
-        Screen { l: r.x0, t: -r.y1, r: r.x1, b: -r.y0 }
-    }
-
-    pub(super) fn rect(self) -> Rect {
-        Rect { x0: self.l, y0: -self.b, x1: self.r, y1: -self.t }
-    }
-
-    /// The box as a mirror standing on the line x = 0 shows it: mirrored twice, it is the box again.
-    pub(super) fn mirrored(self) -> Screen {
-        Screen { l: -self.r, r: -self.l, ..self }
-    }
-
-    pub(super) fn width(self) -> f64 {
-        self.r - self.l
-    }
-
-    pub(super) fn height(self) -> f64 {
-        self.b - self.t
-    }
-
-    pub(super) fn union(self, o: Screen) -> Screen {
-        Screen { l: self.l.min(o.l), t: self.t.min(o.t), r: self.r.max(o.r), b: self.b.max(o.b) }
-    }
-
-    /// How far the box goes along the way the members of a list lie.
-    pub(super) fn main(self, dir: Dir) -> f64 {
-        match dir {
-            Dir::Down => self.height(),
-            Dir::Across => self.width(),
-        }
-    }
-
-    /// How far the box goes across it.
-    pub(super) fn cross(self, dir: Dir) -> f64 {
-        match dir {
-            Dir::Down => self.width(),
-            Dir::Across => self.height(),
-        }
-    }
-
-    /// The middle, along the way the members lie.
-    fn middle(self, dir: Dir) -> f64 {
-        match dir {
-            Dir::Down => self.t.midpoint(self.b),
-            Dir::Across => self.l.midpoint(self.r),
-        }
-    }
-
-    fn differs(self, o: Screen) -> bool {
-        (self.l - o.l).abs() > EPS || (self.t - o.t).abs() > EPS || (self.r - o.r).abs() > EPS || (self.b - o.b).abs() > EPS
-    }
-}
-
-/// The parts of a cross-functional flowchart that belong together: the frame, the list of lanes and the list of phases.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Structure {
-    pub frame: Option<u32>,
-    pub lanes: u32,
-    pub phases: Option<u32>,
 }
 
 /// The first shape among `ids` that has the role `want`.
@@ -747,47 +726,6 @@ pub(super) fn structure_of(page: &Page<'_>, id: u32) -> Result<Option<Structure>
     }
 }
 
-/// What a layout is asked for: what changed.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Trigger {
-    /// The lanes (or their order, or their number) changed: every lane is as long as the longest, and the last phase takes what is left.
-    Lanes,
-    /// The lanes are this long, in drawing units.
-    Length(f64),
-    /// This phase was made wider or narrower: the phase after it, or before it for the last, takes the difference and the lanes keep their length.
-    Phase(u32),
-}
-
-/// Where the layout begins: the list's own top left corner (a lane that was moved is put back), or the box of the lanes as they are now (a lane resized takes the room it needs, on the side
-/// it was dragged to).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Anchor {
-    List,
-    Lanes,
-}
-
-/// What makes the outline of a shape of the gallery's looks again for a new size: where the shape is in the page's list, its style, the side of its heading and its strip's thickness.
-pub(super) type Outline = (usize, &'static StyleSpec, Side, f64);
-
-/// A box to write: the shape, its new box, and what makes its outline again for the new size (a shape of the gallery's looks).
-struct Write {
-    id: u32,
-    to: Rect,
-    outline: Option<Outline>,
-}
-
-/// What a layout does: shapes to move (with what they hold) and boxes to write.
-pub(super) struct Plan {
-    moves: Vec<(u32, (f64, f64))>,
-    writes: Vec<Write>,
-}
-
-impl Plan {
-    pub(super) fn is_empty(&self) -> bool {
-        self.moves.is_empty() && self.writes.is_empty()
-    }
-}
-
 fn too_many(list: u32, n: usize) -> Problem {
     Problem::failed(format!("the list {list} holds {n} members, more than the {MAX_LIST_MEMBERS} that DiaCraft lays out: take some away first"))
 }
@@ -821,44 +759,11 @@ fn turned(page: &Page<'_>, id: u32) -> bool {
 pub(super) fn plan(page: &Page<'_>, s: &Structure, trigger: Trigger, anchor: Anchor) -> Result<Option<Plan>, Problem> {
     let k = page.k;
     let Some(dir) = direction(page, s.lanes)? else { return Ok(None) };
-    // A structure that runs from right to left is laid out in a mirror: every box read is seen through it, the layout runs left to right, and every box written is seen through it again.
-    let mirror = right_to_left(page, s, dir)?;
     let seen = |b: Screen| if mirror { b.mirrored() } else { b };
-    let ids = page.list_members_of(s.lanes)?;
-    if ids.is_empty() {
-        return Ok(None);
-    }
-    if ids.len() > MAX_LIST_MEMBERS {
-        return Err(too_many(s.lanes, ids.len()));
-    }
-    let least = MIN_INCHES * k;
-    let mut old: Vec<(u32, Screen)> = Vec::with_capacity(ids.len());
-    for id in &ids {
-        page.work.charge(2)?;
-        let Some(b) = screen_of(page, *id)? else { return Ok(None) };
-        if turned(page, *id) {
-            return Ok(None);
-        }
         old.push((*id, seen(b)));
     }
     let list_now = screen_of(page, s.lanes)?.map(seen);
-    let all = old.iter().skip(1).fold(old.first().map_or(Screen { l: 0.0, t: 0.0, r: 0.0, b: 0.0 }, |(_, b)| *b), |a, (_, b)| a.union(*b));
-    let (l, t) = match (anchor, list_now) {
-        (Anchor::List, Some(b)) => (b.l, b.t),
-        (Anchor::Lanes, Some(b)) => (all.l.min(b.l), all.t.min(b.t)),
-        (_, None) => (all.l, all.t),
-    };
     // The phases, when there are some: their boxes and where the length takes up the difference.
-    let phase_ids = match s.phases {
-        Some(list) if direction(page, list)?.is_some() => page.list_members_of(list)?,
-        _ => Vec::new(),
-    };
-    if phase_ids.len() > MAX_LIST_MEMBERS {
-        return Err(too_many(s.phases.unwrap_or(0), phase_ids.len()));
-    }
-    let mut phases: Vec<(u32, Screen)> = Vec::with_capacity(phase_ids.len());
-    for id in &phase_ids {
-        page.work.charge(2)?;
         let Some(b) = screen_of(page, *id)? else { return Ok(None) };
         phases.push((*id, seen(b)));
     }
@@ -869,116 +774,22 @@ pub(super) fn plan(page: &Page<'_>, s: &Structure, trigger: Trigger, anchor: Anc
         _ => longest,
     };
     // A phase's width is along the lanes: the way the phase list runs, which is across the way the lanes lie.
-    let mut widths: Vec<f64> = phases.iter().map(|(_, b)| b.main(dir.turned()).max(0.0)).collect();
-    if !phases.is_empty() {
-        let n = widths.len();
-        let absorber = match trigger {
-            Trigger::Phase(id) => phases.iter().position(|(p, _)| *p == id).and_then(|i| if i + 1 < n { Some(i + 1) } else { i.checked_sub(1) }),
-            _ => None,
-        }
-        .unwrap_or(n - 1);
-        let others: f64 = widths.iter().enumerate().filter(|(i, _)| *i != absorber).map(|(_, w)| *w).sum();
-        let mut want = len - others;
-        if want < least {
-            if matches!(trigger, Trigger::Phase(_)) {
-                return Err(Problem::bad(format!(
-                    "the phase after the one that was resized would be thinner than the least, {MIN_INCHES} inch: a phase is at least {MIN_INCHES} inch wide; make the room first"
-                )));
-            }
-            len = others + least;
-            want = least;
-        }
-        if let Some(w) = widths.get_mut(absorber) {
-            *w = want;
-        }
-    }
     // The lanes, one after the other.
-    let mut writes: Vec<Write> = Vec::new();
-    let mut moves: Vec<(u32, (f64, f64))> = Vec::new();
-    let mut at = 0.0_f64;
-    let mut lanes_box: Option<Screen> = None;
     for (id, o) in &old {
-        let thick = o.main(dir).max(least);
-        let to = match dir {
-            Dir::Down => Screen { l, t: t + at, r: l + len, b: t + at + thick },
-            Dir::Across => Screen { l: l + at, t, r: l + at + thick, b: t + len },
-        };
-        at += thick;
-        lanes_box = Some(lanes_box.map_or(to, |b| b.union(to)));
-        let (dx, dy) = (to.l - o.l, to.t - o.t);
-        if dx.abs() > EPS || dy.abs() > EPS {
-            moves.push((*id, (if mirror { -dx } else { dx }, -dy)));
-        }
-        let (still_w, still_h) = ((to.width() - o.width()).abs() <= EPS, (to.height() - o.height()).abs() <= EPS);
-        if !(still_w && still_h) {
             writes.push(Write { id: *id, to: seen(to).rect(), outline: outline_of(page, *id)? });
-        }
-    }
-    let Some(lanes_box) = lanes_box else { return Ok(None) };
-    let list_write = match list_now {
         Some(now) => write_for(page, s.lanes, seen(now), seen(lanes_box))?,
         None => Some(Write { id: s.lanes, to: seen(lanes_box).rect(), outline: None }),
     };
     writes.extend(list_write);
-    // The phases: a band along the first side of the lanes, each phase as high (or wide) as the band and the lanes together.
-    let mut whole = lanes_box;
-    let phase_list_now = match s.phases {
         Some(list) => screen_of(page, list)?.map(seen),
-        None => None,
-    };
-    if let Some(list) = s.phases.filter(|_| !phases.is_empty()) {
-        let band = phase_band(page, list)?;
-        let mut at = 0.0_f64;
-        let mut band_box: Option<Screen> = None;
-        for ((id, o), w) in phases.iter().zip(&widths) {
-            let mut to = match dir {
-                Dir::Down => Screen { l: l + at, t: t - band, r: l + at + w, b: lanes_box.b },
-                Dir::Across => Screen { l: l - band, t: t + at, r: lanes_box.r, b: t + at + w },
-            };
-            // A phase of a file keeps how far it stands out before the lanes and how far it reaches across them, as it did against the lanes' box.
-            if let Some(now) = list_now
-                && own_role(page, *id)?.is_none()
-            {
-                to = match dir {
-                    Dir::Down => Screen { t: lanes_box.t - (now.t - o.t), b: lanes_box.b + (o.b - now.b), ..to },
-                    Dir::Across => Screen { l: lanes_box.l - (now.l - o.l), r: lanes_box.r + (o.r - now.r), ..to },
-                };
-            }
-            at += w;
-            band_box = Some(band_box.map_or(to, |b| b.union(to)));
             if let Some(write) = write_for(page, *id, seen(*o), seen(to))? {
                 writes.push(write);
             }
         }
         if let Some(band_box) = band_box {
             if let Some(write) = write_for_list(page, list, seen(band_box))? {
-                writes.push(write);
-            }
-            whole = whole.union(band_box);
-        }
-    }
-    if let Some(frame) = s.frame
-        && let Some(real) = screen_of(page, frame)?
-    {
         let now = seen(real);
-        // DiaCraft's frame is the box of its lists; a frame of a file keeps the room it had round them (a title, a margin), side by side.
-        let of_file = own_role(page, frame)?.is_none();
-        let held = list_now.map(|lanes| phase_list_now.map_or(lanes, |p| lanes.union(p))).filter(|_| of_file);
-        let to = match held {
-            Some(h) => Screen {
-                l: whole.l - (h.l - now.l).max(0.0),
-                t: whole.t - (h.t - now.t).max(0.0),
-                r: whole.r + (now.r - h.r).max(0.0),
-                b: whole.b + (now.b - h.b).max(0.0),
-            },
-            None => whole,
-        };
-        // The bars are added after the mirror: they stay on the sides they are on.
         let to = with_strip(page, frame, seen(to))?;
-        if let Some(write) = write_for(page, frame, real, to)? {
-            writes.push(write);
-        }
-    }
     Ok(Some(Plan { moves, writes }))
 }
 
@@ -1033,12 +844,6 @@ pub(super) fn relayout(doc: &mut Document, page: u32, s: &Structure, trigger: Tr
         Some(plan) => apply(doc, page, plan),
         None => Ok(false),
     }
-}
-
-/// The members of a list in the order they have and in the order their middles lie.
-pub(super) struct Order {
-    pub now: Vec<u32>,
-    pub wanted: Vec<u32>,
 }
 
 /// The members of the list `list` in the order their middles lie along the way the list runs (the order they have now settles a tie): where a lane was let go decides its place. `None` when
@@ -1191,21 +996,6 @@ pub(super) fn holding_lists(page: &Page<'_>, ids: &[u32]) -> Result<Vec<u32>, Pr
 
 #[cfg(test)]
 mod tests {
-    use super::{PHASE_BAND_INCHES, band_of};
-
-    #[test]
-    fn a_held_number_that_is_not_finite_is_no_band_at_any_scale() {
-        // Kani's counterexample: at k = f64::MAX / 2 four inches of paper are an infinity of drawing units, and a held infinity was within the limits.
-        for k in [f64::MAX / 2.0, 6.497_984e307, 96.0, 1.0] {
-            for held in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
-                let band = band_of(Some(held), k);
-                assert_eq!(band.to_bits(), (PHASE_BAND_INCHES * k).to_bits(), "{held} {k}");
-                assert!(band.is_finite(), "{held} {k}");
-            }
-        }
-        // A held band within the limits is kept, and one past them is not, as before.
-        assert_eq!((band_of(Some(1.0), 1.0), band_of(Some(5.0), 1.0), band_of(None, 2.0)), (1.0, PHASE_BAND_INCHES, 2.0 * PHASE_BAND_INCHES));
-    }
 }
 
 #[cfg(kani)]
@@ -1225,161 +1015,4 @@ mod kani_proofs {
     //! **Not proved here:** that a held band within the limits is kept, that the band is within them, and that a held number that is not finite gives exactly the
     //! usual band, for any finite `k` above 0. With `k` a free number, each ran past 600 seconds (the checker works through the products by `k` as circuits); the
     //! scales are fixed numbers or powers of two instead.
-
-    use super::{EPS, PHASE_BAND_INCHES, Screen, band_of, mirrored_side};
-    use crate::stencil::container::Side;
-
-    /// The most drawing units to a paper inch for which four inches of paper are a number: a quarter of the largest number.
-    const MOST_K: f64 = f64::MAX / 4.0;
-
-    /// Drawing units to a paper inch at which the band is checked: a trillionth (the tolerance [`EPS`] is then more than a tenth of an inch), a foot, an inch, a
-    /// centimetre, a millimetre, a pixel, a million and [`MOST_K`].
-    const KS: [f64; 8] = [1.0e-12, 1.0 / 12.0, 1.0, 2.54, 25.4, 96.0, 1.0e6, MOST_K];
-
-    /// A held length from 0.1 to 4 inches of paper (each within [`EPS`]) is the band; any other number, or none, gives the usual 0.35 inch; at each
-    /// of [`KS`].
-    #[kani::proof]
-    #[kani::unwind(9)]
-    fn a_held_band_from_a_tenth_to_four_inches_is_kept_and_any_other_is_the_usual_one_at_eight_scales() {
-        let held: Option<f64> = kani::any();
-        let (mut kept, mut thin, mut thick) = (false, false, false);
-        let mut i = 0;
-        while i < KS.len() {
-            let k = KS[i];
-            let band = band_of(held, k);
-            match held {
-                Some(b) if b >= 0.1 * k - EPS && b <= 4.0 * k + EPS => {
-                    assert!(band.to_bits() == b.to_bits());
-                }
-                _ => {
-                    assert!(band.to_bits() == (0.35 * k).to_bits());
-                }
-            }
-            kept |= held.is_some_and(|b| band == b);
-            thin |= held.is_some_and(|b| b < 0.1 * k - EPS);
-            thick |= held.is_some_and(|b| b > 4.0 * k + EPS);
-            i += 1;
-        }
-        kani::cover!(kept, "a held band kept");
-        kani::cover!(thin, "a held band too thin");
-        kani::cover!(thick, "a held band too thick");
-        kani::cover!(held.is_some_and(f64::is_nan), "a held number that is no number");
-    }
-
-    /// A held number that is not finite gives the usual band, at each of [`KS`].
-    #[kani::proof]
-    #[kani::unwind(9)]
-    fn a_held_number_that_is_not_finite_gives_the_usual_band_at_eight_scales() {
-        let held: f64 = kani::any();
-        kani::assume(!held.is_finite());
-        let mut i = 0;
-        while i < KS.len() {
-            assert!(band_of(Some(held), KS[i]).to_bits() == (PHASE_BAND_INCHES * KS[i]).to_bits());
-            i += 1;
-        }
-        kani::cover!(held == f64::INFINITY, "a held infinity");
-        kani::cover!(held.is_nan(), "a held number that is no number");
-    }
-
-    /// The band is a finite number from a tenth of an inch to four inches of paper (each within [`EPS`]), at each of [`KS`].
-    #[kani::proof]
-    #[kani::unwind(9)]
-    fn the_band_is_a_number_from_a_tenth_to_four_inches_at_eight_scales() {
-        let held: Option<f64> = kani::any();
-        let mut nothing = false;
-        let mut i = 0;
-        while i < KS.len() {
-            let (k, band) = (KS[i], band_of(held, KS[i]));
-            assert!(band.is_finite() && band >= 0.1 * k - EPS && band <= 4.0 * k + EPS);
-            nothing |= band <= 0.0;
-            i += 1;
-        }
-        kani::cover!(nothing, "a k so small that the tolerance takes a band of no thickness");
-    }
-
-    /// Drawing units to a paper inch: any finite number above 0.
-    fn any_k() -> f64 {
-        let k: f64 = kani::any();
-        kani::assume(k.is_finite() && k > 0.0);
-        k
-    }
-
-    /// A held number that is not finite gives the usual band, for any power of two `k` from 2^-1022 to 2^1023 (from 2^1022 on, four inches of paper are an
-    /// infinity of drawing units). For any finite `k` the same law ran past 600 s: the checker compares two products by a free `k` as circuits. For any
-    /// finite `k`, `the_band_is_a_number_for_any_k` shows that a held number that is not finite is never the band.
-    #[kani::proof]
-    fn a_held_number_that_is_not_finite_gives_the_usual_band_for_any_power_of_two_k() {
-        let held: f64 = kani::any();
-        kani::assume(!held.is_finite());
-        let exponent: u64 = kani::any();
-        kani::assume((1..=2046).contains(&exponent));
-        let k = f64::from_bits(exponent << 52);
-        assert!(band_of(Some(held), k).to_bits() == (PHASE_BAND_INCHES * k).to_bits());
-        kani::cover!(4.0 * k == f64::INFINITY, "a k past which four inches of paper are no number");
-    }
-
-    /// The band is a finite number, for any finite `k` above 0.
-    #[kani::proof]
-    fn the_band_is_a_number_for_any_k() {
-        let (held, k): (Option<f64>, f64) = (kani::any(), any_k());
-        assert!(band_of(held, k).is_finite());
-    }
-
-    fn any_screen() -> Screen {
-        Screen { l: kani::any(), t: kani::any(), r: kani::any(), b: kani::any() }
-    }
-
-    /// Whether two boxes are the same bit for bit (`-0.0` is not `0.0`, and a NaN is the same as itself).
-    fn same(a: Screen, b: Screen) -> bool {
-        a.l.to_bits() == b.l.to_bits() && a.t.to_bits() == b.t.to_bits() && a.r.to_bits() == b.r.to_bits() && a.b.to_bits() == b.b.to_bits()
-    }
-
-    /// Right to Left applied twice is Left to Right, bit for bit, for every box: a mirror only swaps the sides and changes their signs.
-    #[kani::proof]
-    fn a_box_mirrored_twice_is_the_box() {
-        let s = any_screen();
-        assert!(same(s.mirrored().mirrored(), s));
-        kani::cover!(!same(s.mirrored(), s), "a mirror moves a box");
-        kani::cover!(s.l.is_nan() & s.r.is_infinite(), "a box with a side of no number and an infinite one comes back too");
-    }
-
-    /// A mirrored box keeps its top and bottom bit for bit, and its left side stays at or left of its right side.
-    #[kani::proof]
-    fn a_mirrored_box_keeps_its_top_its_bottom_and_its_order() {
-        let s = any_screen();
-        let m = s.mirrored();
-        assert!(m.t.to_bits() == s.t.to_bits() && m.b.to_bits() == s.b.to_bits());
-        assert!(!(s.l <= s.r) || m.l <= m.r);
-        kani::cover!((s.l < s.r) & (m.l < m.r), "a box of some width");
-    }
-
-    /// A mirrored box is as wide as the box (the same number, or no number for both).
-    #[kani::proof]
-    fn a_mirrored_box_keeps_its_width() {
-        let s = any_screen();
-        // Infinities of one sign on both sides would make a width of no number: they are no box.
-        kani::assume(!(s.l.is_infinite() && s.l == s.r));
-        let (was, is) = (s.width(), s.mirrored().width());
-        assert!(was.to_bits() == is.to_bits() || (was.is_nan() && is.is_nan()));
-        kani::cover!(was > 0.0, "a box of some width");
-    }
-
-    /// The sides a heading can lie along, in a list to pick from.
-    const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Top, Side::Bottom];
-
-    /// A heading's side mirrored twice is its side; left and right change places, and the top and the bottom stay.
-    #[kani::proof]
-    fn a_side_mirrored_twice_is_the_side_and_only_left_and_right_change_places() {
-        let i: usize = kani::any();
-        kani::assume(i < SIDES.len());
-        let side = SIDES[i];
-        let m = mirrored_side(side);
-        assert!(mirrored_side(m) == side);
-        let expected = match side {
-            Side::Left => Side::Right,
-            Side::Right => Side::Left,
-            Side::Top | Side::Bottom => side,
-        };
-        assert!(m == expected);
-    }
 }

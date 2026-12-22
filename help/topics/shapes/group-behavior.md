@@ -9,6 +9,23 @@ The **Behavior** dialog sets how a shape, and above all a group, acts when you c
 
 ## Open the dialog {#dialog}
 
+1. Select the group together with the shapes you want in it. Hold **Shift** or **Ctrl** while you click them. To put a group into another group, select the other group first.
+2. Choose **Group**, then [Add to Group](ctl:ObjectsAddToGroup).
+
+
+## Take a shape out of a group {#remove}
+
+1. Click the group, then click the shape inside it, so that only that shape is selected.
+2. Choose **Group**, then [Remove from Group](ctl:ObjectsRemoveFromGroup).
+
+
+DiaCraft refuses these, and the status bar says why:
+
+- A shape on a locked layer is not added or taken out, and a group that holds one does not change.
+- A part that a stencil shape came with stays in it. A shape that you added yourself can be taken out again.
+- A container that draws itself from parts keeps its parts. To put a shape in a container, see [Containers](topic:containers).
+- A connector or a line cannot go into or out of a group that is flipped.
+
 1. Turn on the Developer tab in the Options dialog, if it is not shown.
 2. Select one or more shapes.
 3. On the Developer tab, in the Shape Design group, choose [Behavior](ctl:ShapeBehavior).

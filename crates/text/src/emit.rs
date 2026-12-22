@@ -57,78 +57,6 @@ struct Open {
     decor: Decor,
 }
 
-/// Does a run's underline go on the right of its column? In vertical text, for a run of Japanese or Korean; every
-/// other run keeps the baseline's side, and text across is never touched.
-fn on_the_right(style: &RunStyle<'_>, vertical: bool) -> bool {
-    vertical && (style.decor.underline || style.decor.double_underline) && japanese_or_korean(style.lang)
-}
-
-fn run_key(c: &Cluster, style: &RunStyle<'_>, vertical: bool) -> RunKey {
-    RunKey {
-        face: c.face,
-        size: c.size.to_bits(),
-        x_scale: c.x_scale.to_bits(),
-        y_off: c.y_off.to_bits(),
-        color: style.color,
-        opacity: style.opacity.to_bits(),
-        decor: style.decor,
-        right: on_the_right(style, vertical),
-    }
-}
-
-fn glyph_run(entry: &FaceEntry, size: f64, x_scale: f64, color: Rgba, opacity: f64, glyphs: Vec<PlacedGlyph>) -> GlyphRun {
-    GlyphRun {
-        face: entry.face.clone(),
-        size,
-        x_scale,
-        embolden: if entry.bold { size * SYNTHETIC_BOLD_EM } else { 0.0 },
-        slant: if entry.italic { SYNTHETIC_SLANT_DEGREES.to_radians().tan() } else { 0.0 },
-        color,
-        opacity,
-        turned: false,
-        glyphs,
-    }
-}
-
-/// One line through or under a run: a rectangle from `x0` to `x1` whose top edge is `top` and which is `thickness` tall.
-fn bar(kind: DecorationKind, span: (f64, f64), top: f64, thickness: f64, run: &GlyphRun) -> Decoration {
-    Decoration { kind, x0: span.0, x1: span.1, top, thickness, color: run.color, opacity: run.opacity, vertical: false, right_of: None }
-}
-
-/// An underline, which is put on the right of the column when its run asks for that: `outward` is how far beyond the first line it is.
-fn underline(kind: DecorationKind, span: (f64, f64), top: f64, thickness: f64, run: &GlyphRun, right: Option<f64>) -> Decoration {
-    Decoration { right_of: right.map(|outward| RightOf { em: run.size, outward }), ..bar(kind, span, top, thickness, run) }
-}
-
-/// The lines a run asks for, placed from its face's tables.
-fn decorations(open: &Open, x1: f64, baseline: f64, right: bool, out: &mut Vec<Decoration>) {
-    let (face, size) = (&open.run.face, open.run.size);
-    let y = baseline + open.y_off;
-    let under = face.underline().map_or(DEFAULT_UNDERLINE, |s| (s.top, s.thickness));
-    let strike = face.strikeout().map_or(DEFAULT_STRIKE, |s| (s.top, s.thickness));
-    let (d, span, run) = (open.decor, (open.x0, x1), &open.run);
-    // A double line beats the single one: two lines, not three, a thickness apart.
-    if d.double_underline {
-        for step in [0.0, 2.0] {
-            let outward = right.then_some(step * under.1 * size);
-            out.push(underline(DecorationKind::DoubleUnderline, span, y + (under.0 - step * under.1) * size, under.1 * size, run, outward));
-        }
-    } else if d.underline {
-        out.push(underline(DecorationKind::Underline, span, y + under.0 * size, under.1 * size, run, right.then_some(0.0)));
-    }
-    if d.overline {
-        let t = face.underline().map_or(DEFAULT_THICKNESS, |s| s.thickness);
-        out.push(bar(DecorationKind::Overline, span, y + (face.ascent_share().max(0.0) + t) * size, t * size, run));
-    }
-    if d.double_strike {
-        for step in [-1.0, 1.0] {
-            out.push(bar(DecorationKind::DoubleStrikethrough, span, y + (strike.0 - step * strike.1) * size, strike.1 * size, run));
-        }
-    } else if d.strike {
-        out.push(bar(DecorationKind::Strikethrough, span, y + strike.0 * size, strike.1 * size, run));
-    }
-}
-
 struct LineBuilder<'a, 'r> {
     env: &'a Env<'a, 'r>,
     plan: &'a LinePlan,
@@ -218,6 +146,78 @@ impl<'a, 'r> LineBuilder<'a, 'r> {
             open.run.glyphs.push(PlacedGlyph { gid, x: pen, y: baseline + c.y_off, advance: c.hyphen, chars: src, drawn: Some('-') });
         }
         pen + c.hyphen
+/// Does a run's underline go on the right of its column? In vertical text, for a run of Japanese or Korean; every
+/// other run keeps the baseline's side, and text across is never touched.
+fn on_the_right(style: &RunStyle<'_>, vertical: bool) -> bool {
+    vertical && (style.decor.underline || style.decor.double_underline) && japanese_or_korean(style.lang)
+}
+
+fn run_key(c: &Cluster, style: &RunStyle<'_>, vertical: bool) -> RunKey {
+    RunKey {
+        face: c.face,
+        size: c.size.to_bits(),
+        x_scale: c.x_scale.to_bits(),
+        y_off: c.y_off.to_bits(),
+        color: style.color,
+        opacity: style.opacity.to_bits(),
+        decor: style.decor,
+        right: on_the_right(style, vertical),
+    }
+}
+
+fn glyph_run(entry: &FaceEntry, size: f64, x_scale: f64, color: Rgba, opacity: f64, glyphs: Vec<PlacedGlyph>) -> GlyphRun {
+    GlyphRun {
+        face: entry.face.clone(),
+        size,
+        x_scale,
+        embolden: if entry.bold { size * SYNTHETIC_BOLD_EM } else { 0.0 },
+        slant: if entry.italic { SYNTHETIC_SLANT_DEGREES.to_radians().tan() } else { 0.0 },
+        color,
+        opacity,
+        turned: false,
+        glyphs,
+    }
+}
+
+/// One line through or under a run: a rectangle from `x0` to `x1` whose top edge is `top` and which is `thickness` tall.
+fn bar(kind: DecorationKind, span: (f64, f64), top: f64, thickness: f64, run: &GlyphRun) -> Decoration {
+    Decoration { kind, x0: span.0, x1: span.1, top, thickness, color: run.color, opacity: run.opacity, vertical: false, right_of: None }
+}
+
+/// An underline, which is put on the right of the column when its run asks for that: `outward` is how far beyond the first line it is.
+fn underline(kind: DecorationKind, span: (f64, f64), top: f64, thickness: f64, run: &GlyphRun, right: Option<f64>) -> Decoration {
+    Decoration { right_of: right.map(|outward| RightOf { em: run.size, outward }), ..bar(kind, span, top, thickness, run) }
+}
+
+/// The lines a run asks for, placed from its face's tables.
+fn decorations(open: &Open, x1: f64, baseline: f64, right: bool, out: &mut Vec<Decoration>) {
+    let (face, size) = (&open.run.face, open.run.size);
+    let y = baseline + open.y_off;
+    let under = face.underline().map_or(DEFAULT_UNDERLINE, |s| (s.top, s.thickness));
+    let strike = face.strikeout().map_or(DEFAULT_STRIKE, |s| (s.top, s.thickness));
+    let (d, span, run) = (open.decor, (open.x0, x1), &open.run);
+    // A double line beats the single one: two lines, not three, a thickness apart.
+    if d.double_underline {
+        for step in [0.0, 2.0] {
+            let outward = right.then_some(step * under.1 * size);
+            out.push(underline(DecorationKind::DoubleUnderline, span, y + (under.0 - step * under.1) * size, under.1 * size, run, outward));
+        }
+    } else if d.underline {
+        out.push(underline(DecorationKind::Underline, span, y + under.0 * size, under.1 * size, run, right.then_some(0.0)));
+    }
+    if d.overline {
+        let t = face.underline().map_or(DEFAULT_THICKNESS, |s| s.thickness);
+        out.push(bar(DecorationKind::Overline, span, y + (face.ascent_share().max(0.0) + t) * size, t * size, run));
+    }
+    if d.double_strike {
+        for step in [-1.0, 1.0] {
+            out.push(bar(DecorationKind::DoubleStrikethrough, span, y + (strike.0 - step * strike.1) * size, strike.1 * size, run));
+        }
+    } else if d.strike {
+        out.push(bar(DecorationKind::Strikethrough, span, y + strike.0 * size, strike.1 * size, run));
+    }
+}
+
     }
 }
 

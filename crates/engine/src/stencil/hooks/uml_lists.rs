@@ -22,15 +22,6 @@ use crate::draw::{Follow, Problem, Reader, drop_shape_from, require_shape_indexe
 use crate::sheetview::Target;
 use crate::stencil::{MasterSpec, Units, builtin_stencil};
 
-/// A list whose drop makes its items: the master, the stencil the items are dropped from, the items in list order, and whether the items' heights follow their place in a list (their ties
-/// are then written and worked out before the heights are read).
-struct Filled {
-    list: &'static str,
-    stencil: &'static str,
-    items: &'static [&'static str],
-    heights_by_place: bool,
-}
-
 /// The items a classifier's drop makes, in list order: the attribute group, the separator, the operation group.
 const CLASSIFIER_ITEMS: [&str; 3] = ["uml-class.member", "uml-class.separator", "uml-class.member"];
 
@@ -38,20 +29,8 @@ const CLASSIFIER_ITEMS: [&str; 3] = ["uml-class.member", "uml-class.separator", 
 const ENTITY_ITEMS: [&str; 4] =
     ["crows-foot.primary-key-attribute", "crows-foot.primary-key-separator", "crows-foot.attribute", "crows-foot.attribute"];
 
-const fn classifier(list: &'static str) -> Filled {
-    Filled { list, stencil: "uml-class", items: &CLASSIFIER_ITEMS, heights_by_place: false }
-}
-
-const fn entity(list: &'static str) -> Filled {
-    Filled { list, stencil: "crows-foot", items: &ENTITY_ITEMS, heights_by_place: true }
-}
-
 /// The operands an alternative fragment's drop makes.
 const OPERAND_ITEMS: [&str; 2] = ["uml-sequence.interaction-operand", "uml-sequence.interaction-operand"];
-
-const fn alternative(list: &'static str) -> Filled {
-    Filled { list, stencil: "uml-sequence", items: &OPERAND_ITEMS, heights_by_place: false }
-}
 
 /// The lists a drop fills: UML Class's three classifiers, Crow's Foot's two entities and UML Sequence's alternative fragment.
 const LISTS: [Filled; 6] = [
@@ -62,11 +41,6 @@ const LISTS: [Filled; 6] = [
     entity("crows-foot.entity-with-attributes"),
     alternative("uml-sequence.alternative-fragment"),
 ];
-
-/// What a drop of the built-in master `id` fills, if it fills a list.
-fn filled(id: &str) -> Option<&'static Filled> {
-    LISTS.iter().find(|filled| filled.list == id)
-}
 
 /// The hidden masters whose id drops a list master: Entity with Keys drops an Entity, which makes its items.
 const FOLDED: [&str; 1] = ["crows-foot.entity-with-keys"];
@@ -87,6 +61,32 @@ const US_SEPARATOR_IN: f64 = 0.03125;
 
 /// Two lengths nearer than this are the same: no cell is written for a difference that is none.
 const SAME: f64 = 1e-9;
+
+/// A list whose drop makes its items: the master, the stencil the items are dropped from, the items in list order, and whether the items' heights follow their place in a list (their ties
+/// are then written and worked out before the heights are read).
+struct Filled {
+    list: &'static str,
+    stencil: &'static str,
+    items: &'static [&'static str],
+    heights_by_place: bool,
+}
+
+const fn classifier(list: &'static str) -> Filled {
+    Filled { list, stencil: "uml-class", items: &CLASSIFIER_ITEMS, heights_by_place: false }
+}
+
+const fn entity(list: &'static str) -> Filled {
+    Filled { list, stencil: "crows-foot", items: &ENTITY_ITEMS, heights_by_place: true }
+}
+
+const fn alternative(list: &'static str) -> Filled {
+    Filled { list, stencil: "uml-sequence", items: &OPERAND_ITEMS, heights_by_place: false }
+}
+
+/// What a drop of the built-in master `id` fills, if it fills a list.
+fn filled(id: &str) -> Option<&'static Filled> {
+    LISTS.iter().find(|filled| filled.list == id)
+}
 
 /// Whether a drop of the built-in master `id` makes more shapes than its own (a test that counts the shapes of one drop passes them over), and whether its handle is the Resize List handle.
 pub(super) fn fills_on_drop(id: &str) -> bool {

@@ -60,11 +60,6 @@ impl Session {
         self.proofing_mut().sources().register(&tag, aff, dic).map_err(|e| e.to_string())
     }
 
-    /// Whether `language.add_dictionary` gives the pair to the checker as bytes, to last until the session ends, instead of writing it into the person's folder. A browser keeps
-    /// no folder and is always so; a host on another target may ask for it, as a test of the browser's way does.
-    pub fn add_dictionaries_for_the_visit(&mut self, on: bool) {
-        self.proofing_mut().set_dictionaries_last_a_visit(on);
-    }
 
     /// Ignore, for an open editor: the check passes over the word at the characters `start..end` of the text of shape `id` of page `page` of `doc` (the drawing as it will be
     /// once what the editor holds is sent) for as long as the drawing is open, and [`Session::check_editor_text`] leaves it out. Nothing is saved or written into the drawing.

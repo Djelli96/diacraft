@@ -110,6 +110,35 @@ pub struct QuickStyle {
     pub colour: u32,
 }
 
+// ---- the gallery -------------------------------------------------------------------------------------------------------------------
+
+/// A tile of the gallery: the style and what a shape looks like in it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct QuickTile {
+    pub style: QuickStyle,
+    /// The fill colour, or `None` for a style that paints no fill.
+    pub fill: Option<Rgb>,
+    /// The line colour, or `None` for a style that draws no line.
+    pub line: Option<Rgb>,
+    /// The line's weight in points.
+    pub weight: f64,
+    /// Transparency, gradient and shadow of the style.
+    pub fx: FxLook,
+}
+
+/// What the gallery shows of the shapes selected.
+#[derive(Clone, Debug, PartialEq)]
+pub struct QuickLook {
+    /// The style the first shape has, as its cells hold it.
+    pub current: QuickStyle,
+    /// The four Variant Styles.
+    pub variants: Vec<QuickTile>,
+    /// The Theme Styles, row by row: six rows of seven.
+    pub styles: Vec<QuickTile>,
+}
+
+/// The gallery for the shape `ids` name (the first leaf): each tile is that shape **with the style put on it in a copy of the document**, so that a tile shows
+/// what the theme gives it and a program that reads the tiles sees what `shape.quick_style` would make. The document is not changed.
 impl QuickStyle {
     /// The Theme Style at this row (1 to 6) and column (1 to 7) of the gallery.
     pub fn at(row: u32, column: u32) -> Option<QuickStyle> {
@@ -242,35 +271,6 @@ fn plan(doc: &Document, reader: &Reader<'_, '_>, sheet: &SheetRef, style: QuickS
     }
 }
 
-// ---- the gallery -------------------------------------------------------------------------------------------------------------------
-
-/// A tile of the gallery: the style and what a shape looks like in it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct QuickTile {
-    pub style: QuickStyle,
-    /// The fill colour, or `None` for a style that paints no fill.
-    pub fill: Option<Rgb>,
-    /// The line colour, or `None` for a style that draws no line.
-    pub line: Option<Rgb>,
-    /// The line's weight in points.
-    pub weight: f64,
-    /// Transparency, gradient and shadow of the style.
-    pub fx: FxLook,
-}
-
-/// What the gallery shows of the shapes selected.
-#[derive(Clone, Debug, PartialEq)]
-pub struct QuickLook {
-    /// The style the first shape has, as its cells hold it.
-    pub current: QuickStyle,
-    /// The four Variant Styles.
-    pub variants: Vec<QuickTile>,
-    /// The Theme Styles, row by row: six rows of seven.
-    pub styles: Vec<QuickTile>,
-}
-
-/// The gallery for the shape `ids` name (the first leaf): each tile is that shape **with the style put on it in a copy of the document**, so that a tile shows
-/// what the theme gives it and a program that reads the tiles sees what `shape.quick_style` would make. The document is not changed.
 pub fn quick_tiles(doc: &Document, page: u32, ids: &[u32]) -> Result<QuickLook, Problem> {
     quick_tiles_within(doc, page, ids, &UnsavedBudget::new(diacraft_render::UNSAVED_STEPS))
 }

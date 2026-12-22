@@ -65,6 +65,28 @@ pub const DRAWING_MEDIA_TYPE: &str = "application/vnd.oasis.opendocument.graphic
 /// A drawing template's media type.
 pub const TEMPLATE_MEDIA_TYPE: &str = "application/vnd.oasis.opendocument.graphics-template";
 
+/// The files a drawing's reader reads whatever the drawing holds.
+const ALWAYS_READ: [&str; 5] = ["content.xml", "styles.xml", "meta.xml", "settings.xml", crate::ext::docfile::PATH];
+
+/// The namespace of the Basic libraries' declarations (`ooo:libraries`, `ooo:library-embedded`).
+const OOO: &str = "http://openoffice.org/2004/office";
+
+/// The names of a package that the format fixes, and so are shown as they are.
+const STRUCTURE: [&str; 11] = [
+    "mimetype",
+    "content.xml",
+    "styles.xml",
+    "meta.xml",
+    "settings.xml",
+    "manifest.rdf",
+    "META-INF/manifest.xml",
+    "META-INF/documentsignatures.xml",
+    "Thumbnails/thumbnail.png",
+    "Configurations2/",
+    crate::ext::docfile::PATH,
+];
+
+
 /// One row of the manifest, a `manifest:file-entry`: its attributes as written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ManifestEntry {
@@ -85,55 +107,11 @@ pub struct ManifestEntry {
     pub media_type_at: Option<usize>,
 }
 
-/// The manifest of a package: its root's version, and its rows in order.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Manifest {
-    /// `manifest:version` on the root, when given (the writer keeps the one it read).
-    pub version: Option<String>,
-    /// The rows (`manifest:file-entry`), in the order written, those without a `manifest:full-path` left out.
-    pub entries: Vec<ManifestEntry>,
-    /// The manifest holds a `manifest:encrypted-key` (keys sent to recipients), or a `manifest:encryption-data` outside a row.
-    pub encrypted_keys: bool,
-    /// The first row for each full path, by its index in `entries`.
     index: HashMap<String, usize>,
     /// Rows with no `manifest:full-path`, left out of `entries`.
     skipped: usize,
-    /// The attributes of the root element, as written and in order (the namespace declarations among them): the model holds them.
-    pub root_attrs: Vec<(String, String)>,
-    /// The attributes of each row with no `manifest:full-path`, which `entries` leaves out: the model holds them, with the empty name.
-    pub unnamed_rows: Vec<Vec<(String, String)>>,
-}
-
-impl Manifest {
-    /// Whether the manifest says anything of the package is encrypted: a row with `manifest:encryption-data`, or keys for recipients.
     /// [`Package::read`] refuses such a package; [`Manifest::read`] reads its manifest all the same, to say so.
-    pub fn encrypted(&self) -> bool {
-        self.encrypted_keys || self.entries.iter().any(|e| e.encrypted)
-    }
-
-    /// The first row for `full_path`, exactly as written.
-    pub fn entry(&self, full_path: &str) -> Option<&ManifestEntry> {
-        self.index.get(full_path).and_then(|&i| self.entries.get(i))
-    }
-
-    /// The place in [`Manifest::entries`] of the first row for `full_path`, exactly as written.
-    pub fn position(&self, full_path: &str) -> Option<usize> {
-        self.index.get(full_path).copied()
-    }
-
-    /// The root row (`/`), which stands for the package's own document.
-    pub fn root(&self) -> Option<&ManifestEntry> {
-        self.entry("/")
-    }
-
-    /// The manifest of the package in `bytes`, read within `limits`, with nothing else of the package inflated: the archive's directory and
     /// the manifest are read and checked as [`Package::read`] reads them, and an encrypted package is not refused, so that a caller can ask
-    /// whether one is ([`Manifest::encrypted`]).
-    pub fn read(bytes: &[u8], limits: &Limits) -> Result<Manifest, OdgError> {
-        Ok(probe(bytes, limits, &mut Work::default())?.manifest)
-    }
-}
-
 /// One entry of the archive: a file with its bytes as inflated, or a folder with none. The bytes are shared, so that a picture the reader
 /// models is the package's bytes and not a copy of them.
 struct Part {
@@ -172,6 +150,53 @@ pub struct Package {
 
 /// The parts whose trees a read keeps: the drawing's reader needs both, and parses neither again.
 pub const TREE_PARTS: [&str; 2] = ["content.xml", "styles.xml"];
+struct Probe<'a> {
+    archive: Archive<'a>,
+    manifest: Manifest,
+    manifest_bytes: Vec<u8>,
+    manifest_at: usize,
+}
+
+/// What step 4 found of `mimetype` and the media type.
+struct Media {
+    media_type: Option<String>,
+    faults: Vec<MimetypeFault>,
+    /// The index of the `mimetype` entry and its bytes, when it was read.
+    mimetype: Option<(usize, Vec<u8>)>,
+    mimetype_present: bool,
+    /// What `mimetype` holds when it is plain printable text of the length a media type has: the text the model holds.
+    text: Option<String>,
+}
+
+/// Which files a read inflates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Inflate {
+    /// Every file: what a comparison needs, which compares every part's bytes.
+    All,
+    /// The files a drawing's reader reads: the structure, the four XML parts, and each file the content names by an `href` attribute.
+    Referenced,
+    /// The files [`Inflate::Referenced`] reads, and every other file besides, for the model to keep: charged to the media budget before it is inflated, and a
+    /// damaged one left out and named.
+    Kept,
+}
+
+/// What the files inflated to be kept came to: their bytes, and the entries left out as damaged.
+#[derive(Default)]
+struct KeptFiles {
+    bytes: u64,
+    damaged: Vec<usize>,
+}
+/// Which list a capped warning goes to.
+enum Kind {
+    Incomplete,
+    Missing,
+}
+
+/// What the inflating gave: the bytes of each entry, `None` for a file left uninflated, and what the files inflated to be kept came to.
+type Inflated = (Vec<Option<Vec<u8>>>, KeptFiles);
+
+/// What the probe inflated: the manifest's entry, its bytes, and the `mimetype` entry with its bytes when it was read.
+type Probed = (usize, Vec<u8>, Option<(usize, Vec<u8>)>);
 
 impl Package {
     /// Reads the package in `bytes` within `limits`. Any rule broken, or any limit passed, is an error and there is no half-read package.
@@ -371,25 +396,6 @@ impl fmt::Debug for Package {
 struct OdfJudge {
     plain: Plain,
     manifest_cap: u64,
-}
-
-impl zip::Judge for OdfJudge {
-    type Error = ContainerError;
-
-    fn entry(&mut self, entry: &Entry, kept: &[Entry]) -> Result<Verdict, ContainerError> {
-        match self.plain.entry(entry, kept)? {
-            Verdict::Keep { rename, cap, counted } if !entry.folder && entry.name == MANIFEST_PATH => {
-                Ok(Verdict::Keep { rename, cap: cap.min(self.manifest_cap), counted })
-            }
-            verdict => Ok(verdict),
-        }
-    }
-
-    fn listed(&mut self, kept: &[Entry], work: &mut Work) -> Result<(), ContainerError> {
-        self.plain.listed(kept, work)
-    }
-}
-
 /// The archive in `bytes`, read with the package's judge.
 fn read_archive<'a>(bytes: &'a [u8], limits: &Limits, work: &mut Work) -> Result<Archive<'a>, OdgError> {
     let mut judge = OdfJudge { plain: Plain::new(&limits.container), manifest_cap: limits.max_manifest_bytes };
@@ -397,13 +403,6 @@ fn read_archive<'a>(bytes: &'a [u8], limits: &Limits, work: &mut Work) -> Result
 }
 
 /// What steps 1 and 2 give: the archive, its manifest, the manifest's bytes and where its entry is.
-struct Probe<'a> {
-    archive: Archive<'a>,
-    manifest: Manifest,
-    manifest_bytes: Vec<u8>,
-    manifest_at: usize,
-}
-
 /// Steps 1 and 2: the archive's directory and the manifest, nothing else inflated, nothing refused for encryption.
 fn probe<'a>(bytes: &'a [u8], limits: &Limits, work: &mut Work) -> Result<Probe<'a>, OdgError> {
     let mut archive = read_archive(bytes, limits, work)?;
@@ -431,9 +430,6 @@ fn parse_manifest(bytes: &[u8], limits: &Limits, work: &mut Work) -> Result<Mani
     let mut over = false;
     let max_rows = limits.max_manifest_entries;
     ns::walk(&root, |el, depth, scopes| {
-        let (uri, local) = scopes.element(&el.name);
-        let in_manifest = uri == Some(MANIFEST);
-        if depth == 0 {
             root_ok = in_manifest && local == "manifest";
             if !root_ok {
                 return Flow::Stop;
@@ -449,32 +445,7 @@ fn parse_manifest(bytes: &[u8], limits: &Limits, work: &mut Work) -> Result<Mani
                 if manifest.entries.len().saturating_add(manifest.unnamed_rows.len()) >= max_rows {
                     over = true;
                     return Flow::Stop;
-                }
-                let attr = |name: &str| scopes.attr(el, MANIFEST, name).map(str::to_owned);
-                // The attributes besides the name, as written: the media type's place among them is found by its namespace and not by its prefix.
-                let is = |key: &str, local: &str| !ns::is_declaration(key) && scopes.attribute(key) == (Some(MANIFEST), local);
-                let mut attrs: Vec<(String, String)> = Vec::with_capacity(el.attrs.len());
-                let (mut named, mut media_type_at) = (false, None);
-                for (key, value) in &el.attrs {
-                    if !named && is(key, "full-path") {
-                        named = true;
-                        continue;
-                    }
-                    if media_type_at.is_none() && is(key, "media-type") {
-                        media_type_at = Some(attrs.len());
-                    }
-                    attrs.push((key.clone(), value.clone()));
-                }
-                if let Some(full_path) = attr("full-path") {
                     manifest.entries.push(ManifestEntry {
-                        full_path,
-                        media_type: attr("media-type"),
-                        version: attr("version"),
-                        size: attr("size"),
-                        encrypted: false,
-                        attrs,
-                        media_type_at,
-                    });
                     row = Some(manifest.entries.len() - 1);
                 } else {
                     manifest.skipped = manifest.skipped.saturating_add(1);
@@ -494,28 +465,12 @@ fn parse_manifest(bytes: &[u8], limits: &Limits, work: &mut Work) -> Result<Mani
         Flow::Into
     });
     if !root_ok {
-        return Err(OdgError::ManifestMalformed {
-            detail: format!("the root is <{}>, not manifest:manifest in the manifest's namespace", root.name),
-        });
-    }
     if over {
         return Err(OdgError::Limit { kind: LimitKind::ManifestEntries, max: u64::try_from(max_rows).unwrap_or(u64::MAX) });
-    }
-    for (i, entry) in manifest.entries.iter().enumerate() {
-        manifest.index.entry(entry.full_path.clone()).or_insert(i);
     }
     Ok(manifest)
 }
 
-/// What step 4 found of `mimetype` and the media type.
-struct Media {
-    media_type: Option<String>,
-    faults: Vec<MimetypeFault>,
-    /// The index of the `mimetype` entry and its bytes, when it was read.
-    mimetype: Option<(usize, Vec<u8>)>,
-    mimetype_present: bool,
-    /// What `mimetype` holds when it is plain printable text of the length a media type has: the text the model holds.
-    text: Option<String>,
 }
 
 /// Step 4: `mimetype`, and what the package says it is.
@@ -596,14 +551,6 @@ impl Capped {
     }
 
     fn push(&mut self, warning: impl FnOnce() -> Warning) {
-        if self.named.len() < self.most {
-            self.named.push(warning());
-        } else {
-            self.more = self.more.saturating_add(1);
-        }
-    }
-}
-
 /// The whole read (steps 1 to 7); `trees` says whether the trees of [`TREE_PARTS`] are parsed and kept (a read for the drawing's reader) or
 /// not (a comparison or a copy, which parse what they need themselves).
 pub(crate) fn read_package(bytes: &[u8], limits: &Limits, work: &mut Work, trees: bool, inflate: Inflate) -> Result<Package, OdgError> {
@@ -631,62 +578,12 @@ pub(crate) fn read_package(bytes: &[u8], limits: &Limits, work: &mut Work, trees
         warnings.push(Warning::ManifestEntryIncomplete { count: manifest.skipped });
     }
     // Step 5: every other entry, in the order of the directory, or those a drawing's reader reads.
-    let rows = archive.rows();
-    let mut index = HashMap::with_capacity(archive.entries().len());
-    for (i, entry) in archive.entries().iter().enumerate() {
-        index.entry(entry.name.clone()).or_insert(i);
-    }
     let (data, kept) = inflate_parts(&mut archive, (manifest_at, manifest_bytes, media.mimetype), &index, inflate, limits, work)?;
-    let entries = archive.into_entries();
-    let damaged: Vec<String> = kept.damaged.iter().filter_map(|&i| entries.get(i)).map(|e| e.name.clone()).collect();
-    let parts: Vec<Part> = entries
-        .into_iter()
-        .zip(data)
-        .map(|(entry, data)| Part { inflated: data.is_some() || entry.folder, entry, data: Arc::from(data.unwrap_or_default()) })
-        .collect();
     // Step 6.
     let (incomplete, missing) = cross_check(&parts, &index, &manifest, limits, work);
-    for (capped, more) in [(incomplete, Kind::Incomplete), (missing, Kind::Missing)] {
-        warnings.extend(capped.named);
-        if capped.more > 0 {
-            warnings.push(match more {
-                Kind::Incomplete => Warning::MoreManifestIncomplete { count: capped.more },
-                Kind::Missing => Warning::MoreManifestListsMissingFile { count: capped.more },
-            });
-        }
-    }
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut duplicates = Capped::new(limits.max_report_entries);
-    for entry in &manifest.entries {
-        if !seen.insert(entry.full_path.as_str()) {
-            duplicates.push(|| Warning::ManifestDuplicateEntry { path: entry.full_path.clone() });
-        }
-    }
-    warnings.extend(duplicates.named);
-    if duplicates.more > 0 {
-        warnings.push(Warning::MoreManifestDuplicateEntries { count: duplicates.more });
-    }
-    let files = || parts.iter().filter(|p| !p.entry.folder).map(|p| p.entry.name.as_str());
-    let signed = files().any(|name| name.strip_prefix("META-INF/").is_some_and(|rest| rest.contains("signatures")));
     let mut has_macros = files().any(|name| name.starts_with("Basic/") || name.starts_with("Scripts/"));
     // Step 7: both trees, each parsed once and kept, and both looked through to the end, whatever was found before.
-    let mut kept_trees = Vec::new();
-    if trees {
-        let mut parsed = 0u64;
-        for name in TREE_PARTS {
-            let Some(part) = index.get(name).and_then(|&i| parts.get(i)).filter(|p| !p.entry.folder) else { continue };
-            parsed = parsed.saturating_add(part.data.len() as u64);
-            if parsed > limits.max_xml_bytes {
-                return Err(OdgError::Limit { kind: LimitKind::XmlBytes, max: limits.max_xml_bytes });
-            }
-            let tree = xml::parse_counted(&part.data, &limits.container.xml, work);
-            match &tree {
                 Ok(root) => has_macros |= holds_macro(root),
-                Err(error) => warnings.push(Warning::PartNotScanned { part: name.to_owned(), class: error.class() }),
-            }
-            kept_trees.push((name, tree));
-        }
-    }
     Ok(Package {
         parts,
         index,
@@ -705,35 +602,6 @@ pub(crate) fn read_package(bytes: &[u8], limits: &Limits, work: &mut Work, trees
         kept_bytes: kept.bytes,
         damaged,
     })
-}
-
-/// Which files a read inflates.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Inflate {
-    /// Every file: what a comparison needs, which compares every part's bytes.
-    All,
-    /// The files a drawing's reader reads: the structure, the four XML parts, and each file the content names by an `href` attribute.
-    Referenced,
-    /// The files [`Inflate::Referenced`] reads, and every other file besides, for the model to keep: charged to the media budget before it is inflated, and a
-    /// damaged one left out and named.
-    Kept,
-}
-
-/// What the files inflated to be kept came to: their bytes, and the entries left out as damaged.
-#[derive(Default)]
-struct KeptFiles {
-    bytes: u64,
-    damaged: Vec<usize>,
-}
-
-/// The files a drawing's reader reads whatever the drawing holds.
-const ALWAYS_READ: [&str; 5] = ["content.xml", "styles.xml", "meta.xml", "settings.xml", crate::ext::docfile::PATH];
-
-/// What the inflating gave: the bytes of each entry, `None` for a file left uninflated, and what the files inflated to be kept came to.
-type Inflated = (Vec<Option<Vec<u8>>>, KeptFiles);
-
-/// What the probe inflated: the manifest's entry, its bytes, and the `mimetype` entry with its bytes when it was read.
-type Probed = (usize, Vec<u8>, Option<(usize, Vec<u8>)>);
 
 /// The bytes of each entry, in the order of the archive's entries: `None` for a file left uninflated. The manifest and `mimetype` were
 /// inflated by the probe and are given back. Under [`Inflate::Referenced`] the structure and the four XML parts come first, and then each file
@@ -1014,12 +882,6 @@ pub(crate) fn percent_decode(text: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|_| text.to_owned())
 }
 
-/// Which list a capped warning goes to.
-enum Kind {
-    Incomplete,
-    Missing,
-}
-
 /// Step 6: the files the manifest does not list, and the rows for what the package lacks. One pass over each, a set lookup for each
 /// file, and a binary search of the sorted names for each folder row: each comparison of two names is counted in `work.name_comparisons`.
 fn cross_check(parts: &[Part], index: &HashMap<String, usize>, manifest: &Manifest, limits: &Limits, work: &mut Work) -> (Capped, Capped) {
@@ -1099,9 +961,6 @@ pub(crate) fn holds_macro(root: &El) -> bool {
     found
 }
 
-/// The namespace of the Basic libraries' declarations (`ooo:libraries`, `ooo:library-embedded`).
-const OOO: &str = "http://openoffice.org/2004/office";
-
 /// Whether an `office:script` only declares empty Basic libraries: its children are `ooo:libraries` elements, each holding only empty
 /// `ooo:library-embedded` elements (no child element, no text but white space), and it holds no text but white space. The names are matched by
 /// namespace, with the bindings the walk holds at the `office:script` and those the elements below declare on themselves.
@@ -1174,34 +1033,6 @@ pub fn copy_unchanged_counted(bytes: &[u8], limits: &Limits, work: &mut Work) ->
     Ok(writer.finish()?)
 }
 
-/// A package opened for a save to splice an edit into it: the archive, with nothing inflated but the manifest and `mimetype`, and what the
-/// package says of itself. The writer inflates the parts it changes and copies every other entry as it is.
-pub(crate) struct Opened<'a> {
-    pub archive: Archive<'a>,
-    pub manifest: Manifest,
-    /// The manifest's bytes and where its entry is in the archive.
-    pub manifest_bytes: Vec<u8>,
-    pub manifest_at: usize,
-    /// What the package says it is, and whether its `mimetype` is as R2 asks.
-    pub media_type: Option<String>,
-    pub mimetype_regular: bool,
-    /// The package holds a signature file.
-    pub signed: bool,
-}
-
-impl Opened<'_> {
-    /// The bytes a read of this package inflates beside the manifest, `mimetype` and the parts it always reads, at the sizes the directory states: every picture the drawing names, **whatever the
-    /// media budget** (the read inflates them before it looks at that budget), and every other file, which it keeps. A save that holds such a read to a share of its memory refuses it here, before
-    /// anything of it is inflated.
-    pub(crate) fn media_inflated(&self) -> u64 {
-        self.archive
-            .entries()
-            .iter()
-            .filter(|e| !e.folder && e.name != MANIFEST_PATH && e.name != MIMETYPE_PATH && !ALWAYS_READ.contains(&e.name.as_str()))
-            .fold(0, |sum, e| sum.saturating_add(e.size))
-    }
-}
-
 /// Opens the package in `bytes` for a save (steps 1 to 4 of a read): an encrypted package, or one that is not a drawing, is refused.
 pub(crate) fn open<'a>(bytes: &'a [u8], limits: &Limits, work: &mut Work) -> Result<Opened<'a>, OdgError> {
     let mut probe = probe(bytes, limits, work)?;
@@ -1222,21 +1053,6 @@ pub(crate) fn open<'a>(bytes: &'a [u8], limits: &Limits, work: &mut Work) -> Res
         manifest_at: probe.manifest_at,
     })
 }
-
-/// The names of a package that the format fixes, and so are shown as they are.
-const STRUCTURE: [&str; 11] = [
-    "mimetype",
-    "content.xml",
-    "styles.xml",
-    "meta.xml",
-    "settings.xml",
-    "manifest.rdf",
-    "META-INF/manifest.xml",
-    "META-INF/documentsignatures.xml",
-    "Thumbnails/thumbnail.png",
-    "Configurations2/",
-    crate::ext::docfile::PATH,
-];
 
 /// A part's name for a report that a person who must not see the file reads: the name itself only when the format fixes it
 /// (`content.xml`, `META-INF/manifest.xml`, `Thumbnails/thumbnail.png`), and otherwise its role, since any other name can be one a
@@ -1262,103 +1078,4 @@ pub fn part_label(name: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn an_attribute_value_resolves_the_five_entities_and_numeric_references() {
-        assert_eq!(unescape(b"a&amp;b"), "a&b");
-        assert_eq!(unescape(b"a&lt;b"), "a<b");
-        assert_eq!(unescape(b"a&gt;b"), "a>b");
-        assert_eq!(unescape(b"a&quot;b"), "a\"b");
-        assert_eq!(unescape(b"a&apos;b"), "a'b");
-        assert_eq!(unescape(b"&#65;&#x42;&#x63;"), "ABc");
-        assert_eq!(unescape(b"Pictures/a&amp;b&#46;png"), "Pictures/a&b.png");
-        assert_eq!(unescape(b"no references"), "no references");
-    }
-
-    #[test]
-    fn what_is_no_reference_is_kept_as_written() {
-        // An unknown name, no semicolon, a body past the longest reference, a lone `&`, a bad number, a number that is no character.
-        for text in ["a&nbsp;b", "a&b", "a&amp", "a&abcdefghijklm;b", "a&", "&;", "&#xZZ;", "&#;", "&#xD800;", "&#1114112;"] {
-            assert_eq!(unescape(text.as_bytes()), text, "{text}");
-        }
-        // The kept `&` does not hide a reference after it.
-        assert_eq!(unescape(b"&&amp;"), "&&");
-        // What is no number: a sign, a capital X, a digit past the radix, a reference with no end.
-        for text in ["&#+65;", "&#X41;", "&#x4G;", "&#4A;", "&#65", "&#x41"] {
-            assert_eq!(unescape(text.as_bytes()), text, "{text}");
-        }
-    }
-
-    /// A numeric reference of any length is read as the XML parser reads it, so the manifest's root row `&#0000000047;` is `/`.
-    #[test]
-    fn a_numeric_reference_has_no_length_cap() {
-        assert_eq!(unescape(b"&#0000000047;"), "/");
-        assert_eq!(unescape(b"&#x000000000002F;"), "/");
-        assert_eq!(unescape(format!("a&#{}47;b", "0".repeat(100_000)).as_bytes()), "a/b");
-        assert_eq!(unescape(format!("&#x{}41;", "0".repeat(100_000)).as_bytes()), "A");
-        // A value past the characters is no character, however it is written, and the digits after it do not wrap round to one.
-        assert_eq!(unescape(b"&#99999999999999999999;"), "&#99999999999999999999;");
-        let wraps = format!("&#{}0000000000;", "9".repeat(50));
-        assert_eq!(unescape(wraps.as_bytes()), wraps);
-        // Each reference of a value of many is read where it is.
-        assert_eq!(unescape(b"&#0000000065;&#x0000000042;&amp;&#67;"), "AB&C");
-    }
-
-    /// The work is the value's length: counted in the bytes looked at after each `&`, for the shapes that cost the most: a value of nothing but `&`,
-    /// of `&#` over and over, of references that are never ended, and one reference of very many digits (a quadratic scan for the `;` of each `&` took
-    /// the square of the length).
-    #[test]
-    fn the_work_of_unescaping_is_the_length_of_the_value() {
-        let big = 200_000usize;
-        let shapes: Vec<(&str, String)> = vec![
-            ("only ampersands", "&".repeat(big)),
-            ("hash after hash", "&#".repeat(big / 2)),
-            ("hex digits never ended", "&#x1".repeat(big / 4)),
-            ("digits then another reference", "&#1".repeat(big / 3)),
-            ("references ended", "&#65;".repeat(big / 5)),
-            ("names", "&amp;&lt;&gt;&quot;&apos;".repeat(big / 25)),
-            ("one long reference", format!("&#{};", "0".repeat(big))),
-            ("a long number and no end", format!("&#{}", "7".repeat(big))),
-        ];
-        for (what, value) in shapes {
-            let mut steps = 0u64;
-            let out = unescape_counted(value.as_bytes(), &mut steps);
-            // Every byte of the value costs a step or two (the five names are each compared); never the square of the value.
-            assert!(steps <= 7 * value.len() as u64, "{what}: {steps} steps for {} bytes", value.len());
-            assert!(!out.is_empty(), "{what}");
-        }
-        // A value of 4,000 bytes of `&` and one of 8,000 differ by the factor of their lengths: 6 steps a byte at most, and the same at both.
-        let steps = |n: usize| {
-            let mut steps = 0;
-            unescape_counted("&".repeat(n).as_bytes(), &mut steps);
-            steps
-        };
-        assert_eq!(steps(8_000), 2 * steps(4_000));
-        // The unit is exact: one step for each name compared (the five are tried in order), and the digits of a number and one more for the byte that
-        // ended it, whatever the radix.
-        let steps_of = |text: &str| {
-            let mut steps = 0;
-            unescape_counted(text.as_bytes(), &mut steps);
-            steps
-        };
-        for (text, steps) in [
-            ("&amp;", 1),
-            ("&lt;", 2),
-            ("&gt;", 3),
-            ("&quot;", 4),
-            ("&apos;", 5),
-            ("&", 5),
-            ("&#65;", 5 + 2 + 1),
-            ("&#x41;", 5 + 2 + 1),
-            ("&#x0000000041;", 5 + 10 + 1),
-            ("&#;", 5 + 1),
-            ("&#65", 5 + 2 + 1),
-            ("&#6A5;", 5 + 1 + 1),
-            ("a&amp;b&amp;c", 2),
-            ("no reference", 0),
-        ] {
-            assert_eq!(steps_of(text), steps, "{text}");
-        }
-    }
 }

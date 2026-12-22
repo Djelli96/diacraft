@@ -9,15 +9,6 @@
 //! The tab row and the card behind the body follow the sibling craft apps' ribbons (`docs/provenance.md`); the tables the
 //! body is drawn from are in `spec`.
 
-use diacraft_i18n::tc;
-use egui::{Align2, CornerRadius, Frame, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
-
-use crate::app::DiacraftApp;
-use crate::help::ScreenTips as _;
-use crate::icons::{self, Badge, Base, Icon};
-use crate::state::BackstagePage;
-use crate::theme::{self, Tokens, size};
-use crate::widgets::{self, label_colour, paint_button_bg, text_width, tip};
 
 mod arrow_pairs;
 pub(crate) mod callouts;
@@ -43,6 +34,12 @@ pub mod spec;
 mod window_rows;
 
 pub use controls::BODY_H;
+use diacraft_i18n::tc;
+use egui::{Align2, CornerRadius, Frame, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
+use crate::icons::{self, Badge, Base, Icon};
+use crate::state::BackstagePage;
+use crate::theme::{self, Tokens, size};
+use crate::widgets::{self, label_colour, paint_button_bg, text_width, tip};
 
 /// The height of the row of tabs, in points.
 pub const TAB_ROW_H: f32 = 30.0;

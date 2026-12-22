@@ -33,6 +33,9 @@ const NO_CHORD: f64 = 1.0e-9;
 /// Under this share of the chord a path's extent across it is none: the noise of the arithmetic of a straight line is no height.
 const FLAT: f64 = 1.0e-9;
 
+/// The cells that say how a shape is routed.
+const ROUTE_CELLS: [&str; 3] = ["ShapeRouteStyle", "ConLineRouteExt", "ConFixedCode"];
+
 /// The frame of one open segment as a 1-D shape holds it, and the segment's two rows in that frame.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct OneD {
@@ -48,29 +51,6 @@ pub(crate) struct OneD {
     pub share: f64,
     /// The move and the segment, in the shape's own frame.
     pub rows: [CRow; 2],
-}
-
-/// The row with every point carried by `point` and every direction by `turn`. A bow is a distance beside the way of travel: it holds while the flips of the two frames are the same.
-fn recast(row: &CRow, point: &dyn Fn(Point) -> Point, turn: &dyn Fn(f64) -> f64) -> Option<CRow> {
-    Some(match row {
-        CRow::Move(p) => CRow::Move(point(*p)),
-        CRow::Line(p) => CRow::Line(point(*p)),
-        CRow::Arc { to, bow } => CRow::Arc { to: point(*to), bow: *bow },
-        CRow::EllipticalArc { to, mid, angle, ratio } => CRow::EllipticalArc { to: point(*to), mid: point(*mid), angle: turn(*angle), ratio: *ratio },
-        CRow::Nurbs { to, knots, last_knot, degree, points } => CRow::Nurbs {
-            to: point(*to),
-            knots: *knots,
-            last_knot: *last_knot,
-            degree: *degree,
-            points: points.iter().map(|(p, knot, weight)| (point(*p), *knot, *weight)).collect(),
-        },
-        _ => return None,
-    })
-}
-
-/// Whether the path is a move and one segment that a 1-D frame can hold: a line, an arc, an elliptical arc or a spline row.
-pub(crate) fn is_one_segment(rows: &[CRow]) -> bool {
-    matches!(rows, [CRow::Move(_), CRow::Line(_) | CRow::Arc { .. } | CRow::EllipticalArc { .. } | CRow::Nurbs { .. }])
 }
 
 impl OneD {
@@ -176,6 +156,29 @@ impl OneD {
     }
 }
 
+/// The row with every point carried by `point` and every direction by `turn`. A bow is a distance beside the way of travel: it holds while the flips of the two frames are the same.
+fn recast(row: &CRow, point: &dyn Fn(Point) -> Point, turn: &dyn Fn(f64) -> f64) -> Option<CRow> {
+    Some(match row {
+        CRow::Move(p) => CRow::Move(point(*p)),
+        CRow::Line(p) => CRow::Line(point(*p)),
+        CRow::Arc { to, bow } => CRow::Arc { to: point(*to), bow: *bow },
+        CRow::EllipticalArc { to, mid, angle, ratio } => CRow::EllipticalArc { to: point(*to), mid: point(*mid), angle: turn(*angle), ratio: *ratio },
+        CRow::Nurbs { to, knots, last_knot, degree, points } => CRow::Nurbs {
+            to: point(*to),
+            knots: *knots,
+            last_knot: *last_knot,
+            degree: *degree,
+            points: points.iter().map(|(p, knot, weight)| (point(*p), *knot, *weight)).collect(),
+        },
+        _ => return None,
+    })
+}
+
+/// Whether the path is a move and one segment that a 1-D frame can hold: a line, an arc, an elliptical arc or a spline row.
+pub(crate) fn is_one_segment(rows: &[CRow]) -> bool {
+    matches!(rows, [CRow::Move(_), CRow::Line(_) | CRow::Arc { .. } | CRow::EllipticalArc { .. } | CRow::Nurbs { .. }])
+}
+
 /// A length formula with the value it gives, every digit kept.
 fn formula(text: &str, value: f64) -> Cell {
     let value = if value == 0.0 { 0.0 } else { value };
@@ -191,9 +194,6 @@ pub(crate) fn is_drawn_line_at(reader: &Reader<'_>, at: &ShapeRef) -> bool {
     }) && reader.is_one_d(&sheet)
         && !is_connector(reader, &sheet)
 }
-
-/// The cells that say how a shape is routed.
-const ROUTE_CELLS: [&str; 3] = ["ShapeRouteStyle", "ConLineRouteExt", "ConFixedCode"];
 
 /// Whether the router leaves the shape at `at` alone, however its ends are glued: a drawn line ([`is_drawn_line_at`]) that holds no
 /// route cell of its own and whose path is one segment that ends at `Width*1`, as the tools write it. Its rows follow its two ends by their formulas, so it stays straight, bowed or curved

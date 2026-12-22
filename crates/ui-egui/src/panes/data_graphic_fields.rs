@@ -53,8 +53,6 @@ struct Key {
     /// The order of the data sets' tabs: moving a tab changes no revision of the drawing.
     tabs: Vec<u32>,
 }
-/// What the engine answered, or its words when it refused.
-type Listed = Result<PageFields, String>;
 
 /// What the window keeps for the pane.
 #[derive(Default)]
@@ -65,6 +63,8 @@ pub(crate) struct FieldsState {
     read: RefCell<Option<(Key, Arc<Listed>)>>,
 }
 
+/// What the engine answered, or its words when it refused.
+type Listed = Result<PageFields, String>;
 impl DiacraftApp {
     /// The page on view and the shapes selected on it.
     fn data_field_targets(&self) -> Option<(u32, Vec<u32>)> {

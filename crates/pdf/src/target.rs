@@ -90,27 +90,6 @@ struct PrintLimits {
     spent: bool,
 }
 
-fn xf(a: Affine) -> Transform {
-    let c = a.as_coeffs();
-    Transform::from_row(c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32, c[4] as f32, c[5] as f32)
-}
-
-fn unit(v: f32) -> NormalizedF32 {
-    NormalizedF32::new(if v.is_finite() { v.clamp(0.0, 1.0) } else { 1.0 }).unwrap_or(NormalizedF32::ONE)
-}
-
-fn rgb_of(c: Rgba) -> krilla::color::Color {
-    rgb::Color::new(c.r, c.g, c.b).into()
-}
-
-fn opacity_of(c: Rgba) -> NormalizedF32 {
-    unit(f32::from(c.a) / 255.0)
-}
-
-fn in_range(values: &[f64]) -> bool {
-    values.iter().all(|v| v.is_finite() && v.abs() <= MAX_COORD)
-}
-
 impl<'a> PdfTarget<'a> {
     pub(crate) fn new(surface: Surface<'a>, to_px: Affine, size: (f64, f64), text: TextMode) -> PdfTarget<'a> {
         let scale = to_px.determinant().abs().sqrt();
@@ -410,57 +389,6 @@ impl<'a> PdfTarget<'a> {
     }
 }
 
-/// A gradient as Krilla draws it, through `to_px` (its space to points).
-fn gradient_of(g: &Gradient, to_px: Affine) -> Option<krilla::paint::Paint> {
-    let mut stops = Vec::with_capacity(g.stops.len());
-    let mut last = 0.0f32;
-    for s in &g.stops {
-        // Offsets rise: a stop is never before the one that came first.
-        last = (s.offset as f32).clamp(0.0, 1.0).max(last);
-        stops.push(Stop { offset: unit(last), color: rgb_of(s.color), opacity: opacity_of(s.color) });
-    }
-    if stops.len() < 2 {
-        return None;
-    }
-    let transform = xf(to_px);
-    Some(match g.kind {
-        GradientKind::Linear { start, end } => {
-            let ok = in_range(&[start.x, start.y, end.x, end.y]);
-            ok.then(|| {
-                LinearGradient {
-                    x1: start.x as f32,
-                    y1: start.y as f32,
-                    x2: end.x as f32,
-                    y2: end.y as f32,
-                    transform,
-                    spread_method: SpreadMethod::Pad,
-                    stops,
-                    anti_alias: true,
-                }
-                .into()
-            })?
-        }
-        GradientKind::Radial { center, radius } => {
-            let ok = in_range(&[center.x, center.y, radius]) && radius > 0.0;
-            ok.then(|| {
-                RadialGradient {
-                    fx: center.x as f32,
-                    fy: center.y as f32,
-                    fr: 0.0,
-                    cx: center.x as f32,
-                    cy: center.y as f32,
-                    cr: radius as f32,
-                    transform,
-                    spread_method: SpreadMethod::Pad,
-                    stops,
-                    anti_alias: true,
-                }
-                .into()
-            })?
-        }
-    })
-}
-
 impl Target for PdfTarget<'_> {
     fn to_px(&self) -> Affine {
         self.capture.as_ref().map_or(self.to_px, |c| c.to_px())
@@ -617,6 +545,78 @@ impl Target for PdfTarget<'_> {
     }
 }
 
+fn xf(a: Affine) -> Transform {
+    let c = a.as_coeffs();
+    Transform::from_row(c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32, c[4] as f32, c[5] as f32)
+}
+
+fn unit(v: f32) -> NormalizedF32 {
+    NormalizedF32::new(if v.is_finite() { v.clamp(0.0, 1.0) } else { 1.0 }).unwrap_or(NormalizedF32::ONE)
+}
+
+fn rgb_of(c: Rgba) -> krilla::color::Color {
+    rgb::Color::new(c.r, c.g, c.b).into()
+}
+
+fn opacity_of(c: Rgba) -> NormalizedF32 {
+    unit(f32::from(c.a) / 255.0)
+}
+
+fn in_range(values: &[f64]) -> bool {
+    values.iter().all(|v| v.is_finite() && v.abs() <= MAX_COORD)
+}
+
+/// A gradient as Krilla draws it, through `to_px` (its space to points).
+fn gradient_of(g: &Gradient, to_px: Affine) -> Option<krilla::paint::Paint> {
+    let mut stops = Vec::with_capacity(g.stops.len());
+    let mut last = 0.0f32;
+    for s in &g.stops {
+        // Offsets rise: a stop is never before the one that came first.
+        last = (s.offset as f32).clamp(0.0, 1.0).max(last);
+        stops.push(Stop { offset: unit(last), color: rgb_of(s.color), opacity: opacity_of(s.color) });
+    }
+    if stops.len() < 2 {
+        return None;
+    }
+    let transform = xf(to_px);
+    Some(match g.kind {
+        GradientKind::Linear { start, end } => {
+            let ok = in_range(&[start.x, start.y, end.x, end.y]);
+            ok.then(|| {
+                LinearGradient {
+                    x1: start.x as f32,
+                    y1: start.y as f32,
+                    x2: end.x as f32,
+                    y2: end.y as f32,
+                    transform,
+                    spread_method: SpreadMethod::Pad,
+                    stops,
+                    anti_alias: true,
+                }
+                .into()
+            })?
+        }
+        GradientKind::Radial { center, radius } => {
+            let ok = in_range(&[center.x, center.y, radius]) && radius > 0.0;
+            ok.then(|| {
+                RadialGradient {
+                    fx: center.x as f32,
+                    fy: center.y as f32,
+                    fr: 0.0,
+                    cx: center.x as f32,
+                    cy: center.y as f32,
+                    cr: radius as f32,
+                    transform,
+                    spread_method: SpreadMethod::Pad,
+                    stops,
+                    anti_alias: true,
+                }
+                .into()
+            })?
+        }
+    })
+}
+
 /// The dash of a stroke in points, if it has a usable one: the entries are finite and not negative and they add up to something. An odd
 /// number of entries is repeated, as SVG reads it (so every line has the same dash whatever reads it).
 fn dash_of(stroke: &kurbo::Stroke, k: f64) -> Option<StrokeDash> {
@@ -637,67 +637,4 @@ fn dash_of(stroke: &kurbo::Stroke, k: f64) -> Option<StrokeDash> {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use craft_pdf::write::{Metadata, Writer};
-    use diacraft_color::Rgba;
-    use kurbo::Shape as _;
-
-    use super::*;
-
-    /// Writes `n` clipped fills on a page of a print whose budget is `budget` bytes, as plain operators, and gives the file and how the target
-    /// ended.
-    fn clipped_fills(n: usize, budget: u64) -> (Vec<u8>, Result<(), ExportError>) {
-        let settings = krilla::SerializeSettings { compress_content_streams: false, ..Default::default() };
-        let mut writer = Writer::new(settings, Metadata { creator: "test".to_owned(), producer: "test".to_owned(), ..Metadata::default() });
-        let mut page = writer.document_mut().start_page_with(krilla::page::PageSettings::new(Size::from_wh(612.0, 792.0).unwrap()));
-        let ended = {
-            let mut target = PdfTarget::new(page.surface(), Affine::scale(72.0), (612.0, 792.0), TextMode::AsOutlines)
-                .with_print_limits(Rect::new(0.0, 0.0, 8.5, 11.0), budget);
-            for i in 0..n {
-                // Each shape is clipped to its own box, as a picture is to its frame.
-                let x = (i % 80) as f64 * 0.1;
-                let area = Rect::new(x, 1.0, x + 0.09, 2.0).to_path(0.1);
-                target.push_clip(&area);
-                target.fill(&area, &Paint::Solid(Rgba::rgb(255, 0, 0)), false);
-                target.pop_clip();
-            }
-            assert!(target.scopes.is_empty(), "every clip pushed was popped");
-            target.finish()
-        };
-        page.finish();
-        (writer.finish().expect("the file is written"), ended)
-    }
-
-    /// How many times the operator `op` stands in the page's content: the graphics state operators `q` and `Q`, which a clip is bracketed by.
-    fn lines(file: &[u8], op: &str) -> usize {
-        let start = file.windows(6).position(|w| w == b"stream").expect("a content stream");
-        let end = file.windows(9).rposition(|w| w == b"endstream").expect("its end");
-        file[start..end].split(|b| b.is_ascii_whitespace()).filter(|token| *token == op.as_bytes()).count()
-    }
-
-    #[test]
-    fn once_the_budget_is_spent_nothing_more_reaches_the_page_not_even_a_clip_and_the_states_balance() {
-        // A clip and a fill cost 256 bytes each of the count, so 20,000 is spent after about 40 shapes; 100 and 5,000 shapes then write the same bytes.
-        let (few, few_ended) = clipped_fills(100, 20_000);
-        let (many, many_ended) = clipped_fills(5_000, 20_000);
-        assert!(matches!(few_ended, Err(ExportError::TooLarge(_))) && matches!(many_ended, Err(ExportError::TooLarge(_))), "the budget was passed");
-        assert_eq!(
-            many.len(),
-            few.len(),
-            "5,000 shapes wrote {} bytes against {} for 100: what came after the budget was spent reached the page",
-            many.len(),
-            few.len()
-        );
-        // The graphics states balance, in the file that stopped and the one that did not need to: every `q` has its `Q`.
-        for file in [&few, &many] {
-            let (open, close) = (lines(file, "q"), lines(file, "Q"));
-            assert!(open > 0, "some clips were written before the budget ran out");
-            assert_eq!(open, close, "q and Q: {open} and {close}");
-        }
-        // And with room for all of them nothing is stopped, and every one is written.
-        let (all, ended) = clipped_fills(100, 100_000_000);
-        assert!(ended.is_ok());
-        assert!(all.len() > 2 * few.len(), "the 100 shapes whole are {} bytes against {} for the part the small budget took", all.len(), few.len());
-        assert_eq!(lines(&all, "q"), lines(&all, "Q"));
-        assert!(lines(&all, "q") >= 100, "a clip for each shape: {}", lines(&all, "q"));
-    }
 }

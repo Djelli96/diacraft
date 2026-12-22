@@ -14,14 +14,6 @@ use crate::limits::MAX_BULLET_CHARS;
 use crate::model::{ParaFormat, Rgba};
 use crate::shape::{FaceEntry, Shaping};
 
-/// What the table gives for one `Bullet` value: the code, the face it is in, and the character MS-VSDX shows, which is what is
-/// drawn where that face is missing.
-struct TableMark {
-    code: u32,
-    face: &'static str,
-    stand_in: char,
-}
-
 const TABLE: [TableMark; 7] = [
     TableMark { code: 0xB7, face: "Symbol", stand_in: '\u{2022}' },
     // The code in `Courier New` is the letter, and that is what the export writes, so the diamond is not drawn.
@@ -32,6 +24,14 @@ const TABLE: [TableMark; 7] = [
     TableMark { code: 0xD8, face: "Wingdings", stand_in: '\u{27A2}' },
     TableMark { code: 0xFC, face: "Wingdings", stand_in: '\u{2713}' },
 ];
+/// What the table gives for one `Bullet` value: the code, the face it is in, and the character MS-VSDX shows, which is what is
+/// drawn where that face is missing.
+struct TableMark {
+    code: u32,
+    face: &'static str,
+    stand_in: char,
+}
+
 
 /// A resolved bullet: glyphs in a face at a size, with the width they take.
 #[derive(Clone, Debug)]

@@ -52,59 +52,36 @@ const MOST_REASON: usize = 400;
 /// The keys a request has.
 const REQUEST_KEYS: [&str; 3] = ["id", "method", "params"];
 
-/// The time limits of a connection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Limits {
-    /// How long a client may be silent between requests. The connection then closes without a word.
-    pub idle: Duration,
-    /// How long a line may take once its first byte has arrived, however slowly the bytes come.
-    pub line: Duration,
-    /// How long writing one reply may take.
-    pub write: Duration,
-    /// How long a request waits for the window's answer.
-    pub reply: Duration,
-}
-
-impl Default for Limits {
-    /// 5 minutes idle, 30 seconds a line, 60 seconds a reply written, 60 seconds for the window to answer.
-    fn default() -> Limits {
-        Limits { idle: Duration::from_secs(300), line: Duration::from_secs(30), write: Duration::from_secs(60), reply: Duration::from_secs(60) }
-    }
-}
-
-/// Why the server did not start.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum ControlError {
-    /// Something else is listening on the port.
-    #[error(
-        "control port {port} is already in use: another program, perhaps another craft app (they default to port 7979), is listening on it; give --control another port"
-    )]
-    PortInUse { port: u16 },
-    /// The port could not be bound for another reason.
-    #[error("the control server cannot listen on 127.0.0.1:{port}: {reason}")]
-    Bind { port: u16, reason: String },
-    /// No thread could be started for it.
-    #[error("the control server cannot start a thread: {0}")]
-    Thread(String),
-}
-
-impl ControlError {
-    /// What the window's status bar says: that the channel is off, and why.
-    pub fn notice(&self) -> String {
-        match self {
-            ControlError::PortInUse { port } => format!(
-                "The control channel is off: port {port} is already in use. Another app, perhaps another craft app, may be listening there; start DiaCraft with --control and another port."
-            ),
-            other => format!("The control channel is off: {other}."),
-        }
-    }
-}
-
 /// The control server, bound to a port on the loopback and not yet serving.
 pub struct Server {
     listener: TcpListener,
     addr: SocketAddr,
     limits: Limits,
+/// What starting the control channel for the app came to.
+pub struct Started {
+    /// The inbox, if the channel is on.
+    pub inbox: Option<ControlInbox>,
+    /// What to tell the person, if it is not.
+    pub notice: Option<String>,
+}
+
+/// One parsed line.
+enum Line {
+    Request {
+        id: Value,
+        method: String,
+        params: Value,
+    },
+    Blank,
+    /// A request, but a bad one: answer it with this error and carry on with the connection.
+    Invalid {
+        id: Value,
+        error: String,
+    },
+    /// Not a request: answer with this error and close the connection.
+    Reject(String),
+}
+
 }
 
 impl Server {
@@ -147,14 +124,6 @@ impl Server {
             .map_err(|e| ControlError::Thread(e.to_string()))?;
         Ok(inbox)
     }
-}
-
-/// What starting the control channel for the app came to.
-pub struct Started {
-    /// The inbox, if the channel is on.
-    pub inbox: Option<ControlInbox>,
-    /// What to tell the person, if it is not.
-    pub notice: Option<String>,
 }
 
 /// Starts the control channel on `port` for the window that owns `ctx`. It never fails and never exits: if the
@@ -252,13 +221,6 @@ fn acquire_slot(open: &Arc<AtomicUsize>) -> Option<ConnectionSlot> {
     }
 }
 
-impl Drop for ConnectionSlot {
-    fn drop(&mut self) {
-        // Each acquisition makes exactly one slot, which cannot be cloned.
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
 /// Puts a request in the window's inbox and waits for the answer. `None`: the window is gone, and the
 /// connection closes.
 fn ask_window(tx: &Sender<ControlRequest>, ctx: &egui::Context, wait: Duration, method: String, params: Value) -> Option<ControlReply> {
@@ -283,23 +245,6 @@ fn timed_out(ticket: &Ticket) -> String {
     } else {
         "timeout: the window is still running the request; it may yet complete, so check before trying again".to_owned()
     }
-}
-
-/// One parsed line.
-enum Line {
-    Request {
-        id: Value,
-        method: String,
-        params: Value,
-    },
-    Blank,
-    /// A request, but a bad one: answer it with this error and carry on with the connection.
-    Invalid {
-        id: Value,
-        error: String,
-    },
-    /// Not a request: answer with this error and close the connection.
-    Reject(String),
 }
 
 fn parse_line(bytes: &[u8]) -> Line {

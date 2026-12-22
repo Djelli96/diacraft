@@ -8,23 +8,7 @@ use crate::setting::Setting;
 /// What the source editor keeps free round a text in its container, px.
 const PADDING: f64 = 5.;
 
-/// The three elements that are a box with an outline.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BoxKind {
-    Rectangle,
-    Ellipse,
-    Diamond,
-}
-impl BoxKind {
     pub(super) fn name(self) -> &'static str {
-        match self {
-            BoxKind::Rectangle => "rectangle",
-            BoxKind::Ellipse => "ellipse",
-            BoxKind::Diamond => "diamond",
-        }
-    }
-}
-
 /// A box on the page, px: its top left corner and its size before its turn, and the turn about its middle, radians clockwise as a person sees it.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Place {
@@ -33,6 +17,14 @@ pub struct Place {
     pub width: f64,
     pub height: f64,
     pub angle: f64,
+}
+/// A path as an element holds it: its first point, its points less that one, and the spread of them.
+pub(super) struct Path {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub points: Vec<[f64; 2]>,
 }
 impl Place {
     /// The place as it is written: to a millionth of a pixel, the turn from 0 to less than a whole one.
@@ -65,14 +57,6 @@ pub(super) fn turn(angle: f64) -> f64 {
     if turn.is_finite() && (turn < NOTHING || TAU - turn < NOTHING) { 0. } else { turn }
 }
 
-/// A path as an element holds it: its first point, its points less that one, and the spread of them.
-pub(super) struct Path {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-    pub points: Vec<[f64; 2]>,
-}
 /// The path through `points`; `None` for one of no point.
 pub(super) fn path(points: &[[f64; 2]]) -> Option<Path> {
     let &[x, y] = points.first()?;

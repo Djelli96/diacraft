@@ -36,17 +36,117 @@ use crate::xml::{El, Node};
 /// What a definition that has a match is called, and a reference to it: this character, which no document holds (XML 1.0 has no place for it), and the number of its class.
 const MARK: char = '\u{4}';
 
-/// The name a matched definition and the references to it are read as.
-pub(super) fn marker(class: usize) -> String {
-    format!("{MARK}{class}")
-}
-
 /// What each different signature costs besides its bytes: the vector and its place in the map.
 const ENTRY_BYTES: u64 = 64;
 
 /// What each element of the container weighs besides its name, attributes and text ([`weight`]): more than a signature's fixed bytes and the place it is kept in, so that what a
 /// container weighs is more than what its signatures hold.
 const ELEMENT_WEIGHT: u64 = 2 * ENTRY_BYTES;
+
+/// A child of the container as the walk that builds the whole tree finds it.
+pub(super) enum Slot<'a> {
+    /// Built in the first pass, its name and its references read as classes where the definition has a match.
+    Built(Canon<'a>),
+    /// A copy of a definition that is already there: it counts as that one, and is left out.
+    Dropped,
+}
+
+/// What the walk that builds one side's canonical form is given: the children of the container, and the matched definitions a reference may name.
+pub(super) struct Naming<'a> {
+    children: VecDeque<Slot<'a>>,
+    classes: HashMap<Key<'a>, usize>,
+    /// The bytes the qualified values of the first pass expanded to ([`super::MAX_QUALIFIED_BYTES`]): the walk goes on from there.
+    pub(super) qualified: u64,
+    /// Whether an element the first pass built breaks a constraint of XML Namespaces 1.0 (the part is then bytes): the walk does not build those children again.
+    pub(super) breaks: bool,
+    pub(super) fn read(&self, refs: &[Reference], owner: QName<'_>, attr: QName<'a>, value: &'a str) -> Option<String> {
+    pub(super) fn next_child(&mut self, rules: &[FreeNames], parent: QName<'_>) -> Option<Slot<'a>> {
+/// What one name of a reference reads as: the definition it names, or the text it was.
+enum Tok<'a, T> {
+    Found(T),
+    Raw(&'a str),
+}
+
+/// A definition of the first pass: where it is among the container's children, its key, the definitions it names, and where the walk of the references has it.
+struct Def<'a> {
+    at: usize,
+    key: Key<'a>,
+    refs: Vec<usize>,
+    state: u8,
+    height: usize,
+    bad: bool,
+}
+
+/// A definition the first pass told: where it is among the children, its key, its class (none for one that is compared as written: a circle, a chain too long, or one that names such a
+/// one), and whether it names another definition.
+struct Out<'a> {
+    at: usize,
+    key: Key<'a>,
+    class: Option<usize>,
+    names_one: bool,
+}
+
+/// The definitions of one side, from the first pass.
+struct Found<'a> {
+    /// Every child of the container that is an element, built, in order.
+    children: Vec<Canon<'a>>,
+    /// The definitions that can be told from the rest: a name that two of a kind and family hold is not one.
+    defs: Vec<Out<'a>>,
+    qualified: u64,
+    /// Whether an element the pass built breaks a constraint of XML Namespaces 1.0.
+    breaks: bool,
+}
+
+enum Scan<'a> {
+    /// A document with two containers, or one whose container weighs more than [`MAX_NAMED_BYTES`]: every name is read as written.
+    Off,
+    Found(Found<'a>),
+}
+
+/// The signatures of the definitions of both sides, one number for each different one, and which sides have it; and the names the signatures are written in.
+struct Interner {
+    map: HashMap<Vec<u8>, usize>,
+    seen: Vec<[bool; 2]>,
+    /// The names (a namespace, a local name) that the signatures hold, each as a number: a name is written once in a signature as four bytes, however long it is.
+    names: HashMap<String, u32>,
+    /// What the map and the names hold, in bytes.
+    held: u64,
+    budget: u64,
+}
+
+impl Interner {
+    fn new(budget: u64) -> Interner {
+    fn intern(&mut self, signature: Vec<u8>, side: usize) -> Result<usize, Stop> {
+/// Why a signature was not made: it would pass the budget, so every name is read as written.
+struct Stop;
+
+/// What a signature needs to write a reference as the class of the definition it names.
+struct Resolver<'r, 'a> {
+    refs: &'r [Reference],
+    index: &'r HashMap<Key<'a>, usize>,
+    class_of: &'r [Option<usize>],
+    /// The family of the definition the signature is of.
+    family: &'a str,
+}
+
+struct Sig<'i, 'a> {
+    out: Vec<u8>,
+    /// The names of the signatures, and what they and the signatures hold ([`Interner`]).
+    names: &'i mut HashMap<String, u32>,
+    held: &'i mut u64,
+    budget: u64,
+    resolver: Resolver<'i, 'a>,
+    /// Elements and attributes written, for the count of the work.
+    nodes: usize,
+    fn val(&mut self, v: &Val<'_>) -> Result<(), Stop> {
+    fn element(&mut self, c: &Canon<'a>, skip: Option<&Name>, depth: usize) -> Result<(), Stop> {
+/// A definition's kind (its element), its family (`""` for a kind with none) and its name.
+type Key<'a> = (&'a str, &'a str, &'a str, &'a str);
+
+/// The name a matched definition and the references to it are read as.
+pub(super) fn marker(class: usize) -> String {
+    format!("{MARK}{class}")
+}
 
 /// A bound on what the content of `container` is written out as, charged before anything is built or written: for each element a fixed weight and its name, for each attribute its name
 /// and value, for each text its bytes. A side whose container weighs more than [`MAX_NAMED_BYTES`] has every name read as written, **and so has the other side's**: the decision is of
@@ -71,58 +171,6 @@ fn weight(container: &El) -> (u64, usize) {
         }
     }
     (total, looked)
-}
-
-/// A definition's kind (its element), its family (`""` for a kind with none) and its name.
-type Key<'a> = (&'a str, &'a str, &'a str, &'a str);
-
-/// A child of the container as the walk that builds the whole tree finds it.
-pub(super) enum Slot<'a> {
-    /// Built in the first pass, its name and its references read as classes where the definition has a match.
-    Built(Canon<'a>),
-    /// A copy of a definition that is already there: it counts as that one, and is left out.
-    Dropped,
-}
-
-/// What the walk that builds one side's canonical form is given: the children of the container, and the matched definitions a reference may name.
-pub(super) struct Naming<'a> {
-    children: VecDeque<Slot<'a>>,
-    classes: HashMap<Key<'a>, usize>,
-    /// The bytes the qualified values of the first pass expanded to ([`super::MAX_QUALIFIED_BYTES`]): the walk goes on from there.
-    pub(super) qualified: u64,
-    /// Whether an element the first pass built breaks a constraint of XML Namespaces 1.0 (the part is then bytes): the walk does not build those children again.
-    pub(super) breaks: bool,
-}
-
-impl<'a> Naming<'a> {
-    /// What the attribute `attr` of the element `owner`, with the value `value`, reads as when it is a reference to a matched definition (the first of `refs` that asks for that
-    /// attribute on that element decides), or none when it is not one.
-    pub(super) fn read(&self, refs: &[Reference], owner: QName<'_>, attr: QName<'a>, value: &'a str) -> Option<String> {
-        let a = CAttr { name: attr, val: Val::Text(value), quiet: false };
-        let tokens = resolve_attr(refs, owner, &a, "", &self.classes)?;
-        Some(
-            tokens
-                .iter()
-                .map(|t| match t {
-                    Tok::Found(class) => marker(*class),
-                    Tok::Raw(text) => (*text).to_owned(),
-                })
-                .collect::<Vec<String>>()
-                .join(" "),
-        )
-    }
-
-    /// The next child of the container, when `parent` is the container.
-    pub(super) fn next_child(&mut self, rules: &[FreeNames], parent: QName<'_>) -> Option<Slot<'a>> {
-        let rule = rules.first()?;
-        if parent.is(&rule.container) { self.children.pop_front() } else { None }
-    }
-}
-
-/// What one name of a reference reads as: the definition it names, or the text it was.
-enum Tok<'a, T> {
-    Found(T),
-    Raw(&'a str),
 }
 
 /// The family a reference asks for, given the family of the definition it is in.
@@ -170,258 +218,6 @@ fn resolve_attr<'a, T: Copy>(
         })
         .collect();
     any.then_some(tokens)
-}
-
-/// A definition of the first pass: where it is among the container's children, its key, the definitions it names, and where the walk of the references has it.
-struct Def<'a> {
-    at: usize,
-    key: Key<'a>,
-    refs: Vec<usize>,
-    state: u8,
-    height: usize,
-    bad: bool,
-}
-
-/// A definition the first pass told: where it is among the children, its key, its class (none for one that is compared as written: a circle, a chain too long, or one that names such a
-/// one), and whether it names another definition.
-struct Out<'a> {
-    at: usize,
-    key: Key<'a>,
-    class: Option<usize>,
-    names_one: bool,
-}
-
-/// The definitions of one side, from the first pass.
-struct Found<'a> {
-    /// Every child of the container that is an element, built, in order.
-    children: Vec<Canon<'a>>,
-    /// The definitions that can be told from the rest: a name that two of a kind and family hold is not one.
-    defs: Vec<Out<'a>>,
-    qualified: u64,
-    /// Whether an element the pass built breaks a constraint of XML Namespaces 1.0.
-    breaks: bool,
-}
-
-enum Scan<'a> {
-    /// A document with two containers, or one whose container weighs more than [`MAX_NAMED_BYTES`]: every name is read as written.
-    Off,
-    Found(Found<'a>),
-}
-
-/// The signatures of the definitions of both sides, one number for each different one, and which sides have it; and the names the signatures are written in.
-struct Interner {
-    map: HashMap<Vec<u8>, usize>,
-    seen: Vec<[bool; 2]>,
-    /// The names (a namespace, a local name) that the signatures hold, each as a number: a name is written once in a signature as four bytes, however long it is.
-    names: HashMap<String, u32>,
-    /// What the map and the names hold, in bytes.
-    held: u64,
-    /// The most a side's container may weigh ([`weight`]; [`MAX_NAMED_BYTES`]). What the map and the names hold is bounded by twice it for each side, since the weight is more than the
-    /// signatures are, and is held to four times it besides, a bound that is never reached.
-    budget: u64,
-}
-
-impl Interner {
-    fn new(budget: u64) -> Interner {
-        Interner { map: HashMap::new(), seen: Vec::new(), names: HashMap::new(), held: 0, budget }
-    }
-
-    /// The class of `signature`, which `side` holds: its number if the map has it, else a new one; none when it would pass the budget.
-    fn intern(&mut self, signature: Vec<u8>, side: usize) -> Result<usize, Stop> {
-        // What a different signature holds: its bytes and the place the map keeps it in.
-        let cost = (signature.len() as u64).saturating_add(ENTRY_BYTES);
-        let next = self.map.len();
-        let class = match self.map.entry(signature) {
-            Entry::Occupied(known) => *known.get(),
-            Entry::Vacant(free) => {
-                let held = self.held.saturating_add(cost);
-                if held > self.budget.saturating_mul(4) {
-                    return Err(Stop);
-                }
-                free.insert(next);
-                self.seen.push([false; 2]);
-                self.held = held;
-                next
-            }
-        };
-        if let Some(slot) = self.seen.get_mut(class).and_then(|seen| seen.get_mut(side)) {
-            *slot = true;
-        }
-        Ok(class)
-    }
-}
-
-/// Why a signature was not made: it would pass the budget, so every name is read as written.
-struct Stop;
-
-/// What a signature needs to write a reference as the class of the definition it names.
-struct Resolver<'r, 'a> {
-    refs: &'r [Reference],
-    index: &'r HashMap<Key<'a>, usize>,
-    class_of: &'r [Option<usize>],
-    /// The family of the definition the signature is of.
-    family: &'a str,
-}
-
-/// The content of a definition written out: unambiguous (every text is led by its length, every name is a number and every reference to a definition is the number of its class), and
-/// equal for two definitions exactly when the whole check compares them as equal with what they name resolved.
-struct Sig<'i, 'a> {
-    out: Vec<u8>,
-    /// The names of the signatures, and what they and the signatures hold ([`Interner`]).
-    names: &'i mut HashMap<String, u32>,
-    held: &'i mut u64,
-    budget: u64,
-    resolver: Resolver<'i, 'a>,
-    /// Elements and attributes written, for the count of the work.
-    nodes: usize,
-}
-
-impl<'a> Sig<'_, 'a> {
-    fn put(&mut self, data: &[u8]) -> Result<(), Stop> {
-        let after = (self.out.len() as u64).saturating_add(data.len() as u64);
-        if after > self.budget.saturating_mul(2) {
-            return Err(Stop);
-        }
-        self.out.extend_from_slice(data);
-        Ok(())
-    }
-
-    fn num(&mut self, n: usize) -> Result<(), Stop> {
-        self.put(&u32::try_from(n).map_err(|_| Stop)?.to_le_bytes())
-    }
-
-    fn text(&mut self, s: &str) -> Result<(), Stop> {
-        self.num(s.len())?;
-        self.put(s.as_bytes())
-    }
-
-    /// A name, as its number.
-    fn word(&mut self, s: &str) -> Result<(), Stop> {
-        let id = match self.names.get(s) {
-            Some(&id) => id,
-            None => {
-                let cost = (s.len() as u64).saturating_add(ENTRY_BYTES);
-                let held = self.held.saturating_add(cost);
-                if held > self.budget.saturating_mul(4) {
-                    return Err(Stop);
-                }
-                let id = u32::try_from(self.names.len()).map_err(|_| Stop)?;
-                self.names.insert(s.to_owned(), id);
-                *self.held = held;
-                id
-            }
-        };
-        self.put(&id.to_le_bytes())
-    }
-
-    fn name(&mut self, n: QName<'_>) -> Result<(), Stop> {
-        self.word(n.ns)?;
-        self.word(n.local)
-    }
-
-    fn val(&mut self, v: &Val<'_>) -> Result<(), Stop> {
-        match v {
-            // A text and an owned text of one string are one value ([`Val`]).
-            Val::Text(s) => {
-                self.put(&[0])?;
-                self.text(s)
-            }
-            Val::Owned(s) => {
-                self.put(&[0])?;
-                self.text(s)
-            }
-            Val::Num(bits, unit) => {
-                self.put(&[1])?;
-                self.put(&bits.to_le_bytes())?;
-                self.text(unit)
-            }
-        }
-    }
-
-    /// An attribute's value: the classes of the definitions it names when it is a reference to some, else as the value is.
-    fn value(&mut self, owner: QName<'_>, a: &CAttr<'a>) -> Result<(), Stop> {
-        let tokens = resolve_attr(self.resolver.refs, owner, a, self.resolver.family, self.resolver.index);
-        let Some(tokens) = tokens else { return self.val(&a.val) };
-        let mut classes = Vec::with_capacity(tokens.len());
-        for token in &tokens {
-            classes.push(match token {
-                // The definition it names has a class: it was put in order before this one. A definition with none is a bug of the order, and is refused.
-                Tok::Found(i) => Tok::Found(self.resolver.class_of.get(*i).copied().flatten().ok_or(Stop)?),
-                Tok::Raw(text) => Tok::Raw(text),
-            });
-        }
-        self.put(&[2])?;
-        self.num(classes.len())?;
-        for token in classes {
-            match token {
-                Tok::Found(class) => {
-                    self.put(&[1])?;
-                    self.num(class)?;
-                }
-                Tok::Raw(text) => {
-                    self.put(&[0])?;
-                    self.text(text)?;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// `c`, without its attribute `skip` (a definition's name) and what counts as nothing when extra, the children after it, to the depth the parser allows.
-    fn element(&mut self, c: &Canon<'a>, skip: Option<&Name>, depth: usize) -> Result<(), Stop> {
-        if depth > XML_DEPTH_CEILING {
-            return Err(Stop);
-        }
-        self.nodes = self.nodes.saturating_add(1).saturating_add(c.attrs.len());
-        self.put(b"E")?;
-        self.name(c.name)?;
-        let counted = |a: &&CAttr<'_>| !a.quiet && !skip.is_some_and(|n| a.name.is(n));
-        let held = c.attrs.iter().filter(counted).count();
-        self.num(held)?;
-        for a in c.attrs.iter().filter(counted) {
-            self.name(a.name)?;
-            self.value(c.name, a)?;
-        }
-        self.num(c.items.len())?;
-        for item in &c.items {
-            match item {
-                Item::El(e) => {
-                    self.put(b"e")?;
-                    self.element(e, None, depth + 1)?;
-                }
-                Item::Text(Txt::Plain(t), _) => {
-                    self.put(b"t")?;
-                    self.text(t)?;
-                }
-                Item::Text(Txt::Para(t), _) => {
-                    self.put(b"u")?;
-                    self.text(t)?;
-                }
-                Item::Pi(target, data, _) => {
-                    self.put(b"p")?;
-                    self.text(target)?;
-                    self.text(data)?;
-                }
-            }
-        }
-        let keyed: Vec<&KeyedEl<'_>> = c.keyed.iter().filter(|k| k.class != QUIET).collect();
-        self.num(keyed.len())?;
-        for k in keyed {
-            self.num(k.class)?;
-            self.num(k.key.len())?;
-            for v in &k.key {
-                match v {
-                    None => self.put(&[0])?,
-                    Some(v) => {
-                        self.put(&[1])?;
-                        self.val(v)?;
-                    }
-                }
-            }
-            self.element(&k.el, None, depth + 1)?;
-        }
-        Ok(())
-    }
 }
 
 /// The kind, family and name of the definition `c` is, or none when it is not one that can be told from the rest: a kind the rule does not list, no name or more than one, a name
@@ -547,17 +343,6 @@ fn put_in_order(defs: &mut [Def<'_>]) -> (Vec<usize>, usize) {
     (order, looked)
 }
 
-/// The first pass over one side: the container's children, built, and the class of each definition that can be told and is not in a circle or too deep a chain.
-fn scan<'r, 'a>(
-    rules: &'r Rules,
-    rule: &FreeNames,
-    root: &'a El,
-    interner: &mut Interner,
-    side: usize,
-    work: &mut Work,
-) -> Result<Scan<'a>, Refusal> {
-    let mut builder = Builder::new(rules, work);
-    let root_bound = builder.bind(root);
     let containers: Vec<&'a El> = root
         .children
         .iter()
@@ -594,8 +379,6 @@ fn scan<'r, 'a>(
         children.push(built);
     }
     builder.unbind(bound);
-    builder.unbind(root_bound);
-    builder.steps(candidates.len());
     // A name two definitions of one kind and family hold is not one the check can tell apart: both are compared as written.
     let mut counts: HashMap<Key<'a>, u32> = HashMap::new();
     for (_, key) in &candidates {
@@ -648,6 +431,19 @@ fn scan<'r, 'a>(
             *slot = Some(class);
         }
     }
+/// The first pass over one side: the container's children, built, and the class of each definition that can be told and is not in a circle or too deep a chain.
+fn scan<'r, 'a>(
+    rules: &'r Rules,
+    rule: &FreeNames,
+    root: &'a El,
+    interner: &mut Interner,
+    side: usize,
+    work: &mut Work,
+) -> Result<Scan<'a>, Refusal> {
+    let mut builder = Builder::new(rules, work);
+    let root_bound = builder.bind(root);
+    builder.unbind(root_bound);
+    builder.steps(candidates.len());
     let found: Vec<Out<'a>> = defs
         .iter()
         .enumerate()
@@ -752,139 +548,8 @@ mod tests {
     use crate::xml;
 
     const S: &str = "urn:s";
-    const NAME: Name = Name { ns: S, local: "name" };
-    const DEF: Name = Name { ns: S, local: "def" };
-    const TAKES: &[Takes] = &[Takes { element: DEF, family: "" }];
-
     const RULE: FreeNames = FreeNames {
-        container: Name { ns: S, local: "autos" },
-        definitions: &[Definition { element: DEF, family: None }],
-        name: NAME,
-        references: &[],
-        definition_references: &[Reference { attr: Name { ns: S, local: "ref" }, on: None, takes: TAKES, list: false }],
-        scopes: &[],
-    };
     const RULES: Rules = Rules { free_names: &[RULE], ..Rules::NONE };
-
-    fn parse(inner: &str) -> El {
-        xml::parse_with(format!("<s:doc xmlns:s=\"{S}\"><s:autos>{inner}</s:autos></s:doc>").as_bytes(), &XmlLimits::default()).unwrap()
-    }
-
     fn doc(names: &[&str], body: &str) -> El {
-        parse(&names.iter().map(|n| format!("<s:def s:name=\"{n}\"><s:p v=\"{body}\"/></s:def>")).collect::<String>())
-    }
-
     #[test]
-    fn a_marker_is_the_character_no_document_holds_and_the_number() {
-        assert_eq!(marker(0), "\u{4}0");
-        assert_eq!(marker(12), "\u{4}12");
-        assert!(xml::parse_with("<a v=\"\u{4}\"/>".as_bytes(), &XmlLimits::default()).is_err(), "a document cannot say the marker itself");
-    }
-
-    #[test]
-    fn the_signatures_are_interned_and_matched_by_what_they_say_without_the_name() {
-        let (a, b) = (doc(&["x", "y"], "1"), doc(&["p", "q"], "1"));
-        let (na, nb) = resolve(&RULES, &a, &b, &mut Work::default()).unwrap().unwrap();
-        // Two definitions of one content are one class, whichever names they have: the four are read as the class.
-        let class = |n: &Naming<'_>, name: &str| n.classes.iter().find(|(k, _)| k.3 == name).map(|(_, c)| *c);
-        assert_eq!([class(&na, "x"), class(&na, "y"), class(&nb, "p"), class(&nb, "q")], [Some(0); 4]);
-        assert_eq!(class(&na, "z"), None);
-        // A different content has no match: it keeps its name, and no reference reads as its class.
-        let c = doc(&["x"], "2");
-        let (na, nc) = resolve(&RULES, &a, &c, &mut Work::default()).unwrap().unwrap();
-        assert_eq!((class(&na, "x"), class(&nc, "x")), (None, None));
-    }
-
-    #[test]
-    fn copies_of_a_class_on_one_side_count_as_one() {
-        let (a, b) = (doc(&["x", "y", "z"], "1"), doc(&["p"], "1"));
-        let (mut na, mut nb) = resolve(&RULES, &a, &b, &mut Work::default()).unwrap().unwrap();
-        let rules = [RULE];
-        let parent = QName { ns: S, local: "autos" };
-        let kinds = |n: &mut Naming<'_>| (0..3).map(|_| n.next_child(&rules, parent).map(|s| matches!(s, Slot::Built(_)))).collect::<Vec<_>>();
-        assert_eq!(kinds(&mut na), [Some(true), Some(false), Some(false)], "the first stays, the other two are left out");
-        assert_eq!(kinds(&mut nb), [Some(true), None, None]);
-        // Unmatched copies are one as well.
-        let c = doc(&["x", "y"], "9");
-        let (mut nc, _) = resolve(&RULES, &c, &b, &mut Work::default()).unwrap().unwrap();
-        assert_eq!(kinds(&mut nc)[..2], [Some(true), Some(false)]);
-    }
-
-    #[test]
-    fn past_the_budget_every_name_is_read_as_written_whichever_document_is_first() {
-        let (small, big) = (doc(&["x"], "1"), doc(&["x", "y", "z", "w"], &"1".repeat(100)));
-        let mut work = Work::default();
-        let (w_small, w_big) = (weight(find(&small)).0, weight(find(&big)).0);
-        assert!(w_small < w_big);
-        // A budget the larger container passes: every name is read as written, in both orders; one it does not: the names are read.
-        for budget in [w_small, w_big - 1] {
-            assert!(resolve_within(&RULES, &small, &big, &mut work, budget).unwrap().is_none(), "{budget}");
-            assert!(resolve_within(&RULES, &big, &small, &mut work, budget).unwrap().is_none(), "{budget}, the other way");
-        }
-        assert!(resolve_within(&RULES, &small, &big, &mut work, w_big).unwrap().is_some());
-        assert!(resolve_within(&RULES, &big, &small, &mut work, w_big).unwrap().is_some());
-        // What the weight bounds is what is held.
-        let mut interner = Interner::new(u64::MAX / 8);
-        let _ = scan(&RULES, &RULE, &big, &mut interner, 0, &mut Work::default()).unwrap();
-        assert!(interner.held < w_big, "{} held, {w_big} weighed", interner.held);
-    }
-
-    /// The `s:autos` of a document.
-    fn find(root: &El) -> &El {
-        root.children
-            .iter()
-            .find_map(|node| match node {
-                Node::El(el) if el.name == "s:autos" => Some(el),
-                _ => None,
-            })
-            .unwrap()
-    }
-
-    #[test]
-    fn the_same_content_under_any_number_of_names_is_held_once() {
-        let held = |names: &[&str]| {
-            let mut interner = Interner::new(u64::MAX / 8);
-            let _ = scan(&RULES, &RULE, &doc(names, &"1".repeat(100)), &mut interner, 0, &mut Work::default()).unwrap();
-            interner.held
-        };
-        assert_eq!(held(&["x"]), held(&["x", "y", "z"]), "three of one content are held as one");
-        assert!(held(&["x"]) > 0);
-    }
-
-    fn def_naming(refs: Vec<usize>) -> Def<'static> {
-        Def { at: 0, key: ("", "", "", ""), refs, state: 0, height: 0, bad: false }
-    }
-
-    #[test]
-    fn definitions_are_put_in_order_after_what_they_name_and_a_circle_or_a_long_chain_is_bad() {
-        // 0 names 1, which names 2; 3 names 1 too: the order has each after what it names.
-        let mut defs = vec![def_naming(vec![1]), def_naming(vec![2]), def_naming(vec![]), def_naming(vec![1])];
-        let (order, _) = put_in_order(&mut defs);
-        let place = |d: usize| order.iter().position(|&o| o == d);
-        assert!(defs.iter().all(|d| !d.bad));
-        assert!(place(2) < place(1) && place(1) < place(0) && place(1) < place(3));
-        // A circle of two, one that names it, one that is named by it, and a self reference: the first three are bad, and the last is good.
-        let mut defs = vec![def_naming(vec![1]), def_naming(vec![0, 3]), def_naming(vec![0]), def_naming(vec![]), def_naming(vec![4])];
-        let (order, _) = put_in_order(&mut defs);
-        assert_eq!(defs.iter().map(|d| d.bad).collect::<Vec<_>>(), [true, true, true, false, true]);
-        assert_eq!(order, [3]);
-        // The answer does not depend on the order the definitions stand in.
-        let mut reversed = vec![def_naming(vec![]), def_naming(vec![2, 0]), def_naming(vec![3]), def_naming(vec![1])];
-        let (_, _) = put_in_order(&mut reversed);
-        assert_eq!(reversed.iter().map(|d| d.bad).collect::<Vec<_>>(), [false, true, true, true], "a circle of 1, 2, 3 and the one it does not name");
-        // A chain of MAX_CHAIN + 1 names is the longest that is good, and the next is bad, whichever end the walk starts at.
-        for n in [MAX_CHAIN + 1, MAX_CHAIN + 2] {
-            let chain = |reversed: bool| {
-                let mut defs: Vec<Def<'static>> = (0..n).map(|i| def_naming(if i + 1 < n { vec![i + 1] } else { vec![] })).collect();
-                if reversed {
-                    defs = (0..n).map(|i| def_naming(if i > 0 { vec![i - 1] } else { vec![] })).collect();
-                }
-                put_in_order(&mut defs);
-                defs.iter().map(|d| d.bad).collect::<Vec<_>>()
-            };
-            let (forward, backward) = (chain(false), chain(true));
-            assert_eq!(forward.iter().filter(|b| **b).count(), n.saturating_sub(MAX_CHAIN + 1), "{n} names in a chain");
-            assert_eq!(backward.iter().filter(|b| **b).count(), n.saturating_sub(MAX_CHAIN + 1));
-        }
-    }
 }

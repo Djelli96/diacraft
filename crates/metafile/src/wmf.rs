@@ -19,15 +19,15 @@ use crate::{Error, Frame};
 
 const PLACEABLE_KEY: [u8; 4] = [0xD7, 0xCD, 0xC6, 0x9A];
 
-/// Whether the bytes start like a WMF: a standard header of either type with its nine words, or the placeable key.
-pub(crate) fn is_wmf(b: &[u8]) -> bool {
-    b.starts_with(&[0x01, 0x00, 0x09, 0x00]) || b.starts_with(&[0x02, 0x00, 0x09, 0x00]) || b.starts_with(&PLACEABLE_KEY)
-}
-
 /// A placeable record's bounding box (left, top, right, bottom) and units to the inch.
 struct Placeable {
     bbox: [f64; 4],
     inch: f64,
+}
+
+/// Whether the bytes start like a WMF: a standard header of either type with its nine words, or the placeable key.
+pub(crate) fn is_wmf(b: &[u8]) -> bool {
+    b.starts_with(&[0x01, 0x00, 0x09, 0x00]) || b.starts_with(&[0x02, 0x00, 0x09, 0x00]) || b.starts_with(&PLACEABLE_KEY)
 }
 
 /// Where the records start, and the placeable record if there is one.

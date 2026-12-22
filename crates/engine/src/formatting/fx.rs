@@ -80,6 +80,45 @@ const LIGHTS: [&str; 15] = [
     "bright_room",
 ];
 
+// ---- the presets --------------------------------------------------------------------------------------------------------
+
+/// The tiles of the Reflection gallery, by the words `shape.reflection` takes for `preset`. **Empty until the reference's values are measured**: no tile ships
+/// with values we made up.
+pub const REFLECTION_TILES: &[(&str, ReflectionFormat)] = &[];
+/// The tiles of the Glow gallery. A tile's colour will be the theme accent's formula or the accent's colour now, as the measurement says.
+pub const GLOW_TILES: &[(&str, GlowFormat)] = &[];
+/// The tiles of the Soft Edges gallery.
+pub const SOFT_EDGES_TILES: &[(&str, SoftEdgesFormat)] = &[];
+
+/// The widths and heights of the bevel tiles, by the bevel's word. A tile serves the top and the bottom gallery.
+pub const BEVEL_TILES: &[(&str, BevelTile)] = &[];
+/// The tiles of the 3-D Rotation gallery.
+pub const ROTATION_3D_TILES: &[(&str, Rotation3dFormat)] = &[];
+
+/// What a tile of the bevel galleries brings besides the type: the width and the height, in points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BevelTile {
+    pub width: f64,
+    pub height: f64,
+}
+/// The writes of one shape. A cell the theme link names is the call `THEMEVAL()`, written after the settings, and no setting's constant.
+struct Writes<'a> {
+    doc: &'a Document,
+    sheet: SheetRef,
+    link: Option<&'a ThemeLink>,
+    edits: &'a mut Edits,
+}
+
+impl Writes<'_> {
+    fn set(&mut self, cell: &str, new: Option<New>) {
+        if let Some(new) = new
+            && !linked(self.link, cell)
+        {
+            self.edits.put(self.doc, &self.sheet, CellAddr::direct(cell), &new);
+        }
+    }
+}
+
 /// The words of the bevels, `none` first, for a refusal.
 pub fn bevel_words() -> impl Iterator<Item = &'static str> {
     BEVELS.iter().map(|(word, _)| *word)
@@ -135,83 +174,18 @@ pub fn lighting_word(number: u8) -> Option<&'static str> {
     word_in(&LIGHTS, number)
 }
 
-// ---- the fields ------------------------------------------------------------------------------------------------------------------
-
-/// What `shape.reflection` writes; a field left `None` is left alone. Transparency and size are percent, blur and distance points.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ReflectionFormat {
-    pub transparency: Option<f64>,
-    pub size: Option<f64>,
-    pub blur: Option<f64>,
-    pub distance: Option<f64>,
-}
-
-/// What `shape.glow` writes: a size in points, a colour, a transparency in percent.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GlowFormat {
-    pub colour: Option<Rgb>,
-    pub size: Option<f64>,
-    pub transparency: Option<f64>,
-}
-
-/// What `shape.soft_edges` writes: a size in points.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SoftEdgesFormat {
     pub size: Option<f64>,
 }
-
-/// What `shape.bevel` writes. Widths, heights and sizes are points, the types, material and light are table numbers, the angle degrees.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct BevelFormat {
-    pub top_type: Option<u8>,
-    pub top_width: Option<f64>,
-    pub top_height: Option<f64>,
-    pub bottom_type: Option<u8>,
-    pub bottom_width: Option<f64>,
-    pub bottom_height: Option<f64>,
-    pub depth_colour: Option<Rgb>,
-    pub depth_size: Option<f64>,
-    pub contour_colour: Option<Rgb>,
-    pub contour_size: Option<f64>,
-    pub material: Option<u8>,
-    pub lighting: Option<u8>,
-    pub lighting_angle: Option<f64>,
-}
-
-/// What `shape.rotation_3d` writes. `rotation_type` is the file's number (0 none, 1 parallel, 2 perspective, 3 to 6 oblique), the angles and the perspective degrees, the
-/// distance from the ground points. Only a tile, "No Rotation" and Reset give a type; a perspective gives one by the coupling.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Rotation3dFormat {
-    pub rotation_type: Option<u8>,
-    pub x: Option<f64>,
-    pub y: Option<f64>,
-    pub z: Option<f64>,
-    pub perspective: Option<f64>,
-    pub keep_text_flat: Option<bool>,
-    pub distance_from_ground: Option<f64>,
-}
-
 impl ReflectionFormat {
     /// "No Reflection".
     pub const NONE: ReflectionFormat = ReflectionFormat { transparency: None, size: Some(0.0), blur: None, distance: None };
 
     pub fn is_empty(&self) -> bool {
-        *self == ReflectionFormat::default()
-    }
-
-    /// `self` with every field `over` gives in place of its own.
     pub fn replaced_by(self, over: ReflectionFormat) -> ReflectionFormat {
-        ReflectionFormat {
-            transparency: over.transparency.or(self.transparency),
-            size: over.size.or(self.size),
-            blur: over.blur.or(self.blur),
-            distance: over.distance.or(self.distance),
-        }
-    }
-}
-
-impl GlowFormat {
-    /// "No Glow": the size alone (the colour stays).
     pub const NONE: GlowFormat = GlowFormat { colour: None, size: Some(0.0), transparency: None };
 
     pub fn is_empty(&self) -> bool {
@@ -219,10 +193,6 @@ impl GlowFormat {
     }
 
     pub fn replaced_by(self, over: GlowFormat) -> GlowFormat {
-        GlowFormat { colour: over.colour.or(self.colour), size: over.size.or(self.size), transparency: over.transparency.or(self.transparency) }
-    }
-}
-
 impl SoftEdgesFormat {
     /// "No Soft Edges".
     pub const NONE: SoftEdgesFormat = SoftEdgesFormat { size: Some(0.0) };
@@ -236,101 +206,12 @@ impl SoftEdgesFormat {
     }
 }
 
-impl BevelFormat {
-    /// 3-D Format's Reset: every cell of the section to 0, but the two colours, which go to the pane's own on a new shape (depth white, contour black).
     pub const RESET: BevelFormat = BevelFormat {
-        top_type: Some(0),
-        top_width: Some(0.0),
-        top_height: Some(0.0),
-        bottom_type: Some(0),
-        bottom_width: Some(0.0),
-        bottom_height: Some(0.0),
-        depth_colour: Some(Rgb(255, 255, 255)),
-        depth_size: Some(0.0),
-        contour_colour: Some(Rgb(0, 0, 0)),
-        contour_size: Some(0.0),
-        material: Some(0),
-        lighting: Some(0),
-        lighting_angle: Some(0.0),
-    };
-
     pub fn is_empty(&self) -> bool {
         *self == BevelFormat::default()
     }
 
     pub fn replaced_by(self, over: BevelFormat) -> BevelFormat {
-        BevelFormat {
-            top_type: over.top_type.or(self.top_type),
-            top_width: over.top_width.or(self.top_width),
-            top_height: over.top_height.or(self.top_height),
-            bottom_type: over.bottom_type.or(self.bottom_type),
-            bottom_width: over.bottom_width.or(self.bottom_width),
-            bottom_height: over.bottom_height.or(self.bottom_height),
-            depth_colour: over.depth_colour.or(self.depth_colour),
-            depth_size: over.depth_size.or(self.depth_size),
-            contour_colour: over.contour_colour.or(self.contour_colour),
-            contour_size: over.contour_size.or(self.contour_size),
-            material: over.material.or(self.material),
-            lighting: over.lighting.or(self.lighting),
-            lighting_angle: over.lighting_angle.or(self.lighting_angle),
-        }
-    }
-}
-
-impl Rotation3dFormat {
-    /// "No Rotation": the type, the three angles and the perspective.
-    pub const NONE: Rotation3dFormat = Rotation3dFormat {
-        rotation_type: Some(0),
-        x: Some(0.0),
-        y: Some(0.0),
-        z: Some(0.0),
-        perspective: Some(0.0),
-        keep_text_flat: None,
-        distance_from_ground: None,
-    };
-    /// 3-D Rotation's Reset: the seven cells of the section.
-    pub const RESET: Rotation3dFormat = Rotation3dFormat { keep_text_flat: Some(false), distance_from_ground: Some(0.0), ..Rotation3dFormat::NONE };
-
-    pub fn is_empty(&self) -> bool {
-        *self == Rotation3dFormat::default()
-    }
-
-    /// `self` (a preset or a Reset) with every field `over` gives in place of its own. A perspective above 0 in `over` takes the type away from `self`: the coupling gives it one.
-    pub fn replaced_by(self, over: Rotation3dFormat) -> Rotation3dFormat {
-        let takes_type = over.perspective.is_some_and(|p| p > 0.0);
-        Rotation3dFormat {
-            rotation_type: over.rotation_type.or(if takes_type { None } else { self.rotation_type }),
-            x: over.x.or(self.x),
-            y: over.y.or(self.y),
-            z: over.z.or(self.z),
-            perspective: over.perspective.or(self.perspective),
-            keep_text_flat: over.keep_text_flat.or(self.keep_text_flat),
-            distance_from_ground: over.distance_from_ground.or(self.distance_from_ground),
-        }
-    }
-}
-
-// ---- the presets --------------------------------------------------------------------------------------------------------
-
-/// The tiles of the Reflection gallery, by the words `shape.reflection` takes for `preset`. **Empty until the reference's values are measured**: no tile ships
-/// with values we made up.
-pub const REFLECTION_TILES: &[(&str, ReflectionFormat)] = &[];
-/// The tiles of the Glow gallery. A tile's colour will be the theme accent's formula or the accent's colour now, as the measurement says.
-pub const GLOW_TILES: &[(&str, GlowFormat)] = &[];
-/// The tiles of the Soft Edges gallery.
-pub const SOFT_EDGES_TILES: &[(&str, SoftEdgesFormat)] = &[];
-/// What a tile of the bevel galleries brings besides the type: the width and the height, in points.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct BevelTile {
-    pub width: f64,
-    pub height: f64,
-}
-
-/// The widths and heights of the bevel tiles, by the bevel's word. A tile serves the top and the bottom gallery.
-pub const BEVEL_TILES: &[(&str, BevelTile)] = &[];
-/// The tiles of the 3-D Rotation gallery.
-pub const ROTATION_3D_TILES: &[(&str, Rotation3dFormat)] = &[];
-
 fn tile<T: Copy>(tiles: &[(&str, T)], word: &str) -> Option<T> {
     tiles.iter().find(|(name, _)| name.eq_ignore_ascii_case(word)).map(|(_, format)| *format)
 }
@@ -399,24 +280,6 @@ fn own_sheets(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<ShapeRef>, P
         }
     }
     Ok(shapes)
-}
-
-/// The writes of one shape. A cell the theme link names is the call `THEMEVAL()`, written after the settings, and no setting's constant.
-struct Writes<'a> {
-    doc: &'a Document,
-    sheet: SheetRef,
-    link: Option<&'a ThemeLink>,
-    edits: &'a mut Edits,
-}
-
-impl Writes<'_> {
-    fn set(&mut self, cell: &str, new: Option<New>) {
-        if let Some(new) = new
-            && !linked(self.link, cell)
-        {
-            self.edits.put(self.doc, &self.sheet, CellAddr::direct(cell), &new);
-        }
-    }
 }
 
 /// Writes `plan` for each of the shapes `ids` of a page ([`own_sheets`]), and the theme link `theme` where one is given, in one set of edits. → how many shapes were written to.
@@ -540,91 +403,9 @@ mod kani_proofs;
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    /// A tile's word: lower case, digits and `_`, no two alike, and never `none`, which is the item that removes the kind.
-    fn words_are_well_formed<T>(tiles: &[(&str, T)], kind: &str) {
-        let mut seen = std::collections::HashSet::new();
-        for (word, _) in tiles {
-            assert!(!word.is_empty() && word.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'), "{kind}: `{word}`");
-            assert!(*word != "none" && seen.insert(*word), "{kind}: `{word}` is taken");
-        }
-    }
-
-    /// **Every tile name parses** (the seed's rule for the tables A1 leaves empty): what a later fill of a table adds is checked by this.
-    #[test]
-    fn every_tile_name_is_a_word_its_preset_reads() {
-        words_are_well_formed(REFLECTION_TILES, "reflection");
-        words_are_well_formed(GLOW_TILES, "glow");
-        words_are_well_formed(SOFT_EDGES_TILES, "soft edges");
-        words_are_well_formed(BEVEL_TILES, "bevel");
-        words_are_well_formed(ROTATION_3D_TILES, "3-D rotation");
-        for (word, format) in REFLECTION_TILES {
-            assert_eq!(reflection_preset(word), Some(*format), "{word}");
-        }
-        for (word, format) in GLOW_TILES {
-            assert_eq!(glow_preset(word), Some(*format), "{word}");
-        }
-        for (word, format) in SOFT_EDGES_TILES {
-            assert_eq!(soft_edges_preset(word), Some(*format), "{word}");
-        }
-        for (word, size) in BEVEL_TILES {
-            assert!(bevel_type(word).is_some_and(|n| n != 0), "{word} is no bevel name");
-            assert_eq!(bevel_tile(word), Some(*size), "{word}");
-        }
-        for (word, format) in ROTATION_3D_TILES {
-            assert_eq!(rotation_3d_preset(word), Some(*format), "{word}");
-        }
-    }
-
-    /// Until the reference's values are measured, every gallery holds only its "No ..." item.
-    #[test]
-    fn no_tile_ships_with_values_that_were_not_measured() {
-        assert!(
             REFLECTION_TILES.is_empty()
                 && GLOW_TILES.is_empty()
                 && SOFT_EDGES_TILES.is_empty()
                 && BEVEL_TILES.is_empty()
                 && ROTATION_3D_TILES.is_empty()
-        );
-        for none in [
-            reflection_preset("none").is_some(),
-            glow_preset("NONE").is_some(),
-            soft_edges_preset("none").is_some(),
-            rotation_3d_preset("none").is_some(),
-        ] {
-            assert!(none);
-        }
-        assert!(glow_preset("glow_5_accent_1").is_none());
-    }
-
-    /// The numbers of the words of the pane, both ways.
-    #[test]
-    fn the_words_of_the_pane_and_their_numbers_go_both_ways() {
-        for (word, n) in BEVELS {
-            assert_eq!((bevel_type(word), bevel_word(n)), (Some(n), Some(word)));
-        }
-        for n in [8, 12, 13, u8::MAX] {
-            assert_eq!(bevel_word(n), None, "{n}");
-        }
-        for (at, word) in MATERIALS.iter().enumerate() {
-            let n = u8::try_from(at + 1).unwrap();
-            assert_eq!((material_type(word), material_word(n)), (Some(n), Some(*word)));
-        }
-        for (at, word) in LIGHTS.iter().enumerate() {
-            let n = u8::try_from(at + 1).unwrap();
-            assert_eq!((lighting_type(word), lighting_word(n)), (Some(n), Some(*word)));
-        }
-        assert_eq!((material_word(0), material_word(12), lighting_word(0), lighting_word(16)), (None, None, None, None));
-    }
-
-    /// A number that is not finite never reaches a cell: `held` answers a number in range.
-    #[test]
-    fn a_number_that_is_not_finite_is_held_in_range() {
-        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-            let got = held(value, 1.0, 5.0);
-            assert!(got.is_finite() && (1.0..=5.0).contains(&got), "{value} {got}");
-        }
-        assert_eq!((held(-1.0, 0.0, 10.0), held(11.0, 0.0, 10.0), held(5.0, 0.0, 10.0)), (0.0, 10.0, 5.0));
-    }
 }

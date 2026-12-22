@@ -50,30 +50,13 @@ thread_local! {
     static TOUCHED: Counter<u64> = const { Counter::new(0) };
 }
 
-/// How many allocations the calling thread's walks have looked at, of every kind ([`held_bytes_of`], [`grown`] and [`Released::release`]): the tests hold the work of an edit to a count of
-/// this (what it changed, and not the drawing), as they hold it to [`whole_walks`] for the count made whole. A release that walks a model that shares nothing with the edit moves it by
-/// the model.
-#[must_use]
-pub fn allocations_walked() -> u64 {
-    TOUCHED.with(Counter::get)
-}
+/// A list of this many attributes, or a text of this many parts, that a walk of a drawing whole meets again is counted as it was counted, and not walked again.
+const LONG_LIST: usize = 64;
+
 
 /// The address of the allocation behind a pointer to it: what a count by address looks a thing up by.
 trait Addr {
     fn addr(&self) -> usize;
-}
-
-impl<X: ?Sized> Addr for Arc<X> {
-    fn addr(&self) -> usize {
-        Arc::as_ptr(self).cast::<u8>().addr()
-    }
-}
-
-/// How many times the calling thread has counted documents **whole** ([`held_bytes_of`]): the tests hold the work an edit does to a count of this, which a time does not
-/// tell from the load of the machine. An edit that keeps the count it had ([`grown`], [`Released`]) walks what it changed and does not move this.
-#[must_use]
-pub fn whole_walks() -> u64 {
-    WALKS.with(Counter::get)
 }
 
 /// A kind of unit a file says once ([`floor_of`]).
@@ -91,9 +74,6 @@ enum Way {
     /// What a file says of a drawing ([`super::gauge`]): every place an object is said in, with a sheet and a section once in a part.
     Saved,
 }
-
-/// A list of this many attributes, or a text of this many parts, that a walk of a drawing whole meets again is counted as it was counted, and not walked again.
-const LONG_LIST: usize = 64;
 
 /// The price of each kind of allocation, looked up once and not for each of the millions a walk may meet.
 struct Prices {
@@ -145,15 +125,20 @@ pub(super) struct Weigh {
     arrived: HashSet<usize>,
 }
 
-fn len(s: &str) -> u64 {
-    u64::try_from(s.len()).unwrap_or(u64::MAX)
+/// What an edit added to the model: its bytes, and whether some of what it counted may have been counted already.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Added {
+    /// The bytes of the allocations of `next` that are not the ones `before` holds in the same places, each once, stopped at the first count past the figure asked for.
+    pub bytes: u64,
+    /// How many of those bytes are characters (the strings of the cells and the texts, and the names of the cells); the rest are structure.
+    pub chars: u64,
+    /// Whether an allocation that another place holds was counted as new: a shape that moved to another place of its list, or a string that a cell shares with a cell elsewhere.
+    /// The bytes are then a figure that may be more than the model holds, and a count kept from them is made again when it passes the figure it is held to.
+    pub doubtful: bool,
+    /// How many of the bytes were of what is doubtful: the most that the bytes are more than what the model holds more.
+    pub doubt_bytes: u64,
 }
 
-/// What the tree of a formula that parsed holds beyond its text, as an open of a `.diacraft` file is charged for it: [`FORMULA_NODE_BYTES`] a node and the strings the tree copies
-/// ([`tree_text_bytes`]). None for a formula that did not parse.
-fn formula_tree_bytes(formula: &diacraft_formula::Formula) -> u64 {
-    let nodes = u64::try_from(formula.node_count()).unwrap_or(u64::MAX);
-    nodes.saturating_mul(FORMULA_NODE_BYTES).saturating_add(u64::try_from(tree_text_bytes(formula)).unwrap_or(u64::MAX))
 }
 
 impl Weigh {
@@ -948,6 +933,35 @@ impl Weigh {
     }
 }
 
+impl<X: ?Sized> Addr for Arc<X> {
+    fn addr(&self) -> usize {
+        Arc::as_ptr(self).cast::<u8>().addr()
+    }
+}
+
+/// How many allocations the calling thread's walks have looked at, of every kind ([`held_bytes_of`], [`grown`] and [`Released::release`]): the tests hold the work of an edit to a count of
+/// this (what it changed, and not the drawing), as they hold it to [`whole_walks`] for the count made whole. A release that walks a model that shares nothing with the edit moves it by
+/// the model.
+#[must_use]
+pub fn allocations_walked() -> u64 {
+    TOUCHED.with(Counter::get)
+}
+/// How many times the calling thread has counted documents **whole** ([`held_bytes_of`]): the tests hold the work an edit does to a count of this, which a time does not
+/// tell from the load of the machine. An edit that keeps the count it had ([`grown`], [`Released`]) walks what it changed and does not move this.
+#[must_use]
+pub fn whole_walks() -> u64 {
+    WALKS.with(Counter::get)
+}
+
+fn len(s: &str) -> u64 {
+    u64::try_from(s.len()).unwrap_or(u64::MAX)
+}
+
+/// What the tree of a formula that parsed holds beyond its text, as an open of a `.diacraft` file is charged for it: [`FORMULA_NODE_BYTES`] a node and the strings the tree copies
+/// ([`tree_text_bytes`]). None for a formula that did not parse.
+fn formula_tree_bytes(formula: &diacraft_formula::Formula) -> u64 {
+    let nodes = u64::try_from(formula.node_count()).unwrap_or(u64::MAX);
+    nodes.saturating_mul(FORMULA_NODE_BYTES).saturating_add(u64::try_from(tree_text_bytes(formula)).unwrap_or(u64::MAX))
 /// The bytes the `docs` hold **between them**, each allocation once, and **stopped at the first count past `most`** (the count is then more than `most` and not the whole). The same
 /// document given twice is counted once. This walks all of what is not shared with an earlier one: it is the count a ledger starts from and is made again from, and it is counted
 /// in [`whole_walks`].
@@ -977,20 +991,6 @@ pub(super) fn floor_of(doc: &Document) -> u64 {
     w.total
 }
 
-/// What an edit added to the model: its bytes, and whether some of what it counted may have been counted already.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Added {
-    /// The bytes of the allocations of `next` that are not the ones `before` holds in the same places, each once, stopped at the first count past the figure asked for.
-    pub bytes: u64,
-    /// How many of those bytes are characters (the strings of the cells and the texts, and the names of the cells); the rest are structure.
-    pub chars: u64,
-    /// Whether an allocation that another place holds was counted as new: a shape that moved to another place of its list, or a string that a cell shares with a cell elsewhere.
-    /// The bytes are then a figure that may be more than the model holds, and a count kept from them is made again when it passes the figure it is held to.
-    pub doubtful: bool,
-    /// How many of the bytes were of what is doubtful: the most that the bytes are more than what the model holds more.
-    pub doubt_bytes: u64,
-}
-
 /// What the edit that made `next` of `before` **added** to the model, at the least and as a figure that never counts a free ([`Added`]), stopped at the first count past
 /// `most`. A walk of what the edit copied and not of the drawing (see the [module](self)).
 pub fn grown(before: &Document, next: &Document, most: u64) -> Added {
@@ -998,37 +998,4 @@ pub fn grown(before: &Document, next: &Document, most: u64) -> Added {
     w.document(next, Some(before));
     Added { bytes: w.total, chars: w.chars, doubtful: w.doubtful, doubt_bytes: w.doubt_bytes }
 }
-
-/// What letting go of a document freed: its bytes, and how many of them are characters.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Freed {
-    pub bytes: u64,
-    pub chars: u64,
-}
-
-/// What dropping documents frees: [`Released::release`] lets go of the references one document holds, and says the bytes that this freed on top of what the ones before it did.
-/// An allocation that another document, or another holder, still holds is not freed. **The documents are not changed**, so a count made here is of what the session holds once
-/// they are dropped, and a plan of which to drop is made before any is.
-pub struct Released {
-    w: Weigh,
-}
-
-impl Released {
-    /// A release that has let go of nothing.
-    pub fn new() -> Released {
-        Released { w: Weigh::new(Way::Released, u64::MAX) }
-    }
-
-    /// Lets go of what `doc` holds, and gives what this freed: the bytes, and how many are characters. A document is to be let go of once.
-    pub fn release(&mut self, doc: &Document) -> Freed {
-        let (before, chars) = (self.w.total, self.w.chars);
-        self.w.document(doc, None);
-        Freed { bytes: self.w.total.saturating_sub(before), chars: self.w.chars.saturating_sub(chars) }
-    }
-}
-
-impl Default for Released {
-    fn default() -> Self {
-        Released::new()
-    }
 }

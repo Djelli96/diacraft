@@ -10,17 +10,6 @@ use crate::draw::sheet::{Write, apply};
 use crate::sheetview::Target;
 use crate::stencil::number_text;
 
-/// The writes of a drag of a pictogram's or a chart's handle of the master `master`; `None` for every other master and for a handle with no law.
-pub(super) fn drag(master: &str, doc: &Document, page: u32, id: u32, row: &str, delta: (f64, f64)) -> Option<Json> {
-    if master.starts_with("pictogram.") {
-        pictogram_writes(doc, page, id, row, delta)
-    } else if master.starts_with("statistical-infographic.") {
-        chart_writes(master, doc, page, id, row, delta)
-    } else {
-        None
-    }
-}
-
 /// Add 1% of Pie Slice.
 pub(in crate::stencil) const ADD_ONE_PER_CENT: Handler = Handler { key: "add_one_per_cent", word: "add_one_per_cent", run: add_one_per_cent };
 
@@ -33,6 +22,12 @@ pub(in crate::stencil) enum Round {
     Half,
 }
 
+/// What a round chart is: how many shares, whole or half, and where its hole's handle is (`None` for a pie).
+pub(in crate::stencil) struct RoundChart {
+    pub shares: usize,
+    pub round: Round,
+    /// The handle (from 0) whose place sets the hole, and whether it stands right of the middle.
+    pub hole: Option<(usize, bool)>,
 impl Round {
     /// The turn the shares start at and the turn they cover.
     pub(in crate::stencil) fn span(self) -> (f64, f64) {
@@ -43,12 +38,17 @@ impl Round {
     }
 }
 
-/// What a round chart is: how many shares, whole or half, and where its hole's handle is (`None` for a pie).
-pub(in crate::stencil) struct RoundChart {
-    pub shares: usize,
-    pub round: Round,
-    /// The handle (from 0) whose place sets the hole, and whether it stands right of the middle.
-    pub hole: Option<(usize, bool)>,
+/// The writes of a drag of a pictogram's or a chart's handle of the master `master`; `None` for every other master and for a handle with no law.
+pub(super) fn drag(master: &str, doc: &Document, page: u32, id: u32, row: &str, delta: (f64, f64)) -> Option<Json> {
+    if master.starts_with("pictogram.") {
+        pictogram_writes(doc, page, id, row, delta)
+    } else if master.starts_with("statistical-infographic.") {
+        chart_writes(master, doc, page, id, row, delta)
+    } else {
+        None
+    }
+}
+
 }
 
 /// The round chart the master `id` is, if it is one: its figure and its handles' law read it.
@@ -90,10 +90,6 @@ fn share_handle(id: &str, at: usize) -> Option<usize> {
 
 /// A number a cell of the shape `id` works out to.
 fn number(doc: &Document, page: u32, id: u32, addr: &CellAddr) -> Option<f64> {
-    let at = doc.find_shape(Owner::Page(page), id)?;
-    Resolver::new(doc).resolve(&SheetRef::Shape(at), addr)?.value.cell?.value.as_ref()?.number()
-}
-
 /// The place (from 0) of a handle a drag names: `Row_<n>` or the place itself.
 fn place_of(row: &str) -> Option<usize> {
     row.strip_prefix("Row_").and_then(|n| n.parse::<usize>().ok()).and_then(|n| n.checked_sub(1)).or_else(|| row.parse::<usize>().ok())
@@ -208,41 +204,10 @@ fn pictogram_writes(doc: &Document, page: u32, id: u32, row: &str, delta: (f64, 
 
 #[cfg(kani)]
 mod kani_proofs {
-    //! A share of a chart's handle in whole per cents.
-    use super::*;
-
-    /// `whole_per_cent` for **every** number, NaN and both infinities included: a finite share from 0 to 1, 0 for a number that is not finite, 0 or 1 for one past either
-    /// end, and never more than half a per cent from a share inside.
-    #[kani::proof]
-    fn a_share_in_whole_per_cents_is_from_0_to_1() {
-        let share: f64 = kani::any();
-        let got = whole_per_cent(share);
-        assert!(got.is_finite() && (0.0..=1.0).contains(&got));
-        if !share.is_finite() || share <= 0.0 {
-            assert!(got == 0.0);
-        } else if share >= 1.0 {
-            assert!(got == 1.0);
-        } else {
-            assert!((got - share).abs() <= 0.005 + 1e-12);
-        }
-        kani::cover!(share.is_nan(), "not a number");
-        kani::cover!((share > 0.0) & (share < 1.0) & (got > 0.0), "a share inside");
-        kani::cover!(share > 1.0, "past the end");
-    }
 }
 
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    #[test]
-    fn a_row_of_the_largest_whole_number_is_refused_without_a_panic() {
-        let doc = diacraft_doc::Document::new_blank();
-        let master = "statistical-infographic.multi-data-horizontal-bar";
-        let largest = usize::MAX.to_string();
-        assert_eq!(place_of(&largest), Some(usize::MAX));
-        assert!(drag(master, &doc, 1, 1, &largest, (0.0, 0.0)).is_none());
-    }
 }

@@ -1,0 +1,54 @@
+/// made of what was read back. It reads the session and **changes nothing in it** (it is given `&Session`), so a caller that stops there has written no file and changed no state: the drawing, its
+/// history, the working file, the dirty flag, the identifier ledger and every baseline are as they were. (The one thing it may fill is a cache that the next save fills the same way: the pending
+/// content stamp, worked out when a model writer asks whether the drawing is as it was read.) **Committing** ([`Made::commit`]) is the disk write through the crash-safe replacement and then the
+/// session told the drawing is saved: the working file, the dirty flag, the adoption of the model the file reads as, the ledger and the baselines.
+pub(crate) struct Made {
+    writer: Writer,
+    /// What the save answers: `{bytes, variant, dirty: false, carried, checked, warnings, warning_count, ..}`, as its command gives it.
+    result: Value,
+        crate::file::note_save_made();
+        Made { writer, format, result, bytes, path: path.to_path_buf(), target, settle, recorded: Recorded::default() }
+    }
+
+    /// The save records `at` as the drawing's modified time, and takes the content stamp again as `restamp` says.
+        self.recorded = Recorded { at, restamp };
+        self
+    }
+
+    /// **What `file.check_compatibility` answers** (plan PL8): `{writer, format, variant, carried, checked, bytes}`, the fields of the save's own result that a person is asked about, and the writer that made the file.
+    pub(crate) fn answer(&self) -> Value {
+        let field = |name: &str| self.result.get(name).cloned().unwrap_or(Value::Null);
+        json!({
+            "writer": self.writer.word(),
+            "format": self.format.word(),
+            "variant": field("variant"),
+            "carried": field("carried"),
+            "checked": field("checked"),
+            "bytes": field("bytes"),
+        })
+    }
+
+    /// Writes the file (to a temporary file beside the target, renamed over it, so a disk that cannot be written leaves the old file as it was) and only then tells the session the drawing is saved.
+    /// → the save's result.
+        let Made { format, result, bytes, path, target, settle, recorded, .. } = self;
+        write_file(s, &target, &bytes).map_err(|e| failed(cmd, e))?;
+        // The file as it is now, and where the path led: the next save compares with this, and writes there.
+        let stamp = stamp_of_target(s, &target);
+        let led_to = (target != path).then_some(target);
+        // **No byte of a draw.io file or of a scene is kept**: every save writes it whole from the model, so nothing is spliced into it.
+        let kept = if matches!(format, FileFormat::Drawio | FileFormat::Excalidraw) { Vec::new() } else { bytes };
+        s.record_save(recorded);
+        settle(s, OpenFile::new(&path, kept).with_stamp(stamp).with_target(led_to));
+        Ok(result)
+    }
+}
+
+/// Writes the file a save made: through the session's store for a file of My Shapes, else to the disk as [`write_target`] does. → the words of a refusal.
+fn write_file(s: &Session, target: &Path, bytes: &[u8]) -> std::result::Result<(), String> {
+                .map_err(|e| format!("the stencil could not be saved: {e}"))?;
+            s.my_shapes_store().write(&name, bytes).map_err(|e| format!("the stencil could not be saved: {e}"))
+        }
+        None => write_target(target, bytes).map_err(|e| format!("the drawing could not be saved: {e}")),
+    }
+}
+

@@ -41,89 +41,6 @@ pub struct Drawing {
     pub page: u32,
 }
 
-fn said(step: &str, e: impl std::fmt::Display) -> String {
-    format!("{step}: {e}")
-}
-
-/// The id of the shape a command's answer names.
-fn made_id(answer: &Value) -> Option<u32> {
-    answer.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok())
-}
-
-/// The masters of the template's own stencils, by id and by name (in lower case), each with the stencil that holds it, as `stencil.list` lists the stencils
-/// the template opened. A master two of them hold is taken from the first the template lists.
-fn own_masters(s: &mut Session, stencils: &[&str]) -> Result<HashMap<String, String>, String> {
-    let listed = s.execute("stencil.list", &json!({})).map_err(|e| said("stencil.list", e))?;
-    let mut masters = HashMap::new();
-    for stencil in stencils {
-        let Some(entry) = listed
-            .get("stencils")
-            .and_then(Value::as_array)
-            .and_then(|all| all.iter().find(|e| e.get("id").and_then(Value::as_str) == Some(stencil)))
-        else {
-            return Err(format!("the template's stencil `{stencil}` is not open"));
-        };
-        for master in entry.get("masters").and_then(Value::as_array).into_iter().flatten() {
-            for key in ["id", "name"] {
-                if let Some(word) = master.get(key).and_then(Value::as_str) {
-                    masters.entry(word.to_ascii_lowercase()).or_insert_with(|| (*stencil).to_owned());
-                }
-            }
-        }
-    }
-    Ok(masters)
-}
-
-/// The text of a `run` step's parameters with each `"@name"` put as that shape's id.
-fn with_ids(params: &str, shapes: &HashMap<String, u32>) -> Result<Value, String> {
-    let mut text = params.to_owned();
-    let mut names: Vec<(&String, &u32)> = shapes.iter().collect();
-    // The longer names first, so that `@a` does not take the start of `@ab`.
-    names.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
-    for (name, id) in names {
-        text = text.replace(&format!("\"@{name}\""), &id.to_string());
-    }
-    if let Some(at) = text.find("\"@") {
-        return Err(format!("`{}` names no shape of the recipe", text.get(at..).unwrap_or_default().chars().take(24).collect::<String>()));
-    }
-    serde_json::from_str(&text).map_err(|e| format!("the parameters are not JSON: {e}"))
-}
-
-/// Makes the drawing of `recipe`: the template's new drawing, and its steps in order. Fails, naming the step, on a template that is not listed, a master of
-/// another stencil, and any step the engine refuses.
-pub fn make(recipe: &Recipe) -> Result<Drawing, String> {
-    let (s, page, _) = session(recipe)?;
-    let doc = s.document().cloned().ok_or("the drawing was closed")?;
-    Ok(Drawing { doc, page })
-}
-
-/// [`make`]'s session, with the drawing open, its page and the template's stencils.
-fn session(recipe: &Recipe) -> Result<(Session, u32, &'static [&'static str]), String> {
-    let spec = diacraft_engine::template::templates()
-        .iter()
-        .find(|t| t.id == recipe.template)
-        .ok_or_else(|| format!("`{}` is not a template the catalogue lists", recipe.template))?;
-    let mut s = Session::new();
-    s.pin_clock(Some(MADE_AT));
-    s.execute("file.new", &json!({ "template": spec.id, "units": spec.first.units.word() })).map_err(|e| said("file.new", e))?;
-    let page = s.document().and_then(|d| d.first_foreground_page()).map(|p| p.id).ok_or("the new drawing has no page")?;
-    let own = own_masters(&mut s, spec.first.stencils)?;
-    let stencil_of = |master: &str| -> Result<String, String> {
-        own.get(&master.to_ascii_lowercase())
-            .cloned()
-            .ok_or_else(|| format!("`{master}` is no master of the template's stencils ({})", spec.first.stencils.join(", ")))
-    };
-    let mut shapes: HashMap<String, u32> = HashMap::new();
-    let mut places: HashMap<String, (f64, f64)> = HashMap::new();
-    let run = |s: &mut Session, command: &str, params: Value| s.execute(command, &params).map_err(|e| said(command, e));
-    for (n, step) in recipe.steps.iter().enumerate() {
-        let at = |e: String| format!("{}, step {}: {e}", recipe.template, n + 1);
-        let id_of = |name: &str| shapes.get(name).copied().ok_or_else(|| at(format!("no shape is called `{name}`")));
-        match step {
-            Step::Drop { name, master, x, y } => {
-                let stencil = stencil_of(master).map_err(at)?;
-                let answer = run(&mut s, "shape.drop", json!({ "master": master, "stencil": stencil, "page": page, "x": x, "y": y })).map_err(at)?;
-                shapes.insert(name.clone(), made_id(&answer).ok_or_else(|| at("the drop made no shape".to_owned()))?);
                 places.insert(name.clone(), (*x, *y));
             }
             Step::Size { name, width, height } => {
@@ -182,6 +99,89 @@ fn session(recipe: &Recipe) -> Result<(Session, u32, &'static [&'static str]), S
         }
     }
     Ok((s, page, spec.first.stencils))
+fn said(step: &str, e: impl std::fmt::Display) -> String {
+    format!("{step}: {e}")
+}
+
+/// The id of the shape a command's answer names.
+fn made_id(answer: &Value) -> Option<u32> {
+    answer.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok())
+}
+
+/// The masters of the template's own stencils, by id and by name (in lower case), each with the stencil that holds it, as `stencil.list` lists the stencils
+/// the template opened. A master two of them hold is taken from the first the template lists.
+fn own_masters(s: &mut Session, stencils: &[&str]) -> Result<HashMap<String, String>, String> {
+    let listed = s.execute("stencil.list", &json!({})).map_err(|e| said("stencil.list", e))?;
+    let mut masters = HashMap::new();
+    for stencil in stencils {
+        let Some(entry) = listed
+            .get("stencils")
+            .and_then(Value::as_array)
+            .and_then(|all| all.iter().find(|e| e.get("id").and_then(Value::as_str) == Some(stencil)))
+        else {
+            return Err(format!("the template's stencil `{stencil}` is not open"));
+        };
+        for master in entry.get("masters").and_then(Value::as_array).into_iter().flatten() {
+            for key in ["id", "name"] {
+                if let Some(word) = master.get(key).and_then(Value::as_str) {
+                    masters.entry(word.to_ascii_lowercase()).or_insert_with(|| (*stencil).to_owned());
+                }
+            }
+        }
+    }
+    Ok(masters)
+}
+
+/// The text of a `run` step's parameters with each `"@name"` put as that shape's id.
+fn with_ids(params: &str, shapes: &HashMap<String, u32>) -> Result<Value, String> {
+    let mut text = params.to_owned();
+    let mut names: Vec<(&String, &u32)> = shapes.iter().collect();
+    // The longer names first, so that `@a` does not take the start of `@ab`.
+    names.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
+    for (name, id) in names {
+        text = text.replace(&format!("\"@{name}\""), &id.to_string());
+    }
+    if let Some(at) = text.find("\"@") {
+        return Err(format!("`{}` names no shape of the recipe", text.get(at..).unwrap_or_default().chars().take(24).collect::<String>()));
+    }
+    serde_json::from_str(&text).map_err(|e| format!("the parameters are not JSON: {e}"))
+}
+
+/// Makes the drawing of `recipe`: the template's new drawing, and its steps in order. Fails, naming the step, on a template that is not listed, a master of
+/// another stencil, and any step the engine refuses.
+pub fn make(recipe: &Recipe) -> Result<Drawing, String> {
+    let (s, page, _) = session(recipe)?;
+    let doc = s.document().cloned().ok_or("the drawing was closed")?;
+    Ok(Drawing { doc, page })
+}
+
+/// [`make`]'s session, with the drawing open, its page and the template's stencils.
+fn session(recipe: &Recipe) -> Result<(Session, u32, &'static [&'static str]), String> {
+    let mut shapes: HashMap<String, u32> = HashMap::new();
+    let mut places: HashMap<String, (f64, f64)> = HashMap::new();
+    let run = |s: &mut Session, command: &str, params: Value| s.execute(command, &params).map_err(|e| said(command, e));
+    for (n, step) in recipe.steps.iter().enumerate() {
+        let at = |e: String| format!("{}, step {}: {e}", recipe.template, n + 1);
+        let id_of = |name: &str| shapes.get(name).copied().ok_or_else(|| at(format!("no shape is called `{name}`")));
+        match step {
+            Step::Drop { name, master, x, y } => {
+                let stencil = stencil_of(master).map_err(at)?;
+                let answer = run(&mut s, "shape.drop", json!({ "master": master, "stencil": stencil, "page": page, "x": x, "y": y })).map_err(at)?;
+                shapes.insert(name.clone(), made_id(&answer).ok_or_else(|| at("the drop made no shape".to_owned()))?);
+    let spec = diacraft_engine::template::templates()
+        .iter()
+        .find(|t| t.id == recipe.template)
+        .ok_or_else(|| format!("`{}` is not a template the catalogue lists", recipe.template))?;
+    let mut s = Session::new();
+    s.pin_clock(Some(MADE_AT));
+    s.execute("file.new", &json!({ "template": spec.id, "units": spec.first.units.word() })).map_err(|e| said("file.new", e))?;
+    let page = s.document().and_then(|d| d.first_foreground_page()).map(|p| p.id).ok_or("the new drawing has no page")?;
+    let own = own_masters(&mut s, spec.first.stencils)?;
+    let stencil_of = |master: &str| -> Result<String, String> {
+        own.get(&master.to_ascii_lowercase())
+            .cloned()
+            .ok_or_else(|| format!("`{master}` is no master of the template's stencils ({})", spec.first.stencils.join(", ")))
+    };
 }
 
 /// What the author of a recipe looks at (`--pages`): the page drawn whole with its words and a line every inch (from the lower left corner, as the steps

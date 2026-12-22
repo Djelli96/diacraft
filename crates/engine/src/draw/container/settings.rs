@@ -24,50 +24,6 @@ use crate::stencil::container::designs::{self, Design, UNIT_INCHES};
 use crate::stencil::container::{BAND_ROW, HEADING_ROW, LOCK_ROW, MARGIN_ROW, REFERENCE_LOCK_ROW, RESIZE_ROW, STYLE_ROW, Side, find_style};
 use crate::stencil::swimlane::{FRAME_HEADING_ROW, FRAME_MARGIN_ROW, LANE_MARGIN_ROW};
 
-/// How a container follows its members' boxes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Resize {
-    /// It stays the size it is.
-    None,
-    /// It grows to hold a member that needs more room, and never shrinks.
-    Expand,
-    /// It is always the size that just holds its members.
-    Fit,
-}
-
-impl Resize {
-    pub fn number(self) -> u8 {
-        match self {
-            Resize::None => 0,
-            Resize::Expand => 1,
-            Resize::Fit => 2,
-        }
-    }
-
-    pub fn from_number(n: f64) -> Resize {
-        if (n - 0.0).abs() < 0.5 {
-            Resize::None
-        } else if (n - 2.0).abs() < 0.5 {
-            Resize::Fit
-        } else {
-            Resize::Expand
-        }
-    }
-
-    /// The word programs use: `none`, `expand`, `fit`.
-    pub fn word(self) -> &'static str {
-        match self {
-            Resize::None => "none",
-            Resize::Expand => "expand",
-            Resize::Fit => "fit",
-        }
-    }
-
-    pub fn from_word(word: &str) -> Option<Resize> {
-        [Resize::None, Resize::Expand, Resize::Fit].into_iter().find(|r| r.word() == word)
-    }
-}
-
 /// The thickness of the heading strip, in paper inches (ours).
 pub const BAND_INCHES: f64 = 0.3;
 
@@ -82,13 +38,6 @@ pub const MARGIN_PRESETS: [(&str, f64); 4] = [("none", 0.0), ("narrow", 0.1), ("
 
 /// The `User` row by which a container or a list of the reference application's asks for no Container Format tab.
 const NO_RIBBON_ROW: &str = "msvSDContainerNoRibbon";
-
-/// Whether the shape `id` holds [`NO_RIBBON_ROW`] TRUE (a number but 0), its own or inherited. A spent budget is an error and never "no".
-pub(super) fn no_ribbon(page: &Page<'_>, id: u32) -> Result<bool, Problem> {
-    page.work.charge(2)?;
-    let held = page.sheet(id).and_then(|s| page.reader.worked().number_at(page.reader.resolver(), &s, &row(NO_RIBBON_ROW)));
-    Ok(held.is_some_and(|n| n != 0.0))
-}
 
 /// What a container's settings say, in the page's drawing units.
 #[derive(Clone, Debug, PartialEq)]
@@ -107,10 +56,6 @@ pub(super) struct Settings {
     pub band: f64,
     /// Drawing units to a unit of the designs.
     pub unit: f64,
-}
-
-fn row(name: &str) -> CellAddr {
-    CellAddr::in_row("User", None, RowKey::name(name), "Value")
 }
 
 impl Settings {
@@ -177,6 +122,17 @@ impl Settings {
         };
         heading_box(content, floor, self.heading, design.band.0, design.band.1 * self.unit)
     }
+}
+
+/// Whether the shape `id` holds [`NO_RIBBON_ROW`] TRUE (a number but 0), its own or inherited. A spent budget is an error and never "no".
+pub(super) fn no_ribbon(page: &Page<'_>, id: u32) -> Result<bool, Problem> {
+    page.work.charge(2)?;
+    let held = page.sheet(id).and_then(|s| page.reader.worked().number_at(page.reader.resolver(), &s, &row(NO_RIBBON_ROW)));
+    Ok(held.is_some_and(|n| n != 0.0))
+}
+
+fn row(name: &str) -> CellAddr {
+    CellAddr::in_row("User", None, RowKey::name(name), "Value")
 }
 
 /// Whether the container whose `User` rows `number` reads has Lock Container on: by the reference's `User.msvSDContainerLocked` where it holds a

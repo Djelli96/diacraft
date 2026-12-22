@@ -25,6 +25,16 @@ use crate::error::{Result, failed, shown};
 use crate::history::History;
 
 /// The count a session keeps of the model it holds ([module](self)).
+/// How many bytes of characters an edit may add to a drawing that is past the figure beyond what it takes away, and still not make it larger (a hundredth of the figure): the strings of
+/// the cells change length (a number written with more digits, a unit that was one shared string and is now a string for each cell), and the drawing is not made larger by them. An edit
+/// that adds more than this is refused, as one that adds an element is, and a drawing that is edited by edits that each add this much has edits that add it for each: a thousand of
+/// them are a thousand times as many characters, which the history that is let go of does not hold.
+const CHAR_SLACK: u64 = 16 << 20;
+
+/// How much of what an edit counted as new may be doubtful before the edit is judged by the two drawings counted whole: 4 MiB (a copy of a shape that holds the sheet of a shape of the
+/// drawing counts that sheet, and the sheets of a drawing are some kilobytes).
+const DOUBT_MOST: u64 = 4 << 20;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Held {
     /// The bytes held, at the least, as far as the count is exact: the allocations the session's documents hold between them, once each, by [`held_bytes_of`]'s prices.
@@ -42,26 +52,6 @@ pub(crate) struct Held {
 impl Held {
     /// The count of `docs` whole.
     pub fn of<'a>(docs: impl IntoIterator<Item = &'a Document>) -> Held {
-        // The PNG stand-ins of pictures are no content, and are held all the same: each cache is counted once.
-        let (mut pngs, mut seen) = (0u64, Vec::new());
-        let docs = docs.into_iter().inspect(|doc| {
-            if let Some(address) = doc.stand_ins.address()
-                && !seen.contains(&address)
-            {
-                seen.push(address);
-                pngs = pngs.saturating_add(doc.stand_ins.bytes());
-            }
-        });
-        let bytes = held_bytes_of(docs, u64::MAX);
-        Held { bytes: bytes.saturating_add(pngs), drifted: false, slack: 0 }
-    }
-
-    /// Whether the count may be more than what is held, by anything.
-    pub fn may_be_more(&self) -> bool {
-        self.drifted || self.slack > 0
-    }
-}
-
 /// What an edit that is made is to do to the session beside putting its document in: the count to keep, and how many of the oldest undo steps to let go of.
 pub(crate) struct Plan {
     pub held: Held,
@@ -93,6 +83,28 @@ pub(crate) struct Edit<'a> {
     /// Whether the edit is one of an undo group: it records no step (the group does), and the document it started from is let go of unless a document of `kept` is it.
     pub grouped: bool,
 }
+
+/// What an edit adds that the drawing alone is the larger for.
+pub(super) enum Larger {
+    /// Elements and the nodes of maps that it does not take away.
+    Structure,
+    /// Characters, past what it takes away and [`CHAR_SLACK`].
+    Characters,
+}
+
+    // The PNG stand-ins of pictures are no content, and are held all the same: each cache is counted once.
+    let (mut pngs, mut seen) = (0u64, Vec::new());
+    let docs = docs.into_iter().inspect(|doc| {
+        if let Some(address) = doc.stand_ins.address()
+            && !seen.contains(&address)
+        {
+            seen.push(address);
+            pngs = pngs.saturating_add(doc.stand_ins.bytes());
+        }
+    });
+        let bytes = held_bytes_of(docs, u64::MAX);
+        Held { bytes: bytes.saturating_add(pngs), drifted: false, slack: 0 }
+    }
 
 fn elsewhere(kept: &[&Arc<Document>], doc: &Arc<Document>) -> bool {
     kept.iter().any(|k| Arc::ptr_eq(k, doc))
@@ -221,24 +233,6 @@ pub(crate) fn plan(most: u64, e: &Edit<'_>) -> Result<Plan> {
     }
     Ok(Plan { held: Held { bytes, drifted, slack }, added, drop_undo, forced })
 }
-
-/// How many bytes of characters an edit may add to a drawing that is past the figure beyond what it takes away, and still not make it larger (a hundredth of the figure): the strings of
-/// the cells change length (a number written with more digits, a unit that was one shared string and is now a string for each cell), and the drawing is not made larger by them. An edit
-/// that adds more than this is refused, as one that adds an element is, and a drawing that is edited by edits that each add this much has edits that add it for each: a thousand of
-/// them are a thousand times as many characters, which the history that is let go of does not hold.
-const CHAR_SLACK: u64 = 16 << 20;
-
-/// What an edit adds that the drawing alone is the larger for.
-pub(super) enum Larger {
-    /// Elements and the nodes of maps that it does not take away.
-    Structure,
-    /// Characters, past what it takes away and [`CHAR_SLACK`].
-    Characters,
-}
-
-/// How much of what an edit counted as new may be doubtful before the edit is judged by the two drawings counted whole: 4 MiB (a copy of a shape that holds the sheet of a shape of the
-/// drawing counts that sheet, and the sheets of a drawing are some kilobytes).
-const DOUBT_MOST: u64 = 4 << 20;
 
 /// Whether the edit makes the drawing **alone** larger than it was, and how: it adds structure (elements, nodes) that it does not take away, or characters beyond what it takes away and
 /// [`CHAR_SLACK`], the drawing being what `before` and `next` hold and no other document of the session. What it took away is what `before` holds that nothing else does once every

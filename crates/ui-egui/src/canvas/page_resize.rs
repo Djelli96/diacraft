@@ -13,16 +13,6 @@ use super::page_drawing::PageSettings;
 use super::view::View;
 
 mod label;
-
-const EDGE_REACH: f32 = 6.0;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Side {
-    Near,
-    Far,
-}
-
-#[derive(Clone, Copy)]
 struct Edges {
     x: Option<Side>,
     y: Option<Side>,
@@ -30,42 +20,8 @@ struct Edges {
 
 impl Edges {
     fn at(page: Rect, at: Pos2) -> Option<Self> {
-        if !page.is_finite() || !page.expand(EDGE_REACH).contains(at) {
-            return None;
-        }
-        let edge = |at: f32, near: f32, far: f32| {
-            let (a, b) = ((at - near).abs(), (at - far).abs());
-            (a.min(b) <= EDGE_REACH).then_some(if a <= b { Side::Near } else { Side::Far })
-        };
-        // Y is up in paper coordinates: the near edge is the bottom rather than the top.
-        let result = Self { x: edge(at.x, page.left(), page.right()), y: edge(at.y, page.bottom(), page.top()) };
-        (result.x.is_some() || result.y.is_some()).then_some(result)
-    }
-
     fn cursor(self) -> CursorIcon {
-        match (self.x, self.y) {
-            (Some(x), Some(y)) if x == y => CursorIcon::ResizeNeSw,
-            (Some(_), Some(_)) => CursorIcon::ResizeNwSe,
-            (Some(_), None) => CursorIcon::ResizeHorizontal,
-            _ => CursorIcon::ResizeVertical,
-        }
-    }
-
     fn changed(self, before: (f64, f64), delta: (f64, f64)) -> Dimensions {
-        let one = |old: f64, change: f64, side| match side {
-            Some(Side::Near) => {
-                let size = (old - change).clamp(MIN_PAGE_INCHES, MAX_PAGE_INCHES);
-                (old - size, size)
-            }
-            Some(Side::Far) => (0.0, (old + change).clamp(MIN_PAGE_INCHES, MAX_PAGE_INCHES)),
-            None => (0.0, old),
-        };
-        let (x, w) = one(before.0, delta.0, self.x);
-        let (y, h) = one(before.1, delta.1, self.y);
-        Dimensions { origin: (x, y), size: (w, h) }
-    }
-}
-
 #[derive(Clone, Copy)]
 struct Dimensions {
     origin: (f64, f64),
@@ -91,66 +47,16 @@ struct Gesture {
 
 impl Gesture {
     fn dimensions(self) -> Dimensions {
-        let at = self.view.to_page(self.area, self.last);
-        self.edges.changed(self.initial, (at.0 - self.start.0, at.1 - self.start.1))
-    }
-}
-
 pub(super) struct Preview {
     rect: Rect,
     size: (f64, f64),
-}
-
-impl Preview {
-    /// The paper `draft` on the screen, on the page as this frame draws it in `area`: the window can change its size during the drag.
     fn of(draft: Dimensions, view: &View, area: Rect) -> Self {
-        let (x, y) = draft.origin;
-        let (w, h) = draft.size;
-        let top_left = view.to_screen(area, (x, y + h));
-        let bottom_right = view.to_screen(area, (x + w, y));
-        Self { rect: Rect::from_min_max(top_left, bottom_right), size: draft.size }
-    }
-}
-
 #[derive(Default)]
 pub(super) struct Input {
     pub captured: bool,
     pub committed: bool,
     pub cursor: Option<CursorIcon>,
     pub preview: Option<Preview>,
-}
-
-fn drag_id() -> Id {
-    Id::unique("page_edge_resize")
-}
-
-pub(super) fn active(ctx: &Context) -> bool {
-    ctx.data(|data| data.get_temp::<Gesture>(drag_id()).is_some())
-}
-
-/// What one frame's input says to a resize: where the pointer is, the keys held and the buttons.
-struct Frame {
-    pointer: Option<Pos2>,
-    mods: Modifiers,
-    pressed: bool,
-    released: bool,
-    down: bool,
-    escape: bool,
-    lost_focus: bool,
-}
-
-impl Frame {
-    fn read(ctx: &Context) -> Self {
-        ctx.input(|i| Self {
-            pointer: i.pointer.latest_pos().filter(|p| p.x.is_finite() && p.y.is_finite()),
-            mods: held_keys(i),
-            pressed: i.pointer.button_pressed(PointerButton::Primary),
-            released: i.pointer.primary_released(),
-            down: i.pointer.primary_down(),
-            escape: i.key_pressed(Key::Escape),
-            lost_focus: i.events.iter().any(|event| matches!(event, egui::Event::WindowFocused(false))),
-        })
-    }
 }
 
 impl DiacraftApp {
@@ -277,3 +183,22 @@ impl DiacraftApp {
 
 #[cfg(kani)]
 mod kani_proofs;
+fn drag_id() -> Id {
+    Id::unique("page_edge_resize")
+}
+
+pub(super) fn active(ctx: &Context) -> bool {
+    ctx.data(|data| data.get_temp::<Gesture>(drag_id()).is_some())
+}
+struct Frame {
+    pointer: Option<Pos2>,
+    mods: Modifiers,
+    pressed: bool,
+    released: bool,
+    down: bool,
+    escape: bool,
+    lost_focus: bool,
+}
+
+impl Frame {
+    fn read(ctx: &Context) -> Self {

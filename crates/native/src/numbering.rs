@@ -28,18 +28,6 @@ pub(crate) struct Numbering {
     taken: HashSet<u32>,
 }
 
-/// The address and length of `bytes`.
-fn pointer_key(bytes: &Arc<[u8]>) -> (usize, usize) {
-    (Arc::as_ptr(bytes).cast::<u8>().addr(), bytes.len())
-}
-
-/// The number in a name of the form `blobs/<number>.<extension>` (what a blob's entry is called), and in no other form.
-fn number_in_name(name: &str) -> Option<u32> {
-    let rest = name.strip_prefix("blobs/")?;
-    let digits = rest.find(|c: char| !c.is_ascii_digit()).map_or(rest, |end| rest.get(..end).unwrap_or(""));
-    digits.parse().ok()
-}
-
 impl Numbering {
     /// The numbering of a write of a drawing that holds `parts`: a kept blob's number is taken by it, and so is the number in the name of any other part of format
     /// [`Format::Native`] (it is written at that name).
@@ -104,6 +92,18 @@ impl BlobSource for Numbering {
     fn get(&self, id: BlobId) -> Option<Arc<[u8]>> {
         self.arc(id.0).cloned()
     }
+}
+
+/// The address and length of `bytes`.
+fn pointer_key(bytes: &Arc<[u8]>) -> (usize, usize) {
+    (Arc::as_ptr(bytes).cast::<u8>().addr(), bytes.len())
+}
+
+/// The number in a name of the form `blobs/<number>.<extension>` (what a blob's entry is called), and in no other form.
+fn number_in_name(name: &str) -> Option<u32> {
+    let rest = name.strip_prefix("blobs/")?;
+    let digits = rest.find(|c: char| !c.is_ascii_digit()).map_or(rest, |end| rest.get(..end).unwrap_or(""));
+    digits.parse().ok()
 }
 
 #[cfg(test)]

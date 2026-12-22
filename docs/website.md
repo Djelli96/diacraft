@@ -418,6 +418,14 @@ Besley has no arrows, and Martian Mono no north-east arrow, so every page draws 
 - **The documentation hosts.** The cells' sources are public pages, so a page of the site may link `help.libreoffice.org`, `wiki.documentfoundation.org` and `www.drawio.com` (`SOURCE_HOSTS` in `xtask/src/site/links.rs`), besides GitHub's and its own. Only a link may: a picture, script or style from those hosts is an external asset and refused, no other file of the site may name them, and the pages' policy lets no script connect to them.
 - **Only DiaCraft's.** A feature is listed only when it ships and every one of the other three tools lacks it (`lacks = "yes"` for each, in `[[only]]`); three qualify (the two formats with Save As between them, the `.diacraft` format with its public specification, and the browser version that works with no connection once loaded), and a test holds the list to those three. The MCP server and the control channel are not listed: the other tools have something like them.
 - **Keeping it true.** The DiaCraft column follows the checklist with no work: re-score a checklist row and run `cargo xtask site --write`. The seven manual rows are read again from `file-format-parity.md` and `hardware-parity.md` at each release, and the cells of the other tools are read again when their pages change or their days grow old ([Releasing](releasing.md), step 1). The page says it rests on documentation and not on running the tools, and links an issue for corrections.
+| `unknown` | No source settles it; the note says what would. |
+
+
+| Column | Full | Partial | Not yet | unknown |
+|---|---|---|---|---|
+| Reference app | 150 | 1 | 4 | 0 |
+| LibreOffice Draw | 22 | 79 | 49 | 5 |
+| draw.io | 17 | 116 | 22 | 0 |
 
 ## Editorial sources
 

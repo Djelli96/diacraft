@@ -25,12 +25,6 @@ struct Shown {
     pools: usize,
 }
 
-/// Refuses more than `most` of `what` on all pages together.
-fn count(held: &mut usize, more: usize, most: usize, what: &str) -> Result<(), Error> {
-    *held = held.saturating_add(more);
-    if *held > most { Err(Error::too_large(format!("the drawing would hold more than {most} {what}"))) } else { Ok(()) }
-}
-
 impl Shown {
     fn add_node(&mut self) -> Result<(), Error> {
         count(&mut self.nodes, 1, MAX_NODES, "shapes")
@@ -51,50 +45,6 @@ impl Shown {
     fn check_pools(&self, more: usize) -> Result<(), Error> {
         let mut pools = self.pools;
         count(&mut pools, more, MAX_POOLS, "pools")
-    }
-}
-
-/// The pages of `model`.
-pub(crate) fn pages(mut model: Model<'_>) -> Result<Drawing, Error> {
-    let mut shown = Shown::default();
-    let mut pages = placed::pages(&mut model, &mut shown)?;
-    // A diagram that makes no page says nothing of where the rest stands.
-    let has_diagrams = !pages.is_empty();
-    if !has_diagrams {
-        pages.push(open::page(&mut model, &mut shown)?);
-    }
-    tell_missing(&mut model, &shown, has_diagrams);
-    Ok(Drawing { pages, notes: model.raw.notes })
-}
-
-/// Counts what no page draws, and the notes of processes that no pool holds.
-fn tell_missing(model: &mut Model<'_>, shown: &Shown, has_diagrams: bool) {
-    let is_missing = |thing: Thing| !shown.things.contains(&thing);
-    let mut ids: Vec<&str> = Vec::new();
-    for (at, node) in model.raw.nodes.iter().enumerate() {
-        let is_shown_by_itself = match node.origin {
-            // A data object is shown by the references to it, and a data store of the whole file by those to it.
-            Origin::DataObject => !model.referred.contains(&at),
-            Origin::DataStore => false,
-            // A diagram shows the events that bring a message, seldom the message.
-            Origin::Message => !has_diagrams,
-            _ => true,
-        };
-        if is_shown_by_itself && is_missing(Thing::Node(at)) {
-            ids.push(node.id);
-        }
-    }
-    ids.extend(model.raw.participants.iter().enumerate().filter(|(at, _)| is_missing(Thing::Participant(*at))).map(|(_, one)| one.id));
-    ids.extend(model.raw.lanes.iter().enumerate().filter(|(at, _)| is_missing(Thing::Lane(*at))).map(|(_, lane)| lane.id));
-    let flows = model.raw.flows.iter().zip(&model.sides).enumerate();
-    ids.extend(flows.filter(|(at, (_, sides))| sides.is_some() && is_missing(Thing::Flow(*at))).map(|(_, (flow, _))| flow.id));
-    for id in ids {
-        model.raw.notes.add(class::NOT_DEPICTED, id);
-    }
-    for (at, process) in model.raw.processes.iter().enumerate() {
-        if !process.documentation.is_empty() && !shown.described.contains(&at) {
-            model.raw.notes.add(class::NOT_CARRIED, &case(process.id, "documentation"));
-        }
     }
 }
 
@@ -156,6 +106,56 @@ impl Model<'_> {
         let Some(flow) = self.raw.flows.get(at) else { return };
         if drawn > 1 && matches!(flow.sort, Sort::Input { .. }) {
             self.raw.notes.add(class::DATA_ASSOCIATION_EXTRA_SOURCES, flow.id);
+/// Refuses more than `most` of `what` on all pages together.
+fn count(held: &mut usize, more: usize, most: usize, what: &str) -> Result<(), Error> {
+    *held = held.saturating_add(more);
+    if *held > most { Err(Error::too_large(format!("the drawing would hold more than {most} {what}"))) } else { Ok(()) }
+}
+
+/// The pages of `model`.
+pub(crate) fn pages(mut model: Model<'_>) -> Result<Drawing, Error> {
+    let mut shown = Shown::default();
+    let mut pages = placed::pages(&mut model, &mut shown)?;
+    // A diagram that makes no page says nothing of where the rest stands.
+    let has_diagrams = !pages.is_empty();
+    if !has_diagrams {
+        pages.push(open::page(&mut model, &mut shown)?);
+    }
+    tell_missing(&mut model, &shown, has_diagrams);
+    Ok(Drawing { pages, notes: model.raw.notes })
+}
+
+/// Counts what no page draws, and the notes of processes that no pool holds.
+fn tell_missing(model: &mut Model<'_>, shown: &Shown, has_diagrams: bool) {
+    let is_missing = |thing: Thing| !shown.things.contains(&thing);
+    let mut ids: Vec<&str> = Vec::new();
+    for (at, node) in model.raw.nodes.iter().enumerate() {
+        let is_shown_by_itself = match node.origin {
+            // A data object is shown by the references to it, and a data store of the whole file by those to it.
+            Origin::DataObject => !model.referred.contains(&at),
+            Origin::DataStore => false,
+            // A diagram shows the events that bring a message, seldom the message.
+            Origin::Message => !has_diagrams,
+            _ => true,
+        };
+        if is_shown_by_itself && is_missing(Thing::Node(at)) {
+            ids.push(node.id);
+        }
+    }
+    ids.extend(model.raw.participants.iter().enumerate().filter(|(at, _)| is_missing(Thing::Participant(*at))).map(|(_, one)| one.id));
+    ids.extend(model.raw.lanes.iter().enumerate().filter(|(at, _)| is_missing(Thing::Lane(*at))).map(|(_, lane)| lane.id));
+    let flows = model.raw.flows.iter().zip(&model.sides).enumerate();
+    ids.extend(flows.filter(|(at, (_, sides))| sides.is_some() && is_missing(Thing::Flow(*at))).map(|(_, (flow, _))| flow.id));
+    for id in ids {
+        model.raw.notes.add(class::NOT_DEPICTED, id);
+    }
+    for (at, process) in model.raw.processes.iter().enumerate() {
+        if !process.documentation.is_empty() && !shown.described.contains(&at) {
+            model.raw.notes.add(class::NOT_CARRIED, &case(process.id, "documentation"));
+        }
+    }
+}
+
         }
     }
 }

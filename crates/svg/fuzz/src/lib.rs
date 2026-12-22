@@ -50,48 +50,53 @@ fn recipe(data: &[u8]) -> String {
         match kind % 20 {
             0 => {
                 out.push_str(&format!("<g id=\"{id}\" transform=\"{t}\" opacity=\"{}\">", n(1)));
-                open.push("g");
+    }
+    while let Some(e) = open.pop() {
+        out.push_str(&format!("</{e}>"));
+    }
+    format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"200\">{out}</svg>")
+        open.push("g");
             }
             1 => out.push_str(&open.pop().map_or(String::new(), |e| format!("</{e}>"))),
-            2 => out.push_str(&format!(
-                "<rect id=\"{id}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"{paint}\" stroke=\"{}\" transform=\"{t}\"/>",
+        2 => out.push_str(&format!(
+            "<rect id=\"{id}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"{paint}\" stroke=\"{}\" transform=\"{t}\"/>",
                 n(0),
                 n(1),
                 n(2),
                 n(3),
                 n(4),
-                pick(&PAINTS, arg / 3)
-            )),
+            pick(&PAINTS, arg / 3)
+        )),
             3 => out.push_str(&format!("<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"{paint}\" transform=\"{t}\"/>", n(0), n(1), n(2))),
             4 => out.push_str(&format!("<ellipse rx=\"{}\" ry=\"{}\" stroke=\"{paint}\" transform=\"{t}\"/>", n(0), n(1))),
-            5 => out.push_str(&format!(
-                "<path d=\"{}\" fill=\"{paint}\" stroke=\"{}\" stroke-width=\"{}\" stroke-dasharray=\"{}\" transform=\"{t}\"/>",
-                pick(&PATHS, arg),
-                pick(&PAINTS, arg / 5),
+        5 => out.push_str(&format!(
+            "<path d=\"{}\" fill=\"{paint}\" stroke=\"{}\" stroke-width=\"{}\" stroke-dasharray=\"{}\" transform=\"{t}\"/>",
+            pick(&PATHS, arg),
+            pick(&PAINTS, arg / 5),
                 n(1),
                 n(2)
             )),
             6 => out.push_str(&format!("<polygon points=\"{} {} {} {} {}\"/>", n(0), n(1), n(2), n(3), n(4))),
-            7 => out.push_str(&format!(
-                "<use href=\"#{}\" x=\"{}\" y=\"{}\" width=\"{}\"/>",
-                pick(&["e0", "e1", "e2", "e3", "g0", "missing"], arg),
+        7 => out.push_str(&format!(
+            "<use href=\"#{}\" x=\"{}\" y=\"{}\" width=\"{}\"/>",
+            pick(&["e0", "e1", "e2", "e3", "g0", "missing"], arg),
                 n(0),
                 n(1),
                 n(2)
-            )),
-            8 => {
+        )),
+        8 => {
                 out.push_str(&format!("<symbol id=\"{id}\" viewBox=\"{} {} {} {}\">", n(0), n(1), n(2), n(3)));
-                open.push("symbol");
-            }
+            open.push("symbol");
+        }
             9 => {
-                out.push_str("<defs>");
-                open.push("defs");
-            }
+            out.push_str("<defs>");
+            open.push("defs");
+        }
             10 => out.push_str(&format!(
-                "<linearGradient id=\"g{}\" href=\"#g{}\" x1=\"{}\" x2=\"{}\" gradientTransform=\"{t}\"><stop offset=\"{}\" stop-color=\"{paint}\"/>\
-                 <stop offset=\"{}\" stop-opacity=\"{}\"/></linearGradient>",
-                arg % 2,
-                arg / 2 % 2,
+            "<linearGradient id=\"g{}\" href=\"#g{}\" x1=\"{}\" x2=\"{}\" gradientTransform=\"{t}\"><stop offset=\"{}\" stop-color=\"{paint}\"/>\
+             <stop offset=\"{}\" stop-opacity=\"{}\"/></linearGradient>",
+            arg % 2,
+            arg / 2 % 2,
                 n(0),
                 n(1),
                 n(2),
@@ -99,51 +104,46 @@ fn recipe(data: &[u8]) -> String {
                 n(4)
             )),
             11 => out.push_str(&format!(
-                "<clipPath id=\"g{}\"><rect width=\"{}\" height=\"{}\"/></clipPath><rect width=\"9\" height=\"9\" clip-path=\"url(#g{})\"/>",
-                arg % 2,
+            "<clipPath id=\"g{}\"><rect width=\"{}\" height=\"{}\"/></clipPath><rect width=\"9\" height=\"9\" clip-path=\"url(#g{})\"/>",
+            arg % 2,
                 n(0),
                 n(1),
-                arg % 2
+            arg % 2
             )),
-            12 => {
+        12 => {
                 out.push_str(&format!("<text x=\"{} {}\" y=\"{}\" font-size=\"{}\" text-anchor=\"middle\">a{i} ", n(0), n(1), n(2), n(3)));
-                open.push("text");
-            }
-            13 => {
+            open.push("text");
+        }
+        13 => {
                 out.push_str(&format!("<tspan x=\"{}\" dy=\"{}\" dominant-baseline=\"central\">b ", n(0), n(1)));
-                open.push("tspan");
-            }
+            open.push("tspan");
+        }
             14 => out.push_str(&format!(
-                "<style>g .c{} > rect, #e{} {{ fill: {paint}; stroke-width: {} }} @media x {{ a {{ b: c }} }}</style>",
-                arg % 3,
-                arg % 4,
+            "<style>g .c{} > rect, #e{} {{ fill: {paint}; stroke-width: {} }} @media x {{ a {{ b: c }} }}</style>",
+            arg % 3,
+            arg % 4,
                 n(0)
             )),
-            15 => {
-                out.push_str(&format!(
-                    "<svg x=\"{}\" width=\"{}\" viewBox=\"0 0 {} {}\" preserveAspectRatio=\"xMaxYMin slice\">",
+        15 => {
+            out.push_str(&format!(
+                "<svg x=\"{}\" width=\"{}\" viewBox=\"0 0 {} {}\" preserveAspectRatio=\"xMaxYMin slice\">",
                     n(0),
                     n(1),
                     n(2),
                     n(3)
-                ));
-                open.push("svg");
-            }
+            ));
+            open.push("svg");
+        }
             16 => {
                 out.push_str(&format!("<line class=\"c{}\" x2=\"{}\" y2=\"{}\" stroke=\"{paint}\" stroke-linecap=\"round\"/>", arg % 3, n(0), n(1)))
             }
-            17 => {
-                out.push_str("<switch>");
-                open.push("switch");
-            }
-            18 => out.push_str("<title>t</title><desc>d</desc>"),
-            _ => out.push_str(&String::from_utf8_lossy(pair)),
+        17 => {
+            out.push_str("<switch>");
+            open.push("switch");
         }
+        18 => out.push_str("<title>t</title><desc>d</desc>"),
+        _ => out.push_str(&String::from_utf8_lossy(pair)),
     }
-    while let Some(e) = open.pop() {
-        out.push_str(&format!("</{e}>"));
-    }
-    format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"200\">{out}</svg>")
 }
 
 /// Whether every number the sheet holds is finite.

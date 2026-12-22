@@ -45,22 +45,6 @@ impl Gesture {
     }
 }
 
-fn gesture_id() -> egui::Id {
-    egui::Id::unique("canvas_magnifier_gesture")
-}
-
-/// Both keys of the magnifier are held, and no other.
-fn held(i: &egui::InputState) -> bool {
-    i.modifiers.command && i.modifiers.shift && !i.modifiers.alt
-}
-
-/// The pointer is a magnifying glass while both keys are held over the drawing area.
-pub(super) fn cursor(ui: &Ui, response: &egui::Response) {
-    if response.hovered() && ui.input(held) {
-        ui.ctx().set_cursor_icon(CursorIcon::ZoomIn);
-    }
-}
-
 impl DiacraftApp {
     pub(crate) fn magnifier_active(ctx: &egui::Context) -> bool {
         ctx.data(|d| d.get_temp::<Gesture>(gesture_id()).is_some())
@@ -137,5 +121,21 @@ impl DiacraftApp {
             self.note("canvas.magnifier", r, true);
         }
         true
+fn gesture_id() -> egui::Id {
+    egui::Id::unique("canvas_magnifier_gesture")
+}
+
+/// Both keys of the magnifier are held, and no other.
+fn held(i: &egui::InputState) -> bool {
+    i.modifiers.command && i.modifiers.shift && !i.modifiers.alt
+}
+
+/// The pointer is a magnifying glass while both keys are held over the drawing area.
+pub(super) fn cursor(ui: &Ui, response: &egui::Response) {
+    if response.hovered() && ui.input(held) {
+        ui.ctx().set_cursor_icon(CursorIcon::ZoomIn);
+    }
+}
+
     }
 }

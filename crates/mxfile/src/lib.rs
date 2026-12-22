@@ -75,6 +75,17 @@ pub struct Read {
     pub report: Report,
 }
 
+/// What a counting read ([`count`]) says.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Counted {
+    /// The report of the read: what [`read`] reports for the same bytes and limits.
+    pub report: Report,
+    /// What the model the counting read still held at its end comes to, in the bytes the model's budget counts.
+    pub kept_bytes: u64,
+}
+
+/// **The read without the drawing**: every charge of [`read`], made in the same order against the same `limits`, and so every refusal of a budget, with each shape let go as it
+/// is counted. A sheet past a limit of the model is refused at its shape, where [`read`] refuses at its end. For a caller that asks only whether a file is read, which the writer
 /// Reads the draw.io file in `bytes` into a new drawing, within `limits`. `NotMine` ([`ErrorKind`]) means the bytes are not a drawing of this reader's kind, so that the
 /// engine goes on to the next reader; any other error is a refusal in words, with its class.
 pub fn read(bytes: &[u8], limits: &Limits) -> Result<Read, DrawioError> {
@@ -89,17 +100,6 @@ pub fn read_counted(bytes: &[u8], limits: &Limits, work: &mut ReadWork) -> Resul
     result.map(|doc| Read { doc, report: reading.report })
 }
 
-/// What a counting read ([`count`]) says.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Counted {
-    /// The report of the read: what [`read`] reports for the same bytes and limits.
-    pub report: Report,
-    /// What the model the counting read still held at its end comes to, in the bytes the model's budget counts.
-    pub kept_bytes: u64,
-}
-
-/// **The read without the drawing**: every charge of [`read`], made in the same order against the same `limits`, and so every refusal of a budget, with each shape let go as it
-/// is counted. A sheet past a limit of the model is refused at its shape, where [`read`] refuses at its end. For a caller that asks only whether a file is read, which the writer
 /// does of every file it writes (W-R12).
 ///
 /// # Errors

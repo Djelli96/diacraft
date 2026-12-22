@@ -115,24 +115,6 @@ pub struct Settings {
     pub margin: f64,
 }
 
-impl Default for Settings {
-    /// The values of a drawing in inches: the clearance and spacing of the root's US sheet and the costs of the engine.
-    fn default() -> Settings {
-        Settings {
-            clearance: (0.125, 0.125),
-            stub: (0.125, 0.125),
-            spacing: (0.125, 0.125),
-            bend: 0.5,
-            cross: 0.25,
-            near: 1.0,
-            lean: None,
-            separate: Separate::Unrelated,
-            overlap: Overlap::Related,
-            margin: 1.0,
-        }
-    }
-}
-
 /// The clearance a route keeps from the obstacles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clearance {
@@ -154,6 +136,24 @@ pub enum Outcome {
     OutOfWork,
     /// The request was refused, in words.
     Refused(&'static str),
+}
+
+impl Default for Settings {
+    /// The values of a drawing in inches: the clearance and spacing of the root's US sheet and the costs of the engine.
+    fn default() -> Settings {
+        Settings {
+            clearance: (0.125, 0.125),
+            stub: (0.125, 0.125),
+            spacing: (0.125, 0.125),
+            bend: 0.5,
+            cross: 0.25,
+            near: 1.0,
+            lean: None,
+            separate: Separate::Unrelated,
+            overlap: Overlap::Related,
+            margin: 1.0,
+        }
+    }
 }
 
 #[cfg(kani)]

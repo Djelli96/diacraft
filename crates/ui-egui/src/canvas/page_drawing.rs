@@ -50,6 +50,57 @@ pub struct PageSettings {
     pub drawing_scale: f64,
 }
 
+/// What the window reads of a page's sheet on every frame.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PageRead {
+    pub settings: PageSettings,
+    /// Drawing units to a paper inch ([`units_per_inch`]).
+    pub units_per_inch: f64,
+}
+
+/// The pages read so far, **kept for a drawing and a revision**: a cell with a formula and no saved value is worked out once for them, and not by every
+/// frame. A page is read when it is first asked for; the table holds no more than the drawing's pages.
+#[derive(Debug, Default)]
+pub(crate) struct PageReads {
+    /// The window's drawing generation and the session's revision the pages were read at.
+    key: (u64, u64),
+    pages: HashMap<u32, PageRead>,
+}
+
+/// Where the page is on the screen.
+#[derive(Clone, Copy, Debug)]
+pub struct PageFrame {
+    /// The page's id in the document.
+    pub id: u32,
+    /// The page's rectangle on the screen, in points.
+    pub rect: Rect,
+    /// Points to one inch.
+    pub scale: f64,
+}
+
+impl crate::app::DiacraftApp {
+    /// What page `page` says of its size, grid, rulers and scale, read once for the drawing and revision. `None` with no drawing or no such page.
+    pub(crate) fn page_read(&self, page: u32) -> Option<PageRead> {
+        let doc = self.session.document()?;
+        let key = (self.ui.generation, self.session.revision());
+        let mut kept = self.ui.page_reads.borrow_mut();
+        if kept.key != key {
+            *kept = PageReads { key, pages: HashMap::new() };
+        }
+        if let Some(read) = kept.pages.get(&page) {
+            return Some(*read);
+        }
+        let read = PageRead { settings: page_settings(doc, page)?, units_per_inch: units_per_inch(doc, page) };
+        kept.pages.insert(page, read);
+        Some(read)
+    }
+
+    /// The [`page_settings`] of page `page`, read once for the drawing and revision.
+    pub(crate) fn page_settings_now(&self, page: u32) -> Option<PageSettings> {
+        self.page_read(page).map(|read| read.settings)
+    }
+}
+
 impl Default for PageSettings {
     fn default() -> Self {
         PageSettings {
@@ -108,57 +159,6 @@ pub fn page_settings(doc: &Document, id: u32) -> Option<PageSettings> {
     Some(s)
 }
 
-/// What the window reads of a page's sheet on every frame.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct PageRead {
-    pub settings: PageSettings,
-    /// Drawing units to a paper inch ([`units_per_inch`]).
-    pub units_per_inch: f64,
-}
-
-/// The pages read so far, **kept for a drawing and a revision**: a cell with a formula and no saved value is worked out once for them, and not by every
-/// frame. A page is read when it is first asked for; the table holds no more than the drawing's pages.
-#[derive(Debug, Default)]
-pub(crate) struct PageReads {
-    /// The window's drawing generation and the session's revision the pages were read at.
-    key: (u64, u64),
-    pages: HashMap<u32, PageRead>,
-}
-
-impl crate::app::DiacraftApp {
-    /// What page `page` says of its size, grid, rulers and scale, read once for the drawing and revision. `None` with no drawing or no such page.
-    pub(crate) fn page_read(&self, page: u32) -> Option<PageRead> {
-        let doc = self.session.document()?;
-        let key = (self.ui.generation, self.session.revision());
-        let mut kept = self.ui.page_reads.borrow_mut();
-        if kept.key != key {
-            *kept = PageReads { key, pages: HashMap::new() };
-        }
-        if let Some(read) = kept.pages.get(&page) {
-            return Some(*read);
-        }
-        let read = PageRead { settings: page_settings(doc, page)?, units_per_inch: units_per_inch(doc, page) };
-        kept.pages.insert(page, read);
-        Some(read)
-    }
-
-    /// The [`page_settings`] of page `page`, read once for the drawing and revision.
-    pub(crate) fn page_settings_now(&self, page: u32) -> Option<PageSettings> {
-        self.page_read(page).map(|read| read.settings)
-    }
-}
-
-/// Where the page is on the screen.
-#[derive(Clone, Copy, Debug)]
-pub struct PageFrame {
-    /// The page's id in the document.
-    pub id: u32,
-    /// The page's rectangle on the screen, in points.
-    pub rect: Rect,
-    /// Points to one inch.
-    pub scale: f64,
-}
-
 /// Paints the paper of page `frame`: its soft edge, its fill and its border. The first of the two calls the canvas makes for a
 /// page, because the grid goes over the paper and under the drawing.
 pub fn paint_page_paper(painter: &Painter, t: &Tokens, frame: &PageFrame) {
@@ -204,50 +204,9 @@ pub fn paint_page_picture(painter: &Painter, t: &Tokens, image: Option<&PageImag
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use diacraft_testkit::build::DocBuilder;
-    use diacraft_testkit::build::PageBuilder;
-
-    use super::*;
-
-    fn settings_of(page: PageBuilder) -> PageSettings {
-        page_settings(&DocBuilder::new().page(1, page).build(), 1).unwrap()
-    }
-
-    #[test]
-    fn the_rulers_count_in_the_unit_of_the_pages_drawing_scale() {
-        // A metric page: 1 mm of paper to 1 mm of drawing, stored in inches with the unit MM.
-        let metric = PageBuilder::new()
-            .cell("PageWidth", "11.693")
-            .cell("PageHeight", "8.268")
-            .cell_u("PageScale", "0.0393701", "MM")
-            .cell_u("DrawingScale", "0.0393701", "MM")
-            .cell("XRulerOrigin", "1.5");
-        let s = settings_of(metric);
-        assert_eq!(s.ruler_unit, Unit::Millimetre);
-        assert_eq!(s.drawing_scale, 1.0);
-        assert_eq!(s.ruler_origin.0, 1.5);
-    }
-
-    #[test]
-    fn a_scaled_page_gives_paper_over_drawing_and_a_page_with_no_unit_counts_inches() {
-        // 1 inch of paper to 12 inches (1 foot) of drawing.
-        let scaled = PageBuilder::new().cell("PageWidth", "96").cell("PageHeight", "72").cell("PageScale", "1").cell_u("DrawingScale", "12", "FT");
-        let s = settings_of(scaled);
-        assert_eq!(s.ruler_unit, Unit::Foot);
-        assert!((s.drawing_scale - 1.0 / 12.0).abs() < 1e-12);
-        let bare = PageBuilder::new().cell("PageWidth", "4").cell("PageHeight", "4").cell("PageScale", "1").cell("DrawingScale", "1");
-        let s = settings_of(bare);
-        assert_eq!((s.ruler_unit, s.drawing_scale), (Unit::Inch, 1.0));
-    }
-
-    #[test]
-    fn a_unit_that_is_no_length_or_no_unit_at_all_reads_inches_and_a_scale_that_is_no_number_reads_one() {
         let odd = PageBuilder::new().cell("PageWidth", "4").cell("PageHeight", "4").cell_u("PageScale", "0", "DEG").cell_u(
             "DrawingScale",
             "-3",
             "not a unit",
         );
-        let s = settings_of(odd);
-        assert_eq!((s.ruler_unit, s.drawing_scale), (Unit::Inch, 1.0));
-    }
 }

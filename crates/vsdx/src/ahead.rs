@@ -40,6 +40,29 @@ use diacraft_sheetxml::LookaheadHook;
 use crate::ns::{Scope, ScopeExt};
 use crate::reader::{Reader, RelMap};
 use crate::unheld::TreeFigures;
+/// The most the trees waiting to be dropped may hold between them: they are the memory of parts that are read already.
+const DROP_WINDOW_BYTES: u64 = 64 * 1024 * 1024;
+
+/// A tree that holds less than this is dropped by the read: handing it over costs more than dropping it.
+const DROP_MIN_BYTES: u64 = 256 * 1024;
+
+
+/// The smallest part worth asking a thread for (the bytes of its XML): a smaller one is parsed in less time than it takes to hand over.
+const AHEAD_MIN_BYTES: usize = 16 * 1024;
+
+/// The most parts a plan holds: the rows of a document past this are parsed by the read when it comes to them.
+const PLAN_MOST: usize = 4096;
+
+/// The most that is set aside from the budget for the trees in flight, whatever the budget has: 512 MiB.
+const SET_ASIDE_MOST: u64 = 512 * 1024 * 1024;
+    ahead: Arc<Ahead>,
+    plan: VecDeque<(String, &'p [u8])>,
+    reserved: HashMap<String, u64>,
+    /// The most parts in flight at once.
+    window: usize,
+    /// The work ahead is over: the budget took back what it set aside, so the memory left is not to be spent on trees that are not wanted yet.
+    stopped: bool,
+    fn stop(&mut self) {
 
 /// A part parsed ahead: its tree, the items the parse counted against its limit, and the figures of the tree.
 pub(crate) struct Fetched {
@@ -100,12 +123,6 @@ pub(crate) struct Ahead {
     done: Condvar,
     xml: XmlLimits,
 }
-
-/// The most the trees waiting to be dropped may hold between them: they are the memory of parts that are read already.
-const DROP_WINDOW_BYTES: u64 = 64 * 1024 * 1024;
-
-/// A tree that holds less than this is dropped by the read: handing it over costs more than dropping it.
-const DROP_MIN_BYTES: u64 = 256 * 1024;
 
 impl Ahead {
     pub(crate) fn new(xml: XmlLimits) -> Ahead {
@@ -312,29 +329,6 @@ impl Ahead {
 #[cfg(feature = "test-support")]
 #[allow(clippy::panic)]
 fn injected_panic(bytes: &[u8]) {
-    const MARK: &[u8] = b"<!--panic-in-ahead-->";
-    if bytes.windows(MARK.len()).any(|window| window == MARK) {
-        panic!("a part that holds the mark that makes the thread that parses it panic");
-    }
-}
-
-/// Closes the work when it is dropped, whatever ends the read (it returns, or it unwinds), so that the threads of the scope can be joined.
-pub(crate) struct Closer<'a>(pub &'a Ahead);
-
-impl Drop for Closer<'_> {
-    fn drop(&mut self) {
-        self.0.close();
-    }
-}
-
-/// The budget's door to the work ahead: it ends the work before the bytes set aside go back, and, for a test, holds the memory in flight to what is set aside.
-pub(crate) struct Hook(pub Arc<Ahead>);
-
-impl LookaheadHook for Hook {
-    fn drain(&self) {
-        self.0.drain();
-    }
-
     #[cfg(feature = "test-support")]
     fn changed(&self, set_aside: u64) {
         if self.0.live() > set_aside {
@@ -344,58 +338,6 @@ impl LookaheadHook for Hook {
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ the read's side
-
-/// The most parts that are in flight at once, for each thread: the read is the one thread that builds the model, and the threads are to keep ahead of it, not to hold trees.
-const IN_FLIGHT_PER_THREAD: usize = 2;
-
-/// The smallest part worth asking a thread for (the bytes of its XML): a smaller one is parsed in less time than it takes to hand over.
-const AHEAD_MIN_BYTES: usize = 16 * 1024;
-
-/// The most parts a plan holds: the rows of a document past this are parsed by the read when it comes to them.
-const PLAN_MOST: usize = 4096;
-
-/// The most that is set aside from the budget for the trees in flight, whatever the budget has: 512 MiB.
-const SET_ASIDE_MOST: u64 = 512 * 1024 * 1024;
-
-/// What the read keeps of the work ahead: the parts it plans to ask for, in order, and what is set aside for each that is asked for.
-pub(crate) struct Lookahead<'p> {
-    ahead: Arc<Ahead>,
-    plan: VecDeque<(String, &'p [u8])>,
-    reserved: HashMap<String, u64>,
-    /// The most parts in flight at once.
-    window: usize,
-    /// The work ahead is over: the budget took back what it set aside, so the memory left is not to be spent on trees that are not wanted yet.
-    stopped: bool,
-}
-
-impl<'p> Lookahead<'p> {
-    pub(crate) fn new(ahead: Arc<Ahead>, workers: usize) -> Lookahead<'p> {
-        Lookahead {
-            ahead,
-            plan: VecDeque::new(),
-            reserved: HashMap::new(),
-            window: workers.saturating_mul(IN_FLIGHT_PER_THREAD).max(1),
-            stopped: false,
-        }
-    }
-
-    /// The work is over (the budget has paid out what was set aside, after the work let go of everything): nothing more is asked for.
-    fn stop(&mut self) {
-        self.stopped = true;
-        self.plan.clear();
-        self.reserved.clear();
-        self.ahead.cancel_queued();
-    }
-}
-
-/// What the parse of a part of `bytes` may hold, at the dearest it can be made, and the items it is held to: the memory the budget sets aside for it, and its limit. **A part that is denser than
-/// one item to six bytes** (a real page is one to nine) **makes more items than that and is not parsed ahead**: the read parses it when it comes to it.
-fn reservation(bytes: &[u8]) -> (u64, usize) {
-    let items = bytes.len() / 6 + 64;
-    let fixed = crate::cost::parse_fixed_bytes(diacraft_opc::xml::parse_size(bytes));
-    (fixed.saturating_add((items as u64).saturating_mul(crate::cost::TREE_ITEM_BYTES)), items)
-}
-
 impl<'p> Reader<'p> {
     /// Plans the parts the rows of an index lead to (`row` is `Page` or `Master`, `ty` the type of relationship the row's `Rel` must have): each part that is in the package and worth a thread, in
     /// the order of the rows, once. **A plan is a guess and costs nothing when it is wrong**: what the read does not ask for is not used, and what it asks for that is not planned it parses itself.
@@ -517,3 +459,12 @@ impl<'p> Reader<'p> {
         self.give_bytes(held);
     }
 }
+
+/// What the parse of a part of `bytes` may hold, at the dearest it can be made, and the items it is held to: the memory the budget sets aside for it, and its limit. **A part that is denser than
+/// one item to six bytes** (a real page is one to nine) **makes more items than that and is not parsed ahead**: the read parses it when it comes to it.
+fn reservation(bytes: &[u8]) -> (u64, usize) {
+    let items = bytes.len() / 6 + 64;
+    let fixed = crate::cost::parse_fixed_bytes(diacraft_opc::xml::parse_size(bytes));
+    (fixed.saturating_add((items as u64).saturating_mul(crate::cost::TREE_ITEM_BYTES)), items)
+}
+

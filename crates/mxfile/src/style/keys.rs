@@ -10,31 +10,6 @@ use std::fmt;
 
 use crate::decode::trim_js;
 
-/// How the value of a key is read. A value that does not read this way is a bad value (S-R5, S-R17): the key is dropped, so that the built-in value of S-R9 applies, and one
-/// `drawio_style_bad_value` names the key.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Ty {
-    /// A finite decimal number (S-R5) within the read's coordinate range, and the built-in value of S-R9 when no style gives one (`None`: the key has no value of its own, and an end
-    /// with no `exitX` is floating).
-    Num(Option<f64>),
-    /// A flag (S-R5): on for a number but 0 and for the text `true`, off for 0 and for any other text. The value when no style gives one. Never a bad value.
-    Flag(bool),
-    /// A colour or a colour keyword (S-R17), read by [`crate::style::colour`]. An empty value is no colour.
-    Colour,
-    /// Any text. An empty value is no value.
-    Text,
-    /// One of these words, as written (case counts). Any other text is a bad value.
-    OneOf(&'static [&'static str]),
-}
-
-/// `left`, `center` and `right`: `align`, `labelPosition` and `imageAlign`.
-const HORIZONTAL: &[&str] = &["left", "center", "right"];
-/// `top`, `middle` and `bottom`: `verticalAlign`, `verticalLabelPosition` and `imageVerticalAlign`.
-const VERTICAL: &[&str] = &["top", "middle", "bottom"];
-/// `east`, `south`, `west` and `north`: `direction` and `gradientDirection`.
-const COMPASS: &[&str] = &["east", "south", "west", "north"];
-/// `horizontal` and `vertical`: `elbow`.
-const ELBOW: &[&str] = &["horizontal", "vertical"];
 
 /// Declares [`Key`]: its variants, their names in a style, and how each is read.
 macro_rules! keys {
@@ -273,15 +248,40 @@ keys! {
     GrIcon = "grIcon" => Ty::Text,
 }
 
+/// `left`, `center` and `right`: `align`, `labelPosition` and `imageAlign`.
+const HORIZONTAL: &[&str] = &["left", "center", "right"];
+/// `top`, `middle` and `bottom`: `verticalAlign`, `verticalLabelPosition` and `imageVerticalAlign`.
+const VERTICAL: &[&str] = &["top", "middle", "bottom"];
+/// `east`, `south`, `west` and `north`: `direction` and `gradientDirection`.
+const COMPASS: &[&str] = &["east", "south", "west", "north"];
+/// `horizontal` and `vertical`: `elbow`.
+const ELBOW: &[&str] = &["horizontal", "vertical"];
+// ------------------------------------------------------------------------------------------------------------------------------------------------------------ numbers
+
+/// The longest text read as a number, in bytes. A decimal number past it is far past any range of a style, and is a bad value.
+pub const MAX_NUMBER_BYTES: usize = 64;
+
+/// How the value of a key is read. A value that does not read this way is a bad value (S-R5, S-R17): the key is dropped, so that the built-in value of S-R9 applies, and one
+/// `drawio_style_bad_value` names the key.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Ty {
+    /// A finite decimal number (S-R5) within the read's coordinate range, and the built-in value of S-R9 when no style gives one (`None`: the key has no value of its own, and an end
+    /// with no `exitX` is floating).
+    Num(Option<f64>),
+    /// A flag (S-R5): on for a number but 0 and for the text `true`, off for 0 and for any other text. The value when no style gives one. Never a bad value.
+    Flag(bool),
+    /// A colour or a colour keyword (S-R17), read by [`crate::style::colour`]. An empty value is no colour.
+    Colour,
+    /// Any text. An empty value is no value.
+    Text,
+    /// One of these words, as written (case counts). Any other text is a bad value.
+    OneOf(&'static [&'static str]),
+}
+
 impl Key {
     /// How many keys there are: the size of the table a style is resolved in.
     pub const COUNT: usize = Key::ALL.len();
 
-    /// Whether the key is one of the four **effect keys**, `glass`, `sketch`, `comic` and `rough` (S-R38): flags that are read and never drawn. The model task counts each cell that turns
-    /// one on in `drawio_effect_dropped`; they are **not** among the ignored keys (`drawio_style_keys_ignored`), whose names are the keys the importer does not read at all.
-    pub fn is_effect(self) -> bool {
-        matches!(self, Key::Glass | Key::Sketch | Key::Comic | Key::Rough)
-    }
 }
 
 impl fmt::Display for Key {
@@ -289,11 +289,6 @@ impl fmt::Display for Key {
         f.write_str(self.name())
     }
 }
-
-// ------------------------------------------------------------------------------------------------------------------------------------------------------------ numbers
-
-/// The longest text read as a number, in bytes. A decimal number past it is far past any range of a style, and is a bad value.
-pub const MAX_NUMBER_BYTES: usize = 64;
 
 /// `text` as the decimal number JavaScript's `Number` reads from it, if it is a finite one (S-R5): optional white space round it, an optional sign, digits with an optional fraction
 /// (or a fraction alone) and an optional exponent. `0x2`, `Infinity`, `1_000`, `--1` and the empty text are not numbers. `-0` is 0.

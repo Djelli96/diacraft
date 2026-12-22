@@ -47,16 +47,7 @@ const SALT_MASTER: &str = "rectangle";
 /// The most characters of the engine's words a line repeats.
 const MOST_WORDS: usize = 400;
 
-/// The two foreign formats a file can visit from, and the two the content check has lists for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Format {
-    /// A VSDX package (any of the six types), and what is not another format: a file that is nothing is refused by the reader, in its own words.
-    Vsdx,
-    /// An OpenDocument drawing: a package or a flat file.
-    Odg,
-}
-
-impl Format {
     fn word(self) -> &'static str {
         match self {
             Format::Vsdx => "vsdx",
@@ -108,13 +99,6 @@ fn wrong_type_words(format: Format, template: bool) -> &'static str {
 
 /// A part's name for a line that a person who must not see the file reads: the format's package structure by its name, and any other part by its role.
 pub(super) fn part_word(format: Format, name: &str) -> String {
-    match format {
-        Format::Vsdx if name == CONTENT_TYPES_ITEM => name.to_owned(),
-        Format::Vsdx => part_label("a part", name).to_string(),
-        Format::Odg => diacraft_odg::part_label(name).to_owned(),
-    }
-}
-
 /// What the content check found, for the line: whether the two are the same, how many differences there are (exactly), and the first of them (200 at the most, the check's own cap) by part,
 /// path and kind.
 fn content_json(format: Format, diff: &ContentDiff) -> Value {
@@ -130,18 +114,7 @@ fn not_compared(class: Option<&'static str>) -> Value {
 
 /// The content check on two files of `format`, as the format's crate makes it: the diff, or the class of the refusal.
 fn check(format: Format, a: &[u8], b: &[u8]) -> Result<ContentDiff, &'static str> {
-    match format {
-        Format::Vsdx => diacraft_vsdx::compare_content(a, b, &Limits::default()).map_err(|e| e.class()),
-        Format::Odg => diacraft_odg::compare_content(a, b, &diacraft_odg::Limits::default()).map_err(|e| e.class()),
-    }
-}
-
-/// The content line of two files, `a` the source and `b` the file a Save As wrote of it, as `compare --content` tells it: the check made, or not made and why. The time of that save is the one
 /// difference it leaves out, and says so in `expected`, by name, as the line of a trip does ([`save_time`], the owner's ruling Q-SMOKESAVETIME (a)); every other difference counts.
-fn content_of(format: Format, a: &[u8], b: &[u8]) -> Value {
-    content_of_a_trip(format, a, b)
-}
-
 /// The content line of a trip: the check of the file that was read and the one the trip's last Save As wrote, `written`. The time of that save is told as `expected`, by name,
 /// and is not counted ([`save_time`]).
 fn content_of_a_trip(format: Format, read: &[u8], written: &[u8]) -> Value {
@@ -165,82 +138,17 @@ fn no_trip_content(class: Option<&'static str>) -> Value {
 
 // ------------------------------------------------------------------------------------------------------------------------ compare --content
 
-/// `compare --content FIRST SECOND`: the content check on two files of one format.
-pub fn compare_content(args: &CompareArgs) -> Result<(), Failure> {
-    let cap = package_file_cap(&Limits::default());
-    let from_disk = |path: &str| read_file(Path::new(path), cap).map_err(|e| Failure::Message(format!("cannot read the file: {e}")));
-    let (first, second) = (from_disk(&args.first)?, from_disk(&args.second)?);
-    let (a, b) = (format_of(Path::new(&args.first), &first), format_of(Path::new(&args.second), &second));
-    let format = match (a, b) {
-        (Some(a), Some(b)) if a == b => a,
-        (Some(a), Some(b)) => {
-            return Err(Failure::Message(format!(
-                "the two files are of different formats ({} and {}): the content check compares two files of one format",
-                a.word(),
-                b.word()
-            )));
-        }
-        _ => {
-            return Err(Failure::Message(
-                "a .diacraft file has no content check of its own: compare the files it came from, or the files a trip through .diacraft wrote"
-                    .to_owned(),
-            ));
-        }
-    };
     let report = json!({
         "format": format.word(),
         "first": { "sha256": sha256_hex(&first), "bytes": first.len() },
         "second": { "sha256": sha256_hex(&second), "bytes": second.len() },
-        "content": content_of(format, &first, &second),
-    });
-    write_line(&line(&report)?)
-}
-
 // ------------------------------------------------------------------------------------------------------------------------ the visit
 
-/// The folder of one run, made for it alone and removed when it is dropped, with the `.diacraft` file in it. It is made in the system's temporary folder (`TMPDIR`), with a name that holds
-/// the process's id and is never one that was there already, and with a mode that only its maker can use.
 struct Scratch(PathBuf);
 
 impl Scratch {
     fn new() -> Result<Scratch, Failure> {
-        let base = std::env::temp_dir();
-        for attempt in 0..64u32 {
-            let dir = base.join(format!("diacraft-cli-via-{}-{attempt}", std::process::id()));
-            match make_private_folder(&dir) {
-                Ok(()) => return Ok(Scratch(dir)),
-                // A folder that was there is never used: it is not ours.
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(Failure::Message(format!("cannot make a scratch folder: {}", io_words(&e)))),
-            }
-        }
-        Err(Failure::Message("cannot make a scratch folder: every name tried was taken".to_owned()))
-    }
-
-    /// The path of a file in the folder, as the text a command takes.
     fn file(&self, name: &str) -> Result<String, Failure> {
-        self.0.join(name).to_str().map(str::to_owned).ok_or_else(|| Failure::Message("the scratch folder's path is not text".to_owned()))
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        // The folder is litter at worst: a failure here has nobody to be told to.
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-#[cfg(unix)]
-fn make_private_folder(dir: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::DirBuilderExt;
-    std::fs::DirBuilder::new().mode(0o700).create(dir)
-}
-
-#[cfg(not(unix))]
-fn make_private_folder(dir: &Path) -> std::io::Result<()> {
-    std::fs::create_dir(dir)
-}
-
 /// What the system said, as words: its kind, and not its text, which carries the path.
 fn io_words(error: &std::io::Error) -> &'static str {
     match error.kind() {
@@ -251,32 +159,9 @@ fn io_words(error: &std::io::Error) -> &'static str {
     }
 }
 
-/// The edit a run makes before the trip.
-#[derive(Clone, Copy, Debug, PartialEq)]
 enum Edit {
-    /// A salted edit of the plan's table.
-    Kind(EditKind),
-    /// `--move DX,DY`: the move edit with a delta of the caller's own.
-    Shift(f64, f64),
-}
-
-impl Edit {
     fn of(args: &RoundtripArgs) -> Option<Edit> {
-        match (args.edit, args.shift) {
-            (Some(kind), _) => Some(Edit::Kind(kind)),
-            (None, Some((dx, dy))) => Some(Edit::Shift(dx, dy)),
-            (None, None) => None,
-        }
-    }
-
     fn word(self) -> &'static str {
-        match self {
-            Edit::Kind(kind) => kind.word(),
-            Edit::Shift(..) => EditKind::Move.word(),
-        }
-    }
-}
-
 /// The refusal of a leg, for the line: where in the trip it was, the engine's kind of error and of trouble (fixed words), and the engine's words.
 fn refusal(leg: &'static str, e: &EngineError) -> Value {
     let (error, problem) = engine_error(e);
@@ -477,213 +362,11 @@ mod tests {
     use diacraft_container::canon::{Difference, Found, MAX_SHOWN};
     use diacraft_engine::OpenProblem;
 
-    use super::*;
-
-    #[test]
-    fn a_name_is_a_type_of_the_format_it_ends_in_whatever_its_case() {
-        for name in ["a.vsdx", "a.VSDM", "a.vssx", "dir.d/a.Vssm", "a.vstx", "a.vstm"] {
-            assert!(names_a_type_of(Format::Vsdx, false, name), "{name}");
-            assert!(!names_a_type_of(Format::Odg, false, name), "{name}");
-        }
-        for name in ["a.odg", "a.ODG", "dir.d/a.Odg"] {
-            assert!(names_a_type_of(Format::Odg, false, name), "{name}");
-            assert!(!names_a_type_of(Format::Vsdx, false, name), "{name}");
-        }
-        // Not a type of either: another extension, none, a hidden name that is only an extension, a type that is a prefix of a name, and the other formats the trip is not to.
-        for name in ["a", "a.", ".vsdx", "a.vsdxx", "a.diacraft", "a.fodg", "a.otg", "a.txt", "a.vsd", ""] {
-            assert!(!names_a_type_of(Format::Vsdx, false, name) && !names_a_type_of(Format::Odg, false, name), "{name:?}");
-        }
-    }
-
-    #[test]
-    fn a_template_is_saved_back_as_a_template_and_a_drawing_as_a_drawing() {
-        // The kind the input came in is the kind the trip writes, so that the content check does not count the kind as a difference.
-        for name in ["a.otg", "a.OTG", "dir.d/a.Otg"] {
-            assert!(names_a_type_of(Format::Odg, true, name), "{name}");
-            assert!(!names_a_type_of(Format::Odg, false, name), "{name}");
-        }
-        for name in ["a.odg", "a", "a.fotg", "a.fodg", "a.diacraft-template", "a.vstx", ""] {
-            assert!(!names_a_type_of(Format::Odg, true, name), "{name:?}");
-        }
-        assert!(wrong_type_words(Format::Odg, true).contains(".otg") && wrong_type_words(Format::Odg, false).contains(".odg"));
-        // The kind is the file's own media type: a package, and a flat file, by what each says.
-        assert!(!is_template(Format::Vsdx, b"anything"));
-        assert!(!is_template(Format::Odg, b"not a drawing"));
-    }
-
-    #[test]
-    fn half_of_an_extent_is_the_centre_and_a_figure_that_is_no_extent_is_the_corner() {
-        assert_eq!(half_of(Some(11.0)), 5.5);
-        assert_eq!(half_of(Some(0.25)), 0.125);
-        for none in [None, Some(0.0), Some(-3.0), Some(f64::NAN), Some(f64::INFINITY), Some(f64::NEG_INFINITY)] {
-            assert_eq!(half_of(none), 0.0, "{none:?}");
-        }
-        assert!(half_of(Some(f64::MAX)).is_finite());
-    }
-
-    #[test]
-    fn a_refusal_is_told_by_the_leg_the_kind_the_trouble_and_the_engines_words() {
-        let msg = "the drawing could not be saved: nothing was written".to_owned();
-        let cmd = "file.save_as".to_owned();
-        let failed = refusal("save_back", &EngineError::Failed { cmd: cmd.clone(), msg: msg.clone() });
-        assert_eq!(failed, json!({ "leg": "save_back", "error": "failed", "problem": null, "words": msg }));
         let open =
             refusal("open", &EngineError::CannotOpen { cmd: "file.open".to_owned(), problem: OpenProblem::Damaged, msg: "damaged".to_owned() });
-        assert_eq!(open, json!({ "leg": "open", "error": "cannot_open", "problem": "damaged", "words": "damaged" }));
-        let bad = refusal("save_diacraft", &EngineError::BadParams { cmd: cmd.clone(), msg: "the file name must end in .odg".to_owned() });
-        assert_eq!((bad["error"].clone(), bad["words"].clone()), (json!("bad_params"), json!("the file name must end in .odg")));
-        let disabled = refusal("save_diacraft", &EngineError::Disabled { cmd: cmd.clone(), reason: "not for a flat drawing".to_owned() });
-        assert_eq!((disabled["error"].clone(), disabled["words"].clone()), (json!("disabled"), json!("not for a flat drawing")));
-        // A bug's text, and an unknown command's, are not told: they may be anything the engine broke on or was given.
-        for (error, kind) in [
-            (EngineError::Internal { cmd: cmd.clone(), msg: "index out of bounds in Secret".to_owned() }, "internal"),
-            (EngineError::UnknownCommand("Secret".to_owned()), "unknown_command"),
-        ] {
-            let told = refusal("save_back", &error);
-            assert_eq!((told["error"].clone(), told["words"].clone()), (json!(kind), Value::Null));
-            assert!(!told.to_string().contains("Secret"), "{told}");
-        }
-        // The words are cut, as the engine cuts what it repeats.
-        let long = refusal("save_back", &EngineError::Failed { cmd, msg: "w".repeat(10 * MOST_WORDS) });
-        assert!(long["words"].as_str().unwrap().chars().count() <= MOST_WORDS + 1, "{}", long["words"]);
-    }
-
     #[test]
-    fn a_part_is_named_by_its_structure_or_its_role_and_never_by_a_name_a_person_chose() {
-        assert_eq!(part_word(Format::Vsdx, "/visio/pages/page1.xml"), "/visio/pages/page1.xml");
-        assert_eq!(part_word(Format::Vsdx, CONTENT_TYPES_ITEM), CONTENT_TYPES_ITEM);
-        assert_eq!(part_word(Format::Vsdx, "/foo/Secret name.dat"), "a part", "a space makes it a name a person typed");
-        assert_eq!(part_word(Format::Odg, "content.xml"), "content.xml");
-        assert_eq!(part_word(Format::Odg, "Pictures/Secret plan.png"), "picture");
-        assert_eq!(part_word(Format::Odg, "Secret.xml"), "a part");
-    }
-
-    #[test]
-    fn the_content_of_a_check_is_the_count_exactly_and_the_first_two_hundred_differences() {
-        let shown: Vec<Difference> = (0..MAX_SHOWN)
-            .map(|n| Difference {
-                part: "/visio/pages/page1.xml".to_owned(),
-                path: format!("/PageContents[0]/Shapes[0]/Shape[{n}]"),
-                found: Found::Value,
-            })
-            .collect();
-        let diff = ContentDiff { shown, count: 5_000_000 };
-        let told = content_json(Format::Vsdx, &diff);
-        assert_eq!((told["compared"].clone(), told["same"].clone(), told["count"].clone()), (json!(true), json!(false), json!(5_000_000)));
-        assert_eq!(told["differences"].as_array().unwrap().len(), MAX_SHOWN);
         assert_eq!(
             told["differences"][1],
             json!({ "part": "/visio/pages/page1.xml", "path": "/PageContents[0]/Shapes[0]/Shape[1]", "found": "value" })
         );
-        assert_eq!(told["class"], Value::Null);
-        // Every kind the check finds has a word of its own.
-        let words: std::collections::BTreeSet<&str> = [
-            Found::MissingPart,
-            Found::ExtraPart,
-            Found::Bytes,
-            Found::Element,
-            Found::Attribute,
-            Found::Value,
-            Found::Text,
-            Found::Instruction,
-            Found::Order,
-        ]
-        .into_iter()
-        .map(Found::word)
-        .collect();
-        assert_eq!(words.len(), 9);
-        // No difference is the same, and only then.
-        assert_eq!(content_json(Format::Odg, &ContentDiff::default())["same"], json!(true));
-        assert_eq!(content_json(Format::Odg, &ContentDiff { shown: Vec::new(), count: 1 })["same"], json!(false));
-    }
-
-    #[test]
-    fn a_check_that_was_not_made_never_says_same_and_says_why_when_the_check_refused() {
-        for told in [not_compared(None), not_compared(Some("xml_too_complex"))] {
-            assert_eq!(
-                (told["compared"].clone(), told["same"].clone(), told["count"].clone(), told["differences"].clone()),
-                (json!(false), Value::Null, Value::Null, json!([]))
-            );
-        }
-        assert_eq!(not_compared(Some("xml_too_complex"))["class"], "xml_too_complex");
-        assert_eq!(not_compared(None)["class"], Value::Null);
-        // Two files that are not packages are not compared, and the class is the reader's.
-        let told = content_of(Format::Vsdx, b"nope", b"nope");
-        assert_eq!((told["compared"].clone(), told["same"].clone()), (json!(false), Value::Null));
-        assert!(told["class"].is_string(), "{told}");
-        let told = content_of(Format::Odg, b"nope", b"nope");
-        assert_eq!((told["compared"].clone(), told["same"].clone()), (json!(false), Value::Null));
-    }
-
-    /// A drawing saved in `folder` as `name`, made by commands: one page with a rectangle.
-    fn made(folder: &Scratch, name: &str) -> String {
-        let path = folder.file(name).ok().unwrap();
-        let mut session = Session::new();
-        session.execute("file.new", &json!({})).unwrap();
-        session.execute("shape.drop", &json!({ "master": "rectangle", "page": 1, "x": 2.0, "y": 3.0 })).unwrap();
-        session.execute("file.save_as", &json!({ "path": path })).unwrap();
-        path
-    }
-
-    #[test]
-    fn the_type_of_the_diacraft_file_follows_what_the_input_is() {
-        let folder = Scratch::new().ok().unwrap();
-        for (name, extension) in [("a.vsdx", "diacraft"), ("a.vsdm", "diacraft"), ("a.vssx", "diacraft-stencil"), ("a.vstx", "diacraft-template")] {
-            let path = made(&folder, name);
-            let mut session = Session::new();
-            session.execute("file.open", &json!({ "path": path, "edit_template": true })).unwrap();
-            assert_eq!(native_extension(&mut session), extension, "{name}");
-        }
-        // A session with no drawing says nothing of what it holds: a drawing's type.
-        assert_eq!(native_extension(&mut Session::new()), "diacraft");
-    }
-
-    #[test]
-    fn the_edits_are_the_commands_of_the_plans_table_with_its_numbers() {
-        let mut session = Session::new();
-        let mut command = |edit: Edit, shape: Option<u32>| edit_command(&mut session, edit, 3, shape).unwrap();
-        assert_eq!(command(Edit::Kind(EditKind::Cell), Some(7)), ("shape.format", json!({ "ids": [7], "page": 3, "weight": 1.23 })));
-        assert_eq!(command(Edit::Kind(EditKind::Move), Some(7)), ("shape.move", json!({ "ids": [7], "page": 3, "dx": 0.125, "dy": 0.125 })));
-        assert_eq!(command(Edit::Shift(-1.5, 2.0), Some(7)), ("shape.move", json!({ "ids": [7], "page": 3, "dx": -1.5, "dy": 2.0 })));
-        assert_eq!(command(Edit::Kind(EditKind::Retext), Some(7)), ("shape.set_text", json!({ "id": 7, "page": 3, "text": "salt" })));
-        assert_eq!(command(Edit::Kind(EditKind::Delete), Some(7)), ("shape.delete", json!({ "ids": [7], "page": 3 })));
-        assert_eq!(Edit::Shift(1.0, 1.0).word(), "move", "a move of the caller's own is a move");
-        assert_eq!(Edit::Kind(EditKind::Add).word(), "add");
-    }
-
-    #[test]
-    fn the_target_of_an_edit_is_the_first_shape_of_the_first_page_that_has_one() {
-        let mut session = Session::new();
-        session.execute("file.new", &json!({})).unwrap();
-        let doc = session.document().unwrap();
-        assert_eq!(target(doc, Edit::Kind(EditKind::Cell)), None, "no shape, nothing to edit");
-        let page = doc.pages.iter().next().unwrap().id;
-        assert_eq!(target(doc, Edit::Kind(EditKind::Add)), Some((page, None)), "a new shape needs only a page");
-        session.execute("shape.drop", &json!({ "master": "rectangle", "page": page, "x": 1.0, "y": 1.0 })).unwrap();
-        session.execute("shape.drop", &json!({ "master": "ellipse", "page": page, "x": 3.0, "y": 1.0 })).unwrap();
-        let doc = session.document().unwrap();
-        let first = first_shape(doc).unwrap();
-        assert_eq!(target(doc, Edit::Kind(EditKind::Delete)), Some((first.0, Some(first.1))));
-        assert_eq!(target(doc, Edit::Kind(EditKind::Add)), Some((first.0, Some(first.1))), "a new shape goes to the page of the first shape");
-    }
-
-    #[test]
-    fn the_scratch_folder_is_new_private_and_gone_with_its_owner() {
-        let (first, second) = (Scratch::new().ok().unwrap(), Scratch::new().ok().unwrap());
-        assert_ne!(first.0, second.0, "two runs of one process do not share a folder");
-        assert!(first.0.is_dir());
-        let file = first.file("visit.diacraft").ok().unwrap();
-        std::fs::write(&file, b"x").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(&first.0).unwrap().permissions().mode() & 0o077, 0, "only its maker may use it");
-        }
-        let path = first.0.clone();
-        drop(first);
-        assert!(!path.exists(), "the folder and what is in it are gone");
-        assert!(second.0.is_dir(), "another folder is not touched");
-        // A name that was taken is never used: the folder that is there is not ours.
-        assert_eq!(make_private_folder(&second.0).unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
-    }
 }

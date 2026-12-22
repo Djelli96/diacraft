@@ -45,9 +45,6 @@ const LOOK_INTO: usize = 64;
 const OUTER_LIST: &str = "data-legend.outer-list";
 const FIELD_CONTAINER: &str = "data-legend.field-container";
 const INNER_LIST: &str = "data-legend.inner-list";
-const SWATCH_ITEM: &str = "data-legend.color-by-value-item";
-const ICON_ITEM: &str = "data-legend.icon-item";
-const TEXT_ITEM: &str = "data-legend.text-item";
 
 /// The `User` row that holds the words a heading or an entry shows.
 const LABEL_ROW: &str = "msvDGLegendText";
@@ -81,58 +78,9 @@ const LABEL_PAD: f64 = 0.08;
 const HEADING_LETTER: f64 = 0.088;
 const HEADING_PAD: f64 = 0.12;
 
-/// Which way the field containers of a legend lie.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Direction {
-    /// Side by side.
-    Horizontal,
-    /// One under the next.
-    Vertical,
-}
-
-impl Direction {
-    pub fn word(self) -> &'static str {
-        match self {
-            Direction::Horizontal => "horizontal",
-            Direction::Vertical => "vertical",
-        }
-    }
-
-    pub fn parse(word: &str) -> Option<Direction> {
-        [Direction::Horizontal, Direction::Vertical].into_iter().find(|d| d.word() == word)
-    }
-
-    /// What `User.msvSDListDirection` of the outer list holds: 0 lays its members left to right, 2 top to bottom.
     fn list_direction(self) -> &'static str {
-        match self {
-            Direction::Horizontal => "0",
-            Direction::Vertical => "2",
-        }
-    }
-}
-
-/// What the mark of an entry is.
-#[derive(Clone, Debug, PartialEq, Eq)]
 enum Mark {
-    /// A square of this colour (`#rrggbb` or a colour of the theme).
-    Swatch(String),
-    Icon,
-    /// No mark: the words alone.
-    Text,
-    /// A sample of a data bar: a swatch under a role of its own.
-    Bar,
-}
-
-impl Mark {
     fn master(&self) -> &'static str {
-        match self {
-            Mark::Swatch(_) | Mark::Bar => SWATCH_ITEM,
-            Mark::Icon => ICON_ITEM,
-            Mark::Text => TEXT_ITEM,
-        }
-    }
-}
-
 /// One entry of a legend, as the page's data graphics ask for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct EntryPlan {
@@ -145,6 +93,83 @@ struct EntryPlan {
 struct FieldPlan {
     heading: String,
     entries: Vec<EntryPlan>,
+}
+
+
+/// What one field of a legend needs: the width its heading needs, and the width and height of each entry, in drawing units.
+#[derive(Clone, Debug, PartialEq)]
+struct Need {
+    heading: f64,
+    entries: Vec<(f64, f64)>,
+}
+
+/// Where the parts of one field go.
+#[derive(Clone, Debug, PartialEq)]
+struct Placed {
+    container: Box4,
+    inner: Box4,
+    entries: Vec<Box4>,
+}
+
+/// Where every part of a legend goes.
+#[derive(Clone, Debug, PartialEq)]
+struct Laid {
+    outer: Box4,
+    fields: Vec<Placed>,
+}
+
+// ---- making the parts ---------------------------------------------------------------------------------------------------------
+
+/// A part dropped: its `ID` and its size in drawing units.
+#[derive(Clone, Copy, Debug)]
+struct Part {
+    id: u32,
+    size: (f64, f64),
+}
+
+/// The parts of one field.
+struct FieldParts {
+    container: Part,
+    inner: Part,
+    entries: Vec<Part>,
+}
+
+/// The parts of a legend, in the order they were dropped (the order they are drawn in).
+struct Parts {
+    outer: Part,
+    fields: Vec<FieldParts>,
+}
+
+/// What one field of a legend made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MadeField {
+    pub heading: String,
+    pub container: u32,
+    pub list: u32,
+    pub entries: Vec<u32>,
+}
+
+/// What Insert Legend made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Made {
+    /// The outer list.
+    pub legend: u32,
+    pub fields: Vec<MadeField>,
+    /// The highest `ID` on the page after.
+    pub highest: u32,
+}
+
+impl Parts {
+    /// Every shape the legend is made of.
+    fn ids(&self) -> Vec<u32> {
+        let mut ids = vec![self.outer.id];
+        for field in &self.fields {
+            ids.push(field.container.id);
+            ids.push(field.inner.id);
+            ids.extend(field.entries.iter().map(|e| e.id));
+        }
+        ids
+    }
 }
 
 // ---- what the page shows ------------------------------------------------------------------------------------------------------
@@ -253,9 +278,6 @@ fn plan_of(doc: &Document, page: u32) -> Result<Vec<FieldPlan>, Problem> {
 }
 
 // ---- the layout ---------------------------------------------------------------------------------------------------------------
-
-/// A box in drawing units: the corner at the left and the foot, and the size.
-#[derive(Clone, Copy, Debug, PartialEq)]
 struct Box4 {
     left: f64,
     bottom: f64,
@@ -268,29 +290,6 @@ impl Box4 {
         self.bottom + self.height
     }
 }
-
-/// What one field of a legend needs: the width its heading needs, and the width and height of each entry, in drawing units.
-#[derive(Clone, Debug, PartialEq)]
-struct Need {
-    heading: f64,
-    entries: Vec<(f64, f64)>,
-}
-
-/// Where the parts of one field go.
-#[derive(Clone, Debug, PartialEq)]
-struct Placed {
-    container: Box4,
-    inner: Box4,
-    entries: Vec<Box4>,
-}
-
-/// Where every part of a legend goes.
-#[derive(Clone, Debug, PartialEq)]
-struct Laid {
-    outer: Box4,
-    fields: Vec<Placed>,
-}
-
 /// The size in drawing units of the room a field's container needs: its width and its height.
 fn natural_of(need: &Need, k: f64) -> (f64, f64) {
     let (margin, band, spacing) = (MARGIN * k, BAND * k, SPACING * k);
@@ -390,41 +389,6 @@ fn anchor_of(doc: &Document, page: u32, k: f64) -> (f64, f64) {
         }
     }
     if right.is_finite() && top.is_finite() { (right + SIDE_GAP * k, top) } else { (0.0, 0.0) }
-}
-
-// ---- making the parts ---------------------------------------------------------------------------------------------------------
-
-/// A part dropped: its `ID` and its size in drawing units.
-#[derive(Clone, Copy, Debug)]
-struct Part {
-    id: u32,
-    size: (f64, f64),
-}
-
-/// The parts of one field.
-struct FieldParts {
-    container: Part,
-    inner: Part,
-    entries: Vec<Part>,
-}
-
-/// The parts of a legend, in the order they were dropped (the order they are drawn in).
-struct Parts {
-    outer: Part,
-    fields: Vec<FieldParts>,
-}
-
-impl Parts {
-    /// Every shape the legend is made of.
-    fn ids(&self) -> Vec<u32> {
-        let mut ids = vec![self.outer.id];
-        for field in &self.fields {
-            ids.push(field.container.id);
-            ids.push(field.inner.id);
-            ids.extend(field.entries.iter().map(|e| e.id));
-        }
-        ids
-    }
 }
 
 fn gone() -> Problem {
@@ -628,25 +592,6 @@ fn tie_parts(doc: &mut Document, page: u32, parts: &Parts) -> Result<(), Problem
     Ok(())
 }
 
-/// What one field of a legend made.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MadeField {
-    pub heading: String,
-    pub container: u32,
-    pub list: u32,
-    pub entries: Vec<u32>,
-}
-
-/// What Insert Legend made.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Made {
-    /// The outer list.
-    pub legend: u32,
-    pub fields: Vec<MadeField>,
-    /// The highest `ID` on the page after.
-    pub highest: u32,
-}
-
 /// Insert Legend: the legend of the data graphics the page shows, laid out as `direction` says. `above` is the highest `ID` the session has given on the page, and `follow` whether the new
 /// shapes follow the page's theme.
 pub(crate) fn insert(doc: &mut Document, page: u32, direction: Direction, above: u32, follow: bool) -> Result<Made, Problem> {
@@ -696,125 +641,6 @@ pub(crate) fn insert(doc: &mut Document, page: u32, direction: Direction, above:
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-    use crate::draw::data_graphic::definition::{Assignment, OperandKind, Operator};
-
-    fn operand(text: &str) -> Option<Operand> {
-        Some(Operand { kind: OperandKind::Value, text: text.to_owned() })
-    }
-
-    fn rule(operator: Operator, first: Option<Operand>, second: Option<Operand>) -> Rule {
-        Rule { operator, first, second }
-    }
-
-    #[test]
-    fn a_rule_is_said_by_its_operator_and_its_operands() {
-        assert_eq!(rule_label(&rule(Operator::GreaterThan, operand("50"), None)), "greater than 50");
-        assert_eq!(rule_label(&rule(Operator::Between, operand("10"), operand("20"))), "between 10 and 20");
-        assert_eq!(rule_label(&rule(Operator::NotBetween, operand(" 1 "), operand("2"))), "not between 1 and 2");
-        // A rule with an operand missing says its operator and what it has.
-        assert_eq!(rule_label(&rule(Operator::Between, operand("10"), None)), "between 10");
-        assert_eq!(rule_label(&rule(Operator::Equals, None, None)), "equals");
-    }
-
-    #[test]
-    fn an_assignment_is_said_by_its_value_or_its_range_as_typed() {
-        assert_eq!(matches_label(&Matches::Value(" On ".to_owned())), "On");
-        assert_eq!(matches_label(&Matches::Range { from: "75".to_owned(), to: "100".to_owned() }), "75 to 100");
-        // A reversed range is said as it was typed.
-        assert_eq!(matches_label(&Matches::Range { from: "100".to_owned(), to: "75".to_owned() }), "100 to 75");
-    }
-
-    #[test]
-    fn a_data_bar_gives_a_sample_and_the_other_types_give_theirs() {
-        let bar = Item::new(ItemType::DataBar, "{Progress}");
-        assert_eq!(entries_of(&bar), [EntryPlan { mark: Mark::Bar, label: "75".to_owned() }], "a data bar gives a sample that reads 75");
-        let text = Item::new(ItemType::Text, "{Status}");
-        assert_eq!(entries_of(&text), [EntryPlan { mark: Mark::Text, label: "Text callout".to_owned() }]);
-        let mut colours = Item::new(ItemType::ColorByValue, "{Status}");
-        colours.assignments = vec![Assignment { matches: Matches::Value("On".to_owned()), fill: "#00aa00".to_owned(), text_color: None }];
-        assert_eq!(entries_of(&colours), [EntryPlan { mark: Mark::Swatch("#00aa00".to_owned()), label: "On".to_owned() }]);
-        let mut icons = Item::new(ItemType::IconSet, "{Progress}");
-        icons.rules = vec![Rule::default(); 5];
-        assert!(entries_of(&icons).is_empty(), "five unused rules give no entry");
-        icons.rules[1] = rule(Operator::LessThan, operand("5"), None);
-        assert_eq!(entries_of(&icons), [EntryPlan { mark: Mark::Icon, label: "less than 5".to_owned() }]);
-    }
-
-    fn need(heading: f64, entries: &[(f64, f64)]) -> Need {
-        Need { heading, entries: entries.to_vec() }
-    }
-
-    #[test]
-    fn horizontal_puts_the_containers_side_by_side_as_tall_as_the_tallest() {
-        let needs = [need(0.5, &[(0.9, 0.2), (0.9, 0.2)]), need(0.5, &[(1.2, 0.2)]), need(0.5, &[])];
-        let laid = lay_out(Direction::Horizontal, &needs, (10.0, 8.0), 1.0);
-        let boxes: Vec<Box4> = laid.fields.iter().map(|f| f.container).collect();
-        // Side by side, touching, with one top and one height.
-        assert!((boxes[0].left - 10.0).abs() < 1.0e-9);
-        for pair in boxes.windows(2) {
-            assert!((pair[1].left - (pair[0].left + pair[0].width)).abs() < 1.0e-9, "{pair:?}");
-        }
-        assert!(boxes.iter().all(|b| (b.top() - (8.0 - BAND)).abs() < 1.0e-9 && (b.height - boxes[0].height).abs() < 1.0e-9), "under the title band");
-        // The outer list is the box of the containers and its title band.
-        assert!((laid.outer.left - 10.0).abs() < 1.0e-9 && (laid.outer.top() - 8.0).abs() < 1.0e-9);
-        let last = boxes[2];
-        assert!((laid.outer.left + laid.outer.width - (last.left + last.width)).abs() < 1.0e-9);
-        assert!((laid.outer.height - boxes[0].height - BAND).abs() < 1.0e-9);
-    }
-
-    #[test]
-    fn vertical_puts_the_containers_one_under_the_next_as_wide_as_the_widest() {
-        let needs = [need(0.5, &[(0.9, 0.2), (0.9, 0.2)]), need(0.5, &[(1.2, 0.2)])];
-        let laid = lay_out(Direction::Vertical, &needs, (10.0, 8.0), 1.0);
-        let boxes: Vec<Box4> = laid.fields.iter().map(|f| f.container).collect();
-        assert!((boxes[0].top() - (8.0 - BAND)).abs() < 1.0e-9, "under the title band");
-        assert!((boxes[1].top() - boxes[0].bottom).abs() < 1.0e-9, "touching, one under the next");
-        assert!(boxes.iter().all(|b| (b.left - 10.0).abs() < 1.0e-9 && (b.width - boxes[0].width).abs() < 1.0e-9));
-        assert!((laid.outer.bottom - boxes[1].bottom).abs() < 1.0e-9 && (laid.outer.width - boxes[0].width).abs() < 1.0e-9);
-    }
-
-    #[test]
-    fn the_entries_lie_one_under_the_next_in_the_inner_list_and_the_list_inside_the_container() {
-        let needs = [need(0.5, &[(0.9, 0.2), (0.9, 0.3), (0.9, 0.2)])];
-        let laid = lay_out(Direction::Vertical, &needs, (0.0, 5.0), 2.0);
-        let field = &laid.fields[0];
-        let (c, i) = (field.container, field.inner);
-        // The list is inside the container, under the heading band and the margin.
-        assert!(i.left > c.left && i.left + i.width < c.left + c.width && i.bottom > c.bottom && i.top() < c.top());
-        assert!((c.top() - i.top() - (MARGIN + BAND) * 2.0).abs() < 1.0e-9, "the band and one margin over the list");
-        // The first entry is at the top of the list, each next one under it by the spacing, and each as wide as the list.
-        assert!((field.entries[0].top() - i.top()).abs() < 1.0e-9);
-        for pair in field.entries.windows(2) {
-            assert!((pair[0].bottom - pair[1].top() - SPACING * 2.0).abs() < 1.0e-9, "{pair:?}");
-        }
-        assert!(field.entries.iter().all(|e| (e.left - i.left).abs() < 1.0e-9 && (e.width - i.width).abs() < 1.0e-9));
-        assert!(field.entries.last().is_some_and(|e| e.bottom >= i.bottom - 1.0e-9));
-    }
-
-    #[test]
-    fn a_field_with_no_entry_keeps_a_small_empty_list() {
-        let laid = lay_out(Direction::Horizontal, &[need(0.2, &[])], (0.0, 1.0), 1.0);
-        let field = &laid.fields[0];
-        assert!(field.entries.is_empty());
-        assert!(field.inner.height >= EMPTY_LIST - 1.0e-9 && field.inner.width >= MIN_LIST - 1.0e-9);
-    }
-
-    #[test]
-    fn a_label_longer_than_the_stencil_entry_makes_the_entry_wider_and_a_short_one_does_not() {
-        let long = EntryPlan { mark: Mark::Icon, label: "greater than or equal to 1,000,000".to_owned() };
-        let short = EntryPlan { mark: Mark::Icon, label: "On".to_owned() };
-        assert!(entry_width(&long, 0.7, 1.0) > 0.7);
-        assert!((entry_width(&short, 0.7, 1.0) - 0.7).abs() < 1.0e-9);
-        assert!(entry_width(&long, 0.7, 2.0) > entry_width(&long, 0.7, 1.0), "a page at a scale takes more drawing units");
-    }
-
-    #[test]
-    fn the_parts_are_in_the_legend_stencil() {
-        for id in [OUTER_LIST, FIELD_CONTAINER, INNER_LIST, SWATCH_ITEM, ICON_ITEM, TEXT_ITEM] {
-            assert!(crate::stencil::find_master(id).is_some_and(|m| m.id == id), "{id}");
-        }
-    }
 }
 
 #[cfg(kani)]
@@ -833,67 +659,4 @@ mod kani_proofs {
     //! By reading: `entry_width` is never below `natural` (`natural.max(whole)`, and `max` gives `natural` when `whole` is NaN); `clean` turns every control character into
     //! a space and keeps at most [`MAX_LABEL_CHARS`] characters (`take`).
     use super::*;
-
-    /// Widths and heights of an entry and widths of a heading, in inches.
-    const WIDTHS: [f64; 3] = [0.0, 0.703_125, 3.015_625];
-    const HEIGHTS: [f64; 3] = [0.0, 0.203_125, 1.015_625];
-    const HEADINGS: [f64; 2] = [0.0, 2.375];
-
-    /// One length of `list`, in inches, made drawing units at `k` to the inch, picked by a symbolic index.
-    fn pick<const N: usize>(list: [f64; N], k: f64) -> f64 {
-        let mut units = list;
-        for length in &mut units {
-            *length *= k;
-        }
-        let at: usize = kani::any();
-        kani::assume(at < N);
-        units[at]
-    }
-
-    /// `least` to `most` (at most 3) entries, each of the size `size` gives.
-    fn entries(least: u8, most: u8, size: impl Fn() -> (f64, f64)) -> Vec<(f64, f64)> {
-        let count: u8 = kani::any();
-        kani::assume((least <= count) & (count <= most));
-        let (a, b, c) = (size(), size(), size());
-        match count {
-            0 => Vec::new(),
-            1 => vec![a],
-            2 => vec![a, b],
-            _ => vec![a, b, c],
-        }
-    }
-
-    macro_rules! natural_room {
-        ($name:ident, $k:expr, $most:literal) => {
-            /// `natural_of` for a field of a picked heading and up to the given number of entries of picked sizes, at the given drawing units to the inch: the room is
-            /// finite, at least as wide as the narrowest list and its margins, at least as high as the band and the margins, as wide as each entry and its margins, as
-            /// high as each entry with the band and the margins, and for no entry as high as the empty list with the band and the margins.
-            #[kani::proof]
-            #[kani::unwind(5)]
-            fn $name() {
-                let k: f64 = $k;
-                let need = Need { heading: pick(HEADINGS, k), entries: entries(0, $most, || (pick(WIDTHS, k), pick(HEIGHTS, k))) };
-                let (width, height) = natural_of(&need, k);
-                let (margin, band) = (MARGIN * k, BAND * k);
-                assert!(width.is_finite() & height.is_finite(), "a finite room");
-                assert!(width >= MIN_LIST * k + 2.0 * margin, "the narrowest list and its margins");
-                assert!(height >= band + 2.0 * margin, "the band and the margins");
-                for (wide, high) in &need.entries {
-                    assert!(width >= wide + 2.0 * margin, "an entry and its margins across");
-                    assert!(height >= band + 2.0 * margin + high, "an entry, the band and the margins up and down");
-                }
-                if need.entries.is_empty() {
-                    assert!(height == band + 2.0 * margin + EMPTY_LIST * k, "the empty list, the band and the margins");
-                }
-                kani::cover!(need.entries.len() == $most, "the most entries");
-                kani::cover!(need.entries.is_empty(), "no entry");
-                kani::cover!(need.heading - 2.0 * margin > MIN_LIST * k, "a heading wider than the narrowest list");
-                kani::cover!(need.entries.iter().any(|e| e.0 > MIN_LIST * k), "an entry wider than the narrowest list");
-            }
-        };
-    }
-
-    natural_room!(a_fields_room_holds_its_narrowest_list_band_and_entries_at_1, 1.0, 3);
-    natural_room!(a_fields_room_holds_its_narrowest_list_band_and_entries_at_96, 96.0, 3);
-    natural_room!(a_fields_room_holds_its_narrowest_list_band_and_entries_at_25_4, 25.4, 3);
 }

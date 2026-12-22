@@ -80,6 +80,12 @@ pub const MAC_NAME: &str = "app.diacraft.shapes";
 /// The MIME type it has on X11 and Wayland, and in a browser's custom formats.
 pub const MIME_NAME: &str = "application/x-diacraft-shapes";
 
+const META: FragmentError = FragmentError::Damaged("what it says of the shapes is not as the format says");
+
+/// The least bytes an entry and a master take: a count that says more of them than the bytes left could hold is refused before room is made.
+const ENTRY_LEAST: usize = 3;
+const MASTER_BYTES: usize = 5;
+
 /// What a paste needs to know of a shape of the fragment's page beside the model.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Entry {
@@ -144,6 +150,20 @@ pub enum FragmentError {
     Package(NativeError),
 }
 
+/// The parts of a fragment that is not a marker, its checksum checked.
+struct Parts<'a> {
+    meta: &'a [u8],
+    package: &'a [u8],
+}
+
+/// What the meta block says.
+struct Meta {
+    bounds: [f64; 4],
+    entries: Vec<Entry>,
+    masters: Vec<MasterIdentity>,
+    source: Option<String>,
+    /// Where the source's length is in the block.
+    source_at: usize,
 impl std::fmt::Display for FragmentError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -277,12 +297,6 @@ pub fn is_recordable(path: &str) -> bool {
     !path.is_empty() && !path.contains('\0') && path.chars().take(MAX_SOURCE_CHARS + 1).count() <= MAX_SOURCE_CHARS
 }
 
-/// The parts of a fragment that is not a marker, its checksum checked.
-struct Parts<'a> {
-    meta: &'a [u8],
-    package: &'a [u8],
-}
-
 /// Splits the fragment at the head of `bytes` into its meta block and its package, after its header and checksum are checked; a marker is refused.
 fn parts(bytes: &[u8]) -> Result<Parts<'_>, FragmentError> {
     let whole = delimited(bytes)?;
@@ -345,24 +359,11 @@ pub fn encode(fragment: &Fragment) -> Result<Vec<u8>, FragmentError> {
 fn length(n: u32) -> usize {
     usize::try_from(n).unwrap_or(usize::MAX)
 }
-
-/// Reads little-endian numbers off the head of a slice.
 struct Take<'a>(&'a [u8]);
 
 impl<'a> Take<'a> {
     /// The next `n` bytes.
     fn bytes(&mut self, n: usize) -> Option<&'a [u8]> {
-        let (head, rest) = self.0.split_at_checked(n)?;
-        self.0 = rest;
-        Some(head)
-    }
-
-    fn array<const N: usize>(&mut self) -> Option<[u8; N]> {
-        let (head, rest) = self.0.split_at_checked(N)?;
-        self.0 = rest;
-        head.try_into().ok()
-    }
-
     fn u8(&mut self) -> Option<u8> {
         self.array().map(u8::from_le_bytes)
     }
@@ -380,20 +381,6 @@ impl<'a> Take<'a> {
     }
 }
 
-const META: FragmentError = FragmentError::Damaged("what it says of the shapes is not as the format says");
-
-/// The least bytes an entry and a master take: a count that says more of them than the bytes left could hold is refused before room is made.
-const ENTRY_LEAST: usize = 3;
-const MASTER_BYTES: usize = 5;
-
-/// What the meta block says.
-struct Meta {
-    bounds: [f64; 4],
-    entries: Vec<Entry>,
-    masters: Vec<MasterIdentity>,
-    source: Option<String>,
-    /// Where the source's length is in the block.
-    source_at: usize,
 }
 
 fn read_meta(bytes: &[u8]) -> Result<Meta, FragmentError> {

@@ -1,0 +1,79 @@
+
+fn given(boxed: u64) -> onto::Given {
+    onto::Given { doc: None, left: hold::Left::default(), boxed, dressed: 0, routable: 0, fielded: 0, texts: 0, unlinked: 0, stringed: 0 }
+}
+
+/// **A drawing with no pictures of an `.odg` is never made another model by a save** (a new drawing is saved as it is), and a `.diacraft` drawing, or one with no working
+#[test]
+fn only_an_odg_drawing_and_a_drawing_of_odg_pictures_become_the_model_their_vsdx_file_reads_as() {
+    for boxed in [0, 1, 7, u64::MAX] {
+        let given = given(boxed);
+        assert!(adopts_by_working_file(Some(FileFormat::Odg), &given), "an .odg drawing, {boxed} pictures");
+        assert_eq!(adopts_by_working_file(Some(FileFormat::Diacraft), &given), boxed > 0, "a .diacraft drawing, {boxed} pictures");
+        assert_eq!(adopts_by_working_file(None, &given), boxed > 0, "a drawing with no file (new, or made from a template), {boxed} pictures");
+        assert!(!adopts_by_working_file(Some(FileFormat::Vsdx), &given), "a VSDX drawing's file is its own, {boxed} pictures");
+    }
+}
+
+/// the cells and the drawing does not: a Save into the file would take them out of the file again); a VSDX drawing's file stays its own.
+#[test]
+fn a_drawing_whose_field_rows_were_given_what_they_lacked_becomes_the_model_its_vsdx_file_reads_as() {
+    for fielded in [0, 1, u64::MAX] {
+        let given = onto::Given { fielded, ..given(0) };
+        assert!(adopts_by_working_file(Some(FileFormat::Odg), &given));
+        assert_eq!(adopts_by_working_file(Some(FileFormat::Diacraft), &given), fielded > 0, "a .diacraft drawing, {fielded} shapes");
+        assert_eq!(adopts_by_working_file(None, &given), fielded > 0, "a drawing with no file, {fielded} shapes");
+        assert!(!adopts_by_working_file(Some(FileFormat::Vsdx), &given), "a VSDX drawing's file is its own, {fielded} shapes");
+    }
+}
+
+/// drawing does not: a Save into a file whose program is not DiaCraft would take them out of the file again); a VSDX drawing's file stays its own.
+#[test]
+fn a_drawing_whose_user_and_field_text_was_given_the_unit_becomes_the_model_its_vsdx_file_reads_as() {
+    for stringed in [0, 1, u64::MAX] {
+        let given = onto::Given { stringed, ..given(0) };
+        assert!(adopts_by_working_file(Some(FileFormat::Odg), &given));
+        assert_eq!(adopts_by_working_file(Some(FileFormat::Diacraft), &given), stringed > 0, "a .diacraft drawing, {stringed} sheets");
+        assert_eq!(adopts_by_working_file(None, &given), stringed > 0, "a drawing with no file, {stringed} sheets");
+        assert!(!adopts_by_working_file(Some(FileFormat::Vsdx), &given), "a VSDX drawing's file is its own, {stringed} sheets");
+    }
+}
+
+/// A `.diacraft` drawing, or one with no working file, whose ends glued to the whole of a shape were given the glue formulas becomes the model its file reads as (the file holds the
+/// formulas and the drawing does not: a Save into the file would write the plain places over them); a VSDX drawing's file stays its own.
+#[test]
+fn a_drawing_whose_whole_shape_ends_were_given_glue_formulas_becomes_the_model_its_vsdx_file_reads_as() {
+    for dressed in [0, 1, u64::MAX] {
+        let given = onto::Given { dressed, ..given(0) };
+        assert!(adopts_by_working_file(Some(FileFormat::Odg), &given));
+        assert_eq!(adopts_by_working_file(Some(FileFormat::Diacraft), &given), dressed > 0, "a .diacraft drawing, {dressed} shapes");
+        assert_eq!(adopts_by_working_file(None, &given), dressed > 0, "a drawing with no file, {dressed} shapes");
+        assert!(!adopts_by_working_file(Some(FileFormat::Vsdx), &given), "a VSDX drawing's file is its own, {dressed} shapes");
+    }
+}
+
+/// A `.diacraft` drawing, or one with no working file, whose connectors of DiaCraft's were given `ObjType` and `GlueType` becomes the model its file reads as (the file holds the
+/// cells and the drawing does not: a Save into the file would take them out of the file again); a VSDX drawing's file stays its own.
+#[test]
+fn a_drawing_whose_connectors_were_given_the_cells_that_make_them_routable_becomes_the_model_its_vsdx_file_reads_as() {
+    for routable in [0, 1, u64::MAX] {
+        let given = onto::Given { routable, ..given(0) };
+        assert!(adopts_by_working_file(Some(FileFormat::Odg), &given));
+        assert_eq!(adopts_by_working_file(Some(FileFormat::Diacraft), &given), routable > 0, "a .diacraft drawing, {routable} connectors");
+        assert_eq!(adopts_by_working_file(None, &given), routable > 0, "a drawing with no file, {routable} connectors");
+        assert!(!adopts_by_working_file(Some(FileFormat::Vsdx), &given), "a VSDX drawing's file is its own, {routable} connectors");
+    }
+}
+
+/// A `.diacraft` drawing, or one with no working file, whose shapes read from an `.odg` were given no style link that is their master's becomes the model its file reads as (a Save
+/// into the file would give the links back); a VSDX drawing's file stays its own.
+#[test]
+fn a_drawing_whose_odg_instances_were_given_no_link_of_their_masters_becomes_the_model_its_vsdx_file_reads_as() {
+    for unlinked in [0, 1, u64::MAX] {
+        let given = onto::Given { unlinked, ..given(0) };
+        assert!(adopts_by_working_file(Some(FileFormat::Odg), &given));
+        assert_eq!(adopts_by_working_file(Some(FileFormat::Diacraft), &given), unlinked > 0, "a .diacraft drawing, {unlinked} shapes");
+        assert_eq!(adopts_by_working_file(None, &given), unlinked > 0, "a drawing with no file, {unlinked} shapes");
+        assert!(!adopts_by_working_file(Some(FileFormat::Vsdx), &given), "a VSDX drawing's file is its own, {unlinked} shapes");
+    }
+}

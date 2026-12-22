@@ -26,3 +26,5 @@ DiaCraft refuses a format that is broken or too large, says why and pastes nothi
 On Windows, an older Windows metafile that a program offers alone, without an EMF picture, is not read, and files copied in the file manager are read.
 
 To paste another of the forms the clipboard holds, such as the picture instead of the shapes, use [Paste Special](topic:paste-special). To make a link to a copied address, or to the saved drawing you copied shapes from, use [Paste as Hyperlink](topic:paste-as-hyperlink).
+
+- The formatting kept is each run's font, size, colour, bold, italic and underline, and each line's alignment and reading direction. Bullets, indents, tab stops, strikethrough and the letter case are not kept.

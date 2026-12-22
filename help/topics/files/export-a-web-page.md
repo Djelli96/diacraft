@@ -20,17 +20,8 @@ While the file is made, the window says that it is exporting, and you can go on 
 | Choice | What it does |
 |---|---|
 | **All**, **Current page**, **From** and **To** | Which pages go in the file. All is every page that is not a background page. From and To take the page numbers that the page tabs show. |
-| **Page title** | The title of the page and its first heading. It starts as the drawing's name. |
-| **Include shape data** | A closed **Shape data** table under each page that has shape data to show. Ticked at first. |
 | **As text**, **As outlines** | As text, the letters stay text that you can select and find, in the face the drawing names. As outlines, they look the same on any computer. |
-| **Open in browser after saving** | The desktop only. Ticked at first. |
-
-The card keeps your choices, except the title, until you close DiaCraft.
-
 ## What is in the page {#what}
-
-- A heading with the title and, when there is more than one page, a list of links to the pages.
-- Each page as a picture that shrinks to fit the window, with its background pages behind it. The alt text of the page and its shapes stays for screen readers.
 - Links. The default link of a shape works with a click when it goes to a web, FTP or mail address, to a page of this drawing or to a shape of it. Any other address is left out, and the shape is drawn without a link. See [Add hyperlinks](topic:add-hyperlinks).
 - Under each page, the closed Shape data table with the shape, the label and the value of each row that is shown. Hidden rows, and the shapes on hidden layers, are left out. The browser's own Find searches the text and the table.
 

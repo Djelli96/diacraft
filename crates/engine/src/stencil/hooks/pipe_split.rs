@@ -12,6 +12,8 @@ use crate::draw::connector_split::{distance, runs_straight};
 use crate::draw::{End, EndGlue, Follow, Problem, Which, connector_info, reconnect_connector};
 use crate::stencil::{self, MasterSpec};
 
+/// The most shapes of a page the search for a pipeline looks at: a page is a person's, and the search never goes past it.
+const MAX_LOOKED: usize = 20_000;
 /// What a split made: the pipeline cut at the valve and the new one past it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Split {
@@ -19,8 +21,6 @@ pub(crate) struct Split {
     pub added: u32,
 }
 
-/// The most shapes of a page the search for a pipeline looks at: a page is a person's, and the search never goes past it.
-const MAX_LOOKED: usize = 20_000;
 
 /// The valve's inlet and outlet: the indexes of its connection points at the middles of its left and right sides.
 pub(super) fn ports(spec: &MasterSpec) -> Option<(u32, u32)> {

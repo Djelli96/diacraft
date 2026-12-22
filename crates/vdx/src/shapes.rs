@@ -35,14 +35,6 @@ pub(crate) struct MasterShapes {
     pub top: Vec<u32>,
 }
 
-impl MasterShapes {
-    /// The shapes an instance lists when it lists them all: everything below the one shape the instance stands for, or every shape of a master that has
-    /// several at the top, for which an instance is a group made for it.
-    fn expected(&self) -> usize {
-        if self.top.len() == 1 { self.members.len().saturating_sub(1) } else { self.members.len() }
-    }
-}
-
 /// The master a shape's members stand for shapes of.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Under {
@@ -77,6 +69,23 @@ struct Place {
     depth: usize,
     before: usize,
     under: Under,
+}
+
+/// A shape's ties to a master, as the model holds them.
+#[derive(Clone, Copy)]
+struct Tie {
+    master: Option<u32>,
+    master_shape: Option<u32>,
+    /// What its members stand for shapes of.
+    below: Under,
+    /// The master and the shape of it that this one stands for.
+    stands_for: Option<(u32, u32)>,
+impl MasterShapes {
+    /// The shapes an instance lists when it lists them all: everything below the one shape the instance stands for, or every shape of a master that has
+    /// several at the top, for which an instance is a group made for it.
+    fn expected(&self) -> usize {
+        if self.top.len() == 1 { self.members.len().saturating_sub(1) } else { self.members.len() }
+    }
 }
 
 impl Reader<'_> {
@@ -291,15 +300,6 @@ impl Reader<'_> {
     }
 }
 
-/// A shape's ties to a master, as the model holds them.
-#[derive(Clone, Copy)]
-struct Tie {
-    master: Option<u32>,
-    master_shape: Option<u32>,
-    /// What its members stand for shapes of.
-    below: Under,
-    /// The master and the shape of it that this one stands for.
-    stands_for: Option<(u32, u32)>,
 }
 
 /// The shapes `el` lists below it, deleted ones too, counted no further than `most`.

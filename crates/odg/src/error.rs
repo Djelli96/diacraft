@@ -19,73 +19,6 @@ const MOST_SHOWN: usize = 64;
 
 /// `text` cut to [`MOST_SHOWN`] characters, with `…` when it was cut.
 pub(crate) fn shown(text: &str) -> String {
-    let mut out: String = text.chars().take(MOST_SHOWN).collect();
-    if text.chars().nth(MOST_SHOWN).is_some() {
-        out.push('…');
-    }
-    out
-}
-
-/// A cap of this crate's that a package passed. Each has a class word.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LimitKind {
-    /// Rows of the manifest ([`crate::Limits::max_manifest_entries`]).
-    ManifestEntries,
-    /// Bytes of XML parsed by one read or one side of a comparison ([`crate::Limits::max_xml_bytes`]).
-    XmlBytes,
-    /// Pages of the drawing, background pages included ([`crate::Limits::max_pages`]). The VSDX reader's class word.
-    Pages,
-    /// Style sheets ([`crate::Limits::max_styles`]). The VSDX reader's class word.
-    Styles,
-    /// Shapes on one page, those kept unmodelled included ([`crate::Limits::max_shapes_per_page`]).
-    ShapesInAPage,
-    /// Shapes in the whole document ([`crate::Limits::max_shapes`]). The VSDX reader's class word.
-    Shapes,
-    /// Cells in the whole document ([`crate::Limits::max_cells`]). The VSDX reader's class word.
-    Cells,
-    /// Items kept in the model, over the whole document ([`crate::Limits::max_items`]). The VSDX reader's class word.
-    Items,
-    /// Bytes of text in the shapes, over the whole document ([`crate::Limits::max_text_bytes`]).
-    TextBytes,
-}
-
-impl LimitKind {
-    /// The class word.
-    pub fn class(self) -> &'static str {
-        match self {
-            LimitKind::ManifestEntries => "too_many_manifest_entries",
-            LimitKind::XmlBytes => "too_much_xml",
-            LimitKind::Pages => "too_many_pages",
-            LimitKind::Styles => "too_many_styles",
-            LimitKind::ShapesInAPage => "too_many_shapes_in_a_page",
-            LimitKind::Shapes => "too_many_shapes",
-            LimitKind::Cells => "too_many_cells",
-            LimitKind::Items => "too_many_items",
-            LimitKind::TextBytes => "too_much_text",
-        }
-    }
-
-    /// What the cap counts, in words.
-    pub fn what(self) -> &'static str {
-        match self {
-            LimitKind::ManifestEntries => "rows in the manifest",
-            LimitKind::XmlBytes => "bytes of XML in the parts read",
-            LimitKind::Pages => "pages",
-            LimitKind::Styles => "styles",
-            LimitKind::ShapesInAPage => "shapes on one page",
-            LimitKind::Shapes => "shapes",
-            LimitKind::Cells => "cells",
-            // A path point is a geometry row and its two cells, 29 items (`read::cost::ROW` and `ITEMS_PER_CELL`; a test holds the figure; it was 28
-            // until the model's rows gained a slot for their extension data), so the default cap of 20,000,000 holds about 690,000 of
-            // them (`limits::MAX_ITEMS`).
-            LimitKind::Items => {
-                "items kept in the document (shapes, cells and text count, and each path point counts as 29, so about 690000 path points fill the default limit)"
-            }
-            LimitKind::TextBytes => "bytes of text in the shapes",
-        }
-    }
-}
-
 /// What a caller shows a person, in three values, as the VSDX reader's `ErrorKind` does: [`OdgError::class`] is for harnesses that compare
 /// words; this is for people.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,13 +134,6 @@ impl OdgError {
     }
 }
 
-fn xml_kind(error: &XmlError) -> ErrorKind {
-    match error {
-        XmlError::Malformed { .. } | XmlError::EntityRefused { .. } => ErrorKind::Damaged,
-        XmlError::TooDeep { .. } | XmlError::TooManyNodes { .. } | XmlError::AttributeTooLarge { .. } => ErrorKind::TooBig,
-    }
-}
-
 impl From<ContainerError> for OdgError {
     /// The archive's error as this crate's. An entry the archive flags as encrypted is the same refusal as a manifest that says so: a person
     /// is told the drawing is protected, whichever said it.
@@ -266,115 +192,25 @@ impl std::error::Error for OdgError {
 }
 
 /// Why a package's `mimetype` is not what R2 asks of it. A package with any of these is read, with one [`Warning::MimetypeIrregular`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MimetypeFault {
-    /// There is no `mimetype` entry.
-    Absent,
-    /// It is not the archive's first entry (its local header is not at byte 0).
-    NotFirst,
-    /// It is deflated, not stored.
-    Compressed,
-    /// Its local header has an extra field, so its bytes are not at byte 38.
-    ExtraField,
-    /// It is longer than [`MAX_MIMETYPE_BYTES`](crate::limits::MAX_MIMETYPE_BYTES), or not printable ASCII: it is not read as a media type.
-    Unreadable,
-    /// It names another media type than the manifest's root row, which wins.
-    DisagreesWithManifest,
-}
-
-impl MimetypeFault {
-    /// A word for the fault.
-    pub fn word(self) -> &'static str {
-        match self {
-            MimetypeFault::Absent => "absent",
-            MimetypeFault::NotFirst => "not_first",
-            MimetypeFault::Compressed => "compressed",
-            MimetypeFault::ExtraField => "extra_field",
-            MimetypeFault::Unreadable => "unreadable",
-            MimetypeFault::DisagreesWithManifest => "disagrees_with_manifest",
-        }
-    }
-}
-
-/// A thing found while reading that is not an error. The package is read whole all the same, and the reader says what it saw.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Warning {
-    /// Bytes after the archive's end record and its comment, ignored (the container's R31 rule): how many. Class `bytes_after_end_record`
-    /// (this crate's).
-    BytesAfterEndRecord { count: usize },
-    /// `mimetype` is not what R2 asks: each fault found, in the order of [`MimetypeFault`]. Class `mimetype_irregular`. One warning,
-    /// whatever the number of faults.
-    MimetypeIrregular { faults: Vec<MimetypeFault> },
-    /// A file of the package the manifest does not list: `mimetype` and files under `META-INF/` need no row. Class
-    /// `manifest_incomplete`. The first [`Limits::max_report_entries`](crate::Limits) are named, and the rest counted in
-    /// [`Warning::MoreManifestIncomplete`].
-    ManifestIncomplete { name: String },
-    /// More files the manifest does not list than are named one by one. Class `manifest_incomplete`.
-    MoreManifestIncomplete { count: usize },
-    /// A manifest row for a file, or for a folder, that the package does not have. Class `manifest_lists_missing_file`. Named and
-    /// counted as [`Warning::ManifestIncomplete`] is.
-    ManifestListsMissingFile { path: String },
-    /// More rows for missing files than are named one by one. Class `manifest_lists_missing_file`.
-    MoreManifestListsMissingFile { count: usize },
-    /// Two manifest rows with one `manifest:full-path`: the first is used. Class `manifest_duplicate_entry` (this crate's; R8 says each
-    /// file is listed once).
-    ManifestDuplicateEntry { path: String },
-    /// More rows listed twice than are named one by one: how many. Class `manifest_duplicate_entry`.
-    MoreManifestDuplicateEntries { count: usize },
-    /// Manifest rows with no `manifest:full-path` (in the manifest's namespace): skipped, and how many. Class `manifest_entry_incomplete`
-    /// (this crate's; R9 requires the attribute).
-    ManifestEntryIncomplete { count: usize },
-    /// The manifest has no root row (`/`) though `mimetype` exists, which R8 requires. Class `manifest_no_root_entry` (this crate's).
-    ManifestNoRootEntry,
-    /// Neither the manifest's root row nor `mimetype` says what the package is: it is read, and what its content says decides. Class
-    /// `media_type_unknown` (this crate's).
-    MediaTypeUnknown,
-    /// A part whose tree a read keeps (`content.xml`, `styles.xml`) did not parse, so it was not looked through for macros. Its bytes are
-    /// kept all the same, and its error is `Package::tree_error`; the drawing's reader refuses it. Class `part_not_scanned` (this crate's).
-    PartNotScanned { part: String, class: &'static str },
-}
-
-impl Warning {
-    /// The class word.
-    pub fn class(&self) -> &'static str {
-        match self {
-            Warning::BytesAfterEndRecord { .. } => "bytes_after_end_record",
-            Warning::MimetypeIrregular { .. } => "mimetype_irregular",
-            Warning::ManifestIncomplete { .. } | Warning::MoreManifestIncomplete { .. } => "manifest_incomplete",
-            Warning::ManifestListsMissingFile { .. } | Warning::MoreManifestListsMissingFile { .. } => "manifest_lists_missing_file",
-            Warning::ManifestDuplicateEntry { .. } | Warning::MoreManifestDuplicateEntries { .. } => "manifest_duplicate_entry",
-            Warning::ManifestEntryIncomplete { .. } => "manifest_entry_incomplete",
-            Warning::ManifestNoRootEntry => "manifest_no_root_entry",
-            Warning::MediaTypeUnknown => "media_type_unknown",
-            Warning::PartNotScanned { .. } => "part_not_scanned",
-        }
-    }
-}
-
-impl fmt::Display for Warning {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Warning::BytesAfterEndRecord { count } => write!(f, "{count} bytes after the end record of the archive were ignored"),
-            Warning::MimetypeIrregular { faults } => {
-                let words: Vec<&str> = faults.iter().map(|fault| fault.word()).collect();
-                write!(f, "the package's mimetype entry is not first, stored and plain as it should be ({})", words.join(", "))
-            }
             Warning::ManifestIncomplete { name } => write!(f, "the manifest does not list \"{}\"", shown(name).escape_debug()),
-            Warning::MoreManifestIncomplete { count } => write!(f, "the manifest does not list {count} more files"),
-            Warning::ManifestListsMissingFile { path } => {
                 write!(f, "the manifest lists \"{}\", which the package does not have", shown(path).escape_debug())
-            }
-            Warning::MoreManifestListsMissingFile { count } => write!(f, "the manifest lists {count} more files the package does not have"),
-            Warning::ManifestDuplicateEntry { path } => {
                 write!(f, "the manifest lists \"{}\" twice: the first row is used", shown(path).escape_debug())
-            }
-            Warning::MoreManifestDuplicateEntries { count } => write!(f, "the manifest lists {count} more files twice"),
-            Warning::ManifestEntryIncomplete { count } => write!(f, "{count} rows of the manifest name no file and were skipped"),
-            Warning::ManifestNoRootEntry => write!(f, "the manifest has no row for the package itself"),
-            Warning::MediaTypeUnknown => write!(f, "the package does not say what kind of document it is"),
-            Warning::PartNotScanned { part, class } => {
                 write!(f, "\"{}\" was not looked through for macros: {class}", shown(part).escape_debug())
             }
         }
+    let mut out: String = text.chars().take(MOST_SHOWN).collect();
+    if text.chars().nth(MOST_SHOWN).is_some() {
+        out.push('…');
+    }
+    out
+}
+
+fn xml_kind(error: &XmlError) -> ErrorKind {
+    match error {
+        XmlError::Malformed { .. } | XmlError::EntityRefused { .. } => ErrorKind::Damaged,
+        XmlError::TooDeep { .. } | XmlError::TooManyNodes { .. } | XmlError::AttributeTooLarge { .. } => ErrorKind::TooBig,
+    }
+}
+
     }
 }

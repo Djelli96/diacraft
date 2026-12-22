@@ -36,6 +36,65 @@ pub(crate) struct Made {
     pub closed: bool,
 }
 
+/// The two places of a path the next stroke may be tied to, on the page, in the page's drawing units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Ends {
+    /// Where the path ends.
+    pub end: P,
+    /// Where the path began.
+    pub start: P,
+}
+
+/// The end of an open path a stroke goes on from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Side {
+    /// The last vertex: the stroke is added after the path.
+    #[default]
+    End,
+    /// The first vertex: the stroke is added before the path, and the stroke's far end is the path's new first vertex.
+    Start,
+}
+
+/// What a path the edit reads from a shape is.
+struct Existing {
+    rows: Vec<CRow>,
+    /// The `IX` of its `Geometry` section.
+    ix: Option<u32>,
+    pose: Pose,
+}
+
+/// The ends of the open path of a shape, in paper inches on the page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Vertices {
+    /// The vertex the path goes on from.
+    pub end: P,
+    /// The first vertex: a stroke let go over it closes the path.
+    pub start: P,
+impl Ends {
+    /// The vertex a stroke that goes on from `side` begins on, and the other one, which a stroke that closes the path ends on.
+    pub(crate) fn from(self, side: Side) -> (P, P) {
+        match side {
+            Side::End => (self.end, self.start),
+            Side::Start => (self.start, self.end),
+        }
+    }
+}
+
+impl Drawn {
+    /// The same path with every length `k` times as long: paper inches to a page's drawing units.
+    pub(crate) fn scaled(&self, k: f64) -> Result<Drawn, Problem> {
+        let scale = |p: Point| Point::new(p.x * k, p.y * k);
+        let rows = self
+            .rows
+            .iter()
+            .map(|row| moved(row, &scale, &|b| b * k))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| Problem::failed("a tool made a row it cannot scale"))?;
+        let r = self.rect;
+        Ok(Drawn { rows, closed: self.closed, rect: kurbo::Rect::new(r.x0 * k, r.y0 * k, r.x1 * k, r.y1 * k) })
+    }
+}
+
 fn plain(n: f64) -> Cell {
     Cell::constant(Value::from_text(&stencil::number_text(n)))
 }
@@ -60,21 +119,6 @@ fn moved(row: &CRow, point: &dyn Fn(Point) -> Point, bow: &dyn Fn(f64) -> f64) -
         },
         _ => return None,
     })
-}
-
-impl Drawn {
-    /// The same path with every length `k` times as long: paper inches to a page's drawing units.
-    pub(crate) fn scaled(&self, k: f64) -> Result<Drawn, Problem> {
-        let scale = |p: Point| Point::new(p.x * k, p.y * k);
-        let rows = self
-            .rows
-            .iter()
-            .map(|row| moved(row, &scale, &|b| b * k))
-            .collect::<Option<Vec<_>>>()
-            .ok_or_else(|| Problem::failed("a tool made a row it cannot scale"))?;
-        let r = self.rect;
-        Ok(Drawn { rows, closed: self.closed, rect: kurbo::Rect::new(r.x0 * k, r.y0 * k, r.x1 * k, r.y1 * k) })
-    }
 }
 
 /// The 1-D frame a drawn path takes, when it takes one: an open path of one segment, which the Line, Arc, Pencil and Freeform tools draw. A closed path (every
@@ -182,43 +226,6 @@ pub(super) fn end_of(row: &CRow) -> Option<Point> {
     }
 }
 
-/// The two places of a path the next stroke may be tied to, on the page, in the page's drawing units.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Ends {
-    /// Where the path ends.
-    pub end: P,
-    /// Where the path began.
-    pub start: P,
-}
-
-/// The end of an open path a stroke goes on from.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Side {
-    /// The last vertex: the stroke is added after the path.
-    #[default]
-    End,
-    /// The first vertex: the stroke is added before the path, and the stroke's far end is the path's new first vertex.
-    Start,
-}
-
-impl Ends {
-    /// The vertex a stroke that goes on from `side` begins on, and the other one, which a stroke that closes the path ends on.
-    pub(crate) fn from(self, side: Side) -> (P, P) {
-        match side {
-            Side::End => (self.end, self.start),
-            Side::Start => (self.start, self.end),
-        }
-    }
-}
-
-/// What a path the edit reads from a shape is.
-struct Existing {
-    rows: Vec<CRow>,
-    /// The `IX` of its `Geometry` section.
-    ix: Option<u32>,
-    pose: Pose,
-}
-
 /// Reads the one path of the shape `id` on a page, in its own frame: the shape must be on the page itself (not in a group), have no master, one `Geometry` section of a single run that
 /// is open and ends at a vertex.
 fn read_existing(doc: &Document, page: u32, id: u32) -> Result<Existing, Problem> {
@@ -277,13 +284,6 @@ fn ends_of(rows: &[CRow]) -> Result<(Point, Point), &'static str> {
     Ok((start, end))
 }
 
-/// The ends of the open path of a shape, in paper inches on the page.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Vertices {
-    /// The vertex the path goes on from.
-    pub end: P,
-    /// The first vertex: a stroke let go over it closes the path.
-    pub start: P,
 }
 
 /// The ends of the path of shape `id` if a path can be carried on from it (`shape.draw` with `continue`): the shape is on the page, has no master, and has one open path that ends in a vertex.

@@ -34,89 +34,10 @@ const MAX_PIECE: usize = 256 * 1024;
 /// The bytes of a `ChangeProperty` request besides its data, rounded up.
 const REQUEST_HEAD: usize = 64;
 
-/// The connection's socket, whose waits end by the limit set: x11rb waits for a reply, and for room to write, with no end of its own, so a server that
-/// stops answering would hold its caller for ever.
 struct Bounded {
-    socket: DefaultStream,
-    limit: Mutex<Instant>,
-    /// A wait to write ran out. A request may have been cut short, and what follows it would be read as part of it: the connection is of no more use.
-    broken: AtomicBool,
-}
-
-impl Bounded {
     fn new(socket: DefaultStream, limit: Instant) -> Bounded {
-        Bounded { socket, limit: Mutex::new(limit), broken: AtomicBool::new(false) }
-    }
-
     fn set_limit(&self, limit: Instant) {
-        *self.limit.lock().unwrap_or_else(PoisonError::into_inner) = limit;
-    }
-
-    fn limit(&self) -> Instant {
-        *self.limit.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
     fn is_broken(&self) -> bool {
-        self.broken.load(Ordering::SeqCst)
-    }
-
-    fn usable(&self) -> std::io::Result<()> {
-        if self.is_broken() { Err(std::io::Error::new(ErrorKind::BrokenPipe, "a request was cut short")) } else { Ok(()) }
-    }
-}
-
-impl AsFd for Bounded {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.socket.as_fd()
-    }
-}
-
-impl Stream for Bounded {
-    fn poll(&self, mode: PollMode) -> std::io::Result<()> {
-        self.usable()?;
-        let writing = mode.writable();
-        loop {
-            let left = self.limit().saturating_duration_since(Instant::now());
-            // Past the limit nothing is waited for: a reply is late however many events keep coming, and a write goes on only while it can at once.
-            if left.is_zero() && !writing {
-                return Err(ErrorKind::TimedOut.into());
-            }
-            let mut flags = if writing { PollFlags::OUT } else { PollFlags::empty() };
-            if mode.readable() && !left.is_zero() {
-                flags |= PollFlags::IN;
-            }
-            let timeout = Timespec::try_from(left).map_err(|_| std::io::Error::other("the wait is too long"))?;
-            match poll(&mut [PollFd::new(&self.socket, flags)], Some(&timeout)) {
-                Ok(0) => {
-                    if writing {
-                        self.broken.store(true, Ordering::SeqCst);
-                    }
-                    return Err(ErrorKind::TimedOut.into());
-                }
-                // Errors of the socket are for the read or the write that follows to say.
-                Ok(_) => return Ok(()),
-                Err(rustix::io::Errno::INTR) => {}
-                Err(why) => return Err(why.into()),
-            }
-        }
-    }
-
-    fn read(&self, buffer: &mut [u8], fds: &mut Vec<RawFdContainer>) -> std::io::Result<usize> {
-        self.usable()?;
-        self.socket.read(buffer, fds)
-    }
-
-    fn write(&self, buffer: &[u8], fds: &mut Vec<RawFdContainer>) -> std::io::Result<usize> {
-        self.usable()?;
-        self.socket.write(buffer, fds)
-    }
-
-    fn write_vectored(&self, buffers: &[IoSlice<'_>], fds: &mut Vec<RawFdContainer>) -> std::io::Result<usize> {
-        self.usable()?;
-        self.socket.write_vectored(buffers, fds)
-    }
-}
-
 /// A connection to the X server, with a window of our own. Every wait for the server ends by the limit the clipboard sets ([`XPort::limit`]).
 pub struct Display {
     connection: RustConnection<Bounded>,
@@ -126,54 +47,8 @@ pub struct Display {
     waker: Arc<UnixStream>,
 }
 
-/// A client of the clipboard of the display named by `DISPLAY`.
-pub fn open() -> Result<X11Clipboard<Display>, ClipboardError> {
-    X11Clipboard::new(Display::connect()?)
-}
-
-fn lost(why: ConnectionError) -> ClipboardError {
-    match why {
-        // The limit passed (`Bounded`): x11rb has no time limit of its own.
-        ConnectionError::IoError(why) if why.kind() == ErrorKind::TimedOut => ClipboardError::Timeout,
-        why => ClipboardError::Unavailable(format!("the X server: {why}")),
-    }
-}
-
-/// A lost connection is unavailable; an error of the protocol is a failed request.
-fn refused(why: ReplyError) -> ClipboardError {
-    match why {
-        ReplyError::ConnectionError(why) => lost(why),
-        why @ ReplyError::X11Error(_) => ClipboardError::Failed(format!("the X server refused: {why}")),
-    }
-}
-
-fn no_socket(why: std::io::Error) -> ClipboardError {
-    ClipboardError::Failed(format!("no wake-up socket: {why}"))
-}
-
 /// What an X server asks a client to show of itself: the name of a way and its data.
 type Auth = (Vec<u8>, Vec<u8>);
-
-fn no_server(why: impl std::fmt::Display) -> ClipboardError {
-    ClipboardError::Unavailable(format!("no X server: {why}"))
-}
-
-/// The socket of the display named `name` (`DISPLAY` when none), its screen and what to show it: as x11rb's own `connect` finds them.
-fn reach(name: Option<&str>) -> Result<(DefaultStream, usize, Auth), ClipboardError> {
-    let parsed = parse_display(name).map_err(no_server)?;
-    let mut failed = None;
-    for address in parsed.connect_instruction() {
-        match DefaultStream::connect(&address) {
-            Ok((socket, (family, peer))) => {
-                // No cookie found is a connection tried without one.
-                let auth = get_auth(family, &peer, parsed.display).unwrap_or(None).unwrap_or_default();
-                return Ok((socket, parsed.screen.into(), auth));
-            }
-            Err(why) => failed = Some(why),
-        }
-    }
-    Err(failed.map_or_else(|| no_server("no address of the display"), no_server))
-}
 
 impl Display {
     fn connect() -> Result<Display, ClipboardError> {
@@ -223,25 +98,6 @@ impl Display {
         // Whatever is left wakes the next wait once more, which only finds nothing to do.
         let _ = self.wake.read(&mut buffer);
     }
-}
-
-/// The event as the protocol knows it, if it is one of those.
-fn translate(event: ServerEvent) -> Option<Event> {
-    Some(match event {
-        ServerEvent::SelectionRequest(e) => {
-            Event::SelectionRequest(Request { requestor: e.requestor, selection: e.selection, target: e.target, property: e.property, time: e.time })
-        }
-        ServerEvent::SelectionClear(e) => Event::SelectionClear { selection: e.selection, time: e.time },
-        ServerEvent::SelectionNotify(e) => {
-            Event::SelectionNotify { requestor: e.requestor, selection: e.selection, target: e.target, property: e.property, time: e.time }
-        }
-        ServerEvent::PropertyNotify(e) => {
-            Event::PropertyNotify { window: e.window, property: e.atom, time: e.time, deleted: e.state == PropertyState::DELETE }
-        }
-        ServerEvent::DestroyNotify(e) => Event::DestroyNotify { window: e.window },
-        // The errors of requests about other clients' windows that are gone come here when not checked: each request here is checked.
-        _ => return None,
-    })
 }
 
 impl XPort for Display {
@@ -372,3 +228,68 @@ impl XPort for Display {
         }))
     }
 }
+/// A client of the clipboard of the display named by `DISPLAY`.
+pub fn open() -> Result<X11Clipboard<Display>, ClipboardError> {
+    X11Clipboard::new(Display::connect()?)
+}
+
+fn lost(why: ConnectionError) -> ClipboardError {
+    match why {
+        // The limit passed (`Bounded`): x11rb has no time limit of its own.
+        ConnectionError::IoError(why) if why.kind() == ErrorKind::TimedOut => ClipboardError::Timeout,
+        why => ClipboardError::Unavailable(format!("the X server: {why}")),
+    }
+}
+
+/// A lost connection is unavailable; an error of the protocol is a failed request.
+fn refused(why: ReplyError) -> ClipboardError {
+    match why {
+        ReplyError::ConnectionError(why) => lost(why),
+        why @ ReplyError::X11Error(_) => ClipboardError::Failed(format!("the X server refused: {why}")),
+    }
+}
+
+fn no_socket(why: std::io::Error) -> ClipboardError {
+    ClipboardError::Failed(format!("no wake-up socket: {why}"))
+}
+
+fn no_server(why: impl std::fmt::Display) -> ClipboardError {
+    ClipboardError::Unavailable(format!("no X server: {why}"))
+}
+
+/// The socket of the display named `name` (`DISPLAY` when none), its screen and what to show it: as x11rb's own `connect` finds them.
+fn reach(name: Option<&str>) -> Result<(DefaultStream, usize, Auth), ClipboardError> {
+    let parsed = parse_display(name).map_err(no_server)?;
+    let mut failed = None;
+    for address in parsed.connect_instruction() {
+        match DefaultStream::connect(&address) {
+            Ok((socket, (family, peer))) => {
+                // No cookie found is a connection tried without one.
+                let auth = get_auth(family, &peer, parsed.display).unwrap_or(None).unwrap_or_default();
+                return Ok((socket, parsed.screen.into(), auth));
+            }
+            Err(why) => failed = Some(why),
+        }
+    }
+    Err(failed.map_or_else(|| no_server("no address of the display"), no_server))
+}
+
+/// The event as the protocol knows it, if it is one of those.
+fn translate(event: ServerEvent) -> Option<Event> {
+    Some(match event {
+        ServerEvent::SelectionRequest(e) => {
+            Event::SelectionRequest(Request { requestor: e.requestor, selection: e.selection, target: e.target, property: e.property, time: e.time })
+        }
+        ServerEvent::SelectionClear(e) => Event::SelectionClear { selection: e.selection, time: e.time },
+        ServerEvent::SelectionNotify(e) => {
+            Event::SelectionNotify { requestor: e.requestor, selection: e.selection, target: e.target, property: e.property, time: e.time }
+        }
+        ServerEvent::PropertyNotify(e) => {
+            Event::PropertyNotify { window: e.window, property: e.atom, time: e.time, deleted: e.state == PropertyState::DELETE }
+        }
+        ServerEvent::DestroyNotify(e) => Event::DestroyNotify { window: e.window },
+        // The errors of requests about other clients' windows that are gone come here when not checked: each request here is checked.
+        _ => return None,
+    })
+}
+

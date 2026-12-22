@@ -324,6 +324,10 @@ pub struct Limits {
     pub threads: usize,
 }
 
+impl Limits {
+    /// The limits of the manifest's tree: the container's, with the item limit the smaller of the two.
+    pub(crate) fn manifest_xml(&self) -> diacraft_container::XmlLimits {
+        diacraft_container::XmlLimits { max_nodes: self.container.xml.max_nodes.min(self.max_manifest_nodes), ..self.container.xml.clone() }
 impl Default for Limits {
     fn default() -> Self {
         Limits {
@@ -357,9 +361,5 @@ impl Default for Limits {
     }
 }
 
-impl Limits {
-    /// The limits of the manifest's tree: the container's, with the item limit the smaller of the two.
-    pub(crate) fn manifest_xml(&self) -> diacraft_container::XmlLimits {
-        diacraft_container::XmlLimits { max_nodes: self.container.xml.max_nodes.min(self.max_manifest_nodes), ..self.container.xml.clone() }
     }
 }

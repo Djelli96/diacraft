@@ -10,9 +10,6 @@ A themed page has an **embellishment level**. It says how much detail the theme 
 This is not the **Embellishments** stencil of ornaments in the [Shapes window](topic:shapes-window#embellishments).
 
 ## In the window
-
-1. Open the menu of the [Variants](ctl:ThemeVariantsGallery) gallery with the arrow at its end.
-2. Choose [Embellishment](ctl:EmbellishmentGallery).
 3. Click **Automatic**, **Low**, **Medium** or **High**.
 
 The page's level is marked. The entry is greyed while the page has no theme.
@@ -24,12 +21,6 @@ The page's level is marked. The entry is greyed while the page has no theme.
 The command is one step, and [Undo](cmd:edit.undo) takes it back. A page that already has the level is not changed.
 
 ## Which shapes change
-
-Only a shape whose own formulas read the level looks different. Among DiaCraft's stencils, these are the classifier shapes of UML Class, such as Class, Interface and Enumeration:
-
-- **Low** paints the body and the template parameter box white, dashes the box's outline and draws a heavier separator.
-- **High** darkens the header band and draws a thinner separator.
-
 Other shapes keep their look. A shape that holds a level of its own keeps it.
 
 ## In a saved drawing

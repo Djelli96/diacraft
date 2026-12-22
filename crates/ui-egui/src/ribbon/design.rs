@@ -51,13 +51,6 @@ const VARIANTS_WIDTH: f32 = 4.0 * MENU_TILE.x + 3.0 * 6.0 + 16.0;
 
 /// How many tiles a strip shows: the Themes strip three, the Variants strip the four variants, and either one in a narrow window.
 pub const fn strip_tiles(body: Body, compact: bool) -> usize {
-    match (body, compact) {
-        (_, true) => 1,
-        (Body::Variants, false) => 4,
-        _ => 3,
-    }
-}
-
 /// The colours a tile is drawn in.
 #[derive(Clone, Copy, Debug)]
 struct Look {
@@ -95,11 +88,6 @@ pub(super) struct SchemeEntry {
     pub(super) id: String,
     pub(super) name: String,
     pub(super) number: u32,
-}
-
-fn parse_scheme(s: &Value) -> Option<SchemeEntry> {
-    let number = u32::try_from(s.get("number")?.as_u64()?).ok()?;
-    Some(SchemeEntry { id: s.get("id")?.as_str()?.to_owned(), name: s.get("name")?.as_str()?.to_owned(), number })
 }
 
 /// What the Design tab shows of the page on view.
@@ -141,57 +129,22 @@ pub struct DesignState {
     pub(crate) picked_set: Option<String>,
 }
 
-fn colour(v: &Value) -> Option<Rgb> {
-    v.as_str().and_then(Rgb::parse)
+/// A tile to draw: the theme's ground, ink and accents in a small "Aa" over two overlapping shapes and a row of the six accents.
+struct Tile<'a> {
+    /// The element's name, for tests and agents.
+    element: String,
+    /// The label assistive technology and the tooltip give.
+    label: &'a str,
+    look: Look,
+    /// Whether it stands for what the page has now.
+    current: bool,
+    enabled: bool,
+    /// Why it is quiet, for its tooltip.
+    why_quiet: &'static str,
+    /// What the page shows while the tile is under the pointer (`theme_preview.rs`).
+    preview: Option<PreviewRequest>,
 }
 
-/// Six colours of a JSON list of hex colours (a variant lists a seventh, which a tile does not draw).
-fn six(list: &Value) -> Option<[Rgb; 6]> {
-    let mut out = [Rgb(0, 0, 0); 6];
-    let items = list.as_array()?;
-    if items.len() < 6 {
-        return None;
-    }
-    for (slot, v) in out.iter_mut().zip(items) {
-        *slot = colour(v)?;
-    }
-    Some(out)
-}
-
-fn parse_theme(t: &Value) -> Option<ThemeTile> {
-    let c = t.get("colours")?;
-    let ground = c.get("background").and_then(colour).or_else(|| c.get("light1").and_then(colour))?;
-    let look = Look { ground, ink: c.get("dark1").and_then(colour)?, accents: six(c.get("accents")?)? };
-    let variants = t.get("variants")?.as_array()?.iter().filter_map(|v| six(v.get("colours")?)).collect();
-    Some(ThemeTile { id: t.get("id")?.as_str()?.to_owned(), name: t.get("name")?.as_str()?.to_owned(), look, variants })
-}
-
-/// A colour set of `theme.list`, whose four colour variants are the ones a page that has it shows: its light background and the text on it, its six
-/// accents, and the six colours of each variant.
-fn parse_set(s: &Value) -> Option<ThemeTile> {
-    let c = s.get("colours")?;
-    let look =
-        Look { ground: c.get("light_background").and_then(colour)?, ink: c.get("text_on_light").and_then(colour)?, accents: six(c.get("accents")?)? };
-    let variants = s.get("variants")?.as_array()?.iter().filter_map(|v| six(v.get("colours")?)).collect();
-    Some(ThemeTile { id: s.get("id")?.as_str()?.to_owned(), name: s.get("name")?.as_str()?.to_owned(), look, variants })
-}
-
-/// A custom set of `theme.list`.
-fn parse_custom(s: &Value) -> Option<CustomTile> {
-    let c = s.get("colours")?;
-    let name = s.get("name")?.as_str()?;
-    Some(CustomTile {
-        label: diacraft_engine::shown(name, diacraft_engine::theme::MAX_SET_NAME_CHARS),
-        name: name.to_owned(),
-        accents: six(c.get("accents")?)?,
-        dark: c.get("dark").and_then(colour)?,
-        light: c.get("light").and_then(colour)?,
-        background: c.get("background").and_then(colour)?,
-    })
-}
-
-fn theme_named<'a>(list: &'a [ThemeTile], id: &str) -> Option<&'a ThemeTile> {
-    list.iter().find(|t| t.id == id)
 }
 
 impl DesignState {
@@ -202,15 +155,6 @@ impl DesignState {
             .as_deref()
             .and_then(|id| theme_named(self.color_sets.as_slice(), id))
             .or_else(|| theme_named(self.themes.as_slice(), &self.page_theme))
-    }
-}
-
-/// The name `connector.style` gives a choice.
-fn style_word(choice: StyleChoice) -> &'static str {
-    match choice {
-        StyleChoice::RightAngle => "right_angle",
-        StyleChoice::Straight => "straight",
-        StyleChoice::Curved => "curved",
     }
 }
 
@@ -364,6 +308,78 @@ impl DiacraftApp {
     }
 }
 
+    match (body, compact) {
+        (_, true) => 1,
+        (Body::Variants, false) => 4,
+        _ => 3,
+    }
+}
+
+fn parse_scheme(s: &Value) -> Option<SchemeEntry> {
+    let number = u32::try_from(s.get("number")?.as_u64()?).ok()?;
+    Some(SchemeEntry { id: s.get("id")?.as_str()?.to_owned(), name: s.get("name")?.as_str()?.to_owned(), number })
+}
+
+fn colour(v: &Value) -> Option<Rgb> {
+    v.as_str().and_then(Rgb::parse)
+}
+
+/// Six colours of a JSON list of hex colours (a variant lists a seventh, which a tile does not draw).
+fn six(list: &Value) -> Option<[Rgb; 6]> {
+    let mut out = [Rgb(0, 0, 0); 6];
+    let items = list.as_array()?;
+    if items.len() < 6 {
+        return None;
+    }
+    for (slot, v) in out.iter_mut().zip(items) {
+        *slot = colour(v)?;
+    }
+    Some(out)
+}
+
+fn parse_theme(t: &Value) -> Option<ThemeTile> {
+    let c = t.get("colours")?;
+    let ground = c.get("background").and_then(colour).or_else(|| c.get("light1").and_then(colour))?;
+    let look = Look { ground, ink: c.get("dark1").and_then(colour)?, accents: six(c.get("accents")?)? };
+    let variants = t.get("variants")?.as_array()?.iter().filter_map(|v| six(v.get("colours")?)).collect();
+    Some(ThemeTile { id: t.get("id")?.as_str()?.to_owned(), name: t.get("name")?.as_str()?.to_owned(), look, variants })
+}
+
+/// A colour set of `theme.list`, whose four colour variants are the ones a page that has it shows: its light background and the text on it, its six
+/// accents, and the six colours of each variant.
+fn parse_set(s: &Value) -> Option<ThemeTile> {
+    let c = s.get("colours")?;
+    let look =
+        Look { ground: c.get("light_background").and_then(colour)?, ink: c.get("text_on_light").and_then(colour)?, accents: six(c.get("accents")?)? };
+    let variants = s.get("variants")?.as_array()?.iter().filter_map(|v| six(v.get("colours")?)).collect();
+    Some(ThemeTile { id: s.get("id")?.as_str()?.to_owned(), name: s.get("name")?.as_str()?.to_owned(), look, variants })
+}
+
+/// A custom set of `theme.list`.
+fn parse_custom(s: &Value) -> Option<CustomTile> {
+    let c = s.get("colours")?;
+    let name = s.get("name")?.as_str()?;
+    Some(CustomTile {
+        label: diacraft_engine::shown(name, diacraft_engine::theme::MAX_SET_NAME_CHARS),
+        name: name.to_owned(),
+        accents: six(c.get("accents")?)?,
+        dark: c.get("dark").and_then(colour)?,
+        light: c.get("light").and_then(colour)?,
+        background: c.get("background").and_then(colour)?,
+    })
+}
+
+fn theme_named<'a>(list: &'a [ThemeTile], id: &str) -> Option<&'a ThemeTile> {
+    list.iter().find(|t| t.id == id)
+/// The name `connector.style` gives a choice.
+fn style_word(choice: StyleChoice) -> &'static str {
+    match choice {
+        StyleChoice::RightAngle => "right_angle",
+        StyleChoice::Straight => "straight",
+        StyleChoice::Curved => "curved",
+    }
+}
+
 // ---- tiles -----------------------------------------------------------------------------------------------------------------------------------
 
 /// What the page shows while the tile of theme `id` is under the pointer: the theme with its first variant, and **nothing** when the page has that theme and variant already (a press
@@ -371,22 +387,6 @@ impl DiacraftApp {
 fn theme_preview_of(app: &DiacraftApp, id: &str) -> Option<PreviewRequest> {
     let d = &app.ui.design;
     (!(d.page_theme == id && d.colours == 0 && d.styles == 0)).then(|| PreviewRequest::Theme { id: id.to_owned(), variant: 0 })
-}
-
-/// A tile to draw: the theme's ground, ink and accents in a small "Aa" over two overlapping shapes and a row of the six accents.
-struct Tile<'a> {
-    /// The element's name, for tests and agents.
-    element: String,
-    /// The label assistive technology and the tooltip give.
-    label: &'a str,
-    look: Look,
-    /// Whether it stands for what the page has now.
-    current: bool,
-    enabled: bool,
-    /// Why it is quiet, for its tooltip.
-    why_quiet: &'static str,
-    /// What the page shows while the tile is under the pointer (`theme_preview.rs`).
-    preview: Option<PreviewRequest>,
 }
 
 /// Draws `tile` in `rect`, senses a press on it, and says whether it was pressed. The colours are the theme's own (document colours); the outline,
@@ -732,19 +732,4 @@ pub(super) fn body_width(body: Body) -> f32 {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    #[test]
-    fn a_set_of_the_drawing_is_drawn_by_a_cut_and_escaped_name_and_commanded_by_its_own() {
-        // A drawing from elsewhere may hold a name of any length with any characters.
-        let name = format!("Harbour\n{}", "q".repeat(100_000));
-        let set = json!({"name": name, "colours": {"accents": ["#111111", "#222222", "#333333", "#444444", "#555555", "#666666"], "dark": "#000000", "light": "#ffffff", "background": "#f0f0f0"}});
-        let tile = parse_custom(&set).unwrap();
-        assert_eq!(tile.name, name, "commands take the name as it is");
-        assert!(tile.label.chars().count() <= diacraft_engine::theme::MAX_SET_NAME_CHARS + 1, "{}", tile.label.chars().count());
-        assert!(!tile.label.contains('\n') && tile.label.starts_with("Harbour"), "{:?}", tile.label);
-        // A set with a colour missing is no row.
-        let broken = json!({"name": "Quay", "colours": {"accents": ["#111111"], "dark": "#000000", "light": "#ffffff", "background": "#f0f0f0"}});
-        assert!(parse_custom(&broken).is_none());
-    }
 }

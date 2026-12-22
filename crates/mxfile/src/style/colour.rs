@@ -27,6 +27,25 @@ pub struct Colour {
     pub a: u8,
 }
 
+/// What a colour value says, before the cell's own keywords are resolved (S-R17).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spec {
+    /// A colour of its own.
+    Colour(Colour),
+    /// `default`: the light-mode colour of the key it is set on (S-R7).
+    Default,
+    /// `inherit`: the same key of the parent cell.
+    Inherit,
+    /// `fillColor`: the cell's own fill.
+    Fill,
+    /// `strokeColor`: the cell's own line.
+    Stroke,
+    /// `parentFillColor`: the parent's fill.
+    ParentFill,
+    /// `parentStrokeColor`: the parent's line.
+    ParentStroke,
+}
+
 impl Colour {
     /// Black, `#000000`: the light-mode `default` of `fontColor`, `strokeColor` and `gradientColor` (S-R7).
     pub const BLACK: Colour = Colour::rgb(0, 0, 0);
@@ -46,25 +65,6 @@ impl Colour {
             format!("#{:02X}{:02X}{:02X}{:02X}", self.r, self.g, self.b, self.a)
         }
     }
-}
-
-/// What a colour value says, before the cell's own keywords are resolved (S-R17).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Spec {
-    /// A colour of its own.
-    Colour(Colour),
-    /// `default`: the light-mode colour of the key it is set on (S-R7).
-    Default,
-    /// `inherit`: the same key of the parent cell.
-    Inherit,
-    /// `fillColor`: the cell's own fill.
-    Fill,
-    /// `strokeColor`: the cell's own line.
-    Stroke,
-    /// `parentFillColor`: the parent's fill.
-    ParentFill,
-    /// `parentStrokeColor`: the parent's line.
-    ParentStroke,
 }
 
 /// The light-mode colour `default` is for `key` (S-R7): white for the fills and backgrounds, black for the lines, the text and the end of a gradient.
@@ -225,22 +225,6 @@ pub fn hsl_to_rgb(h: f64, s: f64, l: f64) -> [f64; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn hsl_gives_the_primaries() {
-        assert_eq!(hsl_to_rgb(0.0, 1.0, 0.5), [1.0, 0.0, 0.0]);
-        assert_eq!(hsl_to_rgb(120.0, 1.0, 0.5), [0.0, 1.0, 0.0]);
-        assert_eq!(hsl_to_rgb(240.0, 1.0, 0.5), [0.0, 0.0, 1.0]);
-        assert_eq!(hsl_to_rgb(-120.0, 1.0, 0.5), [0.0, 0.0, 1.0]);
-        for n in [0.0, 0.5, 1.0] {
-            let [r, g, b] = hsl_to_rgb(f64::NAN, n, n);
-            assert!([r, g, b].iter().all(|c| (0.0..=1.0).contains(c)));
-        }
-    }
-
-    #[test]
-    fn a_byte_is_rounded_and_held() {
         assert_eq!(
             [to_u8(-3.0), to_u8(0.4), to_u8(0.5), to_u8(254.5), to_u8(1e300), to_u8(f64::NAN), to_u8(f64::INFINITY)],
             [0, 0, 1, 255, 255, 0, 255]

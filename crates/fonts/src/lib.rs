@@ -62,12 +62,6 @@ pub(crate) static DEJAVU_SANS_FACES: [&[u8]; 2] =
     [include_bytes!("../faces/dejavu/DejaVuSans.ttf"), include_bytes!("../faces/dejavu/DejaVuSans-Bold.ttf")];
 
 /// Is `face` one of the two DejaVu Sans faces every build carries ([`DEJAVU_SANS_FAMILY`]), and not a face of that name the machine has?
-/// The window takes its interface faces and its faces for Arabic and Hebrew from the machine alone (`ui-egui/src/fonts.rs`), as it did
-/// before the faces were carried: the carried ones are for a drawing's words.
-pub fn is_carried_dejavu_sans(face: &Face) -> bool {
-    let data = face.data();
-    DEJAVU_SANS_FACES.iter().any(|bytes| bytes.as_ptr() == data.as_ptr() && bytes.len() == data.len())
-}
 
 /// A face from the optional craft-fonts build input (empty unless `CRAFT_FONTS_DIR` was set when building: see `build.rs`).
 pub(crate) struct CraftFont {
@@ -82,6 +76,12 @@ include!(concat!(env!("OUT_DIR"), "/craft_fonts.rs"));
 // `HANDWRITING_FACE`: the handwriting face's bytes, or none on `wasm32` (see `build.rs`).
 include!(concat!(env!("OUT_DIR"), "/handwriting.rs"));
 
+/// The window takes its interface faces and its faces for Arabic and Hebrew from the machine alone (`ui-egui/src/fonts.rs`), as it did
+/// before the faces were carried: the carried ones are for a drawing's words.
+pub fn is_carried_dejavu_sans(face: &Face) -> bool {
+    let data = face.data();
+    DEJAVU_SANS_FACES.iter().any(|bytes| bytes.as_ptr() == data.as_ptr() && bytes.len() == data.len())
+}
 /// How many faces the build embedded from craft-fonts: 0 unless `CRAFT_FONTS_DIR` was set when this crate was built.
 pub fn craft_font_count() -> usize {
     CRAFT_FONTS.len()

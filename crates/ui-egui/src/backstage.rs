@@ -34,6 +34,28 @@ const MIN_ENTRY_H: f32 = 52.0;
 
 /// The name of the tile that makes an empty drawing.
 pub const BLANK_TILE: &str = "Blank drawing";
+const TOP: &[Entry] = &[
+    Entry { label: "Home", key: "H", icon: Icon::of(Base::Page), page: Some(BackstagePage::Home), act: Act::Nothing },
+    Entry { label: "New", key: "N", icon: Icon::of(Base::Page).with(Badge::Plus), page: Some(BackstagePage::New), act: Act::Nothing },
+    Entry { label: "Open", key: "O", icon: Icon::of(Base::FolderOpen), page: Some(BackstagePage::Open), act: Act::Open },
+    // The drawing's properties, after Open and before Save, with the reference's key I.
+    Entry { label: "Info", key: "I", icon: Icon::of(Base::Table), page: Some(BackstagePage::Info), act: Act::Nothing },
+    Entry { label: "Save", key: "S", icon: Icon::of(Base::Save), page: None, act: Act::Save },
+    Entry { label: "Save As", key: "A", icon: Icon::of(Base::Save).with(Badge::Plus), page: None, act: Act::SaveAs },
+    Entry { label: "Print", key: "P", icon: Icon::of(Base::Printer), page: Some(BackstagePage::Print), act: Act::Nothing },
+    Entry { label: "Export", key: "E", icon: Icon::of(Base::Picture).with(Badge::Arrow), page: None, act: Act::Export },
+    // No KeyTip: the entry is DiaCraft's own, and no spec row gives it a letter.
+    #[cfg(not(target_arch = "wasm32"))]
+    Entry { label: "Recover", key: "", icon: Icon::of(Base::Page), page: None, act: Act::Recover },
+];
+
+const BOTTOM: [Entry; 4] = [
+    Entry { label: "Account", key: "D", icon: Icon::of(Base::Person), page: None, act: Act::Nothing },
+    Entry { label: "About", key: "B", icon: Icon::of(Base::Help), page: None, act: Act::About },
+    // No KeyTip: the reference's File view has such an entry and the letter it takes there is not known.
+    Entry { label: "Feedback", key: "", icon: Icon::of(Base::Bubble), page: None, act: Act::Feedback },
+    Entry { label: "Options", key: "T", icon: Icon::of(Base::Gear), page: None, act: Act::Options },
+];
 
 /// What an entry of the rail does when it is not a page.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -67,52 +89,6 @@ struct Entry {
     /// The page it opens; `None`: it opens none.
     page: Option<BackstagePage>,
     act: Act,
-}
-
-const TOP: &[Entry] = &[
-    Entry { label: "Home", key: "H", icon: Icon::of(Base::Page), page: Some(BackstagePage::Home), act: Act::Nothing },
-    Entry { label: "New", key: "N", icon: Icon::of(Base::Page).with(Badge::Plus), page: Some(BackstagePage::New), act: Act::Nothing },
-    Entry { label: "Open", key: "O", icon: Icon::of(Base::FolderOpen), page: Some(BackstagePage::Open), act: Act::Open },
-    // The drawing's properties, after Open and before Save, with the reference's key I.
-    Entry { label: "Info", key: "I", icon: Icon::of(Base::Table), page: Some(BackstagePage::Info), act: Act::Nothing },
-    Entry { label: "Save", key: "S", icon: Icon::of(Base::Save), page: None, act: Act::Save },
-    Entry { label: "Save As", key: "A", icon: Icon::of(Base::Save).with(Badge::Plus), page: None, act: Act::SaveAs },
-    Entry { label: "Print", key: "P", icon: Icon::of(Base::Printer), page: Some(BackstagePage::Print), act: Act::Nothing },
-    Entry { label: "Export", key: "E", icon: Icon::of(Base::Picture).with(Badge::Arrow), page: None, act: Act::Export },
-    // No KeyTip: the entry is DiaCraft's own, and no spec row gives it a letter.
-    #[cfg(not(target_arch = "wasm32"))]
-    Entry { label: "Recover", key: "", icon: Icon::of(Base::Page), page: None, act: Act::Recover },
-];
-
-const BOTTOM: [Entry; 4] = [
-    Entry { label: "Account", key: "D", icon: Icon::of(Base::Person), page: None, act: Act::Nothing },
-    Entry { label: "About", key: "B", icon: Icon::of(Base::Help), page: None, act: Act::About },
-    // No KeyTip: the reference's File view has such an entry and the letter it takes there is not known.
-    Entry { label: "Feedback", key: "", icon: Icon::of(Base::Bubble), page: None, act: Act::Feedback },
-    Entry { label: "Options", key: "T", icon: Icon::of(Base::Gear), page: None, act: Act::Options },
-];
-
-/// The command an entry of the rail runs, which its tip describes and whose key its title says.
-fn command_of(entry: Entry) -> Option<&'static str> {
-    match (entry.act, entry.page) {
-        (Act::Open, _) => Some("window.openView"),
-        (_, Some(BackstagePage::New)) => Some("file.new"),
-        (_, Some(BackstagePage::Print)) => Some("print.start"),
-        (_, Some(BackstagePage::Info)) => Some("document.properties"),
-        (Act::Save, _) => Some("file.save"),
-        (Act::SaveAs, _) => Some("file.save_as"),
-        (Act::Export, _) => Some("file.export"),
-        (Act::About, _) => Some("app.about"),
-        (Act::Options, _) => Some("window.options"),
-        #[cfg(not(target_arch = "wasm32"))]
-        (Act::Recover, _) => Some("window.recover"),
-        _ => None,
-    }
-}
-
-/// The rail's entries and the KeyTip of each, in the rail's order.
-pub(crate) fn rail_keys() -> Vec<(&'static str, &'static str)> {
-    TOP.iter().chain(BOTTOM.iter()).map(|entry| (entry.label, entry.key)).collect()
 }
 
 impl DiacraftApp {
@@ -412,4 +388,28 @@ impl DiacraftApp {
             }
         });
     }
+
+/// The command an entry of the rail runs, which its tip describes and whose key its title says.
+fn command_of(entry: Entry) -> Option<&'static str> {
+    match (entry.act, entry.page) {
+        (Act::Open, _) => Some("window.openView"),
+        (_, Some(BackstagePage::New)) => Some("file.new"),
+        (_, Some(BackstagePage::Print)) => Some("print.start"),
+        (_, Some(BackstagePage::Info)) => Some("document.properties"),
+        (Act::Save, _) => Some("file.save"),
+        (Act::SaveAs, _) => Some("file.save_as"),
+        (Act::Export, _) => Some("file.export"),
+        (Act::About, _) => Some("app.about"),
+        (Act::Options, _) => Some("window.options"),
+        #[cfg(not(target_arch = "wasm32"))]
+        (Act::Recover, _) => Some("window.recover"),
+        _ => None,
+    }
+}
+
+/// The rail's entries and the KeyTip of each, in the rail's order.
+pub(crate) fn rail_keys() -> Vec<(&'static str, &'static str)> {
+    TOP.iter().chain(BOTTOM.iter()).map(|entry| (entry.label, entry.key)).collect()
+}
+
 }

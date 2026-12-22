@@ -96,13 +96,34 @@ pub(super) static HANDLERS: &[Handler] = &[
 pub(super) static MAKERS: &[Maker] =
     &[org::TO_EXECUTIVE, org::TO_MANAGER, org::TO_POSITION, org::TO_ASSISTANT, org::TO_CONSULTANT, org::TO_VACANCY, org::TO_STAFF];
 
-/// What one master declares: the rows of its menu that have an effect, and the dialog of its drop.
-type Declaration = (Vec<RowBehaviour>, Option<Dialog>);
+/// The declarations of the index, read once: only the masters that declare something are held.
+static DECLARED: LazyLock<HashMap<&'static str, Declaration>> = LazyLock::new(|| {
+    let mut lists = Lists::default();
+    let mut declared = HashMap::new();
+    for master in index::records().unwrap_or_default().iter().flat_map(|stencil| stencil.masters.iter()) {
+        if master.actions.is_empty() && master.on_drop.is_none() {
+            continue;
+        }
+        let rows = master.actions.iter().filter_map(|action| {
+            let Some(behaviour) = behaviour(&action.does, &mut lists) else {
+                log::warn!("the row {} of {} names a handler the program does not hold", action.row, master.id);
+                return None;
+            };
+            Some(RowBehaviour { row: &action.row, behaviour, formula: action.formula.as_deref() })
+        });
+        let rows: Vec<RowBehaviour> = rows.collect();
+        let on_drop = master.on_drop.as_ref().map(|opens| dialog(opens, &mut lists));
+        declared.entry(master.id.as_str()).or_insert((rows, on_drop));
+    }
+    declared
+});
 
 /// The row lists of the Shape Data dialogs, each held once for the life of the program (the index says which, and it says no more of them than it holds).
 #[derive(Default)]
 struct Lists(HashSet<&'static [&'static str]>);
 
+/// What one master declares: the rows of its menu that have an effect, and the dialog of its drop.
+type Declaration = (Vec<RowBehaviour>, Option<Dialog>);
 impl Lists {
     fn held(&mut self, rows: &'static [String]) -> &'static [&'static str] {
         let named: Vec<&'static str> = rows.iter().map(String::as_str).collect();
@@ -153,27 +174,6 @@ fn behaviour(does: &'static index::Does, lists: &mut Lists) -> Option<Behaviour>
     })
 }
 
-/// The declarations of the index, read once: only the masters that declare something are held.
-static DECLARED: LazyLock<HashMap<&'static str, Declaration>> = LazyLock::new(|| {
-    let mut lists = Lists::default();
-    let mut declared = HashMap::new();
-    for master in index::records().unwrap_or_default().iter().flat_map(|stencil| stencil.masters.iter()) {
-        if master.actions.is_empty() && master.on_drop.is_none() {
-            continue;
-        }
-        let rows = master.actions.iter().filter_map(|action| {
-            let Some(behaviour) = behaviour(&action.does, &mut lists) else {
-                log::warn!("the row {} of {} names a handler the program does not hold", action.row, master.id);
-                return None;
-            };
-            Some(RowBehaviour { row: &action.row, behaviour, formula: action.formula.as_deref() })
-        });
-        let rows: Vec<RowBehaviour> = rows.collect();
-        let on_drop = master.on_drop.as_ref().map(|opens| dialog(opens, &mut lists));
-        declared.entry(master.id.as_str()).or_insert((rows, on_drop));
-    }
-    declared
-});
 
 /// What the family's catalogue declares of `spec`, where the catalogue has no index: the rows of its menu that have an effect (`ActionRow::does`, each with the `Action` formula the
 /// master writes in the row) and the dialog of its drop (`Catalog::on_drop`).

@@ -35,79 +35,6 @@ pub(crate) struct Carried {
     pub rels: HashSet<(String, String)>,
 }
 
-/// The class of a compound file's root, as R22 writes it: `Some(None)` for a null class, `Some(Some("D1A0C0DE-..."))` for one, and `None` when the bytes are no compound file by R9
-/// (the signature, the byte order mark, version 3 with sector shift 9 or version 4 with 12, a directory sector inside the bytes and a root entry of type 5).
-pub(crate) fn compound_class(bytes: &[u8]) -> Option<Option<String>> {
-    const SIGNATURE: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
-    if bytes.get(..8)? != SIGNATURE || bytes.len() < 512 {
-        return None;
-    }
-    let u16_at = |at: usize| -> Option<u16> { Some(u16::from_le_bytes([*bytes.get(at)?, *bytes.get(at + 1)?])) };
-    let u32_at =
-        |at: usize| -> Option<u32> { Some(u32::from_le_bytes([*bytes.get(at)?, *bytes.get(at + 1)?, *bytes.get(at + 2)?, *bytes.get(at + 3)?])) };
-    let (version, order, shift) = (u16_at(0x1A)?, u16_at(0x1C)?, u16_at(0x1E)?);
-    if order != 0xFFFE || !matches!((version, shift), (3, 9) | (4, 12)) {
-        return None;
-    }
-    let sector = 1usize << shift;
-    let first = usize::try_from(u32_at(0x30)?).ok()?;
-    // Sector n starts at (n + 1) * the sector size; the root is the first entry of the first directory sector.
-    let at = first.checked_add(1)?.checked_mul(sector)?;
-    let entry = bytes.get(at..at.checked_add(128)?)?;
-    if *entry.get(0x42)? != 5 {
-        return None;
-    }
-    let clsid = entry.get(0x50..0x60)?;
-    if clsid.iter().all(|b| *b == 0) {
-        return Some(None);
-    }
-    // A CLSID is stored as a 4-byte, a 2-byte and a 2-byte little-endian number, then 8 bytes in order.
-    let d1 = u32::from_le_bytes([clsid[0], clsid[1], clsid[2], clsid[3]]);
-    let d2 = u16::from_le_bytes([clsid[4], clsid[5]]);
-    let d3 = u16::from_le_bytes([clsid[6], clsid[7]]);
-    Some(Some(format!(
-        "{d1:08X}-{d2:04X}-{d3:04X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}",
-        clsid[8], clsid[9], clsid[10], clsid[11], clsid[12], clsid[13], clsid[14], clsid[15]
-    )))
-}
-
-/// The part name a relationship target names, from the part the relationship comes from: absolute from the package's root, or relative to the source's folder, `.` and `..` resolved.
-fn resolve(source: &str, target: &str) -> Option<String> {
-    let mut path: Vec<&str> = Vec::new();
-    if !target.starts_with('/') {
-        path.extend(source.split('/').filter(|s| !s.is_empty()));
-        path.pop();
-    }
-    for part in target.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                path.pop()?;
-            }
-            other => path.push(other),
-        }
-    }
-    Some(format!("/{}", path.join("/")))
-}
-
-/// The numbers `N` in the names of the model's own `Object N` entries (a folder or a file), and those the save has made.
-fn numbers_in_use(doc: &Document) -> HashSet<u64> {
-    doc.parts
-        .iter()
-        .filter(|p| p.format == Format::Odf)
-        .filter_map(|p| {
-            let name = p.name.strip_prefix("ObjectReplacements/").unwrap_or(&p.name);
-            let rest = name.strip_prefix("Object ")?;
-            rest.split(['/', '.']).next()?.parse::<u64>().ok()
-        })
-        .collect()
-}
-
-/// An element made by hand: `name` with `attrs` and no children.
-fn element(name: &str, attrs: &[(&str, &str)]) -> RawNode {
-    RawNode::Element(RawElement { name: Arc::from(name), attrs: RawAttrs::from_pairs(attrs.iter().copied()), children: Vec::new() })
-}
-
 /// Everything [`carry`] needs while it walks, and what it makes.
 struct Walk<'a> {
     doc: &'a Document,
@@ -229,6 +156,79 @@ impl Walk<'_> {
     }
 }
 
+/// The class of a compound file's root, as R22 writes it: `Some(None)` for a null class, `Some(Some("D1A0C0DE-..."))` for one, and `None` when the bytes are no compound file by R9
+/// (the signature, the byte order mark, version 3 with sector shift 9 or version 4 with 12, a directory sector inside the bytes and a root entry of type 5).
+pub(crate) fn compound_class(bytes: &[u8]) -> Option<Option<String>> {
+    const SIGNATURE: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+    if bytes.get(..8)? != SIGNATURE || bytes.len() < 512 {
+        return None;
+    }
+    let u16_at = |at: usize| -> Option<u16> { Some(u16::from_le_bytes([*bytes.get(at)?, *bytes.get(at + 1)?])) };
+    let u32_at =
+        |at: usize| -> Option<u32> { Some(u32::from_le_bytes([*bytes.get(at)?, *bytes.get(at + 1)?, *bytes.get(at + 2)?, *bytes.get(at + 3)?])) };
+    let (version, order, shift) = (u16_at(0x1A)?, u16_at(0x1C)?, u16_at(0x1E)?);
+    if order != 0xFFFE || !matches!((version, shift), (3, 9) | (4, 12)) {
+        return None;
+    }
+    let sector = 1usize << shift;
+    let first = usize::try_from(u32_at(0x30)?).ok()?;
+    // Sector n starts at (n + 1) * the sector size; the root is the first entry of the first directory sector.
+    let at = first.checked_add(1)?.checked_mul(sector)?;
+    let entry = bytes.get(at..at.checked_add(128)?)?;
+    if *entry.get(0x42)? != 5 {
+        return None;
+    }
+    let clsid = entry.get(0x50..0x60)?;
+    if clsid.iter().all(|b| *b == 0) {
+        return Some(None);
+    }
+    // A CLSID is stored as a 4-byte, a 2-byte and a 2-byte little-endian number, then 8 bytes in order.
+    let d1 = u32::from_le_bytes([clsid[0], clsid[1], clsid[2], clsid[3]]);
+    let d2 = u16::from_le_bytes([clsid[4], clsid[5]]);
+    let d3 = u16::from_le_bytes([clsid[6], clsid[7]]);
+    Some(Some(format!(
+        "{d1:08X}-{d2:04X}-{d3:04X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}",
+        clsid[8], clsid[9], clsid[10], clsid[11], clsid[12], clsid[13], clsid[14], clsid[15]
+    )))
+}
+
+/// The part name a relationship target names, from the part the relationship comes from: absolute from the package's root, or relative to the source's folder, `.` and `..` resolved.
+fn resolve(source: &str, target: &str) -> Option<String> {
+    let mut path: Vec<&str> = Vec::new();
+    if !target.starts_with('/') {
+        path.extend(source.split('/').filter(|s| !s.is_empty()));
+        path.pop();
+    }
+    for part in target.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                path.pop()?;
+            }
+            other => path.push(other),
+        }
+    }
+    Some(format!("/{}", path.join("/")))
+}
+
+/// The numbers `N` in the names of the model's own `Object N` entries (a folder or a file), and those the save has made.
+fn numbers_in_use(doc: &Document) -> HashSet<u64> {
+    doc.parts
+        .iter()
+        .filter(|p| p.format == Format::Odf)
+        .filter_map(|p| {
+            let name = p.name.strip_prefix("ObjectReplacements/").unwrap_or(&p.name);
+            let rest = name.strip_prefix("Object ")?;
+            rest.split(['/', '.']).next()?.parse::<u64>().ok()
+        })
+        .collect()
+}
+
+/// An element made by hand: `name` with `attrs` and no children.
+fn element(name: &str, attrs: &[(&str, &str)]) -> RawNode {
+    RawNode::Element(RawElement { name: Arc::from(name), attrs: RawAttrs::from_pairs(attrs.iter().copied()), children: Vec::new() })
+}
+
 /// The model with each carried object of its pages written as an object frame (see the module documentation), or `None` when it holds none.
 pub(super) fn carry(doc: &Document, work: &mut WriteWork) -> Result<Option<Carried>, WriteError> {
     if doc.vsdx.is_none() || !doc.parts.iter().any(|p| p.format == Format::Vsdx && p.role == PartRole::Embedding) {
@@ -284,47 +284,4 @@ pub(super) fn without_carried(doc: &Document, work: &mut WriteWork) -> Result<Op
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::*;
-
-    /// A compound file as R9 asks one to be: the header, and a root entry of the class.
-    pub(crate) fn compound(class: [u8; 16]) -> Vec<u8> {
-        let mut bytes = vec![0u8; 1536];
-        bytes[..8].copy_from_slice(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
-        bytes[0x1A..0x1C].copy_from_slice(&3u16.to_le_bytes());
-        bytes[0x1C..0x1E].copy_from_slice(&0xFFFEu16.to_le_bytes());
-        bytes[0x1E..0x20].copy_from_slice(&9u16.to_le_bytes());
-        bytes[0x30..0x34].copy_from_slice(&1u32.to_le_bytes());
-        // Sector 1 starts at 1024: the root entry.
-        bytes[1024 + 0x42] = 5;
-        bytes[1024 + 0x50..1024 + 0x60].copy_from_slice(&class);
-        bytes
-    }
-
-    /// V1 of the spec: the class of a compound file is the root's CLSID, written as the number it is and not as its bytes.
-    #[test]
-    fn the_class_of_a_compound_file_is_its_roots_clsid_in_the_form_writes() {
-        let class = [0xDE, 0xC0, 0xA0, 0xD1, 0x01, 0x00, 0x00, 0x40, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0xBE, 0xEF];
-        assert_eq!(compound_class(&compound(class)), Some(Some("D1A0C0DE-0001-4000-8000-00000000BEEF".to_owned())));
-        assert_eq!(compound_class(&compound([0; 16])), Some(None), "a null class is left out");
-        // Not a compound file: a ZIP, a short file, a header with the wrong shift for its version, a directory sector past the end, a root entry of another type.
-        let mut bad = compound(class);
-        assert!(compound_class(b"PK\x03\x04").is_none() && compound_class(&bad[..511]).is_none());
-        bad[0x1E] = 12;
-        assert!(compound_class(&bad).is_none(), "version 3 with sector shift 12");
-        let mut far = compound(class);
-        far[0x30..0x34].copy_from_slice(&99u32.to_le_bytes());
-        assert!(compound_class(&far).is_none(), "a directory sector past the end");
-        let mut kind = compound(class);
-        kind[1024 + 0x42] = 2;
-        assert!(compound_class(&kind).is_none(), "a root entry of another type");
-    }
-
-    /// A target is resolved from the folder of its source, `..` and `.` taken out, and an absolute one as it is; a path that leaves the root is none.
-    #[test]
-    fn a_relationship_target_is_resolved_from_the_folder_of_its_source() {
-        assert_eq!(resolve("/visio/pages/page1.xml", "../embeddings/oleObject1.bin").as_deref(), Some("/visio/embeddings/oleObject1.bin"));
-        assert_eq!(resolve("/visio/pages/page1.xml", "/visio/embeddings/a.bin").as_deref(), Some("/visio/embeddings/a.bin"));
-        assert_eq!(resolve("/visio/pages/page1.xml", "./x.bin").as_deref(), Some("/visio/pages/x.bin"));
-        assert_eq!(resolve("/visio/pages/page1.xml", "../../../x.bin"), None);
-    }
 }

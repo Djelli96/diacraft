@@ -51,26 +51,13 @@ const PLUMBING: [&str; 27] = [
     "outgoing",
 ];
 
-/// The notes of an element, joined by a line end.
-pub(crate) struct Documentation {
     gathered: Gathered,
     is_first: bool,
 }
 
 impl Documentation {
     fn new() -> Documentation {
-        Documentation { gathered: Gathered::new(), is_first: true }
-    }
-
     fn add(&mut self, el: &El) {
-        if !self.is_first {
-            self.gathered.push("\n");
-        }
-        self.is_first = false;
-        self.gathered.push_text_of(el);
-    }
-}
-
 pub(crate) struct Reader<'a> {
     names: Names<'a>,
     /// The namespace the file's own elements are named in.
@@ -79,15 +66,6 @@ pub(crate) struct Reader<'a> {
     /// The ids more than one element holds.
     repeated: BTreeSet<&'a str>,
     waypoints: usize,
-}
-
-/// Whether the attribute `name` of `el` says yes, or `usual` when it says nothing that is one or the other.
-fn flag(el: &El, name: &str, usual: bool) -> bool {
-    match el.attr(name).map(str::trim) {
-        Some("true" | "1") => true,
-        Some("false" | "0") => false,
-        _ => usual,
-    }
 }
 
 impl<'a> Reader<'a> {
@@ -205,5 +183,14 @@ impl<'a> Reader<'a> {
         if crate::text::says_something(el) {
             self.raw.notes.add(class::EXPRESSION_NOT_KEPT, &if word.is_empty() { id.to_owned() } else { crate::notes::case(id, word) });
         }
+/// Whether the attribute `name` of `el` says yes, or `usual` when it says nothing that is one or the other.
+fn flag(el: &El, name: &str, usual: bool) -> bool {
+    match el.attr(name).map(str::trim) {
+        Some("true" | "1") => true,
+        Some("false" | "0") => false,
+        _ => usual,
+    }
+}
+
     }
 }

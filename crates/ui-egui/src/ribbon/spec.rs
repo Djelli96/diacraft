@@ -17,451 +17,83 @@ use super::line_ends::NAMES;
 use super::line_styles::{BEGIN_MARKER_ITEMS, DASH_STYLE_ITEMS, END_MARKER_ITEMS};
 use crate::i18n::{RIBBON, RIBBON_GROUP, RIBBON_TAB, ribbon_label_in};
 use crate::icons::{Badge, Base, Icon};
-
-/// What kind of control it is, which decides how it draws and what a press does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    /// Runs its command.
-    Button,
-    /// Opens a menu of [`Ctl::items`].
-    Menu,
-    /// Runs its command, with a separate arrow that opens the menu.
-    Split,
-    /// A check box: its command toggles.
-    Check,
-    /// A box with a drop-down arrow (a font, a size).
-    Combo,
-    /// A strip of tiles with a drop-down arrow at its end.
-    Gallery,
-    /// The name over a group of rows of a menu: it does nothing, takes no focus and is not a control.
-    Heading,
-    /// The line between two groups of rows of a menu: it does nothing, takes no focus and has no caption.
-    Separator,
-}
-
-/// What a control that stands for a style or an alignment shows of the selection (`format.rs`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Press {
-    None,
-    Bold,
-    Italic,
-    Underline,
-    Strike,
-    Left,
-    Center,
-    Right,
-    Justify,
-    /// The lines of the paragraphs fill the margins, the last too (`HorzAlign` 4). No ribbon button has it (`ParagraphDistributed` is off the ribbon): the Text dialog's
-    /// Alignment choices do.
-    Distributed,
-    Top,
-    Middle,
-    Bottom,
-    /// The paragraphs have a bullet.
-    Bullets,
-    /// The text runs down the block (`TextDirection` 1).
-    Vertical,
-    /// The paragraphs read left to right, or right to left (`Flags`).
-    Ltr,
-    Rtl,
-    /// The letters show as capitals, or as small capitals (Change Case).
-    AllCaps,
-    SmallCaps,
-    /// Auto Size of the page on view (`page.auto_size`): pressed when the page grows by itself.
-    AutoSize,
-}
-
-/// What a menu holds besides its items: a list the window makes from the document or from the engine's tables, which a table of `&'static` controls
-/// cannot hold.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Body {
-    None,
-    /// The named page sizes, in the groups of `page.presets`, with the size of the page on view marked (`page.size`).
-    PageSizes,
-    /// The tiles of the Themes gallery, from `theme.list` (`ribbon/design.rs`).
-    Themes,
-    /// The tiles of the Variants gallery: the four variants of the page's theme.
-    Variants,
-    /// The four colour variants of the page's theme, as the rows of the Colors menu.
-    VariantColours,
-    /// The tiles of the Variants menu's Effects sub-menu: the schemes of `theme.list`, each drawn by the renderer (`ribbon/scheme_tiles.rs`).
-    ThemeEffects,
-    /// The tiles of the Variants menu's Connectors sub-menu: the same schemes, each drawn with their connectors (`ribbon/scheme_tiles.rs`).
-    ThemeConnectors,
-    /// The tiles of the container gallery (`container_ui.rs`).
-    ContainerStyles,
-    /// The nine margins of the Container Format tab, in the units of the page on view (`container_ui.rs`).
-    ContainerMargins,
-    /// The tiles of the Callout gallery: the engine's fourteen, drawn as pictures (`ribbon/callouts.rs`).
-    Callouts,
-    /// The tiles of the Re-Layout Page gallery: the layouts of the engine, each a picture of what it makes (`relayout_ui.rs`).
-    Layouts,
-    /// The tiles of the Change Shape gallery: the masters of the stencils that are open, for the shapes selected (`ribbon/change_shape.rs`).
-    Masters,
-    /// The Variant Styles and the Theme Styles of the Quick Styles gallery, for the first shape selected (`ribbon/quick_styles.rs`).
-    QuickStyles,
-    /// The check boxes of the ShapeSheet window's Show Sections card, one for each section the sheet on top shows (`sheet/cards.rs`).
-    SheetSections,
-    /// The tiles of the Backgrounds gallery: the engine's page background designs, drawn by the renderer (`page_design_ui.rs`).
-    PageBackgrounds,
-    /// The tiles of the Borders & Titles gallery (`page_design_ui.rs`).
-    PageBorders,
-    /// The tiles of the Card Styles gallery of the Org Chart tab: the default and the twelve style families (`org_style_ui.rs`).
-    OrgStyles,
-    /// The tiles of the Change Style gallery of the Org Chart tab: the families of org chart shapes (`org_family_ui.rs`; owner ruling Q39-B (a)).
-    OrgFamilies,
-    /// The Data Graphics gallery of the Data tab: the fields of the shape, the sixteen styles and No Data Graphic (`data_graphic_ui.rs`).
-    DataGraphics,
-    /// The tiles of the Cross-Functional Flowchart tab's Style gallery: the engine's twelve styles, drawn as pictures with their names (`swimlane_ui.rs`).
-    SwimlaneStyles,
-    /// The rows of Rules to Check: the drawing's rule sets, each ticked while it is checked (`ribbon/rule_rows.rs`).
-    RuleSets,
-    /// The rows of Import Rules From: the rule sets DiaCraft ships (`ribbon/rule_rows.rs`).
-    RuleSources,
-    /// The data sets of Show Linked Row, for a shape linked to rows of several (`ribbon/linked_rows.rs`). The menu gives the row this body while it is so (`controls::menu_item_now`).
-    LinkedRows,
-    /// The windows of the drawing, in the order they were opened, the one in front ticked (`ribbon/window_rows.rs`).
-    Windows,
-}
-
-/// What a row of a menu stands for in the state of the page on view, so that the row of the one the page has is marked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mark {
-    None,
-    /// The page is held this way, `portrait` or `landscape`.
-    Orientation(&'static str),
-    /// The page's default connector style is this one, as `connector.style` spells it (`right_angle`, `straight`, `curved`), and no connector is selected.
-    ConnectorStyle(&'static str),
-    /// The page has no theme.
-    NoTheme,
-    /// The page's embellishment level is this one, as `theme.embellishment` spells it (`automatic`, `low`, `medium`, `high`).
-    Embellishment(&'static str),
-    /// The letters of the selection show this case, as `text.format` spells it (`normal`, `all_caps`, `initial_caps`, `small_caps`).
-    Case(&'static str),
-    /// The paragraphs of the selection have this bullet (0 for none).
-    Bullet(u8),
-    /// The containers selected resize this way, as `container.auto_resize` spells it (`none`, `expand`, `fit`).
-    ContainerResize(&'static str),
-    /// The containers selected have their heading on this side (`top`, `right`, `bottom`, `left`).
-    ContainerHeading(&'static str),
-    /// The containers selected have this margin, a word of `container.margin` (`none`, `narrow`, `medium`, `wide`).
-    ContainerMargin(&'static str),
-    /// The lanes of the page's structure lie this way, as `swimlane.orientation` spells it (`horizontal`, `vertical`).
-    SwimlaneOrientation(&'static str),
-    /// The structure of lanes selected (else the page's first) runs this way, as `swimlane.direction` spells it (`left_to_right`, `right_to_left`).
-    SwimlaneDirection(&'static str),
-    /// The page's org chart is laid out this way, a word of `orgchart.layout`.
-    OrgLayout(&'static str),
-    /// The position selected arranges its reports this way, a word of `orgchart.arrange`.
-    OrgArrangement(&'static str),
-}
-
-/// A caption of a part of a menu that the map does not list as a control (a row of a palette): its words, and whether the map confirms them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Caption {
-    pub text: &'static str,
-    /// The map confirms [`Caption::text`]. None of the palette's does: the map names the galleries and not what is in them.
-    pub confirmed: bool,
-}
-
-/// A palette of colours at the top of a menu: a press on a colour runs the menu control's command with the colour as `#rrggbb` (or `theme:accent2:40`, `default`, `none`) under `key`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Palette {
-    pub key: &'static str,
-    /// The row that sends `none` under `key` (No Fill, No Line), if the colour can be taken away.
-    pub none: Option<Caption>,
-    /// The row that opens the Colors dialog (More Colors...).
-    pub more: Caption,
-    /// The row that hands the colour to the theme (Use Default), sent as `default`.
-    pub default: Caption,
-    /// Whether the command takes a colour of the page's theme and `default` under `key`: the palette then has Use Default, Theme Colors and Variant Colors above the fixed colours.
-    pub themed: bool,
-    /// Whether its rows take KeyTips in an open menu: Use Default U, No Fill or No Line N, More Colors M. The swatches take none.
-    pub keyed: bool,
-}
-
-/// What a menu item draws at its left, in place of an icon.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Sample {
-    Icon,
-    /// A line of this weight, in points.
-    Weight(f32),
-    /// A line of this dash pattern (`LinePattern`, 1 to 23).
-    Dash(u8),
-    /// The end of a line with this line end number, at its begin or its end.
-    Arrow {
-        number: u8,
-        begin: bool,
-    },
-    /// DiaCraft's line end at this place of `diacraft_engine::line_styles::END_DESIGNS`, at the line's begin or its end.
-    Marker {
-        index: u8,
-        begin: bool,
-    },
-    /// DiaCraft's dash style at this place of `diacraft_engine::line_styles::DASH_STYLES`.
-    Style(u8),
-    /// A line with both its ends: the begin end and the end end, by their line end numbers (`arrow_pairs.rs`).
-    Ends {
-        begin: u8,
-        end: u8,
-    },
-}
-
-/// One control.
-#[derive(Clone, Copy, Debug)]
-pub struct Ctl {
-    /// The control's id in the map (`Cut`, `FillColorGallery`).
-    pub id: &'static str,
-    /// The caption.
-    pub label: &'static str,
-    /// The context of the caption's row in a catalog: the ribbon's, or one of its own where the same English text means another thing at another place ([`Ctl::of`]).
-    pub context: &'static str,
-    /// The map confirms [`Ctl::label`].
-    pub confirmed: bool,
-    pub icon: Icon,
-    pub kind: Kind,
-    /// The command it runs: an engine command or one of the window's ([`crate::commands`]). `None`: it does nothing yet.
-    pub command: Option<&'static str>,
-    /// The parameters it runs the command with, as the text of a JSON object (`""`: none).
-    pub args: &'static str,
-    /// What it shows of the selection, if it stands for a style or an alignment.
-    pub press: Press,
-    /// The colours at the top of its menu, if it is a colour menu: it runs `command` with the colour.
-    pub palette: Option<Palette>,
-    /// How its row in a menu draws its sample.
-    pub sample: Sample,
-    /// What its row in a menu is marked for, in the state of the page.
-    pub mark: Mark,
-    /// What its menu holds before its items.
-    pub body: Body,
-    /// The controls inside a menu, split button or gallery.
-    pub items: &'static [Ctl],
-    /// Its KeyTip, the key to type at its tab's level. `""`: it has none and shows no box.
-    pub key: &'static str,
-}
-
-pub(super) const fn i(base: Base) -> Icon {
-    Icon::of(base)
-}
-
-/// The rows of `head` followed by those of `tail`, as one table of `N` rows: a menu that ends in rows of its own where a shared list ends before them. A table of another length
-/// than `N` is cut or padded with its first row, and a test of each menu holds the counts.
-pub(super) const fn joined<const N: usize>(head: &[Ctl], tail: &[Ctl]) -> [Ctl; N] {
-    let pad = match head {
-        [first, ..] => *first,
-        [] => c("", i(Base::PenLine)),
+/// A transparency item of the Fill or the Line menu: `format.shape` with the key and the percent. **Ids of items under a map id are ours**, as are their captions (the map lists the
+/// galleries and not what is in them).
+macro_rules! transparency {
+    ($id:literal, $label:expr, $key:literal, $percent:literal) => {
+        c($id, i(Base::Bucket)).g($label).cmd_with("format.shape", concat!("{\"", $key, "\":", $percent, "}"))
     };
-    let mut rows = [pad; N];
-    let mut at = 0;
-    while at < head.len() && at < N {
-        rows[at] = head[at];
-        at += 1;
-    }
-    let mut from = 0;
-    while from < tail.len() && at < N {
-        rows[at] = tail[from];
-        at += 1;
-        from += 1;
-    }
-    rows
+}
+/// A pattern item of the Fill menu: `format.shape` with the `FillPattern` number. The ground is what the shape has.
+macro_rules! pattern {
+    ($id:literal, $label:expr, $n:literal) => {
+        c($id, i(Base::Bucket)).g($label).cmd_with("format.shape", concat!("{\"fill_pattern\":", $n, "}"))
+    };
+}
+/// A "No ..." item of an Effects sub-menu: its command with `none`.
+macro_rules! effect_none {
+    ($id:literal, $label:expr, $command:literal, $args:literal) => {
+        c($id, i(Base::Shadow)).l($label).cmd_with($command, $args)
+    };
+}
+/// A shadow preset of the Effects menu: `format.shadow` with the preset's word (`shape.shadow`). The gallery's contents are `named` only, so the words are ours.
+macro_rules! shadow {
+    ($id:literal, $label:expr, $word:literal) => {
+        c($id, i(Base::Shadow)).g($label).cmd_with("format.shadow", concat!("{\"preset\":\"", $word, "\"}"))
+    };
+}
+/// A weight item: `format.shape` with the weight in points. **Ids of items under a map id are ours**, as are their captions (the map lists the
+/// galleries and not what is in them).
+macro_rules! weight {
+    ($id:literal, $label:expr, $points:literal) => {
+        c($id, i(Base::PenLine)).g($label).cmd_with("format.shape", concat!("{\"weight\":", $points, "}")).sample(Sample::Weight($points))
+    };
 }
 
-/// A button with this id and icon, and the id as its caption until [`Ctl::l`] or [`Ctl::g`] says otherwise.
-pub(super) const fn c(id: &'static str, icon: Icon) -> Ctl {
-    Ctl {
-        id,
-        label: id,
-        context: RIBBON,
-        confirmed: false,
-        icon,
-        kind: Kind::Button,
-        command: None,
-        args: "",
-        press: Press::None,
-        palette: None,
-        sample: Sample::Icon,
-        mark: Mark::None,
-        body: Body::None,
-        items: &[],
-        key: "",
-    }
+/// A dash item: `format.shape` with the line pattern number (lists the 22 patterns after the solid line).
+macro_rules! dash {
+    ($id:literal, $label:expr, $n:literal) => {
+        c($id, i(Base::PenLine)).g($label).cmd_with("format.shape", concat!("{\"pattern\":", $n, "}")).sample(Sample::Dash($n))
+    };
 }
 
-impl Ctl {
-    /// The caption, which the map confirms.
-    const fn l(mut self, label: &'static str) -> Ctl {
-        self.label = label;
-        self.confirmed = true;
-        self
-    }
-
-    /// The caption, which the map does not give: ours until a source confirms one.
-    pub(super) const fn g(mut self, label: &'static str) -> Ctl {
-        self.label = label;
-        self.confirmed = false;
-        self
-    }
-
-    /// The context of the caption's row in a catalog, for a caption whose English text means another thing at another place of the ribbon. The caption is marked with the
-    /// same context (`nc_!`), which puts the row in the list of translated words.
-    const fn of(mut self, context: &'static str) -> Ctl {
-        self.context = context;
-        self
-    }
-
-    /// Its KeyTip.
-    const fn k(mut self, key: &'static str) -> Ctl {
-        self.key = key;
-        self
-    }
-
-    const fn menu(mut self, items: &'static [Ctl]) -> Ctl {
-        self.kind = Kind::Menu;
-        self.items = items;
-        self
-    }
-
-    const fn split(mut self, items: &'static [Ctl]) -> Ctl {
-        self.kind = Kind::Split;
-        self.items = items;
-        self
-    }
-
-    const fn gallery(mut self, items: &'static [Ctl]) -> Ctl {
-        self.kind = Kind::Gallery;
-        self.items = items;
-        self
-    }
-
-    const fn check(mut self) -> Ctl {
-        self.kind = Kind::Check;
-        self
-    }
-
-    /// A line between two groups of rows of a menu: no caption is drawn, and it has no command or key.
-    const fn separator(mut self) -> Ctl {
-        self.kind = Kind::Separator;
-        self.label = "";
-        self
-    }
-
-    const fn combo(mut self) -> Ctl {
-        self.kind = Kind::Combo;
-        self
-    }
-
-    const fn cmd(mut self, command: &'static str) -> Ctl {
-        self.command = Some(command);
-        self
-    }
-
-    /// The command it runs, with these parameters (the text of a JSON object).
-    pub(super) const fn cmd_with(mut self, command: &'static str, args: &'static str) -> Ctl {
-        self.command = Some(command);
-        self.args = args;
-        self
-    }
-
-    const fn press(mut self, press: Press) -> Ctl {
-        self.press = press;
-        self
-    }
-
-    /// A menu that opens with a palette of colours; a press on one runs `command` with it under `key`.
-    const fn palette(mut self, key: &'static str, none: Option<&'static str>) -> Ctl {
-        // The captions are ours, so they are marked unconfirmed (`unconfirmed_palette_captions`).
-        let none = match none {
-            Some(text) => Some(Caption { text, confirmed: false }),
-            None => None,
-        };
-        self.palette = Some(Palette {
-            key,
-            none,
-            more: Caption { text: n_!("More Colors..."), confirmed: false },
-            default: Caption { text: n_!("Use Default"), confirmed: false },
-            themed: true,
-            keyed: false,
-        });
-        self
-    }
-
-    /// The rows of its palette take their KeyTips.
-    const fn keyed_rows(mut self) -> Ctl {
-        if let Some(mut palette) = self.palette {
-            palette.keyed = true;
-            self.palette = Some(palette);
-        }
-        self
-    }
-
-    pub(super) const fn sample(mut self, sample: Sample) -> Ctl {
-        self.sample = sample;
-        self
-    }
-
-    /// A row that is marked while the page is in the state `mark` names.
-    const fn mark(mut self, mark: Mark) -> Ctl {
-        self.mark = mark;
-        self
-    }
-
-    /// A menu that opens with a list the window makes (`Body`).
-    const fn body(mut self, body: Body) -> Ctl {
-        self.body = body;
-        self
-    }
+/// A line end item, for the begin or the end of a line: the number, with the caption and the picture `line_ends.rs` holds.
+macro_rules! line_end {
+    ($n:literal, begin) => {
+        c(concat!("BeginArrow", $n), i(Base::PenLine))
+            .g(NAMES[$n])
+            .cmd_with("format.shape", concat!("{\"begin_arrow\":", $n, "}"))
+            .sample(Sample::Arrow { number: $n, begin: true })
+    };
+    ($n:literal, end) => {
+        c(concat!("EndArrow", $n), i(Base::PenLine))
+            .g(NAMES[$n])
+            .cmd_with("format.shape", concat!("{\"end_arrow\":", $n, "}"))
+            .sample(Sample::Arrow { number: $n, begin: false })
+    };
 }
 
-/// How a group lays a control out.
-#[derive(Clone, Copy, Debug)]
-pub enum Slot {
-    Big(Ctl),
-    Stack(&'static [Ctl]),
-    Rows(&'static [&'static [Ctl]]),
-    Gallery(Ctl),
-}
-
-/// A group: its controls in order, its label under them, and whether it has a launcher at its lower right.
-#[derive(Clone, Copy, Debug)]
-pub struct Group {
-    pub id: &'static str,
-    pub label: &'static str,
-    /// The map or an image confirms [`Group::label`].
-    pub confirmed: bool,
-    pub slots: &'static [Slot],
-    /// The dialog launcher at the group's lower right, with the control it stands for.
-    pub launcher: Option<Ctl>,
-    /// The icon of the single button the group folds into when the window is narrow.
-    pub icon: Icon,
-    /// The KeyTip of that single button (`""`: none).
-    pub key: &'static str,
-}
-
-const fn g(id: &'static str, label: &'static str, confirmed: bool, icon: Icon, slots: &'static [Slot]) -> Group {
-    Group { id, label, confirmed, slots, launcher: None, icon, key: "" }
-}
-
-impl Group {
-    /// The KeyTip of the group when it is folded.
-    const fn k(mut self, key: &'static str) -> Group {
-        self.key = key;
-        self
-    }
-
-    const fn launch(mut self, c: Ctl) -> Group {
-        self.launcher = Some(c);
-        self
-    }
-}
-
-/// A tab.
-#[derive(Clone, Copy, Debug)]
-pub struct Tab {
-    pub id: &'static str,
-    pub label: &'static str,
-    /// Its KeyTip on the first level (`""`: none).
-    pub key: &'static str,
-    pub groups: &'static [Group],
+macro_rules! swimlane_part_menu {
+    ($($insert:expr),*) => {
+        &[
+            CANVAS_CUT,
+            CANVAS_COPY,
+            c("CanvasCopyDrawio", i(Base::Pages)).g(COPY_DRAWIO).cmd("clipboard.copyDrawio"),
+            c("CanvasCopyExcalidraw", i(Base::Pages)).g(COPY_EXCALIDRAW).cmd("clipboard.copyExcalidraw"),
+            CANVAS_PASTE,
+            c("CanvasDuplicate", i(Base::Pages)).g(n_!("Duplicate")).cmd("clipboard.duplicate"),
+            $($insert,)*
+            c("CanvasGroupMenu", i(Base::Group)).l(n_!("Group")).menu(GROUP_ITEMS),
+            c("CanvasSwimlane", i(Base::Table)).g(n_!("Swimlane")).cmd("window.swimlaneDo").menu(SWIMLANE_MENU_ITEMS),
+            c("CanvasContainer", i(Base::Container)).l(n_!("Container")).cmd("window.containerDo").menu(CONTAINER_MENU_ITEMS),
+            c("CanvasHyperlink", i(Base::Link)).l(n_!("Hyperlink...")).cmd("window.hyperlinks"),
+            c("CanvasAddComment", i(Base::Bubble).with(PLUS)).l(n_!("Add Comment")).cmd("window.newComment"),
+            c("CanvasEditText", i(Base::TextBlock)).l(n_!("Edit Text")).cmd("window.editText"),
+            c("CanvasData", i(Base::Table)).l(n_!("Data")).menu(CANVAS_DATA_ITEMS),
+            c("CanvasFormatShape", i(Base::Swatches)).g(n_!("Format Shape")).cmd_with("window.pane", r#"{"pane":"format_shape","shown":true}"#),
+            c("CanvasAltText", i(Base::Eye)).g(n_!("Edit Alt Text...")).cmd("window.altText"),
+        ]
+    };
 }
 
 const PLUS: Badge = Badge::Plus;
@@ -537,13 +169,6 @@ const STYLES_ITEMS: &[Ctl] = &[
     c("AllowThemes", i(Base::Palette)).k("A").l(n_!("Allow Themes")).check().cmd("format.allowThemes"),
     c("RemoveTheme", i(Base::Palette).with(Badge::Cross)).k("M").l(n_!("Remove Theme")).cmd("format.removeTheme"),
 ];
-/// A transparency item of the Fill or the Line menu: `format.shape` with the key and the percent. **Ids of items under a map id are ours**, as are their captions (the map lists the
-/// galleries and not what is in them).
-macro_rules! transparency {
-    ($id:literal, $label:expr, $key:literal, $percent:literal) => {
-        c($id, i(Base::Bucket)).g($label).cmd_with("format.shape", concat!("{\"", $key, "\":", $percent, "}"))
-    };
-}
 const FILL_TRANSPARENCY_ITEMS: &[Ctl] = &[
     transparency!("FillTransparency0", n_!("0% (opaque)"), "fill_transparency", 0),
     transparency!("FillTransparency25", n_!("25%"), "fill_transparency", 25),
@@ -572,12 +197,6 @@ const GRADIENT_ITEMS: &[Ctl] = &[
         .cmd_with("format.gradient", r#"{"kind":"rectangular","origin":"center"}"#),
     c("FillGradientMore", i(Base::Bucket)).k("M").g(n_!("More Gradients...")).cmd_with("format.options", r#"{"section":"Fill"}"#),
 ];
-/// A pattern item of the Fill menu: `format.shape` with the `FillPattern` number. The ground is what the shape has.
-macro_rules! pattern {
-    ($id:literal, $label:expr, $n:literal) => {
-        c($id, i(Base::Bucket)).g($label).cmd_with("format.shape", concat!("{\"fill_pattern\":", $n, "}"))
-    };
-}
 const PATTERN_ITEMS: &[Ctl] = &[
     // i18n: A fill of one colour, with no pattern.
     pattern!("FillPatternSolid", nc_!("ribbon.fill", "Solid"), 1).of("ribbon.fill"),
@@ -612,24 +231,6 @@ const FILL_ITEMS: &[Ctl] = &[
     c("FillTransparencyMenu", i(Base::Bucket)).k("T").g(n_!("Transparency")).menu(FILL_TRANSPARENCY_ITEMS),
     c("FillDialog", i(Base::Bucket)).k("F").l(n_!("Fill Options...")).cmd_with("format.options", r#"{"section":"Fill"}"#),
 ];
-/// The name over a group of rows of a menu (`Kind::Heading`), as the reference's galleries name their groups (`shape-effects.md`). It does nothing and has no command.
-const fn heading(id: &'static str, label: &'static str) -> Ctl {
-    let mut ctl = c(id, i(Base::Shadow)).l(label);
-    ctl.kind = Kind::Heading;
-    ctl
-}
-/// A "No ..." item of an Effects sub-menu: its command with `none`.
-macro_rules! effect_none {
-    ($id:literal, $label:expr, $command:literal, $args:literal) => {
-        c($id, i(Base::Shadow)).l($label).cmd_with($command, $args)
-    };
-}
-/// A shadow preset of the Effects menu: `format.shadow` with the preset's word (`shape.shadow`). The gallery's contents are `named` only, so the words are ours.
-macro_rules! shadow {
-    ($id:literal, $label:expr, $word:literal) => {
-        c($id, i(Base::Shadow)).g($label).cmd_with("format.shadow", concat!("{\"preset\":\"", $word, "\"}"))
-    };
-}
 /// Shadow keeps DiaCraft's own presets until the reference's 24 tiles are measured; the nine offset ones stand under Outer, and Inner and Perspective are empty.
 const SHADOW_ITEMS: &[Ctl] = &[
     shadow!("ShadowNone", n_!("No Shadow"), "none"),
@@ -691,37 +292,6 @@ const ROTATION_3D_ITEMS: &[Ctl] = &[
         .l(n_!("3-D Rotation Options..."))
         .cmd_with("format.options", r#"{"tab":"Effects","section":"3-D Rotation"}"#),
 ];
-/// A weight item: `format.shape` with the weight in points. **Ids of items under a map id are ours**, as are their captions (the map lists the
-/// galleries and not what is in them).
-macro_rules! weight {
-    ($id:literal, $label:expr, $points:literal) => {
-        c($id, i(Base::PenLine)).g($label).cmd_with("format.shape", concat!("{\"weight\":", $points, "}")).sample(Sample::Weight($points))
-    };
-}
-
-/// A dash item: `format.shape` with the line pattern number (lists the 22 patterns after the solid line).
-macro_rules! dash {
-    ($id:literal, $label:expr, $n:literal) => {
-        c($id, i(Base::PenLine)).g($label).cmd_with("format.shape", concat!("{\"pattern\":", $n, "}")).sample(Sample::Dash($n))
-    };
-}
-
-/// A line end item, for the begin or the end of a line: the number, with the caption and the picture `line_ends.rs` holds.
-macro_rules! line_end {
-    ($n:literal, begin) => {
-        c(concat!("BeginArrow", $n), i(Base::PenLine))
-            .g(NAMES[$n])
-            .cmd_with("format.shape", concat!("{\"begin_arrow\":", $n, "}"))
-            .sample(Sample::Arrow { number: $n, begin: true })
-    };
-    ($n:literal, end) => {
-        c(concat!("EndArrow", $n), i(Base::PenLine))
-            .g(NAMES[$n])
-            .cmd_with("format.shape", concat!("{\"end_arrow\":", $n, "}"))
-            .sample(Sample::Arrow { number: $n, begin: false })
-    };
-}
-
 const WEIGHT_ITEMS: &[Ctl] = &[
     weight!("LineWeight025", n_!("1/4 pt"), 0.25),
     weight!("LineWeight050", n_!("1/2 pt"), 0.5),
@@ -1149,29 +719,6 @@ pub const RIBBON_MENU: &[Ctl] = &[
 
 /// The rows of the menu of a part of a cross-functional flowchart that has one of its own, a lane or a phase: the rows of [`CANVAS_MENU`] (but Connection Points) and the Swimlane submenu
 /// With `$insert` and its dividers after the clipboard rows.
-macro_rules! swimlane_part_menu {
-    ($($insert:expr),*) => {
-        &[
-            CANVAS_CUT,
-            CANVAS_COPY,
-            c("CanvasCopyDrawio", i(Base::Pages)).g(COPY_DRAWIO).cmd("clipboard.copyDrawio"),
-            c("CanvasCopyExcalidraw", i(Base::Pages)).g(COPY_EXCALIDRAW).cmd("clipboard.copyExcalidraw"),
-            CANVAS_PASTE,
-            c("CanvasDuplicate", i(Base::Pages)).g(n_!("Duplicate")).cmd("clipboard.duplicate"),
-            $($insert,)*
-            c("CanvasGroupMenu", i(Base::Group)).l(n_!("Group")).menu(GROUP_ITEMS),
-            c("CanvasSwimlane", i(Base::Table)).g(n_!("Swimlane")).cmd("window.swimlaneDo").menu(SWIMLANE_MENU_ITEMS),
-            c("CanvasContainer", i(Base::Container)).l(n_!("Container")).cmd("window.containerDo").menu(CONTAINER_MENU_ITEMS),
-            c("CanvasHyperlink", i(Base::Link)).l(n_!("Hyperlink...")).cmd("window.hyperlinks"),
-            c("CanvasAddComment", i(Base::Bubble).with(PLUS)).l(n_!("Add Comment")).cmd("window.newComment"),
-            c("CanvasEditText", i(Base::TextBlock)).l(n_!("Edit Text")).cmd("window.editText"),
-            c("CanvasData", i(Base::Table)).l(n_!("Data")).menu(CANVAS_DATA_ITEMS),
-            c("CanvasFormatShape", i(Base::Swatches)).g(n_!("Format Shape")).cmd_with("window.pane", r#"{"pane":"format_shape","shown":true}"#),
-            c("CanvasAltText", i(Base::Eye)).g(n_!("Edit Alt Text...")).cmd("window.altText"),
-        ]
-    };
-}
-
 /// The menu a right click on a lane opens: the rows of a phase's menu, with Insert 'Swimlane' Before and Insert 'Swimlane' After after the clipboard rows, in a group of their own
 /// between two dividers.
 pub const LANE_MENU: &[Ctl] =
@@ -1192,18 +739,7 @@ const CANVAS_DATA_ITEMS: &[Ctl] = &[
     c("CanvasUnlinkRow", i(Base::Link).with(Badge::Cross)).g(n_!("Unlink from Row")).cmd("window.unlinkFromRow"),
 ];
 
-/// The rows of the Reroute menu of a connector's right-click menu: when it may take a new path, the one the connector has marked. **Their ids are ours**; the
-/// words are the Connector tab's Reroute list (Freely, As Needed, Never, On Crossover), and the order is the order of the codes 0, 1, 2 and 3.
 const REROUTE_ITEMS: &[Ctl] = &[
-    c("ConnectorRerouteFreely", i(Base::Connector)).g(n_!("Reroute Freely")).check().cmd_with("connector.reroute", r#"{"mode":"freely"}"#),
-    c("ConnectorRerouteAsNeeded", i(Base::Connector)).g(n_!("Reroute As Needed")).check().cmd_with("connector.reroute", r#"{"mode":"as_needed"}"#),
-    c("ConnectorRerouteNever", i(Base::Connector)).g(n_!("Never Reroute")).check().cmd_with("connector.reroute", r#"{"mode":"never"}"#),
-    c("ConnectorRerouteOnCrossover", i(Base::Connector))
-        .g(n_!("Reroute on Crossover"))
-        .check()
-        .cmd_with("connector.reroute", r#"{"mode":"on_crossover"}"#),
-];
-
 /// The rows of the menu a right click on a connector opens (Cut, Copy, Paste, Delete, **Edit Text**, Bring to Front and Send to Back are the rows the one-dimensional
 /// shape's menu pictures, in its order; Edit Text opens the text of the connector right-clicked as F2 and a double click do, `window.editText`), and the rows of a connector's own: **Right-Angle Connector**, **Straight Connector** and
 /// **Curved Connector** (each sends `connector.style` with the connectors selected, which routes them again; their place above Reset Connector and their words are ours,
@@ -1268,19 +804,10 @@ const MINI_ALIGN_TEXT_ITEMS: &[Ctl] = &[
 
 // The controls of the mini toolbar of shapes that are not the ribbon's as they are (`mini_strip.rs`). **Their ids are ours.** The others are taken from the Home tab.
 
-/// Styles, the large button: the Quick Styles gallery, live whatever the selection with its rows greyed as the ribbon's are.
-pub(crate) const MINI_STYLES: Ctl =
-    c("MiniStyles", i(Base::Swatches)).l(n_!("Styles")).cmd("format.quickStyle").menu(STYLES_ITEMS).body(Body::QuickStyles);
 /// Align: the ribbon's menu, live whatever the selection.
 pub(crate) const MINI_ALIGN: Ctl = c("MiniAlign", i(Base::Align)).l(n_!("Align")).menu(ALIGN_ITEMS);
 /// Align Text: a menu of the text buttons.
 pub(crate) const MINI_ALIGN_TEXT: Ctl = c("MiniAlignText", i(Base::TextMiddle)).l(n_!("Align Text")).menu(MINI_ALIGN_TEXT_ITEMS);
-/// Bring to Front as a split button: its own part runs the order, its arrow opens the ribbon's two rows; it waits for a shape to move past.
-pub(crate) const MINI_BRING_TO_FRONT: Ctl =
-    c("MiniBringToFront", i(Base::Front)).g(n_!("Bring to Front")).split(FRONT_ITEMS).cmd_with("arrange.order", r#"{"to":"front"}"#);
-/// Send to Back, as Bring to Front.
-pub(crate) const MINI_SEND_TO_BACK: Ctl =
-    c("MiniSendToBack", i(Base::Back)).g(n_!("Send to Back")).split(BACK_ITEMS).cmd_with("arrange.order", r#"{"to":"back"}"#);
 /// Bring Forward and Send Backward of the text strip: buttons of their own, so that the strip's greying of them is not the ribbon's.
 pub(crate) const MINI_BRING_FORWARD: Ctl =
     c("MiniBringForward", i(Base::Front)).g(n_!("Bring Forward")).cmd_with("arrange.order", r#"{"to":"forward"}"#);
@@ -3062,6 +2589,219 @@ static SHEET_DESIGN: Tab = Tab {
     ],
 };
 
+/// The id of the File tab, as the other tabs have theirs ([`Tab::id`]): the translated labels are looked up by it.
+pub const FILE_TAB_ID: &str = "TabFile";
+
+/// What kind of control it is, which decides how it draws and what a press does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Runs its command.
+    Button,
+    /// Opens a menu of [`Ctl::items`].
+    Menu,
+    /// Runs its command, with a separate arrow that opens the menu.
+    Split,
+    /// A check box: its command toggles.
+    Check,
+    /// A box with a drop-down arrow (a font, a size).
+    Combo,
+    /// A strip of tiles with a drop-down arrow at its end.
+    Gallery,
+    /// The name over a group of rows of a menu: it does nothing, takes no focus and is not a control.
+    Heading,
+    /// The line between two groups of rows of a menu: it does nothing, takes no focus and has no caption.
+    Separator,
+}
+
+/// What a control that stands for a style or an alignment shows of the selection (`format.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Press {
+    None,
+    Bold,
+    Italic,
+    Underline,
+    Strike,
+    Left,
+    Center,
+    Right,
+    Justify,
+    /// The lines of the paragraphs fill the margins, the last too (`HorzAlign` 4). No ribbon button has it (`ParagraphDistributed` is off the ribbon): the Text dialog's
+    /// Alignment choices do.
+    Distributed,
+    Top,
+    Middle,
+    Bottom,
+    /// The paragraphs have a bullet.
+    Bullets,
+    /// The text runs down the block (`TextDirection` 1).
+    Vertical,
+    /// The paragraphs read left to right, or right to left (`Flags`).
+    Ltr,
+    Rtl,
+    /// The letters show as capitals, or as small capitals (Change Case).
+    AllCaps,
+    SmallCaps,
+    /// Auto Size of the page on view (`page.auto_size`): pressed when the page grows by itself.
+    AutoSize,
+}
+
+/// What a menu holds besides its items: a list the window makes from the document or from the engine's tables, which a table of `&'static` controls
+/// cannot hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Body {
+    None,
+    /// The named page sizes, in the groups of `page.presets`, with the size of the page on view marked (`page.size`).
+    PageSizes,
+    /// The tiles of the Themes gallery, from `theme.list` (`ribbon/design.rs`).
+    Themes,
+    /// The tiles of the Variants gallery: the four variants of the page's theme.
+    Variants,
+    /// The four colour variants of the page's theme, as the rows of the Colors menu.
+    VariantColours,
+    /// The tiles of the Variants menu's Effects sub-menu: the schemes of `theme.list`, each drawn by the renderer (`ribbon/scheme_tiles.rs`).
+    ThemeEffects,
+    /// The tiles of the Variants menu's Connectors sub-menu: the same schemes, each drawn with their connectors (`ribbon/scheme_tiles.rs`).
+    ThemeConnectors,
+    /// The tiles of the container gallery (`container_ui.rs`).
+    ContainerStyles,
+    /// The nine margins of the Container Format tab, in the units of the page on view (`container_ui.rs`).
+    ContainerMargins,
+    /// The tiles of the Callout gallery: the engine's fourteen, drawn as pictures (`ribbon/callouts.rs`).
+    Callouts,
+    /// The tiles of the Re-Layout Page gallery: the layouts of the engine, each a picture of what it makes (`relayout_ui.rs`).
+    Layouts,
+    /// The tiles of the Change Shape gallery: the masters of the stencils that are open, for the shapes selected (`ribbon/change_shape.rs`).
+    Masters,
+    /// The Variant Styles and the Theme Styles of the Quick Styles gallery, for the first shape selected (`ribbon/quick_styles.rs`).
+    QuickStyles,
+    /// The check boxes of the ShapeSheet window's Show Sections card, one for each section the sheet on top shows (`sheet/cards.rs`).
+    SheetSections,
+    /// The tiles of the Backgrounds gallery: the engine's page background designs, drawn by the renderer (`page_design_ui.rs`).
+    PageBackgrounds,
+    /// The tiles of the Borders & Titles gallery (`page_design_ui.rs`).
+    PageBorders,
+    /// The tiles of the Card Styles gallery of the Org Chart tab: the default and the twelve style families (`org_style_ui.rs`).
+    OrgStyles,
+    /// The tiles of the Change Style gallery of the Org Chart tab: the families of org chart shapes (`org_family_ui.rs`; owner ruling Q39-B (a)).
+    OrgFamilies,
+    /// The Data Graphics gallery of the Data tab: the fields of the shape, the sixteen styles and No Data Graphic (`data_graphic_ui.rs`).
+    DataGraphics,
+    /// The tiles of the Cross-Functional Flowchart tab's Style gallery: the engine's twelve styles, drawn as pictures with their names (`swimlane_ui.rs`).
+    SwimlaneStyles,
+    /// The rows of Rules to Check: the drawing's rule sets, each ticked while it is checked (`ribbon/rule_rows.rs`).
+    RuleSets,
+    /// The rows of Import Rules From: the rule sets DiaCraft ships (`ribbon/rule_rows.rs`).
+    RuleSources,
+    /// The data sets of Show Linked Row, for a shape linked to rows of several (`ribbon/linked_rows.rs`). The menu gives the row this body while it is so (`controls::menu_item_now`).
+    LinkedRows,
+    /// The windows of the drawing, in the order they were opened, the one in front ticked (`ribbon/window_rows.rs`).
+    Windows,
+}
+
+/// What a row of a menu stands for in the state of the page on view, so that the row of the one the page has is marked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    None,
+    /// The page is held this way, `portrait` or `landscape`.
+    Orientation(&'static str),
+    /// The page's default connector style is this one, as `connector.style` spells it (`right_angle`, `straight`, `curved`), and no connector is selected.
+    ConnectorStyle(&'static str),
+    /// The page has no theme.
+    NoTheme,
+    /// The page's embellishment level is this one, as `theme.embellishment` spells it (`automatic`, `low`, `medium`, `high`).
+    Embellishment(&'static str),
+    /// The letters of the selection show this case, as `text.format` spells it (`normal`, `all_caps`, `initial_caps`, `small_caps`).
+    Case(&'static str),
+    /// The paragraphs of the selection have this bullet (0 for none).
+    Bullet(u8),
+    /// The containers selected resize this way, as `container.auto_resize` spells it (`none`, `expand`, `fit`).
+    ContainerResize(&'static str),
+    /// The containers selected have their heading on this side (`top`, `right`, `bottom`, `left`).
+    ContainerHeading(&'static str),
+    /// The containers selected have this margin, a word of `container.margin` (`none`, `narrow`, `medium`, `wide`).
+    ContainerMargin(&'static str),
+    /// The lanes of the page's structure lie this way, as `swimlane.orientation` spells it (`horizontal`, `vertical`).
+    SwimlaneOrientation(&'static str),
+    /// The structure of lanes selected (else the page's first) runs this way, as `swimlane.direction` spells it (`left_to_right`, `right_to_left`).
+    SwimlaneDirection(&'static str),
+    /// The page's org chart is laid out this way, a word of `orgchart.layout`.
+    OrgLayout(&'static str),
+    /// The position selected arranges its reports this way, a word of `orgchart.arrange`.
+    OrgArrangement(&'static str),
+}
+
+/// A caption of a part of a menu that the map does not list as a control (a row of a palette): its words, and whether the map confirms them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Caption {
+    pub text: &'static str,
+    /// The map confirms [`Caption::text`]. None of the palette's does: the map names the galleries and not what is in them.
+    pub confirmed: bool,
+}
+
+/// A palette of colours at the top of a menu: a press on a colour runs the menu control's command with the colour as `#rrggbb` (or `theme:accent2:40`, `default`, `none`) under `key`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Palette {
+    pub key: &'static str,
+    /// The row that sends `none` under `key` (No Fill, No Line), if the colour can be taken away.
+    pub none: Option<Caption>,
+    /// The row that opens the Colors dialog (More Colors...).
+    pub more: Caption,
+    /// The row that hands the colour to the theme (Use Default), sent as `default`.
+    pub default: Caption,
+    /// Whether the command takes a colour of the page's theme and `default` under `key`: the palette then has Use Default, Theme Colors and Variant Colors above the fixed colours.
+    pub themed: bool,
+    /// Whether its rows take KeyTips in an open menu: Use Default U, No Fill or No Line N, More Colors M. The swatches take none.
+    pub keyed: bool,
+}
+
+/// What a menu item draws at its left, in place of an icon.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sample {
+    Icon,
+    /// A line of this weight, in points.
+    Weight(f32),
+    /// A line of this dash pattern (`LinePattern`, 1 to 23).
+    Dash(u8),
+    /// The end of a line with this line end number, at its begin or its end.
+    Arrow {
+        number: u8,
+        begin: bool,
+    },
+    /// DiaCraft's line end at this place of `diacraft_engine::line_styles::END_DESIGNS`, at the line's begin or its end.
+    Marker {
+        index: u8,
+        begin: bool,
+    },
+    /// DiaCraft's dash style at this place of `diacraft_engine::line_styles::DASH_STYLES`.
+    Style(u8),
+    /// A line with both its ends: the begin end and the end end, by their line end numbers (`arrow_pairs.rs`).
+    Ends {
+        begin: u8,
+        end: u8,
+    },
+}
+
+/// How a group lays a control out.
+#[derive(Clone, Copy, Debug)]
+pub enum Slot {
+    Big(Ctl),
+    Stack(&'static [Ctl]),
+    Rows(&'static [&'static [Ctl]]),
+    Gallery(Ctl),
+}
+
+/// A group: its controls in order, its label under them, and whether it has a launcher at its lower right.
+/// A tab.
+#[derive(Clone, Copy, Debug)]
+pub struct Tab {
+    pub id: &'static str,
+    pub label: &'static str,
+    /// Its KeyTip on the first level (`""`: none).
+    pub key: &'static str,
+    pub groups: &'static [Group],
+}
+
+
 /// What decides which tabs are on the row beyond the default ones.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TabContext {
@@ -3079,9 +2819,138 @@ pub struct TabContext {
 
 /// The name of the File tab, which comes first and opens the File view, not a ribbon body.
 pub const FILE_TAB: &str = n_!("File");
+pub(super) const fn i(base: Base) -> Icon {
+    Icon::of(base)
+}
 
-/// The id of the File tab, as the other tabs have theirs ([`Tab::id`]): the translated labels are looked up by it.
-pub const FILE_TAB_ID: &str = "TabFile";
+/// The rows of `head` followed by those of `tail`, as one table of `N` rows: a menu that ends in rows of its own where a shared list ends before them. A table of another length
+/// than `N` is cut or padded with its first row, and a test of each menu holds the counts.
+pub(super) const fn joined<const N: usize>(head: &[Ctl], tail: &[Ctl]) -> [Ctl; N] {
+    let pad = match head {
+        [first, ..] => *first,
+        [] => c("", i(Base::PenLine)),
+    };
+    let mut rows = [pad; N];
+    let mut at = 0;
+    while at < head.len() && at < N {
+        rows[at] = head[at];
+        at += 1;
+    }
+    let mut from = 0;
+    while from < tail.len() && at < N {
+        rows[at] = tail[from];
+        at += 1;
+        from += 1;
+    }
+    rows
+}
+
+/// A button with this id and icon, and the id as its caption until [`Ctl::l`] or [`Ctl::g`] says otherwise.
+pub(super) const fn c(id: &'static str, icon: Icon) -> Ctl {
+    Ctl {
+        id,
+        label: id,
+        context: RIBBON,
+        confirmed: false,
+        icon,
+        kind: Kind::Button,
+        command: None,
+        args: "",
+        press: Press::None,
+        palette: None,
+        sample: Sample::Icon,
+        mark: Mark::None,
+        body: Body::None,
+        items: &[],
+        key: "",
+    }
+}
+
+impl Ctl {
+    /// The caption, which the map confirms.
+    const fn l(mut self, label: &'static str) -> Ctl {
+    pub(super) const fn g(mut self, label: &'static str) -> Ctl {
+    const fn of(mut self, context: &'static str) -> Ctl {
+        self.context = context;
+        self
+    }
+
+    /// Its KeyTip.
+    const fn k(mut self, key: &'static str) -> Ctl {
+        self.key = key;
+        self
+    }
+
+    const fn menu(mut self, items: &'static [Ctl]) -> Ctl {
+        self.kind = Kind::Menu;
+        self.items = items;
+        self
+    }
+
+    const fn split(mut self, items: &'static [Ctl]) -> Ctl {
+        self.kind = Kind::Split;
+        self.items = items;
+        self
+    }
+
+    const fn gallery(mut self, items: &'static [Ctl]) -> Ctl {
+        self.kind = Kind::Gallery;
+        self.items = items;
+        self
+    }
+
+    const fn check(mut self) -> Ctl {
+    const fn separator(mut self) -> Ctl {
+        self.kind = Kind::Separator;
+        self.label = "";
+        self
+    }
+
+    const fn combo(mut self) -> Ctl {
+        self.kind = Kind::Combo;
+        self
+    }
+
+    const fn cmd(mut self, command: &'static str) -> Ctl {
+    pub(super) const fn cmd_with(mut self, command: &'static str, args: &'static str) -> Ctl {
+        self.command = Some(command);
+        self.args = args;
+        self
+    }
+
+    const fn press(mut self, press: Press) -> Ctl {
+    const fn palette(mut self, key: &'static str, none: Option<&'static str>) -> Ctl {
+        // The captions are ours, so they are marked unconfirmed (`unconfirmed_palette_captions`).
+    const fn keyed_rows(mut self) -> Ctl {
+    pub(super) const fn sample(mut self, sample: Sample) -> Ctl {
+    const fn mark(mut self, mark: Mark) -> Ctl {
+    const fn body(mut self, body: Body) -> Ctl {
+        self.body = body;
+        self
+    }
+}
+
+const fn g(id: &'static str, label: &'static str, confirmed: bool, icon: Icon, slots: &'static [Slot]) -> Group {
+    Group { id, label, confirmed, slots, launcher: None, icon, key: "" }
+}
+
+    const fn k(mut self, key: &'static str) -> Group {
+        self.key = key;
+        self
+    }
+
+    const fn launch(mut self, c: Ctl) -> Group {
+        self.launcher = Some(c);
+        self
+    }
+}
+
+/// The name over a group of rows of a menu (`Kind::Heading`), as the reference's galleries name their groups (`shape-effects.md`). It does nothing and has no command.
+const fn heading(id: &'static str, label: &'static str) -> Ctl {
+    let mut ctl = c(id, i(Base::Shadow)).l(label);
+    ctl.kind = Kind::Heading;
+    ctl
+}
 
 /// The tabs with a ribbon body that show for `cx`, in the order of the row (Home, Insert, Draw, Design,
 /// Data, Process, Review, View, then Developer if on, Org Chart for an org chart, Help).
@@ -3128,54 +2997,7 @@ pub fn tab_by_label(label: &str) -> Option<&'static Tab> {
 }
 
 impl Ctl {
-    /// The caption in the window's language: the row of [`Ctl::context`], else the ribbon's row, else the English text.
-    pub(crate) fn caption(&self) -> &'static str {
-        ribbon_label_in(self.context, self.label)
-    }
-
-    /// This control and every control inside it, depth first.
-    pub fn walk(&self, f: &mut impl FnMut(&Ctl)) {
-        f(self);
-        for item in self.items {
-            item.walk(f);
-        }
-    }
-}
-
 impl Group {
-    /// The group's name in the window's language: the row for a group's name where a catalog has one, else the ribbon's row.
-    pub(crate) fn caption(&self) -> &'static str {
-        ribbon_label_in(RIBBON_GROUP, self.label)
-    }
-
-    /// Every control of the group (its launcher too), menus opened out.
-    pub fn walk(&self, f: &mut impl FnMut(&Ctl)) {
-        for slot in self.slots {
-            match slot {
-                Slot::Big(c) | Slot::Gallery(c) => c.walk(f),
-                Slot::Stack(cs) => cs.iter().for_each(|c| c.walk(f)),
-                Slot::Rows(rows) => rows.iter().flat_map(|r| r.iter()).for_each(|c| c.walk(f)),
-            }
-        }
-        if let Some(l) = &self.launcher {
-            l.walk(f);
-        }
-    }
-
-    /// The group's top-level controls in order, not the ones inside menus.
-    pub fn top_level(&self) -> Vec<&Ctl> {
-        let mut out = Vec::new();
-        for slot in self.slots {
-            match slot {
-                Slot::Big(c) | Slot::Gallery(c) => out.push(c),
-                Slot::Stack(cs) => out.extend(cs.iter()),
-                Slot::Rows(rows) => out.extend(rows.iter().flat_map(|r| r.iter())),
-            }
-        }
-        out
-    }
-}
-
 /// The control of the Home tab with this id, wherever it sits: what a pane that does what a Home control does asks for (Format Shape's colours).
 pub(crate) fn home_control(id: &str) -> Option<&'static Ctl> {
     let mut found = None;
@@ -3212,21 +3034,5 @@ pub fn unconfirmed_palette_captions() -> Vec<(&'static str, &'static str, &'stat
     }
     out
 }
-
-/// The ids of controls whose caption is ours and not confirmed by the map, with the group each is in.
-pub fn unconfirmed_captions() -> Vec<(&'static str, &'static str, &'static str)> {
-    let mut out = Vec::new();
-    for tab in all_tabs() {
-        for group in tab.groups {
-            group.walk(&mut |c| {
-                if !c.confirmed {
-                    out.push((tab.label, group.id, c.id));
-                }
-            });
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests;

@@ -34,11 +34,6 @@ The two boxes show the size your choice gives the page, and are greyed until you
 ## Drawing Scale {#drawing-scale}
 
 **No scale (1:1)**, **Pre-defined scale** with a family and a scale, or **Custom scale** with a length on paper and the length in the drawing it stands for, each with its unit. Under them, **Page size (in measurement units)** shows the page's width and height at that scale. The two boxes are greyed under **No scale (1:1)**. A new scale keeps the page's size on paper, and the shapes stay as they are. See [Set a page's drawing scale](topic:drawing-scales).
-
-## Page Properties {#page-properties}
-
-- **Name**: the name the page tab shows, kept as you type it.
-- **Type**: **Foreground** or **Background**. A drawing keeps one page that is not a background.
 - **Background**: the background page shown behind this page's shapes, or **None**.
 - **Measurement units**: the units the rulers, Size & Position and the page's measurements show. They do not change the scale. See [Choose the units a page measures in](topic:page-measurement-units).
 
@@ -51,11 +46,6 @@ The two boxes show the size your choice gives the page, and are greyed until you
 **Line jumps** sets where one line hops over another: **Add line jumps to** (such as Horizontal Lines or None), **Line jump style** (Arc, Gap, Square, or 2 to 7 Sides), and **Vertical size** and **Horizontal size**, from 0 to 10. See [Connector styles and line jumps](topic:connectors-and-line-jumps#jumps).
 
 Under **Other**, **Enable connector splitting** lets a shape dropped onto a connector split it in two; see [Drop a shape on a connector to split it](topic:connector-splitting#off). **Move other shapes away on drop** is kept with the page, but DiaCraft does not move shapes aside yet.
-
-The picture beside the lists routes a connector round a shape with your choices, so you can see a style before **OK**.
-
-### The Spacing dialog {#spacing}
-
 **Spacing...** opens **Layout and Routing Spacing**: a **Horizontal** and a **Vertical** length for each of **Space between shapes**, **Connector to connector**, **Average shape size** and **Connector to shape**. The lengths are on paper. **Defaults** fills in DiaCraft's own values. Its **OK** keeps the lengths for Page Setup, whose **OK** applies them.
 
 ## Alt Text {#alt-text}

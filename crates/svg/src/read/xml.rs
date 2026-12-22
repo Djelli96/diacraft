@@ -12,43 +12,6 @@ const SVG_NS: &str = "http://www.w3.org/2000/svg";
 /// The XLink namespace, of the old `href`.
 const XLINK_NS: &str = "http://www.w3.org/1999/xlink";
 
-/// What one reading of `el` costs, in bytes: its attributes, its children, the text in it, and the text of a title or a description it
-/// holds (which are read for its name).
-pub(super) fn read_cost(el: &El) -> u64 {
-    let text = |nodes: &[Node]| {
-        nodes.iter().fold(0usize, |n, node| match node {
-            Node::Text(t) | Node::CData(t) => n.saturating_add(t.len()),
-            _ => n,
-        })
-    };
-    let attrs = el.attrs.iter().fold(0usize, |n, (name, value)| n.saturating_add(1 + name.len() + value.len()));
-    let named = el.elements().filter(|c| matches!(c.local(), "title" | "desc")).fold(0usize, |n, c| n.saturating_add(text(&c.children)));
-    let total = 1 + attrs.saturating_add(el.children.len()).saturating_add(text(&el.children)).saturating_add(named);
-    total as u64
-}
-
-/// Parses the bytes into the tree whose root is the drawing's `svg` element.
-pub(super) fn parse(bytes: &[u8], limits: &Limits) -> Result<El, ReadError> {
-    if !looks_like_xml(bytes) {
-        return Err(ReadError::NotSvg);
-    }
-    let xml = XmlLimits { max_depth: limits.max_xml_depth, max_nodes: limits.max_xml_items, max_attr_bytes: limits.max_input_bytes };
-    let options = ParseOptions { allow_external_doctype: true, allow_us_ascii: true };
-    let root = parse_with_options(bytes, &xml, options, &mut Work::default()).map_err(|e| ReadError::Xml { class: e.class() })?;
-    let mut scope = Scope::default();
-    scope.declare(&root);
-    if scope.svg_name(&root) == Some("svg") { Ok(root) } else { Err(ReadError::NotSvg) }
-}
-
-/// Whether the bytes could be an XML document: after a byte order mark and white space, `<`. UTF-16 begins with its mark or with `<`.
-fn looks_like_xml(bytes: &[u8]) -> bool {
-    if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) || bytes.starts_with(&[0, b'<']) {
-        return true;
-    }
-    let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
-    body.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'<')
-}
-
 /// The namespaces declared around the element being read.
 #[derive(Default)]
 pub(super) struct Scope<'t> {
@@ -154,4 +117,41 @@ impl<'t> Scope<'t> {
             (local == "href" && xlink).then_some(value.as_str())
         })
     }
+/// What one reading of `el` costs, in bytes: its attributes, its children, the text in it, and the text of a title or a description it
+/// holds (which are read for its name).
+pub(super) fn read_cost(el: &El) -> u64 {
+    let text = |nodes: &[Node]| {
+        nodes.iter().fold(0usize, |n, node| match node {
+            Node::Text(t) | Node::CData(t) => n.saturating_add(t.len()),
+            _ => n,
+        })
+    };
+    let attrs = el.attrs.iter().fold(0usize, |n, (name, value)| n.saturating_add(1 + name.len() + value.len()));
+    let named = el.elements().filter(|c| matches!(c.local(), "title" | "desc")).fold(0usize, |n, c| n.saturating_add(text(&c.children)));
+    let total = 1 + attrs.saturating_add(el.children.len()).saturating_add(text(&el.children)).saturating_add(named);
+    total as u64
+}
+
+/// Parses the bytes into the tree whose root is the drawing's `svg` element.
+pub(super) fn parse(bytes: &[u8], limits: &Limits) -> Result<El, ReadError> {
+    if !looks_like_xml(bytes) {
+        return Err(ReadError::NotSvg);
+    }
+    let xml = XmlLimits { max_depth: limits.max_xml_depth, max_nodes: limits.max_xml_items, max_attr_bytes: limits.max_input_bytes };
+    let options = ParseOptions { allow_external_doctype: true, allow_us_ascii: true };
+    let root = parse_with_options(bytes, &xml, options, &mut Work::default()).map_err(|e| ReadError::Xml { class: e.class() })?;
+    let mut scope = Scope::default();
+    scope.declare(&root);
+    if scope.svg_name(&root) == Some("svg") { Ok(root) } else { Err(ReadError::NotSvg) }
+}
+
+/// Whether the bytes could be an XML document: after a byte order mark and white space, `<`. UTF-16 begins with its mark or with `<`.
+fn looks_like_xml(bytes: &[u8]) -> bool {
+    if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) || bytes.starts_with(&[0, b'<']) {
+        return true;
+    }
+    let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    body.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'<')
+}
+
 }

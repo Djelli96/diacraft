@@ -20,15 +20,7 @@ use crate::ns::Scope;
 
 fn flag_text(on: bool) -> String {
     if on { "1" } else { "0" }.to_owned()
-}
-
-/// 1 or 0 (`true` and `false` are read); any other text is no setting.
 fn setting(text: &str) -> Option<bool> {
-    match text {
-        "1" | "true" => Some(true),
-        "0" | "false" => Some(false),
-        _ => None,
-    }
 }
 
 impl Encoder<'_> {
@@ -108,21 +100,6 @@ impl Encoder<'_> {
         self.kept(&mut e, &kept.kept)?;
         self.take_keyed(&mut e, keyed, "issue", &id.to_string())?;
         Ok(e)
-    }
-}
-
-/// What a refusal of the validation says: the cap that was passed, or the id used twice.
-fn refusal(dec: &Dec<'_>, e: &ValidationError) -> CodecError {
-    match e {
-        ValidationError::TooManyRuleSets => limit("rule sets", MAX_RULE_SETS),
-        ValidationError::TooManyRules => limit("rules", MAX_RULES),
-        ValidationError::TooManyIssues => limit("issues", MAX_ISSUES),
-        ValidationError::TextTooLong => limit("bytes of text in a rule", diacraft_doc::MAX_EXPRESSION_BYTES),
-        ValidationError::TotalTextTooLong => limit("bytes of rule text", diacraft_doc::MAX_VALIDATION_TEXT_BYTES),
-        ValidationError::DuplicateRuleSetId(_) => dec.bad("two rule sets with one number"),
-        ValidationError::DuplicateRuleId { .. } => dec.bad("two rules of one rule set with one number"),
-        ValidationError::DuplicateIssueId(_) => dec.bad("two issues with one number"),
-        ValidationError::IdsExhausted => dec.bad("a validation that is not valid"),
     }
 }
 
@@ -272,5 +249,20 @@ impl Dec<'_> {
         self.finish_record(attrs, nodes, "issue", &id.to_string());
         i.kept = diacraft_doc::Kept { raw: rest.raw, kept: rest.kept };
         Ok(i)
+/// What a refusal of the validation says: the cap that was passed, or the id used twice.
+fn refusal(dec: &Dec<'_>, e: &ValidationError) -> CodecError {
+    match e {
+        ValidationError::TooManyRuleSets => limit("rule sets", MAX_RULE_SETS),
+        ValidationError::TooManyRules => limit("rules", MAX_RULES),
+        ValidationError::TooManyIssues => limit("issues", MAX_ISSUES),
+        ValidationError::TextTooLong => limit("bytes of text in a rule", diacraft_doc::MAX_EXPRESSION_BYTES),
+        ValidationError::TotalTextTooLong => limit("bytes of rule text", diacraft_doc::MAX_VALIDATION_TEXT_BYTES),
+        ValidationError::DuplicateRuleSetId(_) => dec.bad("two rule sets with one number"),
+        ValidationError::DuplicateRuleId { .. } => dec.bad("two rules of one rule set with one number"),
+        ValidationError::DuplicateIssueId(_) => dec.bad("two issues with one number"),
+        ValidationError::IdsExhausted => dec.bad("a validation that is not valid"),
+    }
+}
+
     }
 }

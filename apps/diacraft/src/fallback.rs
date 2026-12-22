@@ -43,6 +43,28 @@ pub enum Rung {
     Anyway,
 }
 
+/// How one try ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// The window opened and was closed: the start is over, and well.
+    Done,
+    /// Graphics could not make the window: worth another try. The error's words.
+    Retry(String),
+    /// A failure another try cannot mend (no display, the app itself, a window that was running): the start ends. The error's words.
+    Stop(String),
+    /// A panic: the start ends. Its message.
+    Panic(String),
+}
+
+/// How the climb through the tries ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Climb {
+    /// A window opened (and was closed).
+    Opened,
+    /// No window could be made: each try's reason, in order.
+    Failed(Vec<String>),
+    /// A panic ended the start.
+    Panicked(String),
 impl Rung {
     /// A word for the log.
     pub const fn label(self) -> &'static str {
@@ -139,19 +161,6 @@ pub fn notice(rung: Rung, on: Option<&str>) -> Option<String> {
     ))
 }
 
-/// How one try ended.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Step {
-    /// The window opened and was closed: the start is over, and well.
-    Done,
-    /// Graphics could not make the window: worth another try. The error's words.
-    Retry(String),
-    /// A failure another try cannot mend (no display, the app itself, a window that was running): the start ends. The error's words.
-    Stop(String),
-    /// A panic: the start ends. Its message.
-    Panic(String),
-}
-
 /// How a run of `eframe::run_native` ended, as a [`Step`]. `app_started` is whether the app had been built by then: a graphics error after that is the end of a window that was
 /// running, and no other try would bring it back.
 pub fn step_of(outcome: Result<Result<(), eframe::Error>, String>, app_started: bool) -> Step {
@@ -163,15 +172,6 @@ pub fn step_of(outcome: Result<Result<(), eframe::Error>, String>, app_started: 
     }
 }
 
-/// How the climb through the tries ended.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Climb {
-    /// A window opened (and was closed).
-    Opened,
-    /// No window could be made: each try's reason, in order.
-    Failed(Vec<String>),
-    /// A panic ended the start.
-    Panicked(String),
 }
 
 /// Makes each try of `rungs` in turn with `run`, until a window opens or a try ends the start. Each try and each failure is logged.

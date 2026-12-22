@@ -8,8 +8,6 @@ use diacraft_i18n::n_;
 use super::spec::{Ctl, Sample, c, i};
 use crate::icons::Base;
 
-/// How many choices the menu has.
-pub(super) const ROWS: usize = 13;
 
 /// One choice: its place from 1, the line end numbers it sets at the begin and at the end, and its caption.
 macro_rules! pair {
@@ -21,6 +19,8 @@ macro_rules! pair {
     };
 }
 
+/// How many choices the menu has.
+pub(super) const ROWS: usize = 13;
 pub(super) const ITEMS: &[Ctl] = &[
     pair!(1, 0, 0, n_!("No begin, no end")),
     pair!(2, 0, 3, n_!("No begin, Open head end")),

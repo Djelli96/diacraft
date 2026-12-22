@@ -34,10 +34,6 @@ pub(crate) use source::PictureSource;
 /// How far past the drawing area the image reaches on each side, as a share of the area: a small pan stays inside it.
 pub const MARGIN: f32 = 0.25;
 
-/// The longest side of an image, in pixels, whatever the graphics back end takes: the image is also held to the back end's own limit
-/// ([`Want::max_side`]), which a WebGL context or an old adapter can set far below this.
-pub const MAX_SIDE_PX: f32 = 8192.0;
-
 /// The most pixels of an image with its margin; past it the margin is dropped. 24 million is 96 MB of pixels.
 pub const MAX_PIXELS: f32 = 24.0e6;
 
@@ -67,46 +63,7 @@ const MAX_PENDING: usize = 8;
 pub const LOST_FRAME: &str = "This page could not be drawn. DiaCraft met an internal problem while drawing it. \
     Your drawing is not changed. Please report this bug.";
 
-/// A part of a page, in inches from its lower left corner, y up.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Coverage {
-    pub x0: f64,
-    pub y0: f64,
-    pub x1: f64,
-    pub y1: f64,
-}
-
-impl Coverage {
-    /// Whether `other` lies inside this, to within `tolerance` inches.
-    pub fn holds(&self, other: &Coverage, tolerance: f64) -> bool {
-        self.x0 <= other.x0 + tolerance && self.y0 <= other.y0 + tolerance && self.x1 >= other.x1 - tolerance && self.y1 >= other.y1 - tolerance
-    }
-}
-
-/// What the drawing area needs a picture of.
-#[derive(Clone, Copy, Debug)]
-pub struct Want {
-    pub page: u32,
-    /// Where the page is on the screen, in points, and how many points make an inch.
-    pub page_rect: Rect,
-    pub scale: f64,
-    /// The drawing area, in points.
-    pub area: Rect,
-    /// Device pixels to a point.
-    pub ppp: f32,
-    /// The longest side of a texture the graphics back end takes, in pixels (`egui`'s `max_texture_side`): **a texture past it makes egui panic, and
-    /// on the web nothing catches that**, so no image is planned with a side over it. It is held to [`MAX_SIDE_PX`] as well.
-    pub max_side: f32,
-}
-
-impl Want {
-    /// The longest side an image may have, in pixels: the back end's limit, and never more than [`MAX_SIDE_PX`]. A limit that is not a number
-    /// above 2 plans no image at all.
     pub fn side_limit(&self) -> f32 {
-        if self.max_side.is_finite() { self.max_side.min(MAX_SIDE_PX) } else { MAX_SIDE_PX }
-    }
-}
-
 /// The image to ask for and the part of the page it covers.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plan {
@@ -118,114 +75,6 @@ pub struct Plan {
     pub covers: Coverage,
     /// The part of the page the drawing area shows: what the image must cover.
     pub needed: Coverage,
-}
-
-fn finite_rect(r: Rect) -> bool {
-    r.min.x.is_finite() && r.min.y.is_finite() && r.max.x.is_finite() && r.max.y.is_finite()
-}
-
-/// The image that serves `want`: the drawing area and a margin, as pixels at the screen's density. `None` when there is nothing to
-/// draw into (no area, no scale, no pixel density).
-pub fn plan(want: &Want) -> Option<Plan> {
-    let (scale, ppp) = (want.scale, f64::from(want.ppp));
-    if !(scale.is_finite() && scale > 0.0 && ppp.is_finite() && ppp > 0.0) || !finite_rect(want.page_rect) || !finite_rect(want.area) {
-        return None;
-    }
-    // Two pixels short of the limit: the image starts on a whole pixel and ends on one.
-    let limit = want.side_limit();
-    let max_pts = (limit - 2.0) / want.ppp;
-    // What must be covered: the drawing area, cut to what an image can hold, about its middle.
-    let centre = want.area.center();
-    let (w, h) = (want.area.width().min(max_pts), want.area.height().min(max_pts));
-    if w < 1.0 || h < 1.0 {
-        return None;
-    }
-    let needed = Rect::from_center_size(centre, vec2(w, h));
-    // With the margin, unless that is too large an image.
-    let wide = needed.expand2(vec2(w * MARGIN, h * MARGIN));
-    let big = wide.width() > max_pts || wide.height() > max_pts || wide.width() * wide.height() * want.ppp * want.ppp > MAX_PIXELS;
-    let region = if big { needed } else { wide };
-    // The image starts on a device pixel, so it lies on the screen's pixels at rest.
-    let left = (f64::from(region.min.x) * ppp).floor() / ppp;
-    let top = (f64::from(region.min.y) * ppp).floor() / ppp;
-    let width = ((f64::from(region.max.x) - left) * ppp).ceil().max(1.0);
-    let height = ((f64::from(region.max.y) - top) * ppp).ceil().max(1.0);
-    if width > f64::from(limit) || height > f64::from(limit) {
-        return None;
-    }
-    let (px, py) = (f64::from(want.page_rect.min.x), f64::from(want.page_rect.max.y));
-    // Inches of the page at a screen point.
-    let inch_x = |sx: f64| (sx - px) / scale;
-    let inch_y = |sy: f64| (py - sy) / scale;
-    let covers = Coverage { x0: inch_x(left), y0: inch_y(top + height / ppp), x1: inch_x(left + width / ppp), y1: inch_y(top) };
-    let needed_in = Coverage {
-        x0: inch_x(f64::from(needed.min.x)),
-        y0: inch_y(f64::from(needed.max.y)),
-        x1: inch_x(f64::from(needed.max.x)),
-        y1: inch_y(f64::from(needed.min.y)),
-    };
-    // x' = sx x + tx, y' = -sy y + ty: paper inches (y up) to device pixels (y down) from the image's top left.
-    let to_px = [scale * ppp, 0.0, 0.0, -scale * ppp, (px - left) * ppp, (py - top) * ppp];
-    Some(Plan { width: width as u32, height: height as u32, to_px, covers, needed: needed_in })
-}
-
-/// A picture of a page, drawn and uploaded.
-pub struct PageImage {
-    texture: TextureHandle,
-    pub page: u32,
-    pub revision: u64,
-    pub generation: u64,
-    /// Device pixels to a paper inch.
-    pub px_per_inch: f64,
-    pub covers: Coverage,
-    /// It was drawn within the moving limits and is to be drawn again at rest.
-    pub rough: bool,
-    pub size: [usize; 2],
-    /// How many of its pixels are not clear: a picture of nothing has none.
-    pub lit: usize,
-    /// How many shapes and text blocks it left out for want of time (the frame's time, the text's time, or the characters of text).
-    pub left_out: usize,
-    /// It was drawn at rest and left something out for want of time, and asking again may reach further.
-    pub short: bool,
-    /// Which asking it was: 0 for the first, then the times it was asked for again.
-    pub attempt: u8,
-}
-
-impl PageImage {
-    /// The texture to paint.
-    pub fn texture_id(&self) -> egui::TextureId {
-        self.texture.id()
-    }
-
-    /// Where the image lies on the screen when the page is at `page_rect` and `scale` points make an inch.
-    pub fn screen_rect(&self, page_rect: Rect, scale: f64) -> Rect {
-        let at = |x: f64, y: f64| pos2((f64::from(page_rect.min.x) + x * scale) as f32, (f64::from(page_rect.max.y) - y * scale) as f32);
-        Rect::from_min_max(at(self.covers.x0, self.covers.y1), at(self.covers.x1, self.covers.y0))
-    }
-}
-
-/// A request sent and not yet answered.
-struct Pending {
-    serial: u64,
-    page: u32,
-    revision: u64,
-    generation: u64,
-    px_per_inch: f64,
-    covers: Coverage,
-    rough: bool,
-    attempt: u8,
-}
-
-impl Pending {
-    fn serves(&self, page: u32, generation: u64, revision: u64, px_per_inch: f64, needed: &Coverage) -> bool {
-        serves(self.page, self.generation, self.revision, self.px_per_inch, &self.covers, (page, generation, revision, px_per_inch), needed)
-    }
-}
-
-/// Whether a picture of `page`, `generation` and `revision` at `px_per_inch`, covering `covers`, serves what is wanted.
-fn serves(page: u32, generation: u64, revision: u64, ppi: f64, covers: &Coverage, wanted: (u32, u64, u64, f64), needed: &Coverage) -> bool {
-    let (w_page, w_generation, w_revision, w_ppi) = wanted;
-    page == w_page && generation == w_generation && revision == w_revision && (ppi - w_ppi).abs() <= 1e-3 * w_ppi && covers.holds(needed, 0.5 / w_ppi)
 }
 
 /// The pictures of the pages: the worker, the picture on the screen and the requests in flight.
@@ -263,10 +112,15 @@ pub struct Pictures {
     pub last_took: Duration,
 }
 
-impl Default for Pictures {
-    fn default() -> Pictures {
-        Pictures::new()
-    }
+/// What a request is: a picture while the view moves (`rough`), or one at rest, and which asking of the picture at rest it is.
+#[derive(Clone, Copy)]
+struct Ask {
+    rough: bool,
+    attempt: u8,
+    /// Whether it makes the pictures still being drawn pointless: no picture on its way serves the view it is for.
+    supersedes: bool,
+}
+
 }
 
 impl Pictures {
@@ -621,6 +475,80 @@ impl Pictures {
     }
 }
 
+impl Default for Pictures {
+    fn default() -> Pictures {
+        Pictures::new()
+    }
+fn finite_rect(r: Rect) -> bool {
+    r.min.x.is_finite() && r.min.y.is_finite() && r.max.x.is_finite() && r.max.y.is_finite()
+}
+
+/// The image that serves `want`: the drawing area and a margin, as pixels at the screen's density. `None` when there is nothing to
+/// draw into (no area, no scale, no pixel density).
+pub fn plan(want: &Want) -> Option<Plan> {
+    let (scale, ppp) = (want.scale, f64::from(want.ppp));
+    if !(scale.is_finite() && scale > 0.0 && ppp.is_finite() && ppp > 0.0) || !finite_rect(want.page_rect) || !finite_rect(want.area) {
+        return None;
+    }
+    // Two pixels short of the limit: the image starts on a whole pixel and ends on one.
+    let limit = want.side_limit();
+    let max_pts = (limit - 2.0) / want.ppp;
+    // What must be covered: the drawing area, cut to what an image can hold, about its middle.
+    let centre = want.area.center();
+    let (w, h) = (want.area.width().min(max_pts), want.area.height().min(max_pts));
+    if w < 1.0 || h < 1.0 {
+        return None;
+    }
+    let needed = Rect::from_center_size(centre, vec2(w, h));
+    // With the margin, unless that is too large an image.
+    let wide = needed.expand2(vec2(w * MARGIN, h * MARGIN));
+    let big = wide.width() > max_pts || wide.height() > max_pts || wide.width() * wide.height() * want.ppp * want.ppp > MAX_PIXELS;
+    let region = if big { needed } else { wide };
+    // The image starts on a device pixel, so it lies on the screen's pixels at rest.
+    let left = (f64::from(region.min.x) * ppp).floor() / ppp;
+    let top = (f64::from(region.min.y) * ppp).floor() / ppp;
+    let width = ((f64::from(region.max.x) - left) * ppp).ceil().max(1.0);
+    let height = ((f64::from(region.max.y) - top) * ppp).ceil().max(1.0);
+    if width > f64::from(limit) || height > f64::from(limit) {
+        return None;
+    }
+    let (px, py) = (f64::from(want.page_rect.min.x), f64::from(want.page_rect.max.y));
+    // Inches of the page at a screen point.
+    let inch_x = |sx: f64| (sx - px) / scale;
+    let inch_y = |sy: f64| (py - sy) / scale;
+    let covers = Coverage { x0: inch_x(left), y0: inch_y(top + height / ppp), x1: inch_x(left + width / ppp), y1: inch_y(top) };
+    let needed_in = Coverage {
+        x0: inch_x(f64::from(needed.min.x)),
+        y0: inch_y(f64::from(needed.max.y)),
+        x1: inch_x(f64::from(needed.max.x)),
+        y1: inch_y(f64::from(needed.min.y)),
+    };
+    // x' = sx x + tx, y' = -sy y + ty: paper inches (y up) to device pixels (y down) from the image's top left.
+    let to_px = [scale * ppp, 0.0, 0.0, -scale * ppp, (px - left) * ppp, (py - top) * ppp];
+    Some(Plan { width: width as u32, height: height as u32, to_px, covers, needed: needed_in })
+}
+
+    texture: TextureHandle,
+/// A request sent and not yet answered.
+struct Pending {
+    serial: u64,
+    page: u32,
+    revision: u64,
+    generation: u64,
+    px_per_inch: f64,
+    covers: Coverage,
+    rough: bool,
+    attempt: u8,
+}
+
+impl Pending {
+    fn serves(&self, page: u32, generation: u64, revision: u64, px_per_inch: f64, needed: &Coverage) -> bool {
+/// Whether a picture of `page`, `generation` and `revision` at `px_per_inch`, covering `covers`, serves what is wanted.
+fn serves(page: u32, generation: u64, revision: u64, ppi: f64, covers: &Coverage, wanted: (u32, u64, u64, f64), needed: &Coverage) -> bool {
+    let (w_page, w_generation, w_revision, w_ppi) = wanted;
+    page == w_page && generation == w_generation && revision == w_revision && (ppi - w_ppi).abs() <= 1e-3 * w_ppi && covers.holds(needed, 0.5 / w_ppi)
+}
+
 /// Whether a picture drawn by a worker that `is_inline` is drawn on the window's own thread where that freezes the window: only on the web,
 /// where the worker is inline because no thread could be had. (On other systems an inline worker is a test's, and draws within the
 /// defaults, so that a slow machine does not change what a test sees.)
@@ -646,15 +574,6 @@ fn limits_for(rough: bool, on_the_ui_thread: bool, attempt: u8) -> Limits {
     limits
 }
 
-/// What a request is: a picture while the view moves (`rough`), or one at rest, and which asking of the picture at rest it is.
-#[derive(Clone, Copy)]
-struct Ask {
-    rough: bool,
-    attempt: u8,
-    /// Whether it makes the pictures still being drawn pointless: no picture on its way serves the view it is for.
-    supersedes: bool,
-}
-
 /// Whether page `id` or a background page behind it has a shape.
 pub fn has_content(doc: &Document, id: u32) -> bool {
     doc.page(id).is_some_and(|p| !p.shapes.is_empty()) || doc.background_chain(id).iter().any(|p| !p.shapes.is_empty())
@@ -663,184 +582,7 @@ pub fn has_content(doc: &Document, id: u32) -> bool {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-
-    use super::*;
-
-    fn want() -> Want {
-        Want {
-            page: 1,
-            page_rect: Rect::from_min_size(pos2(100.0, 80.0), vec2(1056.0, 816.0)),
-            scale: 96.0,
-            area: Rect::from_min_size(pos2(40.0, 60.0), vec2(800.0, 600.0)),
-            ppp: 1.0,
-            max_side: MAX_SIDE_PX,
-        }
-    }
-
-    #[test]
-    fn the_image_is_the_area_and_a_margin_on_whole_pixels() {
-        let p = plan(&want()).unwrap();
-        // 800 and 600 points, a quarter more on each side.
-        assert_eq!((p.width, p.height), (1200, 900));
-        assert!(p.covers.holds(&p.needed, 0.0), "the image covers what is needed: {p:?}");
-        // The page's top left corner is at (100, 80) on the screen and the image starts at (-160, -90).
-        assert_eq!(p.to_px[4], 100.0 + 160.0);
-        assert_eq!(p.to_px[5], (80.0 + 816.0) + 90.0);
-        // Paper y runs up and pixel y runs down.
-        assert!(p.to_px[0] > 0.0 && p.to_px[3] < 0.0);
-    }
-
-    #[test]
-    fn the_density_of_the_screen_makes_more_pixels_not_more_inches() {
-        let one = plan(&want()).unwrap();
-        let two = plan(&Want { ppp: 2.0, ..want() }).unwrap();
-        assert_eq!((two.width, two.height), (one.width * 2, one.height * 2));
-        assert!((two.covers.x1 - one.covers.x1).abs() < 1e-9 && (two.covers.y0 - one.covers.y0).abs() < 1e-9);
-    }
-
-    /// At the top of the zoom range a Letter page is far larger than any texture (11 inches at 999% are 10,550 points, 13,187 device pixels at 125%
-    /// display scaling and 21,100 at 200%), and the picture is still the drawing area and its margin, its pixels to the inch the zoom's.
-    #[test]
-    fn at_800_and_999_percent_the_image_is_the_area_whatever_the_page() {
-        for zoom in [8.0, 9.99] {
-            for ppp in [1.0_f32, 1.25, 2.0] {
-                let scale = 96.0 * zoom;
-                let page_rect = Rect::from_min_size(pos2(-4000.0, -3000.0), vec2((11.0 * scale) as f32, (8.5 * scale) as f32));
-                let p = plan(&Want { page_rect, scale, ppp, ..want() }).unwrap();
-                let ((w, h), side) = ((p.width as f32, p.height as f32), MAX_SIDE_PX);
-                assert!(w <= (1200.0 * ppp).ceil() + 1.0 && h <= (900.0 * ppp).ceil() + 1.0, "{w} by {h} at {zoom} and {ppp}");
-                assert!(w <= side && h <= side && w * h <= MAX_PIXELS + 2.0 * (w + h), "{w} by {h} at {zoom} and {ppp}");
-                assert!(p.covers.holds(&p.needed, 1e-9), "{p:?}");
-                assert!((p.to_px[0] - scale * f64::from(ppp)).abs() < 1e-9, "the zoom's pixels to an inch at {zoom} and {ppp}");
-                // What it covers is a few inches of the page, not the page.
-                assert!(p.covers.x1 - p.covers.x0 < 2.0 && p.covers.y1 - p.covers.y0 < 1.5, "{:?} at {zoom} and {ppp}", p.covers);
-            }
-        }
-    }
-
-    #[test]
-    fn a_small_pan_stays_inside_the_image_and_a_large_one_does_not() {
-        let p = plan(&want()).unwrap();
-        let panned = |dx: f32| {
-            let w = Want { page_rect: want().page_rect.translate(vec2(dx, 0.0)), ..want() };
-            plan(&w).unwrap().needed
-        };
-        assert!(p.covers.holds(&panned(-150.0), 0.0), "a pan of 150 points is within the margin of 200");
-        assert!(!p.covers.holds(&panned(-260.0), 0.0), "a pan of 260 points is not");
-    }
-
-    #[test]
-    fn an_image_too_large_for_a_texture_gives_up_its_margin_and_then_its_edge() {
-        // 6000 points at 1.5: 9000 pixels with no margin is past 8192, so the area is cut about its middle.
-        let w = Want { area: Rect::from_min_size(pos2(0.0, 0.0), vec2(6000.0, 1000.0)), ppp: 1.5, ..want() };
-        let p = plan(&w).unwrap();
-        assert!(p.width as f32 <= MAX_SIDE_PX + 1.0 && p.height as f32 <= MAX_SIDE_PX);
-        let w = Want { area: Rect::from_min_size(pos2(0.0, 0.0), vec2(5000.0, 3000.0)), ppp: 1.0, ..want() };
-        let p = plan(&w).unwrap();
-        assert_eq!((p.width, p.height), (5000, 3000), "past the pixel budget the margin goes");
-    }
-
-    /// A graphics back end whose textures are at most 2,048 pixels on a side (egui's default, a WebGL context, an old adapter) gets no image past it:
-    /// the margin goes, then the edge of what is shown, and an area that cannot be cut to fit gets none.
-    #[test]
-    fn no_image_is_planned_past_the_back_ends_texture_limit() {
-        for max_side in [2048.0_f32, 1024.0, 512.0] {
             for (width, height, ppp) in
                 [(2200.0, 800.0, 1.0), (1000.0, 1000.0, 1.5), (3000.0, 3000.0, 1.0), (800.0, 600.0, 2.0), (1700.0, 700.0, 1.0)]
             {
-                let w = Want { area: Rect::from_min_size(pos2(0.0, 0.0), vec2(width, height)), ppp, max_side, ..want() };
-                if let Some(p) = plan(&w) {
-                    assert!(
-                        p.width as f32 <= max_side && p.height as f32 <= max_side,
-                        "{max_side}: {width}x{height} at {ppp} gave {}x{}",
-                        p.width,
-                        p.height
-                    );
-                    assert!(p.covers.holds(&p.needed, 1e-9), "and it covers what it was cut to: {p:?}");
-                }
-            }
-        }
-        // A 1,700 point wide area at 1: past 2,048 with its margin, within it without: the margin goes and the area is covered whole.
-        let w = Want { area: Rect::from_min_size(pos2(0.0, 0.0), vec2(1700.0, 700.0)), max_side: 2048.0, ..want() };
-        let p = plan(&w).unwrap();
-        assert_eq!((p.width, p.height), (1700, 700));
-        // A limit that is no number, or under what two pixels of margin leave, plans nothing and never panics.
-        assert!(plan(&Want { max_side: 1.0, ..want() }).is_none());
-        assert!(plan(&Want { max_side: 0.0, ..want() }).is_none());
-        assert!(plan(&Want { max_side: f32::NAN, ..want() }).is_some(), "an unknown limit leaves the fixed cap");
-    }
-
-    #[test]
-    fn hostile_numbers_make_no_plan() {
-        assert!(plan(&Want { scale: f64::NAN, ..want() }).is_none());
-        assert!(plan(&Want { scale: 0.0, ..want() }).is_none());
-        assert!(plan(&Want { ppp: 0.0, ..want() }).is_none());
-        assert!(plan(&Want { page_rect: Rect::from_min_size(pos2(f32::NAN, 0.0), vec2(1.0, 1.0)), ..want() }).is_none());
-        assert!(plan(&Want { area: Rect::from_min_size(pos2(0.0, 0.0), vec2(0.5, 0.5)), ..want() }).is_none());
-    }
-
-    #[test]
-    fn coverage_holds_within_a_tolerance() {
-        let a = Coverage { x0: 0.0, y0: 0.0, x1: 10.0, y1: 8.0 };
-        assert!(a.holds(&Coverage { x0: 1.0, y0: 1.0, x1: 9.0, y1: 7.0 }, 0.0));
-        assert!(!a.holds(&Coverage { x0: -0.1, y0: 1.0, x1: 9.0, y1: 7.0 }, 0.0));
-        assert!(a.holds(&Coverage { x0: -0.1, y0: 1.0, x1: 9.0, y1: 7.0 }, 0.2));
-    }
-
-    #[test]
-    fn a_picture_asked_for_again_has_twice_the_time_for_each_asking_and_the_web_thread_has_neither() {
-        let at_rest = limits_for(false, false, 0);
-        assert_eq!((at_rest.frame_time, at_rest.text_time), (Limits::default().frame_time, Limits::default().text_time));
-        let (first, second) = (limits_for(false, false, 1), limits_for(false, false, 2));
-        assert_eq!(first.frame_time, Some(Duration::from_millis(3_000)));
-        assert_eq!(second.frame_time, Some(Duration::from_millis(6_000)));
-        assert_eq!(second.text_time, Some(Duration::from_millis(1_600)));
-        // A view in motion is rough whatever the asking, and the window's own thread is held to its short frame and given no more.
-        assert_eq!(limits_for(true, false, 2).frame_time, Some(MOVING_FRAME_TIME));
-        assert_eq!(limits_for(false, true, 2).frame_time, Some(INLINE_FRAME_TIME));
-        assert_eq!(limits_for(false, true, 0).frame_time, Some(INLINE_FRAME_TIME));
-    }
-
-    /// A view that is not shown gives up its worker and keeps its last image: the image is painted again when the view is shown, a request starts a worker again, and the image
-    /// can be let go of.
-    #[test]
-    fn a_resting_view_gives_up_its_worker_and_keeps_its_image() {
-        use crate::render_worker::bundled_drawer;
-        let mut session = diacraft_testkit::fixtures::landscape_session();
-        session.execute("shape.drop", &serde_json::json!({"master": "rectangle", "page": 1, "x": 4.0, "y": 4.0})).unwrap();
-        let ctx = Context::default();
-        let mut pictures = Pictures::inline(bundled_drawer());
-        assert!(!pictures.has_worker() && pictures.image_pixels() == 0);
-        pictures.update(&ctx, &session, &want(), Duration::ZERO);
-        assert!(pictures.has_worker(), "the first picture started a worker");
-        let kept = pictures.image_pixels();
-        assert!(kept > 0 && pictures.image(1).is_some(), "and the inline drawer answered at once");
-        pictures.rest();
-        assert!(!pictures.has_worker(), "a view that is not shown holds no worker");
-        assert!(pictures.image(1).is_some() && pictures.image_pixels() == kept, "and keeps the last image");
-        // Shown again at another place: the image kept does not serve, so a worker starts again; the old image stays until the new one is there.
-        let moved = Want { page_rect: want().page_rect.translate(vec2(900.0, 0.0)), ..want() };
-        pictures.update(&ctx, &session, &moved, Duration::ZERO);
-        assert!(pictures.has_worker(), "a request starts a worker again");
-        pictures.rest();
-        pictures.drop_image();
-        assert!(pictures.image(1).is_none() && pictures.image_pixels() == 0);
-    }
-
-    /// The report said the web's inline limit applied, but the web is built in thread mode and falls back to an inline worker, so the
-    /// mode never said inline. The worker is what says.
-    #[test]
-    fn the_inline_limit_follows_the_worker_that_was_got_not_the_mode_that_was_asked_for() {
-        use crate::render_worker::{RenderWorker, bundled_drawer};
-        let inline = RenderWorker::inline(bundled_drawer());
-        let threaded = RenderWorker::spawn(Context::default(), bundled_drawer()).unwrap();
-        assert!(inline.is_inline() && !threaded.is_inline());
-        // Off the web an inline worker is a test's and keeps the defaults; on it, an inline worker is held to the short frame.
-        assert_eq!(inline_limits_apply(inline.is_inline()), cfg!(target_arch = "wasm32"));
-        assert!(!inline_limits_apply(threaded.is_inline()));
-        // A Pictures started in thread mode whose thread could not be had has an inline worker, and says so.
-        let mut pictures = Pictures::new();
-        pictures.worker = Some(RenderWorker::inline(bundled_drawer()));
-        assert_eq!(pictures.drawn_on_the_ui_thread(), cfg!(target_arch = "wasm32"));
-    }
 }

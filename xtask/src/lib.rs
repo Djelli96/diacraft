@@ -37,6 +37,9 @@ pub const GARDEN_PANEL_COLLECTIONS_PATH: &str = "downloads/0.2.6/garden-panel-co
 /// SHA-256 shared by the site check and the public export's ZIP member-name check.
 pub const GARDEN_PANEL_COLLECTIONS_SHA256: &str = "dbd75c4c77c54b099785c9c6b81ac3884b4ddd821f548f5e00b56dc7e12739c3";
 
+/// The line that installs the test runner the workspace tests need.
+pub const NEXTEST_INSTALL: &str = "cargo install cargo-nextest --locked --version 0.9.152";
+
 /// The SHA-256 of `bytes`, in lower-case hexadecimal.
 pub fn sha256(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
@@ -115,9 +118,6 @@ pub fn metadata() -> Result<serde_json::Value, String> {
 pub fn has_cargo_tool(subcommand: &str) -> bool {
     cargo().args([subcommand, "--version"]).output().is_ok_and(|o| o.status.success())
 }
-
-/// The line that installs the test runner the workspace tests need.
-pub const NEXTEST_INSTALL: &str = "cargo install cargo-nextest --locked --version 0.9.152";
 
 /// The gate `cargo xtask test` passes before it runs anything: without cargo-nextest it fails, naming the install line.
 /// A single-process `cargo test` runs the engine's integration tests in one process, where about twenty stencil tests

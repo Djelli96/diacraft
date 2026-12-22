@@ -24,46 +24,14 @@ use crate::draw::{Problem, Reader, units_per_inch};
 /// holds all of them are within it; a refusal says so.
 pub const MAX_WORK: usize = 8_000_000;
 
-/// Why the ties of a shape are not read: its `Relationships` formula holds more than a list of calls, or names more shapes than are read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Odd {
-    NotAList,
-    TooMany,
-}
-
 thread_local! {
     /// The budget of the edit that is running on this thread, shared by every [`Work`] made while it runs.
     static EDIT: RefCell<Option<Rc<Counter<usize>>>> = const { RefCell::new(None) };
 }
 
-/// A budget of steps, charged before the work is done. Clones share what is left.
-#[derive(Clone, Debug)]
 pub(super) struct Work {
-    left: Rc<Counter<usize>>,
-}
-
-impl Work {
-    /// The budget of the edit that is running, or a new one of [`MAX_WORK`] steps.
     pub(super) fn new() -> Work {
-        let shared = EDIT.with(|edit| edit.borrow().clone());
-        Work { left: shared.unwrap_or_else(|| Rc::new(Counter::new(MAX_WORK))) }
-    }
-
-    /// Charges `n` steps. A budget that cannot pay is spent for good: every later charge is refused too.
     pub(super) fn charge(&self, n: usize) -> Result<(), Problem> {
-        match self.left.get().checked_sub(n) {
-            Some(left) => {
-                self.left.set(left);
-                Ok(())
-            }
-            None => {
-                self.left.set(0);
-                Err(Problem::failed(format!(
-                    "the containers of the page need more than {MAX_WORK} steps of work in one command: use fewer shapes or fewer containers"
-                )))
-            }
-        }
-    }
 
     /// The steps left.
     #[cfg(test)]
@@ -71,49 +39,11 @@ impl Work {
         self.left.get()
     }
 }
-
-/// For as long as it lives, the reads of containers that this thread's edit makes share one budget (`Session::edit_if` takes it around the command's closure). One taken while
-/// another lives leaves the other's in place.
-pub(crate) struct EditWork {
-    entered: bool,
-}
-
-impl EditWork {
-    pub(crate) fn enter() -> EditWork {
-        EditWork::enter_with(MAX_WORK)
-    }
-
-    /// [`EditWork::enter`] with `steps` for the edit.
-    pub(crate) fn enter_with(steps: usize) -> EditWork {
-        let entered = EDIT.with(|edit| {
-            let mut edit = edit.borrow_mut();
-            if edit.is_some() {
-                return false;
-            }
-            *edit = Some(Rc::new(Counter::new(steps)));
-            true
-        });
-        EditWork { entered }
-    }
-}
-
-impl Drop for EditWork {
-    fn drop(&mut self) {
-        if self.entered {
-            EDIT.with(|edit| *edit.borrow_mut() = None);
-        }
-    }
-}
-
 // How many shapes the lists that keep each shape once have been asked about, for the tests that hold a command to a set and not a search of a list. Not kept outside tests.
 #[cfg(test)]
 thread_local! {
     pub(super) static PROBES: Counter<usize> = const { Counter::new(0) };
 }
-
-/// A list of shapes that holds each once and keeps the order they came in: a set beside a vector, so that a shape is asked about in one step and never by a search of the list
-/// (the security scan's second finding: `out.contains` in a loop is the square of the length).
-#[derive(Debug, Default)]
 pub(super) struct Unique {
     seen: HashSet<u32>,
     order: Vec<u32>,
@@ -121,20 +51,9 @@ pub(super) struct Unique {
 
 impl Unique {
     pub(super) fn new() -> Unique {
-        Unique::default()
-    }
-
-    /// Adds the shape unless it is there. → whether it was added.
     pub(super) fn push(&mut self, id: u32) -> bool {
         #[cfg(test)]
         PROBES.with(|c| c.set(c.get() + 1));
-        let added = self.seen.insert(id);
-        if added {
-            self.order.push(id);
-        }
-        added
-    }
-
     #[cfg(test)]
     pub(super) fn contains(&self, id: u32) -> bool {
         self.seen.contains(&id)
@@ -148,78 +67,20 @@ impl Unique {
         self.order
     }
 }
-
-/// A box on the page, sides parallel to its axes.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Rect {
-    pub x0: f64,
-    pub y0: f64,
-    pub x1: f64,
-    pub y1: f64,
-}
-
-impl Rect {
-    /// The middle of the box: in it whatever its sides, the sides of a box past half the largest number too (their sum would pass it).
-    pub(crate) fn centre(&self) -> (f64, f64) {
-        (self.x0.midpoint(self.x1), self.y0.midpoint(self.y1))
-    }
-
-    pub(crate) fn width(&self) -> f64 {
-        self.x1 - self.x0
-    }
-
-    pub(crate) fn height(&self) -> f64 {
-        self.y1 - self.y0
-    }
-
     pub(super) fn area(&self) -> f64 {
-        self.width() * self.height()
-    }
-
-    /// Whether the point is in the box, its edges included.
-    pub(crate) fn contains(&self, (x, y): (f64, f64)) -> bool {
-        x >= self.x0 && x <= self.x1 && y >= self.y0 && y <= self.y1
-    }
-
-    pub(crate) fn union(self, other: Rect) -> Rect {
-        Rect { x0: self.x0.min(other.x0), y0: self.y0.min(other.y0), x1: self.x1.max(other.x1), y1: self.y1.max(other.y1) }
-    }
-
-    /// Whether every side of `other` is within this box (a tolerance of a millionth, for the arithmetic of a recalculation).
-    pub(crate) fn holds(&self, other: &Rect) -> bool {
-        const EPS: f64 = 1.0e-6;
-        other.x0 >= self.x0 - EPS && other.y0 >= self.y0 - EPS && other.x1 <= self.x1 + EPS && other.y1 <= self.y1 + EPS
-    }
-}
-
 /// The most categories a row is read for.
 pub(super) const MAX_CATEGORIES: usize = 32;
 
 /// The bytes of a category row one step of the budget pays for: the words are split and parsed by their bytes.
 const CATEGORY_BYTES_PER_STEP: usize = 16;
 
-/// The text of a `User` row of the sheet: `None` for a row it lacks or one with no value.
-fn category_text(reader: &Reader<'_>, sheet: &SheetRef, row: &str) -> Option<String> {
-    let addr = CellAddr::in_row("User", None, RowKey::name(row), "Value");
-    let found = reader.resolver().resolve(sheet, &addr)?;
-    reader.worked().text_of(sheet, &addr, &found)
+/// Why the ties of a shape are not read: its `Relationships` formula holds more than a list of calls, or names more shapes than are read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Odd {
+    NotAList,
+    TooMany,
 }
 
-/// The words of a category row: its `;`-separated words that are no number, at most [`MAX_CATEGORIES`] of them, and `DoNotContain` after those if it comes later (a shape that says it
-/// joins no container however long its list).
-fn category_words(text: &str) -> Vec<String> {
-    let mut words = text.split(';').map(str::trim).filter(|word| !word.is_empty() && word.parse::<f64>().is_err());
-    let mut out: Vec<String> = words.by_ref().take(MAX_CATEGORIES).map(str::to_owned).collect();
-    out.extend(words.find(|word| word.eq_ignore_ascii_case("DoNotContain")).map(str::to_owned));
-    out
-}
-
-/// The categories a `User` row of the sheet names ([`category_words`]); a row it lacks, an empty one or a number names none. The read is charged by the row's bytes.
-pub(super) fn categories_of(reader: &Reader<'_>, work: &Work, sheet: &SheetRef, row: &str) -> Result<Vec<String>, Problem> {
-    work.charge(1)?;
-    let Some(text) = category_text(reader, sheet, row) else { return Ok(Vec::new()) };
-    work.charge(text.len() / CATEGORY_BYTES_PER_STEP)?;
-    Ok(category_words(&text))
 }
 
 /// What a candidate container is, looked at once for the page read: its box, whether it is locked, whether it takes members, whether its ties are a list that can be
@@ -255,19 +116,6 @@ pub(super) struct Page<'a> {
     typed: HashMap<u32, &'static str>,
     /// What a file's own cells make of the swimlanes of the page, found when first asked and kept for the read.
     pub(super) file: RefCell<super::lists::FileParts>,
-}
-
-/// Whether a shape's own or inherited `User.msvStructureType` says `Container` or `List`.
-pub(super) fn typed_container(reader: &Reader<'_>, sheet: &SheetRef) -> Option<&'static str> {
-    let addr = CellAddr::in_row("User", None, RowKey::name("msvStructureType"), "Value");
-    let found = reader.resolver().resolve(sheet, &addr)?;
-    // A cell that holds a formula and no saved value is what the formula works out to, as the picture reads it.
-    let text = reader.worked().text_of(sheet, &addr, &found)?.trim().to_owned();
-    match text.as_str() {
-        "Container" => Some("Container"),
-        "List" => Some("List"),
-        _ => None,
-    }
 }
 
 impl<'a> Page<'a> {
@@ -571,91 +419,45 @@ impl<'a> Page<'a> {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use std::sync::Arc;
-
-    use diacraft_doc::{Cell, CellName, Shape, Sheet, Value};
-    use diacraft_testkit::fixtures::blank_document;
-
-    use super::*;
-
-    /// A document whose first page holds `n` rectangles side by side.
-    fn page_of(n: u32) -> Document {
-        let mut doc = blank_document();
-        let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
-        for id in 1..=n {
-            let mut shape = Shape::new(id);
-            shape.kind = ShapeType::Shape;
-            let mut sheet = Sheet::default();
-            for (name, v) in
-                [("PinX", f64::from(id)), ("PinY", 1.0), ("Width", 0.5), ("Height", 0.5), ("LocPinX", 0.25), ("LocPinY", 0.25), ("Angle", 0.0)]
-            {
-                sheet.cells.insert(CellName::new(name), Cell::constant(Value::from_text(&v.to_string())).with_unit("IN"));
-            }
-            shape.sheet = Arc::new(sheet);
-            page.shapes.push(Arc::new(shape));
-        }
-        doc
-    }
-
-    #[test]
-    fn a_spent_budget_is_an_error_and_never_no_box() {
-        let doc = page_of(3);
-        let _edit = EditWork::enter_with(200);
-        let page = Page::read(&doc, 1).unwrap();
-        // A read of the page costs a step for each shape: the rest is spent on measuring.
-        let mut asked = 0;
-        loop {
-            match page.bounds(2) {
-                Ok(Some(_)) => asked += 1,
-                Ok(None) => panic!("a spent budget was read as no box after {asked} boxes"),
-                Err(e) => {
-                    assert!(e.message.contains("steps of work in one command"), "{}", e.message);
-                    break;
-                }
-            }
-            assert!(asked < 100, "the budget never ran out");
-        }
-        assert!(page.bounds(2).is_err(), "and it stays spent");
-        assert_eq!(page.work.left(), 0);
-    }
-
-    #[test]
-    fn the_reads_of_one_edit_share_one_budget_and_a_read_outside_an_edit_has_its_own() {
-        let doc = page_of(10);
-        {
-            let _edit = EditWork::enter_with(25);
-            Page::read(&doc, 1).unwrap();
-            Page::read(&doc, 1).unwrap();
-            let e = Page::read(&doc, 1).err().expect("the third read of ten shapes is more than 25 steps");
-            assert!(e.message.contains("steps of work in one command"), "{}", e.message);
-        }
-        Page::read(&doc, 1).unwrap();
-        Page::read(&doc, 1).unwrap();
-    }
-
-    #[test]
-    fn a_shape_asked_about_is_one_probe_of_a_set_and_not_a_search_of_the_list() {
-        let mut list = Unique::new();
         PROBES.with(|c| c.set(0));
-        for round in 0..3_u32 {
-            for id in 0..20_000_u32 {
-                list.push(id + round);
-            }
-        }
-        assert_eq!(list.len(), 20_002);
-        assert!(list.contains(20_001));
         assert_eq!(PROBES.with(Counter::get), 60_000, "one step for each shape asked about, however long the list");
     }
 
     /// The counterexample, replayed: a box whose sides are past half the largest number had an infinity for its middle (the sum of two sides overflowed), so the middle
     /// was not in the box, a shape there was in no container, and a member's edge was moved by an infinity.
-    #[test]
-    fn a_box_at_the_far_end_of_the_numbers_holds_its_own_middle() {
-        for (lo, hi) in [(f64::MAX, f64::MAX), (f64::MAX / 2.0 * 1.5, f64::MAX), (-f64::MAX, -f64::MAX), (-f64::MAX, f64::MAX), (1.0, 3.0)] {
-            let r = Rect { x0: lo, y0: lo, x1: hi, y1: hi };
-            let (cx, cy) = r.centre();
-            assert!(cx.is_finite() && cy.is_finite() && r.contains((cx, cy)), "{lo} to {hi}: the middle {cx} is in the box");
-        }
-        assert_eq!(Rect { x0: 1.0, y0: -2.0, x1: 3.0, y1: 4.0 }.centre(), (2.0, 1.0), "a box of ordinary sides has its middle where it was");
+}
+/// The text of a `User` row of the sheet: `None` for a row it lacks or one with no value.
+fn category_text(reader: &Reader<'_>, sheet: &SheetRef, row: &str) -> Option<String> {
+    let addr = CellAddr::in_row("User", None, RowKey::name(row), "Value");
+    let found = reader.resolver().resolve(sheet, &addr)?;
+    reader.worked().text_of(sheet, &addr, &found)
+}
+
+/// The words of a category row: its `;`-separated words that are no number, at most [`MAX_CATEGORIES`] of them, and `DoNotContain` after those if it comes later (a shape that says it
+/// joins no container however long its list).
+fn category_words(text: &str) -> Vec<String> {
+    let mut words = text.split(';').map(str::trim).filter(|word| !word.is_empty() && word.parse::<f64>().is_err());
+    let mut out: Vec<String> = words.by_ref().take(MAX_CATEGORIES).map(str::to_owned).collect();
+    out.extend(words.find(|word| word.eq_ignore_ascii_case("DoNotContain")).map(str::to_owned));
+    out
+}
+
+/// The categories a `User` row of the sheet names ([`category_words`]); a row it lacks, an empty one or a number names none. The read is charged by the row's bytes.
+pub(super) fn categories_of(reader: &Reader<'_>, work: &Work, sheet: &SheetRef, row: &str) -> Result<Vec<String>, Problem> {
+    work.charge(1)?;
+    let Some(text) = category_text(reader, sheet, row) else { return Ok(Vec::new()) };
+    work.charge(text.len() / CATEGORY_BYTES_PER_STEP)?;
+    Ok(category_words(&text))
+/// Whether a shape's own or inherited `User.msvStructureType` says `Container` or `List`.
+pub(super) fn typed_container(reader: &Reader<'_>, sheet: &SheetRef) -> Option<&'static str> {
+    let addr = CellAddr::in_row("User", None, RowKey::name("msvStructureType"), "Value");
+    let found = reader.resolver().resolve(sheet, &addr)?;
+    // A cell that holds a formula and no saved value is what the formula works out to, as the picture reads it.
+    let text = reader.worked().text_of(sheet, &addr, &found)?.trim().to_owned();
+    match text.as_str() {
+        "Container" => Some("Container"),
+        "List" => Some("List"),
+        _ => None,
     }
 }
+

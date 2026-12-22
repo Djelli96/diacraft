@@ -41,61 +41,11 @@ use diacraft_engine::line_styles::{dash_style, end_design};
 /// The width of the sample of a line pattern's row in the dash list: about what the dashes' own samples take, so the names line up.
 const PATTERN_SAMPLE_W: f32 = 84.0;
 
-/// The tabs of the pane.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FormatTab {
-    #[default]
-    FillLine,
-    Effects,
-    /// The Alt Text section (`alt_text.rs`): a third tab, as the area A specification pictures the pane.
-    AltText,
-}
-
-impl FormatTab {
-    /// The tab's name, as the pane shows it and as `format.options` takes it.
-    pub const fn name(self) -> &'static str {
-        match self {
-            FormatTab::FillLine => "Fill & Line",
-            FormatTab::Effects => "Effects",
-            FormatTab::AltText => "Alt Text",
-        }
-    }
-
-    /// The tab named `name`, in any case. **Size & Properties** is the name the Microsoft page gives the tab that holds the Alt Text section: it opens this tab, which holds
-    /// that section alone (Size & Position is a pane of its own here).
-    pub fn from_name(name: &str) -> Option<FormatTab> {
-        let name = name.trim();
-        if name.eq_ignore_ascii_case("Size & Properties") {
-            return Some(FormatTab::AltText);
-        }
-        [FormatTab::FillLine, FormatTab::Effects, FormatTab::AltText].into_iter().find(|t| t.name().eq_ignore_ascii_case(name))
-    }
-}
-
-/// What the pane remembers: the tab, the sections of the Effects tab that are open, and the colours the Solid fill and Solid line choices start from when the shape has none
-/// (the last colour any shape had).
-#[derive(Debug)]
-pub struct FormatState {
-    pub tab: FormatTab,
-    /// Which sections of the Effects tab are open (`effect_sections.rs`).
-    pub(crate) effects: Sections,
-    /// Which sections of the Fill & Line tab are open (`section_folds.rs`).
-    pub(crate) folds: FillLineFolds,
     solid_fill: String,
     solid_line: String,
     /// What the pane remembers for its gradient, pattern and transparency controls (`format_fx.rs`).
     pub(crate) fx: crate::format_fx::FxState,
-}
-
-impl Default for FormatState {
-    fn default() -> Self {
-        // **Ours** (no specification says what Solid fill starts as): a light blue for a fill and the dark grey a line usually is.
-        FormatState {
-            tab: FormatTab::FillLine,
-            effects: Sections::default(),
-            folds: FillLineFolds::default(),
-            solid_fill: "#cfe2f3".to_owned(),
-            solid_line: "#404040".to_owned(),
             fx: crate::format_fx::FxState::default(),
         }
     }
@@ -353,83 +303,6 @@ impl DiacraftApp {
     /// gradient `shape.gradient`'s (through the stops the shape has), the shadow's `shape.shadow`'s, a reflection's, glow's or soft edge's their own (`effect_fields.rs`), and
     /// a bevel's or a 3-D rotation's theirs (`effect_3d.rs`).
     pub(super) fn send_format_typed(&mut self, typed: Typed) {
-        let Typed { name, text, page, ids } = typed;
-        let Some(settings) = self.page_settings_now(page) else { return };
-        let unit = settings.ruler_unit;
-        let percent = |what: &str| -> Result<f64, String> {
-            let n: f64 = text.trim().trim_end_matches('%').trim().parse().map_err(|_| format!("{what} is a number from 0 to 100 percent."))?;
-            if (0.0..=100.0).contains(&n) { Ok(n) } else { Err(format!("{what} is from 0 to 100 percent.")) }
-        };
-        let params: Result<(&'static str, serde_json::Value), String> = (|| {
-            if ids.len() > MAX_SHAPES {
-                return Err(format!("{} shapes are more than one command takes ({MAX_SHAPES}): select fewer shapes.", ids.len()));
-            }
-            let at = |mut p: serde_json::Value| {
-                if let Some(map) = p.as_object_mut() {
-                    map.insert("ids".to_owned(), json!(ids));
-                    map.insert("page".to_owned(), json!(page));
-                }
-                p
-            };
-            let points = |what: &str, most: f64| -> Result<f64, String> {
-                let inches = parse_length(&text, Unit::Point)?;
-                let p = (Unit::Point.from_internal(inches) * 1000.0).round() / 1000.0;
-                if !(0.0..=most).contains(&p) { Err(format!("{what} is from 0 to {} pt.", number_text(most))) } else { Ok(p) }
-            };
-            let target = |n: &str| if n.contains(".line.") { "line" } else { "fill" };
-            match name.as_str() {
-                "pane.format.line.weight" => {
-                    let inches = parse_length(&text, Unit::Point)?;
-                    let points = (Unit::Point.from_internal(inches) * 1000.0).round() / 1000.0;
-                    if points <= 0.0 {
-                        return Err("A weight is more than nothing.".to_owned());
-                    }
-                    if points > MAX_WEIGHT_POINTS {
-                        return Err(format!("A weight is at most {} pt.", number_text(MAX_WEIGHT_POINTS)));
-                    }
-                    Ok(("shape.format", at(json!({"weight": points}))))
-                }
-                "pane.format.line.rounding" => {
-                    let drawing = parse_length(&text, unit)?;
-                    if drawing < 0.0 {
-                        return Err("A rounding is not less than nothing.".to_owned());
-                    }
-                    let paper = (drawing * settings.drawing_scale * 1.0e6).round() / 1.0e6;
-                    if paper > MAX_ROUNDING_PAPER_INCHES {
-                        return Err(format!("A rounding is at most {}.", length_text(MAX_ROUNDING_PAPER_INCHES / settings.drawing_scale, unit)));
-                    }
-                    Ok(("shape.format", at(json!({"rounding": paper}))))
-                }
-                "pane.format.fill.transparency" => Ok(("shape.format", at(json!({"fill_transparency": percent("Transparency")?})))),
-                "pane.format.line.transparency" => Ok(("shape.format", at(json!({"line_transparency": percent("Transparency")?})))),
-                n if n.ends_with(".gradient.angle") => {
-                    let degrees = crate::measure::parse_angle(&text)?;
-                    Ok(("shape.gradient", at(json!({"target": target(n), "angle": degrees}))))
-                }
-                n if n.ends_with(".gradient.stop.position") || n.ends_with(".gradient.stop.transparency") => {
-                    // The stops are the shape's, so the window command works them out; the ids of the box are the shapes it showed.
-                    let key = if n.ends_with("position") { "stop_position" } else { "stop_transparency" };
-                    let value = percent(if n.ends_with("position") { "A position" } else { "Transparency" })?;
-                    let value = if key == "stop_position" { value / 100.0 } else { value };
-                    self.send_stop_typed(n, key, value, page, &ids).map(|()| ("", json!(null)))
-                }
-                "pane.format.shadow.transparency" => Ok(("shape.shadow", at(json!({"transparency": percent("Transparency")?})))),
-                "pane.format.shadow.size" => {
-                    let n: f64 = text.trim().trim_end_matches('%').trim().parse().map_err(|_| "A size is a number of percent.".to_owned())?;
-                    if !(0.0..=200.0).contains(&n) {
-                        return Err("A size is from 0 to 200 percent.".to_owned());
-                    }
-                    Ok(("shape.shadow", at(json!({"size": n}))))
-                }
-                "pane.format.shadow.blur" => Ok(("shape.shadow", at(json!({"blur": points("A blur", 100.0)?})))),
-                "pane.format.shadow.distance" => Ok(("shape.shadow", at(json!({"distance": points("A distance", 1000.0)?})))),
-                "pane.format.shadow.angle" => Ok(("shape.shadow", at(json!({"angle": crate::measure::parse_angle(&text)?})))),
-                n => match typed_effect(n, &text).or_else(|| typed_3d(n, &text)) {
-                    Some(done) => done.map(|(command, params)| (command, at(params))),
-                    None => Err("That field takes no value.".to_owned()),
-                },
-            }
-        })();
         let sent = match params {
             // A stop's number was sent already, by the window command.
             Ok(("", _)) => Ok(()),
@@ -440,6 +313,83 @@ impl DiacraftApp {
             Ok(()) => self.field_accepted(),
             Err(words) => self.field_refused(&name, words, page, &ids),
         }
+        let Typed { name, text, page, ids } = typed;
+        let Some(settings) = self.page_settings_now(page) else { return };
+        let unit = settings.ruler_unit;
+        let percent = |what: &str| -> Result<f64, String> {
+            let n: f64 = text.trim().trim_end_matches('%').trim().parse().map_err(|_| format!("{what} is a number from 0 to 100 percent."))?;
+            if (0.0..=100.0).contains(&n) { Ok(n) } else { Err(format!("{what} is from 0 to 100 percent.")) }
+        };
+        let params: Result<(&'static str, serde_json::Value), String> = (|| {
+        if ids.len() > MAX_SHAPES {
+            return Err(format!("{} shapes are more than one command takes ({MAX_SHAPES}): select fewer shapes.", ids.len()));
+        }
+        let at = |mut p: serde_json::Value| {
+            if let Some(map) = p.as_object_mut() {
+                map.insert("ids".to_owned(), json!(ids));
+                map.insert("page".to_owned(), json!(page));
+            }
+            p
+        };
+        let points = |what: &str, most: f64| -> Result<f64, String> {
+                let inches = parse_length(&text, Unit::Point)?;
+            let p = (Unit::Point.from_internal(inches) * 1000.0).round() / 1000.0;
+            if !(0.0..=most).contains(&p) { Err(format!("{what} is from 0 to {} pt.", number_text(most))) } else { Ok(p) }
+        };
+        let target = |n: &str| if n.contains(".line.") { "line" } else { "fill" };
+        match name.as_str() {
+            "pane.format.line.weight" => {
+                    let inches = parse_length(&text, Unit::Point)?;
+                let points = (Unit::Point.from_internal(inches) * 1000.0).round() / 1000.0;
+                if points <= 0.0 {
+                    return Err("A weight is more than nothing.".to_owned());
+                }
+                if points > MAX_WEIGHT_POINTS {
+                    return Err(format!("A weight is at most {} pt.", number_text(MAX_WEIGHT_POINTS)));
+                }
+                Ok(("shape.format", at(json!({"weight": points}))))
+            }
+            "pane.format.line.rounding" => {
+                    let drawing = parse_length(&text, unit)?;
+                if drawing < 0.0 {
+                    return Err("A rounding is not less than nothing.".to_owned());
+                }
+                let paper = (drawing * settings.drawing_scale * 1.0e6).round() / 1.0e6;
+                if paper > MAX_ROUNDING_PAPER_INCHES {
+                    return Err(format!("A rounding is at most {}.", length_text(MAX_ROUNDING_PAPER_INCHES / settings.drawing_scale, unit)));
+                }
+                Ok(("shape.format", at(json!({"rounding": paper}))))
+            }
+            "pane.format.fill.transparency" => Ok(("shape.format", at(json!({"fill_transparency": percent("Transparency")?})))),
+            "pane.format.line.transparency" => Ok(("shape.format", at(json!({"line_transparency": percent("Transparency")?})))),
+            n if n.ends_with(".gradient.angle") => {
+                    let degrees = crate::measure::parse_angle(&text)?;
+                Ok(("shape.gradient", at(json!({"target": target(n), "angle": degrees}))))
+            }
+            n if n.ends_with(".gradient.stop.position") || n.ends_with(".gradient.stop.transparency") => {
+                // The stops are the shape's, so the window command works them out; the ids of the box are the shapes it showed.
+                let key = if n.ends_with("position") { "stop_position" } else { "stop_transparency" };
+                let value = percent(if n.ends_with("position") { "A position" } else { "Transparency" })?;
+                let value = if key == "stop_position" { value / 100.0 } else { value };
+                    self.send_stop_typed(n, key, value, page, &ids).map(|()| ("", json!(null)))
+            }
+            "pane.format.shadow.transparency" => Ok(("shape.shadow", at(json!({"transparency": percent("Transparency")?})))),
+            "pane.format.shadow.size" => {
+                let n: f64 = text.trim().trim_end_matches('%').trim().parse().map_err(|_| "A size is a number of percent.".to_owned())?;
+                if !(0.0..=200.0).contains(&n) {
+                    return Err("A size is from 0 to 200 percent.".to_owned());
+                }
+                Ok(("shape.shadow", at(json!({"size": n}))))
+            }
+            "pane.format.shadow.blur" => Ok(("shape.shadow", at(json!({"blur": points("A blur", 100.0)?})))),
+            "pane.format.shadow.distance" => Ok(("shape.shadow", at(json!({"distance": points("A distance", 1000.0)?})))),
+                "pane.format.shadow.angle" => Ok(("shape.shadow", at(json!({"angle": crate::measure::parse_angle(&text)?})))),
+                n => match typed_effect(n, &text).or_else(|| typed_3d(n, &text)) {
+                Some(done) => done.map(|(command, params)| (command, at(params))),
+                None => Err("That field takes no value.".to_owned()),
+            },
+        }
+        })();
     }
 
     /// A position or a transparency typed for the stop selected: `format.gradient` with the stop's edit, for the shapes the box showed.

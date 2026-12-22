@@ -23,23 +23,6 @@ struct Pulled {
     across: f64,
 }
 
-/// The axes a constraint leaves free; none for a constraint that is no pair of free axes (a ray, the keeping of proportions, a turn).
-fn free_axes(constraint: cs::Constraint) -> &'static [Axis] {
-    match constraint {
-        cs::Constraint::None => &[Axis::X, Axis::Y],
-        cs::Constraint::Axis(cs::Axis::X) => &[Axis::X],
-        cs::Constraint::Axis(cs::Axis::Y) => &[Axis::Y],
-        _ => &[],
-    }
-}
-
-fn coordinate(p: &Point, axis: Axis) -> (f64, f64) {
-    match axis {
-        Axis::X => (p.x, p.y),
-        Axis::Y => (p.y, p.x),
-    }
-}
-
 impl Call<'_> {
     /// The nearest line guide on `axis` to one of `own`, within `reach` paper inches: one look at each pair of a guide and a point, at most `MAX_GUIDES` times `MAX_OWN_POINTS`.
     fn nearest_guide(&mut self, axis: Axis, own: &[Point], reach: f64) -> Option<Pulled> {
@@ -137,5 +120,22 @@ impl Call<'_> {
         out.hits.sort_by_key(|h| h.axis == Some(Axis::Y));
         out.holds = holds_of(&out.hits, (out.dx, out.dy), s, self.page, query);
         out
+/// The axes a constraint leaves free; none for a constraint that is no pair of free axes (a ray, the keeping of proportions, a turn).
+fn free_axes(constraint: cs::Constraint) -> &'static [Axis] {
+    match constraint {
+        cs::Constraint::None => &[Axis::X, Axis::Y],
+        cs::Constraint::Axis(cs::Axis::X) => &[Axis::X],
+        cs::Constraint::Axis(cs::Axis::Y) => &[Axis::Y],
+        _ => &[],
+    }
+}
+
+fn coordinate(p: &Point, axis: Axis) -> (f64, f64) {
+    match axis {
+        Axis::X => (p.x, p.y),
+        Axis::Y => (p.y, p.x),
+    }
+}
+
     }
 }

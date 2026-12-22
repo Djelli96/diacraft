@@ -37,35 +37,6 @@ pub(crate) struct Model<'a> {
     pub(crate) referred: HashSet<usize>,
 }
 
-impl Raw<'_> {
-    pub(crate) fn owner(&self, reference: &Ref<'_>) -> Option<Owner> {
-        reference.id.and_then(|id| self.owners.get(id)).copied()
-    }
-
-    fn unresolved(&mut self, id: &str, reference: &Ref<'_>) {
-        self.notes.add(class::REFERENCE_UNRESOLVED, &case(id, reference.attribute));
-    }
-
-    pub(crate) fn origin(&self, node: usize) -> Option<Origin> {
-        self.nodes.get(node).map(|node| node.origin)
-    }
-}
-
-impl RawNode<'_> {
-    pub(crate) fn label(&self) -> Label {
-        Label { id: self.id.into(), name: Arc::clone(&self.name), documentation: Arc::clone(&self.documentation), text: Arc::clone(&self.text) }
-    }
-}
-
-/// The text of a data object: its name, and its state in brackets on the line below.
-fn data_text(name: &str, state: &str) -> Arc<str> {
-    match (name, state) {
-        (name, "") => name.into(),
-        ("", state) => format!("[{state}]").into(),
-        (name, state) => format!("{name}\n[{state}]").into(),
-    }
-}
-
 impl<'a> Model<'a> {
     pub(crate) fn resolve(raw: Raw<'a>) -> Model<'a> {
         let mut model = Model { raw, sides: Vec::new(), conditions: Vec::new(), attached: Vec::new(), shows: Vec::new(), referred: HashSet::new() };
@@ -307,5 +278,34 @@ impl<'a> Model<'a> {
             };
             self.shows.push(found.filter(|process| shown.insert(*process)));
         }
+impl Raw<'_> {
+    pub(crate) fn owner(&self, reference: &Ref<'_>) -> Option<Owner> {
+        reference.id.and_then(|id| self.owners.get(id)).copied()
+    }
+
+    fn unresolved(&mut self, id: &str, reference: &Ref<'_>) {
+        self.notes.add(class::REFERENCE_UNRESOLVED, &case(id, reference.attribute));
+    }
+
+    pub(crate) fn origin(&self, node: usize) -> Option<Origin> {
+        self.nodes.get(node).map(|node| node.origin)
+    }
+}
+
+impl RawNode<'_> {
+    pub(crate) fn label(&self) -> Label {
+        Label { id: self.id.into(), name: Arc::clone(&self.name), documentation: Arc::clone(&self.documentation), text: Arc::clone(&self.text) }
+    }
+}
+
+/// The text of a data object: its name, and its state in brackets on the line below.
+fn data_text(name: &str, state: &str) -> Arc<str> {
+    match (name, state) {
+        (name, "") => name.into(),
+        ("", state) => format!("[{state}]").into(),
+        (name, state) => format!("{name}\n[{state}]").into(),
+    }
+}
+
     }
 }

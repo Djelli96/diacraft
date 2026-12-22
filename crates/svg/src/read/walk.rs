@@ -32,56 +32,11 @@ const MAX_PX: f64 = 1.0e8;
 /// How far from a curve its flattened arc may run, in pixels.
 const ARC_TOLERANCE_PX: f64 = 0.02;
 
-/// Adds one to the note of `kind`.
-pub(super) fn count(notes: &mut Vec<Note>, kind: NoteKind) {
-    match notes.iter_mut().find(|n| n.kind == kind) {
-        Some(note) => note.count = note.count.saturating_add(1),
-        None => notes.push(Note { kind, count: 1 }),
-    }
-}
-
-/// The larger singular value of `map`'s linear part: how far it stretches a length at most.
-fn longest(map: Affine) -> f64 {
-    let [a, b, c, d, ..] = map.as_coeffs();
-    let (p, q, cross) = (a * a + b * b, c * c + d * d, a * c + b * d);
-    let half = (p - q) / 2.0;
-    (((p + q) / 2.0) + (half * half + cross * cross).sqrt()).max(0.0).sqrt()
-}
-
-/// What an element stands in: the style and the map it inherits, and what its percentages are of.
-#[derive(Clone)]
-pub(super) struct Context {
-    pub style: Style,
-    /// From the element's parent's user units to viewport pixels.
-    pub map: Affine,
-    pub frame: Frame,
-}
-
-impl Context {
-    /// The frame with the letter size of `style`.
-    pub(super) fn frame_of(&self, style: &Style) -> Frame {
-        Frame { font_size: style.font_size, ..self.frame }
-    }
-}
-
 /// An element being drawn: its own style and the map from its own user units to viewport pixels.
 pub(super) struct Placed<'t> {
     pub el: &'t El,
     pub context: Context,
     pub own: Own,
-}
-
-/// A length attribute of a viewport or a copy: `None` when `el` has none.
-fn attr_length(el: &El, element: &'static str, name: &str, m: Measure) -> Result<Option<f64>, ReadError> {
-    el.attr(name).map(|v| length(v, m).ok_or(ReadError::Malformed { element, what: "an unreadable length" })).transpose()
-}
-
-/// A `width` or `height` of a viewport or a copy: `None` when `el` has none or says `auto`, which is all of what holds it (SVG 2).
-fn side(el: &El, element: &'static str, name: &str, m: Measure) -> Result<Option<f64>, ReadError> {
-    if el.attr(name).is_some_and(|v| v.trim() == "auto") {
-        return Ok(None);
-    }
-    attr_length(el, element, name, m)
 }
 
 pub(super) struct Walker<'t> {
@@ -444,18 +399,6 @@ impl<'t> Walker<'t> {
     /// `None` when nothing is copied.
     fn copy_of(&mut self, placed: &Placed<'t>, out: &mut Vec<Item>) -> Result<Option<Affine>, ReadError> {
         let Some(href) = self.scope.href(placed.el) else { return Ok(None) };
-        let Some(id) = href.trim().strip_prefix('#') else {
-            self.refuse(Feature::ExternalReference);
-            return Ok(None);
-        };
-        let Some(target) = self.ids.get(id).copied() else {
-            self.refuse(Feature::BrokenReference);
-            return Ok(None);
-        };
-        if self.expanding.contains(&id) || self.path.iter().any(|a| std::ptr::eq(*a, target)) {
-            self.refuse(Feature::BrokenReference);
-            return Ok(None);
-        }
         if self.expanding.len() >= MAX_USES {
             return Err(ReadError::TooLarge { what: "copies inside one another", limit: MAX_USES as u64 });
         }
@@ -475,39 +418,6 @@ impl<'t> Walker<'t> {
         let viewport_of_its_own = matches!(self.scope.svg_name(target), Some("symbol" | "svg"));
         let read = if viewport_of_its_own {
             // The target's side is read only when the `use` gives none: what it says otherwise is not looked at.
-            let size = |name: &str, m, whole: f64| -> Result<f64, ReadError> {
-                Ok(match side(placed.el, "use", name, m)? {
-                    Some(own) => own,
-                    None => side(target, "use", name, m)?.unwrap_or(whole),
-                })
-            };
-            let width = size("width", frame.x(), frame.width)?;
-            let height = size("height", frame.y(), frame.height)?;
-            // An `svg` or a `symbol` stands at its own `x` and `y` in what holds it, as it would where it is declared (SVG 2, "The symbol
-            // element"); a `use` places it too, its own `x` and `y` added.
-            let (left, top) = match self.scope.svg_name(target) {
-                Some("svg" | "symbol") => (get(target, "x", frame.x())?.unwrap_or(0.0), get(target, "y", frame.y())?.unwrap_or(0.0)),
-                _ => (0.0, 0.0),
-            };
-            let area = Viewport { x: left, y: top, width, height };
-            // An `svg` that is copied keeps its own `transform` (SVG 2), after the use's `x` and `y`; a `symbol` has none.
-            let placement = if target.local() == "svg" { self.placed_map(target, &context)? } else { Some(context.map) };
-            match placement {
-                Some(map) => {
-                    let inside = Placed { el: placed.el, context: Context { map, ..context }, own: placed.own.clone() };
-                    self.enter()?;
-                    self.path.push(target);
-                    let read = self.symbol(&inside, target, area, &mut items);
-                    self.path.pop();
-                    self.leave();
-                    read
-                }
-                // A transform that flattens it to nothing shows nothing.
-                None => Ok(()),
-            }
-        } else {
-            self.element(target, &context, &mut items)
-        };
         self.scope.leave(own);
         self.scope.leave(around);
         self.expanding.pop();
@@ -522,6 +432,51 @@ impl<'t> Walker<'t> {
         }
         self.grouped(placed, items, out)?;
         Ok(Some(map))
+        let Some(id) = href.trim().strip_prefix('#') else {
+            self.refuse(Feature::ExternalReference);
+            return Ok(None);
+        };
+        let Some(target) = self.ids.get(id).copied() else {
+            self.refuse(Feature::BrokenReference);
+            return Ok(None);
+        };
+        if self.expanding.contains(&id) || self.path.iter().any(|a| std::ptr::eq(*a, target)) {
+            self.refuse(Feature::BrokenReference);
+            return Ok(None);
+        }
+        let size = |name: &str, m, whole: f64| -> Result<f64, ReadError> {
+            Ok(match side(placed.el, "use", name, m)? {
+                Some(own) => own,
+                None => side(target, "use", name, m)?.unwrap_or(whole),
+            })
+        };
+        let width = size("width", frame.x(), frame.width)?;
+        let height = size("height", frame.y(), frame.height)?;
+            // An `svg` or a `symbol` stands at its own `x` and `y` in what holds it, as it would where it is declared (SVG 2, "The symbol
+            // element"); a `use` places it too, its own `x` and `y` added.
+        let (left, top) = match self.scope.svg_name(target) {
+            Some("svg" | "symbol") => (get(target, "x", frame.x())?.unwrap_or(0.0), get(target, "y", frame.y())?.unwrap_or(0.0)),
+            _ => (0.0, 0.0),
+        };
+        let area = Viewport { x: left, y: top, width, height };
+            // An `svg` that is copied keeps its own `transform` (SVG 2), after the use's `x` and `y`; a `symbol` has none.
+        let placement = if target.local() == "svg" { self.placed_map(target, &context)? } else { Some(context.map) };
+            match placement {
+                Some(map) => {
+        let inside = Placed { el: placed.el, context: Context { map, ..context }, own: placed.own.clone() };
+        self.enter()?;
+        self.path.push(target);
+                    let read = self.symbol(&inside, target, area, &mut items);
+                    self.path.pop();
+                    self.leave();
+                    read
+                }
+                // A transform that flattens it to nothing shows nothing.
+                None => Ok(()),
+            }
+        } else {
+            self.element(target, &context, &mut items)
+        };
     }
 
     /// The children of a symbol, styled as the symbol says, in its viewport.
@@ -774,4 +729,39 @@ impl<'t> Walker<'t> {
     pub(super) fn extent(items: &[Item]) -> Option<Rect> {
         items.iter().filter_map(tidy::bounds).reduce(|a, b| a.union(b))
     }
+/// Adds one to the note of `kind`.
+pub(super) fn count(notes: &mut Vec<Note>, kind: NoteKind) {
+    match notes.iter_mut().find(|n| n.kind == kind) {
+        Some(note) => note.count = note.count.saturating_add(1),
+        None => notes.push(Note { kind, count: 1 }),
+    }
+}
+
+/// The larger singular value of `map`'s linear part: how far it stretches a length at most.
+fn longest(map: Affine) -> f64 {
+    let [a, b, c, d, ..] = map.as_coeffs();
+    let (p, q, cross) = (a * a + b * b, c * c + d * d, a * c + b * d);
+    let half = (p - q) / 2.0;
+    (((p + q) / 2.0) + (half * half + cross * cross).sqrt()).max(0.0).sqrt()
+}
+
+pub(super) struct Context {
+    pub(super) fn frame_of(&self, style: &Style) -> Frame {
+        Frame { font_size: style.font_size, ..self.frame }
+    }
+}
+
+/// A length attribute of a viewport or a copy: `None` when `el` has none.
+fn attr_length(el: &El, element: &'static str, name: &str, m: Measure) -> Result<Option<f64>, ReadError> {
+    el.attr(name).map(|v| length(v, m).ok_or(ReadError::Malformed { element, what: "an unreadable length" })).transpose()
+}
+
+/// A `width` or `height` of a viewport or a copy: `None` when `el` has none or says `auto`, which is all of what holds it (SVG 2).
+fn side(el: &El, element: &'static str, name: &str, m: Measure) -> Result<Option<f64>, ReadError> {
+    if el.attr(name).is_some_and(|v| v.trim() == "auto") {
+        return Ok(None);
+    }
+    attr_length(el, element, name, m)
+}
+
 }
