@@ -58,6 +58,15 @@ pub(crate) fn sheet_refs(source: &str) -> Vec<(usize, usize, u32)> {
             b'"' | b'\'' if !in_text && !in_name && source.get(..i).is_some_and(angle_mark) => {}
             b'"' if !in_name => in_text = !in_text,
             b'\'' if !in_text => in_name = !in_name,
+            // An unquoted index is text up to the first closing bracket, even when it contains a quote or a shape name.
+            // A quoted index follows the usual name rule above, so a bracket inside its quotes does not end it.
+            b'[' if !in_text && !in_name => {
+                let Some(rest) = source.get(i + 1..) else { break };
+                if !rest.trim_start().starts_with('\'') {
+                    let Some(close) = rest.find(']') else { break };
+                    i += 1 + close;
+                }
+            }
             b'S' | b's' if !in_text && !in_name && starts_qualifier(source, i) => {
                 if let Some(found) = sheet_at(source, i) {
                     i = found.1;
@@ -319,6 +328,15 @@ mod tests {
         assert_eq!(rewrite_refs("Pages[Other]! Sheet.4!Width+ThePage!\tSheet.4!Height", &map), None);
         assert_eq!(rewrite_refs("éSheet.4!Width", &map), None);
         assert_eq!(rewrite_refs(r#""10°15' Sheet.4!Width"&Sheet.4!Width"#, &map).as_deref(), Some(r#""10°15' Sheet.4!Width"&Sheet.40!Width"#));
+    }
+
+    #[test]
+    fn a_sheet_name_in_an_index_is_text_and_the_next_local_reference_still_moves() {
+        let map = map();
+        for index in ["Plan Sheet.4 !", "Sheet.4!Width", "Plan's Sheet.4 !", "  'A] Sheet.4 !'  "] {
+            let text = |id| format!("Pages[{index}]! Sheet.4!Width+Sheet.{id} !Width");
+            assert_eq!(rewrite_refs(&text(4), &map), Some(text(40)), "{index}");
+        }
     }
 
     #[test]
