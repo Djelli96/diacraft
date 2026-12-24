@@ -45,17 +45,17 @@ impl Parser<'_> {
         Ok(())
     }
 
-    /// `subgraph name { ... }` or `{ ... }`: the place of the subgraph, which is the earlier one's when the name is taken.
+    /// `subgraph name { ... }` or `{ ... }`: the place of the subgraph, reused for the same name under the same parent.
     pub(super) fn subgraph(&mut self, parent: &Defaults, inside: Option<usize>, depth: usize) -> Result<usize, Refusal> {
         let name = if self.eat_word("subgraph")? && self.next.is_id() { Some(self.id("a name")?.text) } else { None };
-        let at = match name.as_ref().and_then(|name| self.named.get(name)) {
+        let at = match name.as_ref().and_then(|name| self.named.get(&(inside, Arc::clone(name)))) {
             Some(at) => *at,
             None => {
                 let at = self.subgraphs.len();
                 let name = name.unwrap_or_default();
                 self.charge(OBJECT_BYTES.saturating_add(name.len()))?;
                 if !name.is_empty() {
-                    self.named.insert(Arc::clone(&name), at);
+                    self.named.insert((inside, Arc::clone(&name)), at);
                 }
                 let cluster = name.starts_with("cluster");
                 self.subgraphs.push(Subgraph { name, cluster, ..Subgraph::default() });
@@ -91,8 +91,8 @@ impl Parser<'_> {
         }
     }
 
-    /// The nodes the statements of subgraph `at`, and of the subgraphs inside it, mention: each once, in the order of first mention. Each subgraph is walked once, so one that is
-    /// continued inside itself ends.
+    /// The nodes the statements of subgraph `at`, and of the subgraphs inside it, mention: each once, in the order of first mention. A subgraph mentioned more
+    /// than once is walked only once.
     fn nodes_of(&mut self, at: usize) -> Result<Vec<usize>, Refusal> {
         let mut nodes = Vec::new();
         let mut seen = HashSet::new();

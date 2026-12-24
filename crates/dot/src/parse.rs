@@ -62,7 +62,8 @@ pub(crate) struct Parser<'a> {
     /// The edge between two nodes of a `strict` graph.
     joined: HashMap<(usize, usize), usize>,
     subgraphs: Vec<Subgraph>,
-    named: HashMap<Arc<str>, usize>,
+    /// A name reopens a subgraph only within the same parent. The outer graph has no index.
+    named: HashMap<(Option<usize>, Arc<str>), usize>,
 }
 
 impl<'a> Parser<'a> {

@@ -156,6 +156,33 @@ fn reopening_a_subgraph_keeps_its_node_and_edge_defaults_over_the_parents() {
 }
 
 #[test]
+fn local_defaults_do_not_cross_distinct_parent_subgraphs() {
+    let graph = graph(
+        r#"digraph {
+            node [shape=diamond]
+            edge [color=black]
+            subgraph A { subgraph X { node [shape=box]; edge [color=red]; a } }
+            subgraph B { subgraph X { b -> c } }
+        }"#,
+    );
+    let shapes: Vec<_> = graph.nodes.iter().map(|n| n.attributes.text("shape")).collect();
+    let colours: Vec<_> = graph.edges.iter().map(|e| e.attributes.text("color")).collect();
+    assert_eq!((shapes, colours), (vec![Some("box"), Some("diamond"), Some("diamond")], vec![Some("black")]));
+}
+
+#[test]
+fn reopening_a_child_reuses_only_members_of_that_parent() {
+    let graph = graph(
+        r#"digraph {
+            subgraph A { subgraph X { a } }
+            subgraph B { subgraph X { b } -> c }
+            subgraph "A" { subgraph "X" { d } -> e }
+        }"#,
+    );
+    assert_eq!(pairs(&graph), ["b->c", "a->e", "d->e"]);
+}
+
+#[test]
 fn repeated_subgraphs_expand_both_edge_operands_from_their_current_members() {
     let graph = graph(
         r#"digraph {
