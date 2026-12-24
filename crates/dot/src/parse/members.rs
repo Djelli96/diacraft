@@ -23,6 +23,9 @@ pub(super) struct Subgraph {
     pub(super) cluster: bool,
     /// The names of the attributes its statements set.
     pub(super) set: BTreeSet<Arc<str>>,
+    /// Node and edge defaults declared inside these braces, without the defaults of the enclosing graph.
+    pub(super) node_defaults: Option<Arc<Map>>,
+    pub(super) edge_defaults: Option<Arc<Map>>,
     items: Vec<Item>,
 }
 
@@ -60,6 +63,16 @@ impl Parser<'_> {
             }
         };
         let mut defaults = parent.clone();
+        if let Some(subgraph) = self.subgraphs.get(at) {
+            let nodes = subgraph.node_defaults.clone();
+            let edges = subgraph.edge_defaults.clone();
+            if let Some(nodes) = nodes {
+                self.merge(&mut defaults.node, &nodes)?;
+            }
+            if let Some(edges) = edges {
+                self.merge(&mut defaults.edge, &edges)?;
+            }
+        }
         self.body(&mut defaults, Some(at), depth.saturating_add(1))?;
         if says_cluster(&defaults.graph)
             && let Some(subgraph) = self.subgraphs.get_mut(at)
