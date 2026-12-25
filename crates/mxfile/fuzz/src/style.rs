@@ -1,10 +1,6 @@
 //! The input and the properties of the fuzz target `mxfile_style`: bytes become a style string, a colour value, a number or a list of styles, and the style reader is
-//! held to its contract on them. The target and the reader's own tests include this file by its path (`fuzz_targets/mxfile_style.rs`, `crates/mxfile/tests/it/style_props.rs`), so
+//! held to its contract on them. The target and the reader's own tests include this file by its path (`fuzz_targets/mxfile_style.rs`, `integration-tests/crates/mxfile/it/style/style_props.rs`), so
 //! that a seed corpus and random inputs are held to the same law the fuzzer holds the bytes to, and the inputs the target crashed on are replayed through the same code.
-//!
-//! **The input.** The first byte, modulo 8, picks what the rest is: 0, a style string read for a shape; 4, the same read for a connector; 1, a colour value (which is then also the
-//! colour of a fill and a line); 2, a number (which is then also a width, a flag and a size); any other, the styles of many cells, one for each line, read through one cache, each
-//! as a shape or a connector in turn.
 //!
 //! **The properties.** The reader never panics and never hangs; the work it counts never passes the budget it was given, whether it reads or refuses; what it gives is the same
 //! the second time; a number it holds is finite and within the read's range; every value is what its key's type says; a colour that is read writes itself out and reads back as
@@ -13,7 +9,7 @@
 use diacraft_mxfile::style::colour::{self, MAX_COLOUR_BYTES};
 use diacraft_mxfile::style::keys::{self, MAX_NUMBER_BYTES};
 use diacraft_mxfile::style::{CellKind, Key, Paints, Parent, Spec, Style, StyleCache, TOP_IGNORED, Ty, Value};
-use diacraft_mxfile::{Limits, Reading};
+use diacraft_mxfile::{Limits, PaperScale, Reading};
 
 /// The text a byte stream is read as: UTF-8 with what is not made into replacement characters.
 fn text_of(bytes: &[u8]) -> String {
@@ -40,8 +36,13 @@ fn hold(style: &Style, limits: &Limits) {
             (ty, value) => panic!("{key} is {ty:?} and holds {value:?}"),
         }
     }
-    let size = style.font_size();
+    let size = style.font_size(PaperScale::default());
     assert!((1.0..=500.0).contains(&size), "font size {size}");
+    for paper in [0.001, 0.02, 48.0, 1_000.0].map(PaperScale::of) {
+        let inches = paper.inches(style.font_size(paper));
+        assert!((0.009_999..=5.000_1).contains(&inches), "letters of {inches} inches on paper at {paper:?}");
+        assert!(paper.inches(style.stroke_width()).is_finite() && paper.inches(style.margins().top).is_finite());
+    }
     for share in [style.opacity(), style.fill_opacity(), style.stroke_opacity(), style.text_opacity()] {
         assert!((0.0..=1.0).contains(&share), "opacity {share}");
     }
@@ -158,7 +159,9 @@ fn many(text: &str) {
     let _ = cache.finish(&mut reading);
 }
 
-/// The contract of the style reader on `data`; panics when it breaks it.
+/// The contract of the style reader on `data`; panics when it breaks it. The first byte, modulo 8, picks what the rest is: 0, a style string read for a shape;
+/// 4, the same read for a connector; 1, a colour value (which is then also the colour of a fill and a line); 2, a number (which is then also a width, a flag
+/// and a size); any other, the styles of many cells, one for each line, read through one cache, each as a shape or a connector in turn.
 pub fn check(data: &[u8]) {
     let (mode, body) = data.split_first().map_or((0, &[][..]), |(m, b)| (*m, b));
     let text = text_of(body);

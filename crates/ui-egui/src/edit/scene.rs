@@ -1,21 +1,26 @@
 //! The page as the pointer sees it: each shape's box, outline and connector ends, read from the model.
 //!
-//! **Hit-testing never looks at the picture.** The render worker's picture is a stale image while a drag goes on; what a click
-//! meets is the shape's frame and geometry rows, read here through the same resolver the engine's commands use (so a shape that
-//! inherits its geometry from a master is found where its instance is). Everything is in paper inches with y up, the unit of the
-//! window's view and of the editing commands: the page's drawing units are divided by `units_per_inch`.
-//!
-//! **A cell that holds a formula and no value saved anywhere on the way to it is read by what its formula works out to**, as the picture draws it (`diacraft_engine::draw::Worked`):
-//! a shape pinned at `=1+1` with no `V` is drawn at 2 inches, and is found there. The steps for that are the scene's own, one budget for all it reads and for the
-//! connection points it reads later ([`Scene::points`]), and the answers are kept in the reader the build makes, so the work is paid once for the revision the scene is built at and
-//! never again by a click, a rubber band or a frame of a drag; a page whose formulas run the steps out is read as saved from there on (no value, which reads 0), as it was before.
-//!
-//! A scene is built when the pointer first needs it after the document changed, and kept until the next edit (`edit/mod.rs`).
-//! The page's own top-level shapes are read, up to [`MAX_ITEMS`]; they are what a click and a rubber band meet, and a group is one thing to
-//! select. **The members of the groups are read too**, up to [`MAX_MEMBERS`] in all and [`MAX_GROUP_DEPTH`] levels down, and kept apart in
-//! [`Scene::members`]: a second click on a selected group selects the member under the pointer (`gesture.rs`). Their places are on the page,
-//! carried up through the poses of the groups they are in. **A group whose `SelectMode` is 0 (group only) has no members here**, nor have the groups
-//! inside it (a shape cannot be selected under an ancestor with 0).
+//! **Hit-testing never looks at the picture**, which is stale while a drag goes on: what a click meets is the shape's frame and geometry
+//! rows, read through the resolver the engine's commands use, so a shape that inherits its geometry from a master is found where its
+//! instance is. Everything is in paper inches with y up, the unit of the window's view and of the editing commands. **A cell that holds a
+//! formula and no saved value is read by what its formula works out to**, as the picture draws it (`diacraft_engine::draw::Worked`), in one
+//! budget for the build and its connection points ([`Scene::points`]), paid once for the revision. A scene is built when the pointer first
+//! needs it after a change, and kept until the next edit. It reads the page's top-level shapes, up to [`MAX_ITEMS`], and apart from them the
+//! members of its groups ([`Scene::members`], up to [`MAX_MEMBERS`] and [`MAX_GROUP_DEPTH`] levels down).
+//! Where a click meets a shape is `docs/commands/shapes.md`, "Where a click meets a shape".
+
+mod carry;
+mod curves;
+mod ink;
+mod item;
+mod look;
+mod merged;
+mod polylines;
+mod read;
+mod take;
+
+pub use ink::Ink;
+pub use item::Item;
 
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -24,22 +29,22 @@ use std::sync::Arc;
 
 use diacraft_engine::doc::{CellAddr, Document, Owner, Resolver, SectionKey, Shape, ShapeRef, ShapeType, SheetRef, Value};
 use diacraft_engine::draw::layers::{Standing, page_standing};
-use diacraft_engine::draw::protect::SizeLocks;
 use diacraft_engine::draw::worked::{WORKED_STEPS, Worked, WorkedBudget};
 use diacraft_engine::draw::{Pose, connection_points_within, text_block_in_frame, units_per_inch};
 use diacraft_engine::snap::MAX_CONNECTION_ROWS;
-use diacraft_geom::{Polyline, SectionFlags};
+use diacraft_geom::SectionFlags;
 use diacraft_render::{CellValue, read_cell};
 
-use super::geom::{self, Basis, Handle, P, bounds_of, box_inside, distance, inside_polygon, near_polyline};
-
-mod carry;
-
 use self::carry::{Carry, Room, Stamp, copy_of};
+use super::geom::{self, P, bounds_of, distance};
+use curves::{Curves, ellipse};
+use look::Look;
+use merged::Merged;
+use polylines::{Polylines, VERTEX_BYTES};
 
-/// The most top-level shapes of a page the pointer reads. A page with more is left to the keyboard and the commands, and the window
-/// says so: reading ten thousand shapes at every edit would stall a frame.
-pub const MAX_ITEMS: usize = 5_000;
+/// The most top-level shapes of a page the pointer reads: reading ten thousand shapes at every edit would stall a frame, so a page with more is left to the
+/// keyboard and the commands, and the window says so. It is also the most shapes a command names, so that a command takes all that Select All takes.
+pub const MAX_ITEMS: usize = diacraft_engine::draw::MAX_SHAPES_NAMED;
 
 /// The most members of groups a page's scene reads, and how many levels of groups down it goes: a page of huge groups is left to the
 /// commands, and a group inside a group inside a group is no deeper than a person goes with the mouse.
@@ -51,10 +56,9 @@ pub const MAX_GROUP_DEPTH: usize = 8;
 pub const MAX_BLOCKS: usize = 256;
 const MAX_BLOCK_VISITS: usize = 20_000;
 
-/// The most `Geometry` sections, rows of a section and points of a shape read for its outline: [`MAX_SECTIONS`] that are shown, out of the first [`MAX_LOOKED_AT`] there are (a section that is
-/// hidden costs three cells to find out, so a shape of thousands of them is not read to the end).
-const MAX_SECTIONS: usize = 8;
-const MAX_LOOKED_AT: usize = 64;
+/// The most `Geometry` sections, rows of a section and points of a shape read for its outline. [`MAX_SECTIONS`] there are, hidden ones among them, as many as one built-in master holds, so that
+/// a sign cut from its plate keeps every hole. What they cost is bounded by [`MAX_POINTS`] and [`Merged`].
+const MAX_SECTIONS: usize = 64;
 const MAX_ROWS: usize = 400;
 const MAX_POINTS: usize = 2_000;
 
@@ -62,8 +66,6 @@ const MAX_POINTS: usize = 2_000;
 /// **These differ from [`MAX_POINTS`]**, which counts rows and what rows of other kinds add: one `PolylineTo` row holds a whole ring of its points, and the bundled crop Lion's Mane Mushroom has one of
 /// 2,593. A row that would take a shape or a page past these is read as a straight piece to where it ends, a constructor that cannot be read.
 const MAX_SHAPE_VERTICES: usize = 8_192;
-const VERTEX_BYTES: usize = 64;
-const MAX_PAGE_CONSTRUCTOR_BYTES: usize = 32 * 1024 * 1024;
 
 /// The most `Connect` rows looked at.
 pub(crate) const MAX_CONNECTS: usize = 200_000;
@@ -79,25 +81,6 @@ const TO_PART_BASE: u32 = 100;
 /// The lowest channel of a colour that white paper hides: the paper's own white, and a theme's near-white (`#fcfbf8`).
 const PAPER_WHITE: u8 = 245;
 
-    /// **A shape that draws a picture has the box it is drawn in as one more closed path** ([`picture_box`]), so the picture is met where it shows even when no geometry does.
-    /// For each path of [`Item::outline`], what the page puts on it (the same length). [`Ink::colour`] is read for a tile alone ([`Scene::build_all`]): `false` in any other scene.
-    /// [`MAX_BLOCKS`]. **A click in a text block meets the shape wherever the block lies** ([`Item::hit_text`]): a label that sits under its shape is not part of the geometry.
-// How many shapes `Item::hit` was asked about, for the test that holds a hit test to a count. Not kept outside tests.
-#[cfg(test)]
-    pub fn painted_paths(&self) -> impl Iterator<Item = &Vec<P>> {
-    /// [`Item::painted_paths`], each with what the page puts on it ([`Item::inks`]).
-    pub fn inked_paths(&self) -> impl Iterator<Item = (&Vec<P>, Ink)> {
-    /// The smallest box that holds the paths the page paints ([`Item::painted_paths`]), or `None` when it paints none.
-    pub fn painted_bounds(&self) -> Option<(P, P)> {
-        #[cfg(test)]
-        HIT_ASKS.with(|c| c.set(c.get() + 1));
-    /// event or a network device is outside the shape's frame, and a click on it is a click on the shape. [`Scene::hit`] asks this only where no shape's geometry is at the point.
-    pub fn hit_text(&self, p: P, tol: f64) -> bool {
-    /// Whether `p` meets the shape by its geometry ([`Item::hit`]) or by its text ([`Item::hit_text`]): what a press on one shape that is already known asks.
-
-    pub fn moves_by_itself(&self) -> bool {
-    /// Whether the rotation handle is shown and takes a press: a 2-D shape or a group that is not in a turned or flipped group and is not locked against turning
-    pub fn takes_handle(&self, handle: Handle) -> bool {
 /// What a shape is to the pointer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -163,15 +146,6 @@ struct Run {
     most: usize,
 }
 
-/// What the `PolylineTo` rows of one scene may still read: vertices ([`MAX_PAGE_VERTICES`]) and bytes of constructors ([`MAX_PAGE_CONSTRUCTOR_BYTES`]).
-struct Polylines {
-    vertices: Cell<usize>,
-    bytes: Cell<usize>,
-}
-
-impl Polylines {
-    fn new() -> Self {
-    fn read(&self, text: &str, shape: &mut usize) -> Option<Polyline> {
 /// What [`paths_of`] found.
 struct Geometry {
     runs: Vec<Run>,
@@ -200,6 +174,8 @@ struct Reading<'a> {
     visits: Cell<usize>,
     /// What `PolylineTo` rows may still read, for all the page.
     polylines: Polylines,
+    /// What the curves of a tile's rows may still add.
+    curves: Curves,
 }
 
 impl Scene {
@@ -212,22 +188,23 @@ impl Scene {
     /// the members it holds, is copied from that scene and its cells are not read again** (`carry.rs` says when that is what a read gives). A scene built after a change reads the shapes
     /// the change wrote and the shapes that ask for a cell that holds a formula and no saved value, and what it gives is what [`Scene::build`] gives.
     pub fn build_after(previous: Option<&Scene>, doc: &Document, page: u32, revision: u64) -> Option<Scene> {
-        Scene::build_with(doc, page, revision, false, WORKED_STEPS, previous)
+        Scene::build_with(doc, page, revision, None, WORKED_STEPS, previous)
     }
 
     /// [`Scene::build`] with `steps` for the cells that hold a formula and no saved value to be worked out in, in all (a test gives few): when they run out the cells left are read
     /// as saved, which is no value.
     pub fn build_within(doc: &Document, page: u32, revision: u64, steps: u64) -> Option<Scene> {
-        Scene::build_with(doc, page, revision, false, steps, None)
+        Scene::build_with(doc, page, revision, None, steps, None)
     }
 
     /// [`Scene::build`] with **the members of every group read, whatever its `SelectMode` says**: a pointer is not offered a member of a group set to group only, but a
     /// tile that draws the group draws them (`stencils.rs`).
-    pub fn build_all(doc: &Document, page: u32, revision: u64) -> Option<Scene> {
-        Scene::build_with(doc, page, revision, true, WORKED_STEPS, None)
+    pub(crate) fn build_all(doc: &Document, page: u32, revision: u64) -> Option<Scene> {
+        Scene::build_with(doc, page, revision, Some(Curves::of(true)), WORKED_STEPS, None)
     }
 
-    fn build_with(doc: &Document, page: u32, revision: u64, all_members: bool, steps: u64, previous: Option<&Scene>) -> Option<Scene> {
+    /// The scene of the pointer, or with the room of a tile's curves (`tile`) the one a tile is drawn from: it reads every member and follows the curves of the rows.
+    fn build_with(doc: &Document, page: u32, revision: u64, tile: Option<Curves>, steps: u64, previous: Option<&Scene>) -> Option<Scene> {
         let part = doc.page(page)?;
         let per_inch = units_per_inch(doc, page);
         let res = Resolver::new(doc);
@@ -241,15 +218,15 @@ impl Scene {
             worked: &worked,
             page,
             per_inch,
-            all_members,
+            all_members: tile.is_some(),
             visits: Cell::new(MAX_BLOCK_VISITS),
             polylines: Polylines::new(),
+            curves: tile.unwrap_or_else(|| Curves::of(false)),
         };
-        let stamp = Stamp { page, per_inch, all_members, masters: doc.masters.clone(), styles: doc.styles.clone() };
+        let stamp = Stamp { page, per_inch, all_members: reading.all_members, masters: doc.masters.clone(), styles: doc.styles.clone() };
         let before = previous.filter(|scene| scene.carry.fits(&stamp));
         let mut carry = Carry::new(stamp);
-        let mut items = Vec::new();
-        let mut members = Vec::new();
+        let (mut items, mut members) = (Vec::new(), Vec::new());
         let mut kept = 0;
         for (index, shape) in part.shapes.iter().enumerate().take(MAX_ITEMS) {
             let Ok(at) = u32::try_from(index) else { continue };
@@ -336,7 +313,7 @@ impl Scene {
     }
 
     /// Whether the shape is a snap and glue target for what it is in: a shape in no group is, and a member is when every group above it reads `IsSnapTarget` 1.
-    pub fn is_snap_target(&self, item: &Item) -> bool {
+    pub(crate) fn is_snap_target(&self, item: &Item) -> bool {
         let mut at = item;
         // A chain of parents is as long as the groups nest, which the scene read to at most MAX_GROUP_DEPTH levels.
         for _ in 0..=MAX_GROUP_DEPTH + 1 {
@@ -380,27 +357,9 @@ impl Scene {
     }
 
     /// The `ID`s of the top-level shapes that can be picked (see [`Scene::selectable`]), in the page's order.
-    pub fn selectable_ids(&self) -> Vec<u32> {
+    pub(crate) fn selectable_ids(&self) -> Vec<u32> {
         self.items.iter().filter(|item| self.selectable(item.id)).map(|item| item.id).collect()
     }
-
-    /// The front-most member of group `group` at `p` (one level down), with `tol` inches of reach round a line: by its geometry, and where no member's geometry is there, by its text block.
-    pub fn hit_child(&self, group: u32, p: P, tol: f64) -> Option<&Item> {
-        met_first(|| self.children_of(group).rev(), p, tol, |member| self.selectable(member.id))
-    }
-
-    /// The front-most shape at `p`, with `tol` inches of reach round a line. **By its geometry first, and only where no shape's geometry is at `p` by its text block**: the topmost shape
-    /// whose geometry is there is met exactly as it always was, and a click that is on no geometry meets the topmost shape that has a text block there (the name that sits under a shape,
-    /// outside its frame). A shape's own text block, which the geometry of an ordinary shape covers, is never in the way of the shapes behind it.
-    pub fn hit(&self, p: P, tol: f64) -> Option<&Item> {
-        self.hit_where(p, tol, |_| true)
-    }
-
-    /// The front-most shape at `p` that `takes` and the layers allow a click to pick, by [`Scene::hit`]'s order: geometry first, then text blocks.
-    pub fn hit_where(&self, p: P, tol: f64, takes: impl Fn(&Item) -> bool) -> Option<&Item> {
-        met_first(|| self.items.iter().rev(), p, tol, |item| self.selectable(item.id) && takes(item))
-    }
-
 
     /// The connection points of shape `id`, in inches, as the engine finds them. Read once per scene. **A `Connection` section of more than
     /// [`MAX_CONNECTION_ROWS`] rows (256), counted over the shape, its master and the styles before any is merged, is not read**, and the shape has
@@ -422,30 +381,8 @@ impl Scene {
         read
     }
 
-    /// The place on the path of the connector or line `item` nearest `p`, within `reach` inches of it: the nearest point of any piece of its outline.
-    pub fn nearest_on_path(&self, item: &Item, p: P, reach: f64) -> Option<P> {
-        let mut best: Option<(f64, P)> = None;
-        for piece in item.outline.iter().filter(|piece| piece.len() >= 2) {
-            for w in piece.windows(2) {
-                let ab = (w[1].0 - w[0].0, w[1].1 - w[0].1);
-                let squared = ab.0 * ab.0 + ab.1 * ab.1;
-                let t = if squared > 0.0 && squared.is_finite() {
-                    (((p.0 - w[0].0) * ab.0 + (p.1 - w[0].1) * ab.1) / squared).clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                let q = (w[0].0 + ab.0 * t, w[0].1 + ab.1 * t);
-                let d = distance(q, p);
-                if d.is_finite() && best.is_none_or(|(least, _)| d < least) {
-                    best = Some((d, q));
-                }
-            }
-        }
-        best.filter(|(d, _)| *d <= reach).map(|(_, q)| q)
-    }
-
     /// The connection point of `id` nearest `p` and within `reach` inches of it.
-    pub fn nearest_point(&self, doc: &Document, id: u32, p: P, reach: f64) -> Option<Point> {
+    pub(crate) fn nearest_point(&self, doc: &Document, id: u32, p: P, reach: f64) -> Option<Point> {
         self.points(doc, id)
             .into_iter()
             .map(|point| (distance(point.at, p), point))
@@ -455,7 +392,25 @@ impl Scene {
     }
 }
 
-#[cfg(test)]
+/// The place on the path of the connector or line `item` nearest `p`, within `reach` inches of it: the nearest point of any piece of its outline.
+pub(crate) fn nearest_on_path(item: &Item, p: P, reach: f64) -> Option<P> {
+    let mut best: Option<(f64, P)> = None;
+    for piece in item.outline.iter().filter(|piece| piece.len() >= 2) {
+        for w in piece.windows(2) {
+            let ab = (w[1].0 - w[0].0, w[1].1 - w[0].1);
+            let squared = ab.0 * ab.0 + ab.1 * ab.1;
+            let t =
+                if squared > 0.0 && squared.is_finite() { (((p.0 - w[0].0) * ab.0 + (p.1 - w[0].1) * ab.1) / squared).clamp(0.0, 1.0) } else { 0.0 };
+            let q = (w[0].0 + ab.0 * t, w[0].1 + ab.1 * t);
+            let d = distance(q, p);
+            if d.is_finite() && best.is_none_or(|(least, _)| d < least) {
+                best = Some((d, q));
+            }
+        }
+    }
+    best.filter(|(d, _)| *d <= reach).map(|(_, q)| q)
+}
+
 /// The number a cell holds as the pointer reads it: saved, or for a cell with a formula and no saved value what the formula works out to; 0 for a cell that holds none and for one
 /// that is not a finite number.
 fn number(res: &Resolver<'_>, worked: &Worked<'_>, sheet: &SheetRef, name: &str) -> f64 {
@@ -471,16 +426,6 @@ fn inches(p: P, per_inch: f64) -> P {
     (p.0 / per_inch, p.1 / per_inch)
 }
 
-struct Look {
-    /// `LinePattern` is not 0: the shape has a line (a missing cell reads 0).
-    line: bool,
-    /// `FillPattern` is 0: no path of the shape is filled, whatever its section says (`SectionFlags::paint`).
-    fill_none: bool,
-    /// `DisplayMode` is not 0 (a missing cell reads 2): the shape's own geometry is drawn, behind its members at 1 and in front of them at 2.
-    shown: bool,
-    /// The shape's fill shows on white paper ([`fill_shows`]). Read for a tile alone: `false` in any other reading.
-    colour: bool,
-    fn ink(self, fill: bool, stroke: bool) -> Ink {
 /// The number the cell `name` of the shape `sheet` holds **as the renderer reads a cell of its look**: saved, or worked out; and for a shape that finds no value anywhere on the way **the root style's**
 /// ("No Style" is the style every object has: `Resolver::root_standin`, the one rule the renderer and the formatting controls read by), and `default` for a cell the root style holds no
 /// value of either. A shape of a stencil file that links to no style, or a document whose styles hold no line pattern, is read as the picture draws it.
@@ -526,22 +471,21 @@ fn section_flag(res: &Resolver<'_>, worked: &Worked<'_>, sheet: &SheetRef, key: 
 
 /// The geometry of a shape as paths of points in its own frame (drawing units). Moves start a path, lines continue it, an ellipse is a
 /// path of its own, an arc of an ellipse (angle 0) is walked, and every other kind of curve is followed by a straight piece to where it ends
-/// (a hit test needs no more). **A `PolylineTo` walks the vertices of its `A`** as the page draws it, as far as `polylines` has room for them, and is a straight piece past that.
+/// (a hit test needs no more). **A tile follows those curves too, as the page draws them** ([`Curves`]). **A `PolylineTo` walks the vertices of its `A`** as the page draws it, as far
+/// as `reading.polylines` has room for them, and is a straight piece past that.
 ///
 /// **A section that is hidden (`NoShow`) is left out**, as the renderer leaves it (a marker a group's member shows only for some Shape Data is there, in every variant, and hidden), and the points
 /// of the others are all the budget is spent on. **A section's paths are painted** when [`SectionFlags::paint`] says the section has a stroke the shape draws (`LinePattern` not 0) or a fill (`FillPattern`
 /// not 0): the page's rule, so a tile and a picture of the page agree on what is there.
-fn paths_of(res: &Resolver<'_>, worked: &Worked<'_>, sheet: &SheetRef, size: (f64, f64), look: Look, polylines: &Polylines) -> Geometry {
+fn paths_of(res: &Resolver<'_>, worked: &Worked<'_>, sheet: &SheetRef, size: (f64, f64), look: Look, reading: &Reading<'_>) -> Geometry {
     let (width, height) = size;
     let Some(keys) = res.effective_sections(sheet, "Geometry") else { return Geometry { runs: Vec::new(), all_hidden: false } };
     let mut runs: Vec<Run> = Vec::new();
     let mut budget = MAX_POINTS;
     let mut vertices = MAX_SHAPE_VERTICES;
     let mut shown = 0;
-    for key in keys.iter().take(MAX_LOOKED_AT) {
-        if shown >= MAX_SECTIONS {
-            break;
-        }
+    let mut merged = Merged::default();
+    for key in keys.iter().take(MAX_SECTIONS) {
         if section_flag(res, worked, sheet, key, "NoShow") {
             continue;
         }
@@ -554,14 +498,22 @@ fn paths_of(res: &Resolver<'_>, worked: &Worked<'_>, sheet: &SheetRef, size: (f6
         let paint = flags.paint(look.fill_none);
         let ink = look.ink(paint.fill, paint.stroke);
         let painted = look.shown && (paint.fill || paint.stroke && look.line);
-        let Some(rows) = res.effective_rows(sheet, key) else { continue };
+        let Some(rows) = merged.rows(res, sheet, key, budget) else { break };
         // Each path with the vertices it read from constructors.
         let mut paths: Vec<(Vec<P>, usize)> = Vec::new();
         let mut current: Vec<P> = Vec::new();
         let mut held = 0_usize;
-        for row in rows.iter().take(MAX_ROWS) {
+        let mut each = rows.iter().enumerate().take(MAX_ROWS);
+        while let Some((at, row)) = each.next() {
             let cell = |name: &str| row_number(worked, sheet, key, row, name);
-            let kind = row.row_type.as_deref().unwrap_or("");
+            let kind = match reading.curves.follow(worked, (sheet, key), rows.get(at..).unwrap_or_default(), (&mut current, &mut held), size) {
+                // The curve is in the path: nothing is left of its row, nor of the knots of a spline.
+                Some(knots) => {
+                    each.by_ref().take(knots).for_each(drop);
+                    ""
+                }
+                None => row.row_type.as_deref().unwrap_or(""),
+            };
             match kind {
                 "MoveTo" | "RelMoveTo" => {
                     paths.push((std::mem::take(&mut current), std::mem::take(&mut held)));
@@ -577,7 +529,7 @@ fn paths_of(res: &Resolver<'_>, worked: &Worked<'_>, sheet: &SheetRef, size: (f6
                 "LineTo" | "ArcTo" | "EllipticalArcTo" | "PolylineTo" | "NURBSTo" | "SplineStart" | "SplineKnot" | "RelCubBezTo" | "RelLineTo" => {
                     // A polyline walks its own vertices on the way to where it ends.
                     if kind == "PolylineTo"
-                        && let Some(polyline) = row_text(worked, sheet, key, row, "A").and_then(|text| polylines.read(&text, &mut vertices))
+                        && let Some(polyline) = row_text(worked, sheet, key, row, "A").and_then(|text| reading.polylines.read(&text, &mut vertices))
                     {
                         let (sx, sy) = (if polyline.x_is_share { width } else { 1.0 }, if polyline.y_is_share { height } else { 1.0 });
                         held = held.saturating_add(polyline.points.len());
@@ -588,7 +540,7 @@ fn paths_of(res: &Resolver<'_>, worked: &Worked<'_>, sheet: &SheetRef, size: (f6
                 }
                 "Ellipse" => {
                     paths.push((std::mem::take(&mut current), std::mem::take(&mut held)));
-                    paths.push((ellipse(cell("X"), cell("Y"), cell("A"), cell("B"), cell("C"), cell("D")), 0));
+                    paths.push((ellipse(cell("X"), cell("Y"), cell("A"), cell("D")), 0));
                 }
                 _ => {}
             }
@@ -603,7 +555,7 @@ fn paths_of(res: &Resolver<'_>, worked: &Worked<'_>, sheet: &SheetRef, size: (f6
     runs.retain(|run| !run.points.is_empty() && run.points.iter().all(|p| p.0.is_finite() && p.1.is_finite()));
     runs.iter_mut().for_each(|run| run.points.truncate(run.most));
     // Hidden for certain only when every section was looked at.
-    Geometry { runs, all_hidden: !keys.is_empty() && keys.len() <= MAX_LOOKED_AT && shown == 0 }
+    Geometry { runs, all_hidden: !keys.is_empty() && keys.len() <= MAX_SECTIONS && shown == 0 }
 }
 
 /// The number the cell `name` of a geometry row holds: saved, or worked out for a cell with a formula and no saved value (on the row of the section `key`); 0 for a cell the row
@@ -640,22 +592,6 @@ fn row_text<'a>(
     found.value.cell.and_then(|c| c.value.as_ref()).map(|v| Cow::Borrowed(v.text()))
 }
 
-/// An ellipse as a closed path: its centre, a point on its right and a point on its top, taken as axis-aligned. **The first point is repeated at the end**, as the corners of a polygon
-/// are (a tile draws a path that comes back to where it began as an outline, and one that does not as a line with a gap in it).
-fn ellipse(x: f64, y: f64, a: f64, _b: f64, _c: f64, d: f64) -> Vec<P> {
-    let (rx, ry) = ((a - x).abs(), (d - y).abs());
-    let mut points: Vec<P> = (0..ELLIPSE_SEGMENTS)
-        .map(|i| {
-            let angle = std::f64::consts::TAU * i as f64 / ELLIPSE_SEGMENTS as f64;
-            (x + rx * angle.cos(), y + ry * angle.sin())
-        })
-        .collect();
-    if let Some(first) = points.first().copied() {
-        points.push(first);
-    }
-    points
-}
-
 /// What a click on the group at `sheet` picks: its `SelectMode`, found by inheritance, 1 when no cell gives one. A number that
 /// is not 0 or 2 reads 1 (MS-VSDX treats 1 and 2 alike).
 fn select_mode_of(res: &Resolver<'_>, worked: &Worked<'_>, sheet: &SheetRef) -> u8 {
@@ -669,7 +605,7 @@ fn select_mode_of(res: &Resolver<'_>, worked: &Worked<'_>, sheet: &SheetRef) -> 
 
 /// Whether the shape shows any text: its own, or when it has none its master shape's (the renderer's rule: an own text with nothing in it shows nothing, and the master's plays no part).
 fn shows_text(res: &Resolver<'_>, at: &ShapeRef, shape: &Shape) -> bool {
-    let shows = |s: &Shape| !super::text::shape_text(s).is_empty();
+    let shows = |s: &Shape| !super::typing::text::shape_text(s).is_empty();
     if shape.text.is_some() {
         return shows(shape);
     }
@@ -679,7 +615,7 @@ fn shows_text(res: &Resolver<'_>, at: &ShapeRef, shape: &Shape) -> bool {
     }
 }
 
-/// The box the shape's picture is drawn in, in the shape's own frame, cut to the frame as the renderer clips it (`render/src/picture.rs` `draw_picture`): for a shape
+/// The box the shape's picture is drawn in, in the shape's own frame, cut to the frame as the renderer clips it (`crates/render/src/painting/picture.rs` `draw_picture`): for a shape
 /// that holds a picture (`ForeignData` with a picture, its own or its master's, on a `Foreign` shape or one with data of its own) whose frame and box have a size above 0 and
 /// cells that are numbers. **A picture is met inside this box whatever the shape's geometry says** (an org chart position's picture member draws no frame of its own);
 /// `None` for a shape that draws no picture.
@@ -725,7 +661,7 @@ fn text_block_of(reading: &Reading<'_>, at: &ShapeRef, shape: &Shape, pose: &Pos
 /// One shape as an item, and its own pose: `None` for a shape that is not drawn (deleted from its master, or a guide). The item holds the shape's own text block; a group's members' are added
 /// by whoever reads the members ([`read_members`], [`blocks_below`]).
 fn read_item(reading: &Reading<'_>, place: &Place<'_>, shape: &Shape) -> Option<(Item, Pose)> {
-    let (res, worked, page, per_inch) = (reading.res, reading.worked, reading.page, reading.per_inch);
+    let (res, worked, page) = (reading.res, reading.worked, reading.page);
     if shape.del || shape.kind == ShapeType::Guide {
         return None;
     }
@@ -733,65 +669,38 @@ fn read_item(reading: &Reading<'_>, place: &Place<'_>, shape: &Shape) -> Option<
     let sheet = SheetRef::Shape(at.clone());
     let n = |name: &str| number(res, worked, &sheet, name);
     let pose = read_pose(res, worked, &sheet);
-    // A point of the parent's frame on the page: through the poses of the groups the shape is in.
-    let one_d = ["BeginX", "BeginY", "EndX", "EndY"].iter().all(|name| is_set(res, &sheet, name));
-        line: look_number(res, worked, &sheet, "LinePattern", 0.0) != 0.0,
-        fill_none: look_number(res, worked, &sheet, "FillPattern", 0.0) == 0.0,
-        shown: look_number(res, worked, &sheet, "DisplayMode", 2.0) >= 0.5,
-        colour: reading.all_members && fill_shows(reading.doc, res, worked, &sheet),
-    };
-    let geometry = paths_of(res, worked, &sheet, (width, height), look, &reading.polylines);
-    let own_block = text_block_of(reading, &at, shape, &pose, place.groups);
-    let picture = if kind == Kind::Connector { None } else { picture_box(res, worked, &sheet, &at, shape, (width, height)) };
-    let hidden = kind == Kind::Shape && geometry.all_hidden && own_block.is_none() && picture.is_none();
-    let mut inks: Vec<Ink> = geometry.runs.iter().map(|run| run.ink).collect();
-    let (mut outline, mut painted): (Vec<Vec<P>>, Vec<bool>) =
-        geometry.runs.into_iter().map(|run| (run.points.into_iter().map(up).collect(), run.painted)).unzip();
-    // A connector that has no geometry shown is a straight line from its begin to its end.
-    if let (Some((begin, end)), true) = (ends, outline.is_empty()) {
-        outline.push(vec![begin, end]);
-        painted.push(true);
-        inks.push(Ink::LINE);
-    }
-    // The picture is met where it is drawn, as a closed outline the page paints.
-    if let Some([a, b, c, d]) = picture {
-        outline.push([a, b, c, d, a].into_iter().map(up).collect());
-        painted.push(true);
-        // A picture shows whatever is under it, and what is drawn over it shows against it.
-        inks.push(Ink { line: true, colour: true });
-    }
-    // A line the Line tool drew: no members, one open path, and a first section with no fill (the engine's own test, `connector_glue::takes_places`, less the closed outlines it would take too).
-    let open_line = kind == Kind::Shape
-        && shape.children.is_empty()
-        && section_flag(res, worked, &sheet, &SectionKey::new("Geometry", Some(0)), "NoFill")
-        && matches!(outline.as_slice(), [path] if path.len() >= 2 && path.first() != path.last());
-    let all: Vec<P> = corners.iter().copied().chain(outline.iter().flatten().copied()).chain(ends.into_iter().flat_map(|(a, b)| [a, b])).collect();
+    let mut read = read::read_shape_parts(reading, place, shape, &pose, &at, &sheet);
+    read::add_straight_connector(&mut read);
+    read::add_picture(reading, place, &pose, &mut read);
+    let open_line = read::is_open_line(reading, shape, &read, &sheet);
+    let all: Vec<P> =
+        read.corners.iter().copied().chain(read.outline.iter().flatten().copied()).chain(read.ends.into_iter().flat_map(|(a, b)| [a, b])).collect();
     let bounds = bounds_of(&all)?;
-    let is_group = kind == Kind::Group || !shape.children.is_empty();
+    let is_group = read.kind == Kind::Group || !shape.children.is_empty();
     let item = Item {
         id: shape.id,
-        kind,
-        corners,
-        frame,
+        kind: read.kind,
+        corners: read.corners,
+        frame: read.frame,
         turned: pose.is_turned_or_flipped(),
         in_turned_group: place.groups.iter().any(Pose::is_turned_or_flipped),
-        rotate_locked: n("LockRotate") != 0.0,
-        size_locks: SizeLocks { width: n("LockWidth") != 0.0, height: n("LockHeight") != 0.0, aspect: n("LockAspect") != 0.0 },
+        rotate_locked: read::turn_locked(read.kind, &n),
+        size_locks: read::size_locks(read.kind, &n),
         no_obj_handles: n("NoObjHandles") != 0.0,
         no_align_box: n("NoAlignBox") != 0.0,
-        select_mode: if kind == Kind::Group { select_mode_of(res, worked, &sheet) } else { 1 },
+        select_mode: if read.kind == Kind::Group { select_mode_of(res, worked, &sheet) } else { 1 },
         holds_members: is_group && n("DontMoveChildren") != 0.0,
         snap_members: !is_group || !is_set(res, &sheet, "IsSnapTarget") || n("IsSnapTarget") != 0.0,
-        pin: inches(lift(pose.pin), per_inch),
+        pin: read.pin,
         parent: place.parent,
         degrees: pose.angle.to_degrees(),
         open_line,
-        outline,
-        painted,
-        inks,
-        hidden,
-        text_blocks: own_block.into_iter().collect(),
-        ends,
+        outline: read.outline,
+        painted: read.painted,
+        inks: read.inks,
+        hidden: read.hidden,
+        text_blocks: read.own_block.into_iter().collect(),
+        ends: read.ends,
         glue: [None, None],
         bounds,
     };
@@ -891,27 +800,10 @@ fn read_top(reading: &Reading<'_>, shape: &Shape, at: u32, items: &mut Vec<Item>
     items.push(item);
 }
 
-/// The first of the items `items` makes (front to back) that `takes` and whose geometry is at `p`, else the first that `takes` and has a text block at `p`.
-fn met_first<'a, I: Iterator<Item = &'a Item>>(items: impl Fn() -> I, p: P, tol: f64, takes: impl Fn(&Item) -> bool) -> Option<&'a Item> {
-    items().find(|item| takes(item) && item.hit(p, tol)).or_else(|| items().find(|item| takes(item) && item.hit_text(p, tol)))
-}
-
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/ui-egui/src/edit/scene/hits.rs"]
 mod hits;
 
 #[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used)]
-
-    use serde_json::json;
-
-    use super::*;
-        let doc_with = |line: &str, fill: &str| {
-    /// about. The only bound on time is a hang guard of a minute.
-        let started = std::time::Instant::now();
-        assert!(started.elapsed() < std::time::Duration::from_secs(60), "the read of 800 shapes took {:?}: a hang", started.elapsed());
-        HIT_ASKS.with(|c| c.set(0));
-        for _ in 0..100 {
-            assert!(scene.hit((10.5, 5.0), 0.05).is_some());
-        }
-        let asked = HIT_ASKS.with(std::cell::Cell::get);
-}
+#[path = "../../../../unit-tests/crates/ui-egui/src/edit/scene/tests.rs"]
+mod tests;

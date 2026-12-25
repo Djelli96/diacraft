@@ -1,90 +1,175 @@
 # DiaCraft roadmap
 
-**Stage: an early release (0.2.8)** · next: 0.3.0, which reviews the whole code base and makes the code and the docs easy to read, with no new feature and no change of behaviour; then 0.3.1 (the window of the master editor and editable stencils, export options and more picture types, the Save As dialog and the Open view, a smaller web module, DXF, and the rest of the window translated). The milestone 0.3, in which an `.odg` drawing comes back from `.diacraft` with the same content and a drawing is checked before a save (the Compatibility Checker), and the M1 to M5 slices keep running beside them. No hours are given until M1 sets the parity count.
-
 > **Last reviewed:** 2026-12-17
 
-DiaCraft targets behavioural parity with the reference app (the desktop diagramming application whose files DiaCraft opens and saves), and adds what the reference app lacks: Linux, macOS and web builds, agent control through a CLI and an MCP server, and a free licence. The reference app was never taken apart: what it does comes from public documentation and public sample files, and the files DiaCraft writes are being tested by opening them in it, in LibreOffice Draw and in draw.io.
+DiaCraft aims to do what the reference app does: the desktop diagramming application whose files DiaCraft opens and saves. It also adds what that app lacks: Linux, macOS and browser builds, control by agents through a command line and an MCP server, and a free licence.
 
-**Where 0.2 stands:** the desktop window opens `.vsdx` files and OpenDocument drawings (`.odg`, `.fodg`) and draws them, opens draw.io diagrams (`.drawio`, `.dio`), Excalidraw scenes, Graphviz DOT, GraphML, BPMN 2.0 and Mermaid files and the legacy XML types as new drawings, and edits and saves drawings: shapes from 275 built-in stencils (among them Basic Shapes, the flowchart and workflow stencils, the business, organization chart, engineering, floor plan, site and map, network and cloud, schedule, software, database and wireframe stencils, icons, infographics, DiaCraft's own Embellishments, and the garden and residential panel stencils of the Raised Bed Garden and Residential Electrical Panel templates) and from opened stencil files, connectors that stay glued and reroute, text with formatting, fill, line, font and paragraph formatting, rotate, flip, align, order, copy, paste, group, undo and redo, and save and reopen; a shape's ShapeSheet is read and edited in a window of its own, and any cell, row or section of it is set by a command. Much of the target app is still missing (the parity checklist scores 60% weighted breadth). The files DiaCraft writes are being tested by opening them in the target app, in LibreOffice Draw and in draw.io.
+The reference app was never taken apart. What it does comes from public documentation and public sample files. The files DiaCraft writes are tested by opening them in it, in LibreOffice Draw and in draw.io.
 
-## Headline numbers
+## Where it stands
 
-| Number | Value | Kind |
+DiaCraft 0.3.0 is an early release. A drawing can be drawn, formatted, arranged, themed, set up and saved, and much of the reference app is still missing. The [changelog](https://diacraft.dev/changelog) says what each release brought.
+
+| Area | Where it stands | Details |
 |---|---|---|
-| Feature breadth | 60% weighted (P0 99%, P1 78%, P2 33%) over 978 rows | measured (`cargo xtask parity` over the inventory rows, 2026-12-15); each D/P/M score remains an estimate supported by its recorded evidence |
-| Built-in stencil catalogue | 275 stencils, 6,883 masters and 51 hidden ones (including 290 workflow masters, 282 shown under More Shapes, Flowchart, the 69 Connectors and 38 Callouts under Drawing Aids, the 156 masters of the five further flowchart stencils and the 101 of the five General stencils, the 238 of the twelve Business Process stencils, the 159 of the six system, program and website stencils, the 180 listed masters of the 17 UML, database and notation stencils, eleven of them new, the 167 of the nine Business visual stencils, the 83 of the four Schedule stencils, the 276 more listed masters of the 18 Network stencils, the 664 of the 25 floor-plan stencils, the 526 of the 16 engineering stencils, the 630 of the 20 electrical stencils, the 160 of the seven Icons stencils, the 218 of the 13 Wireframe stencils, the 203 of the six icon and cursor stencils, the 594 of the 21 site and map stencils (its 12 garden fill-pattern tiles are not counted), the 346 of the 16 building services stencils, the 743 of the 18 generic cloud stencils, the 306 of the 11 Drawing Aids stencils, the 74 of the four Infographics stencils, the 40 of the Icons for Kubernetes and the 156 of the eleven org chart stencils (the Organization Chart Shapes now its Outline family); the masters the stencils list, and the hidden masters new drawings hold as shapes of their own: the eight workflow masters, the 38 Web Site Map link forms, the four Electrical and Telecom masters of the US file that a drop by id gives and the electrical AutoJunction; not the hidden parts that come only with another master's drop (the flowchart and UML Activity stencils' structure parts and connectors, Entity Relationship's two, the Drill-down stencil's five and the Gantt Chart's four, and the six legend parts of the hidden data-legend stencil, which Insert Legend places), not the seven forms one Timeline shape takes, and not a hidden master kept only so that old drawings resolve, such as Crow's Foot's folded Entity with Keys and the 14 moved Computers and Monitors masters): a blank drawing starts with an empty stencil list, and DiaCraft's own Embellishments (41 ornaments) open from More Shapes, as the nine of the second batch (UML Class, UML Use Case, UML Sequence, BPMN Shapes, C4 Model, Network and Peripherals, Computers and Monitors, Crow's Foot Database Notation and Chen's Database Notation) do with their template or from More Shapes, and the Garden Planning, five crop, Residential Equipment and Residential Electrical Clipart stencils of DiaCraft's own two templates (250 crops and 11 clipart pictures among them); 95 listed templates and 186 unit variants from 95 registrations, available as their required stencils ship | measured (`stencil.list` and `template.list` through `diacraft-cli run` on the 0.2.6 head `42deba660`: 6,883 listed masters plus the eight hidden workflow masters, the 38 hidden Web Site Map link forms, the four hidden US-file Electrical and Telecom masters and the hidden AutoJunction, 2026-12-07; the same counts on the 0.2.7 build, 2026-12-12, and in the 0.2.8 stencil index, 2026-12-17) |
-| Commands in the registry | 401 | measured (the commands the engine registry declares, on the 0.2.8 head, 2026-12-17; 340 in 0.2.7) |
-| Files accepted by the real reference app | no count yet | the reference app was never taken apart, and the files DiaCraft writes are being tested by opening them in it, in LibreOffice Draw and in draw.io |
+| Features | 60% weighted feature breadth over 978 rows: 99% of P0, 78% of P1 and 33% of P2, measured by `cargo xtask parity`. | [Parity checklist](docs/parity-checklist.md) |
+| Window | The whole window is drawn. Formatting, arranging, drawing tools, page setup, themes, layers, containers, comments and the panes work; many other controls do nothing yet. | [UI parity](docs/ui-parity.md) |
+| File formats | VSDX, OpenDocument, draw.io, Excalidraw and `.diacraft` files open and save. DOT, GraphML, BPMN, Mermaid and older XML files open; `.vsd` files do not. | [File format parity](docs/file-format-parity.md) |
+| Platforms | Run on Linux, on two Macs and on one Windows 11 machine. The browser version runs in headless Chrome and Firefox. | [Hardware parity](docs/hardware-parity.md) |
+| Languages | The ribbon, mini toolbar, right-click menu and some dialogs come in seven more languages, the rest in English. Spelling is checked as you type. | [Localization parity](docs/localization-parity.md) |
+| Automation | The command line, the MCP server and the window run the same commands. An agent's files can be kept to the folders a person grants. | [Command line](docs/cli.md), [MCP server](docs/mcp.md) |
 
-## By dimension
+**Stencils.** <!-- generated: stencils count -->275 built-in stencils with 6,883 masters, and the 95 templates of File, New. Another 97 masters do not show in a stencil, such as parts and forms that come with another master and masters kept so older drawings open.<!-- end generated --> The [stencil list](docs/stencils.md) names them.
 
-| Dimension | State | Doc |
+## Next releases
+
+### 0.3.0
+
+0.3.0 fixes many faults that a review of the program's code found. Some of them could lose or overwrite a person's work, or let a program that drives the window go past the folders it was given. The release also puts the code and the docs in order, and brings the libraries up to date.
+
+It adds no new tools to the window. These are the main things that work differently on purpose:
+
+- A draw.io container is drawn behind the shapes it holds, as draw.io draws it.
+- A new drawing has print margins of a quarter of an inch, and a page larger than its paper prints on sheets that overlap by the margins.
+- A new freehand line, or a new result of Fit Curve, can differ very slightly.
+- A very large glow, soft edge or inner shadow is left out of a picture or a print from a smaller size than before. This keeps the memory it needs in bounds.
+
+The [changelog](https://diacraft.dev/changelog#release-0-3-0) has the whole list.
+
+### 0.3.1
+
+0.3.1 is planned to mend the faults that are known and not mended in 0.3.0. One of them is that Save can refuse a very large drawing for which it has the room. It is also planned to bring the items below. A number leads to the issue on GitHub.
+
+#### What people asked for
+
+- **Help beside a dialog.** A dialog opens in the space beside the Help pane, not under it ([#29](https://github.com/intergrado/diacraft/issues/29)).
+- **Several drawings.** One window holds several drawings, each in a tab ([#31](https://github.com/intergrado/diacraft/issues/31)).
+- **Plumbing.** The stencils get fittings for drain, waste and vent lines ([#40](https://github.com/intergrado/diacraft/issues/40)).
+- **Finding shapes.** A stencil opens from the search results. A catalogue shows every shape, in Help and on the website ([#40](https://github.com/intergrado/diacraft/issues/40)).
+- **SVG text.** The text of an exported SVG picture stays in place in Inkscape ([#111](https://github.com/intergrado/diacraft/issues/111); contributed by sribalan98, [pull request 121](https://github.com/intergrado/diacraft/pull/121)).
+- **Masters with a picture.** A master that holds a picture can be dropped from a stencil ([#119](https://github.com/intergrado/diacraft/issues/119)).
+- **draw.io shapes.** Ten more of draw.io's built-in shapes open with their own outlines (contributed by foah, [pull request 115](https://github.com/intergrado/diacraft/pull/115)).
+- **Older XML drawings.** A drawing that gives no page size gets one when it opens (contributed by Djelli96, [pull request 54](https://github.com/intergrado/diacraft/pull/54)).
+
+#### Business process diagrams (BPMN)
+
+- **Sub-processes.** A sub-process has a page of its own ([#102](https://github.com/intergrado/diacraft/issues/102)).
+- **Drawing.** An event can be attached to the edge of an activity, and connection rules say which shapes a flow can join. Shapes hold resources and formatted documentation. File, New has starter templates.
+- **Checks.** Check Diagram has the whole set of BPMN checks.
+- **Files.** A diagram is saved as a BPMN 2.0 file, with the settings of other programs and the standard's technical details kept. XPDL files open.
+- **Simulation and report.** DiaCraft simulates a process, keeps its scenarios in the form of the BPSim standard, and writes a report of the process as a web page, PDF or Word document.
+
+#### Drawing and text
+
+- **Off-page references.** Dropping an Off-Page Reference links two pages ([#88](https://github.com/intergrado/diacraft/issues/88)).
+- **Swimlanes.** A bar shows where a dragged lane will land ([#93](https://github.com/intergrado/diacraft/issues/93)).
+- **Layers.** Shapes bring their layers with them to another page ([#107](https://github.com/intergrado/diacraft/issues/107)).
+- **The hand-drawn look.** It has a button on the Design tab, and labels in handwriting. In 0.3.0 only the ShapeSheet or a command turns it on. A hand-drawn Excalidraw scene keeps its look when it is opened and saved.
+- **Underline and strikethrough** can be double ([#94](https://github.com/intergrado/diacraft/issues/94)).
+- **Symbols.** More Symbols shows any character of a font by Unicode block, and has a tab of special characters ([#105](https://github.com/intergrado/diacraft/issues/105)).
+- **AutoCorrect** mends words as you type.
+
+#### Org charts
+
+- **People as a table.** The people of a chart are exported as a CSV table that the import reads back ([#103](https://github.com/intergrado/diacraft/issues/103)).
+- **Pictures.** A folder of pictures goes on many positions at once ([#104](https://github.com/intergrado/diacraft/issues/104)).
+
+#### The window
+
+- **Keyboard.** Tab goes from shape to shape ([#89](https://github.com/intergrado/diacraft/issues/89)).
+- **Undo.** A list beside the Undo button takes back several steps at once ([#101](https://github.com/intergrado/diacraft/issues/101)).
+- **Quick Access Toolbar.** Commands are added, removed and put in another order, and the toolbar can stand below the ribbon ([#100](https://github.com/intergrado/diacraft/issues/100)).
+- **Search** finds commands and shapes when a word has a small typo ([#109](https://github.com/intergrado/diacraft/issues/109)).
+- **Find and Replace** can match character width and Kana type ([#91](https://github.com/intergrado/diacraft/issues/91)).
+- **Pan & Zoom** shows the page as it is drawn ([#92](https://github.com/intergrado/diacraft/issues/92)).
+- **Rulers.** A drag moves the rulers' zero point ([#95](https://github.com/intergrado/diacraft/issues/95)).
+- **Options** has boxes for the window's colors, AutoConnect, freeform smoothing and Enter that ends text editing ([#98](https://github.com/intergrado/diacraft/issues/98)). It also takes the name and initials for your comments ([#99](https://github.com/intergrado/diacraft/issues/99)).
+
+#### Files and pictures
+
+- **Mermaid.** Sequence diagrams ([#58](https://github.com/intergrado/diacraft/issues/58)) and class diagrams ([#59](https://github.com/intergrado/diacraft/issues/59)) open, and a flowchart is saved as Mermaid text ([#60](https://github.com/intergrado/diacraft/issues/60)).
+- **GIF and TIFF** pictures are drawn in the desktop app, not shown as a placeholder ([#106](https://github.com/intergrado/diacraft/issues/106)).
+- **Export.** A page is exported as JPG, GIF, TIFF, BMP, EMF or WMF too, and the export to PDF has more options.
+
+#### Languages, programs and the browser
+
+- **Languages.** The rest of the window and the command line's help come in German, French, Spanish, Brazilian Portuguese, Japanese and Simplified Chinese. The help topics and the website come in the first four. All of it is translated with AI. What programs read, such as the MCP server's answers and formula names, stays in English.
+- **Pictures for agents.** A tool of the MCP server hands an agent a picture of a page, with or without the app ([#108](https://github.com/intergrado/diacraft/issues/108)).
+- **The browser version.** The download is smaller.
+- **Proofs.** More properties of the code are proved with Kani.
+
+### 0.3.2
+
+0.3.2 is planned to bring these items:
+
+#### Working together and data
+
+- **Live sharing.** People draw together in one drawing at the same time.
+- **Live connections.** Shapes are linked to SharePoint lists and SQL databases, over connections tried against a test service.
+- **Database diagrams.** An SQL script opens as a diagram of its tables.
+- **Diagrams from a table.** A diagram is made from the rows of a table.
+
+#### Masters, stencils and mind maps
+
+- **Masters and stencils.** The Shapes window edits masters and stencils, shows the Document Stencil and keeps My Shapes. In 0.3.0 only commands do this.
+- **Masters from SVG files.** An SVG file becomes a master.
+- **Mind maps.** They have a tab and an outline of their own.
+- **Layouts.** Re-Layout Page has two more layouts, network and mind map.
+
+#### Files
+
+- **DXF.** DXF drawings open, and a page is saved as a DXF drawing.
+- **Older binary files.** Drawings, stencils and templates of the reference app's editions 2000 to 2010 (`.vsd`, `.vss` and `.vst`) open as new drawings, with their pictures. The format has no public description, so the reader is worked out from public sample files.
+- **Excalidraw.** Libraries open as stencils ([#62](https://github.com/intergrado/diacraft/issues/62)), and a PNG or SVG picture opens as the scene it holds ([#64](https://github.com/intergrado/diacraft/issues/64)). Contributors are working on both.
+- **Damaged files.** A damaged file opens as a repaired copy.
+- **Links.** A link can hold a drawing.
+
+#### The window
+
+- **Open and Save As.** The Open page offers Read-Only, Copy and Recover. Save As has a page of its own in the File view.
+- **Arrange All and Cascade** show the windows of a drawing together.
+- **Dates** can be shown in other calendars.
+- **Pen and touch.** Pen pressure makes a drawn line thicker, and the touch gestures are tried on a device with a digitizer.
+
+### Later
+
+- **The milestone 0.3.** An `.odg` drawing comes back from `.diacraft` with the same content, and a drawing is checked before a save. The release 0.3.0 does not complete it. [Gaps](docs/gaps.md) lists what is left.
+- **Connectors that route around shapes.** A right-angle or curved connector goes round the shapes in its way, and is routed again when a shape moves. What is left is the live picture of the routes while a shape is dragged.
+- **The ShapeSheet window.** It reads and edits cells, rows and sections. AutoComplete, a reference by a click and the `.odg` round trip of its edits come next.
+- **Other operating systems.** FreeBSD, OpenBSD and NetBSD come last, at the lowest priority.
+
+## Milestones
+
+No hours or dates are given until M1 sets the parity count. The order is not the scope: a feature that comes late stays in the count.
+
+| Milestone | Delivers | State |
 |---|---|---|
-| Features | A diagram can be drawn, formatted, arranged, themed, set up and saved; 55 of the 56 P0 rows are done and 1 partly (Automatic reroute on moving shapes), and most of the P1 and P2 rows are open | [parity-checklist](docs/parity-checklist.md) |
-| UI/UX | The window is drawn: title bar, ribbon, Shapes window, rulers, grid and page, page tabs, status bar, File view; the controls of formatting, arranging, the drawing tools, page setup, themes and colours, layers, containers, callouts, comments, Find and Replace and the panes work, with the keys and a rotation handle; the ShapeSheet window reads a sheet, edits its cells and adds and deletes its rows and sections, the Page Setup dialog's Layout and Routing tab sets the page's routing, the Alt Text tabs and the Accessibility pane edit and check alt text, and a right-to-left paragraph is edited right to left; in 0.2.7 the Format Shape pane's effects, the data tools (Define Shape Data, the External Data window, Link Data, Refresh and the data graphics), Check Diagram's Issues pane, Compare Drawings, KeyTips, the Help pane, ScreenTips and F1 help work too; in 0.2.8 the mini toolbar, Distribute, Auto Align, Array Shapes and Move Shapes, a shape's pin, snap strengths, Drawing Explorer, floating task panes, more than one window of a drawing, touch, the Behavior dialog, the Spelling window and the galleries' live previews; many other controls are drawn and not yet working | [ui-parity](docs/ui-parity.md) |
-| File formats | The six current XML types (.vsdx, .vsdm, .vssx, .vssm, .vstx, .vstm) open and save; OpenDocument drawings (.odg, .otg, .fodg) open and save in their own format (a `.fodg` is written back by Save, and saved as another type by Save As); a drawing is saved across the VSDX and OpenDocument formats by the model writer of the target, with what the target cannot say carried inside the file and named in the save's answer, and a save through a model writer is read back and checked; a page exports as PNG, SVG and PDF; DiaCraft's own `.diacraft` format has a specification, a whole-model codec and a package reader and writer (`diacraft-native`), and is the default for new drawings: the window's Open and Save dialogs offer it first, and the window, the command line, the MCP server and the control channel open and save it; the legacy XML types (.vdx, .vsx and .vtx) open as new drawings and stencils and are never written; the legacy binary types (.vsd and kin) remain open; draw.io files (`.drawio` and their compressed form), whose opening was scheduled next after the 0.3 items (owner, 2026-11-25) and is built in 0.2.5: `file.open`, the command line and MCP open them as new drawings (the pages, shapes and connectors, the right-angle connectors routed by the engine and a label tied to a route following it, with what was left out said in the answer, `diacraft-mxfile`), and the window's Open dialog lists them, with a card of what changed; the text and data of the shapes open with them (labels, fields, links and tooltips), brought the import to 0.2.5, and the feature comparison's draw.io row reads Partial (Save As and Export write them since 0.2.6); their pictures, background pages and page colours open too, and their inline stencils open as outlines with their connection points; in 0.2.7 draw.io's library shapes open as DiaCraft masters, Excalidraw scene files open as new drawings, and data sets, linked rows and data graphics are kept in `.vsdx`, `.diacraft` and `.odg`; in 0.2.8 Graphviz DOT graphs (`.dot`, `.gv`), GraphML graphs (`.graphml`), BPMN 2.0 process models (`.bpmn`) and Mermaid flowcharts (`.mmd`, `.mermaid`) open as new drawings, Mermaid text and Excalidraw scenes paste as shapes, a page is saved and exported as an Excalidraw scene, and the pages export as the slides of a presentation (`.pptx`) | [file-format-parity](docs/file-format-parity.md) |
-| Hardware and platforms | Linux run, one Intel Mac, and the published 0.2.1 downloads on one Apple silicon Mac; Windows x64 run on one Windows 11 machine, with its window (the `.msi` installed and both programs smoke tested; the 0.2.7 release candidate installed, a drawing opened, drawn on, saved and opened again), and type-checked from Linux; the web build run in headless Chrome and Firefox on Linux, its module 30.60 MiB in four parts at the 0.2.8 release candidate; the release workflow has run on GitHub's runners, by hand and then on the tags of 0.2.0, 0.2.1, 0.2.2 and 0.2.3, and builds and smoke tests every download there, ARM64 included | [hardware-parity](docs/hardware-parity.md) |
-| Localization | The system's language, else English; translating the window and the site, the language of text with spelling and proofing, and in-app help are designed and approved (2026-11-26), and their foundations are built: right-to-left text and its editing, the language of each run of text (a language tag) and of the drawing, set by commands, read and written in VSDX, `.odg` and `.diacraft` files, the settings file (`config.toml`, written at the first start of a desktop program, holding the text's editing language taken from the system), the language data tables, and the help crate, which the command line and the MCP server use for `help.search`, `help.topic` and `help.topics`, with the Help pane that shows its topics in English, and the website's guides and help home are made from its topics; File, Options, Language chooses the window's language (the system's, English, Brazilian Portuguese, Danish, French, German, Italian, Spanish or Swedish); the ribbon, the mini toolbar, the right-click menu of the drawing, the Language and Proofing pages of Options and some dialogs are translated, and the rest of the window is in English; a program can check the spelling of a drawing by command, and the window marks a misspelled word while its text is edited; the rest of the translation and AutoCorrect are planned for 0.3.1 | [localization-parity](docs/localization-parity.md) |
-| Automation | CLI and MCP reach the same registry as the window, and an agent's files can be kept to the folders a person grants. VBA and add-ins are out of scope by policy: a file's VBA project is kept, never run, as in the other Craft apps | [mcp](docs/mcp.md), [cli](docs/cli.md), [roadmap](docs/roadmap.md#out-of-scope-by-policy) |
+| M0 Foundations | Repository, workspace, gates, CI, rules, an empty window, control channel, command line and MCP skeleton | Done |
+| M1 Baseline | Feature and format inventories, ShapeSheet spec, sample files, ranked common formats | Running |
+| M2 Open and view | Current VSDX formats read, formula engine, rendering, viewer | Running |
+| M3 First real editor | Drop, move, resize, rotate, text, glued connectors with rerouting, undo, Shapes panel, opening stencils, saving `.vsdx` | Running |
+| M4 Diagram depth | Layers, containers and lists, themes, ShapeSheet window, printing, control handles and right-click shape actions | Not started as a milestone |
+| M5 Libraries | Original stencils and templates, and the calendar, timeline and Gantt generators | Running |
+| M6 Formats | Legacy binary and XML formats, CAD, other exports, common diagram formats | Started |
+| M7 Data | Shape Data, data graphics, linking, reports, the org-chart layout engine | Started |
+| M8 Automation | Validation rules and plug-ins; VBA macros stay out of scope | Started |
+| M9 Reach | Review, accessibility, localization, packaging | Started |
+| 0.2 First public release | DiaCraft's own `.diacraft` format as the default for new drawings, with `.vsdx` and `.odg` kept first-class | Released |
+| 0.3 | An `.odg` drawing comes back from `.diacraft` with the same content, and a drawing is checked before a save | Next |
+| Other operating systems | FreeBSD, OpenBSD and NetBSD | Not started; lowest priority |
 
-## Upcoming
+## Beyond the reference app
 
-The milestones are in [`docs/roadmap.md`](docs/roadmap.md). 0.2.0 was the first public release, with DiaCraft's own `.diacraft` format as the default (its row there says what it holds); 0.2.1 renamed the download files, 0.2.2 added the MCP bundles, and 0.2.3, published on 2026-11-26, added the ShapeSheet window and the commands that set any cell; 0.2.4, dated 28 November 2026, added the UML, BPMN, C4 and database stencils of the second batch with their templates, alt text on shapes, pages and masters with the window's Alt Text tabs and Accessibility pane, a master dropped on a page of another drawing scale sized by the range of eight, Reverse Ends, Join, Trim, Offset and Fit Curve, doubling and halving connection points, right-to-left paragraphs drawn and edited right to left, the ShapeSheet window's rows and sections, a connector's line ends filled with its own fill, the fixes of the two issues reported on the public repository and of the other known bugs, the automation roots, the command line's shell completions and manual pages, and an `.rpm` for Fedora; 0.2.5, dated 29 November 2026, opened draw.io diagrams for editing, placed shapes from the keyboard and edited labels in place; 0.2.6, published on 2026-12-08, added the Raised Bed Garden and Residential Electrical Panel templates, 275 built-in stencils and 95 templates, Presentation Mode, a list of recent drawings, shape locks, Page Setup's sizes, scales and measurement units, copy and paste of pictures and shapes with other programs, web links that open on the desktop, and Save As and Export of draw.io drawings; 0.2.7, dated 14 December 2026, brought data from files into drawings with data graphics, shape effects, a hand-drawn look, Check Diagram, KeyTips and the Help pane, with twelve contributed pull requests; and 0.2.8, this release, dated 18 December 2026, adds what the next section lists. The next releases are 0.3.0 and 0.3.1 (below), and the next milestone is 0.3 ([`docs/gaps.md`](docs/gaps.md) says what is left for it); the M1 baseline and the M2 to M5 slices keep running beside it. Of the four features the owner scheduled after the 0.3 items (2026-11-25), three are built: the ShapeSheet window with the commands that set any cell (0.2.3; AutoComplete and reference by click are still to come), opening draw.io files (0.2.5), and DiaCraft's own UML, BPMN, C4, network, database and cloud stencils, drawn by the project with no copied art. The fourth, connectors that route around shapes and are routed again when a shape moves, is designed and partly built: the router crate, the page's routing settings and their tab, the obstacle rules and the kept scene exist, and a right-angle or curved connector the editor routes goes round other placeable shapes, with lanes kept by a flowchart layout; a placeable shape dropped or moved onto a connector sends it round, and one that moves away or is deleted routes it again; an import's routes do not go round. The Current focus of [`docs/roadmap.md`](docs/roadmap.md#current-focus) says more. Beyond the reference app, the owner wants AI agents inside the app, talking to a person in a chat pane and drawing or editing through the app's commands; it is listed under Additions beyond the reference app in the same file, not yet designed or scheduled. Engines shared with the other Craft apps are carved into craft-libs in the order listed there under Shared libraries: path operations (in review), snapping, the bounded package layer, metafiles and SVG, ODF, then DXF, effects and the Office package layer. Last, at the lowest priority, come other operating systems (FreeBSD, OpenBSD and NetBSD), not started.
+- **AI agents in the app.** A chat pane where a person talks to an agent, which reads and changes the drawing through the app's commands. It is an idea, not designed or scheduled.
+- **MCP directories.** Each release has six `.mcpb` bundles and an entry for the official MCP Registry, `app.diacraft/diacraft`. They are not yet tried in a host.
+- **Doubling and halving connection points.** A key, a right-click row and a ribbon row double the connection points of an edge or of the selected shapes, and halve them again. Connectors stay glued.
+- **Decorative connector styles.** DiaCraft's own 30 line ends and 20 dash styles, for a connector or any line.
+- **Shared engines.** DiaCraft shares engines with the other Craft apps through craft-libs. [Architecture](docs/architecture.md#shared-libraries) lists them in their order.
 
-### 0.2.8 — this release
+## Out of scope by policy
 
-0.2.8 ports eight contributed pull requests, puts the window's main controls into seven more languages, checks spelling, and brings arranging and snapping close to the reference app. It adds:
+DiaCraft does not run VBA macros or COM add-ins (owner, 2026-11-07), as the other Craft apps do not. Running macros from files is a common route for malware. A VBA engine and the reference app's object model are each a large project.
 
-- **From contributors' pull requests**, each with its specification written first and its contributor kept as the author: connectors that go round the shapes in their way ([#44](https://github.com/intergrado/diacraft/pull/44)), Mermaid flowcharts opened and pasted as drawings ([#51](https://github.com/intergrado/diacraft/pull/51)), a page saved, exported and copied as an Excalidraw scene ([#53](https://github.com/intergrado/diacraft/pull/53)), the legacy XML drawing, stencil and template files ([#54](https://github.com/intergrado/diacraft/pull/54)), Graphviz DOT graphs ([#79](https://github.com/intergrado/diacraft/pull/79)), GraphML graphs ([#84](https://github.com/intergrado/diacraft/pull/84)) and BPMN 2.0 process models ([#85](https://github.com/intergrado/diacraft/pull/85)) opened as drawings, and the pages exported as the slides of a presentation ([#80](https://github.com/intergrado/diacraft/pull/80)).
-- **Languages and spelling:** the ribbon, the mini toolbar, the right-click menus of the drawing, the Language and Proofing pages of Options and some dialogs in Brazilian Portuguese, Danish, French, German, Italian, Spanish and Swedish, chosen in File > Options > Language. A misspelled word is marked while you type, F7 opens the Spelling window, and the desktop downloads carry dictionaries for 18 languages besides English. The browser version checks English.
-- **Arranging and snapping:** Distribute and its dialog, Auto Align and Auto Align & Space, Array Shapes and Move Shapes, a shape's pin, snap strengths, shape extension lines and the other snap targets, the dynamic grid inside containers, glue to guides, and live previews of the arranging and style galleries.
-- **The window:** a mini toolbar on right-click, Drawing Explorer, task panes that float, more than one window of a drawing (New Window), touch, the Behavior dialog, a shape's own menu commands from a file, Update Alignment Box, Convert to Group for EMF and WMF pictures, Page Setup's Apply, and more fill and line controls.
-- **The master editor and editable stencils**, as commands of the command line and the MCP server: the Document Stencil, New Stencil, New Master and Edit Master, Rename and Delete Master, a master made from shapes, and My Shapes. Their window comes in 0.3.1.
-- **Fixes and proofs:** the fixes that the reviews of the readers of untrusted files found, and more Kani proofs ([`docs/development.md`](docs/development.md#proofs-kani)).
+A drawing's VBA project, with its signature parts, is kept byte for byte by every save. It is never run, read or edited. Saving the drawing as a macro-free type asks first.
 
-### 0.3.0 — planned
-
-0.3.0 reviews the whole code base and fixes what the review finds, and makes the code and the docs easy to read. It adds no feature, and apart from the review's fixes it changes no behaviour. Each module does one thing, tests sit in folders of their own, and the docs are short and to the point. Clean-ups of the code wait for it. It comes right after 0.2.8; new features wait for 0.3.1.
-
-### 0.3.1 — planned
-
-- Excalidraw support covers libraries as stencils, opening a scene from a PNG or SVG picture, and a hand-drawn shape style. The import of an Excalidraw scene file comes earlier, in 0.2.7, and in 0.2.8 saving, exporting, command-line conversion and copying a page or a selection as a scene, alone or inside a picture, and pasting shapes copied in Excalidraw.
-- DXF import and export.
-- The window of the master editor and editable stencils: the Document Stencil, a stencil open for editing, the master window and My Shapes in the Shapes window. Their commands come earlier, in 0.2.8.
-- Export options and more picture types, JPEG among them; the Save As dialog; and the Open view with Read-Only, Copy and Recover.
-- A smaller web module for the browser version.
-- Arrange All and Cascade for the windows of a drawing, Tab from shape to shape, the rulers' zero point and the Pan & Zoom window's picture.
-- The rest of the window, the command line's help, the help topics and the website are translated with AI, starting with German, French, Spanish, Brazilian Portuguese, Japanese and Simplified Chinese. The window takes the system's language or the one chosen in Options, and what programs read (the MCP server, the command line's JSON answers, formula names) stays in English. Text gets AutoCorrect; its spelling check comes earlier, in 0.2.8. This builds the three designs approved on 2026-11-26, for translation, for the language of text with spelling and proofing, and for in-app help, in the order their plans set.
-- Older binary drawing, stencil and template files (`.vsd`, `.vss` and `.vst`) open as new drawings, subject to feasibility from public documentation and samples. The older XML formats (`.vdx`, `.vsx` and `.vtx`) come earlier, in 0.2.8.
-- Live SharePoint and SQL connections include connecting to a test service, loading data and refreshing linked rows.
-- Pen pressure, and a test of 0.2.8's touch gestures, on a device with a digitizer.
-- More Kani proofs, among them those out of reach in 0.2.8.
-- Live collaboration, people sharing one drawing and drawing together, is planned for 0.3 or after; 0.3.1 studies the ways to build it.
-
-## Progress log
-
-| Date | Entry |
-|---|---|
-| 2026-12-13 | 0.2.7, dated 14 December 2026: its notes, the Features page and the docs are settled; the browser version's module is 27.91 MiB, where 0.2.6 had 32.97; a review of the release bounded what a crafted file can cost and a dimension line follows a glued shape that moves; it ports twelve contributed pull requests of Djelli96 and the scene JSON import of Asàd Al-Badi; weighted breadth is 57%, the registry holds 340 commands, and the catalogue is unchanged: 275 stencils, 6,883 listed masters and 95 templates |
-| 2026-12-12 | Feature breadth is 53% weighted (P1 67%), from `cargo xtask parity` after the page-edge resize merged with the integration's rows. |
-| 2026-12-12 | 0.2.7 is built and in its release checks: shape effects, the data tools and data graphics, Check Diagram, Compare Drawings, KeyTips, in-app help, the hand-drawn look, stencils on demand and the rest that Upcoming lists; weighted breadth is 52% and the registry holds 333 commands |
-| 2026-12-03 | 0.2.6 is gathered for its gate on the release branch (notes): the Raised Bed Garden and Residential Electrical Panel templates, 275 built-in stencils and 95 templates, Presentation Mode, the list of recent drawings, shape locks and the Protection dialog, Page Setup's sizes, scales and measurement units, copy and paste of pictures and shapes with other programs and through the browser's clipboard, a blank drawing at start in the browser too, and web links that open on the desktop by a person's click. 0.2.5, dated 29 November 2026, is the latest published release |
-| 2026-11-27 | 0.2.4 on `main`, now dated 27 November 2026, grew before its tag (the owner's "everything finished and near-done"): Reverse Ends, Join and Trim, Offset and Fit Curve, doubling and halving connection points in the window and in `.odg`, the window's alt text and Accessibility pane, right-to-left paragraphs drawn and edited right to left, the ShapeSheet window's rows and sections, a connector's line ends filled with its fill and new connectors with no fill, dashes in `.odg`, glue written into an `.odg` after a reconnect or a reversal, the language of text runs, the settings store and the help crate, and the fixes of the two public issues and of the other known bugs found while it was staged; weighted breadth is 38% and the registry holds 205 commands |
-| 2026-11-26 | 0.2.3 was published on 2026-11-26, the latest release: the release workflow's run on its tag (45840979292) made the fourteen downloads, the six MCP bundles and the checksums and deployed the two sites, and the registry lists the server's 0.2.3. On `main` since, as 0.2.4, dated 26 November 2026: the UML Class, UML Use Case, UML Sequence, BPMN, C4, Crow's Foot and Chen's stencils with their templates (UMLSEQ, BPMN, C4, ERD: sixteen stencils, 174 masters, thirteen templates), alt text and a first accessibility check in the engine and the SVG export, a master dropped beyond the range of eight of a page's drawing scale kept at its size on paper, the automation roots, the command line's completions, coloured help and manual pages, an `.rpm` for Fedora, the hostile-file sweeps and their fixes, the kept routing scene, the cross-functional shapes' `ObjType` and page names of at most 31 characters and the renumbering of connection-point rows; weighted breadth is 37% and the registry holds 199 commands |
-| 2026-11-26 | 0.2.2 was published on 2026-11-25, the latest release: the MCP server as six MCP bundles, listed in the official MCP Registry, and a fix of the web app's canvas size, with the editor, the command line and the files as in 0.2.1. 0.2.3 is the version on `main`, its notes dated 26 November 2026: the ShapeSheet window, which reads a sheet and edits its cells, and the commands that read and set any cell and add and delete rows and sections, the page's Layout and Routing tab, the network and computers stencils and the other stencil work of the day; weighted breadth is 36% and the registry holds 195 commands |
-| 2026-11-25 | 0.2.0, the first public release, is published: the release workflow ran on its tag, made the draft release, uploaded the fourteen downloads and their checksums, and deployed the website and the web app to Cloudflare Pages. 0.2.1, tagged the same day, is the current release: it names the download files as app launchers read them, with the checksums in `SHA256SUMS.txt`, and changes nothing in the app |
-| 2026-11-23 | Since 2026-11-21: `.diacraft` is the default for new drawings and the window's file dialogs offer it first; the `.odg` model writer saves any drawing as an `.odg` (to -3), and a drawing is saved across the VSDX and OpenDocument formats with what the target cannot say carried inside the file and told in the save's card; a save through a model writer is read back and checked; the release workflow and the Windows and macOS CI jobs are written and the app runs on an Intel Mac; the web app runs on the website and opens, saves and exports files; the window has the drawing tools, Select by Type, layers, Shape Data, callouts, containers, comments, swimlanes, Re-Layout Page and the colour palette; weighted breadth is 33% and the registry holds 165 commands |
-| 2026-11-21 | The engine opens and saves `.diacraft` files (`file.open`, `file.save`, `file.save_as`); the VSDX reader keeps everything the model has no field for and a `.diacraft` drawing is saved as a VSDX type from the model alone, carrying the data of an `.odg` in a part of its own; the `.odg` reader keeps what the model has no cell for and a drawing opened from an `.odg` is saved as `.diacraft` and loses nothing; the command line makes the trip through `.diacraft` (`roundtrip --via diacraft`, `compare --content`); the window does not offer the format yet |
-| 2026-11-21 | `crates/native` reads and writes the `.diacraft` package (parts and blobs held once, copying what a save did not change when its headers are this writer's own) within a memory budget; nothing in the app opens or saves it yet |
-| 2026-11-20 | The engine and the window snap through the shared `craft-snap` library and draw its marks; the commands answer with the marks they snapped to |
-| 2026-11-20 | DiaCraft's own `.diacraft` format has a public specification (`docs/diacraft-format.md`, version 1.1) and a whole-model codec within a memory budget; nothing opens or saves a `.diacraft` yet |
-| 2026-11-18 | A flat OpenDocument drawing (`.fodg`) opens through the engine, the command line, the MCP server and the window, and Save writes it back flat |
-| 2026-11-09 | An OpenDocument drawing (`.odg`) opens and saves through the engine, the command line, the MCP server and the window, writing only what an edit touched; Union, Combine, Fragment, Intersect and Subtract are in the engine and the window's Developer tab |
-| 2026-11-07 | AutoConnect, a path edited by hand, straight and curved connectors and line jumps are in the engine (the window half is next); weighted breadth is 16% and the registry holds 58 commands |
-| 2026-11-07 | The window sets a page up (Orientation, Size, Auto Size, the Page Setup dialog, the page tabs' add, menu, drag, rename and Reorder Pages) and puts text on it (the Text tool, the Text Block tool, Rotate Text); weighted breadth is 17% |
-| 2026-11-07 | The parity checklist lists every row of the feature inventories (977) and scores each against the code; weighted breadth is 14% |
-| 2026-11-07 | The Home tab fills and lines shapes, sets fonts, sizes, styles, colours and alignment of their text, and aligns, turns, flips and reorders them, with the keys, a rotation handle and the handles of a turned shape |
-| 2026-11-01 | The window opens a drawing file (a dialog, a path argument), draws every page of it on a worker thread, and says in plain words what it could not draw |
-| 2026-11-01 | The desktop window is drawn to the spec's layout, opens on an empty drawing, and its working controls are held to registered commands |
-| 2026-10-31 | M0 foundations: rules, guards, gates, engine spine, window and control channel, CLI and MCP, web build |
+Automation goes through the commands that the window, the control channel, the command line and the MCP server reach. Plug-ins will go through the shared Craft plugin host when craft-libs has one.

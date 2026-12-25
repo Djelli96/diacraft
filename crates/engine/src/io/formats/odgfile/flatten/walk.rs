@@ -1,32 +1,33 @@
-//! What the engine works out for the `.odg` writer beyond the flattened shapes: the shapes whose text is hidden and the glue ids of the groups' side connection points.
+//! What the engine works out for the `.odg` writer beyond the flattened shapes: the shapes whose text is hidden, the glue
+//! ids of the groups' side connection points ([`sides_of_rows`]) and the connection points of the groups that a connector is glued to at one.
 //!
-//! The writer reads the model's cells as they are, and the cells that matter here are most often a master's: a classifier's keyword line holds `HideText` as the master's formula
-//! `NOT(Sheet.5!User.StereoType)`, and its connection rows are the master's, `X` and `Y` as formulas of the group's size. The engine evaluates them for each shape ([`LookReader`], the renderer's
-//! own reading) and hands the writer only the answers (`diacraft_odg::WriteOptions::hidden_text` and `group_sides`).
-//!
-//! * **Hidden text**: a shape that holds words (its own, or its master's) whose `HideText` works out to a number that is not 0.
-//! * **A group's side ids**: an upright, unflipped group whose connection rows 0 to 3 are the middles of its four sides, one on each, in another order than DiaCraft's own
-//!   basic shapes (top, left, bottom, right). LibreOffice numbers the four standard points of a group 0 top, 1 right, 2 bottom, 3 left, so the id a connector end names for row *r* is
-//!   the side row *r* is on, and not the fixed map of the row's number. The ids of the four rows, in the order of the rows, are what [`sides_of_rows`] gives.
-//!
-//! Every shape visited and every cell worked out is a step of the flattening's own [`Work`].
+//! The writer reads the model's cells as they are, and the cells that matter here are most often a master's: a classifier's keyword line holds
+//! `HideText` as the master's formula `NOT(Sheet.5!User.StereoType)`, and its connection rows are the master's, `X` and `Y` as formulas of the
+//! group's size. The engine evaluates them for each shape ([`LookReader`], the renderer's own reading) and hands the writer only the answers
+//! (`diacraft_odg::WriteOptions::hidden_text`, `group_sides` and `group_points`). Hidden text is words (the shape's own or its master's) whose `HideText` works out
+//! to a number that is not 0. Every shape visited and every cell worked out is a step of the flattening's own [`Work`].
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, Document, Master, Owner, RowKey, Shape, ShapeRef, SheetRef};
+use diacraft_doc::{CellAddr, Document, Master, Owner, Page, RowKey, Shape, ShapeRef, SheetRef};
+use diacraft_odg::GroupPoint;
 
+use super::flattener::MAX_ROWS;
 use super::{DrawReader, Flattener, LookReader, MAX_SHAPE_DEPTH, PageBasis, Work};
 
 /// How far a row's share of its side may be from where a side's middle is.
 const TOLERANCE: f64 = 1e-6;
-/// The two answers of a walk of the drawing.
+
+/// The answers of a walk of the drawing.
 #[derive(Default)]
 pub(super) struct Walked {
     /// The shapes whose text is hidden, by the `ID` of the page and of the shape.
     pub hidden: HashSet<(u32, u32)>,
     /// The glue ids of the four first rows of each group that has them in an order of its own, by the `ID` of the page and of the group.
     pub sides: HashMap<(u32, u32), [u32; 4]>,
+    /// The connection points of each group that a connector is glued to at one, by the `ID` of the page and of the group.
+    pub points: HashMap<(u32, u32), Vec<GroupPoint>>,
 }
 
 impl Flattener<'_, '_, '_> {
@@ -51,6 +52,25 @@ impl Flattener<'_, '_, '_> {
     }
 }
 
+/// The shapes of `page` that a connector is glued to at a connection point (a `ToPart` of 100 and the row).
+fn glued_at_a_point(page: &Page, work: &mut Work) -> Result<HashSet<u32>, String> {
+    work.tick(page.connects.len() as u64)?;
+    Ok(page.connects.iter().filter(|c| c.to_part.is_some_and(|part| part >= 100)).map(|c| c.to_sheet).collect())
+}
+
+/// The connection points of the group at `at` where they are on the page (its own rows and its master's), none for a group with more rows than an `.odg` save writes of a shape: its connectors are then
+/// numbered by the fixed map.
+fn points_of(draw: &DrawReader<'_>, at: &ShapeRef, work: &mut Work) -> Result<Vec<GroupPoint>, String> {
+    let rows = draw.connection_rows(at);
+    if rows > MAX_ROWS {
+        return Ok(Vec::new());
+    }
+    work.tick(rows as u64)?;
+    let points = draw.connection_points_within(at, MAX_ROWS).unwrap_or_default();
+    let way = |(x, y): (f64, f64)| (x.is_finite() && y.is_finite() && (x != 0.0 || y != 0.0)).then_some((x, y));
+    let there = points.into_iter().filter(|point| point.x.is_finite() && point.y.is_finite());
+    Ok(there.map(|point| GroupPoint { row: point.index, place: (point.x, point.y), way: way((point.dir_x, point.dir_y)) }).collect())
+}
 
 /// The standard glue id LibreOffice gives the point at the shares (`x`, `y`) of a box whose bottom left corner is (0, 0): 0 the middle of the top, 1 of the right, 2 of the bottom, 3 of the left.
 /// `None` for a point that is none of the four middles.
@@ -98,8 +118,9 @@ pub(super) fn walk<'d, 'c>(
     work: &mut Work,
 ) -> Result<Walked, String> {
     let mut out = Walked::default();
-    let (glued, styles, names) = (HashSet::new(), HashMap::new(), HashMap::new());
+    let (glued, names) = (HashMap::new(), HashMap::new());
     for page in &doc.pages {
+        let glued_groups = glued_at_a_point(page, work)?;
         let one = Flattener {
             look,
             draw,
@@ -107,7 +128,6 @@ pub(super) fn walk<'d, 'c>(
             pos: 0,
             glued: &glued,
             masters,
-            styles: &styles,
             theme: None,
             themed_page: false,
             group_names: &names,
@@ -136,6 +156,11 @@ pub(super) fn walk<'d, 'c>(
                     out.sides.try_reserve(1).map_err(|_| "there is not enough memory to save the groups' glue points".to_owned())?;
                     out.sides.insert((page.id, shape.id), sides);
                 }
+                if glued_groups.contains(&shape.id) {
+                    let points = points_of(draw, &at, work)?;
+                    out.points.try_reserve(1).map_err(|_| "there is not enough memory to save the groups' glue points".to_owned())?;
+                    out.points.insert((page.id, shape.id), points);
+                }
                 for (place, member) in shape.children.iter().enumerate().rev() {
                     stack.push((at.child(u32::try_from(place).map_err(|_| "a group has too many members".to_owned())?), member));
                 }
@@ -146,5 +171,5 @@ pub(super) fn walk<'d, 'c>(
 }
 
 #[cfg(test)]
-mod tests {
-}
+#[path = "../../../../../../../unit-tests/crates/engine/src/io/formats/odgfile/flatten/walk/tests.rs"]
+mod tests;

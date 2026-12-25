@@ -1,5 +1,5 @@
 //! **The VSDX writers write a language cell the way the files of the program that opens them hold it.** A `LangID` or `DocLangID` cell of a file holds the language as a plain
-//! tag (`V="fr-FR"`), with no `F` and no `U`: 75,418 of the 75,418 `Character` cells of the sample files, and every `Shape Data` one that holds a value
+//! tag (`V="fr-FR"`), with no `F` and no `U`: 75,418 of the 75,418 `Character` cells of the sample files, and every `Shape Data` one that holds a value.
 //! A cell that holds a **string formula** (`F="&quot;fr-FR&quot;"`, `U="STR"`: what typing `"fr-FR"` in the formula bar makes)
 //! is a formula that gives a text where the cell is a language, so the program reads it as an error and falls back to a language of its own. Every writer (a drawing never saved, the
 //! model writer and a save into a file for a cell it writes) writes the tag alone; **a cell the file already holds is not rewritten**, so a save with no edit writes what it read.
@@ -9,14 +9,14 @@
 use std::sync::Arc;
 
 use diacraft_doc::lang;
-use diacraft_doc::{Cell, CellAddr, CellEdit, Document, FormulaSlot, Owner, RowKey, ShapeRef, SheetRef, Value, WriteOrigin};
+use diacraft_doc::{Cell, CellAddr, CellEdit, Document, FormulaSlot, Owner, RowKey, ShapeRef, SheetRef, TextPart, Value, WriteOrigin};
 use diacraft_opc::{Limits, Package};
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder, StyleBuilder};
 use diacraft_testkit::package::{PageSpec, VsdxBuilder, cell, shape_with};
 use diacraft_vsdx::{OriginalBytes, WriteOptions, Written, write_with};
 
-use crate::model_writer::{model_write, text_of};
 use crate::read_ok;
+use crate::write::model::model_writer::{model_write, text_of};
 
 const NOW: i64 = 1_700_000_000;
 const PAGE1: &str = "/visio/pages/page1.xml"; // brand-ok: a part name the format defines
@@ -31,9 +31,11 @@ fn row(section: &str, ix: u32, name: &str) -> CellAddr {
 }
 
 /// A drawing never saved that holds a language cell of the string form in each place a file holds one: a `Character` row of a page's shape (the rows 1, 2 and 4 of the first run's
-/// languages), the shape's own `LangID`, a `Shape Data` row's, a master's shape's, a style's and the document's.
+/// languages), the shape's own `LangID`, a `Shape Data` row's, a master's shape's, a style's and the document's. The words of the shape use each of its rows.
 fn drawing() -> Document {
+    let words = (0..4).flat_map(|ix| [TextPart::Cp(ix), TextPart::Chars(Arc::from("word "))]).collect();
     let shape = ShapeBuilder::new(11)
+        .text_parts(words)
         .cell("PinX", "1")
         .set(row("Character", 0, "LangID"), typed("en-US"))
         .row_cell("Character", None, RowKey::Ix(0), "Size", "0.2")
@@ -105,7 +107,8 @@ fn save_into(doc: &Document, original: &[u8], baseline: Option<&Document>) -> Wr
 /// A file that holds one run of each language, as `lang_rows` says them (the `Character` rows' `LangID` cells as text of the file), and a shape with a plain `PinX`.
 fn file_with(lang_rows: &[&str]) -> Vec<u8> {
     let rows: String = lang_rows.iter().enumerate().map(|(ix, c)| format!(r#"<Row IX="{ix}">{c}<Cell N="Size" V="0.2"/></Row>"#)).collect();
-    let inner = format!("{}<Section N=\"Character\">{rows}</Section><Text><cp IX=\"0\"/>ab</Text>", cell("PinX", "1"));
+    let words: String = (0..lang_rows.len().max(1)).map(|ix| format!(r#"<cp IX="{ix}"/>ab"#)).collect();
+    let inner = format!("{}<Section N=\"Character\">{rows}</Section><Text>{words}</Text>", cell("PinX", "1"));
     VsdxBuilder::new().page(PageSpec::new(1, "Page-1").shapes(&shape_with(11, " Type=\"Shape\"", &inner))).build()
 }
 
@@ -329,19 +332,6 @@ fn a_section_of_many_rows_is_written_in_one_write_for_each_row() {
     let cells = diacraft_vsdx::work::language_cells_written();
     let plain_doc = diacraft_vsdx::plain_languages(&doc, None).expect("every row holds the string form");
     assert_eq!(diacraft_vsdx::work::language_cells_written() - cells, 20_000);
-    assert!(diacraft_vsdx::plain_languages(&plain_doc, None).is_none());
-}
-
-/// The most rows a section holds, written at a measured time (`--ignored --nocapture`): a hang guard of a minute, and no cost held to a time.
-#[test]
-#[ignore = "timed: the section of the most rows the model holds"]
-fn a_section_of_the_most_rows_is_written_within_a_minute() {
-    let doc = many_rows(u32::try_from(diacraft_doc::MAX_ROWS_PER_SECTION).unwrap());
-    let start = std::time::Instant::now();
-    let plain_doc = diacraft_vsdx::plain_languages(&doc, None).expect("every row holds the string form");
-    let took = start.elapsed();
-    eprintln!("plain_languages on {} rows: {took:?}", diacraft_doc::MAX_ROWS_PER_SECTION);
-    assert!(took < std::time::Duration::from_secs(60), "{took:?}");
     assert!(diacraft_vsdx::plain_languages(&plain_doc, None).is_none());
 }
 

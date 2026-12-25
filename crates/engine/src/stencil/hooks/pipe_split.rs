@@ -6,7 +6,7 @@
 //!   line jumps apart), splits that pipeline. The new pipeline is a fresh drop of the same
 //!   master: the first one keeps its Shape Data and text. A drop anywhere else, or of another master, changes nothing more.
 
-use diacraft_doc::{CellAddr, Document, Owner, Resolver, RowKey, SheetRef};
+use diacraft_doc::{CellAddr, Document, Owner, Resolver, RowKey, ShapeRef, SheetRef};
 
 use crate::draw::connector_split::{distance, runs_straight};
 use crate::draw::{End, EndGlue, Follow, Problem, Which, connector_info, reconnect_connector};
@@ -14,13 +14,13 @@ use crate::stencil::{self, MasterSpec};
 
 /// The most shapes of a page the search for a pipeline looks at: a page is a person's, and the search never goes past it.
 const MAX_LOOKED: usize = 20_000;
+
 /// What a split made: the pipeline cut at the valve and the new one past it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Split {
     pub cut: u32,
     pub added: u32,
 }
-
 
 /// The valve's inlet and outlet: the indexes of its connection points at the middles of its left and right sides.
 pub(super) fn ports(spec: &MasterSpec) -> Option<(u32, u32)> {
@@ -34,26 +34,24 @@ pub(super) fn ports(spec: &MasterSpec) -> Option<(u32, u32)> {
     Some((u32::try_from(inlet).ok()?, u32::try_from(outlet).ok()?))
 }
 
-fn number(doc: &Document, page: u32, id: u32, cell: &CellAddr) -> Option<f64> {
-    let at = crate::draw::page_index::find_shape(doc, page, id)?;
-    let found = Resolver::new(doc).resolve(&SheetRef::Shape(at), cell)?;
+/// The finite number of the cell `cell` of the shape at `at`.
+fn number(res: &Resolver<'_>, at: &ShapeRef, cell: &CellAddr) -> Option<f64> {
+    let found = res.resolve(&SheetRef::Shape(at.clone()), cell)?;
     found.value.cell.and_then(|c| c.value.as_ref()).and_then(diacraft_doc::Value::number).filter(|n| n.is_finite())
 }
 
-fn text(doc: &Document, page: u32, id: u32, cell: &CellAddr) -> Option<String> {
-    let at = crate::draw::page_index::find_shape(doc, page, id)?;
-    let found = Resolver::new(doc).resolve(&SheetRef::Shape(at), cell)?;
+fn text(res: &Resolver<'_>, at: &ShapeRef, cell: &CellAddr) -> Option<String> {
+    let found = res.resolve(&SheetRef::Shape(at.clone()), cell)?;
     found.value.cell.and_then(|c| c.value.as_ref()).map(|v| v.text().to_owned())
 }
 
-/// The built-in pipeline master of shape `id`, if it is a pipeline.
-fn pipeline_master(doc: &Document, page: u32, id: u32) -> Option<&'static MasterSpec> {
-    let class = text(doc, page, id, &CellAddr::in_row("User", None, RowKey::name("ShapeClass"), "Value"))?;
+/// The built-in pipeline master of the shape at `at`, if it is a pipeline.
+fn pipeline_master(doc: &Document, res: &Resolver<'_>, at: &ShapeRef) -> Option<&'static MasterSpec> {
+    let class = text(res, at, &CellAddr::in_row("User", None, RowKey::name("ShapeClass"), "Value"))?;
     if class != "Pipelines" {
         return None;
     }
-    let at = crate::draw::page_index::find_shape(doc, page, id)?;
-    let name = doc.shape(&at)?.master.and_then(|m| doc.master(m)).and_then(|m| m.name.clone())?;
+    let name = doc.shape(at)?.master.and_then(|m| doc.master(m)).and_then(|m| m.name.clone())?;
     stencil::find_master(&name).filter(|m| m.is_connector())
 }
 
@@ -61,19 +59,31 @@ fn pipeline_master(doc: &Document, page: u32, id: u32) -> Option<&'static Master
 /// works; `Ok(None)` when there is nothing to split.
 pub(super) fn on_drop(doc: &mut Document, page: u32, id: u32, spec: &MasterSpec, at: (f64, f64), above: u32) -> Result<Option<Split>, Problem> {
     let Some((inlet, outlet)) = ports(spec) else { return Ok(None) };
-    let reach = number(doc, page, id, &CellAddr::direct("Width")).unwrap_or(0.0).abs() / 2.0 + 1e-9;
-    let ids: Vec<u32> =
-        Resolver::new(doc).shapes(Owner::Page(page)).map(|list| list.iter().take(MAX_LOOKED).map(|s| s.id).collect()).unwrap_or_default();
-    let mut found = None;
-    for pipe in ids.into_iter().filter(|other| *other != id) {
-        let Some(master) = pipeline_master(doc, page, pipe) else { continue };
-        let cell = |name: &str| number(doc, page, pipe, &CellAddr::direct(name));
-        let (Some(bx), Some(by), Some(ex), Some(ey)) = (cell("BeginX"), cell("BeginY"), cell("EndX"), cell("EndY")) else { continue };
-        if distance(at, (bx, by), (ex, ey)) <= reach && runs_straight(doc, page, pipe, (bx, by), (ex, ey)) {
-            found = Some((pipe, master, (bx, by), (ex, ey)));
-            break;
+    let found = {
+        // One resolver for the whole search (a new one reads every style of the drawing), and each shape read where it stands in the page's list.
+        let res = Resolver::new(doc);
+        let reach =
+            crate::draw::page_index::find_shape(doc, page, id).and_then(|at| number(&res, &at, &CellAddr::direct("Width"))).unwrap_or(0.0).abs()
+                / 2.0
+                + 1e-9;
+        let mut found = None;
+        let shapes = doc.page(page).map(|p| &p.shapes);
+        for (index, shape) in shapes.into_iter().flat_map(|list| list.iter()).enumerate().take(MAX_LOOKED) {
+            let Ok(index) = u32::try_from(index) else { break };
+            if shape.id == id {
+                continue;
+            }
+            let there = ShapeRef::top(Owner::Page(page), index);
+            let Some(master) = pipeline_master(doc, &res, &there) else { continue };
+            let cell = |name: &str| number(&res, &there, &CellAddr::direct(name));
+            let (Some(bx), Some(by), Some(ex), Some(ey)) = (cell("BeginX"), cell("BeginY"), cell("EndX"), cell("EndY")) else { continue };
+            if distance(at, (bx, by), (ex, ey)) <= reach && runs_straight(doc, page, shape.id, (bx, by), (ex, ey)) {
+                found = Some((shape.id, master, (bx, by), (ex, ey)));
+                break;
+            }
         }
-    }
+        found
+    };
     let Some((pipe, master, begin, end)) = found else { return Ok(None) };
     let mut trial = doc.clone();
     let split = split(&mut trial, page, (id, inlet, outlet), (pipe, master, begin, end), above)?;

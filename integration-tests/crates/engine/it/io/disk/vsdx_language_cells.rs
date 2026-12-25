@@ -1,19 +1,20 @@
 //! **Every route to a `.vsdx` file writes a run's language the way the files of the program that opens it hold one**: the tag alone (`V="fr-CA"`, no `F`, no `U`). A language
-//! typed in the formula bar as a string (`"fr-CA"`) is a string formula, which that program reads as an error and replaces by a language of its own, so the run's language was lost (`Char.LangID`
-//! read `#VALUE!` and 8192). The `.odg` and `.diacraft` routes keep the language as they did: the `.odg` says it in `fo:language` and `fo:country`, and `.diacraft` holds the cell whole.
+//! typed in the formula bar as a string (`"fr-CA"`) is a string formula, which that program reads as an error and replaces by a language of its own, and the run's language is lost (`Char.LangID`
+//! reads `#VALUE!` and 8192). The `.odg` and `.diacraft` routes keep the language: the `.odg` says it in `fo:language` and `fo:country`, and
+//! `.diacraft` holds the cell whole.
 //!
 //! **Every file is made by code**: the package by the testkit's builder, from the specifications; the readers and writers are the real ones.
 
-use diacraft_doc::{Cell, CellAddr, Document, FormulaSlot, RowKey, Value};
+use diacraft_doc::{Cell, CellAddr, Document, FormulaSlot, RowKey, TextPart, Value};
 use diacraft_odg::package::Package as OdgPackage;
 use diacraft_opc::{Limits, Package};
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 use diacraft_testkit::package::{PageSpec, VsdxBuilder, shape_with};
 use serde_json::{Value as Json, json};
 
-use crate::native_common::{Dir, pinned};
 use crate::run;
-use crate::stencil_open::box_cells;
+use crate::stencil::store::stencil_open::box_cells;
+use crate::support::native_common::{Dir, pinned};
 
 const PAGE1: &str = "/visio/pages/page1.xml"; // brand-ok: a part name the format defines
 
@@ -123,7 +124,10 @@ fn save_as_vsdx_from_a_vsdx_session_writes_the_tag_alone() {
 fn a_drawing_never_saved_is_written_with_the_tag_alone() {
     let dir = Dir::new();
     let mut s = pinned();
+    // Words that use both rows: a row that no words use is not written.
+    let words = vec![TextPart::Cp(0), TextPart::Chars("one ".into()), TextPart::Cp(1), TextPart::Chars("two".into())];
     let shape = ShapeBuilder::new(5)
+        .text_parts(words)
         .cell("PinX", "1")
         .cell("PinY", "1")
         .cell("Width", "2")

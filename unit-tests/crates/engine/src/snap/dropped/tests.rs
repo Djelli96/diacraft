@@ -1,4 +1,5 @@
 use diacraft_testkit::fixtures::blank_document;
+use serde_json::json;
 
 use super::*;
 
@@ -19,4 +20,17 @@ fn a_preview_keeps_the_categories_the_dropped_shape_names_and_its_size_and_place
     // The fixture page is a US one, so the Class is the US variant, in inches.
     assert!(near(class.width(), 2.5) && near(class.height(), 1.03125), "{} {}", class.width(), class.height());
     assert_eq!(class.points_at((4.0, 5.0)).len(), 4);
+}
+
+/// A line with a thickness is previewed as thick as the drop makes it. Catches a preview that takes the master's height where the drop scales it, as a wall's in a metric drawing.
+#[test]
+fn a_walls_preview_is_as_thick_as_the_wall_the_drop_makes() {
+    let mut s = crate::Session::new();
+    s.execute("file.new", &json!({"units": "metric"})).unwrap();
+    let spec = stencil::find_master("walls-shell-structure.wall").unwrap();
+    let preview = drop_preview(s.document().unwrap(), 1, DropMaster::Stock(spec), (4.0, 5.0)).unwrap();
+    let made = s.execute("shape.drop", &json!({"master": "walls-shell-structure.wall", "page": 1, "x": 4.0, "y": 5.0})).unwrap();
+    let (width, height) = (made["width"].as_f64().unwrap(), made["height"].as_f64().unwrap());
+    let off = (preview.width() - width).abs().max((preview.height() - height).abs());
+    assert!(off < 1.0e-6, "{} by {} previewed, {width} by {height} made", preview.width(), preview.height());
 }

@@ -2,6 +2,9 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Value};
 
+use super::super::super::shapes::poly::*;
+
+const OPEN: [(&str, f64); 1] = [("NoFill", 1.0)];
 
 /// A composite of two cubics as the Freeform tool writes it: a hump above the chord and a dip below it, whose control points reach past the curve's peak and trough.
 const WAVE: &str = "NURBS(2,3,0,0,0.2,1,0,1,0.35,1,0,1,0.5,0.5,0,1,0.65,0,1,1,0.8,0,1,1)";
@@ -20,6 +23,7 @@ fn row(kind: &str, ix: u32, x: f64, y: f64) -> Row {
 /// A segment from (3.25, 3) to (4.75, 3) whose pin is the middle of its ends, with `rows` (in its own frame) as its one `Geometry` section.
 fn segment(rows: Vec<Row>, cells: &[(&str, f64)]) -> Sheet {
     let mut sheet = Sheet::default();
+    for (name, v) in [("BeginX", 3.25), ("BeginY", 3.0), ("EndX", 4.75), ("EndY", 3.0), ("PinX", 4.0), ("PinY", 3.0), ("Width", 1.5), ("Height", 0.0)]
     {
         number(&mut sheet, name, v);
     }
@@ -57,7 +61,11 @@ fn the_zigzag_is_a_polyline_in_hundredths_of_a_millimetre_from_the_corner_of_its
     assert_eq!(placed.view_box, "0 0 3810 508");
     assert_eq!((placed.left, placed.top, placed.width, placed.height), (8255, 13716, 3810, 508));
     assert!(!placed.path);
-    assert!((inches(placed.left) - 3.25).abs() < 1e-9);
+    let frame = placed.frame();
+    assert!(
+        frame.iter().zip([("x", 3.25), ("y", 5.4), ("width", 1.5), ("height", 0.2)]).all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() < 1e-9),
+        "{frame:?}"
+    );
 }
 
 /// A pin that is not the middle, and a turn, are the shape's own: the points go through the map of its frame cells.
@@ -88,7 +96,7 @@ fn the_points_follow_the_pin_the_turn_and_the_groups_around() {
 }
 
 /// What is not a stroked outline of lines and cubics is not written as one: more than one section, a row that is no line, a section that fills, or has no line, is not shown or has a
-/// cell of its own, a deleted row, a row that holds no number, one row, and a section that is not the first.
+/// cell of its own, a row that holds no number, one row, and a section that is not the first.
 #[test]
 fn a_geometry_the_writer_does_not_say_is_none() {
     let ok = |sheet: &Sheet| segs_of(sheet, &Affine::IDENTITY, &mut 0).is_some();
@@ -101,7 +109,7 @@ fn a_geometry_the_writer_does_not_say_is_none() {
     assert!(ok(&segment(zigzag(), &[("NoFill", 1.0), ("NoSnap", 1.0), ("NoQuickDrag", 0.0)])), "the flags that draw nothing differently");
     let mut gone = zigzag();
     gone[2].del = true;
-    assert!(!ok(&segment(gone, &OPEN)), "a deleted row");
+    assert!(ok(&segment(gone, &OPEN)), "a deleted row is left out");
     let mut arc = zigzag();
     arc[3].row_type = Some(Arc::from("ArcTo"));
     assert!(!ok(&segment(arc, &OPEN)), "an arc");
@@ -137,6 +145,7 @@ fn spline_segment(from: f64, to: f64, a: f64, weight: f64, e: &str) -> Sheet {
     number(&mut sheet, "LocPinY", 0.5);
     sheet
 }
+
 /// The points of the curves of `segs`, forty on each.
 fn sampled(segs: &[Seg]) -> Vec<(f64, f64)> {
     let mut pen = (0.0, 0.0);
@@ -181,6 +190,7 @@ fn a_composite_of_cubics_is_written_as_its_cubics_cut_where_they_turn_on_the_pag
     assert_box_is_the_curves(&segs);
     // The same curve: every point of the pieces is on one of the row's two cubics, in page coordinates.
     let cubics = [[(3.25, 3.0), (3.55, 3.5), (3.775, 3.5), (4.0, 3.0)], [(4.0, 3.0), (4.225, 2.5), (4.45, 2.5), (4.75, 3.0)]];
+    let original: Vec<(f64, f64)> = cubics.iter().flat_map(|c| (0..=2000).map(|k| cubic_at(c[0], c[1], c[2], c[3], f64::from(k) / 2000.0))).collect();
     for p in sampled(&segs) {
         let off = original.iter().map(|q| (p.0 - q.0).hypot(p.1 - q.1)).fold(f64::INFINITY, f64::min);
         assert!(off < 1e-3, "{p:?} is {off} off the curve");
@@ -284,12 +294,15 @@ fn assert_on_circle(segs: &[Seg], centre: (f64, f64), radius: f64, tolerance: f6
 /// their control points is the half circle's own box.
 #[test]
 fn an_elliptical_arc_is_the_curves_of_the_arc_cut_where_it_turns_on_the_page() {
+    let rows =
+        vec![row("MoveTo", 1, 0.0, 0.0), row_with("EllipticalArcTo", 2, &[("X", 1.5), ("Y", 0.0), ("A", 0.75), ("B", 0.75), ("C", 0.0), ("D", 1.0)])];
     let sheet = segment(rows, &OPEN);
     let outline = outline_of(&sheet, &Affine::IDENTITY, &mut 0).unwrap();
     assert!(!outline.filled);
     assert_eq!(outline.segs.len(), 5, "a move and a half turn in four eighths: {:?}", outline.segs);
     assert_eq!(outline.segs.first(), Some(&Seg::Move((3.25, 3.0))));
     assert!(matches!(outline.segs.last(), Some(Seg::Curve(_, _, p)) if *p == (4.75, 3.0)), "the end exactly");
+    assert!(matches!(outline.segs.get(2), Some(Seg::Curve(_, _, p)) if (p.0 - 4.0).abs() < 1e-12 && (p.1 - 3.75).abs() < 1e-12), "cut at the top");
     assert_on_circle(&outline.segs, (4.0, 3.0), 0.75, 1e-5);
     // Turned an eighth of a turn about its pin, the arc turns on the page at other places: it is still cut where it does, and the box of the control points is the arc's.
     let mut turned = sheet.clone();
@@ -306,6 +319,7 @@ fn a_lone_ellipse_that_fills_is_a_closed_path() {
     let outline = outline_of(&sheet, &Affine::IDENTITY, &mut 0).unwrap();
     assert!(outline.filled);
     assert_eq!(outline.segs.len(), 9, "a move and eight eighths of a turn");
+    let (Some(Seg::Move(first)), Some(Seg::Curve(_, _, last))) = (outline.segs.first(), outline.segs.last()) else { panic!("{:?}", outline.segs) };
     assert_eq!(first, last, "back to the first point, to the last digit");
     // The ellipse is about the frame's origin, which the pin puts at (3.25, 3) on the page.
     assert_on_circle(&outline.segs, (3.25, 3.0), 0.5, 1e-5);
@@ -314,6 +328,7 @@ fn a_lone_ellipse_that_fills_is_a_closed_path() {
     assert_eq!((placed.width, placed.height), (2540, 2540), "the circle's box, a diameter of an inch");
 }
 
+/// **A lone `Ellipse` that does not fill is a closed path too**: a full turn has no ends, so the path closes with `Z` and no caps show at the seam.
 #[test]
 fn a_lone_ellipse_that_does_not_fill_is_closed_all_the_same() {
     let ellipse = row_with("Ellipse", 1, &[("X", 0.0), ("Y", 0.0), ("A", 0.5), ("B", 0.0), ("C", 0.0), ("D", 0.5)]);
@@ -360,6 +375,8 @@ fn an_arc_drawn_as_its_chord_is_written_as_the_chord() {
     ];
     let outline = outline_of(&segment(on_a_line, &OPEN), &Affine::IDENTITY, &mut 0).unwrap();
     assert_eq!(outline.segs.get(1), Some(&Seg::Line((4.75, 3.0))));
+    let ratio_0 =
+        vec![row("MoveTo", 1, 0.0, 0.0), row_with("EllipticalArcTo", 2, &[("X", 1.5), ("Y", 0.0), ("A", 0.75), ("B", 0.3), ("C", 0.0), ("D", 0.0)])];
     let outline = outline_of(&segment(ratio_0, &OPEN), &Affine::IDENTITY, &mut 0).unwrap();
     assert_eq!(outline.segs.get(1..), Some(&[Seg::Line((4.0, 3.3)), Seg::Line((4.75, 3.0))][..]));
     // An arc whose arithmetic overflows has no form: the renderer draws its chord and warns.

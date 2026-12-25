@@ -1,8 +1,8 @@
-//! The first batch's gane-sarson masters as they were on the base of `d1369ceb9`, before the spec's figures took their ids: test-only copies under ids, names
+//! The first batch's gane-sarson masters as they were before the spec's figures took their ids: test-only copies under ids, names
 //! and a series of their own (`legacy.gane-sarson.<id>`, series 905), for the tests whose subject is an operation on such a shape (compartments that follow their text, a group, a
 //! connector glued to its points) rather than the master itself (`synthetic::legacy`).
 #![allow(dead_code, reason = "a copy of a first-batch module: what its masters do not read is kept as it was")]
-use crate::stencil::{Co, ConnectorLook, Flag, MasterSpec, More, Outline, PathSpec, SIDES, Seg, TextBox, fh, fw, pt};
+use crate::stencil::{Co, Flag, MasterSpec, More, Outline, PathSpec, SIDES, Seg, TextBox, fh, fw, pt};
 
 const Z: Co = fw(0.0);
 const W: Co = fw(1.0);
@@ -11,6 +11,7 @@ const H: Co = fh(1.0);
 const R: Co = corner(0.0, 0.0, 1.0);
 const WR: Co = corner(1.0, 0.0, -1.0);
 const HR: Co = corner(0.0, 1.0, -1.0);
+
 // A quarter-circle's midpoint is (1 - sqrt(.5)) radii from its bounding corner.
 const INSET: f64 = 0.2928932188134524;
 const Q: Co = corner(0.0, 0.0, INSET);
@@ -91,10 +92,11 @@ pub(in crate::stencil::synthetic) static MASTERS: [MasterSpec; 4] = [
         height: 0.0,
         identity: (905, 4),
         more: &More::NONE,
-        outline: Outline::Connector(ConnectorLook::DATA_FLOW),
+        outline: Outline::Connector(crate::stencil::synthetic::DATA_FLOW),
         points: &[],
     },
 ];
+
 /// A corner coordinate: shares of width, height and the shorter side. The radius
 /// is .12 of that shorter side even after a nonuniform resize.
 const fn corner(w: f64, h: f64, radius: f64) -> Co {

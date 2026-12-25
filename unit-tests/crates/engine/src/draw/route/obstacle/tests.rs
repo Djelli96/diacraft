@@ -1,3 +1,11 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use diacraft_doc::{Cell, CellName, Connect, Connects, Shape, ShapeList, Sheet};
+
+use super::*;
+use crate::draw::layers::{self, Layer, Settings, add_layer, set_layer};
+use crate::draw::page_mut;
 
 fn number(sheet: &mut Sheet, name: &str, value: f64) {
     sheet.cells.insert(CellName::new(name), Cell::constant(Value::from_number(value).unwrap()));
@@ -35,6 +43,14 @@ fn at(index: u32) -> ShapeRef {
     ShapeRef { owner: Owner::Page(1), path: vec![index] }
 }
 
+/// The obstacles of the top-level shape `top` by the walk the kept scene asks, with work to spare: the candidates that are obstacles when `glued` says a connector is glued to them.
+fn obstacles_of(reader: &Reader<'_>, top: &ShapeRef, layers: &HiddenLayers, glued: &dyn Fn(u32) -> bool, budget: &mut usize) -> Found {
+    let Ok(facts) = read_candidate(reader, top, layers) else { return Found::default() };
+    let mut found = candidates_below(reader, top, facts, layers, budget, &mut Work::new(u64::MAX));
+    found.obstacles.retain(|facts| facts.check(glued(facts.id)).is_ok());
+    found
+}
+
 fn found(doc: &Document, top: u32, glued: &[u32]) -> Vec<u32> {
     let reader = Reader::new(doc);
     let layers = HiddenLayers::of(doc, Owner::Page(1));
@@ -44,9 +60,10 @@ fn found(doc: &Document, top: u32, glued: &[u32]) -> Vec<u32> {
 }
 
 /// Shape `at` as an obstacle when `glued` says a connector is glued to it: its facts, or `None` when it is none (for the shape alone: a group's
-/// members are [`obstacles_of`]'s).
+/// members are [`candidates_below`]'s).
+fn read_obstacle(reader: &Reader<'_>, at: &ShapeRef, glued: bool) -> Option<ObstacleFacts> {
     let layers = HiddenLayers::of(reader.doc(), at.owner);
-    read_candidate(reader, at, &layers).ok().filter(|facts| facts.is_obstacle(glued))
+    read_candidate(reader, at, &layers).ok().filter(|facts| facts.check(glued).is_ok())
 }
 
 #[test]
@@ -298,12 +315,14 @@ fn the_walk_of_the_members_charges_each_to_the_work_before_it_reads_it() {
     let top = read_candidate(&reader, &at(0), &layers).unwrap();
     // Four steps for the members: four read, and the fifth refused before it is read.
     let (mut budget, mut work) = (100, Work::new(4));
+    crate::tally::draw::reset();
     let found = candidates_below(&reader, &at(0), top, &layers, &mut budget, &mut work);
     assert_eq!(
         (found.obstacles.len(), found.refused, found.cut, budget, work.spent()),
         (4, true, false, 95, 4),
         "the group's look and four members' were taken from the budget"
     );
+    assert!(crate::tally::draw::member_refs() <= 6, "no reference to a member past the one that was refused");
     // No step at all: no member read, and it is the work's refusal.
     let (mut budget, mut work) = (100, Work::new(0));
     let found = candidates_below(&reader, &at(0), top, &layers, &mut budget, &mut work);
@@ -320,7 +339,7 @@ fn the_walk_of_the_members_charges_each_to_the_work_before_it_reads_it() {
     let (mut budget, mut work) = (51, Work::new(50));
     let found = candidates_below(&reader, &at(0), top, &layers, &mut budget, &mut work);
     assert_eq!((found.obstacles.len(), found.cut, found.refused, work.spent()), (50, false, false, 50));
-    // The same walk with no work to charge (`obstacles_of`) is never refused.
+    // With work to spare the walk is never refused.
     let mut budget = 11;
     assert!(!obstacles_of(&reader, &at(0), &layers, &|_| true, &mut budget).refused);
 }
@@ -348,8 +367,10 @@ fn a_group_of_200000_members_is_read_to_its_budget_and_no_references_are_made_pa
     let doc = doc_of(vec![group(1, (0.0, 0.0, 1.0, 1.0), 8.0, members)]);
     let reader = Reader::new(&doc);
     let mut budget = 50;
+    crate::tally::draw::reset();
     let read = obstacles_of(&reader, &at(0), &HiddenLayers::default(), &|_| false, &mut budget);
     assert_eq!((read.obstacles.len(), read.cut), (49, true));
+    let made = crate::tally::draw::member_refs();
     assert!(made <= 60, "{made} references to members were made for a read of 50 shapes");
 }
 
@@ -393,6 +414,7 @@ fn gluing_makes_a_shape_that_reads_none_of_1_2_and_4_placeable_and_leaves_the_ot
         let shape = doc.shape(&doc.find_shape(Owner::Page(1), id).unwrap()).unwrap();
         shape.sheet.cell("ObjType").and_then(|c| c.value.as_ref()?.number())
     };
+    assert_eq!([own(1), own(2), own(3), own(4), own(5), own(6), own(7)], [Some(1.0), Some(9.0), Some(1.0), Some(4.0), Some(2.0), Some(17.0), None]);
     assert!(!make_placeable(&mut doc, 1, 1).unwrap(), "once is enough: the shape reads 1 now");
 }
 

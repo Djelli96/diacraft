@@ -4,49 +4,20 @@
 //! paste reads HTML before rich text, and keeps white space in a `pre` alone. Every character is escaped, and a face's name keeps its letters, digits, spaces,
 //! `-`, `_` and `.` only, so that it cannot leave its quotation marks.
 
-use super::{Align, CharLook, Para, Rgb, Rich};
+use super::{Align, CharLook, Out, Para, Rgb, Rich, face};
 
-/// The face a run is given when its name holds nothing a style can say.
-const FALLBACK_FONT: &str = "Arial";
-/// The most characters of a face's name written.
-const MAX_FONT_NAME: usize = 128;
-
-/// A fragment as it is made, held to a number of bytes.
-struct Out {
-    text: String,
-    most: usize,
-}
-
-impl Out {
-    /// Adds `piece`, or gives `None` when the fragment would be longer than it may be.
-    fn push(&mut self, piece: &str) -> Option<()> {
-        if self.text.len().saturating_add(piece.len()) > self.most {
-            return None;
-        }
-        self.text.push_str(piece);
-        Some(())
+/// Adds a character of the text.
+fn character(out: &mut Out, c: char) -> Option<()> {
+    match c {
+        '&' => out.push("&amp;"),
+        '<' => out.push("&lt;"),
+        '>' => out.push("&gt;"),
+        '"' => out.push("&quot;"),
+        '\'' => out.push("&#39;"),
+        '\n' | '\u{2028}' => out.push("<br>"),
+        c if c.is_control() && c != '\t' => Some(()),
+        c => out.push(c.encode_utf8(&mut [0; 4])),
     }
-
-    /// Adds a character of the text.
-    fn character(&mut self, c: char) -> Option<()> {
-        match c {
-            '&' => self.push("&amp;"),
-            '<' => self.push("&lt;"),
-            '>' => self.push("&gt;"),
-            '"' => self.push("&quot;"),
-            '\'' => self.push("&#39;"),
-            '\n' | '\u{2028}' => self.push("<br>"),
-            c if c.is_control() && c != '\t' => Some(()),
-            c => self.push(c.encode_utf8(&mut [0; 4])),
-        }
-    }
-}
-
-/// The face's name as a style names it, inside single quotation marks.
-fn face(name: &str) -> String {
-    let kept: String = name.chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.')).take(MAX_FONT_NAME).collect();
-    let kept = kept.trim();
-    if kept.is_empty() { FALLBACK_FONT.to_owned() } else { kept.to_owned() }
 }
 
 /// A size in points, to a hundredth.
@@ -58,7 +29,8 @@ fn points(size: f64) -> f64 {
 /// The opening tag of a run.
 fn span(look: &CharLook) -> String {
     let Rgb(red, green, blue) = look.color;
-    let mut tag = format!("<span style=\"font-family:'{}';font-size:{}pt;color:#{red:02x}{green:02x}{blue:02x}", face(&look.font), points(look.size));
+    let name = face(&look.font, |c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'));
+    let mut tag = format!("<span style=\"font-family:'{name}';font-size:{}pt;color:#{red:02x}{green:02x}{blue:02x}", points(look.size));
     for (on, style) in [(look.bold, ";font-weight:bold"), (look.italic, ";font-style:italic"), (look.underline, ";text-decoration:underline")] {
         if on {
             tag.push_str(style);
@@ -114,7 +86,7 @@ pub(super) fn write(rich: &Rich, most: usize) -> Option<String> {
             let Some(span) = spans.get(piece.look) else { continue };
             out.push(span)?;
             for c in piece.text.chars() {
-                out.character(c)?;
+                character(&mut out, c)?;
             }
             out.push("</span>")?;
         }
@@ -123,9 +95,10 @@ pub(super) fn write(rich: &Rich, most: usize) -> Option<String> {
     Some(out.text)
 }
 
-#[cfg(kani)]
-mod kani_proofs;
-
 #[cfg(test)]
-mod tests {
-}
+#[path = "../../../../../unit-tests/crates/engine/src/formatting/copy/html/tests.rs"]
+mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../kani-tests/crates/engine/src/formatting/copy/html/kani_proofs.rs"]
+mod kani_proofs;

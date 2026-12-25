@@ -1,3 +1,6 @@
+//! The bounds of the help crate: every size a text may reach, the same for every path the text arrives by.
+
+// ---- the caps. Only this file sets them; a later change comes with a counted test that shows why.
 
 /// The most bytes of one topic's file (header and body): past it the checker refuses the topic and the app shows "This topic cannot be shown".
 pub const MAX_TOPIC_BYTES: usize = 256 * 1024;
@@ -31,8 +34,6 @@ pub const MAX_SCORED: usize = 2_000;
 pub const MAX_COMMAND_ROWS: usize = 5;
 /// The most recent-drawing rows of the search list.
 pub const MAX_DRAWING_ROWS: usize = 5;
-/// The help row of the search list: one.
-pub const HELP_ROWS: usize = 1;
 /// The most topics a search of the help returns.
 pub const MAX_TOPIC_RESULTS: usize = 50;
 /// The most words a topic index holds for one language: the rest are not indexed.
@@ -47,6 +48,8 @@ pub const MAX_MAP_ROWS: usize = 5_000;
 pub const MAX_DESCRIPTION_CHARS: usize = 400;
 /// The most keywords of a tip.
 pub const MAX_KEYWORDS: usize = 32;
+/// The most `aliases` of one topic: the rest are dropped.
+pub const MAX_ALIASES: usize = 32;
 /// The most bytes of a help catalog's file (a catalog is refused whole past it).
 pub const MAX_CATALOG_BYTES: usize = 2 * 1024 * 1024;
 /// The most rows of a help catalog: the rest are skipped.
@@ -59,5 +62,3 @@ pub const MAX_FEEDBACK_BODY_BYTES: usize = 1_500;
 pub const TIP_REST_MS: u64 = 600;
 /// How long a tip stays, in milliseconds.
 pub const TIP_SHOWN_MS: u64 = 30_000;
-/// The most bytes the help code and its tables may add to the web module (measured by the site's web build, which compares it with this).
-pub const WEB_BUDGET_BYTES: usize = 256 * 1024;

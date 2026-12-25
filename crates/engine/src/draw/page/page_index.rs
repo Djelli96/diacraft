@@ -1,7 +1,31 @@
+//! What a drop asks of the shapes of a page, kept chunk by chunk: the highest `ID` and the count of the shapes (the new shape's `ID` and the page's
+//! limit), where a shape is, whether a shape may be a container it falls into, and whether a name is taken (`names.rs`). Without it each
+//! question is a walk of the whole list, and a drop costs more on every shape the page holds.
+//!
+//! [`PageIndex`] keeps, for each chunk of a shape list ([`diacraft_doc::SharedVec`], 64 shapes) that was asked about, figures read off that chunk
+//! alone, so nothing here is a second truth, and a figure that is not kept is read again. The first question about a list reads every shape of it; a
+//! question after an edit reads the chunks the edit replaced (a drop replaces the last of the page's) and looks the others up. The session keeps one
+//! and enters it ([`InUse`]) for the time of an edit, and for the questions it asks of a page outside one (`Session::id_floor`,
+//! `Session::page_stats`); a call with no index in use reads the whole list.
+
+mod charge;
+mod entry;
+mod facts;
+mod in_use;
+mod kept_page_index;
+
+use charge::Charge;
+use entry::Entry;
+use facts::Facts;
+pub(crate) use in_use::InUse;
+pub(crate) use kept_page_index::KeptPageIndex;
 
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use diacraft_doc::{CHUNK, Document, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, Shape, ShapeList, ShapeRef, Sheet};
 
 use crate::memory::Hold;
 
@@ -13,6 +37,19 @@ thread_local! {
     static CURRENT: RefCell<Option<Arc<Mutex<PageIndex>>>> = const { RefCell::new(None) };
 }
 
+/// The facts of the chunks read, by the address of the chunk.
+///
+/// **It cannot be stale.** It holds a `Weak` to each chunk it read. A list writes a chunk through `Arc::make_mut`, which gives a chunk that a `Weak`
+/// watches (or that another copy of the document shares) a new allocation and never changes it in place, and nothing else reaches the shapes of a
+/// chunk; while the `Weak` lives no other chunk is given its allocation. So nothing is told of an edit: an undo, a redo, a command that is put back
+/// or a file opened over the drawing leave the chunks it knows as they were, and the others are read.
+///
+/// **Depth.** The walks of the model stop at [`MAX_SHAPE_DEPTH`] levels, and one chunk can stand at several depths (an ungroup, an undo, a list two
+/// documents share): what was read of a chunk is used at another depth only when nothing in it was left unread and all of it is within the bound
+/// there. A chunk that reaches the bound is read again at each other depth.
+///
+/// The entries of chunks that are gone are let go once there are twice as many entries as the last such look left ([`LOOK_AT`] at the least). A
+/// session's index charges its table and the chunks it holds to the process read budget as it fills, outside edits too.
 #[derive(Debug)]
 pub(crate) struct PageIndex {
     chunks: HashMap<usize, Entry>,
@@ -37,6 +74,7 @@ impl PageIndex {
         {
             return Some(Arc::clone(&entry.facts));
         }
+        crate::tally::draw::shape_read(chunk.len());
         let mut facts = Facts {
             lowest: u32::MAX,
             highest: 0,
@@ -241,6 +279,21 @@ pub(crate) fn ask<T>(f: impl FnOnce(&mut PageIndex) -> T) -> T {
     }
 }
 
+/// The top-level shapes of `list` in the chunks that `other` does not share, each with its place in the list, back to front; with no `other`, all of them. An edit replaces only the chunks it
+/// writes, so between a list and the one an edit made of it this reads a bounded part, however long the list is: a chunk both share holds the very same shapes.
+pub(crate) fn unshared<'a>(list: &'a ShapeList, other: Option<&ShapeList>) -> Vec<(usize, &'a Arc<Shape>)> {
+    let shared: HashSet<*const Vec<Arc<Shape>>> = other.map_or_else(HashSet::new, |o| o.chunk_arcs().iter().map(Arc::as_ptr).collect());
+    let mut out = Vec::new();
+    let mut first = 0_usize;
+    for chunk in list.chunk_arcs() {
+        if !shared.contains(&Arc::as_ptr(chunk)) {
+            out.extend(chunk.iter().enumerate().map(|(i, shape)| (first.saturating_add(i), shape)));
+        }
+        first = first.saturating_add(chunk.len());
+    }
+    out
+}
+
 /// Whether `new` is `old` with shapes put after the others: every shape of `old` is the very shape at the same place of `new`. The chunks the two share are told by their pointers, so
 /// the cost is a look at each chunk and a read of the shapes of those that are not shared. A drop puts the new shape after the others.
 pub(crate) fn grew_at_end(old: &ShapeList, new: &ShapeList) -> bool {
@@ -265,3 +318,9 @@ pub(crate) fn find_shape(doc: &Document, page: u32, id: u32) -> Option<ShapeRef>
 }
 
 #[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/draw/page/page_index/tests.rs"]
+mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../kani-tests/crates/engine/src/draw/page/page_index/kani_proofs.rs"]
+mod kani_proofs;

@@ -1,3 +1,4 @@
+//! The fingerprints of the native outputs a shape's markup has, for tier 3: what the reader compares the
 //! fingerprints the shape's own style carries with (`ext::tier3::judge`).
 //!
 //! They are made **once for a shape and only for what its fingerprints ask** (`ext::tier3::Needs`): the outline from the shape's element and its geometry
@@ -10,17 +11,22 @@ use diacraft_doc::{Shape, Sheet};
 
 use crate::error::OdgError;
 use crate::ext::fingerprint::{
-    Outline, OutlineFp, OutlineKind, cell_fp, format_fp, is_shadow_cell, name_fp, other_marker_fp, outline_parts, picture_fp, plain_format_fp,
-    plain_of, shadow_fp, text_fp,
+    Outline, OutlineFp, OutlineKind, cell_fp, format_fp, is_grid_cell, is_shadow_cell, name_fp, other_marker_fp, outline_parts, picture_fp,
+    plain_format_fp, plain_of, shadow_fp, text_fp,
 };
 use crate::ext::tier3::{Natives, Needs};
+use crate::read::Reader;
+use crate::read::kept::stamps::charge;
+use crate::read::styling::props::Out;
+use crate::read::values::names::{Names, Ns};
 
 /// The natives `needs` asks of the shape `el`, whose outline (if it has one) is of `kind`.
+pub(in crate::read) fn natives<'t>(
     r: &mut Reader,
     names: &mut Names<'t>,
     el: &'t El,
     kind: Option<OutlineKind>,
-    (shape, sheet, other_ends): (&Shape, &Sheet, &[&'static str]),
+    (shape, sheet, local): (&Shape, &Sheet, &Out),
     needs: &Needs,
 ) -> Result<Natives, OdgError> {
     let mut out = Natives::default();
@@ -38,9 +44,13 @@ use crate::ext::tier3::{Natives, Needs};
         // The formatting of the text as the markup says it: the rows the markup gave, before tier 2 is put over them. A part walked is an item.
         let mut steps = 0u64;
         out.format = Some(match shape.text.as_deref() {
-            Some(text) => format_fp(text, sheet, &mut steps),
+            Some(text) => format_fp(text, sheet, &mut steps, &mut r.ext.formats),
             None => plain_format_fp(0),
         });
+        let hashed = r.ext.formats.take_hashed();
+        charge(r, hashed)?;
+        let held = r.ext.formats.take_held();
+        r.holds_for_later(held);
         r.take_items(usize::try_from(steps).unwrap_or(usize::MAX))?;
     }
     if needs.foreign {
@@ -53,8 +63,11 @@ use crate::ext::tier3::{Natives, Needs};
     for name in &needs.cells {
         r.take_items(1)?;
         // A line end whose marker is not DiaCraft's own holds the stand-in 4, as DiaCraft's own number 4 does: they are told apart by the marker.
-        let fp = if other_ends.contains(&name.as_str()) {
+        let fp = if local.other_ends.contains(&name.as_str()) {
             other_marker_fp(name)
+        } else if is_grid_cell(name) {
+            // Judged by what the whole chain of the style says, whatever the shape takes from its links.
+            cell_fp(name, local.said.iter().find(|(said, _)| *said == name.as_str()).map(|(_, cell)| cell))
         } else if is_shadow_cell(name) {
             // The shadow's items are judged by the shadow the markup says, not each by one attribute.
             shadow_fp(name, sheet)
@@ -129,3 +142,5 @@ fn custom_outline<'t>(r: &mut Reader, names: &mut Names<'t>, eg: &'t El) -> Resu
 }
 
 #[cfg(test)]
+#[path = "../../../../../unit-tests/crates/odg/src/read/kept/outputs/tests.rs"]
+mod tests;

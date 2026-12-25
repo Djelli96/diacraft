@@ -1,8 +1,9 @@
 use super::*;
-use crate::draw::panel::enclosure::{FIXED_HEIGHT, ROW_PITCH, WIDTH};
+use crate::draw::panel::enclosure::WIDTH;
 
+/// The sample's enclosure of 12 spaces: 1.2 inches around six rows of 0.52.
 fn grid() -> Grid {
-    Grid { id: 1, left: 0.0, bottom: 0.0, width: WIDTH, height: FIXED_HEIGHT + ROW_PITCH * 6.0, spaces: 12 }
+    Grid { id: 1, left: 0.0, bottom: 0.0, width: WIDTH, height: 1.2 + 0.52 * 6.0, spaces: 12 }
 }
 
 fn taken(spaces: &[u32]) -> impl Fn(Place) -> bool + '_ {

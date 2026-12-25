@@ -1,7 +1,9 @@
 //! Kani proof harnesses for the byte code of the print in black and white: the luma of a colour ([`luma`]), the grey of a colour ([`Rgba::gray`]) and the
-//! grey of a picture's pixels ([`gray_pixels`]); and for the byte of a channel given as a share ([`Rgba::from_f64`]). Run with `cargo xtask kani` (`docs/development.md`, Proofs).
+//! grey of a picture's pixels ([`gray_pixels`]); for the byte of a channel given as a share ([`Rgba::from_f64`]); and for the hue, the saturation and the
+//! lightness of a colour ([`hsl_sectors`]), whose saturation and sector are proved for channels in steps of a 256th: for every number they are out of reach.
+//! Run with `cargo xtask kani` (`docs/proofs.md`, "Run them").
 
-use crate::{Rgba, gray_pixels, luma};
+use crate::{Rgba, gray_pixels, hsl_sectors, luma};
 
 /// `Rgba::from_f64`, a channel at a time, for **every** number: NaN and the infinities give 0, and any other number the byte nearest 255 times its share of 0 to 1, a half up;
 /// so 0 or less gives 0 and 1 or more 255. The byte is pinned from both sides by the shares where one byte turns into the next ([`EDGES`]), without a second product beside the
@@ -119,4 +121,50 @@ fn the_pixels_turn_grey_in_place_and_keep_their_alpha_and_the_bytes_past_them() 
     }
     assert!(after[8] == before[8] && after[9] == before[9] && after[10] == before[10]);
     kani::cover!(after != before, "a picture with a colour");
+}
+
+/// Three channels, each **any** number from 0 to 1.
+fn any_channels() -> [f64; 3] {
+    let channels: [f64; 3] = kani::any();
+    kani::assume(channels.iter().all(|v| (0.0..=1.0).contains(v)));
+    channels
+}
+
+/// Three channels, each a whole number of 256ths from 0 to 1.
+fn channels_in_steps() -> [f64; 3] {
+    let steps: [u16; 3] = kani::any();
+    kani::assume(steps.iter().all(|v| *v <= 256));
+    steps.map(|v| f64::from(v) / 256.0)
+}
+
+/// [`hsl_sectors`] of **every** three channels from 0 to 1: the lightness is from 0 to 1, and a grey has the hue 0, the saturation 0 and its own channel as its lightness.
+#[kani::proof]
+#[kani::unwind(4)]
+fn a_lightness_is_from_0_to_1_and_a_grey_has_no_hue_and_no_saturation() {
+    let [r, g, b] = any_channels();
+    let (sector, s, l) = hsl_sectors([r, g, b]);
+    assert!((0.0..=1.0).contains(&l));
+    if (r == g) & (g == b) {
+        assert!(sector == 0.0 && s == 0.0 && l == r);
+    }
+    kani::cover!((r == g) & (g == b) & (r == 0.5), "a grey");
+    kani::cover!((l == 1.0) & (s == 0.0), "white");
+}
+
+/// The saturation of [`hsl_sectors`] is from 0 to 1 for channels in steps of a 256th.
+#[kani::proof]
+#[kani::unwind(4)]
+fn a_saturation_is_from_0_to_1_for_channels_in_steps() {
+    let (_, s, _) = hsl_sectors(channels_in_steps());
+    assert!((0.0..=1.0).contains(&s));
+    kani::cover!(s == 1.0, "a full colour");
+}
+
+/// The sector of [`hsl_sectors`] is from -1 to 5 for channels in steps of a 256th.
+#[kani::proof]
+#[kani::unwind(4)]
+fn a_sector_is_from_minus_1_to_5_for_channels_in_steps() {
+    let (sector, _, _) = hsl_sectors(channels_in_steps());
+    assert!((-1.0..=5.0).contains(&sector));
+    kani::cover!(sector == -1.0, "magenta");
 }

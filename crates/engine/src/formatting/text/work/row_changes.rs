@@ -1,3 +1,22 @@
+//! The cells a format writes in a run or paragraph row.
+
+use diacraft_doc::SheetRef;
+
+use super::super::super::New;
+use super::super::super::look::{Align, Case, Direction, SMALL_CAPS_BIT, row_addr};
+use super::super::TextPaint;
+use super::{Work, indent_to, plain};
+
+/// Bold: bit 1 for Latin and East Asian letters, bit 16 for complex script.
+const BOLD_BITS: u32 = 1 | 16;
+/// Italic: bit 2 for Latin and East Asian letters, bit 32 for complex script.
+const ITALIC_BITS: u32 = 2 | 32;
+
+impl Work<'_, '_, '_> {
+    /// The cells a run row takes for the format: the face, size, style bits, case, strike, colour and the Text dialog's boxes.
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the style bits are clamped to 0 to 255")]
+    pub(super) fn run_changes(&self, sheet: &SheetRef, base: u32, out: &mut Vec<(&'static str, New)>) {
+        let (reader, f) = (self.reader, self.f);
         if let Some(face) = self.face {
             out.push(("Font", New::Value(face.to_owned())));
         }
@@ -8,10 +27,10 @@
             let addr = row_addr("Character", base, "Style");
             let was = reader.num(sheet, &addr, 0.0).clamp(0.0, 255.0).round() as u32;
             let mut bits = was;
-            for (flag, bit) in [(f.bold, 1_u32), (f.italic, 2), (f.underline, 4)] {
+            for (flag, mask) in [(f.bold, BOLD_BITS), (f.italic, ITALIC_BITS), (f.underline, 4_u32)] {
                 match flag {
-                    Some(true) => bits |= bit,
-                    Some(false) => bits &= !bit,
+                    Some(true) => bits |= mask,
+                    Some(false) => bits &= !mask,
                     None => {}
                 }
             }
@@ -49,6 +68,12 @@
                 },
             ));
         }
+        self.dialog_run_changes(sheet, base, out);
+    }
+
+    /// The cells a paragraph row takes for the format: alignment, bullet, indent step, direction and the Text dialog's boxes.
+    pub(super) fn paragraph_changes(&self, sheet: &SheetRef, base: u32, out: &mut Vec<(&'static str, New)>) {
+        let (reader, f) = (self.reader, self.f);
         if let Some(align) = f.align {
             let addr = row_addr("Paragraph", base, "HorzAlign");
             let now = reader.num(sheet, &addr, 1.0);
@@ -57,6 +82,7 @@
             }
         }
         if let Some(bullet) = f.bullet {
+            self.bullet_changes(sheet, base, bullet, out);
         }
         if let Some(step) = f.indent {
             // The step is taken from the indent the row has after a bullet put on it in the same call: a bullet and a step make 0.5.
@@ -77,3 +103,10 @@
                 out.push(("Flags", New::whole(direction.cell())));
             }
         }
+        self.dialog_paragraph_changes(sheet, base, out);
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../../unit-tests/crates/engine/src/formatting/text/work/row_changes/tests.rs"]
+mod tests;

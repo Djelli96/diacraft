@@ -1,6 +1,8 @@
 //! **The fields of the Drawing Aids**: what a drop of a dimension, a Room measure, a banner or a title block writes and works out, and the refresh when the
 //! page's drawing scale or units change. The stencils' masters are the family's (`family_drawing_aids`).
 
+use std::collections::HashSet;
+
 use diacraft_doc::{Document, Shape};
 
 use crate::stencil::{MasterSpec, stencil_of_guid};
@@ -36,13 +38,15 @@ pub(super) fn has_fields(id: &str) -> bool {
     id.split_once('.').is_some_and(|(stencil, _)| STENCILS.contains(&stencil))
 }
 
-/// The bytes the Drawing Aids' hook data takes in the program.
-#[cfg(test)]
-pub(super) fn table_bytes() -> usize {
-/// Whether the master a shape of a drawing comes from is one of the stencils with fields (its stencil, by the identity the drawing holds).
-fn ours(doc: &Document, shape: &Shape) -> bool {
-    let stencil = shape.master.and_then(|m| doc.master(m)).and_then(|m| m.raw.get("BaseID").or(m.unique_id.as_deref()).and_then(stencil_of_guid));
-    stencil.is_some_and(|id| STENCILS.contains(&id))
+/// The masters of the drawing that are of the stencils with fields (their stencil by the identity the drawing holds), found once: a lookup of the master of each shape would walk the list of masters for each.
+fn ours(doc: &Document) -> HashSet<u32> {
+    let stencil = |m: &diacraft_doc::Master| m.raw.get("BaseID").or(m.unique_id.as_deref()).and_then(stencil_of_guid);
+    doc.masters.iter().filter(|m| stencil(m).is_some_and(|id| STENCILS.contains(&id))).map(|m| m.id).collect()
+}
+
+/// Whether the shape comes from one of the masters `masters`.
+fn of_one(masters: &HashSet<u32>, shape: &Shape) -> bool {
+    shape.master.is_some_and(|m| masters.contains(&m))
 }
 
 /// Our rule: the fields of a master of the Drawing Aids (a dimension's length, a Room measure, a title block's date, page or scale) show what they work out
@@ -87,12 +91,13 @@ pub(super) fn refresh_page(doc: &mut Document, page: u32) {
     let Some(held) = doc.page(page) else { return };
     // The page's fields are worked out where it holds a shape of the stencils (a title block's are on its members, which a refresh of the page reaches). The walk visits every shape
     // of the page, as a page's shape list and `MAX_SHAPE_DEPTH` bound it, so that a shape past a long run of others is found too.
-    let found = {
+    let masters = ours(doc);
+    let found = !masters.is_empty() && {
         let mut found = false;
         let mut stack: Vec<(&diacraft_doc::ShapeList, usize)> = vec![(&held.shapes, 1)];
         'walk: while let Some((list, depth)) = stack.pop() {
             for shape in list.iter() {
-                if ours(doc, shape) {
+                if of_one(&masters, shape) {
                     found = true;
                     break 'walk;
                 }
@@ -107,3 +112,7 @@ pub(super) fn refresh_page(doc: &mut Document, page: u32) {
         let _ = crate::draw::fields::refresh(doc, crate::draw::fields::Scope::Page(page), &crate::draw::fields::Env::none(), false);
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/stencil/hooks/fields/tests.rs"]
+pub(super) mod tests;

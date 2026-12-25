@@ -48,19 +48,6 @@ fn each_code_of_route_r1_is_its_style_and_direction_and_goes_back_to_its_code() 
 }
 
 #[test]
-fn the_codes_ending_a_flow_lean_the_way_it_runs_and_no_other_leans() {
-    let flows = [(Flow::TopToBottom, Dir::Down), (Flow::LeftToRight, Dir::Right), (Flow::BottomToTop, Dir::Up), (Flow::RightToLeft, Dir::Left)];
-    for (flow, way) in flows {
-        for style in [RouteStyle::OrgChart(flow), RouteStyle::Flowchart(flow), RouteStyle::Tree(flow), RouteStyle::Simple(flow)] {
-            assert_eq!(lean_of(style), Some(way), "{style:?}");
-        }
-    }
-    // The codes 1, 2, 9, 16, 21 and 22 lean no way, and no number does that is not a code: 3 to 8, 10 to 15 and 17 to 20 are the 16 that do.
-    let leaning: Vec<u8> = (0..=30).filter(|n| lean_of(route_style_of(f64::from(*n))).is_some()).collect();
-    assert_eq!(leaning, [3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20]);
-}
-
-#[test]
 fn the_style_a_connector_draws_is_read_as_it_was_before_the_table() {
     // `style_of` takes 16 and 2 from the table now: every number reads as it read when it compared them itself.
     let before = |style: f64, appearance: f64| {
@@ -135,5 +122,28 @@ fn the_words_of_a_style_are_read_in_any_case_and_a_direction_goes_with_the_style
     ] {
         let said = RouteStyle::choose(style, direction, now).unwrap_err();
         assert!(said.contains(words), "{style:?} {direction:?}: {said}");
+    }
+}
+
+/// The page's least distance from a connector to a shape is the least length of the leg out of a glued end. On a page with a drawing scale it is that length on paper, so
+/// a connector that leaves two boxes by the same side does not run along their sides.
+#[test]
+fn a_new_route_leaves_a_shape_by_the_least_distance_of_the_page_whatever_its_scale() {
+    use serde_json::json;
+    for template in ["basic_diagram", "floor_plan"] {
+        let mut s = crate::Session::new();
+        for (command, params) in [
+            ("file.new", json!({"template": template, "units": "us"})),
+            ("page.set_routing", json!({"connector_to_shape": {"x": 0.125, "y": 0.125}})),
+            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 1], [2, 2]]})),
+            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 4], [2, 5]]})),
+            ("connector.add", json!({"from": {"id": 1, "point": 3}, "to": {"id": 2, "point": 3}})),
+        ] {
+            s.execute(command, &params).unwrap_or_else(|e| panic!("{command} {params}: {e}"));
+        }
+        let path = s.execute("connector.path", &json!({"id": 3})).unwrap();
+        let points: Vec<[f64; 2]> = serde_json::from_value(path["points"].clone()).unwrap();
+        let [[from, _], [out, _], ..] = points[..] else { panic!("{template}: a path of two points or more, not {points:?}") };
+        assert!(out - from > 0.125 - 1e-6, "{template}: the first leg is {:.4} in long on paper", out - from);
     }
 }

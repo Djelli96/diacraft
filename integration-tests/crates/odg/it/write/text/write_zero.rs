@@ -8,14 +8,14 @@
 use diacraft_doc::TextPart;
 use diacraft_odg::{SaveNote, WriteError, Written};
 
-use crate::drawing::Drawing;
-use crate::write_core::{Case, Open, Saver, open, open_bytes, part, real};
-use crate::write_runs::{chars, chars_of, set_parts, set_row, shape, the_shape};
+use crate::support::drawing::Drawing;
+use crate::write::plan::write_core::{Case, Open, Saver, open, open_bytes, part, real};
+use crate::write::text::write_runs::{chars, chars_of, set_parts, set_row, shape, the_shape};
+
 // ----------------------------------------------------------------------------------------------------------------------------------------
 // Random paragraphs with elements, random edits: what the writer gives holds the properties, or it is refused in words.
 
 use proptest::prelude::*;
-
 
 /// The text style `T1` of the files that already have one: bold.
 const T1: &str = r#"<style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>"#;
@@ -291,7 +291,7 @@ fn the_common_prefix_is_taken_before_the_common_suffix() {
 
 #[test]
 fn the_echo_control_fails_every_vector() {
-    crate::write_core::echo_control(&VECTORS);
+    crate::write::plan::write_core::echo_control(&VECTORS);
 }
 
 /// Saves `inner` as the content of the shape's text after the edit `f`, and gives the text of the saved shape.
@@ -522,10 +522,9 @@ fn a_soft_page_break_between_paragraphs_stays_with_the_paragraph_after_it() {
     holds(&real, &o, &w);
 }
 
-/// Two faults of the retext that the random test of R10 found in the code the elements share (the first read back as a refusal of the bytes made, the second too;
-/// neither dropped a character unsaid): an edit spliced into one run of raw text left the white space after it read another way when the edit took the text that
-/// stood before it (the plain space after a bookmark became the paragraph's leading space and was dropped), and a `text:span` kept as its bytes began with a plain space
-/// that the text before it no longer made one space of.
+/// Two edits that change how the white space after them is read. An edit spliced into one run of raw text may take the text before a plain space (the
+/// space after a bookmark would become the paragraph's leading space and be dropped): the paragraph is written whole. A `text:span` may begin with a
+/// plain space that the text before it no longer makes one space of: the span is not kept as its bytes. (The random test of R10 makes both.)
 #[test]
 fn an_edit_that_takes_the_text_before_a_plain_space_is_written_whole_and_a_span_that_starts_with_a_space_is_not_kept() {
     // `a`, a bookmark, a plain space and a counted one: the model is `a` and three spaces. `a` taken out: the spaces are the paragraph's leading ones, so each is
@@ -611,27 +610,29 @@ fn a_soft_page_break_in_a_text_box_stays_with_the_paragraph_after_it() {
     holds(&real, &o, &w);
 }
 
-/// A paragraph taken out that holds an element the writer cannot read whole is refused when it holds an element that would have to go elsewhere, whichever kind
-/// (a mark or a field), and goes with its content when it holds none.
+/// A paragraph taken out that holds an element the writer cannot read whole (a change mark) is refused when it holds an element that would have to go elsewhere, whichever kind
+/// (a mark or a field), and goes with its content when it holds none. A link goes with its words, and the mark beside it goes elsewhere.
 #[test]
 fn a_paragraph_taken_out_with_an_unmapped_element_is_refused_only_when_an_element_would_be_lost() {
     let link = r#"<text:a xlink:href="http://example.com">l</text:a>"#;
-    for (what, content, refused) in [
-        ("a link and a bookmark", format!(r#"x{link}<text:bookmark text:name="B"/>"#), true),
-        ("a link and a field", format!("x{link}<text:title>T</text:title>"), true),
-        ("a link and a soft page break", format!("x{link}<text:soft-page-break/>"), true),
-        ("a link alone", format!("x{link}"), false),
-        ("a link and a span", format!(r#"x{link}<text:span text:style-name="T1">y</text:span>"#), false),
+    let (mark, change) = (r#"<text:bookmark text:name="B"/>"#, r#"<text:change-start text:change-id="c"/>"#);
+    for (content, left) in [
+        (format!("x{link}{mark}"), Some(mark)),
+        (format!("x{link}<text:title>T</text:title>"), Some("")),
+        (format!("x{link}{SOFT}"), Some(SOFT)),
+        (format!("x{link}"), Some("")),
+        (format!(r#"x{link}<text:span text:style-name="T1">y</text:span>"#), Some("")),
+        (format!("x{change}{mark}"), None),
+        (format!("x{link}{change}"), Some("")),
     ] {
         let mut o = open(&drawing(T1, &format!("<text:p>keep</text:p><text:p>{content}</text:p>")));
         set_parts(&mut o, vec![chars("keep")]);
         let result = real(&o.doc, &o.bytes, &o.index);
-        if refused {
-            assert!(refusal(result).contains("does not map"), "{what}");
-        } else {
-            let w = result.unwrap_or_else(|e| panic!("{what}: {e}"));
-            assert_eq!(text_of(&w), "<text:p>keep</text:p>", "{what}");
-        }
+        let Some(left) = left else {
+            assert!(refusal(result).contains("does not map"), "{content}");
+            continue;
+        };
+        assert_eq!(text_of(&result.unwrap_or_else(|e| panic!("{content}: {e}"))), format!("<text:p>keep{left}</text:p>"), "{content}");
     }
 }
 
@@ -784,12 +785,6 @@ fn what_does_not_place_is_refused_in_words() {
         let words = refusal(r);
         assert!(words.contains("does not map"), "{element}: {words}");
     }
-    // A link.
-    let mut o = open(&drawing("", r#"<text:p>a <text:a xlink:href="http://example.com">b</text:a> c</text:p>"#));
-    bold(&mut o, 1);
-    set_parts(&mut o, vec![chars("a b "), TextPart::Cp(1), chars("c")]);
-    let words = refusal(real(&o.doc, &o.bytes, &o.index));
-    assert!(words.contains("link") && words.contains("Q4"), "{words}");
     // A format that cuts through a field's characters.
     let mut o = open(&drawing("", &format!("<text:p>by {AUTHOR} today</text:p>")));
     bold(&mut o, 1);
@@ -1013,9 +1008,9 @@ fn lo_fixtures() {
             // What the file is before our save.
             std::fs::write(format!("{dir}/in_{frame}_{name}.odg"), d.bytes()).unwrap();
             let mut o = open(&d);
-            let id = crate::write_runs::id_of(&o.doc);
+            let id = crate::write::text::write_runs::id_of(&o.doc);
             bold(&mut o, 1);
-            crate::write_core::shape_mut(&mut o.doc, 0, id).text =
+            crate::write::plan::write_core::shape_mut(&mut o.doc, 0, id).text =
                 Some(std::sync::Arc::new(diacraft_doc::Text { parts: parts.clone(), ..Default::default() }));
             match real(&o.doc, &o.bytes, &o.index) {
                 Ok(w) => {

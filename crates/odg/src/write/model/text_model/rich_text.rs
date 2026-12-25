@@ -1,3 +1,137 @@
+//! The phases of writing a shape's rich text from the model.
+
+use std::collections::{HashMap, HashSet};
+
+use diacraft_doc::{OdfText, Row, Shape, ShapeRef, Sheet, SheetRef, Text};
+
+use super::lists::{Level, beside_paragraphs};
+use super::{Ctx, Facts, Held, Rich, Tables, inherited_run_size};
+use crate::ext::payload::text_rides;
+use crate::write::elements::frame::Editor;
+use crate::write::markup::emit::Pfx;
+use crate::write::markup::scan::ScanPage;
+use crate::write::model::last_line;
+use crate::write::model::runs_model::{ModelRows, ModelText, model_paragraphs};
+use crate::write::{SaveNote, WriteError, WriteWork};
+
+/// The state of the walk over a shape's paragraphs.
+pub(super) struct ParagraphWalk<'a, 'm, 'r, 'h> {
+    pub(super) model: &'a ModelText<'m>,
+    /// How many paragraphs the file's text had.
+    pub(super) held_paragraphs: usize,
+    /// Whether the shape's text is at the left where nothing states another alignment.
+    pub(super) left: bool,
+    pub(super) matched: &'a [Option<Held<'h>>],
+    pub(super) para_rows: &'a mut ModelRows<'r>,
+    pub(super) char_rows: &'a mut ModelRows<'r>,
+    pub(super) field_rows: &'a HashMap<u32, &'r Row>,
+    pub(super) page: &'a ScanPage,
+    pub(super) pfx: &'a Pfx,
+    pub(super) facts: &'a mut Facts,
+    pub(super) out: &'a mut String,
+    pub(super) read: &'a mut Vec<(usize, String)>,
+    pub(super) plain: &'a mut String,
+    pub(super) stack: &'a mut Vec<Level>,
+}
+
+impl Editor<'_, '_> {
+    /// The text of `shape` ([`Editor::rich_text`]), its rows read through the tables of the document. **In a save into a file** the text takes none of the names it was read with
+    /// ([`Editor::copied_markup`]), and one that its plain characters are refused for is left to be refused as they are.
+    pub(super) fn rich_text_with(
+        &mut self,
+        shape: &Shape,
+        page: &ScanPage,
+        pfx: &Pfx,
+        page_at: usize,
+        tables: &Tables,
+        fitted: Option<&ShapeRef>,
+    ) -> Result<Option<Rich>, WriteError> {
+        let Some(text) = shape.text.as_ref() else { return Ok(None) };
+        let palette = |index: i64| tables.palette.get(&index).cloned();
+        let fonts = |place: i64| tables.fonts.get(&place).cloned();
+        let mut steps = 0u64;
+        let model = match shown_paragraphs(text, &mut steps) {
+            Ok(model) => model,
+            Err(_) if !self.work.model_path => return Ok(None),
+            Err(words) => return Err(WriteError::Unsupported(words)),
+        };
+        self.work.charge_steps(usize::try_from(steps).unwrap_or(usize::MAX))?;
+        if has_only_empty_paragraph(&model) {
+            return Ok(None);
+        }
+        let sheet: &Sheet = &shape.sheet;
+        let mut steps = 0u64;
+        let mut para_rows = ModelRows::of(sheet, true, &palette, &fonts, &mut steps);
+        let mut char_rows = ModelRows::of(sheet, false, &palette, &fonts, &mut steps);
+        if let Some(at) = fitted {
+            self.supply_sizes(&model, &mut char_rows, at)?;
+        }
+        let field_rows = field_rows(sheet, &mut steps, self.work)?;
+        let held: Option<&OdfText> = text.ext.get().map(|e| &e.odf);
+        let copied = held.filter(|_| !self.work.model_path).map(|held| self.copied_markup(held, page, pfx)).transpose()?;
+        let held = copied.as_ref().or(held);
+        let (matched, mut facts) = matched_paragraphs(&model, held, &mut para_rows, self.work)?;
+        self.texts.unbound = 0;
+        let mut out = String::new();
+        let mut read: Vec<(usize, String)> = Vec::new();
+        let mut plain = String::new();
+        let mut stack: Vec<Level> = Vec::new();
+        let left = self.text_is_left(sheet)?;
+        self.write_paragraphs(ParagraphWalk {
+            model: &model,
+            held_paragraphs: held.map_or(0, |odf| odf.paragraphs.len()),
+            left,
+            matched: &matched,
+            para_rows: &mut para_rows,
+            char_rows: &mut char_rows,
+            field_rows: &field_rows,
+            page,
+            pfx,
+            facts: &mut facts,
+            out: &mut out,
+            read: &mut read,
+            plain: &mut plain,
+            stack: &mut stack,
+        })?;
+        self.close_open_lists(&mut out, &mut stack, &pfx.text)?;
+        all_rows_used(&mut facts, &para_rows, &char_rows, &field_rows);
+        self.note_what_is_left((page_at, shape.id), text_rides(text), &facts);
+        Ok(Some(Rich { xml: out, read, plain, native: facts.native && self.work.model_path, look: facts.look }))
+    }
+
+    /// Gives each run of a fitted block's text that states no size the one it has from the root or the master of the shape `at`.
+    fn supply_sizes(&mut self, model: &ModelText<'_>, char_rows: &mut ModelRows<'_>, at: &ShapeRef) -> Result<(), WriteError> {
+        let at = SheetRef::Shape(at.clone());
+        for para in &model.paras {
+            self.work.charge_steps(para.stretches.len())?;
+            for run in &para.stretches {
+                char_rows
+                    .supply_run_size(run.row, || inherited_run_size(&self.resolver, &at, run.row))
+                    .map_err(|_| WriteError::Limit { what: "cells in a fitted text run", max: diacraft_doc::MAX_CELLS_PER_CONTAINER as u64 })?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Says what of the text of the shape `shape` the markup does not hold. (What a save into a file says of the fields, it says once for the drawing, and of a text that does not ride in DiaCraft's
+    /// data the save says that.)
+    fn note_what_is_left(&mut self, (page, shape): (usize, u32), rides: bool, facts: &Facts) {
+        if facts.as_text > 0 && self.work.model_path && rides {
+            self.notes.push(SaveNote::FieldAsText { page, shape, fields: facts.as_text });
+        }
+        if facts.crossing > 0 {
+            self.notes.push(SaveNote::TextElementsNotWritten { page, shape, elements: facts.crossing });
+        }
+        if self.texts.unbound > 0 {
+            self.notes.push(SaveNote::TextMarkupUnbound { page, shape, elements: std::mem::take(&mut self.texts.unbound) });
+        }
+    }
+
+    /// The paragraphs, each with the lists round it, and what the file's element held beside them (`self.kept.beside`) at its place: before the paragraph it stood before.
+    pub(super) fn write_paragraphs(&mut self, walk: ParagraphWalk<'_, '_, '_, '_>) -> Result<(), WriteError> {
+        let ParagraphWalk { model, held_paragraphs, left, matched, para_rows, char_rows, field_rows, page, pfx, facts, out, read, plain, stack } =
+            walk;
+        // The list the last paragraph was an item of that its row made, so that the paragraphs of one row at one place are the items of one list.
         let mut made_list: Option<String> = None;
         let limit = self.list_limit();
         for (k, para) in model.paras.iter().enumerate() {
@@ -13,39 +147,119 @@
             let pp = para_rows.props(para.pp);
             facts.used_para.insert(para.pp);
             facts.native &= !pp.as_ref().is_some_and(|(_, lossy)| *lossy);
-            if pp.is_some() && !h.is_some_and(|h| h.row_holds) {
+            // (A row from 1 that says nothing shows another alignment than a paragraph of the file that says none.)
+            if (pp.is_some() || para.pp > 0) && !h.is_some_and(|h| h.row_holds) {
                 facts.native = false;
             }
             let pp_props = pp.as_ref().map(|(p, _)| p);
+            facts.look |= pp_props.is_some_and(|p| p.writes() || p.bullet);
             let list_depth = match h.filter(|h| h.row_holds) {
                 Some(h) => h.para.levels.len(),
                 None => usize::from(pp_props.is_some_and(|p| p.bullet)),
             };
             let written = self.paragraph(
-                &Ctx { para, held: h, pp: pp_props, pp_row: para_rows.row(para.pp), page, pfx, text_prefix: &pfx.text, list_depth },
+                &Ctx { para, held: h, pp: pp_props, pp_row: para_rows.row(para.pp), page, pfx, text_prefix: &pfx.text, list_depth, left },
+                char_rows,
+                field_rows,
+                facts,
             )?;
+            // What stood before it, which no list goes round. A paragraph that is none of the file's is taken for the one at its place while the text has as many as the file's.
+            if let Some(at) = h.map(|h| h.at).or((model.paras.len() == held_paragraphs).then_some(k)) {
+                while let Some(child) = self.kept.beside.next_before(Some(at)) {
+                    self.lists(out, stack, Vec::new(), &pfx.text)?;
+                    made_list = None;
+                    self.push_charged(out, &child)?;
+                }
+            }
             // The lists round it.
             let want = self.levels_for(h, pp_props, page, pfx, &mut made_list, limit)?;
+            self.lists(out, stack, want, &pfx.text)?;
+            if let Some(level) = stack.last_mut() {
+                level.next_paragraph(out);
+            }
             if written.checked {
                 read.push((k, para.chars.clone()));
             }
             out.push_str(&written.xml);
         }
+        Ok(())
+    }
+
+    /// The lists still open are closed, and what stood after the last paragraph is written.
+    pub(super) fn close_open_lists(&mut self, out: &mut String, stack: &mut Vec<Level>, text_prefix: &str) -> Result<(), WriteError> {
+        self.lists(out, stack, Vec::new(), text_prefix)?;
+        while let Some(child) = self.kept.beside.next_before(None) {
+            self.push_charged(out, &child)?;
+        }
+        Ok(())
+    }
+}
+
+/// The paragraphs of `text` that the file shows: **the line break that ends the text has none**, unless the file the text was read from has one there, an empty paragraph that
+/// another program draws. A row that the line after the last line break alone is on is said by the text, which is carried whole.
+pub(super) fn shown_paragraphs<'t>(text: &'t Text, steps: &mut u64) -> Result<ModelText<'t>, &'static str> {
+    let mut model = model_paragraphs(text, steps)?;
+    let ends = model.paras.len() > 1 && model.paras.last().is_some_and(|last| last.chars.is_empty() && last.inlines.is_empty());
+    if ends
+        && !last_line::is_the_files(text, &model.paras, steps)
+        && let Some(last) = model.paras.pop()
+    {
+        model.unsaid_parts |= model.paras.last().is_none_or(|before| before.pp != last.pp);
+    }
+    Ok(model)
+}
+
+/// A text of one empty paragraph is no text: the plain path writes the one empty paragraph.
+pub(super) fn has_only_empty_paragraph(model: &ModelText<'_>) -> bool {
+    model.paras.len() == 1 && model.paras.first().is_none_or(|p| p.chars.is_empty() && p.inlines.is_empty())
+}
+
+/// The `Field` rows by `IX`, once for the shape: a field finds its row by one probe.
+pub(super) fn field_rows<'s>(sheet: &'s Sheet, steps: &mut u64, work: &mut WriteWork) -> Result<HashMap<u32, &'s Row>, WriteError> {
     let mut field_rows: HashMap<u32, &Row> = HashMap::new();
     for section in sheet.sections.iter().filter(|s| s.name.as_str() == "Field") {
         for row in section.rows.iter() {
+            *steps = steps.saturating_add(1);
             if let Some(ix) = row.ix {
                 field_rows.entry(ix).or_insert(row);
             }
         }
     }
+    work.charge_steps(usize::try_from(*steps).unwrap_or(usize::MAX))?;
+    Ok(field_rows)
+}
+
+/// Which paragraph of the model is which paragraph of the file.
+pub(super) fn matched_paragraphs<'h>(
+    model: &ModelText<'_>,
+    held: Option<&'h OdfText>,
+    para_rows: &mut ModelRows<'_>,
+    work: &mut WriteWork,
+) -> Result<(Vec<Option<Held<'h>>>, Facts), WriteError> {
+    let mut ignored_runs = 0usize;
+    let matched = super::match_held(&model.paras, held, para_rows, work, &mut ignored_runs)?;
+    // What the lists of the file's paragraphs held beside them goes with the lists: where a paragraph is not written in its own, it is left out. (The match charged the paragraphs.)
+    let paragraphs = held.map_or(&[][..], |odf| odf.paragraphs.as_slice());
+    work.charge_steps(paragraphs.iter().map(|para| para.levels.len()).fold(0, usize::saturating_add))?;
+    let in_place: HashSet<usize> = matched.iter().flatten().filter(|held| held.row_holds).map(|held| held.at).collect();
+    let outside = paragraphs.iter().enumerate().filter(|(at, _)| !in_place.contains(at)).map(|(_, para)| beside_paragraphs(&para.levels)).sum();
+    ignored_runs = ignored_runs.saturating_add(outside);
+    let facts = Facts {
         native: !model.carriage_returns && !model.unsaid_parts && model.fields_as_text == 0,
+        look: false,
         used_para: HashSet::new(),
         used_char: HashSet::new(),
         used_field: HashSet::new(),
+        said: HashMap::new(),
         as_text: model.fields_as_text,
         crossing: ignored_runs,
     };
+    Ok((matched, facts))
+}
+
+/// Every row of the three sections is one a paragraph, run or field uses, or the file does not say all of the text.
+pub(super) fn all_rows_used(facts: &mut Facts, para_rows: &ModelRows<'_>, char_rows: &ModelRows<'_>, field_rows: &HashMap<u32, &Row>) {
     facts.native &= para_rows.ixs().all(|ix| facts.used_para.contains(&ix));
     facts.native &= char_rows.ixs().all(|ix| facts.used_char.contains(&ix));
     facts.native &= field_rows.keys().all(|ix| facts.used_field.contains(ix));
+}

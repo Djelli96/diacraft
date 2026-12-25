@@ -1,3 +1,9 @@
+use super::fixtures::no_palette;
+use super::*;
+use crate::write::elements;
+use diacraft_doc::{Cell, CellName, Section, Value};
+
+pub(super) fn view(chars: &str) -> View {
     View { chars: chars.to_owned(), ..View::default() }
 }
 
@@ -89,6 +95,15 @@ fn an_insertion_with_an_edit_elsewhere_keeps_the_paragraphs_between() {
     assert_eq!(news, [0, 1, 2, 3, 4, 5]);
 }
 
+pub(super) fn number(x: f64) -> Cell {
+    Cell::constant(Value::from_number(x).unwrap())
+}
+
+pub(super) fn words(s: &str) -> Cell {
+    Cell::constant(Value::from_text(s))
+}
+
+pub(super) fn row(cells: &[(&str, Cell)]) -> Row {
     let mut row = Row { ix: Some(0), ..Row::default() };
     for (name, cell) in cells {
         row.cells.insert(CellName::new(name), cell.clone());
@@ -97,6 +112,7 @@ fn an_insertion_with_an_edit_elsewhere_keeps_the_paragraphs_between() {
 }
 
 /// The colour of index 3, and nothing else.
+pub(super) fn palette(index: i64) -> Option<String> {
     (index == 3).then(|| "#00FF00".to_owned())
 }
 
@@ -105,6 +121,7 @@ fn any_index(_: i64) -> Option<String> {
     Some("#112233".to_owned())
 }
 
+pub(super) fn shown(props: &Props) -> Vec<String> {
     props
         .ops
         .iter()
@@ -124,6 +141,11 @@ fn made(paragraph: bool, cells: &[(&str, Cell)]) -> Result<Vec<String>, &'static
     row_props(&row(cells), paragraph, &palette).map(|p| p.map(|p| shown(&p)).unwrap_or_default())
 }
 
+pub(super) fn one(paragraph: bool, name: &str, cell: Cell) -> Result<Vec<String>, &'static str> {
+    made(paragraph, &[(name, cell)])
+}
+
+#[test]
 fn a_complex_script_size_at_the_value_nothing_gives_is_no_attribute_and_another_is_refused() {
     // The root style of a new drawing states -1 (a share of the size: the same), and the rows the engine makes hold what the root's row 0 holds.
     assert_eq!(one(false, "ComplexScriptSize", number(-1.0)).unwrap(), Vec::<String>::new());
@@ -168,14 +190,16 @@ fn a_list_row_names_its_bullet_by_the_table_or_by_its_own_text_and_refuses_what_
 
 #[test]
 fn a_character_row_is_the_attributes_the_specification_gives_its_cells() {
-    assert_eq!(one(false, "Size", number(0.25)).unwrap(), ["Fo.font-size=18pt"]);
+    assert_eq!(one(false, "Size", number(0.25)).unwrap(), ["Fo.font-size=18pt", "Style.font-size-asian=18pt", "Style.font-size-complex=18pt"]);
     assert!(one(false, "Size", number(-0.1)).is_err() && one(false, "Size", words("big")).is_err());
     let style = |bits: f64| one(false, "Style", number(bits)).unwrap();
     assert_eq!(
         style(1.0),
         [
             "Fo.font-weight=bold",
+            "Style.font-weight-asian=bold",
             "Fo.font-style=normal",
+            "Style.font-style-asian=normal",
             "Fo.font-variant=normal",
             "Style.font-weight-complex=normal",
             "Style.font-style-complex=normal",
@@ -186,7 +210,9 @@ fn a_character_row_is_the_attributes_the_specification_gives_its_cells() {
         style(62.0),
         [
             "Fo.font-weight=normal",
+            "Style.font-weight-asian=normal",
             "Fo.font-style=italic",
+            "Style.font-style-asian=italic",
             "Fo.font-variant=small-caps",
             "Style.font-weight-complex=bold",
             "Style.font-style-complex=italic",
@@ -197,7 +223,7 @@ fn a_character_row_is_the_attributes_the_specification_gives_its_cells() {
     for bad in [64.0, -1.0, 1.5] {
         assert!(one(false, "Style", number(bad)).is_err(), "{bad}");
     }
-    assert_eq!(style(63.0).len(), 7);
+    assert_eq!(style(63.0).len(), 9);
     // The underline, the strike-through and the overline come from their own cells, whatever the bits of `Style` say of the underline.
     assert_eq!(one(false, "DblUnderline", number(1.0)).unwrap(), ["Style.text-underline-style=solid", "Style.text-underline-type=double"]);
     assert_eq!(one(false, "DblUnderline", number(0.0)).unwrap(), ["Style.text-underline-style=none"]);
@@ -219,6 +245,7 @@ fn a_character_row_is_the_attributes_the_specification_gives_its_cells() {
     }
 }
 
+#[test]
 fn a_colour_is_seven_characters_with_a_hash_or_an_index_of_the_palette_that_names_one() {
     let colour = |cell: Cell, palette: &dyn Fn(i64) -> Option<String>| {
         row_props(&row(&[("Color", cell)]), false, palette).map(|p| p.map(|p| shown(&p)).unwrap_or_default())
@@ -238,6 +265,8 @@ fn a_colour_is_seven_characters_with_a_hash_or_an_index_of_the_palette_that_name
     assert_eq!(colour(number(-5.0), &any_index).unwrap(), ["Fo.color=#112233"]);
     assert_eq!(colour(number(999_999_999.0), &any_index).unwrap(), ["Fo.color=#112233"]);
     assert!(colour(number(1.5), &any_index).is_err());
+    // What the palette hands over is held to the schema's form: no hash, a short or a long colour, and a name are no colour
+    // (`Rgba::hex` gives six digits and no hash, and the writer must not write them as they come).
     for bad in ["112233", "#1122", "#11223344", "red", "#11223g", ""] {
         let given = |_: i64| Some(bad.to_owned());
         assert!(colour(number(5.0), &given).is_err(), "{bad:?} from the palette is no colour");
@@ -248,6 +277,7 @@ fn a_colour_is_seven_characters_with_a_hash_or_an_index_of_the_palette_that_name
 }
 
 /// A sheet whose `Character` rows are `character` and whose `Paragraph` rows are `paragraph`, each `(IX, cells)`.
+pub(super) fn sheet(character: &[(u32, &[(&str, f64)])], paragraph: &[(u32, &[(&str, f64)])]) -> Sheet {
     let mut sheet = Sheet::default();
     for (name, rows) in [("Character", character), ("Paragraph", paragraph)] {
         let mut section = Section::new(name, None);
@@ -261,6 +291,7 @@ fn a_colour_is_seven_characters_with_a_hash_or_an_index_of_the_palette_that_name
 }
 
 /// The views of a text of `parts` over `sheet`, and the steps they took.
+pub(super) fn viewed(sheet: &Sheet, parts: Vec<TextPart>) -> (Result<Vec<View>, &'static str>, u64) {
     let (mut counted, mut work) = (0u64, 0u64);
     let (mut characters, mut paragraphs) = (Rows::of(sheet, false, &palette, &mut counted), Rows::of(sheet, true, &palette, &mut counted));
     let text = Arc::new(Text { parts, ..Default::default() });
@@ -268,6 +299,8 @@ fn a_colour_is_seven_characters_with_a_hash_or_an_index_of_the_palette_that_name
     (out, work)
 }
 
+pub(super) fn plain(s: &str) -> TextPart {
+    TextPart::Chars(Arc::from(s))
 }
 
 #[test]
@@ -286,11 +319,11 @@ fn the_views_of_a_text_are_counted_as_they_are_made_and_the_size_is_held_to_the_
     assert_eq!(out.unwrap()[0].chars.len(), most);
     let (out, _) = viewed(&none, vec![plain(&"x".repeat(most + 1))]);
     assert!(out.is_err());
-    // A field's shown text is among the paragraph's characters, and a part that is no text or marker (a tab stop marker) is refused.
+    // A field's shown text is among the paragraph's characters, and a part that no markup says (a tab stop marker) has none.
     let (out, _) = viewed(&none, vec![plain("a "), TextPart::Fld { ix: 0, text: Arc::from("x") }, plain(" b")]);
     assert_eq!(out.unwrap()[0].chars, "a x b");
-    let (out, _) = viewed(&none, vec![TextPart::Tp(0)]);
-    assert!(out.is_err());
+    let (out, _) = viewed(&none, vec![TextPart::Tp(0), plain("x")]);
+    assert_eq!(out.unwrap()[0].chars, "x");
 }
 
 #[test]
@@ -344,7 +377,12 @@ fn a_group_of_cells_that_is_the_same_in_both_rows_is_left_as_the_file_has_it() {
     // The same row: nothing is written, and nothing is taken out.
     assert_eq!(changed(&base, &base, false), (Vec::new(), Vec::new()));
     // One cell changed: its attributes are written, and no other group's.
-    assert_eq!(changed(&base, &with("Size", number(0.5)), false).0, ["2Fo.font-size=36pt"]);
+    let with =
+        |name: &str, v: Cell| -> Vec<(&str, Cell)> { base.iter().map(|(n, c)| if *n == name { (*n, v.clone()) } else { (*n, c.clone()) }).collect() };
+    assert_eq!(
+        changed(&base, &with("Size", number(0.5)), false).0,
+        ["2Fo.font-size=36pt", "2Style.font-size-asian=36pt", "2Style.font-size-complex=36pt"]
+    );
     assert_eq!(changed(&base, &with("Case", number(2.0)), false).0, ["2Fo.text-transform=capitalize"]);
     assert_eq!(changed(&base, &with("Pos", number(2.0)), false).0, ["2Style.text-position=sub"]);
     assert_eq!(changed(&base, &with("Color", words("#ff0000")), false).0, ["2Fo.color=#ff0000"]);
@@ -354,7 +392,9 @@ fn a_group_of_cells_that_is_the_same_in_both_rows_is_left_as_the_file_has_it() {
         bold,
         [
             "2Fo.font-weight=normal",
+            "2Style.font-weight-asian=normal",
             "2Fo.font-style=normal",
+            "2Style.font-style-asian=normal",
             "2Fo.font-variant=normal",
             "2Style.font-weight-complex=normal",
             "2Style.font-style-complex=normal"
@@ -376,7 +416,7 @@ fn a_group_that_goes_takes_what_it_owns_out_and_one_that_comes_writes_its_attrib
     // A row with no cell at all is no row: every group of the other goes.
     let mut gone = changed(&base, &[], false).0;
     gone.sort();
-    assert_eq!(gone, ["2Fo.font-size=-", "2Fo.text-transform=-"]);
+    assert_eq!(gone, ["2Fo.font-size=-", "2Fo.text-transform=-", "2Style.font-size-asian=-", "2Style.font-size-complex=-"]);
     // The line height's two companions go with it, and the alignment's last-line word goes when it is not written.
     let (ops, _) = changed(&[("SpLine", number(-1.5))], &[("SpLine", number(-2.0))], true);
     assert_eq!(ops, ["1Fo.line-height=200%", "1Style.line-spacing=-", "1Style.line-height-at-least=-"]);
@@ -441,6 +481,7 @@ fn the_strike_through_and_the_overline_are_groups_that_take_their_colours_and_wi
     let (ops, _) = changed(&[("DblUnderline", number(0.0))], &[("DblUnderline", number(1.0))], false);
     assert_eq!(
         ops,
+        ["2Style.text-underline-style=solid", "2Style.text-underline-type=double", "2Style.text-underline-color=-", "2Style.text-underline-width=-"]
     );
 }
 
@@ -509,6 +550,7 @@ fn every_group_a_row_makes_owns_the_attributes_it_writes_and_no_other_group_does
             Ns::Style => "style",
             other => panic!("{other:?}"),
         };
+        assert!(elements::own::owns(&format!("{prefix}:{local}")).is_some(), "{prefix}:{local} is not on the ownership table");
     }
     // The flattened attributes of a row are those of its parts, in order.
     let flat: Vec<&Op> = all.parts.iter().flat_map(|p| p.ops.iter()).collect();
@@ -518,6 +560,7 @@ fn every_group_a_row_makes_owns_the_attributes_it_writes_and_no_other_group_does
 
 #[test]
 fn a_list_s_indents_are_groups_that_write_nothing() {
+    let props = row_props(&row(&[("Bullet", number(1.0)), ("IndLeft", number(0.5)), ("IndFirst", number(-0.25))]), true, &palette).unwrap().unwrap();
     let mut ids: Vec<(&str, usize)> = props.parts.iter().map(|p| (p.id, p.ops.len())).collect();
     ids.sort();
     assert_eq!(ids, [("IndFirst", 0), ("IndLeft", 0)]);

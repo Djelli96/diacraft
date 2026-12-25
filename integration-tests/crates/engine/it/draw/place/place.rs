@@ -1,12 +1,18 @@
 //! `shape.place`: the Size & Position window's X and Y, an absolute place for the pins of many shapes at once,
 //! through `Session::execute` as the control channel calls it. Lengths are paper inches. The place is where `shape.placement` shows the pin on the page.
 
+use std::sync::Arc;
+
+use diacraft_doc::{Cell, CellAddr, RowKey, Shape, Value};
 use diacraft_engine::EngineError;
 use diacraft_testkit::package::shape;
 use serde_json::json;
 
-use crate::edit::{doc, drop_shape, id_of, num, route};
-use crate::panels::{P, assert_unchanged, ends, error_of, file_line, group_with_members, near, near_p, open_page, pin, placement, shape_entry};
+use crate::draw::place::panels::{
+    P, assert_unchanged, ends, error_of, file_line, group_with_members, near, near_p, open_page, pin, placement, shape_entry,
+};
+use crate::draw::shapeops::shapeops::{Build, rect, session_with};
+use crate::draw::shapes::edit::{doc, drop_shape, id_of, num, route};
 use crate::{blank_session, check_session, run, snapshot};
 
 /// Where `shape.placement` says the pin of each shape is, `(x, y)` in inches.
@@ -23,6 +29,64 @@ fn places(s: &mut diacraft_engine::Session, ids: &[u32]) -> Vec<P> {
 /// Six rectangles at different places.
 fn six(s: &mut diacraft_engine::Session) -> Vec<u32> {
     [(2.0, 1.0), (3.5, 2.5), (4.0, 4.0), (5.25, 5.5), (6.0, 7.0), (7.5, 2.0)].iter().map(|(x, y)| drop_shape(s, "rectangle", *x, *y)).collect()
+}
+
+fn tie(code: u32, targets: &[u32]) -> String {
+    format!("DEPENDSON({code},{})", targets.iter().map(|id| format!("Sheet.{id}!SheetRef()")).collect::<Vec<_>>().join(","))
+}
+
+fn ties(formulas: &[String]) -> Cell {
+    Cell::with_formula(&format!("SUM({})", formulas.join(",")), Some(Value::from_text("0")))
+}
+
+fn set_user(shape: &mut Shape, name: &str, value: &str) {
+    Arc::make_mut(&mut shape.sheet)
+        .set_cell(&CellAddr::in_row("User", None, RowKey::name(name), "Value"), Cell::constant(Value::from_text(value)))
+        .unwrap();
+}
+
+/// A container whose pin is at (`x`, `y`), holding `member`.
+fn container(id: u32, x: f64, y: f64, member: u32) -> Shape {
+    let mut shape = rect(id, (x - 2.0, y - 1.0, x + 2.0, y + 1.0)).cell("Relationships", ties(&[tie(1, &[member])])).build();
+    set_user(&mut shape, "msvStructureType", "Container");
+    shape
+}
+
+/// A member of `container`, whose pin is at (`x`, `y`), naming `callout` too when given.
+fn member(id: u32, x: f64, y: f64, container: u32, callout: Option<u32>) -> Shape {
+    let mut links = vec![tie(4, &[container])];
+    if let Some(callout) = callout {
+        links.push(tie(3, &[callout]));
+    }
+    rect(id, (x - 0.5, y - 0.5, x + 0.5, y + 0.5)).cell("Relationships", ties(&links)).build()
+}
+
+/// A horizontal line of length 2 whose pin is at (`x`, `y`), a member of `container` and naming `callout` when given.
+fn line_member(id: u32, x: f64, y: f64, container: u32, callout: Option<u32>) -> Shape {
+    let length = |n: f64| Cell::constant(Value::from_text(&format!("{n}"))).with_unit("IN");
+    let formula_length = |text: &str, n: f64| Cell::with_formula(text, Some(Value::from_text(&format!("{n}")))).with_unit("IN");
+    let mut links = vec![tie(4, &[container])];
+    if let Some(callout) = callout {
+        links.push(tie(3, &[callout]));
+    }
+    let (begin, end) = (x - 1.0, x + 1.0);
+    Build::new(id, 2.0, 0.0)
+        .cell("BeginX", length(begin))
+        .cell("BeginY", length(y))
+        .cell("EndX", length(end))
+        .cell("EndY", length(y))
+        .cell("PinX", formula_length("(BeginX+EndX)/2", x))
+        .cell("PinY", formula_length("(BeginY+EndY)/2", y))
+        .cell("Relationships", ties(&links))
+        .section(&[(0.0, 0.0), (2.0, 0.0)], false, true)
+        .build()
+}
+
+/// A callout whose pin is at (`x`, `y`), tied to `target`.
+fn callout(id: u32, x: f64, y: f64, target: u32) -> Shape {
+    let mut shape = rect(id, (x - 0.5, y - 0.5, x + 0.5, y + 0.5)).cell("Relationships", ties(&[tie(6, &[target])])).build();
+    set_user(&mut shape, "msvStructureType", "Callout");
+    shape
 }
 
 // ---- many shapes, X and Y -----------------------------------------------------------------------------------------------------------
@@ -107,6 +171,52 @@ fn a_shape_named_twice_is_placed_once_and_a_shape_already_there_leaves_no_undo_s
     let r = run(&mut s, "shape.place", json!({"ids": [a], "x": 5.0, "y": 3.0}));
     assert_eq!(r["moved"], 0);
     assert_unchanged(&s, &before, "a place the shape is at");
+}
+
+// ---- a container and its members ----------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_container_and_a_member_named_together_end_at_the_place_once() {
+    let mut s = session_with(vec![container(1, 0.0, 5.0, 2), member(2, 10.0, 5.0, 1, None)]);
+    let r = run(&mut s, "shape.place", json!({"ids": [1, 2], "x": 10.0}));
+    assert_eq!(r["moved"], 1, "the member was at the place already");
+    let at = places(&mut s, &[1, 2]);
+    assert!(near_p(at[0], (10.0, 5.0)) && near_p(at[1], (10.0, 5.0)), "both pins are at 10: {at:?}");
+}
+
+#[test]
+fn a_line_member_named_with_its_container_ends_at_the_place_once() {
+    let mut s = session_with(vec![container(1, 2.0, 5.0, 2), line_member(2, 0.0, 5.0, 1, None)]);
+    let r = run(&mut s, "shape.place", json!({"ids": [1, 2], "x": 5.0}));
+    assert_eq!(r["moved"], 2, "the container goes 3 to the right and the line is placed too");
+    let at = places(&mut s, &[1, 2]);
+    assert!(near_p(at[0], (5.0, 5.0)) && near_p(at[1], (5.0, 5.0)), "the line ends at 5, not 8: {at:?}");
+}
+
+#[test]
+fn a_member_not_named_goes_with_its_container() {
+    let mut s = session_with(vec![container(1, 2.0, 5.0, 2), member(2, 5.0, 5.0, 1, None)]);
+    run(&mut s, "shape.place", json!({"ids": [1], "x": 5.0}));
+    let at = places(&mut s, &[1, 2]);
+    assert!(near_p(at[0], (5.0, 5.0)) && near_p(at[1], (8.0, 5.0)), "the member went the container's 3: {at:?}");
+}
+
+#[test]
+fn a_callout_tied_to_a_named_member_that_stayed_does_not_move() {
+    let mut s = session_with(vec![container(1, 0.0, 5.0, 2), member(2, 10.0, 5.0, 1, Some(3)), callout(3, 10.0, 8.0, 2)]);
+    run(&mut s, "shape.place", json!({"ids": [1, 2], "x": 10.0}));
+    let at = places(&mut s, &[1, 2, 3]);
+    assert!(near_p(at[0], (10.0, 5.0)) && near_p(at[1], (10.0, 5.0)), "the container and its member are at 10: {at:?}");
+    assert!(near_p(at[2], (10.0, 8.0)), "the callout stayed with the member: {at:?}");
+}
+
+#[test]
+fn a_callout_tied_to_a_line_that_goes_with_its_container_still_follows_it() {
+    let mut s = session_with(vec![container(1, 2.0, 5.0, 2), line_member(2, 0.0, 5.0, 1, Some(3)), callout(3, 0.0, 8.0, 2)]);
+    run(&mut s, "shape.place", json!({"ids": [1], "x": 5.0}));
+    let at = places(&mut s, &[1, 2, 3]);
+    assert!(near_p(at[0], (5.0, 5.0)) && near_p(at[1], (3.0, 5.0)), "the container went 3 and the line with it: {at:?}");
+    assert!(near_p(at[2], (3.0, 8.0)), "the callout follows the moved line: {at:?}");
 }
 
 // ---- a line -------------------------------------------------------------------------------------------------------------------------
@@ -314,7 +424,7 @@ fn a_shape_that_has_no_place_is_left_and_the_answer_says_so_and_the_others_are_p
     let member = shape(22, r#"<Cell N="PinX" V="1"/><Cell N="PinY" V="1"/><Cell N="Width" V="1"/><Cell N="Height" V="1"/>"#);
     let inner = diacraft_testkit::package::shape_with(21, r#" Type="Group""#, &format!("{huge}<Shapes>{member}</Shapes>"));
     let outer = diacraft_testkit::package::shape_with(20, r#" Type="Group""#, &format!("{huge}<Shapes>{inner}</Shapes>"));
-    let (mut s, _dir) = open_page(&format!("{}{outer}", crate::panels::file_box(1, 3.0, 2.0, "")), "");
+    let (mut s, _dir) = open_page(&format!("{}{outer}", crate::draw::place::panels::file_box(1, 3.0, 2.0, "")), "");
     let before = snapshot(&s);
     let r = run(&mut s, "shape.place", json!({"ids": [1, 22], "x": 5.0}));
     assert_eq!((r["moved"].clone(), r["unplaced"].clone()), (json!(1), json!(1)), "{r}");
@@ -440,7 +550,7 @@ fn a_place_is_snapped_only_when_asked_and_the_pull_is_one_for_every_shape() {
 // ---- the cost, counted ---------------------------------------------------------------------------------------------------------------
 
 /// A page of `n` plain boxes, the `ID`s 1 to `n`, at nine places across and seven down, as a file holds them.
-fn boxes(n: u32) -> (diacraft_engine::Session, crate::edit_foreign::Dir) {
+fn boxes(n: u32) -> (diacraft_engine::Session, crate::draw::shapes::edit_foreign::Dir) {
     let shapes: String = (1..=n)
         .map(|id| {
             shape(

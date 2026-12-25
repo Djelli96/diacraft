@@ -6,13 +6,13 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellAddr, Document, Owner, RowKey, Shape, Sheet, Value};
 
-use super::{Paint, QuickStyle, Rgb, ShapeFormat, TextFormat, format_quick_style, format_shapes, format_text};
+use super::{QuickStyle, ShapeFormat, TextFormat, format_quick_style, format_shapes, format_text};
 use crate::draw::page_mut;
 use crate::theme::{Base, Choice};
 
 /// A drawing with one shape, 1, that follows the `Theme` style of the page's theme. With `unsaved` the cells that hold the marker hold the call and no value (the file left
 /// the value out), in the styles and in the shape: the same drawing, as far as what is drawn goes.
-fn themed_shape(unsaved: bool) -> Document {
+pub(super) fn themed_shape(unsaved: bool) -> Document {
     let mut doc = Document::new_blank();
     page_mut(&mut doc, 1).unwrap().shapes.push(Arc::new(Shape::new(1)));
     let theme = crate::theme::find("tidepool").unwrap();
@@ -67,16 +67,16 @@ fn local(doc: &Document) -> (Vec<String>, Vec<usize>) {
     (sheet.cells.keys().map(|n| n.as_str().to_owned()).collect(), sheet.sections.iter().map(|s| s.rows.len()).collect())
 }
 
-fn cell_of(doc: &Document, name: &str) -> Cell {
+pub(super) fn cell_of(doc: &Document, name: &str) -> Cell {
     shape_of(doc).sheet.cell(name).cloned().unwrap_or_else(|| panic!("the shape holds no {name}"))
 }
 
-fn set(doc: &mut Document, name: &str, cell: Cell) {
+pub(super) fn set(doc: &mut Document, name: &str, cell: Cell) {
     let shape = Arc::make_mut(page_mut(doc, 1).unwrap().shapes.get_mut(0).unwrap());
     Arc::make_mut(&mut shape.sheet).set_cell(&CellAddr::direct(name), cell).unwrap();
 }
 
-fn formula_text(cell: &Cell) -> Option<&str> {
+pub(super) fn formula_text(cell: &Cell) -> Option<&str> {
     cell.formula.text()
 }
 
@@ -102,7 +102,7 @@ fn a_quick_style_leaves_scheme_cells_that_work_out_to_the_page_alone() {
 }
 
 /// A shape of a blank drawing with a pattern and a gradient flag that hold formulas and no values.
-fn with_unsaved_fill(pattern: &str, gradient: &str) -> Document {
+pub(super) fn with_unsaved_fill(pattern: &str, gradient: &str) -> Document {
     let mut doc = Document::new_blank();
     page_mut(&mut doc, 1).unwrap().shapes.push(Arc::new(Shape::new(1)));
     set(&mut doc, "FillPattern", Cell::with_formula(pattern, None));
@@ -121,7 +121,7 @@ fn a_fill_transparency_reads_the_pattern_and_the_gradient_a_formula_gives() {
 
 #[test]
 fn a_run_whose_style_is_a_formula_with_no_saved_value_keeps_what_it_works_out_to_when_bold_is_added() {
-    // `Style` works out to 4, underline. Adding bold is 5, and not 1: the cell is read as the picture draws it.
+    // `Style` works out to 4, underline. Adding bold is 21, and not 1: the cell is read as the picture draws it.
     let mut doc = Document::new_blank();
     let mut shape = Shape::new(1);
     let mut sheet = Sheet::default();
@@ -135,19 +135,19 @@ fn a_run_whose_style_is_a_formula_with_no_saved_value_keeps_what_it_works_out_to
     format_text(&mut doc, 1, &[1], None, &TextFormat { bold: Some(true), ..TextFormat::default() }).unwrap();
     let style = shape_of(&doc).sheet.section(&diacraft_doc::SectionKey::new("Character", None)).and_then(|s| s.rows.first().cloned()).unwrap();
     let cell = style.cells.get("Style").unwrap();
-    assert_eq!(cell.value.as_ref().map(Value::text), Some("5"), "underline and bold: {cell:?}");
+    assert_eq!(cell.value.as_ref().map(Value::text), Some("21"), "underline and bold: {cell:?}");
     assert!(formula_text(cell).is_none(), "a number, and not a formula over it");
 }
 
 #[test]
 fn a_run_cell_that_holds_a_formula_and_no_saved_value_is_no_plain_number_and_is_written_over_though_it_agrees() {
-    // `Style` works out to 1 (bold) already: adding bold changes no number, and the cell is written all the same, as a number and no longer the formula, because the cell
+    // `Style` works out to 17 (bold with its complex script bit) already: adding bold changes no number, and the cell is written all the same, as a number and no longer the formula, because the cell
     // the command leaves must hold what it was asked for and not a formula that happens to agree. That is `plain`: a cell that holds a formula (with a value or none) or the
     // marker is no plain number.
     let mut doc = Document::new_blank();
     let mut shape = Shape::new(1);
     let mut sheet = Sheet::default();
-    sheet.set_cell(&CellAddr::in_row("Character", None, RowKey::Ix(0), "Style"), Cell::with_formula("0+1", None)).unwrap();
+    sheet.set_cell(&CellAddr::in_row("Character", None, RowKey::Ix(0), "Style"), Cell::with_formula("0+17", None)).unwrap();
     shape.sheet = Arc::new(sheet);
     shape.text = Some(Arc::new(diacraft_doc::Text {
         parts: vec![diacraft_doc::TextPart::Cp(0), diacraft_doc::TextPart::Chars("abc".into())],
@@ -157,14 +157,6 @@ fn a_run_cell_that_holds_a_formula_and_no_saved_value_is_no_plain_number_and_is_
     format_text(&mut doc, 1, &[1], None, &TextFormat { bold: Some(true), ..TextFormat::default() }).unwrap();
     let row = shape_of(&doc).sheet.section(&diacraft_doc::SectionKey::new("Character", None)).and_then(|s| s.rows.first().cloned()).unwrap();
     let cell = row.cells.get("Style").unwrap();
-    assert_eq!(cell.value.as_ref().map(Value::text), Some("1"), "{cell:?}");
+    assert_eq!(cell.value.as_ref().map(Value::text), Some("17"), "{cell:?}");
     assert!(formula_text(cell).is_none(), "the formula is replaced by the number: {cell:?}");
-}
-
-#[test]
-    let reader = super::look::Reader::new(&doc, &mut ctx);
-// ---- one budget for a command (the security scan's finding) ------------------------------------------------------------------
-    use super::look::UnsavedBudget;
-    use super::quick::quick_tiles_within;
-    let fills = |look: &super::QuickLook| look.variants.iter().chain(&look.styles).map(|tile| tile.fill.map(|c| c.hex())).collect::<Vec<_>>();
 }

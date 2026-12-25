@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ad6fc742282b40af6679629f5653030101c15dfd5cb1b98b36247f90c8dc4e62 # shrinks to case = Case { default: [(3, 1), (12, 1)], styles: [[(3, 1), (4, 0)]], shapes: [(false, [[Item { style: None, word: 0, script: 0 }]]), (false, [[Item { style: Some(0), word: 0, script: 0 }]])] }

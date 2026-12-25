@@ -1,5 +1,10 @@
 use super::*;
 
+/// [`super::route`] on a page with no scale and no wider Connector to shape.
+fn route(b: P, bdir: Option<Dir>, e: P, edir: Option<Dir>, turn: Option<Turn>) -> Vec<P> {
+    super::route(b, bdir, e, edir, turn, &Lengths::new(1.0, (0.125, 0.125)))
+}
+
 fn near(a: &[P], b: &[P]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(p, q)| (p.0 - q.0).abs() < 1e-9 && (p.1 - q.1).abs() < 1e-9)
 }

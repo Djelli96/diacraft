@@ -27,11 +27,14 @@ const DATE: [FieldText; 1] = LATER;
 const DRAWN_BY: [FieldText; 1] = one("CREATOR()");
 const REVISED: [FieldText; 1] = LATER;
 const SCALE: [FieldText; 1] = one("FORMAT(ThePage!PageScale,\"0.## u\")&\" = \"&FORMAT(ThePage!DrawingScale,\"0.## u\")");
+
 const PAGE: [FieldText; 2] = [
     FieldText { formula: "\"\"&PAGENUMBER()", shown: "1", char_row: 0, line_after: false },
     FieldText { formula: "\" of \"&PAGECOUNT()", shown: " of 1", char_row: 0, line_after: false },
 ];
+
 const FILENAME: [FieldText; 1] = LATER;
+
 const FILE_PATH: [FieldText; 2] = [
     FieldText { formula: "\"\"", shown: "", char_row: 0, line_after: false },
     FieldText { formula: "\"\"", shown: "", char_row: 0, line_after: false },
@@ -209,7 +212,7 @@ fn title_block(short: &str, fig: &mut Figure) {
 
 /// Zones and Frame: the page's size and middle, the frame between the margin handles, the zones' band inside it.
 fn page_sized(short: &str, fig: &mut Figure) {
-    // A drop stands a master that holds these on the page (`draw/page_sized.rs`).
+    // A drop stands a master that holds these on the page (`draw/page/page_sized.rs`).
     for (cell, text) in crate::draw::page_sized::CELLS {
         fig.cell(cell, formula(text).with_unit("IN"));
     }
@@ -217,7 +220,7 @@ fn page_sized(short: &str, fig: &mut Figure) {
     let rect = |a: String, b: String, c: String, d: String| {
         Path::from(f(a.clone()), f(b.clone()))
             .line(f(c.clone()), f(b.clone()))
-            .line(f(c.clone()), f(d.clone()))
+            .line(f(c), f(d.clone()))
             .line(f(a.clone()), f(d))
             .line(f(a), f(b))
             .open()
@@ -232,7 +235,7 @@ fn page_sized(short: &str, fig: &mut Figure) {
         let mut ticks = Path::from(f(x0), f(y0));
         for k in 1..n {
             let x = format!("{x0}+({x1}-{x0})*{}", k as f64 / n as f64);
-            ticks = ticks.line(f(x.clone()), f(y0)).line(f(x.clone()), f(format!("{y0}+{t}"))).line(f(x.clone()), f(y0));
+            ticks = ticks.line(f(x.clone()), f(y0)).line(f(x.clone()), f(format!("{y0}+{t}"))).line(f(x), f(y0));
         }
         fig.pen.path(ticks.open());
     }

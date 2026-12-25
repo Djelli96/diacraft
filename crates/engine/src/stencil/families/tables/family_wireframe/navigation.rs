@@ -18,6 +18,7 @@ const fn s(a: f64, b: f64) -> Span {
 fn gw() -> String {
     kit::g("Width")
 }
+
 fn gh() -> String {
     kit::g("Height")
 }
@@ -35,6 +36,7 @@ fn slot(n: usize, count: &str, (y0, y1): (f64, f64), gap: f64) -> [String; 4] {
 }
 
 /// Draws the navigation master of `wf`.
+#[expect(clippy::too_many_lines, reason = "drawing table: one arm per figure")]
 pub(in crate::stencil) fn draw(wf: &Wf, k: &mut Kit) {
     match wf.kind() {
         "accordion" | "accordion-1" => accordion(k),
@@ -153,7 +155,7 @@ fn accordion(k: &mut Kit) {
     }
     let open = format!("Sheet.5!User.Cur*{bar}");
     let member = Member {
-        frame: Some([format!("{w}*0.5"), format!("{h}-{open}-{body}*0.5"), w.clone(), body.clone()]),
+        frame: Some([format!("{w}*0.5"), format!("{h}-{open}-{body}*0.5"), w, body]),
         ..part("Body", WHOLE, vec![rect(0.0, 0.0, 1.0, 1.0)])
     };
     k.add(member);
@@ -170,8 +172,7 @@ fn column(k: &mut Kit, vertical_bar: bool) {
         let row = format!("{h}/MAX(Sheet.5!User.N,1)");
         let py = format!("{h}-({n}+0.5)*{row}");
         let hidden = format!("{n}>=Sheet.5!User.N");
-        let member =
-            Member { frame: Some([format!("{w}*0.5"), py.clone(), w.clone(), row.clone()]), ..part(name, WHOLE, vec![rect(0.0, 0.0, 1.0, 1.0)]) };
+        let member = Member { frame: Some([format!("{w}*0.5"), py.clone(), w.clone(), row]), ..part(name, WHOLE, vec![rect(0.0, 0.0, 1.0, 1.0)]) };
         let colour = if n + 1 == selected { "RGB(200,203,212)" } else { "RGB(240,241,245)" };
         k.add(hide(fill(member, colour), &hidden));
         let size = crate::stencil::family_general::figure::mm_member(3.0);
@@ -252,6 +253,7 @@ fn horizontal(k: &mut Kit) {
 }
 
 /// Pagination 1: previous and next arrows round nine numbered boxes, the one its Page No row names darker.
+#[expect(clippy::cast_precision_loss, reason = "the pagination has nine numbers, exact in f64")]
 fn pagination_numbers(k: &mut Kit) {
     k.add(part("Previous", (Span::Start(0.0, 6.0), s(0.0, 1.0)), vec![rect(0.0, 0.0, 1.0, 1.0), kit::chevron_left(Bx(0.2, 0.2, 0.8, 0.8))]));
     k.add(part("Next", (Span::End(0.0, 6.0), s(0.0, 1.0)), vec![rect(0.0, 0.0, 1.0, 1.0), kit::chevron(Bx(0.2, 0.2, 0.8, 0.8))]));

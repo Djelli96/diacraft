@@ -23,7 +23,7 @@ All the shapes selected change in one step of Undo, and stay selected. It is gre
 - Its connectors: an end glued to a connection point goes to the new shape's point nearest the old one, and an end glued to the whole shape stays glued.
 - Its place in a container, a list or a callout, and its comments.
 
-Its outline and its connection points are the new master's. Its size is the new master's when the old shape had its own master's size, and stays as it was when you had resized it.
+Its outline and its connection points are the new master's. Its size is the new master's when the old shape had its own master's size, and stays as it was when you had resized it. A shape drawn along a line, such as a road or a block arrow, keeps its two ends and takes the new master's thickness.
 
 The changed shape gets a new ID, the next free one on the page, and the formulas of the page that named the old shape name the new one.
 
@@ -39,6 +39,6 @@ A shape is left as it is, and the status bar says why, when:
 
 When none of the shapes can change, nothing happens and the status bar says why. A drawing or a page can also be locked against replacing shapes: then Change Shape is greyed or refused.
 
-## Not available yet {#later}
+## Limits {#later}
 
 The list shows every master that fits, not only the ones related to the shapes selected. A group master's shapes are the new master's: what you edited inside the old group is not kept.

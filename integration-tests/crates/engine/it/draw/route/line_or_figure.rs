@@ -1,0 +1,107 @@
+//! **A glued line of a file is routed only when it draws a line**: one stroke of straight pieces. A drawing of several strokes and a closed, filled outline are
+//! figures, and keep their rows when the box they are glued to moves.
+
+use std::sync::Arc;
+
+use diacraft_doc::{Cell, CellAddr, CellEdit, CellName, Owner, Resolver, Row, Section, SectionKey, SheetRef, Value, WriteOrigin};
+use diacraft_engine::{EngineError, Session};
+use serde_json::json;
+
+use crate::draw::shapes::edit::{doc, drop_shape, id_of};
+use crate::{blank_session, run};
+
+/// A row of a drawing: its type, `X` and `Y`, in the shape's own frame.
+type Step = (&'static str, f64, f64);
+
+fn number(value: f64) -> Cell {
+    Cell::constant(Value::from_number(value).unwrap())
+}
+
+/// A box, and a line 3 inches long glued by its begin to it, whose `Geometry` holds the rows `steps` and `NoFill` as `filled` says, as a file of another program may hold it. →
+/// the session, the box and the line.
+fn glued(steps: &[Step], filled: bool) -> (Session, u32, u32) {
+    let mut s = blank_session();
+    let held = drop_shape(&mut s, "rectangle", 1.5, 4.0);
+    let line = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[2, 4], [5, 4]]})));
+    s.edit("path of a file", |d| {
+        let page = Arc::make_mut(d.pages.get_mut(0).unwrap());
+        let at = page.shapes.iter().position(|shape| shape.id == line).unwrap();
+        let sheet = Arc::make_mut(&mut Arc::make_mut(page.shapes.get_mut(at).unwrap()).sheet);
+        let mut section = Section::new("Geometry", Some(0));
+        section.cells.insert(CellName::new("NoFill"), number(if filled { 0.0 } else { 1.0 }));
+        for (ix, (kind, x, y)) in (1..).zip(steps) {
+            let mut row = Row { ix: Some(ix), row_type: Some(Arc::from(*kind)), ..Row::default() };
+            row.cells.insert(CellName::new("X"), number(*x));
+            row.cells.insert(CellName::new("Y"), number(*y));
+            section.rows.push(Arc::new(row));
+        }
+        sheet.sections.retain(|section| section.name.as_str() != "Geometry");
+        sheet.sections.push(Arc::new(section));
+        Ok::<(), EngineError>(())
+    })
+    .unwrap();
+    run(&mut s, "connector.reconnect", json!({"id": line, "end": "begin", "target": {"id": held}}));
+    (s, held, line)
+}
+
+/// The rows the line draws.
+fn drawn(s: &Session, line: u32) -> Vec<(String, f64, f64)> {
+    let d = doc(s);
+    let sheet = SheetRef::Shape(d.find_shape(Owner::Page(1), line).unwrap());
+    let rows = Resolver::new(d).effective_rows(&sheet, &SectionKey::new("Geometry", Some(0))).unwrap();
+    rows.iter()
+        .map(|row| {
+            let at =
+                |name: &str| row.cells.iter().find(|(n, _)| n.as_str() == name).and_then(|(_, r)| r.value.cell?.value.clone()?.number()).unwrap();
+            (row.row_type.as_deref().unwrap().to_owned(), at("X"), at("Y"))
+        })
+        .collect()
+}
+
+fn move_up(s: &mut Session, shape: u32) {
+    run(s, "shape.move", json!({"ids": [shape], "dx": 0.0, "dy": 1.0}));
+}
+
+#[test]
+fn a_glued_line_of_two_strokes_keeps_them_when_its_box_moves() {
+    let (mut s, held, line) = glued(&[("MoveTo", 0.0, 0.1), ("LineTo", 3.0, 0.1), ("MoveTo", 0.0, -0.1), ("LineTo", 3.0, -0.1)], false);
+    let was = drawn(&s, line);
+    move_up(&mut s, held);
+    assert_eq!(drawn(&s, line), was, "a double line is a figure and no line");
+}
+
+#[test]
+fn a_glued_closed_and_filled_outline_keeps_its_drawing_when_its_box_moves() {
+    let arrow = [
+        ("MoveTo", 0.0, -0.1),
+        ("LineTo", 2.7, -0.1),
+        ("LineTo", 2.7, -0.25),
+        ("LineTo", 3.0, 0.0),
+        ("LineTo", 2.7, 0.25),
+        ("LineTo", 2.7, 0.1),
+        ("LineTo", 0.0, 0.1),
+        ("LineTo", 0.0, -0.1),
+    ];
+    let (mut s, held, line) = glued(&arrow, true);
+    let was = drawn(&s, line);
+    move_up(&mut s, held);
+    assert_eq!(drawn(&s, line), was, "a block arrow is a figure and no line");
+}
+
+#[test]
+fn a_glued_line_of_a_file_with_the_gap_of_a_line_jump_still_goes_with_its_box() {
+    let (mut s, held, line) = glued(&[("MoveTo", 0.0, 0.0), ("LineTo", 1.0, 0.0), ("LineTo", 3.0, 0.0)], false);
+    s.edit("page cell", |d| {
+        d.write_cell(&SheetRef::Page(1), &CellAddr::direct("LineJumpStyle"), CellEdit::Value(Value::from_text("2")), WriteOrigin::Drawing)
+            .map(|_| ())
+            .map_err(|e| EngineError::Internal { cmd: "test".into(), msg: e.to_string() })
+    })
+    .unwrap();
+    run(&mut s, "connector.add", json!({"from": {"x": 3.5, "y": 2.0}, "to": {"x": 3.5, "y": 6.0}}));
+    let jumped = drawn(&s, line);
+    assert!(jumped.iter().skip(1).any(|r| r.0 == "MoveTo"), "the fixture: the line jumps with a gap: {jumped:?}");
+    move_up(&mut s, held);
+    let after = drawn(&s, line);
+    // The begin went up with the box, so the line, 2.75 along from there to its end at first, now spans that and the move; rows that were kept would end where they did.
+    assert!((after[after.len() - 1].1 - 2.75_f64.hypot(1.0)).abs() < 1.0e-6, "the line goes up with its box: {after:?}");
+}

@@ -6,6 +6,8 @@ use diacraft_doc::Theme;
 use diacraft_testkit::theme::{ThemeXml, colour_variant, line_style, ln, solid, srgb_clr};
 use diacraft_vsdx::{compose_colour_scheme, compose_theme_part, read_theme_part};
 
+use crate::theme::theme_custom::scheme_name;
+
 const PART: &str = "/theme/theme1.xml";
 
 /// An effect style with everything the model keeps and some it does not: a camera's field of view and zoom, a backdrop, and an extension.
@@ -61,7 +63,7 @@ fn connector_half(t: &Theme) -> impl PartialEq + std::fmt::Debug + '_ {
 
 /// What no composite changes: the colours, the typefaces, the background and the variants.
 fn rest(t: &Theme) -> impl PartialEq + std::fmt::Debug + '_ {
-    (&t.colors, &t.major_font, &t.minor_font, t.entries.background, &t.entries.colour_variants, &t.entries.style_variants)
+    (&t.slots, &t.major_font, &t.minor_font, t.entries.background, &t.entries.colour_variants, &t.entries.style_variants)
 }
 
 /// The XML of the one element `name` of the part (the first), start tag to end tag.
@@ -182,8 +184,9 @@ fn the_colour_scheme_of_another_part_replaces_the_bases_whole_and_nothing_else()
     let unchanged = compose_theme_part(base.as_bytes(), None, None).unwrap();
     let (was, from, now) = (read(base.as_bytes()), read(donor.as_bytes()), read(&made));
     assert_eq!(numbers(&now), [41, 40, 40, 40, 40], "the colour scheme's number alone is the donor's");
-    let colour_scheme = |t: &Theme| (t.color_scheme_id.clone(), t.slots, t.colors.clone(), t.entries.background, t.entries.colour_variants.clone());
+    let colour_scheme = |t: &Theme| (t.color_scheme_id.clone(), t.slots, t.entries.background, t.entries.colour_variants.clone());
     assert_eq!(colour_scheme(&now), colour_scheme(&from));
+    assert_eq!(scheme_name(&made), scheme_name(donor.as_bytes()));
     assert_eq!((&now.major_font, &now.minor_font, &now.entries.style_variants), (&was.major_font, &was.minor_font, &was.entries.style_variants));
     assert_eq!(effect_half(&now), effect_half(&was));
     assert_eq!(connector_half(&now), connector_half(&was));

@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use diacraft_doc::{CellName, Shape, Text, TextPart};
 
-use crate::drawing::Drawing;
-use crate::write_core::{custom, num_of, open, open_bytes, part, real, set_num, shape_mut};
-use crate::write_new::{connector, push_shape};
+use crate::support::drawing::Drawing;
+use crate::write::plan::write_core::{custom, num_of, open, open_bytes, part, real, set_num, shape_mut};
+use crate::write::shapes::write_new::{connector, push_shape};
 
 /// The text of a shape as one string.
 fn words(shape: &Shape) -> String {
@@ -24,7 +24,7 @@ fn with_text(mut shape: Shape, text: &str) -> Shape {
     shape
 }
 
-/// A line: a connector of the helper without the cells that make it one (`ShapeRouteStyle`, `ConLineRouteExt`, the marker row).
+/// A line: a connector of the helper without the cells that make it one (`ShapeRouteStyle`, `ConLineRouteExt`, the marker row), and without its route's `NoFill`.
 fn line(id: u32, ends: (f64, f64, f64, f64)) -> Shape {
     let mut shape = connector(id, ends);
     let sheet = Arc::make_mut(&mut shape.sheet);
@@ -32,6 +32,7 @@ fn line(id: u32, ends: (f64, f64, f64, f64)) -> Shape {
         sheet.cells.remove(name);
     }
     sheet.sections.retain(|s| s.name.as_str() != "User");
+    sheet.sections.iter_mut().for_each(|s| Arc::make_mut(s).cells = Default::default());
     shape.name = Some(Arc::from("Line.1"));
     shape.name_u = Some(Arc::from("Line.1"));
     shape

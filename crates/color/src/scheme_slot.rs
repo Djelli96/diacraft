@@ -1,3 +1,7 @@
+//! The twelve theme colour slots, plus the mapped aliases (`bg1`, `tx1`…) and `phClr` (the placeholder colour a style matrix entry is applied with).
+
+use serde::{Deserialize, Serialize};
+
 /// The twelve theme colour slots, plus the mapped aliases (`bg1`, `tx1`…) and `phClr` (the
 /// placeholder colour a style matrix entry is applied with).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -23,20 +27,6 @@ pub enum SchemeSlot {
 }
 
 impl SchemeSlot {
-    pub const THEME: [SchemeSlot; 12] = [
-        SchemeSlot::Dk1,
-        SchemeSlot::Lt1,
-        SchemeSlot::Dk2,
-        SchemeSlot::Lt2,
-        SchemeSlot::Accent1,
-        SchemeSlot::Accent2,
-        SchemeSlot::Accent3,
-        SchemeSlot::Accent4,
-        SchemeSlot::Accent5,
-        SchemeSlot::Accent6,
-        SchemeSlot::Hlink,
-        SchemeSlot::FolHlink,
-    ];
     pub fn xml_name(self) -> &'static str {
         match self {
             SchemeSlot::Dk1 => "dk1",

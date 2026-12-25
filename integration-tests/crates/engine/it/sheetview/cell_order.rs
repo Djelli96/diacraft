@@ -1,4 +1,4 @@
-//! **A written VSDX keeps the order of the cells it read, and a cell new to a sheet takes the order of ** (
+//! **A written VSDX keeps the order of the cells it read, and a cell new to a sheet takes the documented order** (
 //! vectors). The reference application lays text out again when a master shape's cells come back in another order, so the order is content: it is part of each sheet and row
 //! in the model, it travels through `.diacraft`, and both VSDX writers keep it (the one that writes the whole model and the one that patches the file a drawing came from).
 //!
@@ -10,8 +10,8 @@ use diacraft_engine::Session;
 use diacraft_testkit::package::{DIR, MasterSpec, PageSpec, VsdxBuilder, cell, cell_f, shape, shape_with};
 use serde_json::json;
 
-use crate::native_common::{Dir, opened, pinned};
 use crate::run;
+use crate::support::native_common::{Dir, opened, pinned};
 
 /// The cells a new sheet or a new cell of these goes in first, in this order.
 const FIRST_TEN: [&str; 10] = ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY", "Angle", "FlipX", "FlipY", "ResizeMode"];
@@ -35,6 +35,10 @@ const MASTER_ORDER: [&str; 13] = [
     "LayerMember",
 ];
 
+/// The cells of its text block that the master's shape does not hold: a file written from the model has the whole of a block of which a shape states a part, the cells that are new to it last
+/// (`diacraft_vsdx`'s `pages/text_blocks.rs`).
+const REST_OF_THE_BLOCK: [&str; 5] = ["TxtAngle", "TxtLocPinX", "TxtLocPinY", "TxtPinX", "TxtPinY"];
+
 /// The page shape of V38: an `Angle` after the others, as a file may hold it.
 const PAGE_ORDER: [&str; 7] = ["PinX", "PinY", "Width", "Height", "LineColor", "FillForegnd", "Angle"];
 
@@ -49,6 +53,7 @@ const PAGES_PART: &str = "pages/pages.xml";
 /// The order of a new row of the `Property` section, as most rows of a file hold it.
 const PROPERTY_ORDER: [&str; 11] =
     ["Value", "Prompt", "Label", "Format", "SortKey", "Type", "Invisible", "Verify", "DataLinked", "LangID", "Calendar"];
+
 // ------------------------------------------------------------------------------------------------------------------------ the written bytes
 
 /// The bytes of the part `name`, a path below the drawing's own folder, of the package `bytes`.
@@ -221,7 +226,7 @@ fn a_cell_written_to_a_page_shape_leaves_every_cell_where_it_stood() {
     let out = saved(&mut s, &dir, "out.vsdx");
 
     assert_eq!(cells(&shape_el(&out, PAGE_PART, 1)), names(&PAGE_ORDER), "the page shape: Angle still last, LineColor still fifth");
-    assert_eq!(cells(&shape_el(&out, MASTER_PART, 5)), names(&MASTER_ORDER), "the master shape");
+    assert_eq!(cells(&shape_el(&out, MASTER_PART, 5)), names(&[&MASTER_ORDER[..], &REST_OF_THE_BLOCK].concat()), "the master shape");
 
     // The same edit saved into the file it came from, which is patched and not written anew.
     let patched_dir = Dir::new();
@@ -267,7 +272,6 @@ fn a_new_cell_goes_among_the_ten_or_after_the_cells_the_sheet_holds() {
     run(&mut p, "sheet.set_cells", writes);
     assert_eq!(cells(&shape_el(&saved(&mut p, &patched_dir, "patched.vsdx"), PAGE_PART, 1)), want, "patched into the file");
 }
-
 
 #[test]
 fn a_new_shape_data_row_takes_the_order_of_its_section() {

@@ -1,4 +1,4 @@
-//! The Callouts stencil (`callouts`, GUID series 353): the thirty-eight masters of in DiaCraft's own order, drawn by DiaCraft. It is a
+//! The Callouts stencil (`callouts`, GUID series 353): its thirty-eight masters in DiaCraft's own order, drawn by DiaCraft. It is a
 //! stencil of its own beside the callout gallery, which stays (S-R2).
 //!
 //! **What the table says.** Sizes, drop vectors, handle places, connection points, locks, text blocks, styles and menus are the observed ones (M5 to M14); the figures are our drawings of the
@@ -7,7 +7,7 @@
 //! **Choices of ours**, where the spec says nothing: a leader callout's **begin is the leader's tip** (the end a person glues to the shape described) and its **end holds the text**; the
 //! text's box turns its side or its lower edge to the tip as the tip moves. A box callout, an oval callout and an annotation, which the reference makes of two members, are one shape each.
 
-use super::plan::{Align, Block, Effect, Frame, Item, Look, PLAIN, Path, Plan, Seg, Setting, WHOLE, area, handle, item, line, solid};
+use super::plan::{Align, Block, Effect, Frame, GLUING, Item, Look, PLAIN, Path, Plan, Seg, Setting, WHOLE, area, handle, item, line, solid};
 use crate::formatting::Rgb;
 
 /// A curly brace whose point is `Controls.Point` on the left, mirrored on the right.
@@ -56,6 +56,7 @@ const LEVEL: Block = Block {
     margin_pt: 4.0,
     words: WORDS,
 };
+
 const LEVEL_CENTRED: Block = Block { align: Align::Centre, ..LEVEL };
 
 /// Where the tip stands in the turned frame: the begin seen from the pin, a quarter turn back.
@@ -131,7 +132,7 @@ const BOX_CALLOUT: Plan = Plan {
     locks: &["LockHeight", "LockGroup", "LockRotate"],
     block: at_end("{24}", "{25}"),
     look: OPEN,
-    ..PLAIN
+    ..GLUING
 };
 
 const OVAL_CALLOUT: Plan = Plan {
@@ -163,13 +164,14 @@ const ANNOTATION: Plan = Plan {
     locks: &["LockGroup", "LockVtxEdit", "LockRotate"],
     block: Block { margin_pt: 4.0, ..LEVEL },
     look: OPEN,
-    ..PLAIN
+    ..GLUING
 };
 
 const GROWING: F = "GUARD(MAX({23.14},TEXTHEIGHT(TheText,Width)))";
 const GROWING_BRACES: F = "GUARD(MAX({24.39},TEXTHEIGHT(TheText,Width)))";
 
 const LINE_WITH_TEXT: Plan = grows(GROWING, &[line(&[Seg::M("0", "0"), Seg::L("0", "Height")])], &[("0", "Height*0.5")]);
+
 const PARTIAL_BRACKET: Plan = Plan {
     handles: &[handle("Arm", "{4.78}", "0", (2, 1), "Set the bracket's length")],
     locks: &["LockHeight", "LockCalcWH"],
@@ -179,6 +181,7 @@ const PARTIAL_BRACKET: Plan = Plan {
         &[("0", "Height*0.5")],
     )
 };
+
 const FULL_BRACKET: Plan =
     grows(GROWING, &[line(&[Seg::M("{3}", "Height"), Seg::L("0", "Height"), Seg::L("0", "0"), Seg::L("{3}", "0")])], &[("0", "Height*0.5")]);
 
@@ -214,6 +217,7 @@ const TEXT_WAYS: &[Item] = &[
     item("Medium", "Medium Paragraph", Effect::Choose { cell: "Paragraph", value: 1.0 }),
     item("Unlimited", "Unlimited Paragraph", Effect::Choose { cell: "Paragraph", value: 2.0 }),
 ];
+
 const TEXT_SETTINGS: &[(&str, Setting)] = &[("TextDir", Setting::Number(0.0)), ("Paragraph", Setting::Number(0.0))];
 
 /// Where the text handle of a bracket stands, and the brace's, which moves its point too.
@@ -581,6 +585,7 @@ const DATA_TEXT: Block = Block { pt: 8.0, align: Align::Centre, words: "", ..WHO
 
 const CUSTOM_1: Plan = data_callout("{25}", "{7.4}", &[DATA_LEADER, DATA_BOX], DATA_TEXT, 0.75);
 const CUSTOM_2: Plan = data_callout("{19}", "{19}", &[DATA_LEADER, DATA_BOX], DATA_TEXT, 0.24);
+
 const CUSTOM_3: Plan = data_callout(
     "{25.4}",
     "{19.05}",
@@ -590,7 +595,6 @@ const CUSTOM_3: Plan = data_callout(
 );
 
 // ---- the table -----------------------------------------------------------------------------------------------------------------------------------
-
 // The thirty-eight masters in DiaCraft's order (S-R6). The reference writes two names with two spaces; DiaCraft shows one, and keeps the reference's as the import key.
 family_stencil!(
     ROWS,
@@ -603,47 +607,49 @@ family_stencil!(
     38,
     "callouts",
     super::observed::CALLOUTS,
+    super::words::CALLOUTS,
     [
-        (1, "side-box-callout", "Side box callout", "Side box callout", 1, "callout leader box note", (18.03, 0.0), SIDE_BOX),
-        (2, "side-line-callout", "Side line callout", "Side line callout", 2, "callout leader line note", (18.03, 0.0), SIDE_LINE),
-        (3, "side-text-callout", "Side text callout", "Side text callout", 3, "callout leader text note", (18.03, 0.0), SIDE_TEXT),
-        (4, "mid-box-callout", "Mid box callout", "Mid box callout", 4, "callout leader box note", (21.21, 0.0), MID_BOX),
-        (5, "mid-line-callout", "Mid line callout", "Mid line callout", 5, "callout leader line note", (21.21, 0.0), MID_LINE),
-        (6, "mid-text-callout", "Mid text callout", "Mid text callout", 6, "callout leader text note", (21.21, 0.0), MID_TEXT),
-        (7, "centre-text-callout", "Centre text callout", "Centre text callout", 14, "callout leader centre note", (32.02, 0.0), CENTRE_TEXT),
-        (8, "bend-callout", "Bend callout", "Bend callout", 15, "callout leader bend note", (21.21, 0.0), BEND),
-        (9, "side-elbow-box", "Side elbow box", "Side elbow box", 7, "callout elbow box note", (18.03, 0.0), SIDE_ELBOW_BOX),
-        (10, "side-line-elbow", "Side line elbow", "Side line elbow", 8, "callout elbow line note", (18.03, 0.0), SIDE_LINE_ELBOW),
-        (11, "side-elbow-callout", "Side elbow callout", "Side elbow callout", 9, "callout elbow text note", (18.03, 0.0), SIDE_ELBOW_TEXT),
-        (12, "mid-elbow-box", "Mid elbow box", "Mid elbow box", 10, "callout elbow box note", (14.14, 0.0), MID_ELBOW_BOX),
-        (13, "mid-line-elbow", "Mid line elbow", "Mid line elbow", 11, "callout elbow line note", (14.14, 0.0), MID_LINE_ELBOW),
-        (14, "mid-elbow-callout", "Mid elbow callout", "Mid elbow callout", 12, "callout elbow text note", (14.14, 0.0), MID_ELBOW_TEXT),
-        (15, "box-callout", "Box callout", "Box  callout", 18, "callout area box leader", (28.28, 0.0), BOX_CALLOUT),
-        (16, "oval-callout", "Oval callout", "Oval  callout", 17, "callout area oval leader", (28.28, 0.0), OVAL_CALLOUT),
-        (17, "annotation", "Annotation", "Annotation", 13, "annotation bracket span", (21.21, 0.0), ANNOTATION),
-        (18, "line-with-text", "Line with text", "Line with text", 19, "text rule note", (40.0, 23.14), LINE_WITH_TEXT),
-        (19, "partial-bracket-text", "Partial bracket text", "Partial bracket text", 20, "text bracket note", (40.0, 23.14), PARTIAL_BRACKET),
-        (20, "full-bracket-text", "Full bracket text", "Full bracket text", 21, "text bracket note", (40.0, 23.14), FULL_BRACKET),
-        (21, "braces-with-text", "Braces with text", "Braces with text", 16, "text braces note", (40.0, 24.39), BRACES),
-        (22, "side-bracket", "Side bracket", "Side bracket", 22, "bracket label span", (20.0, 10.0), SIDE_BRACKET),
-        (23, "side-brace", "Side brace", "Side brace", 23, "brace label span", (20.0, 5.0), SIDE_BRACE),
-        (24, "side-parenthesis", "Side parenthesis", "Side parenthesis", 24, "parenthesis label span", (20.0, 5.0), SIDE_PARENTHESIS),
-        (25, "yellow-note", "Yellow note", "Yellow note", 26, "note sticky", (40.0, 40.0), YELLOW_NOTE),
-        (26, "file", "File", "File", 25, "file card folder note", (40.0, 25.0), FILE),
-        (27, "tag", "Tag", "Tag", 27, "tag label string", (15.0, 25.0), TAG),
-        (28, "2d-word-balloon", "2-D word balloon", "2-D word balloon", 28, "balloon speech", (30.0, 25.0), WORD_BALLOON),
-        (29, "balloon-horizontal", "Balloon horizontal", "Balloon horizontal", 29, "balloon speech wedge", (21.21, 0.0), BALLOON_HORIZONTAL),
-        (30, "balloon-vertical", "Balloon vertical", "Balloon vertical", 30, "balloon speech wedge", (21.21, 0.0), BALLOON_VERTICAL),
-        (31, "angled-stamp", "Angled stamp", "Angled stamp", 31, "stamp mark", (34.87, 18.06), ANGLED_STAMP),
-        (32, "rounded-stamp", "Rounded stamp", "Rounded stamp", 32, "stamp mark rounded", (34.87, 18.06), ROUNDED_STAMP),
-        (33, "blunt-starburst", "Blunt starburst", "Blunt starburst", 33, "burst star attention", (50.0, 40.0), BLUNT_BURST),
-        (34, "sharp-starburst", "Sharp starburst", "Sharp starburst", 34, "burst star attention", (50.0, 40.0), SHARP_BURST),
-        (35, "automatic-dimension", "Automatic dimension", "Automatic dimension", 35, "dimension measure length", (20.0, 0.0), DIMENSION_LINE),
-        (36, "custom-callout-1", "Custom callout 1", "Custom callout 1", 36, "data callout shape data", (25.0, 7.4), CUSTOM_1),
-        (37, "custom-callout-2", "Custom callout 2", "Custom callout 2", 37, "data callout shape data", (19.0, 19.0), CUSTOM_2),
-        (38, "custom-callout-3", "Custom callout 3", "Custom callout 3", 38, "data callout shape data", (25.4, 19.05), CUSTOM_3),
+        (1, "side-box-callout", "Side box callout", "Side box callout", 1, (18.03, 0.0), SIDE_BOX),
+        (2, "side-line-callout", "Side line callout", "Side line callout", 2, (18.03, 0.0), SIDE_LINE),
+        (3, "side-text-callout", "Side text callout", "Side text callout", 3, (18.03, 0.0), SIDE_TEXT),
+        (4, "mid-box-callout", "Mid box callout", "Mid box callout", 4, (21.21, 0.0), MID_BOX),
+        (5, "mid-line-callout", "Mid line callout", "Mid line callout", 5, (21.21, 0.0), MID_LINE),
+        (6, "mid-text-callout", "Mid text callout", "Mid text callout", 6, (21.21, 0.0), MID_TEXT),
+        (7, "centre-text-callout", "Centre text callout", "Centre text callout", 14, (32.02, 0.0), CENTRE_TEXT),
+        (8, "bend-callout", "Bend callout", "Bend callout", 15, (21.21, 0.0), BEND),
+        (9, "side-elbow-box", "Side elbow box", "Side elbow box", 7, (18.03, 0.0), SIDE_ELBOW_BOX),
+        (10, "side-line-elbow", "Side line elbow", "Side line elbow", 8, (18.03, 0.0), SIDE_LINE_ELBOW),
+        (11, "side-elbow-callout", "Side elbow callout", "Side elbow callout", 9, (18.03, 0.0), SIDE_ELBOW_TEXT),
+        (12, "mid-elbow-box", "Mid elbow box", "Mid elbow box", 10, (14.14, 0.0), MID_ELBOW_BOX),
+        (13, "mid-line-elbow", "Mid line elbow", "Mid line elbow", 11, (14.14, 0.0), MID_LINE_ELBOW),
+        (14, "mid-elbow-callout", "Mid elbow callout", "Mid elbow callout", 12, (14.14, 0.0), MID_ELBOW_TEXT),
+        (15, "box-callout", "Box callout", "Box  callout", 18, (28.28, 0.0), BOX_CALLOUT),
+        (16, "oval-callout", "Oval callout", "Oval  callout", 17, (28.28, 0.0), OVAL_CALLOUT),
+        (17, "annotation", "Annotation", "Annotation", 13, (21.21, 0.0), ANNOTATION),
+        (18, "line-with-text", "Line with text", "Line with text", 19, (40.0, 23.14), LINE_WITH_TEXT),
+        (19, "partial-bracket-text", "Partial bracket text", "Partial bracket text", 20, (40.0, 23.14), PARTIAL_BRACKET),
+        (20, "full-bracket-text", "Full bracket text", "Full bracket text", 21, (40.0, 23.14), FULL_BRACKET),
+        (21, "braces-with-text", "Braces with text", "Braces with text", 16, (40.0, 24.39), BRACES),
+        (22, "side-bracket", "Side bracket", "Side bracket", 22, (20.0, 10.0), SIDE_BRACKET),
+        (23, "side-brace", "Side brace", "Side brace", 23, (20.0, 5.0), SIDE_BRACE),
+        (24, "side-parenthesis", "Side parenthesis", "Side parenthesis", 24, (20.0, 5.0), SIDE_PARENTHESIS),
+        (25, "yellow-note", "Yellow note", "Yellow note", 26, (40.0, 40.0), YELLOW_NOTE),
+        (26, "file", "File", "File", 25, (40.0, 25.0), FILE),
+        (27, "tag", "Tag", "Tag", 27, (15.0, 25.0), TAG),
+        (28, "2d-word-balloon", "2-D word balloon", "2-D word balloon", 28, (30.0, 25.0), WORD_BALLOON),
+        (29, "balloon-horizontal", "Balloon horizontal", "Balloon horizontal", 29, (21.21, 0.0), BALLOON_HORIZONTAL),
+        (30, "balloon-vertical", "Balloon vertical", "Balloon vertical", 30, (21.21, 0.0), BALLOON_VERTICAL),
+        (31, "angled-stamp", "Angled stamp", "Angled stamp", 31, (34.87, 18.06), ANGLED_STAMP),
+        (32, "rounded-stamp", "Rounded stamp", "Rounded stamp", 32, (34.87, 18.06), ROUNDED_STAMP),
+        (33, "blunt-starburst", "Blunt starburst", "Blunt starburst", 33, (50.0, 40.0), BLUNT_BURST),
+        (34, "sharp-starburst", "Sharp starburst", "Sharp starburst", 34, (50.0, 40.0), SHARP_BURST),
+        (35, "automatic-dimension", "Automatic dimension", "Automatic dimension", 35, (20.0, 0.0), DIMENSION_LINE),
+        (36, "custom-callout-1", "Custom callout 1", "Custom callout 1", 36, (25.0, 7.4), CUSTOM_1),
+        (37, "custom-callout-2", "Custom callout 2", "Custom callout 2", 37, (19.0, 19.0), CUSTOM_2),
+        (38, "custom-callout-3", "Custom callout 3", "Custom callout 3", 38, (25.4, 19.05), CUSTOM_3),
     ]
 );
+
 /// How the text meets the leader.
 #[derive(Clone, Copy)]
 enum Meets {
@@ -653,14 +659,14 @@ enum Meets {
     Under,
 }
 
+type F = super::plan::F;
+
 const fn upright(width: F, height: F, meets: Meets) -> Frame {
     match meets {
         Meets::Side => Frame::Upright { width, height, x: "Width*0.5", y: "IF(BeginX<=EndX,Height,0)" },
         Meets::Under => Frame::Upright { width, height, x: "IF(BeginY<=EndY,0,Width)", y: "Height*0.5" },
     }
 }
-
-type F = super::plan::F;
 
 const fn leader(vector: (f64, f64), meets: Meets, paths: &'static [Path]) -> Plan {
     Plan {
@@ -671,7 +677,7 @@ const fn leader(vector: (f64, f64), meets: Meets, paths: &'static [Path]) -> Pla
         locks: &["LockVtxEdit", "LockCalcWH", "LockRotate"],
         block: LEVEL,
         look: INK,
-        ..PLAIN
+        ..GLUING
     }
 }
 
@@ -772,4 +778,3 @@ const fn data_callout(width: F, height: F, paths: &'static [Path], block: Block,
         ..PLAIN
     }
 }
-

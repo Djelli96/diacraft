@@ -1,5 +1,21 @@
+//! Zero-width elements and kept fields in a paragraph written whole: the part of R10 that needs no bytes of the part.
+//!
+//! A bookmark, a reference mark (a point or a range's two ends), a soft page break and a field the model holds as plain text keep their bytes in the
+//! model, and when their paragraph is written whole the writer puts each back where R10 says. [`mark_name`] and [`field_name`] name the elements it
+//! places (a paragraph that holds any other, such as a change mark or an index mark, is refused in words where the writer cannot keep it);
+//! [`land`] and [`Mapping`] carry each over by the block's common prefix and suffix (items 3 and 4), and a link by a rule of its own (`links`);
+//! [`Spaces`] writes the characters round them (item 6).
 //!
 //! The work is linear: each block's text is compared once, front and back, and each element is mapped and placed once.
+pub(crate) mod links;
+mod mapping;
+mod spaces;
+
+use std::collections::HashMap;
+
+use diacraft_sort::SharedSort as _;
+pub(crate) use mapping::Mapping;
+pub(crate) use spaces::Spaces;
 
 /// The words of a refusal for the memory the elements of a retext would hold.
 pub(crate) const MEMORY_WORDS: &str = "memory for the zero-width elements of a retext";
@@ -65,7 +81,7 @@ const MODEL_FIELDS: [&str; 5] = ["date", "file-name", "page-count", "page-number
 /// The words of a block whose new side holds no paragraph and with no paragraph the plan keeps to take its elements.
 const WORDS_NOWHERE: &str = "a text edit that takes every paragraph out and keeps none, with a zero-width element in one of them";
 
-/// A zero-width element or a kept field of the file: where its element is, where it stood in its paragraph, and what it is.
+/// A zero-width element, a kept field or one end of a link of the file: where its element or its tag is, where it stood in its paragraph, and what it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Zero {
     /// The whole element, from its `<` to after its `>` (or its end tag): copied byte for byte wherever it is put.
@@ -89,6 +105,8 @@ pub(crate) struct Zero {
     /// around them, its start and end tags as the file had them, and `len` is their count (a field never loses its element in a save). `None` for
     /// every other element, which is written as its bytes.
     pub shown: Option<String>,
+    /// For the start tag or the end tag of a link, whose `bytes` are the tag's: which link it is of. `None` for every other element.
+    pub link: Option<links::LinkEnd>,
 }
 
 /// Where an element goes.
@@ -173,13 +191,23 @@ fn plain_field_text(shown: &str) -> bool {
         && !shown.chars().any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}')
 }
 
+/// Carries the elements of the old paragraphs of one block over to where the new text has them (R10 item 3 and 4), adding them to `landed` in the
+/// order they stood in, and the names of the fields whose characters changed (written as the new characters, without the element) to `plain`. `steps`
+/// counts the characters compared. `Err` in words for what is not placed.
+///
+/// An element's offset in the model's text (as the reader counts) goes to the paragraph the new text has there, or, when the new side holds no
+/// paragraph, to the start of the next paragraph the plan keeps, or the end of the last; a field is kept when its characters lie wholly in the prefix
+/// or the suffix. **A field the model holds as a field** (a `fld`: a page number, a page count, a file name, a date or a time that is not fixed)
+/// whose characters a refresh changed keeps its element, written again around the new characters: the changed fields of a block and the model's
+/// fields no kept field lands on are paired in order when there are as many of each, and anything else is R10 item 4's plain text and note.
+/// Gives how many links are left out because their words are nowhere in the new text ([`links::land_links`]).
 pub(crate) fn land(
     block: &Block<'_>,
     anchors: &HashMap<usize, Vec<Zero>>,
     steps: &mut u64,
     landed: &mut Vec<Landed>,
     plain: &mut Vec<&'static str>,
-) -> Result<(), &'static str> {
+) -> Result<usize, &'static str> {
     let old: Vec<&str> = block.old.iter().map(|(_, s)| *s).collect();
     let new: Vec<&str> = block.new.iter().map(|(_, s)| *s).collect();
     let map = Mapping::of(&old, &new);
@@ -197,14 +225,24 @@ pub(crate) fn land(
     };
     let (old_at, new_at) = (starts(&old)?, starts(&new)?);
     let paired = pair_refreshed(block, anchors, &map, (&old_at, &new_at), steps)?;
+    land_block(block, anchors, &map, (&old_at, &new_at), &paired, steps, (&mut *landed, plain))?;
+    links::land_links(block, anchors, steps, landed)
+}
+
+/// Carries the elements of one block's old paragraphs over to the new side, in the order they stood in, but for the ends of links.
+fn land_block(
     block: &Block<'_>,
     anchors: &HashMap<usize, Vec<Zero>>,
     map: &Mapping,
     (old_at, new_at): (&[Start], &[Start]),
+    paired: &Option<Vec<(usize, FieldAt)>>,
+    steps: &mut u64,
+    (landed, plain): (&mut Vec<Landed>, &mut Vec<&'static str>),
+) -> Result<(), &'static str> {
     let mut changed = 0usize;
     for ((index, _), (start, len)) in block.old.iter().zip(old_at) {
         let Some(zeros) = anchors.get(index) else { continue };
-        for z in zeros {
+        for z in zeros.iter().filter(|z| z.link.is_none()) {
             *steps = steps.saturating_add(1);
             let x = start.saturating_add(z.at.min(*len));
             let y = if z.field.is_some() && z.len > 0 {
@@ -265,6 +303,10 @@ pub(crate) fn land(
 /// ([`MODEL_FIELDS`]) and shows characters a field can hold as text ([`plain_field_text`]): that is a refresh, which changes a field's characters and nothing
 /// around it. Anything else (a field taken out, another put in, a retyped fixed field) is written as R10 item 4 says.
 fn pair_refreshed(
+    block: &Block<'_>,
+    anchors: &HashMap<usize, Vec<Zero>>,
+    map: &Mapping,
+    (old_at, new_at): (&[Start], &[Start]),
     steps: &mut u64,
 ) -> Result<Option<Vec<(usize, FieldAt)>>, &'static str> {
     if block.new_fields.iter().all(|f| f.is_empty()) {
@@ -272,6 +314,9 @@ fn pair_refreshed(
     }
     // Where each kept field lands in the new text, and whether every changed field is of a kind the model holds.
     let mut kept_at: Vec<usize> = Vec::new();
+    let mut changed = 0usize;
+    for ((index, _), (start, len)) in block.old.iter().zip(old_at) {
+        let Some(zeros) = anchors.get(index) else { continue };
         for z in zeros.iter().filter(|z| z.field.is_some() && z.len > 0) {
             *steps = steps.saturating_add(1);
             let x = start.saturating_add(z.at.min(*len));
@@ -311,6 +356,7 @@ fn pair_refreshed(
 /// that does not lie within the paragraph (`total`), if there is one.
 pub(crate) fn arrange(zeros: &mut [Zero], total: usize) -> Option<usize> {
     zeros.shared_sort_by_key(|z| (z.at, z.seq));
+    links::order_ends(zeros);
     let mut floor = 0usize;
     let mut past = None;
     for z in zeros.iter_mut() {
@@ -323,3 +369,6 @@ pub(crate) fn arrange(zeros: &mut [Zero], total: usize) -> Option<usize> {
     past
 }
 
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/odg/src/write/paragraphs/zero/tests.rs"]
+mod tests;

@@ -10,6 +10,7 @@ use diacraft_doc::{Cell, CellAddr, RowKey, Section, Shape, ShapeList, ShapeType,
 
 use super::Icon;
 use crate::iconset::{FilledIcon, IconForm, IconLabel, IconPath, IconSeg, LabelAnchor};
+use crate::stencil::build::put_cell;
 use crate::stencil::{MASTER_SHAPE_ID, flagged_section, length, number_text, plain, put, row};
 
 /// The most sections of one form of a member: as many as the Shapes window draws of a shape.
@@ -266,6 +267,7 @@ fn share(of: &str, f: f64) -> String {
 /// The block of a form's labels: where the lines stand, from the top line's letters to the bottom line's, as wide as the box; its words
 /// are the lines, top first, as far apart as the set sets them (control-plane's two lines are 0.82 of their size apart, where DiaCraft's own spacing
 /// of 1.2 would push the second out of the picture). `None` for a form with no label.
+#[expect(clippy::cast_precision_loss, reason = "a label holds at most four lines, so the count is at most three, exact in f64")]
 fn label_words(labels: &[IconLabel], fit: &Fit) -> Option<(Words, String)> {
     let mut lines: Vec<&IconLabel> = labels.iter().collect();
     lines.sort_by(|a, b| b.at.1.total_cmp(&a.at.1));
@@ -393,8 +395,7 @@ pub(super) fn finish(icon: &Icon, art: &FilledIcon, size: (f64, f64), shape: &mu
     put(cells, "Rounding", length(0.0));
     // The item is checked while the icon is labelled: a formula, which the item's effect leaves as it is.
     let checked = CellAddr::in_row("Actions", None, RowKey::name("Labelled"), "Checked");
-    let written = sheet.set_cell(&checked, Cell::with_formula("NOT(User.Unlabelled)", None).with_unit("BOOL"));
-    debug_assert!(written.is_ok(), "{written:?}");
+    put_cell(sheet, &checked, Cell::with_formula("NOT(User.Unlabelled)", None).with_unit("BOOL"));
     let members = vec![Arc::new(body(art, &fit)), Arc::new(drawing(icon, art, &fit))];
     // The members are the shape's whole list, made new with it; the group's own text stays empty, as typing goes to Drawing.
     *shape = Shape { kind: ShapeType::Group, children: ShapeList::from_vec(members), text: None, ..shape.clone() };

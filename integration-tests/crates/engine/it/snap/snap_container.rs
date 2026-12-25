@@ -3,7 +3,8 @@
 //! strip is 0.5 inch at the top and its margin 0.25 inch, so the room for members is from (2.25, 2.25) to (6.75, 5.25).
 
 use diacraft_doc::{Document, RowKey};
-use diacraft_engine::snap::reads::{counts, reset_counts};
+use diacraft_engine::snap::reads::counts;
+use diacraft_engine::snap::reads::seams::reset_counts;
 use diacraft_engine::snap::{Axis, Query, Rect, SnapMark, SnapPage, SnapSettings, Snapped, Subject, Target, Use, snap};
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 

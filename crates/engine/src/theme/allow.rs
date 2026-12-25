@@ -1,16 +1,12 @@
-//! Allow Themes: the Quick Styles menu's check item, which keeps a theme off the shapes selected.
+//! Allow Themes (`docs/commands/themes.md`): the Quick Styles menu's check item, which
+//! keeps a theme off the shapes selected.
 //!
-//! * **Clearing it** ([`set_allowed`] with `allow` false) **pins** each shape named to the theme it shows and locks it, and writes nothing else, so that the shape looks as it did and a
-//!   later theme, variant or colour set leaves it (the planner of `apply.rs` passes over a shape whose matching lock is set). On the shape itself, as plain
-//!   values with no formula: **1** in the six locks ([`LOCKS`]: `LockThemeColors`, `LockThemeEffects`, `LockThemeConnectors`, `LockThemeFonts`, `LockThemeIndex` and `LockVariation`), and in the
-//!   seven cells that select a theme (`apply::SELECTORS`) **what the shape reads now** (the number its own cells and styles give, or, where those say "the page's" (65534), the nearest
-//!   enclosing group's, as `calc` reads them, else the page's; 0 where none says one). A shape that shows a custom colour set keeps the formula that names the set's master in its colour
-//!   scheme cell (ours: a bare 65535 names no master and would show the theme's own colours instead).
-//! * **Ticking it again** (`allow` true; the reference's gesture) takes the six locks and the seven numbers away from each shape that reads as cleared (any of the locks on), where they are
-//!   plain values, so the shape holds none of them and follows its page again; a shape with no lock on is left as it is. A lock that a formula holds stays and the shape is named in the
-//!   answer; one that a master or a style gives is answered with a 0 of the shape's own, because nothing of the shape's own can be taken away.
+//! Clearing it ([`set_allowed`] with `allow` false) pins each shape named to the theme it shows: 1 in the six [`LOCKS`], and in the seven cells that
+//! select a theme (`apply::SELECTORS`) the numbers the shape reads now, as plain values, so that a later theme, variant or colour set passes over it.
+//! Ticking it again takes those values away from each shape that reads as cleared, so that it follows its page again.
 //!
-//! One edit, so one undo step ("Allow Themes", `undo_label.rs`). A call that writes nothing is no step. Bounded by the number of shapes named (the command's `MAX_IDS`).
+//! One edit, so one undo step ("Allow Themes", `undo_label.rs`); a call that writes nothing is no step. Bounded by the number of shapes named (the
+//! command's `MAX_IDS`).
 
 use std::collections::HashSet;
 
@@ -18,13 +14,13 @@ use diacraft_calc::Since;
 use diacraft_doc::{Cell, CellAddr, CellEdit, CellWrite, Document, FormulaSlot, Resolver, ShapeRef, SheetRef, Value, WriteOrigin, WriteOutcome};
 
 use super::apply::{SELECTORS, locked, recalculate_page, selection_of};
-use super::custom::CUSTOM_SCHEME;
+use super::custom::{CUSTOM_SCHEME, keeps_a_set};
 use crate::draw::protection::{self, Lock};
 use crate::draw::worked::Worked;
-use crate::draw::{Problem, require_shape_ref};
+use crate::draw::{Problem, find_named, require_page};
 
 /// The six locks that clearing Allow Themes sets: the Protection dialog's theme boxes (From theme colors, effects, connectors, fonts and index) and `LockVariation`.
-pub const LOCKS: [&str; 6] = ["LockThemeColors", "LockThemeEffects", "LockThemeConnectors", "LockThemeFonts", "LockThemeIndex", "LockVariation"];
+const LOCKS: [&str; 6] = ["LockThemeColors", "LockThemeEffects", "LockThemeConnectors", "LockThemeFonts", "LockThemeIndex", "LockVariation"];
 
 /// The same six, as the Protection code names them, in the order of [`LOCKS`].
 const LOCK_KINDS: [Lock; 6] = [Lock::ThemeColors, Lock::ThemeEffects, Lock::ThemeConnectors, Lock::ThemeFonts, Lock::ThemeIndex, Lock::Variation];
@@ -35,7 +31,6 @@ const FOLLOW_PAGE: f64 = 65_534.0;
 /// The page's colour scheme cell and the formula a custom colour set puts in it.
 const COLOURS: &str = "ColorSchemeIndex";
 
-/// The writes that pin one shape: what it does not hold already of the six locks and the seven numbers. `page_formula` is the formula of the page's colour scheme cell, which names a custom set.
 /// What a call did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Allowed {
@@ -53,8 +48,8 @@ pub(super) struct Reading<'a> {
     page: [u32; 7],
 }
 
-/// A shape and the locks it is to turn off.
-type LocksOff = (u32, Vec<(Lock, bool)>);
+/// The locks to turn off, and the shapes that are to turn off just those.
+type LocksOff = (Vec<(Lock, bool)>, Vec<u32>);
 
 impl<'a> Reading<'a> {
     pub(super) fn new(doc: &'a Document, page: u32) -> Result<Reading<'a>, Problem> {
@@ -126,20 +121,24 @@ impl<'a> Reading<'a> {
     }
 }
 
-/// The shapes `ids` of page `page`, each once, with where it is. A shape that is not on the page is an error.
+/// The shapes `ids` of page `page`, each once, with where it is, found in one walk of the page. A shape that is not on the page is an error.
 pub(super) fn named_shapes(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<(u32, ShapeRef)>, Problem> {
+    require_page(doc, page)?;
+    let wanted: HashSet<u32> = ids.iter().copied().collect();
+    let found = find_named(doc, page, &wanted)?;
     let mut seen: HashSet<u32> = HashSet::with_capacity(ids.len());
     let mut shapes: Vec<(u32, ShapeRef)> = Vec::with_capacity(ids.len());
     for &id in ids {
         if seen.insert(id) {
-            shapes.push((id, require_shape_ref(doc, page, id)?));
+            let at = found.get(&id).cloned().ok_or_else(|| Problem::bad(format!("page {page} has no shape {id}")))?;
+            shapes.push((id, at));
         }
     }
     Ok(shapes)
 }
 
 /// Clears (`allow` false) or ticks (`allow` true) Allow Themes for the shapes `ids` of page `page`. A shape that is not on the page is an error and nothing changes.
-pub fn set_allowed(doc: &mut Document, page: u32, ids: &[u32], allow: bool) -> Result<Allowed, Problem> {
+pub(crate) fn set_allowed(doc: &mut Document, page: u32, ids: &[u32], allow: bool) -> Result<Allowed, Problem> {
     let shapes = named_shapes(doc, page, ids)?;
     if allow { tick(doc, page, &shapes) } else { clear(doc, page, &shapes) }
 }
@@ -160,6 +159,7 @@ pub fn themes_allowed(doc: &Document, page: u32, ids: &[u32]) -> bool {
 }
 
 /// A number as a whole number of a selector cell: 0 for one that is not.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the number is checked whole from 0 to u32::MAX")]
 fn whole(n: f64) -> u32 {
     if n.is_finite() && n >= 0.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX) { n as u32 } else { 0 }
 }
@@ -176,6 +176,9 @@ fn value_write(at: &ShapeRef, name: &str, number: u32) -> (SheetRef, CellWrite) 
     (SheetRef::Shape(at.clone()), CellWrite { addr: CellAddr::direct(name), edit, origin: WriteOrigin::Drawing })
 }
 
+/// The writes that pin one shape: what it does not hold already of the six locks and the seven numbers. `page_formula` is the formula of the page's
+/// colour scheme cell, which names a custom set: a shape that shows one keeps that formula in its colour scheme cell (ours: a bare 65535 names no
+/// master and would show the theme's own colours instead).
 fn pin_writes(doc: &Document, reading: &Reading<'_>, at: &ShapeRef, page_formula: Option<&str>) -> Vec<(SheetRef, CellWrite)> {
     let mut writes: Vec<(SheetRef, CellWrite)> = Vec::new();
     for lock in LOCKS {
@@ -240,8 +243,8 @@ fn clear(doc: &mut Document, page: u32, shapes: &[(u32, ShapeRef)]) -> Result<Al
     Ok(out)
 }
 
-/// Takes the six locks and the seven numbers away from each shape of `shapes` that is in `cleared`, where they are plain values (a formula is a person's own and stays). The shapes that
-/// lost one.
+/// Takes the six locks and the seven numbers away from each shape of `shapes` that is in `cleared`, where they are plain values or the formula that
+/// clearing wrote for a custom colour set (another formula is a person's own and stays). The shapes that lost one.
 fn take_away(doc: &mut Document, shapes: &[(u32, ShapeRef)], cleared: &HashSet<u32>) -> Result<HashSet<u32>, Problem> {
     let mut touched: HashSet<u32> = HashSet::new();
     for (id, at) in shapes.iter().filter(|(id, _)| cleared.contains(id)) {
@@ -249,7 +252,10 @@ fn take_away(doc: &mut Document, shapes: &[(u32, ShapeRef)], cleared: &HashSet<u
             .iter()
             .chain(SELECTORS.iter())
             .copied()
-            .filter(|name| doc.shape(at).and_then(|s| s.sheet.cell(name)).is_some_and(|c| c.formula == FormulaSlot::Absent))
+            .filter(|name| {
+                let cell = doc.shape(at).and_then(|s| s.sheet.cell(name));
+                cell.is_some_and(|c| c.formula == FormulaSlot::Absent || (*name == COLOURS && keeps_a_set(doc, c)))
+            })
             .collect();
         if gone.is_empty() {
             continue;
@@ -264,20 +270,25 @@ fn take_away(doc: &mut Document, shapes: &[(u32, ShapeRef)], cleared: &HashSet<u
 }
 
 /// For the shapes of `named` that still read as cleared once their own cells are gone: the locks that no cell of their own holds, which a master or a style gives and which the shape can
-/// only answer with a 0 of its own.
-fn inherited_locks(doc: &Document, page: u32, shapes: &[(u32, ShapeRef)], named: &[u32]) -> Result<Vec<LocksOff>, Problem> {
-    let read = protection::shape_locks(doc, page, named)?;
-    let mut out = Vec::new();
-    for shape in &read {
-        let Some((id, at)) = shapes.iter().find(|(id, _)| *id == shape.id) else { continue };
+/// only answer with a 0 of its own. The shapes that are to turn off the same locks come together, so that one write takes them all.
+fn inherited_locks(doc: &Document, page: u32, named: &[(u32, &ShapeRef)]) -> Result<Vec<LocksOff>, Problem> {
+    let ids: Vec<u32> = named.iter().map(|(id, _)| *id).collect();
+    // The answer is in the order asked and holds every shape asked for, so it is walked with `named`.
+    let read = protection::shape_locks(doc, page, &ids)?;
+    let mut out: Vec<LocksOff> = Vec::new();
+    for (shape, (id, at)) in read.iter().zip(named) {
         let change: Vec<(Lock, bool)> = LOCK_KINDS
             .iter()
             .zip(LOCKS)
             .filter(|(kind, name)| shape.is_on(**kind) && doc.shape(at).is_some_and(|s| s.sheet.cell(name).is_none()))
             .map(|(kind, _)| (*kind, false))
             .collect();
-        if !change.is_empty() {
-            out.push((*id, change));
+        if change.is_empty() {
+            continue;
+        }
+        match out.iter_mut().find(|(held, _)| *held == change) {
+            Some((_, group)) => group.push(*id),
+            None => out.push((change, vec![*id])),
         }
     }
     Ok(out)
@@ -291,14 +302,15 @@ fn tick(doc: &mut Document, page: u32, shapes: &[(u32, ShapeRef)]) -> Result<All
         return Ok(Allowed::default());
     }
     let before = Since::of(doc);
-    let named: Vec<u32> = ids.iter().copied().filter(|id| cleared.contains(id)).collect();
+    let named: Vec<(u32, &ShapeRef)> = shapes.iter().filter(|(id, _)| cleared.contains(id)).map(|(id, at)| (*id, at)).collect();
     let mut touched = take_away(doc, shapes, &cleared)?;
-    for (id, change) in inherited_locks(doc, page, shapes, &named)? {
-        if protection::protect(doc, page, &[id], &change)?.changed > 0 {
-            touched.insert(id);
-        }
+    for (change, group) in inherited_locks(doc, page, &named)? {
+        protection::protect(doc, page, &group, &change)?;
     }
+    // The plain lock values of these shapes are gone, so a shape that holds a plain 0 now had it written just above.
+    touched.extend(named.iter().filter(|(_, at)| LOCKS.iter().any(|name| holds_value(doc, at, name, 0))).map(|(id, _)| *id));
     // A lock that still reads on is one a formula holds (a guard): the shape is named in the answer.
+    let named: Vec<u32> = named.iter().map(|(id, _)| *id).collect();
     let kept = is_cleared(doc, page, &named)?.into_iter().filter(|(_, on)| *on).map(|(id, _)| id).collect();
     let out = Allowed { changed: touched.len(), kept };
     if out.changed > 0 {
@@ -308,6 +320,10 @@ fn tick(doc: &mut Document, page: u32, shapes: &[(u32, ShapeRef)]) -> Result<All
     Ok(out)
 }
 
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/engine/src/theme/allow/tests.rs"]
+mod tests;
+
 #[cfg(kani)]
-mod kani_proofs {
-}
+#[path = "../../../../kani-tests/crates/engine/src/theme/allow/kani_proofs.rs"]
+mod kani_proofs;

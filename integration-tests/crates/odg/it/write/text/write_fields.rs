@@ -7,9 +7,9 @@ use std::sync::Arc;
 use diacraft_doc::TextPart;
 use diacraft_odg::SaveNote;
 
-use crate::drawing::Drawing;
-use crate::write_core::{open, open_bytes, part, real, shape_mut};
-use crate::write_runs::{id_of, shape, the_shape};
+use crate::support::drawing::Drawing;
+use crate::write::plan::write_core::{open, open_bytes, part, real, shape_mut};
+use crate::write::text::write_runs::{id_of, shape, the_shape};
 
 const FIELDS: &str = r#"<text:p>page <text:page-number>3</text:page-number> of <text:page-count>9</text:page-count></text:p><text:p>second</text:p>"#;
 
@@ -18,7 +18,7 @@ fn drawing(inner: &str) -> Drawing {
 }
 
 /// The model's text with `from` in a run of characters replaced by `to`.
-fn retype(o: &mut crate::write_core::Open, from: &str, to: &str) {
+fn retype(o: &mut crate::write::plan::write_core::Open, from: &str, to: &str) {
     let id = id_of(&o.doc);
     let parts: Vec<TextPart> = the_shape(&o.doc)
         .text
@@ -81,7 +81,7 @@ fn a_file_name_field_survives_a_retext_of_its_shape() {
 }
 
 /// The model's text with the field of row `ix` showing `shown`, as a refresh of the fields leaves it.
-fn refreshed(o: &mut crate::write_core::Open, ix: u32, shown: &str) {
+fn refreshed(o: &mut crate::write::plan::write_core::Open, ix: u32, shown: &str) {
     let id = id_of(&o.doc);
     let parts: Vec<TextPart> = the_shape(&o.doc)
         .text
@@ -109,7 +109,7 @@ fn field_rows(d: &diacraft_doc::Document) -> Vec<(u32, String)> {
         .collect()
 }
 
-/// Fix 2: a field whose characters a refresh changed is still a field the model holds (a `fld` and its row), so the save writes its element again with the
+/// R2, fix 2: a field whose characters a refresh changed is still a field the model holds (a `fld` and its row), so the save writes its element again with the
 /// new characters, its attributes as the file had them, and says nothing: a field never loses its element in a save.
 #[test]
 fn a_field_a_refresh_changed_keeps_its_element_with_the_new_characters() {
@@ -157,4 +157,28 @@ fn a_refreshed_field_inside_a_span_is_written_with_escaped_characters() {
     assert!(xml.contains(r#"in <text:file-name>a&lt;b&amp;c.odg</text:file-name></text:span>"#), "{xml}");
     let back = open_bytes(saved.bytes.clone());
     assert_eq!(field_rows(&back.doc).iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>(), ["a<b&c.odg"]);
+}
+
+/// A paragraph break put into a paragraph that holds two fields, before the first and between them: the save writes two paragraphs, each field keeps its element in the one its characters are in, and
+/// the file read again holds the same fields.
+#[test]
+fn a_paragraph_that_holds_a_field_is_broken_in_two() {
+    let mut refused = Vec::new();
+    for (from, to) in [("page ", "pa\nge "), (" of ", " o\nf ")] {
+        let mut o = open(&drawing(FIELDS));
+        let rows = field_rows(&o.doc);
+        retype(&mut o, from, to);
+        let saved = match real(&o.doc, &o.bytes, &o.index) {
+            Ok(saved) => saved,
+            Err(e) => {
+                refused.push(format!("{to:?}: {e}"));
+                continue;
+            }
+        };
+        let xml = part(&saved.bytes, "content.xml");
+        assert!(xml.contains("<text:page-number>3</text:page-number>") && xml.contains("<text:page-count>9</text:page-count>"), "{to:?}: {xml}");
+        assert_eq!(xml.matches("<text:p>").count(), 3, "{to:?}: {xml}");
+        assert_eq!(field_rows(&open_bytes(saved.bytes.clone()).doc), rows, "{to:?}");
+    }
+    assert!(refused.is_empty(), "saves refused:\n{}", refused.join("\n"));
 }

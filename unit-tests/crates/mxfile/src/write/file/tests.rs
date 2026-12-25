@@ -1,3 +1,5 @@
+use super::*;
+use crate::write::Shape;
 
 #[test]
 fn the_selections_model_counts_its_own_four_elements_toward_the_caps() {
@@ -15,7 +17,7 @@ fn the_selections_model_counts_its_own_four_elements_toward_the_caps() {
         visible: true,
     };
     let cells = [cell];
-    let model = |limits: &FileLimits| Out::new(limits).cells_model(&cells);
+    let model = |limits: &FileLimits| Out::new(limits).cells_model(&cells, 1.0);
     // The model, its root, the root cell and the layer, then the cell and its geometry.
     let elements = |max_page_elements| FileLimits { max_page_elements, ..FileLimits::default() };
     assert_eq!(model(&elements(5)), Err(FileWriteError::TooManyElements { page: String::new(), cap: 5 }));

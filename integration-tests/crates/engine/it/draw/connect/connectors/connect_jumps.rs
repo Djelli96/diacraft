@@ -8,14 +8,29 @@ use diacraft_engine::Session;
 use diacraft_engine::draw::{JumpChange, line_jump_settings};
 use serde_json::json;
 
-use crate::edit::{doc, drop_shape, id_of};
+use crate::draw::shapes::edit::{doc, drop_shape, id_of};
 use crate::{blank_session, check_session, run, snapshot};
 
 const CHORD: f64 = 0.125 * 2.0 / 3.0;
 const HALF: f64 = CHORD / 2.0;
 
+/// A small generator with a fixed seed, so that every run makes the same drawing and the same edits.
+pub(crate) struct Dice(pub(crate) u64);
+
 /// One row of a route: its type, `X`, `Y`, the number in `A` (an arc's bow), and the text of `A` (a polyline's constructor).
 type Row = (String, f64, f64, Option<f64>, Option<String>);
+
+impl Dice {
+    pub(crate) fn roll(&mut self, sides: u32) -> u32 {
+        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        u32::try_from((self.0 >> 33) % u64::from(sides)).unwrap()
+    }
+
+    /// A point on a grid of half inches.
+    fn point(&mut self) -> (f64, f64) {
+        (1.0 + f64::from(self.roll(14)) * 0.5, 1.0 + f64::from(self.roll(12)) * 0.5)
+    }
+}
 
 fn rows(d: &Document, id: u32) -> Vec<Row> {
     let sheet = SheetRef::Shape(d.find_shape(Owner::Page(1), id).unwrap());
@@ -260,7 +275,7 @@ fn moving_a_shape_rebuilds_the_jumps_of_the_connectors_it_moves_and_of_those_the
     assert_eq!(check_session(&s), Ok(()));
 }
 
-/// For a drawing that is a `.vsdx`'s (class F2): a connector the rebuild reaches because its legs cross the old or the new route
+/// For a drawing that is a `.vsdx`'s: a connector the rebuild reaches because its legs cross the old or the new route
 /// of one that was routed, and which has no hop and needs none, keeps the rows it has, however they are written. Here the upright connector's end is written a
 /// ten-millionth of an inch off the line (a route a file made, which a rebuild would write back level), and a move of a shape that the level connector is glued
 /// to leaves the upright one, which the level one still crosses, as it was: in the session, and in the `.vsdx` saved and opened again.
@@ -291,7 +306,7 @@ fn a_neighbour_a_rebuild_reaches_that_has_no_hop_and_needs_none_keeps_its_rows_i
     assert!(held(&s) == before, "The neighbour that needs no hop is as it was");
     assert_eq!(check_session(&s), Ok(()));
     // The same in a `.vsdx` saved and opened again.
-    let dir = crate::edit_foreign::Dir::new();
+    let dir = crate::draw::shapes::edit_foreign::Dir::new();
     let path = dir.path("kept.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
     let mut t = Session::isolated();
@@ -383,9 +398,35 @@ fn the_settings_are_one_undo_step_and_a_repeat_changes_nothing() {
 }
 
 #[test]
-fn a_page_with_more_connectors_than_the_cap_has_no_jumps_made_and_costs_no_more() {
-    // The cap counts the connectors that take part (`MAX_JUMP_PARTICIPANTS`); this only checks that the constant is what the module documents.
+fn a_hop_on_a_connector_that_an_edit_reaches_with_more_than_the_cap_goes_and_the_answer_says_so() {
     assert_eq!(diacraft_engine::draw::MAX_JUMP_PARTICIPANTS, 2_000);
+    let mut s = crossing();
+    assert!(kinds(doc(&s), 1).iter().any(|k| k == "ArcTo"), "the level connector jumps the upright one");
+    // 2,000 copies of the upright connector, close enough together that all of them cross the level one; then the level one is moved.
+    run(
+        &mut s,
+        "shape.array",
+        json!({"ids": [2], "rows": 1, "row_spacing": 0.0, "columns": 2001, "column_spacing": 0.001, "between": "centers", "match_rotation": false}),
+    );
+    let answer = run(&mut s, "shape.move", json!({"ids": [1], "dx": 0.0, "dy": 0.5}));
+    assert!(!kinds(doc(&s), 1).iter().any(|k| k == "ArcTo"), "the hop went: {:?}", rows(doc(&s), 1));
+    assert!(answer.to_string().contains("line jumps"), "{answer}");
+}
+
+/// A page of 2,028 connectors: the level one jumps the upright one, which is then moved well clear of every other line. The jump goes with it, or the answer says that the page's jumps were left.
+#[test]
+fn a_jump_does_not_stay_in_silence_where_no_line_crosses_on_a_page_of_more_connectors_than_the_cap() {
+    let jumps = |s: &Session, id: u32| kinds(doc(s), id).iter().any(|k| k == "ArcTo");
+    let mut s = crossing();
+    assert!(jumps(&s, 1), "the level connector jumps the upright one");
+    let apart = connect(&mut s, (2.0, 12.0), (3.0, 12.0));
+    run(
+        &mut s,
+        "shape.array",
+        json!({"ids": [apart], "rows": 45, "row_spacing": 2.0, "columns": 45, "column_spacing": 4.0, "between": "centers", "match_rotation": false}),
+    );
+    let answer = run(&mut s, "shape.move", json!({"ids": [2], "dx": 20.0, "dy": 0.0}));
+    assert!(!jumps(&s, 1) || answer.to_string().contains("jump"), "the jump stays where no line crosses, and the move says only {answer}");
 }
 
 #[test]
@@ -396,7 +437,7 @@ fn jumps_curves_and_a_hand_edited_route_are_saved_and_read_back_row_for_row() {
     let curve_ends = (connect(&mut s, (1.0, 8.0), (3.0, 9.5)), connect(&mut s, (4.0, 8.0), (9.0, 9.5)));
     run(&mut s, "connector.style", json!({"style": "curved", "ids": [curve_ends.0]}));
     run(&mut s, "connector.edit_path", json!({"id": curve_ends.1, "leg": 1, "to": 8.6}));
-    let dir = crate::edit_foreign::Dir::new();
+    let dir = crate::draw::shapes::edit_foreign::Dir::new();
     let path = dir.path("rows.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
     let mut t = Session::isolated();
@@ -414,4 +455,63 @@ fn jumps_curves_and_a_hand_edited_route_are_saved_and_read_back_row_for_row() {
     assert!(rows(doc(&t), 1).iter().any(|r| r.0 == "ArcTo"), "the jump came back");
     run(&mut t, "connector.style", json!({"style": "right_angle", "ids": [curve_ends.0]}));
     assert_eq!(check_session(&t), Ok(()));
+}
+
+/// Whether two connectors' rows are the same, the numbers to a millionth.
+fn alike(a: &[Row], b: &[Row]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(a, b)| a.0 == b.0 && near(a.1, b.1) && near(a.2, b.2) && near(a.3.unwrap_or(0.0), b.3.unwrap_or(0.0)) && a.4 == b.4)
+}
+
+/// One edit of the drawing of `s`: the connectors `wires` and the two boxes `boxes` moved, edited, restyled, reset, added to and taken from.
+fn one_edit(s: &mut Session, dice: &mut Dice, boxes: [u32; 2], wires: &mut Vec<u32>) -> String {
+    let wire = wires[usize::try_from(dice.roll(u32::try_from(wires.len()).unwrap())).unwrap()];
+    let (command, params) = match dice.roll(7) {
+        0 => ("shape.move", json!({"ids": [wire], "dx": f64::from(dice.roll(9)) * 0.5 - 2.0, "dy": f64::from(dice.roll(9)) * 0.5 - 2.0})),
+        1 => (
+            "shape.move",
+            json!({"ids": [boxes[usize::try_from(dice.roll(2)).unwrap()]], "dx": f64::from(dice.roll(5)) * 0.5 - 1.0, "dy": f64::from(dice.roll(5)) * 0.5 - 1.0}),
+        ),
+        2 => ("connector.edit_path", json!({"id": wire, "leg": 0, "to": dice.point().1})),
+        3 => ("connector.style", json!({"ids": [wire], "style": if dice.roll(2) == 0 { "straight" } else { "right_angle" }})),
+        4 => ("connector.reset", json!({"ids": [wire]})),
+        5 if wires.len() < 10 => {
+            let (from, to) = (dice.point(), dice.point());
+            ("connector.add", json!({"from": {"x": from.0, "y": from.1}, "to": {"x": to.0, "y": to.1}}))
+        }
+        _ if wires.len() > 3 => ("shape.delete", json!({"ids": [wire]})),
+        _ => ("shape.move", json!({"ids": [wire], "dx": 0.5, "dy": 0.5})),
+    };
+    // A command that the drawing refuses (a straight connector has no leg to move) changes nothing and is no matter.
+    let Ok(answer) = s.execute(command, &params) else { return format!("{command} {params} (refused)") };
+    match command {
+        "connector.add" => wires.push(id_of(&answer)),
+        "shape.delete" => wires.retain(|w| *w != wire),
+        _ => {}
+    }
+    format!("{command} {params}")
+}
+
+#[test]
+fn the_jumps_after_each_edit_are_those_a_rebuild_of_the_whole_page_makes() {
+    for seed in [7, 42, 1_000_003] {
+        let mut dice = Dice(seed);
+        let mut s = blank_session();
+        let boxes = [drop_shape(&mut s, "rectangle", 2.0, 2.0), drop_shape(&mut s, "rectangle", 7.0, 6.0)];
+        let mut wires = vec![id_of(&run(&mut s, "connector.add", json!({"from": {"id": boxes[0]}, "to": {"id": boxes[1]}})))];
+        for _ in 0..4 {
+            let (from, to) = (dice.point(), dice.point());
+            wires.push(connect(&mut s, from, to));
+        }
+        for step in 0..25 {
+            let edit = one_edit(&mut s, &mut dice, boxes, &mut wires);
+            let part: Vec<Vec<Row>> = wires.iter().map(|w| rows(doc(&s), *w)).collect();
+            run(&mut s, "connector.line_jumps", json!({"code": 0}));
+            run(&mut s, "connector.line_jumps", json!({"code": 1}));
+            for (wire, part) in wires.iter().zip(&part) {
+                let whole = rows(doc(&s), *wire);
+                assert!(alike(part, &whole), "seed {seed}, step {step}, {edit}: connector {wire} holds {part:?}, a whole rebuild makes {whole:?}");
+            }
+        }
+    }
 }

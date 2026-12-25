@@ -1,34 +1,36 @@
-//! The ShapeSheet window (SHEETWIN): the sections, rows and cells of a shape, a page, a master, a style or the document, each cell's formula and the value it works out to, side by side.
-//! The design is the ShapeSheet window's (5 for the window, 6 for the budgets, 10 for the names and the tokens) and the spec of the window is
-//! This is **, the sheet area, opening and reading**, and **, editing**.
+//! The ShapeSheet window: the sections, rows and cells of a shape, a page, a master, a style or the document, each cell's formula and the
+//! value it works out to, side by side.
 //!
-//! * [`SheetState`] is what the window remembers: the tabs (at most 32, each holding its object **by owner and `ID`, never by a path**), which one is on top, where the area docks, the
-//!   two view toggles, and whether the sheet has the focus. None of it is the drawing and none is saved.
-//! * `area.rs` docks the area **below** the drawing (45% of the middle band, 160 points at least, the drawing keeping 120), **beside** it, or **filling** the band; `tabs.rs` is its tab
-//!   strip; `bar.rs` is the formula bar under the ribbon; `grid.rs` paints the lines on view; `scroll.rs` is the list's own scroll; `cell.rs` is a cell's box; `cards.rs` is Show Sections;
-//!   `view.rs` is the cache of a tab (its outline and the cells of the lines last seen), `pairs.rs` lays a display group out as name and value pairs in columns, `edit.rs` is the
-//!   cell editor and what a commit does, and `keys.rs` is the keyboard.
-//! * The window reads through `diacraft_engine::sheetview`, on the session's document. **It edits only through the engine's `sheet.set_cell`**, one undo step each (a commit is the
-//!   formula bar's accept, Enter, Tab, an arrow in typing mode, a press on another cell or the paste of a formula): it holds its selection, its folds and its editor itself, and shows
-//!   the command's refusal in words and what `recalculated` says.
-//! * The window commands are `window.shapesheet` (opens a sheet), `window.sheetTab`, `window.sheetClose`, `window.sheetDock`, `window.sheetView`, `window.sheetSections`,
-//!   `window.sheetCollapse`, `window.sheetSelect` and `window.sheetEdit`: what a click does is what the command does.
+//! The window reads through `diacraft_engine::sheetview`, on the session's document, and writes only through the engine's commands: a
+//! cell by `sheet.set_cell`, rows and sections by `sheet.add_row`, `sheet.delete_row`, `sheet.add_section` and `sheet.delete_section`,
+//! one undo step each. It holds its tabs, folds, selection and editor itself ([`SheetState`]). What it does, its window commands
+//! (`window.shapesheet` and the `window.sheet*` ones) and what it costs are "The ShapeSheet window" of `docs/commands/sheet.md`. The
+//! parts: `area.rs` docks the area, `tabs.rs` is its tab strip, `bar.rs` the formula bar, `grid.rs` the lines on view, `scroll.rs` their
+//! scroll, `cell.rs` a cell's box, `pairs.rs` a display group's columns, `view.rs` a tab's cache, `edit.rs` the editor, `keys.rs` the
+//! keyboard, and `rows.rs` and `cards.rs` the rows and sections.
 
 mod area;
 mod bar;
 pub(crate) mod cards;
 mod cell;
+mod dock;
 mod edit;
 mod grid;
 mod keys;
+mod last;
 mod menu;
 mod pairs;
 mod rows;
 mod scroll;
+mod sheet_tab;
 mod tabs;
 mod view;
 
-use std::collections::{HashMap, HashSet};
+pub use dock::Dock;
+pub use last::Last;
+pub use sheet_tab::SheetTab;
+
+use std::collections::HashSet;
 
 use diacraft_engine::doc::{Owner, RowKey, row_number_to_ix};
 use diacraft_engine::sheetview::Place;
@@ -37,6 +39,7 @@ use egui::Rect;
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
+use crate::commands::{bad, flag, optional_text, optional_whole};
 use bar::BarText;
 use cell::Painted;
 use edit::EditState;
@@ -48,10 +51,8 @@ use view::{Sel, View};
 /// The id of the list's controls.
 pub(crate) const LIST_ID: &str = "sheet_list";
 
-/// The most tabs the sheet area holds: the 33rd Show reuses the tab used least recently (design 5.1).
-pub const MAX_TABS: usize = 32;
-
-/// Where the sheet area sits.
+/// The most tabs the sheet area holds: the 33rd Show reuses the tab used least recently.
+pub(crate) const MAX_TABS: usize = 32;
 
 /// The work the sheets did since the window began, as counts: a test holds a cost to these and never to a time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -75,9 +76,8 @@ pub struct Changed {
     pub cell: Option<String>,
 }
 
-/// What the last commit of the window came to: the command's answer, or its refusal in words.
-    fn json(&self) -> Value {
-/// What the window remembers of its ShapeSheet windows.
+/// What the window remembers of its ShapeSheet windows: the tabs (at most [`MAX_TABS`], each holding its object by owner and `ID`, never by a
+/// path), the one on top, the dock, the two view toggles and the focus. None of it is the drawing, and none of it is saved.
 pub struct SheetState {
     pub(crate) tabs: Vec<SheetTab>,
     pub(crate) active: usize,
@@ -119,9 +119,6 @@ pub struct SheetState {
 
 /// What the bar was last worked out for: the drawing's generation and revision, the arrangement of the tab and the selection.
 type BarKey = (u64, u64, u64, Option<Sel>);
-
-/// One sheet of the area.
-    fn new(place: Place, used: u64) -> SheetTab {
 
 impl SheetState {
     /// Opens the sheet of `place`, or brings its tab forward: no two tabs show one sheet. With 32 tabs open the least recently used takes its place. The sheet has the focus.
@@ -177,7 +174,7 @@ impl SheetState {
     }
 
     /// A drawing replaced the open one: its sheets are not the new drawing's.
-    pub fn forget_drawing(&mut self) {
+    pub(crate) fn forget_drawing(&mut self) {
         self.tabs.clear();
         self.active = 0;
         self.focus = false;
@@ -269,7 +266,7 @@ impl DiacraftApp {
     }
 
     /// Whether the ShapeSheet Design tab shows: a sheet is open and has the focus.
-    pub fn sheet_tab_shown(&self) -> bool {
+    pub(crate) fn sheet_tab_shown(&self) -> bool {
         !self.ui.sheet.tabs.is_empty() && self.ui.sheet.focus
     }
 
@@ -439,7 +436,7 @@ impl DiacraftApp {
                 Ok(())
             }
             "window.sheetDock" => {
-                let at = word(id, p, "at")?.ok_or_else(|| bad(id, "missing `at`"))?;
+                let at = optional_text(id, p, "at")?.ok_or_else(|| bad(id, "missing `at`"))?;
                 let dock = Dock::from_word(at).ok_or_else(|| bad(id, "`at` must be below, beside or fill"))?;
                 self.set_sheet_dock(dock);
                 Ok(())
@@ -502,14 +499,19 @@ impl DiacraftApp {
         }
     }
 
-    /// The sheet `window.shapesheet` opens for its params (design 5.1), by the engine's rules of naming a sheet (design 7.1).
+    /// The sheet `window.shapesheet` opens for its params, by the engine's rules of naming a sheet.
     fn sheet_place_for(&mut self, p: &Map<String, Value>) -> Result<Place> {
         const ID: &str = "window.shapesheet";
         let current = self.current_page();
         let Some(doc) = self.session.document() else { return Err(bad(ID, "no document open")) };
         let selected = self.ui.edit.selection().first().copied();
-        let (of, id, page, style, master) =
-            (word(ID, p, "of")?, whole(ID, p, "id")?, whole(ID, p, "page")?, whole(ID, p, "style")?, whole(ID, p, "master")?);
+        let (of, id, page, style, master) = (
+            optional_text(ID, p, "of")?,
+            optional_whole(ID, p, "id")?,
+            optional_whole(ID, p, "page")?,
+            optional_whole(ID, p, "style")?,
+            optional_whole(ID, p, "master")?,
+        );
         let mut asked = Map::new();
         let mut put = |key: &str, value: Option<u32>| {
             if let Some(v) = value {
@@ -592,7 +594,7 @@ impl DiacraftApp {
 
     fn sheet_collapse_command(&mut self, id: &str, p: &Map<String, Value>) -> Result<()> {
         self.sheet_prepare();
-        let name = word(id, p, "section")?.ok_or_else(|| bad(id, "missing `section`"))?;
+        let name = optional_text(id, p, "section")?.ok_or_else(|| bad(id, "missing `section`"))?;
         let open = flag(id, p, "open")?;
         let sheet = &mut self.ui.sheet;
         let active = sheet.active;
@@ -619,7 +621,8 @@ impl DiacraftApp {
     /// `window.sheetEdit`: drives the editor as a person would. With `text` it begins an edit on the selected cell (or puts the text in the one open), `commit` commits it (the
     /// selection stays) and `cancel` gives it up. What the command answered is in the window state's `sheet.last`: a refusal is an answer, with its words, and the edit stays open.
     fn sheet_edit_command(&mut self, id: &str, p: &Map<String, Value>) -> Result<()> {
-        let (text, commit, cancel) = (word(id, p, "text")?, flag(id, p, "commit")?.unwrap_or(false), flag(id, p, "cancel")?.unwrap_or(false));
+        let (text, commit, cancel) =
+            (optional_text(id, p, "text")?, flag(id, p, "commit")?.unwrap_or(false), flag(id, p, "cancel")?.unwrap_or(false));
         if commit && cancel {
             return Err(bad(id, "give commit or cancel, not both"));
         }
@@ -677,7 +680,7 @@ impl DiacraftApp {
             return Err(bad(id, "an edit is open: commit or cancel it first (window.sheetEdit with commit or cancel)"));
         }
         self.sheet_prepare();
-        let (cell, section, row) = (word(id, p, "cell")?, word(id, p, "section")?, p.get("row"));
+        let (cell, section, row) = (optional_text(id, p, "cell")?, optional_text(id, p, "section")?, p.get("row"));
         let sheet = &mut self.ui.sheet;
         let active = sheet.active;
         let Some(tab) = sheet.tabs.get_mut(active) else { return Err(bad(id, "no ShapeSheet is open")) };
@@ -725,40 +728,14 @@ impl Default for SheetState {
         }
     }
 }
+
 /// Whether the shortcut of the command `id` still runs while the sheet has the focus: files, the window's own commands and views, and undo and redo (the drawing's, whatever made
 /// the step). The commands that change the drawing wait: the sheet's keys are its own.
 pub(crate) fn shortcut_allowed(id: &str) -> bool {
     matches!(id, "edit.undo" | "edit.redo") || ["file.", "view.", "window.", "app.", "tool."].iter().any(|prefix| id.starts_with(prefix))
 }
 
-fn bad(cmd: &str, msg: impl Into<String>) -> EngineError {
-    EngineError::BadParams { cmd: cmd.to_owned(), msg: msg.into() }
-}
-
-fn whole(cmd: &str, p: &Map<String, Value>, key: &str) -> Result<Option<u32>> {
-    match p.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(v) => v.as_u64().and_then(|n| u32::try_from(n).ok()).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a whole number"))),
-    }
-}
-
-fn word<'a>(cmd: &str, p: &'a Map<String, Value>, key: &str) -> Result<Option<&'a str>> {
-    match p.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::String(s)) => Ok(Some(s)),
-        Some(_) => Err(bad(cmd, format!("`{key}` must be text"))),
-    }
-}
-
-fn flag(cmd: &str, p: &Map<String, Value>, key: &str) -> Result<Option<bool>> {
-    match p.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::Bool(b)) => Ok(Some(*b)),
-        Some(_) => Err(bad(cmd, format!("`{key}` must be true or false"))),
-    }
-}
-
-/// The params that name `place` in the engine's `sheet.*` commands (design 7.1).
+/// The params that name `place` in the engine's `sheet.*` commands.
 fn place_params(place: &Place) -> Value {
     match place {
         Place::Shape { owner: Owner::Page(page), id } => json!({"id": id, "page": page}),
@@ -906,5 +883,5 @@ fn select_target(id: &str, view: &View, cell: Option<&str>, section: Option<&str
 }
 
 #[cfg(test)]
-mod tests {
-}
+#[path = "../../../unit-tests/crates/ui-egui/src/sheet/tests.rs"]
+mod tests;

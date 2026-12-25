@@ -46,7 +46,9 @@ impl Capture {
         }
         let state = State { ledger: Ledger(ids), content_stamp: None };
         let options = WriteOptions { kind: Kind::Drawing, written_by: WRITER.to_owned(), preview: None, limits };
-        let made = diacraft_native::write(&self.doc, &state, None, &options).map_err(|why| why.to_string())?;
+        // The copy holds what a save holds: no document of a deleted shape and no picture of the drawing as it was before.
+        let less = crate::across::let_go::for_native(&self.doc, || true);
+        let made = diacraft_native::write(less.as_ref().unwrap_or(&self.doc), &state, None, &options).map_err(|why| why.to_string())?;
         let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|why| why.to_string())?;
         file.write_all(&made.bytes).and_then(|()| file.sync_all()).map_err(|why| why.to_string())
     }
@@ -64,4 +66,5 @@ pub fn read(path: &Path) -> Result<Recovered, String> {
 }
 
 #[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/io/disk/recovery/tests.rs"]
 mod tests;

@@ -1,19 +1,39 @@
-//! The user's path to the refusal the `odg_write` fuzz target found with the six bytes `0a 0a 50 50 54 54`. A group of an `.odg` with no name, whose data is what its
-//! markup gives it (its own graphic style and a glue point of its own), is moved in the window and saved, and the save after it was refused in words that tell the person to name the
-//! group, though the person never gave the group any data: the saved file reads back with cells a few units in the last place from the session's, and the writer took the difference
-//! for data given to a group it cannot key.
+//! A group of an `.odg` with no name, whose data is what its markup gives it (its own graphic style and a glue point of its own), is moved in the
+//! window and saved, and the save after it is written too: the saved file reads back with cells a few units in the last place from the session's, and
+//! the writer does not take the difference for data given to a group it cannot key.
 
 use serde_json::json;
 
-use crate::odg_build::{Dir, Drawing, open_drawing, read_back};
-use crate::odg_file::{save, shift};
+use crate::io::formats::odgfile::odg_file::{save, shift};
 use crate::run;
+use crate::support::odg_build::{Dir, Drawing, open_bytes_in, open_drawing, read_back};
 
 /// The page the fuzz target's seed shapes give: a rectangle, and a group with no name, no `draw:id`, its own style and its own glue point, holding two rectangles.
 fn with_a_group() -> Drawing {
     Drawing::new().page(concat!(
         r#"<draw:rect draw:style-name="gr1" draw:name="R" svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="2cm"/>"#,
         r#"<draw:g draw:style-name="gr1"><draw:glue-point draw:id="4" svg:x="1cm" svg:y="1cm"/>"#,
+        r#"<draw:rect draw:style-name="gr1" svg:x="1cm" svg:y="5cm" svg:width="2cm" svg:height="2cm"/>"#,
+        r#"<draw:rect draw:style-name="gr1" svg:x="4cm" svg:y="5cm" svg:width="2cm" svg:height="2cm"/></draw:g>"#
+    ))
+}
+
+/// The same group with an `xml:id` and a `draw:id` of its own, and the connector `C` glued to its glue point.
+fn with_a_glued_group() -> Drawing {
+    Drawing::new().page(concat!(
+        r#"<draw:rect draw:style-name="gr1" draw:name="R" svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="2cm"/>"#,
+        r#"<draw:g xml:id="g" draw:id="g" draw:style-name="gr1"><draw:glue-point draw:id="4" svg:x="1cm" svg:y="1cm"/>"#,
+        r#"<draw:rect draw:style-name="gr1" svg:x="1cm" svg:y="5cm" svg:width="2cm" svg:height="2cm"/>"#,
+        r#"<draw:rect draw:style-name="gr1" svg:x="4cm" svg:y="5cm" svg:width="2cm" svg:height="2cm"/></draw:g>"#,
+        r#"<draw:connector draw:style-name="gr1" draw:name="C" draw:type="line" draw:end-shape="g" draw:end-glue-point="4" svg:x1="1cm" svg:y1="1cm" svg:x2="6cm" svg:y2="5cm" svg:d="M 1000 1000 L 6000 5000" svg:viewBox="0 0 6001 5001"><text:p/></draw:connector>"#
+    ))
+}
+
+/// The same group with an `xml:id` and a `draw:id` of its own, and no connector.
+fn with_a_group_with_an_id() -> Drawing {
+    Drawing::new().page(concat!(
+        r#"<draw:rect draw:style-name="gr1" draw:name="R" svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="2cm"/>"#,
+        r#"<draw:g xml:id="g" draw:id="g" draw:style-name="gr1"><draw:glue-point draw:id="4" svg:x="1cm" svg:y="1cm"/>"#,
         r#"<draw:rect draw:style-name="gr1" svg:x="1cm" svg:y="5cm" svg:width="2cm" svg:height="2cm"/>"#,
         r#"<draw:rect draw:style-name="gr1" svg:x="4cm" svg:y="5cm" svg:width="2cm" svg:height="2cm"/></draw:g>"#
     ))
@@ -82,4 +102,51 @@ fn a_group_of_the_file_with_no_name_is_resized_and_moved_and_saved_after_each() 
         Ok(last) => assert_eq!(last["edited"], false, "a save with nothing changed is no edit: {last}"),
         Err(e) => panic!("the save with nothing changed was refused: {e}"),
     }
+}
+
+/// The id of the connector `C` of the first page.
+fn connector_id(s: &diacraft_engine::Session) -> u32 {
+    let doc = s.document().expect("a document");
+    doc.pages.get(0).and_then(|p| p.shapes.iter().find(|x| x.name_u.as_deref() == Some("C"))).map(|x| x.id).expect("the connector")
+}
+
+/// The group with an `xml:id` of its own and no name: its only connector is deleted, the save is made, and a save with nothing changed is no edit.
+#[test]
+fn a_group_with_an_id_and_no_name_is_saved_after_its_only_connector_is_deleted() {
+    let dir = Dir::new();
+    let mut s = open_drawing(&dir, &with_a_glued_group());
+    let connector = connector_id(&s);
+    run(&mut s, "shape.delete", json!({ "ids": [connector], "page": 0 }));
+    let first = match s.execute("file.save", &json!({})) {
+        Ok(saved) => saved,
+        Err(e) => panic!("the save after the connector was deleted was refused: {e}"),
+    };
+    assert_eq!(first["edited"], true, "{first}");
+    crate::io::formats::odgfile::odg_file::assert_clean(&first, "the save after the connector was deleted");
+    match s.execute("file.save", &json!({})) {
+        Ok(again) => assert_eq!(again["edited"], false, "a save with nothing changed is no edit: {again}"),
+        Err(e) => panic!("the save with nothing changed was refused: {e}"),
+    }
+}
+
+/// The group with an `xml:id` of its own and no name, with no connector: one is added to point 4 of it, the save is made and the file opened again has it glued to the group.
+#[test]
+fn a_connector_added_to_a_point_of_a_group_with_an_id_and_no_name_is_saved_glued() {
+    let dir = Dir::new();
+    let mut s = open_drawing(&dir, &with_a_group_with_an_id());
+    let group = group_id(&s);
+    run(&mut s, "connector.add", json!({ "from": { "x": 1.0, "y": 1.0 }, "to": { "id": group, "point": 4 } }));
+    match s.execute("file.save", &json!({})) {
+        Ok(saved) => assert_eq!(saved["edited"], true, "{saved}"),
+        Err(e) => panic!("the save after the connector was added was refused: {e}"),
+    }
+    let back = open_bytes_in(&dir, "b.odg", &dir.read("a.odg"));
+    let doc = back.document().expect("a document");
+    let page = doc.pages.get(0).expect("the page");
+    let group = page.shapes.iter().find(|x| !x.children.is_empty()).map(|x| x.id).expect("the group");
+    assert!(
+        page.connects.iter().any(|c| c.to_sheet == group && c.to_part == Some(104)),
+        "the connector is glued to point 4 of the group: {:?}",
+        page.connects.iter().map(|c| (c.from_sheet, c.to_sheet, c.to_part, c.from_cell.as_deref())).collect::<Vec<_>>()
+    );
 }

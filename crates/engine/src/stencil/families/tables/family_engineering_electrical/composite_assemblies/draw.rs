@@ -1,7 +1,7 @@
-//! Our own figures of the Composite Assemblies masters, written from the words of each look in (M18) and the
+//! Our own figures of the Composite Assemblies masters, written from the words of each look (M18) and the
 //! points it records (`facts.rs`): amplifier triangles, the repeaters' and converters' squares, rectifiers, and the position and fire parts.
 
-use super::super::kit::{Cv, P, polar};
+use super::super::kit::{Cv, P, line_frame, polar};
 use super::super::parts;
 use crate::stencil::maths::SameMaths;
 
@@ -145,7 +145,7 @@ pub(in crate::stencil) fn bridge_rectifier(c: &mut Cv) {
     // Each side a diode pointing from the left-and-bottom corners toward the right-and-top ones.
     for (a, b) in [(d[3], d[2]), (d[0], d[1]), (d[3], d[0]), (d[2], d[1])] {
         let (from, to) = if a.1 > b.1 && a.0 < b.0 { (b, a) } else { (a, b) };
-        let f = c.line_frame(from, to);
+        let f = line_frame(from, to);
         let s = f.half * 0.35;
         c.fl(&f, &[(-f.half, 0.0), (-s, 0.0)]);
         c.fl(&f, &[(s, 0.0), (f.half, 0.0)]);

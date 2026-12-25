@@ -2,13 +2,34 @@
 //! a failed command puts another document back.
 
 use std::panic::AssertUnwindSafe;
+use std::sync::Arc;
 
 use serde_json::json;
 
-use super::build::{placeable, row_of_boxes};
-use super::{assert_same, plenty};
 use crate::Session;
-use crate::draw::route_scene::{InUse, KeptScenes, Reads, Scene, with_scene};
+use crate::draw::route_scene::tests::build::{self, placeable, row_of_boxes};
+use crate::draw::route_scene::tests::{assert_same, plenty};
+use crate::draw::route_scene::{KeptScenes, Reads, Scene, with_scene};
+use crate::threads::Replaced;
+
+use super::{CURRENT, Current, lock};
+
+impl KeptScenes {
+    /// How many scenes are kept.
+    pub(crate) fn len(&self) -> usize {
+        lock(&self.0).scenes.len()
+    }
+
+    /// The pages a scene is kept of, in order.
+    fn pages(&self) -> Vec<u32> {
+        lock(&self.0).scenes.keys().copied().collect()
+    }
+}
+
+/// Enters the scenes of `kept` on this thread, with no drawing that the edit began with: they are in use for as long as the guard lives.
+fn entered(kept: &KeptScenes) -> Replaced<Current> {
+    Replaced::enter(&CURRENT, Some((Arc::clone(&kept.0), None)))
+}
 
 fn put_right(doc: &diacraft_doc::Document, page: u32) -> crate::draw::route_scene::Changed {
     with_scene(page, |scene| scene.put_right(doc, page, &mut plenty()))
@@ -35,16 +56,16 @@ fn drop_box(s: &mut Session, x: f64, y: f64) -> u32 {
 /// An entry that ends restores what was there, so a call that runs a call is not left with none; with none entered a call makes a scene of its own.
 #[test]
 fn entering_inside_an_entry_gives_the_outer_one_back_and_no_entry_makes_a_scene_for_the_call() {
-    let doc = super::build::page(row_of_boxes(1, 6), Vec::new());
+    let doc = build::page(row_of_boxes(1, 6), Vec::new());
     let (outer, inner) = (KeptScenes::default(), KeptScenes::default());
     // Outside any entry: a scene for the call, kept by nobody.
     assert_eq!(put_right(&doc, 1).obstacles.len(), 6);
     assert_eq!(reads_of(1), Reads::default(), "the next call finds a scene that has read nothing");
-    let first = InUse::enter(&outer);
+    let first = entered(&outer);
     put_right(&doc, 1);
     assert_eq!((outer.len(), inner.len()), (1, 0));
     {
-        let _second = InUse::enter(&inner);
+        let _second = entered(&inner);
         put_right(&doc, 1);
         assert_eq!((outer.len(), inner.len()), (1, 1), "the inner entry's scenes are the ones used");
     }
@@ -183,9 +204,9 @@ fn a_command_that_failed_leaves_the_scene_the_drawings() {
 /// A call that panics while it holds a scene leaves it not trusted: the scenes are let go, and the next call makes its own.
 #[test]
 fn a_scene_a_panic_left_is_not_trusted() {
-    let doc = super::build::page(vec![placeable(1, (0.0, 0.0, 1.0, 1.0))], Vec::new());
+    let doc = build::page(vec![placeable(1, (0.0, 0.0, 1.0, 1.0))], Vec::new());
     let kept = KeptScenes::default();
-    let _in_use = InUse::enter(&kept);
+    let _in_use = entered(&kept);
     put_right(&doc, 1);
     assert_eq!(reads_of(1).whole, 1);
     let caught = std::panic::catch_unwind(AssertUnwindSafe(|| with_scene(1, |_| panic!("a bug in the middle of a put right"))));
@@ -197,9 +218,9 @@ fn a_scene_a_panic_left_is_not_trusted() {
 
 #[test]
 fn sync_does_not_read_a_scene_that_routing_never_used() {
-    let doc = super::build::page(row_of_boxes(1, 6), Vec::new());
+    let doc = build::page(row_of_boxes(1, 6), Vec::new());
     let kept = KeptScenes::default();
-    let _in_use = InUse::enter(&kept);
+    let _in_use = entered(&kept);
     // A round with no eligible connector visits the cache but does not refresh its scene.
     with_scene(1, |_| {});
     kept.sync(&doc);
@@ -215,18 +236,18 @@ fn sync_does_not_read_a_scene_that_routing_never_used() {
 #[test]
 fn scenes_over_the_cap_let_the_page_used_longest_ago_go() {
     let doc = {
-        let mut doc = super::build::page(row_of_boxes(1, 40), Vec::new());
+        let mut doc = build::page(row_of_boxes(1, 40), Vec::new());
         for id in [2, 3] {
             let mut page = (**doc.pages.get(0).unwrap()).clone();
             page.id = id;
-            doc.pages.push(std::sync::Arc::new(page));
+            doc.pages.push(Arc::new(page));
         }
         doc
     };
     let one = Scene::read(&doc, 1, &mut plenty()).held_bytes();
     assert!(one > 0);
     let kept = KeptScenes::with_cap(one * 5 / 2);
-    let _in_use = InUse::enter(&kept);
+    let _in_use = entered(&kept);
     for page in [1, 2, 3] {
         put_right(&doc, page);
     }
@@ -237,7 +258,7 @@ fn scenes_over_the_cap_let_the_page_used_longest_ago_go() {
     assert_eq!(kept.pages(), vec![1, 2], "page 3 is the one used longest ago now");
     // One scene alone over the cap is kept all the same: it is the one in use.
     let tiny = KeptScenes::with_cap(1);
-    let _again = InUse::enter(&tiny);
+    let _again = entered(&tiny);
     put_right(&doc, 1);
     assert_eq!(tiny.pages(), vec![1]);
     assert!(tiny.held_bytes() > 1);
@@ -246,9 +267,9 @@ fn scenes_over_the_cap_let_the_page_used_longest_ago_go() {
 /// A call inside a call finds the scenes held and is given a scene of its own, rather than waiting for itself.
 #[test]
 fn a_call_inside_a_call_gets_a_scene_of_its_own() {
-    let doc = super::build::page(row_of_boxes(1, 4), Vec::new());
+    let doc = build::page(row_of_boxes(1, 4), Vec::new());
     let kept = KeptScenes::default();
-    let _in_use = InUse::enter(&kept);
+    let _in_use = entered(&kept);
     let inner = with_scene(1, |outer| {
         outer.put_right(&doc, 1, &mut plenty());
         with_scene(1, |inner| {

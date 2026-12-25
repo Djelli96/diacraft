@@ -1,4 +1,4 @@
-//! The pages a commit reaches (the last of gap F40): **the commits a group's refit and the placing of a glued end make route the connectors of the pages they reach**, as the commit of
+//! The pages a commit reaches: **the commits a group's refit and the placing of a glued end make route the connectors of the pages they reach**, as the commit of
 //! any other command does (`settle::commit`), and **the fields in the text of a reached page show what they read**, as those of the edited page do.
 //!
 //! Each case is held to what no change may break (`page_readers::exact`): a full evaluation changes no cell after the command, undo and redo give the drawing back exactly (the document compared
@@ -12,9 +12,9 @@ use diacraft_engine::Session;
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, ShapeBuilder};
 use serde_json::{Value, json};
 
-use crate::odg_build::{Dir, Drawing, id_of as odg_id_of, open_drawing};
-use crate::page_readers::{counted, exact, timed_twin, value};
-use crate::sheet_cross_pages::{settled, sheet_of};
+use crate::draw::page::page_readers::{counted, exact, timed_twin, value};
+use crate::sheetview::sheet_cross_pages::{settled, sheet_of};
+use crate::support::odg_build::{Dir, Drawing, id_of as odg_id_of, open_drawing};
 use crate::{blank_session, check_session, run};
 
 // ---- a write to a sheet no page holds -----------------------------------------------------------------------------------------------------------
@@ -22,6 +22,10 @@ use crate::{blank_session, check_session, run};
 /// A master (`METER`: an `ID` the new drawing's own masters do not have) holds a shape 5 of width 1. Page "Two" (2) holds two rectangles and a connector glued from the first to the second, and, with `reads`, the first rectangle's `PinX` reads the width
 /// of the master's shape by the master's name (`Masters[Meter]!`): it is where it was dropped (2), and no page holds an instance of the master. → the session, the first rectangle, the connector.
 const METER: u32 = 900;
+
+// ---- 256 pages, counted --------------------------------------------------------------------------------------------------------------------------
+
+const PAGES: u32 = 256;
 
 /// What the session of [`two_odg_pages`] holds: the ids of B, of C (page 1), of D and F (page 2) and the ids of the two pages.
 struct Odg {
@@ -110,23 +114,6 @@ fn two_odg_pages() -> Drawing {
     Drawing::new().page(&one).page(&two)
 }
 
-/// The sheet of a connector with the cells of its ends as plain places, no trigger and no cell of a connector the application routes. `exact` saves the drawing as a VSDX file, which gives
-/// an end glued to the whole of a shape the glue formulas and the trigger the application needs, and a connector of DiaCraft's the routable `ObjType` and `GlueType`, and the
-/// drawing of an `.odg` becomes what that file reads as: the session that was saved holds them and the one that was not holds none.
-fn plain_ends(sheet: &diacraft_doc::Sheet) -> diacraft_doc::Sheet {
-    let mut plain = sheet.clone();
-    for name in ["BeginX", "BeginY", "EndX", "EndY"] {
-        if let Some(cell) = plain.cells.get_mut(name) {
-            cell.formula = diacraft_doc::FormulaSlot::Absent;
-            cell.unit = None;
-        }
-    }
-    for name in ["BegTrigger", "EndTrigger", "ObjType", "GlueType"] {
-        plain.cells.remove(name);
-    }
-    plain
-}
-
 /// The number a cell of a shape holds, in inches (the internal unit): `sheet.cell` shows it in the unit the page shows, centimetres for a page of an `.odg`.
 fn inches(s: &Session, page: u32, id: u32, cell: &str) -> f64 {
     let doc = s.document().unwrap();
@@ -179,11 +166,11 @@ fn placing_a_glued_end_routes_the_connectors_of_the_page_that_reads_it() {
         );
     });
     let pin = inches(&through.s, p2, through.d, "PinX");
-    run(&mut direct.s, "sheet.set_cell", json!({"page": p2, "id": direct.d, "cell": "PinX", "formula": format!("{pin} in")}));
-    assert!(
-        plain_ends(&sheet_of(&through.s, p2, through.f)) == plain_ends(&sheet_of(&direct.s, p2, direct.f)),
-        "the connector of page 2 is where a direct move puts it, route and ends"
-    );
+    // `exact` saves the drawing as a VSDX file, and the drawing of an `.odg` becomes what that file reads as (the glue formulas, the trigger, the cells of a connector the application routes, the
+    // whole of a text block): both drawings are saved so, and are compared whole.
+    exact(&mut direct.s, "sheet.set_cell", json!({"page": p2, "id": direct.d, "cell": "PinX", "formula": format!("{pin} in")}), |_| {});
+    let (of_through, of_direct) = (sheet_of(&through.s, p2, through.f), sheet_of(&direct.s, p2, direct.f));
+    assert_eq!(of_through, of_direct, "the connector of page 2 is where a direct move puts it, route and ends");
     assert_eq!(check_session(&through.s), Ok(()));
 }
 
@@ -299,10 +286,6 @@ fn a_field_in_the_text_of_a_page_another_page_reached_shows_what_it_reads() {
     assert_eq!(run(&mut s, "text.update_fields", json!({}))["updated"], json!(0), "no field is left that a refresh would change");
     assert_eq!(check_session(&s), Ok(()));
 }
-
-// ---- 256 pages, counted --------------------------------------------------------------------------------------------------------------------------
-
-const PAGES: u32 = 256;
 
 /// 256 pages, a field on each of the 255 after the first that shows the width of the rectangle on the first: a resize of it reaches every one of them in **one commit**, and the fields of
 /// every reached page are refreshed within the budget of a call (at most as many shapes as an edit's own refresh looks at), the others left to `text.update_fields`.

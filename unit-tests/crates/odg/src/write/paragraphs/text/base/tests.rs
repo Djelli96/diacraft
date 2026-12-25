@@ -1,3 +1,5 @@
+use super::*;
+use crate::write::paragraphs::text::tests::*;
 
 #[test]
 fn a_run_of_the_new_text_stands_where_the_head_and_the_tail_the_two_texts_share_put_it() {
@@ -70,3 +72,14 @@ fn a_run_is_found_by_the_place_it_stands_in_and_has_a_style_only_when_the_old_ru
     assert_eq!(base.run_at(0).map(|r| r.0), None);
 }
 
+/// The row is that of the old run at the place, whether or not that run has a style.
+#[test]
+fn the_row_of_a_run_is_the_one_its_place_had_in_the_old_text() {
+    let mut old = paragraph("abcd", &[(0, 2, "r0"), (2, 4, "")]);
+    old.runs.iter_mut().zip([3, 5]).for_each(|(run, row)| run.row = row);
+    let new = paragraph("abcd", &[(0, 4, "x")]);
+    let base = Base::new(&old, &new, &[]);
+    assert_eq!([0, 1, 2, 3].map(|at| base.row_at(at)), [Some(3), Some(3), Some(5), Some(5)]);
+    let (old, new) = (paragraph("", &[]), paragraph("ab", &[(0, 2, "r0")]));
+    assert_eq!(Base::new(&old, &new, &[]).row_at(0), None);
+}

@@ -1,7 +1,6 @@
-//! The store of built-in masters (point 4, of the stencils-on-demand design): through the tables it answers as before for every
+//! The store of built-in masters: through the tables it answers as before for every
 //! master and both units, through the files it answers as through the tables, the commands that make a built-in master read it there, and a file that cannot be used is words that
 //! change nothing.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -24,10 +23,10 @@ const UNITS: [Units; 2] = [Units::Us, Units::Metric];
 const SHARDS: usize = 4;
 
 /// A folder of this test's own, removed when it is dropped.
-struct Folder(PathBuf);
+pub(super) struct Folder(pub(super) PathBuf);
 
 impl Folder {
-    fn new(name: &str) -> Folder {
+    pub(super) fn new(name: &str) -> Folder {
         let dir = std::env::temp_dir().join(format!("stencil-store-{}-{name}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
@@ -218,6 +217,13 @@ fn held(s: &Session) -> Vec<String> {
     found
 }
 
+/// Where two texts first part, with the words around that place in each.
+fn first_difference(of_tables: &str, of_files: &str) -> String {
+    let at = of_tables.chars().zip(of_files.chars()).take_while(|(a, b)| a == b).count();
+    let around = |text: &str| text.chars().skip(at.saturating_sub(120)).take(240).collect::<String>();
+    format!("at character {at}\nby the tables: {}\nby the files:  {}", around(of_tables), around(of_files))
+}
+
 /// Runs `steps` on a new drawing of each units through the tables and through the files, and holds the two drawings to be the same, the files having been read.
 fn same_through_both(name: &str, stencils: &[&str], steps: &dyn Fn(&mut Session)) {
     let folder = Folder::with(name, stencils);
@@ -229,12 +235,16 @@ fn same_through_both(name: &str, stencils: &[&str], steps: &dyn Fn(&mut Session)
         let mut by_files = drawing(units);
         with_provider(&provider, || steps(&mut by_files));
         assert!(models_parsed() > before, "{units}: no file was read");
-        assert!(held(&by_tables) == held(&by_files), "{units}: the two drawings differ");
+        // The models are compared: a cell that a write adds stands last in a list read from a file and by its name in a list of ours, which says the same.
+        let [tables, files] = [&by_tables, &by_files].map(|s| s.document().unwrap());
+        let is_same = tables.masters == files.masters && tables.pages == files.pages;
+        assert!(is_same, "{units}: the two drawings differ {}", first_difference(&held(&by_tables).concat(), &held(&by_files).concat()));
         assert!(!by_tables.document().unwrap().masters.is_empty(), "{units}: the steps made no master");
     }
 }
 
 #[test]
+#[expect(clippy::cast_precision_loss, reason = "the test drops five masters, exact in f64")]
 fn a_drop_is_the_same_through_the_files() {
     same_through_both("drop", &["uml-class", "arrows", "orgchart"], &|s| {
         for (k, master) in ["uml-class.composition", "uml-class.class", "arrows.simple", "arrows.four-way", "orgchart.manager"].iter().enumerate() {
@@ -256,6 +266,47 @@ fn change_shape_and_autoconnect_are_the_same_through_the_files() {
         let now = changed["changed"][0].as_u64().unwrap_or_else(|| panic!("nothing changed: {changed}"));
         run(s, "connector.autoconnect", json!({ "from": now, "direction": "right", "master": "arrows.four-way" }));
     });
+}
+
+/// A one-dimensional figure changed to another one is that figure: as thick as a drop of it, and with its members. Catches a change that takes every one-dimensional shape for a plain
+/// connector, which has no height and keeps the parts it had.
+#[test]
+fn a_thick_line_changed_to_another_is_as_thick_as_a_drop_of_it_and_has_its_members() {
+    let mut wrong = Vec::new();
+    for (from, to) in [("transportation-shapes.smart-road-1", "transportation-shapes.smart-road-2"), ("blocks.1d-single", "blocks.1d-double")] {
+        let mut s = drawing("us");
+        let made = id_of(&dropped(&mut s, to, 2.0));
+        let old = id_of(&dropped(&mut s, from, 5.0));
+        let changed = run(&mut s, "shape.change", json!({ "ids": [old], "master": to }));
+        let now = changed["changed"][0].as_u64().unwrap_or_else(|| panic!("nothing changed: {changed}"));
+        let [want, got] = [made, now].map(|id| {
+            let height = run(&mut s, "sheet.cell", json!({ "id": id, "cell": "Height" }))["shown"].to_string();
+            let page = s.document().unwrap().pages.get(0).unwrap();
+            (height, page.shapes.iter().find(|shape| u64::from(shape.id) == id).unwrap().children.len())
+        });
+        if got != want {
+            wrong.push(format!("{from} changed to {to}: height and members {got:?}, and a drop of it has {want:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A connector the connector tool drew, changed to a figure drawn along a line, is that figure too. Catches a change that leaves the connector's own thickness, type and route on the new
+/// figure.
+#[test]
+fn a_connector_changed_to_a_thick_line_is_as_thick_as_a_drop_of_it_and_has_its_members() {
+    let to = "transportation-shapes.smart-road-1";
+    let mut s = drawing("us");
+    let made = id_of(&dropped(&mut s, to, 2.0));
+    let old = id_of(&run(&mut s, "connector.add", json!({ "from": { "x": 1.0, "y": 5.0 }, "to": { "x": 4.0, "y": 5.0 } })));
+    let changed = run(&mut s, "shape.change", json!({ "ids": [old], "master": to }));
+    let now = changed["changed"][0].as_u64().unwrap_or_else(|| panic!("nothing changed: {changed}"));
+    let [want, got] = [made, now].map(|id| {
+        let [height, kind] = ["Height", "ObjType"].map(|cell| run(&mut s, "sheet.cell", json!({ "id": id, "cell": cell }))["shown"].to_string());
+        let page = s.document().unwrap().pages.get(0).unwrap();
+        (height, kind, page.shapes.iter().find(|shape| u64::from(shape.id) == id).unwrap().children.len())
+    });
+    assert_eq!(got, want, "height, ObjType and members of the changed connector, and of a drop");
 }
 
 #[test]
@@ -478,8 +529,9 @@ fn a_part_that_is_not_what_the_index_says_or_names_a_master_it_does_not_list_is_
     }
 }
 
-// ---- where the files are --------------------------------------------------------------------------------------------------------------------------------------------
-// ---- errors in words -----------------------------------------------------------------------------------------------------------------------------------------------
+// ---- where the files are -------------------------------------------------------------------------------------------------------------------------------------------------------
+
+// ---- errors in words -----------------------------------------------------------------------------------------------------------------------------------------------------------
 
 #[test]
 fn a_stencil_that_cannot_be_had_answers_with_the_code_and_the_words() {
@@ -559,7 +611,7 @@ fn a_bundled_stencil_is_read_from_the_folder_and_a_file_that_cannot_be_used_is_w
     }
 }
 
-// ---- the files a page fetches -------------------------------------------------------------------------------------------------------------
+// ---- the files a page fetches ----------------------------------------------------------------------------------------------------------------------------------------------
 
 /// The bytes of the file of the stencil `id`, as the page would fetch them.
 fn file_of_stencil(id: &str) -> Vec<u8> {

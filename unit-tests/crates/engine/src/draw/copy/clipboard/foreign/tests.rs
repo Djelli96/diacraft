@@ -1,3 +1,13 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use diacraft_doc::Document;
+
+use crate::draw::arrange::Rect;
+use crate::memory::Hold;
+
+use super::super::{Clipboard, Contents};
+use super::Foreign;
 
 #[test]
 fn a_selection_stands_on_a_copy_only_when_it_names_exactly_the_shapes_the_copy_was_asked_for() {
@@ -15,6 +25,7 @@ fn a_selection_stands_on_a_copy_only_when_it_names_exactly_the_shapes_the_copy_w
             foreign: foreign.then(|| Arc::new(Foreign { masters: HashMap::new(), _hold: Hold::new(0) })),
             taken: None,
             links: vec![],
+            objects: Default::default(),
         };
         Clipboard { contents: Arc::new(contents), pastes: 0, last: None, source: None }
     };
@@ -26,4 +37,3 @@ fn a_selection_stands_on_a_copy_only_when_it_names_exactly_the_shapes_the_copy_w
     // The copy that a paste made names the same originals.
     assert!(two.pasted_at((1.0, -1.0)).stands_on(&[3, 7]));
 }
-

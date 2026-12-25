@@ -12,6 +12,7 @@ fn control_points_are_held_to_one_connectors_points() {
         y_is_share: false,
         points: vec![NurbsPoint { x: 1.0, y: 1.0, knot: 0.0, weight: 1.0 }; MAX_POINTS],
     };
+    let row = GeomRow::NurbsTo { x: 2.0, y: 2.0, second_last_knot: 0.0, last_weight: 1.0, first_knot: 0.0, first_weight: 1.0, nurbs: Some(nurbs) };
     let rows = vec![GeomRow::MoveTo { x: 0.0, y: 0.0 }, row.clone(), row.clone(), row];
     let (out, left_out) = control_points(&rows, Size::new(1.0, 1.0));
     assert!(out.len() <= MAX_POINTS, "{} points", out.len());
@@ -53,7 +54,9 @@ fn has_bends_tells_a_leg_from_a_route_that_turns() {
 #[test]
 fn a_mark_size_reads_back_as_its_class() {
     // The default: 6 px on a 1 px line is size 1.
-    assert!((mark_size(1.0, 0.01) - 6.0).abs() < 1e-9);
-    assert!((mark_size(2.0, 0.01) - 8.0).abs() < 1e-9);
-    assert!((mark_size(f64::NAN, f64::NAN) - 8.0).abs() < 1e-9);
+    let plain = PaperScale::default();
+    assert!((mark_size(1.0, 0.01, plain) - 6.0).abs() < 1e-9);
+    assert!((mark_size(2.0, 0.01, plain) - 8.0).abs() < 1e-9);
+    assert!((mark_size(f64::NAN, f64::NAN, plain) - 8.0).abs() < 1e-9);
+    assert!((mark_size(2.0, 0.01, PaperScale::of(50.0)) - 400.0).abs() < 1e-9, "as large on paper on a page of 1:50");
 }

@@ -1,3 +1,4 @@
+use egui::{Color32, Rect};
 use serde_json::json;
 
 use super::*;
@@ -27,6 +28,8 @@ fn the_preview_of_a_group_draws_what_its_members_paint_and_nothing_of_the_marker
 /// 2,500 shapes stretched as one paint no more previews than a drag draws, 2,000 in all: the shapes share the one allowance.
 #[test]
 fn two_thousand_five_hundred_shapes_stretched_as_one_paint_two_thousand_previews_in_all() {
+    let mut session = diacraft_engine::Session::new();
+    session.execute("file.new", &json!({})).unwrap();
     let page = session.document().unwrap().pages.get(0).unwrap().id;
     let drops: Vec<serde_json::Value> = (0..2_500_usize)
         .map(|i| {
@@ -44,4 +47,128 @@ fn two_thousand_five_hundred_shapes_stretched_as_one_paint_two_thousand_previews
     let stretch = Stretch { lo: (0.0, 0.0), nlo: (0.0, 0.0), s: (1.0, 1.0) };
     let painted: usize = stretched_items(&scene, &ids, &stretch).iter().flat_map(|(item, _)| preview_paths(item)).count();
     assert_eq!(painted, 2_000, "the shapes of a stretch share the drag's allowance of previews");
+}
+
+/// The ends of the dashes among `shapes`.
+fn ends_of(shapes: &[Shape]) -> Vec<[Pos2; 2]> {
+    shapes.iter().filter_map(|shape| if let Shape::LineSegment { points, .. } = shape { Some(*points) } else { None }).collect()
+}
+
+/// What `clipped_dashes` draws of `points` in `area` is what `Shape::dashed_line` draws of them, without the dashes outside `area`: the same ends, in the same order.
+fn assert_the_whole_lines_dashes(area: Rect, points: &[Pos2]) {
+    let stroke = Stroke::new(1.0, Color32::WHITE);
+    let shown = area.expand(stroke.width.max(1.0));
+    let whole: Vec<[Pos2; 2]> =
+        ends_of(&Shape::dashed_line(points, stroke, 5.0, 3.0)).into_iter().filter(|[a, b]| Rect::from_two_pos(*a, *b).intersects(shown)).collect();
+    let drawn = ends_of(&clipped_dashes(area, points, stroke, 5.0, 3.0));
+    assert!(!whole.is_empty(), "the line shows");
+    assert_eq!(drawn.len(), whole.len(), "{drawn:?} against {whole:?}");
+    for (d, w) in drawn.iter().zip(&whole) {
+        assert!((d[0] - w[0]).length() < 1.0e-2 && (d[1] - w[1]).length() < 1.0e-2, "{d:?} against {w:?}");
+    }
+}
+
+#[test]
+fn a_line_that_starts_outside_the_area_keeps_the_step_of_its_dashes() {
+    let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 100.0));
+    assert_the_whole_lines_dashes(area, &[pos2(-1003.0, 50.0), pos2(500.0, 53.0)]);
+}
+
+#[test]
+fn the_step_of_the_dashes_is_carried_over_corners_outside_the_area() {
+    let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(400.0, 400.0));
+    assert_the_whole_lines_dashes(area, &[pos2(10.0, 200.0), pos2(10.0, -1005.0), pos2(301.0, -1005.0), pos2(301.0, 200.0)]);
+}
+
+#[test]
+fn a_segment_that_misses_the_area_has_no_dashes() {
+    let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 100.0));
+    assert!(clipped_dashes(area, &[pos2(200.0, 0.0), pos2(300.0, 90.0)], Stroke::new(1.0, Color32::WHITE), 5.0, 3.0).is_empty());
+}
+
+#[test]
+fn a_line_with_a_point_that_is_not_a_number_has_no_dashes() {
+    let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 100.0));
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let points = [pos2(10.0, 10.0), pos2(bad, 50.0)];
+        assert!(clipped_dashes(area, &points, Stroke::new(1.0, Color32::WHITE), 5.0, 3.0).is_empty(), "{bad}");
+    }
+}
+
+/// A line of 2^27 points and more, where a dash is less than the next place that an `f32` holds, costs no more than one across the area, and its dashes stand
+/// in step with the far end of the line: 8 points apart from a whole number of periods. 960,000,000 points is 1,000,000 inches at 1,000 percent.
+#[test]
+fn a_line_longer_than_a_coordinate_holds_in_whole_points_costs_what_the_area_shows_and_keeps_its_step() {
+    let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 100.0));
+    for far in [134_217_728.0_f32, 960_000_000.0] {
+        let drawn = ends_of(&clipped_dashes(area, &[pos2(-far, 50.0), pos2(far, 50.0)], Stroke::new(1.0, Color32::WHITE), 5.0, 3.0));
+        assert!((12..=15).contains(&drawn.len()), "{far}: {} dashes across 102 points", drawn.len());
+        for [a, b] in drawn {
+            let off = a.x.rem_euclid(8.0);
+            assert!(off.min(8.0 - off) < 1.0e-3 && (b.x - a.x - 5.0).abs() < 1.0e-3, "{far}: a dash from {} to {}", a.x, b.x);
+        }
+    }
+}
+
+/// Far enough out along a line, the next place that an `f64` holds is more than a period on. The call still comes back, with no more dashes than cross the area's
+/// diagonal.
+#[test]
+fn a_line_so_long_that_a_period_is_lost_in_a_place_on_it_ends_with_no_more_dashes_than_the_area_holds() {
+    let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 100.0));
+    let drawn = ends_of(&clipped_dashes(area, &[pos2(-4.8e17, 50.0), pos2(4.8e17, 50.0)], Stroke::new(1.0, Color32::WHITE), 5.0, 3.0));
+    assert!((1..=128).contains(&drawn.len()), "{} dashes", drawn.len());
+}
+
+#[test]
+fn a_sloping_line_so_long_that_a_period_is_lost_in_a_place_on_it_ends_too() {
+    let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 100.0));
+    let drawn = ends_of(&clipped_dashes(area, &[pos2(-4.8e17, -2.4e17), pos2(4.8e17, 2.4e17)], Stroke::new(1.0, Color32::WHITE), 5.0, 3.0));
+    assert!((1..=128).contains(&drawn.len()), "{} dashes", drawn.len());
+}
+
+#[test]
+fn a_line_of_a_thousand_million_points_has_a_dash_at_every_period_across_the_area() {
+    let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 100.0));
+    let drawn = ends_of(&clipped_dashes(area, &[pos2(-5.0e8, 50.0), pos2(5.0e8, 50.0)], Stroke::new(1.0, Color32::WHITE), 5.0, 3.0));
+    assert_eq!(drawn.len(), 126, "{drawn:?}");
+    for (n, [a, b]) in (0_u8..).zip(drawn) {
+        let x = f32::from(n) * 8.0;
+        assert!((a - pos2(x, 50.0)).length() < 1.0e-3 && (b - pos2(x + 5.0, 50.0)).length() < 1.0e-3, "dash {n} from {a:?} to {b:?}");
+    }
+}
+
+#[test]
+fn a_far_line_with_a_point_that_is_not_a_number_comes_back_with_no_shapes() {
+    let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 100.0));
+    assert!(clipped_dashes(area, &[pos2(-4.8e17, 50.0), pos2(4.8e17, f32::NAN)], Stroke::new(1.0, Color32::WHITE), 5.0, 3.0).is_empty());
+}
+
+/// Both ends of what `cut_to` keeps of the line from `a` to `b` lie inside `area`, and the dotted line between them shows and holds no more dots
+/// than the area's width holds.
+fn assert_cut_keeps_the_shown_dots(area: Rect, a: Pos2, b: Pos2) {
+    let (p, q) = cut_to(area, a, b).expect("the line crosses the area");
+    assert!(area.contains(p) && area.contains(q), "{p:?} and {q:?} lie outside {area:?}");
+    let dots = Shape::dotted_line(&[p, q], Color32::WHITE, DOT_GAP, DOT).len();
+    let most = (area.width() / DOT_GAP) as usize + 2;
+    assert!((1..=most).contains(&dots), "{} dots between {p:?} and {q:?}", dots);
+}
+
+#[test]
+fn a_far_horizontal_extension_line_is_cut_to_the_area_with_no_more_dots_than_it_holds() {
+    let area = Rect::from_min_max(pos2(10.0, 0.0), pos2(1010.0, 100.0));
+    assert_cut_keeps_the_shown_dots(area, pos2(-4.8e17, 50.0), pos2(4.8e17, 50.0));
+}
+
+#[test]
+fn a_far_slanted_extension_line_is_cut_to_the_area_with_no_more_dots_than_it_holds() {
+    let area = Rect::from_min_max(pos2(10.0, 0.0), pos2(1010.0, 100.0));
+    assert_cut_keeps_the_shown_dots(area, pos2(-4.8e17, -4.8e17), pos2(4.8e17, 4.8e17));
+}
+
+#[test]
+fn cut_to_keeps_a_line_inside_the_area_as_it_is_and_drops_one_that_misses_it() {
+    let area = Rect::from_min_max(pos2(10.0, 0.0), pos2(1010.0, 100.0));
+    let line = (pos2(100.0, 50.0), pos2(900.0, 50.0));
+    assert_eq!(cut_to(area, line.0, line.1), Some(line));
+    assert_eq!(cut_to(area, pos2(100.0, 200.0), pos2(900.0, 200.0)), None);
 }

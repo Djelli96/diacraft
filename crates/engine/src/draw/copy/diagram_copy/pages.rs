@@ -2,9 +2,11 @@
 
 use diacraft_doc::{CellAddr, Owner, Page, ShapeRef, ShapeType, SheetRef};
 use diacraft_geom::kurbo::Size;
+use diacraft_mxfile::write::share;
+use diacraft_mxfile::{PRINT_SCALE_ROW, PaperScale};
 
 use super::outline;
-use super::shape::paint;
+use super::shape::{paint, user_text};
 use crate::draw::read::Reader;
 
 /// The name of the page a draw.io file's page colour became.
@@ -22,6 +24,10 @@ pub(super) struct Sheet {
     pub scale: f64,
     /// Whether the page's own scale could not be used, and 1 is written.
     pub scale_lost: bool,
+    /// What a size on paper is in the px of the written page.
+    pub paper: PaperScale,
+    /// The sizes on paper are written times `scale`: a drawing scale, and not draw.io's print scale.
+    pub scaled: bool,
 }
 
 /// The size and scale of page `page`.
@@ -36,7 +42,12 @@ pub(super) fn sheet(reader: &Reader<'_>, page: u32) -> Sheet {
     let (drawing, paper) = (cell("DrawingScale", 1.0), cell("PageScale", 1.0));
     let scale = drawing / paper;
     let kept = scale.is_finite() && (0.001..=1000.0).contains(&scale) && drawing > 0.0 && paper > 0.0;
-    Sheet { width, height, scale: if kept { scale } else { 1.0 }, scale_lost: !kept }
+    let scale = if kept { scale } else { 1.0 };
+    // A `.drawio` file's own scale is a print scale for as long as it is the page's (the reader's row): nothing is written times it.
+    let written = share(scale);
+    let scaled = written != "1" && user_text(reader, &at, PRINT_SCALE_ROW).is_none_or(|held| held != written);
+    let paper = if scaled { PaperScale::as_written(scale) } else { PaperScale::default() };
+    Sheet { width, height, scale, scale_lost: !kept, paper, scaled }
 }
 
 /// The colour of `page` when it is exactly what the import makes of a page colour: a background page called "Background colour" that holds one rectangle with no text, the size of the

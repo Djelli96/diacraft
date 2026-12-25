@@ -6,18 +6,19 @@
 //! that its box before the edit did not meet, and each obstacle that moved or went with a leg of a connector within the clearance of its box before the edit (the connectors that went
 //! round it). Such a connector is routed again ([`goes_round`]) or stays as it is, and every connector the edit routed or split already stays as the edit left it.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use diacraft_doc::Document;
+use diacraft_doc::{Document, ShapeRef, SheetRef};
 use diacraft_route::{Obstacle, Point, Rect, Work, enters};
 
-use super::connectors::Which;
-use super::read::Reader;
-use super::reroute::{Reroute, dynamics_off};
-use super::route_scene::{ConnectorFacts, Pending, with_scene};
-use super::sheet::changed_pages;
-use super::style::PathStyle;
-use super::{Problem, page_index, scan, settle};
+use crate::draw::connectors::Which;
+use crate::draw::hand::base_route;
+use crate::draw::read::Reader;
+use crate::draw::reroute::{Reroute, dynamics_off, ends_differ};
+use crate::draw::route_scene::{ConnectorFacts, Pending, with_scene};
+use crate::draw::sheet::changed_pages;
+use crate::draw::style::PathStyle;
+use crate::draw::{Problem, page_index, scan, settle};
 
 /// The most pages one edit's landings are looked for on: an edit of more pages (a theme, a renumbering) lands nothing on any of them.
 const MAX_PAGES: usize = 64;
@@ -40,10 +41,7 @@ pub(crate) fn route_landed(doc: &mut Document, before: &Document) -> Result<(), 
         // Each starts from where the glue of its ends puts them: a way past other shapes may have moved an end glued to the whole of a shape to another side of it
         // (item 5), and a connector the shape left goes back to the first try.
         let placed = doc.clone();
-        let mut moved = false;
-        for &id in &asked {
-            moved |= super::glue::place_new_ends(doc, page, id, &[Which::Begin, Which::End])?;
-        }
+        let moved = crate::draw::glue::place_new_ends(doc, page, &asked, &[Which::Begin, Which::End])?;
         // Ends put back are worked out with what reads them before the routes are made; with none, the routes are made at once.
         if moved {
             settle::settle_forced(doc, &placed, page, &[], &asked, &asked)?;
@@ -76,27 +74,33 @@ fn landed_on(doc: &Document, before: &Document, page: u32) -> Result<Vec<u32>, P
 }
 
 /// The connectors a changed obstacle asks to be routed again, each one that is routed again ([`goes_round`]) and not glued to the shape: one whose leg its box meets now and did not
-/// meet before the edit, with an end that the box does not hold ([`lands`]); and one that went round its box before the edit, which the shape left ([`went_round`]).
-fn asked(pending: &Pending, scene: &super::route_scene::Scene, work: &mut Work) -> Vec<u32> {
+/// meet before the edit, with an end that the box does not hold ([`lands`]); and one that went round the box the router held for it, which the shape left ([`went_round`]).
+fn asked(pending: &Pending, scene: &crate::draw::route_scene::Scene, work: &mut Work) -> Vec<u32> {
     let mut met: Vec<u32> = Vec::new();
     let (cx, cy) = scene.settings().clearance;
     let near = Rect { x0: -cx - NEAR, y0: -cy - NEAR, x1: cx + NEAR, y1: cy + NEAR };
+    let gone_round = |facts: &ConnectorFacts, shape: u32| goes_round(facts) && !facts.glue.contains(&Some(shape));
     for change in &pending.obstacles {
-        let gone_round = |facts: &ConnectorFacts| goes_round(facts) && !facts.glue.contains(&Some(change.id));
         if let (Some(now), Some(obstacle)) = (change.new, scene.obstacles().get(change.id).copied()) {
             let was = change.old.map(|rect| Obstacle { rect, ..obstacle });
             for wire in scene.wires().meeting(&now, work) {
-                if scene.connector(wire).is_some_and(|facts| gone_round(&facts) && lands(&facts, &obstacle, was.as_ref())) {
+                if scene.connector(wire).is_some_and(|facts| gone_round(&facts, change.id) && lands(&facts, &obstacle, was.as_ref())) {
                     met.push(wire);
                 }
             }
         }
-        if let Some(old) = change.old {
-            let around = Rect { x0: old.x0 + near.x0, y0: old.y0 + near.y0, x1: old.x1 + near.x1, y1: old.y1 + near.y1 };
-            for wire in scene.wires().meeting(&around, work) {
-                if scene.connector(wire).is_some_and(|facts| gone_round(&facts) && went_round(&facts, &old, &around)) {
-                    met.push(wire);
-                }
+        if work.is_spent() {
+            break;
+        }
+    }
+    // The box a shape left is the one the router held, and else the one it was settled on.
+    let mut left: BTreeMap<u32, Rect> = pending.obstacles.iter().filter_map(|change| change.old.map(|old| (change.id, old))).collect();
+    left.extend(pending.held.iter().map(|(id, held)| (*id, *held)));
+    for (shape, old) in left {
+        let around = Rect { x0: old.x0 + near.x0, y0: old.y0 + near.y0, x1: old.x1 + near.x1, y1: old.y1 + near.y1 };
+        for wire in scene.wires().meeting(&around, work) {
+            if scene.connector(wire).is_some_and(|facts| gone_round(&facts, shape) && went_round(&facts, &old, &around)) {
+                met.push(wire);
             }
         }
         if work.is_spent() {
@@ -153,22 +157,61 @@ fn holds(rect: &Rect, at: Point) -> bool {
     rect.x0 < at.x && at.x < rect.x1 && rect.y0 < at.y && at.y < rect.y1
 }
 
-/// The connectors of `met` that the edit did not change: one the edit routed, split or wrote is as the edit left it, and one the edit made keeps the rows it was made with.
+/// The connectors of `met` that the edit did not change: one the edit routed, split or wrote is as the edit left it, and one the edit made keeps the rows it was made with. What an edit
+/// changes of a connector is its route, its ends and its glue: a line jump made or taken away changes none of them.
 fn untouched(doc: &Document, before: &Document, page: u32, met: Vec<u32>) -> Result<Vec<u32>, Problem> {
     if met.is_empty() {
         return Ok(met);
     }
     let wanted: HashSet<u32> = met.iter().copied().collect();
     let (now, was) = (scan::find_named(doc, page, &wanted)?, scan::find_named(before, page, &wanted)?);
-    let same = |id: &u32| match (now.get(id).and_then(|at| doc.shape(at)), was.get(id).and_then(|at| before.shape(at))) {
-        (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
-        _ => false,
+    let (glue_now, glue_was) = (glue_of(doc, page, &wanted), glue_of(before, page, &wanted));
+    let (reader, old) = (Reader::new(doc), Reader::new(before));
+    let same = |id: &u32| {
+        let (Some(at), Some(before_at)) = (now.get(id), was.get(id)) else { return false };
+        match (doc.shape(at), before.shape(before_at)) {
+            (Some(a), Some(b)) if std::sync::Arc::ptr_eq(a, b) => true,
+            (Some(_), Some(_)) => {
+                !ends_differ(&reader, &SheetRef::Shape(at.clone()), &old, &SheetRef::Shape(before_at.clone()))
+                    && glue_now.get(id) == glue_was.get(id)
+                    && same_legs(path_of(&reader, at), path_of(&old, before_at))
+            }
+            _ => false,
+        }
     };
     Ok(met.into_iter().filter(same).collect())
 }
 
-#[cfg(kani)]
-mod kani_proofs;
+/// For each of the connectors `wanted` of page `page` that has glue, the cells it is glued by and the shapes it is glued to.
+fn glue_of<'a>(doc: &'a Document, page: u32, wanted: &HashSet<u32>) -> HashMap<u32, Vec<(Option<&'a str>, u32)>> {
+    let mut glue: HashMap<u32, Vec<(Option<&'a str>, u32)>> = HashMap::new();
+    for row in doc.page(page).into_iter().flat_map(|p| p.connects.iter()).filter(|row| wanted.contains(&row.from_sheet)) {
+        glue.entry(row.from_sheet).or_default().push((row.from_cell.as_deref(), row.to_sheet));
+    }
+    for rows in glue.values_mut() {
+        rows.sort_unstable();
+    }
+    glue
+}
+
+/// The corners of the route of the connector at `at`, its line jumps left out.
+fn path_of(reader: &Reader<'_>, at: &ShapeRef) -> Option<Vec<(f64, f64)>> {
+    let sheet = SheetRef::Shape(at.clone());
+    base_route(reader, &sheet, &reader.pose(&sheet))
+}
+
+/// Whether two routes have the same corners.
+fn same_legs(now: Option<Vec<(f64, f64)>>, was: Option<Vec<(f64, f64)>>) -> bool {
+    match (now, was) {
+        (Some(now), Some(was)) => now.len() == was.len() && now.iter().zip(&was).all(|(a, b)| (a.0 - b.0).abs() < NEAR && (a.1 - b.1).abs() < NEAR),
+        (now, was) => now == was,
+    }
+}
 
 #[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/draw/route/landing/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../kani-tests/crates/engine/src/draw/route/landing/kani_proofs.rs"]
+mod kani_proofs;

@@ -1,21 +1,31 @@
-//! What the instances of a master take from it when it is put back: the members they list and their kind. Every count is made before anything is written, and an update past a cap changes
-//! nothing.
+//! What the instances of a master take from it when it is put back: the members they list and their kind. Every count is made before anything is
+//! written, and an update past a cap changes nothing.
 //!
-//! **Members.** An instance of a master that holds one shape lists a member for each descendant of that shape; one of a master that holds several shapes is a group that lists a member for each
-//! of them and each of their descendants. A member stands for its master shape by `MasterShape`. After an update each instance lists a member for each shape of the new master: **a member is
-//! found by the shape it stands for, wherever it stood, and keeps what it holds** (so a shape moved into a new group keeps its member and what the member holds); a member for a shape that
-//! is new is made with an `ID` of its own on the page and no cell, as a drop makes one; a member whose shape is gone is dropped with what it held. A member that stands for nothing (a shape
-//! the person put in the group by hand) stays with the member it was in, or at the end of the instance.
-//!
-//! **A member with a `Master` of its own stands for nothing of this master**, as the resolver reads it: it is a shape of another scope (a shape of another master put into the group), so it stays where
-//! it was with all it holds, and nothing inside it is looked at. Where two members stand for one shape, the first live one in document order is the one, and a deleted-member marker is the one only
-//! when no live member stands for the shape, so that a member the person deleted is not given back. A member that goes takes what names it with it (`taken.rs`), and a member inside one that goes that is still in the new list does not: it stays on the page, so what names it stays.
+//! **Members.** An instance of a master of one shape lists a member for each descendant of that shape; one of a master of several shapes is a group
+//! listing a member for each of them and their descendants. A member stands for its master shape by `MasterShape`. After an update **a member is
+//! found by the shape it stands for, wherever it stood, and keeps what it holds**; a member for a new shape is made with an `ID` of its own and no
+//! cell, as a drop makes one; a member whose shape is gone is dropped with what it held ([`Departing`]); one that stands for nothing (a shape put in
+//! the group by hand) stays with the member it was in, or at the end. **A member with a `Master` of its own stands for nothing of this master**, as
+//! the resolver reads it: it stays with all it holds, and nothing inside it is looked at. Where two members stand for one shape, the first live one
+//! in document order is the one, and a deleted-member marker only when no live member is, so a member the person deleted is not given back.
+
+mod change;
+mod changes;
+mod layout;
+mod located;
+mod plan;
+
+pub(super) use change::Change;
+pub(super) use changes::Changes;
+pub(super) use layout::Layout;
+pub(super) use located::Located;
+pub(super) use plan::Plan;
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{Document, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Master, Owner, Page, Shape, ShapeList, ShapeRef, ShapeType};
+use diacraft_doc::{Document, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Master, Page, Shape, ShapeList, ShapeRef, ShapeType};
 
 use super::UpdateCaps;
 use super::open::title_of;
@@ -80,7 +90,8 @@ pub(super) struct Stands {
 }
 
 impl Build<'_> {
-    /// Notes each member of `old`, at any depth and in document order, that stands for a shape, and goes nowhere into a member of another scope ([`foreign`]).
+    /// Notes each member of `old`, at any depth and in document order, that stands for a shape, and goes nowhere into one that stands for none ([`stands_for`]): an instance of another master, or a
+    /// group that the person made.
     fn collect(&mut self, old: &ShapeList) {
         let mut stack: Vec<(&ShapeList, usize)> = vec![(old, 0)];
         while let Some(frame) = stack.last_mut() {
@@ -90,12 +101,9 @@ impl Build<'_> {
                 continue;
             };
             frame.1 = at.saturating_add(1);
-            if foreign(member) {
-                continue;
-            }
-            if let Some(id) = member.master_shape {
-                self.note(id, member);
-            }
+            // What a group the person made holds is that group's: the parts it took have their markers beside it.
+            let Some(id) = stands_for(member) else { continue };
+            self.note(id, member);
             if stack.len() < MAX_SHAPE_DEPTH && !member.children.is_empty() {
                 stack.push((&member.children, 0));
             }
@@ -132,6 +140,11 @@ impl Build<'_> {
         let mut out = Vec::with_capacity(source.len());
         for shape in source.iter().filter(|s| !s.del) {
             let kept = self.by_id.remove(&shape.id);
+            // A deleted-member marker stays as it is, and what the deleted shape holds is deleted with it.
+            if let Some(marker) = kept.as_ref().filter(|old| old.del) {
+                out.push(Arc::clone(marker));
+                continue;
+            }
             let below = if depth < MAX_SHAPE_DEPTH && !shape.children.is_empty() { self.list(&shape.children, depth + 1)? } else { Vec::new() };
             let member = match kept {
                 Some(old) => {
@@ -221,14 +234,6 @@ fn leaving_of(old: &ShapeList, kept: &HashSet<u32>) -> Departing {
     out
 }
 
-pub(super) struct Located {
-    pub page: u32,
-    pub path: Vec<u32>,
-}
-
-impl Located {
-    fn at(&self) -> ShapeRef {
-pub(super) struct Layout {
 /// How many live shapes `list` holds, nested ones counted, counted no further than `cap + 1`.
 fn count(list: &ShapeList, cap: usize) -> usize {
     let mut counted = 0_usize;
@@ -245,7 +250,6 @@ fn count(list: &ShapeList, cap: usize) -> usize {
     counted
 }
 
-    pub(super) fn of(shapes: &ShapeList) -> Layout {
 /// The kinds of the shapes of a master, by `ID`, the first of an `ID` counted, for the shapes of the first [`MOST_KINDS`].
 fn kinds_of(shapes: &ShapeList) -> HashMap<u32, ShapeType> {
     let mut kinds = HashMap::new();
@@ -324,7 +328,14 @@ fn unchanged(old: &ShapeList, new: &ShapeList, kinds: &HashMap<u32, ShapeType>) 
             match (standing.next(), live.next()) {
                 (None, None) => break,
                 (Some(member), Some(shape)) => {
-                    if member.master_shape != Some(shape.id) || (kinds.get(&shape.id) == Some(&member.kind) && member.kind != shape.kind) {
+                    if member.master_shape != Some(shape.id) {
+                        return false;
+                    }
+                    // A deleted-member marker has no kind and no members to follow the master's.
+                    if member.del {
+                        continue;
+                    }
+                    if kinds.get(&shape.id) == Some(&member.kind) && member.kind != shape.kind {
                         return false;
                     }
                     if depth < MAX_SHAPE_DEPTH && !(member.children.is_empty() && shape.children.is_empty()) {
@@ -350,39 +361,8 @@ fn rebuild(old: &ShapeList, source: &ShapeList, kinds: &HashMap<u32, ShapeType>,
     *next = build.next;
     let list = ShapeList::from_vec(members);
     let leaving = leaving_of(old, &ids_in(&list));
-    Ok(Some(Rebuilt { list, added: build.added, removed: build.by_id.len(), leaving }))
-}
-
-/// What an update does to one instance.
-pub(super) struct Change {
-    at: Located,
-    kind: Option<ShapeType>,
-    first_id: Option<u32>,
-    /// The members the change takes away, and the ones inside them that stay.
-    leaving: Departing,
-}
-
-impl Change {
-    /// The page of the instance.
-    pub(super) fn page(&self) -> u32 {
-    pub(super) fn takes_away(&self) -> impl Iterator<Item = Vec<u32>> + '_ {
-    pub(super) fn stays(&self) -> &[u32] {
-        &self.leaving.stays
-    }
-}
-pub(super) struct Plan {
-    changes: Vec<Change>,
-    source: ShapeList,
-    /// The kinds the shapes of the old master had.
-    kinds: HashMap<u32, ShapeType>,
-}
-pub(super) struct Changes {
-    list: Vec<Change>,
-    source: ShapeList,
-    kinds: HashMap<u32, ShapeType>,
-    pub(super) fn list(&self) -> &[Change] {
-        &self.list
-    }
+    let removed = build.by_id.values().filter(|member| !member.del).count();
+    Ok(Some(Rebuilt { list, added: build.added, removed, leaving }))
 }
 
 /// What each instance in `found` becomes when the master `old` is given the shapes `shapes`. `ids` says, for a page, the highest `ID` the page has had and how many shapes it holds.
@@ -453,9 +433,6 @@ pub(super) fn write(doc: &mut Document, changes: Changes) -> Result<(), Problem>
     Ok(())
 }
 
-impl Plan {
-    /// Hands over the changes, to be written.
-    pub(super) fn take_changes(&mut self) -> Changes {
 /// The shapes an instance is made of that stand for a shape of the master: the instance itself when it stands for one (`top`), and its members, but not a member of another scope ([`foreign`]) or
 /// anything inside one.
 pub(super) fn standing(doc: &Document, at: &Located, top: Option<u32>) -> Vec<Stands> {
@@ -482,4 +459,5 @@ pub(super) fn standing(doc: &Document, at: &Located, top: Option<u32>) -> Vec<St
 }
 
 #[cfg(test)]
+#[path = "../../../../unit-tests/crates/engine/src/master_window/refresh/tests.rs"]
 mod tests;

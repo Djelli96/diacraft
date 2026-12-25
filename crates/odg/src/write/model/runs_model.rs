@@ -1,31 +1,32 @@
-//! A shape's text as the model writer sees it: the paragraphs of
-//! a [`Text`] with the rows its markers name, **every one of them written, none refused for what a row holds**.
+//! A shape's text as the model writer sees it: the paragraphs of a [`Text`] with the
+//! rows its markers name, every one of them written, none refused for what a row holds.
 //!
-//! The splice writer's [`super::views`] refuses a text it cannot rewrite in place (a field, a marker with no place in a file, a cell with no attribute, a formula, a carriage return) and
-//! leaves the file's bytes alone. The model writer has no file to leave alone, so here:
-//!
-//! * **A carriage return** is a paragraph break (`CR LF` is one): a file reads a carriage return as white space and has no character for it, and the exact text, with its carriage returns,
-//!   is carried in DiaCraft's extension ([`ModelText::carriage_returns`]).
-//! * **A row's cell the file cannot say** (a cell with no attribute, a value its attribute cannot hold, a formula, a font that is a number the document's table has no name for) is **left
-//!   out of the style and said** ([`ModelRows::props`]'s second figure): the cached value of a formula is written, the formula is carried. A row that left a cell out is no row a file
-//!   can say whole, and the text is carried too ([`crate::ext::native::Native::text_native`] is false).
-//! * **A field** is an inline element of the paragraph at the place its characters stand; **a mark** the `.odg` reader kept (a bookmark, a reference mark, a soft page break) is an inline
-//!   element of no characters ([`Inline`]).
-//! * **Held markup** (`text:h`, lists, links, fields' own elements, style names) is matched to the paragraph by the stamp of its characters ([`characters_stamp`]), the way the reader made it.
+//! The splice writer refuses a text it cannot rewrite in place; the model writer has no file bytes to keep, so here a carriage return is a paragraph
+//! break and the exact text is carried ([`ModelText::carriage_returns`]); a cell the file cannot say (a formula, a font number with no name) is left
+//! out of the style and said ([`ModelRows::props`]), and the text is carried too; a field, or a mark the `.odg` reader kept, is an inline element of
+//! the paragraph ([`Inline`]); held markup is matched to a paragraph by the stamp of its characters ([`characters_stamp`]).
 //!
 //! Every walk is counted in `steps` by the part it goes over, and the sizes are told before a character is copied.
+mod builder;
+mod slot_cursor;
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Digest, FormulaSlot, RawNode, Row, Sheet, Stamp, Text, TextPart, Value};
+use diacraft_doc::{Cell, CellName, Digest, FormulaSlot, RawNode, Reading, Row, Sheet, Stamp, Text, TextPart, Value};
 
 use diacraft_fonts::script::FontSlot;
 
-use super::{MOST_PARAGRAPHS, Props, WORDS_PARAGRAPHS, row_props, row_props_in, slot_number};
+use crate::ext::line_breaks::LineBreaks;
+use crate::read::values::units::LenUnit;
+use crate::write::markup::lengths::length_text;
+use crate::write::paragraphs::runs::{Props, row_holds_unsaid, row_props, row_props_in, slot_number};
+use crate::write::styling::stylemap::Val;
+use builder::Builder;
+pub(crate) use slot_cursor::SlotCursor;
 
 /// The most characters of text the model writer holds beside the model's own (the same bound as a retext's).
-pub(crate) const MOST_TEXT: usize = super::super::text::MOST_EDITED_TEXT;
+pub(crate) const MOST_TEXT: usize = super::super::paragraphs::text::MOST_EDITED_TEXT;
 
 /// The words of a refusal of a text with more characters than [`MOST_TEXT`].
 pub(crate) const WORDS_TEXT_SIZE: &str = "a text of more than 16 MiB (a save writes at most that much text in one shape)";
@@ -103,7 +104,6 @@ pub(crate) struct ModelRows<'a> {
     stamps: HashMap<u32, Stamp>,
 }
 
-
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ the rows
 
 /// What a row comes to: its [`Props`] and whether it left a cell out, or `None` for a row the sheet does not have or one with no cell.
@@ -156,8 +156,8 @@ impl<'a> ModelRows<'a> {
         self.rows.iter().filter(|(_, row)| !row.cells.is_empty()).map(|(ix, _)| *ix)
     }
 
-    /// Give a fitted block's text span its resolved size when its row has no explicit size. Only the display row
-    /// used to make an ODF style changes. The original row and its formula remain on the model and in tier 2.
+    /// Give a fitted block's text span its resolved size when its row has no explicit size. Only the display row an ODF style is made from changes.
+    /// The original row and its formula remain on the model and in tier 2.
     pub(crate) fn supply_run_size(&mut self, ix: u32, resolve: impl FnOnce() -> Option<Cell>) -> Result<(), diacraft_doc::DocError> {
         if self.kept.contains_key(&ix) {
             return Ok(());
@@ -191,10 +191,11 @@ impl<'a> ModelRows<'a> {
         {
             self.kept.insert(ix, lenient(row, self.paragraph, self.palette, self.fonts));
         }
-        let made = self
-            .kept
-            .get(&ix)
-            .and_then(|(kept, lossy)| row_props_in(kept, self.paragraph, self.palette, Some(slot)).ok().flatten().map(|props| (props, *lossy)));
+        let made = self.kept.get(&ix).and_then(|(kept, lossy)| {
+            let props = row_props_in(kept, self.paragraph, self.palette, Some(slot)).ok().flatten();
+            // A row whose every cell was left out still says so: the text it formats is carried whole in DiaCraft's data.
+            props.or_else(|| lossy.then(|| Arc::new(Props::nothing()))).map(|props| (props, *lossy))
+        });
         self.done.insert(at, made.clone());
         made
     }
@@ -214,23 +215,9 @@ pub(crate) fn field_text_ok(shown: &str) -> bool {
     !shown.is_empty() && !previous_white
 }
 
-/// The paragraphs being built from a text's parts.
-struct Builder<'t> {
-    out: ModelText<'t>,
-    current: ModelPara<'t>,
-    closed: Vec<Stretch>,
-    /// The rows in force: a `pp` holds until the next, and so does a `cp`, across paragraphs; the first paragraph and run are on row 0.
-    pp: u32,
-    cp: u32,
-    /// Where the run in force began in the paragraph being built, in characters.
-    run_start: usize,
-    /// The last character was a carriage return, which a line feed that comes next is the end of.
-    after_cr: bool,
-    steps: u64,
-    fn finish(&mut self) -> Result<(), &'static str> {
-    fn chars(&mut self, chars: &str) -> Result<(), &'static str> {
-/// The paragraphs of `text`, one for each stretch between line breaks, **each built from the parts in one pass**. `Err` in words for a text past [`MOST_TEXT`], one with a character XML does not
-/// allow, or one with more paragraphs than [`MOST_PARAGRAPHS`]. `steps` counts one for each part and each paragraph.
+/// The paragraphs of `text`, one for each stretch between line breaks, **each built from the parts in one pass**. `Err` in words for a text past
+/// [`MOST_TEXT`], one with a character XML does not allow, or one with more paragraphs than
+/// [`MOST_PARAGRAPHS`](crate::write::paragraphs::runs::MOST_PARAGRAPHS). `steps` counts one for each part and each paragraph.
 pub(crate) fn model_paragraphs<'t>(text: &'t Text, steps: &mut u64) -> Result<ModelText<'t>, &'static str> {
     let bytes: usize = text
         .parts
@@ -251,7 +238,7 @@ pub(crate) fn model_paragraphs<'t>(text: &'t Text, steps: &mut u64) -> Result<Mo
         pp: 0,
         cp: 0,
         run_start: 0,
-        after_cr: false,
+        breaks: LineBreaks::default(),
         steps: 0,
     };
     for part in &text.parts {
@@ -276,13 +263,13 @@ pub(crate) fn model_paragraphs<'t>(text: &'t Text, steps: &mut u64) -> Result<Mo
                 if super::super::splice::has_bad_char(text) {
                     return Err(super::super::splice::WORDS_XML_CHAR);
                 }
-                b.after_cr = false;
                 if !field_text_ok(text) {
                     // Its characters are plain text, broken into paragraphs where they hold a line break: the file has no element that shows them as they are.
                     b.out.fields_as_text = b.out.fields_as_text.saturating_add(1);
                     b.chars(text)?;
                     continue;
                 }
+                b.breaks.interrupt();
                 let at = b.current.count;
                 let len = text.chars().count();
                 let start = b.current.chars.len();
@@ -293,7 +280,7 @@ pub(crate) fn model_paragraphs<'t>(text: &'t Text, steps: &mut u64) -> Result<Mo
                 b.current.pieces.push(Piece { kind: PieceKind::Field, bytes, row: b.cp });
             }
             TextPart::OdfRaw(node) => {
-                b.after_cr = false;
+                b.breaks.interrupt();
                 let at = b.current.count;
                 b.current.inlines.push(Inline::Mark { at, node });
                 let end = b.current.chars.len();
@@ -306,7 +293,7 @@ pub(crate) fn model_paragraphs<'t>(text: &'t Text, steps: &mut u64) -> Result<Mo
     Ok(b.out)
 }
 
-/// The stamp of a paragraph's characters as the reader made it (`read/text.rs`, `characters_stamp`): the count, each piece, then where each of the file's spans began and ended.
+/// The stamp of a paragraph's characters as the reader made it (`read/elements/text.rs`, `characters_stamp`): the count, each piece, then where each of the file's spans began and ended.
 /// `spans` are the places the held paragraph gives (`OdfRun::from` and `to`), so that the stamp is the one the file's paragraph had when the model's is the same text.
 pub(crate) fn characters_stamp(para: &ModelPara<'_>, spans: impl Iterator<Item = (u32, u32)>) -> Stamp {
     let mut digest = Digest::new("characters");
@@ -331,13 +318,31 @@ pub(crate) fn characters_stamp(para: &ModelPara<'_>, spans: impl Iterator<Item =
     digest.finish()
 }
 
-// ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ the languages
+/// Whether an attribute can hold each length of `props`, and a declaration name each face: a length past what a file holds and a family that is no name are left out of the style, so that no text
+/// is refused for them.
+fn can_be_said(props: &Props) -> bool {
+    let list = props.list.as_ref();
+    let of_the_list = list.map_or([None; 3], |list| [list.size, list.ind_left, list.ind_first]).into_iter().flatten();
+    let lengths = props.ops.iter().filter_map(|op| if let Val::Length(inches) = op.val { Some(inches) } else { None });
+    let mut faces = props.faces.iter().map(|(_, family)| family).chain(list.and_then(|list| list.font.as_ref()));
+    // (A pixel is the smallest unit a page is measured in, so its number is the largest.)
+    lengths.chain(of_the_list).all(|inches| length_text(inches, LenUnit::Px).is_some()) && faces.all(|family| names_a_face(family))
+}
+
+/// Whether `family` can be the family of a declared face.
+fn names_a_face(family: &str) -> bool {
+    let name = family.trim().trim_matches(|c| c == '\'' || c == '"').trim();
+    !name.is_empty() && !super::super::splice::has_bad_char(name) && !name.contains('\r')
+}
+
 /// The cells of `row` that a file can say, as a row of its own, and whether any was left out or said less than the model's. A cell stands or goes **alone**: a cell is tried as the
 /// only cell of a row, so that one that has no attribute, a value its attribute cannot hold, or a font the table has no name for does not take the others with it. A formula's cell is
 /// written as its cached value (and the row is told to have said less: the formula is carried).
+#[expect(clippy::cast_possible_truncation, reason = "a font index is checked whole and below 1e9")]
 fn lenient(row: &Row, paragraph: bool, palette: &dyn Fn(i64) -> Option<String>, fonts: &dyn Fn(i64) -> Option<String>) -> (Row, bool) {
     let mut kept = Row { ix: row.ix, ..Row::default() };
-    let mut lossy = false;
+    // The row says less than the model's where its style gives a cell back as another, or as none.
+    let mut lossy = row_holds_unsaid(row, paragraph);
     for (name, cell) in &row.cells {
         let mut candidate: Cell = cell.clone();
         if !matches!(candidate.formula, FormulaSlot::Absent | FormulaSlot::NoFormula) {
@@ -346,6 +351,13 @@ fn lenient(row: &Row, paragraph: bool, palette: &dyn Fn(i64) -> Option<String>, 
         }
         if candidate.extra.is_some() || !candidate.raw.is_empty() || candidate.error.is_some() {
             lossy = true;
+        }
+        // The word that stands for the theme's face is no name of a face: the text says the face it is drawn in beside its rows (`unnamed_run_face`), and the row is carried.
+        if matches!(name.as_str(), "Font" | "AsianFont" | "ComplexScriptFont")
+            && candidate.value.as_ref().is_some_and(|v| v.reading() == Reading::Themed)
+        {
+            lossy = true;
+            continue;
         }
         // A face given by its place in the document's table is the family the table names.
         if matches!(name.as_str(), "Font" | "AsianFont" | "ComplexScriptFont" | "BulletFont")
@@ -365,8 +377,12 @@ fn lenient(row: &Row, paragraph: bool, palette: &dyn Fn(i64) -> Option<String>, 
             continue;
         }
         let mut alone = Row::default();
+        // The size and the face of a bullet are said by the list of a paragraph that shows one, and are refused there.
+        if matches!(name.as_str(), "BulletFontSize" | "BulletFont") {
+            alone.cells.insert(CellName::new("Bullet"), Cell::constant(diacraft_doc::Value::from_text("1")));
+        }
         alone.cells.insert(CellName::new(name.as_str()), candidate.clone());
-        if row_props(&alone, paragraph, palette).is_err() {
+        if !row_props(&alone, paragraph, palette).is_ok_and(|props| props.is_none_or(|props| can_be_said(&props))) {
             lossy = true;
             continue;
         }
@@ -376,5 +392,9 @@ fn lenient(row: &Row, paragraph: bool, palette: &dyn Fn(i64) -> Option<String>, 
 }
 
 #[cfg(test)]
-mod tests {
-}
+#[path = "../../../../../unit-tests/crates/odg/src/write/model/runs_model/tests.rs"]
+mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../kani-tests/crates/odg/src/write/model/runs_model/kani_proofs.rs"]
+mod kani_proofs;

@@ -9,29 +9,45 @@
 //! the tab stops and the default stop distance in paper inches; the spacing between letters, the space before and after a paragraph, an exact line
 //! height, a bullet's size in points and the margins in points; the scale, the transparency, a line spacing and a bullet size as a percentage.
 
+mod bullet_size;
+mod position;
+mod tab_align;
+mod tab_slots;
+
+pub use bullet_size::BulletSize;
+
+pub use tab_slots::TabSlots;
+
+pub use tab_align::TabAlign;
+
+pub use position::Position;
+
 use std::collections::HashSet;
 
-use diacraft_doc::{CellAddr, Document, Resolver, RowKey, SectionKey, ShapeRef, SheetRef, TextPart, lang};
+use diacraft_doc::{CellAddr, Document, RowKey, SectionKey, ShapeRef, SheetRef, TextPart, lang};
 use diacraft_sort::SharedSort as _;
 
 use super::leaf_below;
-use super::look::{Reader, Val, eval_ctx, row_addr, text_of};
-use crate::draw::{Problem, shown_parts};
+use super::look::{Reader, eval_ctx, row_addr, text_of};
+use super::runs::paragraph_rows;
+use crate::draw::{Problem, shown_parts_with};
 
 /// The most stops a `Tabs` row holds (`j` is at most 59).
 pub const MAX_TAB_STOPS: usize = 60;
 /// The range of the Character tab's Scale, in percent (Learn's 1 to 600).
-pub const MIN_SCALE_PERCENT: f64 = 1.0;
-pub const MAX_SCALE_PERCENT: f64 = 600.0;
+pub(crate) const MIN_SCALE_PERCENT: f64 = 1.0;
+pub(crate) const MAX_SCALE_PERCENT: f64 = 600.0;
 /// The most the Character tab's By takes either way, in points.
-pub const MAX_SPACING_POINTS: f64 = 1584.0;
+pub(crate) const MAX_SPACING_POINTS: f64 = 1584.0;
 /// The most a paper length of the dialog may be, in inches (an indent, a stop, a text position, a margin, a space): past any page.
-pub const MAX_TEXT_INCHES: f64 = 100.0;
+pub(crate) const MAX_TEXT_INCHES: f64 = 100.0;
 /// The most a percentage of a line spacing or of a bullet's size may be.
-pub const MAX_SHARE_PERCENT: f64 = 1000.0;
+pub(crate) const MAX_SHARE_PERCENT: f64 = 1000.0;
 /// The most characters a custom bullet holds (ours: the box takes a few characters).
 pub const MAX_BULLET_CHARS: usize = 32;
 
+/// The block's margin cells, in the order of [`TextSettings::margins`].
+pub(crate) const MARGIN_CELLS: [&str; 4] = ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"];
 
 /// One tab stop: its place from the edge of the block in paper inches, and how text sits on it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -82,43 +98,53 @@ pub struct TextSettings {
     pub margins: [f64; 4],
 }
 
-/// The block's margin cells, in the order of [`TextSettings::margins`].
-pub const MARGIN_CELLS: [&str; 4] = ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"];
-
 impl LineSpacing {
+    /// Its number, and whether that is a share in percent (else a height in points).
+    fn amount(self) -> (f64, bool) {
+        match self {
+            LineSpacing::Percent(p) => (p, true),
+            LineSpacing::Points(q) => (q, false),
+        }
+    }
+
     /// The value `SpLine` holds.
     pub fn cell(self) -> f64 {
-        match self {
-            LineSpacing::Percent(p) => -p / 100.0,
-            LineSpacing::Points(q) => q / 72.0,
-        }
+        size_cell(self.amount())
     }
 
     /// What a `SpLine` holds: below 0 a share, above 0 a height, and 0 one size's height.
     pub fn from_cell(v: f64) -> LineSpacing {
-        if v > 0.0 {
-            LineSpacing::Points(v * 72.0)
-        } else if v < 0.0 {
-            LineSpacing::Percent(-v * 100.0)
-        } else {
-            LineSpacing::Percent(100.0)
-        }
+        size_from_cell(v, LineSpacing::Percent, LineSpacing::Points)
     }
 
     fn check(self) -> Result<(), Problem> {
-        match self {
-            LineSpacing::Percent(p) if !(p.is_finite() && p > 0.0 && p <= MAX_SHARE_PERCENT) => {
-                Err(Problem::bad(format!("`line_spacing` must be more than 0 and at most {MAX_SHARE_PERCENT} percent")))
-            }
-            LineSpacing::Points(q) if !(q.is_finite() && q > 0.0 && q <= MAX_TEXT_INCHES * 72.0) => {
-                Err(Problem::bad(format!("`line_height` must be more than 0 and at most {} points", MAX_TEXT_INCHES * 72.0)))
-            }
-            _ => Ok(()),
-        }
+        check_size(self.amount(), ("line_spacing", "line_height"))
     }
 }
-    fn check(self) -> Result<(), Problem> {
+
+/// The value the cell of a size holds: a share in percent below 0, points above it as inches. The pair is the number and whether it is a share.
+fn size_cell((amount, share): (f64, bool)) -> f64 {
+    if share { -amount / 100.0 } else { amount / 72.0 }
+}
+
+/// What the cell of a size holds: above 0 points, below 0 a share, and 0 a share of 100 (`share` and `points` make the two kinds).
+fn size_from_cell<T>(v: f64, share: fn(f64) -> T, points: fn(f64) -> T) -> T {
+    if v > 0.0 {
+        points(v * 72.0)
+    } else if v < 0.0 {
+        share(-v * 100.0)
+    } else {
+        share(100.0)
     }
+}
+
+/// Refuses a size out of range, in the words that name the parameter it came from: `share` for a percentage, `points` for points.
+fn check_size((amount, is_share): (f64, bool), (share, points): (&str, &str)) -> Result<(), Problem> {
+    let (name, most, unit) = if is_share { (share, MAX_SHARE_PERCENT, "percent") } else { (points, MAX_TEXT_INCHES * 72.0, "points") };
+    if amount.is_finite() && amount > 0.0 && amount <= most {
+        return Ok(());
+    }
+    Err(Problem::bad(format!("`{name}` must be more than 0 and at most {most} {unit}")))
 }
 
 /// Whether two stops are one place with one alignment.
@@ -126,7 +152,7 @@ pub(crate) fn same_stop(a: &TabStop, b: &TabStop) -> bool {
     a.align == b.align && same_place(a.position, b.position)
 }
 
-/// **The slot law** (census answers (c)): the stops a shape holding `own` is to hold when the
+/// **The slot law**: the stops a shape holding `own` is to hold when the
 /// dialog's list changed from `slots.from` to `slots.to`, all in order of place. The stops of each list are numbered from the left, slot 1, slot 2 and so on. The shape **takes `to`'s stop in each slot
 /// where `to` differs from `from`, or has a stop `from` had not; loses the stop of each slot past `to`'s end that `from` had; and keeps its own stop in every other slot.** The stops are then in order of
 /// their place, and a stop written takes the place of one the shape kept at that place (ours: no place holds two stops). Never more stops than the longest of the three lists.
@@ -232,15 +258,15 @@ pub(crate) fn tab_rows(parts: &[TextPart]) -> Vec<u32> {
     rows
 }
 
-/// The `Character`, `Paragraph` and `Tabs` rows in force at the character `at` of a text (counted as `text.format` counts them: fields are not counted), or
-/// at its first character; a place past the end takes the last markers.
+/// The `Character`, `Paragraph` and `Tabs` rows of the character `at` of a text (counted as `text.format` counts them: fields are not counted), or
+/// of its first character; a place past the end takes the last markers. The `Paragraph` row is the one that sets its paragraph ([`paragraph_rows`]).
 fn rows_at(parts: &[TextPart], at: usize) -> (u32, u32, u32) {
-    let (mut cp, mut pp, mut tp) = (0_u32, 0_u32, 0_u32);
+    let pp = paragraph_rows(parts, at, at, 1).first().copied().unwrap_or(0);
+    let (mut cp, mut tp) = (0_u32, 0_u32);
     let mut seen = 0_usize;
     for part in parts {
         match part {
             TextPart::Cp(ix) => cp = *ix,
-            TextPart::Pp(ix) => pp = *ix,
             TextPart::Tp(ix) => tp = *ix,
             TextPart::Chars(s) => {
                 let n = s.chars().count();
@@ -255,9 +281,9 @@ fn rows_at(parts: &[TextPart], at: usize) -> (u32, u32, u32) {
     (cp, pp, tp)
 }
 
-/// What the shapes `ids` of a page hold for the Text dialog, in the order named. **For a group, every box but the tab stops is its first member with no members of its own**
-/// **the tab stops (`tabs`) are the group's own** (census answer): those of its own
-/// text at the character `at`, or at its first, none when it holds no `Tabs` row. The other boxes of the dialog wait for the census to measure them on a group.
+/// What the shapes `ids` of a page hold for the Text dialog, in the order named. **For a group, every box but the tab stops is its first member with no members of its own**;
+/// **the tab stops (`tabs`) are the group's own**: those of its own
+/// text at the character `at`, or at its first, none when it holds no `Tabs` row. The other boxes of the dialog are not yet measured on a group.
 /// With `at`, the run, paragraph and stops in force at that character of each shape's text; else its first ones.
 pub fn text_settings(doc: &Document, page: u32, ids: &[u32], at: Option<usize>) -> Result<Vec<TextSettings>, Problem> {
     let mut ctx = eval_ctx();
@@ -268,9 +294,9 @@ pub fn text_settings(doc: &Document, page: u32, ids: &[u32], at: Option<usize>) 
     for id in ids {
         let top = named.require(*id)?;
         let shape = leaf_below(doc, top.clone());
-        let mut settings = settings_of(&reader, doc, &shape, *id, at, &language);
+        let mut settings = settings_of(&reader, &shape, *id, at, &language);
         if shape != top {
-            settings.tabs = own_tabs(&reader, doc, &top, at).0;
+            settings.tabs = own_tabs(&reader, &top, at).0;
         }
         out.push(settings);
     }
@@ -279,15 +305,15 @@ pub fn text_settings(doc: &Document, page: u32, ids: &[u32], at: Option<usize>) 
 
 /// The stops the shape at `at` holds in its own sheet, in the `Tabs` row in force at the character `start` of its own text (else at its first), and whether the row names more stops
 /// than are read: a shape's own, though it be a group.
-pub(crate) fn own_tabs(r: &Reader<'_, '_>, doc: &Document, at: &ShapeRef, start: Option<usize>) -> (Vec<TabStop>, bool) {
-    let (_, _, tabs) = rows_of(r, doc, at, start);
+pub(crate) fn own_tabs(r: &Reader<'_, '_>, at: &ShapeRef, start: Option<usize>) -> (Vec<TabStop>, bool) {
+    let (_, _, tabs) = rows_of(r, at, start);
     read_row_stops(r, &SheetRef::Shape(at.clone()), tabs)
 }
 
 /// The `Character`, `Paragraph` and `Tabs` rows in force at the character `start` of the text of the shape at `at`, else at its first.
-fn rows_of(r: &Reader<'_, '_>, doc: &Document, at: &ShapeRef, start: Option<usize>) -> (u32, u32, u32) {
+fn rows_of(r: &Reader<'_, '_>, at: &ShapeRef, start: Option<usize>) -> (u32, u32, u32) {
     match start {
-        Some(start) => rows_at(&shown_parts(doc, at), start),
+        Some(start) => rows_at(&shown_parts_with(&r.res, at), start),
         None => {
             let text = text_of(&r.res, at);
             rows_at(text.as_deref().map(|t| t.parts.as_slice()).unwrap_or(&[]), 0)
@@ -295,17 +321,15 @@ fn rows_of(r: &Reader<'_, '_>, doc: &Document, at: &ShapeRef, start: Option<usiz
     }
 }
 
-fn settings_of(r: &Reader<'_, '_>, doc: &Document, at: &ShapeRef, id: u32, start: Option<usize>, language: &lang::Tag) -> TextSettings {
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the bullet number is clamped to 0 to 255")]
+fn settings_of(r: &Reader<'_, '_>, at: &ShapeRef, id: u32, start: Option<usize>, language: &lang::Tag) -> TextSettings {
     let sheet = SheetRef::Shape(at.clone());
-    let (run, para, tabs) = rows_of(r, doc, at, start);
+    let (run, para, tabs) = rows_of(r, at, start);
     let ch = |name: &str, default: f64| r.num(&sheet, &row_addr("Character", run, name), default);
     let pa = |name: &str, default: f64| r.num(&sheet, &row_addr("Paragraph", para, name), default);
     let direct = |name: &str, default: f64| r.num(&sheet, &CellAddr::direct(name), default);
-    let saved = lang::saved_value(&Resolver::new(doc), &sheet, &row_addr("Character", run, "LangID"));
-    let bullet_chars = match r.val(&sheet, &row_addr("Paragraph", para, "BulletStr")) {
-        Val::Text(t) => t.to_string(),
-        _ => String::new(),
-    };
+    let saved = lang::saved_value(&r.res, &sheet, &row_addr("Character", run, "LangID"));
+    let bullet_chars = r.text_of(&sheet, &row_addr("Paragraph", para, "BulletStr"));
     TextSettings {
         id,
         position: Position::from_cell(ch("Pos", 0.0)),
@@ -330,5 +354,5 @@ fn settings_of(r: &Reader<'_, '_>, doc: &Document, at: &ShapeRef, id: u32, start
 }
 
 #[cfg(test)]
-mod tests {
-}
+#[path = "../../../../unit-tests/crates/engine/src/formatting/settings/tests.rs"]
+mod tests;

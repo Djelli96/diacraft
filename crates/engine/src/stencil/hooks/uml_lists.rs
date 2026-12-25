@@ -1,25 +1,19 @@
-//! **The lists a classifier's drop fills, and the handle that sets its width**,
+//! The lists a classifier's drop fills, and the handle that sets its width,
 //! on the pattern (`hooks::wireframe_lists`).
 //!
-//! A drop of Class, Interface or Enumeration, by a person or a program, drops a Member, a Separator and a Member of this stencil, stacks them under the header of the new classifier, makes each as wide
-//! as its inside, ties them to it as its list members (`draw::container::fill_list`) and lays the list out (`draw::container::lay_out_classifier`), all in the drop's one undo step. The places are worked
-//! out here as well, so that a drop is right whatever the layout finds to do. No note is added to the drop's answer.
-//!
-//! **Crow's Foot's Entity and Entity With Attributes** are filled the same way: a Primary Key
-//! Attribute, a Primary Key Separator and two Attributes. An attribute's height follows its place (`User.ItemIndex`), so their ties are written and worked out before their heights are read.
-//!
-//! **UML Sequence's Alternative fragment** is filled with two Interaction operands.
-//!
-//! The **Resize List handle** (`Row_1`) is the one way to set a classifier's width (its locks stop the sizing handles): a drag writes the group's `Width`, from 25 mm (or `User.WidthMin` plus
-//! both margins while `User.Test` is on) to 2540 mm, and keeps the left edge where it was ([`control_drag_writes`], census answer). The items take the new width by the list's layout.
-//! The Alternative fragment's "Resize list" handle does the same (M8).
+//! A drop of Class, Interface or Enumeration, by a person or a program, drops a Member, a Separator and a Member, stacks them under the new
+//! classifier's header, makes each as wide as its inside, ties them to it as its list members (`draw::container::fill_list`) and lays the list out
+//! (`draw::container::lay_out_classifier`), all in the drop's one undo step; the places are worked out here too, so a drop is right whatever the
+//! layout does, and no note is added to the drop's answer. Crow's Foot's Entity and Entity With Attributes are filled the same way,
+//! and UML Sequence's Alternative fragment with two Interaction operands.
+//! The Resize List handle (`Row_1`) is the one way to set a classifier's width
+//! ([`control_drag_writes`]).
 
 use diacraft_doc::{CellAddr, Document, Owner, Resolver, RowKey, SheetRef};
 use serde_json::{Value, json};
 
-use crate::draw::sheet::{Write, apply};
+use super::frame::{SAME, finite, keeping_left_edge};
 use crate::draw::{Follow, Problem, Reader, drop_shape_from, require_shape_indexed, write_length};
-use crate::sheetview::Target;
 use crate::stencil::{MasterSpec, Units, builtin_stencil};
 
 /// The items a classifier's drop makes, in list order: the attribute group, the separator, the operation group.
@@ -43,12 +37,16 @@ const LISTS: [Filled; 6] = [
 ];
 
 /// The hidden masters whose id drops a list master: Entity with Keys drops an Entity, which makes its items.
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    expect(dead_code, reason = "read by `fills_on_drop`, which a test that counts a drop's shapes reads through `test-support`")
+)]
 const FOLDED: [&str; 1] = ["crows-foot.entity-with-keys"];
 
 /// The control row of the Resize List handle (M8).
 const HANDLE: &str = "Row_1";
 
-/// The narrowest and the widest a drag may make a classifier while `User.Test` is FALSE, in millimetres on the master's paper (census answer).
+/// The narrowest and the widest a drag may make a classifier while `User.Test` is FALSE, in millimetres on the master's paper.
 const FLOOR_MM: f64 = 25.0;
 const CEILING_MM: f64 = 2540.0;
 
@@ -58,9 +56,6 @@ const MM_PER_INCH: f64 = 25.4;
 /// The height of the Separator the master holds, and the height of the one a US Class holds (1/32 in), both on paper, in inches. The Member and the Separator have no US master.
 const SEPARATOR_IN: f64 = 1.0 / MM_PER_INCH;
 const US_SEPARATOR_IN: f64 = 0.03125;
-
-/// Two lengths nearer than this are the same: no cell is written for a difference that is none.
-const SAME: f64 = 1e-9;
 
 /// A list whose drop makes its items: the master, the stencil the items are dropped from, the items in list order, and whether the items' heights follow their place in a list (their ties
 /// are then written and worked out before the heights are read).
@@ -89,11 +84,16 @@ fn filled(id: &str) -> Option<&'static Filled> {
 }
 
 /// Whether a drop of the built-in master `id` makes more shapes than its own (a test that counts the shapes of one drop passes them over), and whether its handle is the Resize List handle.
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    expect(dead_code, reason = "a test that counts a drop's shapes reads it through the hook registry and `test-support`")
+)]
 pub(super) fn fills_on_drop(id: &str) -> bool {
     filled(id).is_some() || FOLDED.contains(&id)
 }
 
-/// Whether the master `id` has the Resize List handle's law ([`control_drag_writes`]): the lists a drop fills, not the hidden masters folded into one.
+/// Whether the master `id` has the Resize List handle's law ([`control_drag_writes`]): the lists a drop fills, not the hidden masters folded into
+/// one. The Alternative fragment's "Resize list" handle is one of them (M8).
 pub(super) fn resizes_by_handle(id: &str) -> bool {
     filled(id).is_some()
 }
@@ -103,13 +103,9 @@ fn user(name: &str) -> CellAddr {
     CellAddr::in_row("User", None, RowKey::name(name), "Value")
 }
 
-/// A length of the shape: 0 where it reads none or a value that is no number.
-fn finite(n: f64) -> f64 {
-    if n.is_finite() { n } else { 0.0 }
-}
-
 /// After the drop of the master `master` as the shape `id` of `page`: the items of a classifier, for any other master nothing. `above` is the greatest `ID` of the page, which the new items' are above.
 /// The items join the active layers as every new shape does. → the items made, in list order.
+#[expect(clippy::cast_precision_loss, reason = "a filled list holds at most four items, exact in f64")]
 pub(super) fn on_drop(doc: &mut Document, page: u32, id: u32, master: &str, above: u32) -> Result<Vec<u32>, Problem> {
     let Some(filled) = filled(master) else { return Ok(Vec::new()) };
     let masters = builtin_stencil(filled.stencil).map(|s| s.masters()).unwrap_or_default();
@@ -218,18 +214,9 @@ fn keep_middle(doc: &mut Document, page: u32, id: u32, at: (f64, f64)) -> Result
     Ok(())
 }
 
-/// The `LocPinX` the shape `id` reads once its `Width` is `new`: written as the drag writes it, past any lock, on a copy of the drawing (which shares everything but what is written).
-fn local_pin_after(doc: &Document, page: u32, id: u32, sheet: &SheetRef, new: f64) -> Option<f64> {
-    let target = Target::from_params(&json!({ "page": page, "id": id })).ok()?;
-    let width = Write { target, addr: CellAddr::direct("Width"), text: format!("{new} in"), force: true };
-    let mut tried = doc.clone();
-    apply(&mut tried, &[width], true).ok()?;
-    Some(Reader::new(&tried).number(sheet, "LocPinX")).filter(|pin| pin.is_finite())
-}
-
 /// The writes of a drag of the Resize List handle `row` of the classifier `id` of `page` by `delta` (the local distance asked), as one `sheet.set_cells` request; `None` leaves any other row, and any
 /// other master, to the generic rule. The width becomes the handle's distance from the left edge, held from 25 mm (or `User.WidthMin` plus both margins while `User.Test` is on) to
-/// 2540 mm, and the left edge stays where it is (census answer). The writes are forced past the list's own size locks, which stop a person's resize and not the handle's.
+/// 2540 mm, and the left edge stays where it is. The writes are forced past the list's own size locks, which stop a person's resize and not the handle's.
 pub(super) fn control_drag_writes(spec: &MasterSpec, doc: &Document, page: u32, id: u32, row: &str, delta: (f64, f64)) -> Option<Value> {
     if !(resizes_by_handle(spec.id) && row.eq_ignore_ascii_case(HANDLE)) {
         return None;
@@ -238,9 +225,8 @@ pub(super) fn control_drag_writes(spec: &MasterSpec, doc: &Document, page: u32, 
     let sheet = SheetRef::Shape(at);
     let handle_x = CellAddr::in_row("Control", None, RowKey::name(HANDLE), "X");
     let read = Reader::new(doc);
-    let (width, pin_x, pin_y) = (read.number(&sheet, "Width"), read.number(&sheet, "PinX"), read.number(&sheet, "PinY"));
     let wanted = read.addr_number(&sheet, &handle_x) + delta.0;
-    // Census answer: the handle's `BOUND` holds 25 mm to 2540 mm while `User.Test` is FALSE, and `User.WidthMin` plus both margins to 2540 mm while it is TRUE. The two ends
+    // The handle's `BOUND` holds 25 mm to 2540 mm while `User.Test` is FALSE, and `User.WidthMin` plus both margins to 2540 mm while it is TRUE. The two ends
     // are paper lengths and follow the shape's drop factor; a `User.Test` that reads none or no number is FALSE.
     let scale = read.number(&sheet, "DropOnPageScale");
     let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
@@ -251,26 +237,15 @@ pub(super) fn control_drag_writes(spec: &MasterSpec, doc: &Document, page: u32, 
         FLOOR_MM / MM_PER_INCH * scale
     };
     let most = CEILING_MM / MM_PER_INCH * scale;
-    if !(wanted.is_finite() && width.is_finite() && pin_x.is_finite() && pin_y.is_finite()) {
+    if !wanted.is_finite() {
         return None;
     }
     let new = wanted.max(least).min(most);
-    // The left edge stays: the pin goes along the shape's own x axis as far as the local pin does, whatever the formula of `LocPinX` (a ShapeSheet edit may make it any). Where it cannot be
-    // tried, the local pin is taken to keep its share of the width, as the master's does.
-    let old_pin = finite(read.number(&sheet, "LocPinX"));
-    let share = if width > SAME { old_pin / width } else { 0.5 };
-    let along = local_pin_after(doc, page, id, &sheet, new).map_or_else(|| (new - width) * finite(share), |new_pin| new_pin - old_pin);
-    let angle = finite(read.number(&sheet, "Angle"));
-    let mirrored = if read.number(&sheet, "FlipX") != 0.0 { -1.0 } else { 1.0 };
-    let (move_x, move_y) = (along * angle.cos() * mirrored, along * angle.sin() * mirrored);
+    // The left edge stays.
+    let pin = keeping_left_edge(doc, page, id, &sheet, new)?;
     let write = |cell: &str, formula: String| json!({"page": page, "id": id, "cell": cell, "formula": formula, "force": true});
     let mut writes = vec![write("Width", format!("{new} in"))];
-    if move_x.abs() > SAME {
-        writes.push(write("PinX", format!("{} in", pin_x + move_x)));
-    }
-    if move_y.abs() > SAME {
-        writes.push(write("PinY", format!("{} in", pin_y + move_y)));
-    }
+    writes.extend(pin);
     // A handle that holds a length of its own (a person wrote its cell in the ShapeSheet) would stay behind: it takes the formula that follows the width.
     let follows = Resolver::new(doc)
         .resolve(&sheet, &handle_x)

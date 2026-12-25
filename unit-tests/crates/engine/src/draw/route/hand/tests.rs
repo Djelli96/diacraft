@@ -1,5 +1,10 @@
 use super::*;
 
+/// [`super::move_leg`] on a page with no scale and no wider Connector to shape, where a jog goes out a quarter inch.
+fn move_leg(points: &[P], leg: usize, to: f64) -> Option<Vec<P>> {
+    super::move_leg(points, leg, to, (0.25, 0.25))
+}
+
 fn z() -> Vec<P> {
     vec![(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (4.0, 2.0)]
 }
@@ -45,6 +50,7 @@ fn an_upright_leg_is_the_same_with_the_axes_swapped() {
 }
 
 #[test]
+#[expect(clippy::cast_precision_loss, reason = "the route's point index is within MAX_HAND_POINTS, exact in f64")]
 fn a_leg_that_would_fold_the_path_back_or_a_route_that_is_not_square_is_refused() {
     // A hook: the last leg goes back along the line of the first and the jog meets it, so the path doubles back on itself.
     let hook = vec![(0.0, 0.0), (1.0, 0.0), (1.0, 2.0), (0.5, 2.0)];
@@ -150,6 +156,7 @@ fn a_route_that_cannot_be_followed_gives_none() {
 }
 
 /// A route of `count` points: level and upright legs in turn, each an inch.
+#[expect(clippy::cast_precision_loss, reason = "the test's stairs have at most MAX_CROSSING_ROWS points, exact in f64")]
 fn stairs(count: usize) -> Vec<P> {
     (0..count).map(|i| (i.div_ceil(2) as f64, (i / 2) as f64)).collect()
 }
@@ -167,6 +174,7 @@ fn a_long_route_keeps_its_corners_and_is_folded_by_its_end_legs() {
 }
 
 /// Whatever the move, the route starts on the begin and ends on the end, every leg that was level or upright at an end still is, and no interior corner but the two
+/// next to the ends moves (invariant 4).
 #[test]
 fn a_followed_route_starts_and_ends_on_its_ends_and_keeps_every_other_corner() {
     let routes: [Vec<P>; 4] = [
@@ -227,4 +235,51 @@ fn the_snap_of_a_leg_looks_at_its_middle_and_the_axis_it_moves_along() {
     // What the snap is asked is what the command writes: the place is on the line the leg lands on.
     let moved = move_leg(&route, 1, 5.0).unwrap();
     assert!(moved.iter().any(|p| (p.0 - 5.0).abs() < 1.0e-9));
+}
+
+/// A new drawing with the commands `steps` run on it.
+fn session_with(steps: &[(&str, serde_json::Value)]) -> crate::Session {
+    let mut s = crate::Session::new();
+    for (command, params) in std::iter::once(&("file.new", serde_json::json!({}))).chain(steps) {
+        s.execute(command, params).unwrap_or_else(|e| panic!("{command} {params}: {e}"));
+    }
+    s
+}
+
+/// The drawn line of connector `id` of page 1, and its begin and end as its cells hold them.
+fn drawn_and_ends(s: &crate::Session, id: u32) -> (Vec<P>, P, P) {
+    let doc = s.document().unwrap();
+    let reader = Reader::new(doc);
+    let sheet = SheetRef::Shape(reader.find(1, id).unwrap());
+    let at = |x: &str, y: &str| (reader.number(&sheet, x), reader.number(&sheet, y));
+    (crate::draw::hand::connector_path(doc, 1, id).unwrap().points, at("BeginX", "BeginY"), at("EndX", "EndY"))
+}
+
+/// An end glued to a place on a connector stays on the line that connector draws.
+#[test]
+fn an_end_glued_to_a_connector_stays_on_its_line_when_a_leg_is_moved_by_hand() {
+    use serde_json::json;
+    let mut s = session_with(&[
+        ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 1], [2, 2]]})),
+        ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[6, 6], [7, 7]]})),
+        ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 8], [2, 9]]})),
+        ("connector.add", json!({"from": {"id": 1, "point": 3}, "to": {"id": 2, "point": 2}})),
+        ("connector.add", json!({"from": {"id": 3}, "to": {"id": 4, "x": 4, "y": 1.5}})),
+    ]);
+    let off_the_line = |s: &crate::Session| {
+        let (line, _, _) = drawn_and_ends(s, 4);
+        let (_, _, end) = drawn_and_ends(s, 5);
+        line.windows(2)
+            .map(|leg| {
+                let (a, b) = (leg[0], leg[1]);
+                let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                let share = (((end.0 - a.0) * dx + (end.1 - a.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+                (a.0 + share * dx - end.0).hypot(a.1 + share * dy - end.1)
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    assert!(off_the_line(&s) < 1.0e-6, "the end is glued to a place on the line");
+    s.execute("connector.edit_path", &json!({"id": 4, "leg": 1, "to": 3.0})).unwrap();
+    let off = off_the_line(&s);
+    assert!(off < 1.0e-6, "the glued end is {off} in from the line after its leg moved: {:?}", drawn_and_ends(&s, 4).0);
 }

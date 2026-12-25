@@ -3,14 +3,16 @@
 //!
 //! The HTML is what a cell's `value` holds before the attribute's own escaping ([`crate::write_file`], W-R10), so `<b>` is written `&lt;b&gt;` in the file.
 
-use crate::decode::keep_char;
+use crate::read::decode::keep_char;
 use crate::write::number;
+use crate::write::selection::fine;
 
 /// A non-breaking space, which HTML does not fold away.
 const NBSP: &str = "&nbsp;";
 
 /// A tab is written as this many spaces (S-W4).
 const TAB_SPACES: usize = 4;
+
 /// A run's place above or below the line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Script {
@@ -53,7 +55,6 @@ pub struct Paragraph {
     pub bullet: bool,
     pub runs: Vec<Run>,
 }
-
 
 /// The label's HTML (S-W4), before W-R10's escaping for the attribute.
 pub fn html_label(paragraphs: &[Paragraph]) -> String {
@@ -157,7 +158,8 @@ fn open_run(out: &mut String, run: &Run) -> Vec<&'static str> {
         && size.is_finite()
         && size > 0.0
     {
-        style.push(format!("font-size:{}px", number(size)));
+        // Letters below 1 px stand only on a page that enlarges its drawing, where a hundredth of a px is much of them.
+        style.push(format!("font-size:{}px", if size < 1.0 { fine(size) } else { number(size) }));
     }
     if let Some(colour) = &run.colour
         && colour.strip_prefix('#').is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))

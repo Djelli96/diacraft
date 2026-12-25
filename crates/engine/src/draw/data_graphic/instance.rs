@@ -19,10 +19,8 @@ use super::saved::{self, constant, string};
 use super::{PART_ROW, page, settings, style_master, user_value};
 use crate::draw::Problem;
 use crate::draw::remap::remap_sheet;
+use crate::draw::shapes::deleted_part::marker;
 use crate::stencil::number_text;
-
-/// The `ID` of a deleted-member marker.
-const MARKER_ID: u32 = u32::MAX;
 
 /// What a member says it shows.
 pub(super) struct Shows<'a> {
@@ -60,7 +58,7 @@ pub(super) fn link(doc: &Document, drawing: &mut Shape, master: u32) {
             hold_own_text(member, original);
         }
     }
-    members.extend(open.into_iter().map(|c| Arc::new(Shape { del: true, master_shape: Some(c.id), ..Shape::new(MARKER_ID) })));
+    members.extend(open.into_iter().map(|c| Arc::new(marker(c.id))));
     drawing.edit_members(|list| *list = ShapeList::from_vec(members));
 }
 

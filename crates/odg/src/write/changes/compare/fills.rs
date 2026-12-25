@@ -1,9 +1,16 @@
+//! Where a fill cell (`FillPattern`, `FillGradientEnabled`) of a shape that holds none of its own is found: the drawing's style sheets by `ID`, indexed the first time one is asked for (a restyle of a colour on a shape whose styles state no fill), with each sheet looked at counted in the steps the comparison is held to.
+
+use super::Pair;
+use diacraft_doc::{CellAddr, Document, SheetRef, Source, Value};
+use std::collections::HashMap;
+
 /// The most style sheets a fill cell is looked for through for one shape.
 const MOST_STYLE_STEPS: usize = 64;
 
 /// Where a fill cell (`FillPattern`, `FillGradientEnabled`) of a shape that holds none of its own is found: the drawing's style sheets by `ID`, indexed the first
 /// time one is asked for (a restyle of a colour on a shape whose styles state no fill), with each sheet looked at counted in the steps the comparison is held to.
 pub(crate) struct Fills<'a> {
+    pub(super) document: &'a Document,
     by_id: std::cell::OnceCell<HashMap<u32, usize>>,
 }
 
@@ -57,3 +64,31 @@ impl<'a> Fills<'a> {
     }
 }
 
+impl Pair<'_> {
+    /// The number the shape is drawn with in the fill cell `cell` when its own sheet holds none: its master's, and else its style sheets' ([`Fills::number`]).
+    pub(super) fn fill_number(&self, cell: &str, steps: &mut u64) -> Option<f64> {
+        self.number_of_the_master(cell, steps).or_else(|| self.fills.number(&self.doc.shape.sheet, cell, steps))
+    }
+
+    /// [`Pair::fill_number`] for a cell of the line family. **The weight is the style sheets' alone**: a shape that holds none has none in the markup, and the marker of its end is as wide as the line
+    /// that the markup draws, by which the read judges it.
+    pub(super) fn line_number(&self, cell: &str, steps: &mut u64) -> Option<f64> {
+        let of_the_master = if cell == "LineWeight" { None } else { self.number_of_the_master(cell, steps) };
+        of_the_master.or_else(|| self.fills.line_number(&self.doc.shape.sheet, cell, steps))
+    }
+
+    fn number_of_the_master(&self, cell: &str, steps: &mut u64) -> Option<f64> {
+        let shape = self.doc.shape;
+        if shape.master.is_none() && shape.master_shape.is_none() {
+            return None;
+        }
+        *steps = steps.saturating_add(1);
+        let at = SheetRef::Shape(self.places.at(self.page, shape.id)?);
+        let found = self.resolver.resolve(&at, &CellAddr::direct(cell))?.value;
+        found.cell.filter(|_| matches!(found.source, Source::Master(_)))?.value.as_ref().and_then(Value::number)
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../../unit-tests/crates/odg/src/write/changes/compare/fills/tests.rs"]
+mod tests;

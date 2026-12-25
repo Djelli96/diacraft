@@ -1,3 +1,7 @@
+use serde_json::json;
+
+use super::*;
+
 /// A drawing with the legacy Basic shapes named (`legacy.<name>`, `synthetic::legacy`): the known boxes, outlines and points these tests of the scene are about.
 fn session_with(masters: &[(&str, f64, f64)]) -> (diacraft_engine::Session, Vec<u32>) {
     let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
@@ -225,6 +229,8 @@ fn what_the_page_paints_of_a_shape_is_what_its_sections_and_its_line_and_fill_sa
 fn a_shape_that_holds_no_line_or_fill_pattern_reads_the_root_styles_as_the_page_does() {
     use diacraft_doc::RowKey;
     use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+    let doc_with =
+        |line: &str, fill: &str| {
             let mut shape = ShapeBuilder::new(1)
                 .cell("PinX", "1")
                 .cell("PinY", "1")
@@ -286,9 +292,10 @@ fn an_ellipse_is_a_closed_path() {
 
 /// What reading a crowded page costs, once per edit and not per frame: 500 rectangles and 300 connectors. Counted, not timed (a hit test held
 /// to 5 milliseconds failed under load): the lookups the model built for the read (`diacraft_doc::work`) and the shapes a hit test asks
+/// about.
 #[test]
 fn reading_a_page_of_five_hundred_shapes_and_three_hundred_connectors_is_quick() {
-    use diacraft_engine::draw::{End, attach_connector, drop_shape, settle};
+    use diacraft_engine::draw::{End, attach_connector_above, drop_shape, settle};
     let mut s = diacraft_engine::Session::new();
     s.execute("file.new", &json!({})).unwrap();
     let page = s.document().unwrap().pages.get(0).unwrap().id;
@@ -309,8 +316,9 @@ fn reading_a_page_of_five_hundred_shapes_and_three_hundred_connectors_is_quick()
                     break 'rows;
                 }
                 let (a, b) = (ids[r * 25 + c], ids[r * 25 + c + 1]);
-                connectors
-                    .push(attach_connector(doc, page, &End::Shape { id: a, point: None }, &End::Shape { id: b, point: None }).map_err(fail)?.id);
+                connectors.push(
+                    attach_connector_above(doc, page, &End::Shape { id: a, point: None }, &End::Shape { id: b, point: None }, 0).map_err(fail)?.id,
+                );
             }
         }
         settle(doc, &before, page, &[], &connectors).map_err(fail)
@@ -324,7 +332,31 @@ fn reading_a_page_of_five_hundred_shapes_and_three_hundred_connectors_is_quick()
     // The read builds the model's lookups a few times for the page, not once for each of the 800 shapes.
     assert!(lookups <= 64, "{lookups} lookups built to read 800 shapes");
     // A hit test asks about each shape once at the most (the front-most that is hit ends it): 800 asks for 100 tests is 80,000 at the most.
+    crate::test_support::edit::reset_hit_asks();
+    for _ in 0..100 {
+        assert!(scene.hit((10.5, 5.0), 0.05).is_some());
+    }
+    let asked = crate::test_support::edit::hit_asks();
     assert!((100..=100 * 800).contains(&asked), "{asked} shapes asked about by 100 hit tests of 800 shapes");
     let marks = scene.items.iter().filter(|i| i.kind != Kind::Connector).take(300).map(|i| scene.points(doc, i.id).len()).sum::<usize>();
     eprintln!("read 800 shapes with {lookups} lookups; 100 hit tests asked about {asked} shapes; the points of 300 shapes ({marks})");
+}
+
+/// A group whose own path is not at the point is asked for the members whose box holds the point, each once, and a place beside them asks none. The box of a Cube's face is the Cube's.
+#[test]
+fn a_click_in_the_box_of_a_cube_asks_each_of_its_faces_once() {
+    let (s, ids) = session_with(&[("cube", 4.0, 3.0)]);
+    let doc = s.document().unwrap();
+    let page = doc.pages.get(0).unwrap().id;
+    let scene = Scene::build(doc, page, s.revision()).unwrap();
+    let corners = diacraft_engine::draw::shape_corners(doc, page, ids[0]).unwrap();
+    // Below the side face: in the box of the Cube and of both faces, and in no face.
+    let empty = (corners[0].0 + (corners[1].0 - corners[0].0) * 0.92, corners[0].1 + (corners[3].1 - corners[0].1) * 0.02);
+    let asks = |p: P| {
+        crate::test_support::edit::reset_hit_asks();
+        assert!(scene.hit(p, 0.01).is_none(), "no face is at {p:?}");
+        crate::test_support::edit::hit_asks()
+    };
+    assert_eq!(asks(empty), 3, "the Cube and its two faces");
+    assert_eq!(asks((corners[2].0 + 1.0, corners[2].1)), 1, "beside the shape");
 }

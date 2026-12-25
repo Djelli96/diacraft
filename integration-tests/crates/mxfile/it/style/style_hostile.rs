@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use diacraft_mxfile::style::colour::MAX_COLOUR_BYTES;
 use diacraft_mxfile::style::{CellKind, Key, Parent, Spec, Style, StyleCache, Value};
-use diacraft_mxfile::{Limits, ReadWork, Reading};
+use diacraft_mxfile::{Limits, PaperScale, ReadWork, Reading};
 
 use crate::limits;
 
@@ -187,7 +187,7 @@ fn numbers_that_are_nan_infinite_or_huge_are_bad_values_and_never_reach_the_styl
             assert!(!style.is_set(key), "{key}={text} is a bad value");
         }
         assert_eq!(style.stroke_width(), 1.0);
-        assert_eq!(style.font_size(), 11.0);
+        assert_eq!(style.font_size(PaperScale::default()), 11.0);
         assert!(style.margins().top.is_finite());
         assert!(style.corner(diacraft_mxfile::style::Corners::Box).is_none());
         assert!(!style.font_style().bold);

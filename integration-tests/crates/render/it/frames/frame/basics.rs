@@ -204,7 +204,6 @@ fn a_marker_the_selected_theme_cannot_answer_reads_the_root_styles_cell() {
     let theme = diacraft_doc::Theme {
         part: std::sync::Arc::from("/visio/theme/theme1.xml"),
         bytes: std::sync::Arc::from(&b""[..]),
-        colors: None,
         slots: Default::default(),
         major_font: None,
         minor_font: None,

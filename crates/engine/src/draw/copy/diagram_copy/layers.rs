@@ -1,42 +1,21 @@
 //! A page's layers as draw.io's layer cells (M-OUT-LAYER): one for each `Layer` row, in order, a first one with no name for the shapes on no layer, and the
-//! layer each shape is written on.
+//! layer each shape is written on. Where the page's stacking needs it, a layer has further cells (`stacking.rs`).
 
-#[cfg(test)]
-use std::cell::Cell;
+pub(super) mod rows;
+mod table_rows;
+
 use std::collections::{HashMap, HashSet};
 
 use diacraft_doc::{Document, Shape, SheetRef};
 use diacraft_mxfile::write_file::Layer;
 
+use super::stacking::PartCell;
 use crate::draw::Problem;
 use crate::draw::layers::{MemberBudget, read_layers, shape_layers_worked};
 use crate::draw::read::Reader;
 use crate::drawiofile::Written;
 use crate::shown;
-
-/// The row numbers of a page's layer table.
-struct TableRows {
-    numbers: HashSet<u32>,
-    /// The rows of the table looked at, for the test that holds the lookup's cost to a count.
-    #[cfg(test)]
-    looked: Cell<u64>,
-}
-
-impl TableRows {
-    fn new(numbers: impl Iterator<Item = u32>) -> TableRows {
-        TableRows {
-            numbers: numbers.collect(),
-            #[cfg(test)]
-            looked: Cell::new(0),
-        }
-    fn names_none(&self, list: &[u32]) -> bool {
-        !list.iter().any(|ix| {
-            #[cfg(test)]
-            self.looked.set(self.looked.get().saturating_add(1));
-            self.numbers.contains(ix)
-        })
-    }
-}
+use table_rows::TableRows;
 
 /// The layers of a page as the file writes them.
 pub(super) struct Layers {
@@ -44,6 +23,10 @@ pub(super) struct Layers {
     pub cells: Vec<Layer>,
     /// The place in `cells` of each `Layer` row, by its number.
     by_row: HashMap<u32, usize>,
+    /// The places of the layers that are not shown.
+    off: HashSet<usize>,
+    /// The places of the layers whose colour is fully transparent.
+    clear: HashSet<usize>,
     budget: MemberBudget,
 }
 
@@ -72,23 +55,26 @@ impl Layers {
         }
         let mut cells = Vec::new();
         let mut by_row = HashMap::new();
+        let (mut off, mut clear) = (HashSet::new(), HashSet::new());
         let id = |n: usize| if n == 0 { "1".to_owned() } else { format!("L{}", n + 1) };
         if unnamed {
-            cells.push(Layer { id: id(0), name: String::new(), visible: true, locked: false });
+            cells.push(Layer { id: id(0), visible: true, ..Layer::default() });
         }
         for layer in &table {
             let at = cells.len();
             by_row.insert(layer.ix, at);
+            off.extend((!layer.visible).then_some(at));
+            clear.extend((layer.colour.is_some() && layer.transparency >= 1.0).then_some(at));
             // The settings the file has no place for, which a new layer does not have.
             let own = !layer.print || layer.active || !layer.snap || !layer.glue || layer.colour.is_some() || layer.transparency != 0.0;
             if own {
                 let name = shown(&layer.name, 64);
                 written.note("drawio_write_layer_settings", || format!("{page_name}: {name}"));
             }
-            cells.push(Layer { id: id(at), name: layer.name.clone(), visible: layer.visible, locked: layer.lock });
+            cells.push(Layer { id: id(at), name: layer.name.clone(), visible: layer.visible, locked: layer.lock, ..Layer::default() });
         }
         // A page of no `Layer` row has one layer, which the writer makes.
-        Ok(Layers { cells, by_row, budget: MemberBudget::default() })
+        Ok(Layers { cells, by_row, off, clear, budget: MemberBudget::default() })
     }
 
     /// The place of the layer that the shape is written on, and whether it names several.
@@ -103,14 +89,40 @@ impl Layers {
         Ok((first, places.len() > 1))
     }
 
-    /// The cell id a top-level shape of the layer at `place` has for its parent.
+    /// Whether the page shows no words of the shape for its layers and the file would, on the layer at `place`: it is on one layer alone whose colour is fully transparent, or every
+    /// layer it lists is hidden and the layer it is written on is shown (a member whose layers are hidden in a group that is shown).
+    pub(super) fn hides_words(&mut self, reader: &Reader<'_>, sheet: &SheetRef, shape: &Shape, place: usize) -> Result<bool, Problem> {
+        if self.off.is_empty() && self.clear.is_empty() || self.off.contains(&place) {
+            return Ok(false);
+        }
+        let list = shape_layers_worked(reader.worked(), || sheet.clone(), shape, &mut self.budget)?;
+        let places: Vec<usize> = list.iter().filter_map(|ix| self.by_row.get(ix).copied()).collect();
+        Ok(match places.as_slice() {
+            [] => false,
+            [only] if self.clear.contains(only) => true,
+            _ => places.iter().all(|at| self.off.contains(at)),
+        })
+    }
+
+    /// Puts the layer cells as `stacked` orders them: a layer's first cell as it was, and each part of it a plain cell with the same name and settings, `_2`, `_3` and so on
+    /// after its id.
+    pub(super) fn stack(&mut self, stacked: &[PartCell]) {
+        let held = std::mem::take(&mut self.cells);
+        self.cells = stacked
+            .iter()
+            .filter_map(|cell| {
+                let layer = held.get(cell.layer)?;
+                if cell.part == 1 {
+                    return Some(layer.clone());
+                }
+                let id = format!("{}_{}", layer.id, cell.part);
+                Some(Layer { id, name: layer.name.clone(), visible: layer.visible, locked: layer.locked, ..Layer::default() })
+            })
+            .collect();
+    }
+
+    /// The cell id a top-level shape on the layer cell at `place` has for its parent.
     pub(super) fn parent(&self, place: usize) -> String {
         self.cells.get(place).map_or_else(|| "1".to_owned(), |l| l.id.clone())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-        assert!(rows.looked.get() <= 100, "{} rows looked at", rows.looked.get());
     }
 }

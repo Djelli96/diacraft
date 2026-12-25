@@ -24,6 +24,17 @@ fn a_carriage_return_is_a_line_break_and_cr_lf_is_one() {
     assert!(!model_paragraphs(&t, &mut 0).unwrap().carriage_returns);
 }
 
+/// A line feed after a carriage return is the rest of its break when what lies between them has no character of its own: a part with none, or a field that is written as its characters.
+#[test]
+fn a_cr_lf_that_a_field_or_an_empty_part_divides_is_one_break() {
+    for parts in [vec![chars("a\r"), chars(""), chars("\nb")], vec![chars("a\r"), TextPart::Fld { ix: 0, text: Arc::from("\nb") }]] {
+        let t = text(parts.clone());
+        let model = model_paragraphs(&t, &mut 0).unwrap();
+        let shown: Vec<&str> = model.paras.iter().map(|p| p.chars.as_str()).collect();
+        assert_eq!(shown, ["a", "b"], "{parts:?}");
+    }
+}
+
 #[test]
 fn a_row_holds_across_paragraphs_and_the_last_pp_before_a_paragraph_s_end_sets_it() {
     let t = text(vec![TextPart::Pp(1), chars("ab"), TextPart::Cp(2), chars("c\nd"), TextPart::Pp(3), chars("e")]);

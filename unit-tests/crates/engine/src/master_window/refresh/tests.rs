@@ -1,7 +1,7 @@
 use super::*;
 
 /// A shape with the members `children`.
-fn parent(id: u32, children: Vec<Shape>) -> Shape {
+pub(super) fn parent(id: u32, children: Vec<Shape>) -> Shape {
     let mut shape = Shape::new(id);
     shape.kind = ShapeType::Group;
     shape.edit_members(|members| *members = ShapeList::from_vec(children.into_iter().map(Arc::new).collect()));
@@ -13,13 +13,12 @@ fn member(id: u32, stands_for: u32) -> Shape {
     Shape { master_shape: Some(stands_for), ..Shape::new(id) }
 }
 
-fn list(shapes: Vec<Shape>) -> ShapeList {
+pub(super) fn list(shapes: Vec<Shape>) -> ShapeList {
     ShapeList::from_vec(shapes.into_iter().map(Arc::new).collect())
 }
 
 fn ids(list: &ShapeList) -> Vec<(u32, Option<u32>)> {
     list.iter().map(|shape| (shape.id, shape.master_shape)).collect()
-}
 }
 
 #[test]
@@ -155,4 +154,37 @@ fn a_member_inside_one_that_goes_and_is_still_in_the_list_stays_and_is_named_as_
     assert_eq!((rebuilt.added, rebuilt.removed), (0, 1), "only member 11 is taken away");
     assert_eq!(rebuilt.leaving.paths, [vec![0]]);
     assert_eq!(rebuilt.leaving.stays, [12, 13], "and the two that were inside it are named as staying");
+}
+
+/// The marker of a deleted member, as a file holds one.
+fn marker_of(stands_for: u32) -> Shape {
+    Shape { del: true, ..member(u32::MAX, stands_for) }
+}
+
+#[test]
+fn a_deleted_part_that_is_a_group_of_the_master_gets_no_members_in_its_marker() {
+    let old = list(vec![member(11, 2), marker_of(3)]);
+    let group = || parent(3, vec![Shape::new(4), Shape::new(5)]);
+    let mut next = 20;
+    assert!(
+        rebuild(&old, &list(vec![Shape::new(2), group()]), &HashMap::new(), &mut next).unwrap().is_none(),
+        "the marker follows the master already"
+    );
+    let rebuilt = rebuild(&old, &list(vec![Shape::new(2), group(), Shape::new(6)]), &HashMap::new(), &mut next).unwrap().unwrap();
+    assert_eq!(ids(&rebuilt.list), [(11, Some(2)), (u32::MAX, Some(3)), (20, Some(6))]);
+    assert_eq!(rebuilt.list.get(1).map(|marker| (marker.del, marker.children.len())), Some((true, 0)), "and holds nothing");
+    assert_eq!((rebuilt.added, rebuilt.removed), (1, 0));
+    // The master lost the group: the marker goes, and no member is counted as taken away, for none was there.
+    let rebuilt = rebuild(&old, &list(vec![Shape::new(2)]), &HashMap::new(), &mut next).unwrap().unwrap();
+    assert_eq!((ids(&rebuilt.list), rebuilt.removed), (vec![(11, Some(2))], 0));
+}
+
+#[test]
+fn a_deleted_part_that_stands_in_a_group_of_the_person_stays_in_it() {
+    // The person grouped member 11: the group 30 holds it, and the marker says that the instance itself has it no more.
+    let old = list(vec![parent(30, vec![member(11, 2)]), marker_of(2)]);
+    let mut next = 40;
+    let rebuilt = rebuild(&old, &list(vec![Shape::new(2), Shape::new(3)]), &HashMap::new(), &mut next).unwrap().unwrap();
+    assert_eq!(ids(&rebuilt.list), [(u32::MAX, Some(2)), (40, Some(3)), (30, None)], "member 11 is not on the instance a second time");
+    assert_eq!(rebuilt.list.get(2).map(|group| ids(&group.children)), Some(vec![(11, Some(2))]));
 }

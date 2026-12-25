@@ -1,4 +1,4 @@
-//! **Our own geometry of the 10 Graph and Math Shapes**, written from the words about each look in (M18) and from the connection
+//! **Our own geometry of the 10 Graph and Math Shapes**, written from the words about each look (M18) and from the connection
 //! points, handles and menu rows it records (`facts.rs`). The fixed signs are unions of bars whose corners are worked out here. Nothing is traced from another application's drawing.
 
 use std::f64::consts::{PI, SQRT_2};
@@ -13,6 +13,7 @@ pub(in crate::stencil) const MARK: &str = "THEMEVAL(\"AccentColor\",RGB(122,110,
 
 /// The most vertices between the ends of a Multi-Line: the master has eight handles for them.
 const INNER_VERTICES: usize = 8;
+
 /// Draws the Graph and Math master `id` (the ids of `facts.rs`).
 pub(in crate::stencil) fn draw(id: &str, p: &mut Pen) {
     p.line_points(0.75);
@@ -33,7 +34,7 @@ pub(in crate::stencil) fn draw(id: &str, p: &mut Pen) {
 }
 
 fn n9(v: f64) -> String {
-    super::super::super::number_text(v)
+    crate::stencil::number_text(v)
 }
 
 fn round6(v: f64) -> f64 {
@@ -74,11 +75,7 @@ fn pie(p: &mut Pen) {
     let wedge = Path::from(w(0.5), h(0.5)).line(s.0.clone(), s.1.clone()).arc(e.clone(), m.clone(), ratio.clone()).line(w(0.5), h(0.5));
     p.path(wedge.hidden_when(format!("NOT({none})")));
     let (is, ie, im) = (inner(start), inner(end), inner(mid));
-    let ring = Path::from(s.0.clone(), s.1.clone())
-        .arc(e, m, ratio.clone())
-        .line(ie.0.clone(), ie.1.clone())
-        .arc((is.0.clone(), is.1.clone()), im, ratio)
-        .line(s.0, s.1);
+    let ring = Path::from(s.0.clone(), s.1.clone()).arc(e, m, ratio.clone()).line(ie.0, ie.1).arc((is.0, is.1), im, ratio).line(s.0, s.1);
     p.path(ring.hidden_when(none));
     // The text follows the slice (the tester saw it move with the ends, M8): a block of the box's size, its pin on the middle of the angle, at a distance that grows with the inner radius
     // (M6: half way between it and the rim for the slice, past the rim for the arc).
@@ -90,7 +87,6 @@ fn pie(p: &mut Pen) {
     p.length("TxtLocPinX", "TxtWidth*0.5");
     p.length("TxtLocPinY", "TxtHeight*0.5");
 }
-
 
 /// A line of straight segments through its handles: a vertex is a handle while the count of vertices reaches it, and the end after that.
 fn multi_line(p: &mut Pen) {

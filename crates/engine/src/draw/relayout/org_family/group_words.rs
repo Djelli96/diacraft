@@ -10,7 +10,7 @@ use std::sync::Arc;
 use diacraft_doc::{Document, Resolver, ShapeRef, SheetRef, Text, TextPart};
 
 use super::{MAX_LINE_CHARS, chars_of, fields_only};
-use crate::draw::relayout::org_group::{self, Role, data_words, field_role_at};
+use crate::draw::relayout::org_group::{self, Role, data_words, field_role_at, is_line_break};
 use crate::draw::{Problem, shape_mut};
 use crate::stencil::MasterSpec;
 use crate::stencil::hooks::{self, Look};
@@ -36,21 +36,16 @@ pub(super) fn plain(words: &str) -> Text {
     Text { parts: vec![TextPart::Chars(Arc::from(words))], ..Text::default() }
 }
 
-/// Whether `c` ends a line.
-fn is_break(c: char) -> bool {
-    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
-}
-
 /// Whether `parts` hold characters other than line breaks.
 fn has_words(parts: &[TextPart]) -> bool {
-    parts.iter().any(|part| matches!(part, TextPart::Chars(chars) if chars.chars().any(|c| !is_break(c))))
+    parts.iter().any(|part| matches!(part, TextPart::Chars(chars) if chars.chars().any(|c| !is_line_break(c))))
 }
 
 /// `parts` without the one line break that closes their last characters.
 fn drop_closing_break(parts: &mut Vec<TextPart>) {
     let Some(last) = parts.iter().rposition(|part| matches!(part, TextPart::Chars(_))) else { return };
     let kept = match parts.get(last) {
-        Some(TextPart::Chars(chars)) => chars.strip_suffix(is_break).map(str::to_owned),
+        Some(TextPart::Chars(chars)) => chars.strip_suffix(is_line_break).map(str::to_owned),
         _ => None,
     };
     let Some(kept) = kept else { return };
@@ -153,7 +148,7 @@ fn splice(parts: &[TextPart], field: usize, words: &[TextPart]) -> Vec<TextPart>
     if back(0) && !tail.is_empty() {
         out.push(mark(0, prior[0]));
     }
-    let line_end = tail.iter().position(|part| matches!(part, TextPart::Chars(chars) if chars.chars().any(is_break)));
+    let line_end = tail.iter().position(|part| matches!(part, TextPart::Chars(chars) if chars.chars().any(is_line_break)));
     for (n, part) in tail.iter().enumerate() {
         out.push(part.clone());
         if Some(n) == line_end {

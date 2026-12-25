@@ -1,4 +1,4 @@
-//! DiaCraft's document-level file (design decisions 6 and 7; the proposal).
+//! DiaCraft's document-level file.
 //!
 //! The file is one part of the package, `DiaCraft/document.xml`, listed in the manifest. Every case saves a model with document-level data, reads the bytes
 //! back and compares what came back with what went in.
@@ -12,13 +12,13 @@ use diacraft_doc::{
 use diacraft_odg::package::Package;
 use diacraft_odg::{Limits, read};
 
-use crate::drawing::Drawing;
-use crate::write_core::{open, open_bytes, part, real};
+use crate::support::drawing::Drawing;
+use crate::write::plan::write_core::{open, open_bytes, part, real};
 
 const PATH: &str = "DiaCraft/document.xml";
 
-pub fn base() -> crate::write_core::Open {
-    open(&Drawing::a4().page(&crate::write_core::custom("s1", "1cm")))
+pub fn base() -> crate::write::plan::write_core::Open {
+    open(&Drawing::a4().page(&crate::write::plan::write_core::custom("s1", "1cm")))
 }
 
 pub fn cell(formula: Option<&str>, value: &str) -> Cell {
@@ -223,7 +223,7 @@ pub fn rebuild(bytes: &[u8], part: impl Fn(&str, &[u8]) -> Option<Vec<u8>>, mani
     }
     let manifest_text = String::from_utf8(p.part("META-INF/manifest.xml").unwrap().to_vec()).unwrap();
     let mut w = diacraft_container::zip::ArchiveWriter::new();
-    w.add("mimetype", crate::build::DRAWING.as_bytes(), diacraft_container::zip::Method::Stored).unwrap();
+    w.add("mimetype", crate::support::build::DRAWING.as_bytes(), diacraft_container::zip::Method::Stored).unwrap();
     for (name, b) in &files {
         w.add(name, b, diacraft_container::zip::Method::Deflated).unwrap();
     }
@@ -250,6 +250,25 @@ fn what_the_file_holds_that_this_build_does_not_know_survives_a_save() {
     assert!(file.contains("Renamed"), "{file}");
 }
 
+/// A `vsdx` item whose `of` this build does not know is kept as it is when a save writes the file again, as a child of a name it does not know is (`docs/diacraft-format.md` 7.3).
+#[test]
+fn an_item_of_a_kind_this_build_does_not_know_survives_a_save() {
+    let mut o = base();
+    o.doc.masters.push(Arc::new(a_master(7)));
+    let first = real(&o.doc, &o.bytes, &o.index).unwrap();
+    let file = part(&first.bytes, PATH);
+    let with_item =
+        file.replace("</diacraft:document>", "<diacraft:vsdx of=\"future\"><diacraft:later kept=\"yes\"/></diacraft:vsdx></diacraft:document>");
+    assert_ne!(file, with_item);
+    let patched = rebuild(&first.bytes, |name, b| Some(if name == PATH { with_item.clone().into_bytes() } else { b.to_vec() }), |m| m.to_owned());
+    let mut again = open_bytes(patched);
+    Arc::make_mut(Arc::make_mut(again.doc.masters.get_mut(0).unwrap()).shapes.get_mut(0).unwrap()).name = Some(Arc::from("Renamed"));
+    let saved = real(&again.doc, &again.bytes, &again.index).unwrap_or_else(|e| panic!("not saved: {e}"));
+    let file = part(&saved.bytes, PATH);
+    assert!(file.contains("Renamed"), "the edit made the save write the file again: {file}");
+    assert!(file.contains("of=\"future\"") && file.contains("kept=\"yes\""), "the item is gone from the file: {file}");
+}
+
 #[test]
 fn a_model_that_holds_nothing_the_file_carried_takes_the_file_and_its_row_out() {
     let mut o = base();
@@ -270,7 +289,7 @@ fn a_model_that_holds_nothing_the_file_carried_takes_the_file_and_its_row_out() 
 /// holds is written with no `nth` at all.
 #[test]
 fn pages_of_one_name_are_told_apart_by_their_number_among_them() {
-    let shapes = crate::write_core::custom("s1", "1cm");
+    let shapes = crate::write::plan::write_core::custom("s1", "1cm");
     let mut drawing = Drawing::a4();
     drawing.pages = format!(
         r#"<draw:page draw:name="dup" draw:master-page-name="Default">{shapes}</draw:page><draw:page draw:name="dup" draw:master-page-name="Default">{shapes}</draw:page><draw:page draw:name="solo" draw:master-page-name="Default">{shapes}</draw:page>"#

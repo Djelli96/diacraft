@@ -1,4 +1,4 @@
-//! Retext across formatted runs, and adding or removing a paragraph ( retext):
+//! Retext across formatted runs, and adding or removing a paragraph (retext):
 //! the edited paragraphs are written from the model's text and its `Character` and `Paragraph` rows, a run of a row
 //! is a span of an automatic text style, a paragraph of a row has an automatic paragraph style, a style the part holds with the same attributes is used and a
 //! new one is named by R27, a paragraph the edit did not change keeps its bytes, and a list takes a new item.
@@ -8,8 +8,8 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, Document, Row, Section, Shape, Text, TextPart, Value};
 use diacraft_odg::WriteError;
 
-use crate::drawing::Drawing;
-use crate::write_core::{Case, Open, Saver, compare, content_changes, echo_control, open, open_bytes, part, real, shape_mut};
+use crate::support::drawing::Drawing;
+use crate::write::plan::write_core::{Case, Open, Saver, compare, content_changes, echo_control, open, open_bytes, part, real, shape_mut};
 
 const STYLES: &str = r##"<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><text:list-style style:name="L1"><text:list-level-style-bullet text:level="1" text:bullet-char="&#8226;"/></text:list-style>"##;
 
@@ -28,6 +28,7 @@ const CASES: [Case; 8] = [
     ("a_style_the_part_holds_is_used", existing_style_case),
     ("a_new_style_is_named_by_the_file_s_numbers", naming_case),
 ];
+
 /// A custom shape holding `inner` as its text.
 pub(crate) fn shape(name: &str, x: &str, inner: &str) -> String {
     format!(
@@ -296,8 +297,8 @@ fn case_19(save: &Saver) {
 
 /// A style the part already holds with exactly the attributes a row asks for is used, and none is made; one with other attributes, or a parent, is not.
 fn existing_style_case(save: &Saver) {
-    let exact = r#"<style:style style:name="T9" style:family="text"><style:text-properties fo:font-size="14pt" fo:font-weight="bold" fo:font-style="italic" fo:font-variant="normal" style:font-weight-complex="normal" style:font-style-complex="normal" style:text-underline-style="none"/></style:style>"#;
-    let close = r#"<style:style style:name="T8" style:family="text" style:parent-style-name="T1"><style:text-properties fo:font-size="14pt" fo:font-weight="bold" fo:font-style="italic" fo:font-variant="normal" style:font-weight-complex="normal" style:font-style-complex="normal" style:text-underline-style="none"/></style:style>"#;
+    let exact = r#"<style:style style:name="T9" style:family="text"><style:text-properties fo:font-size="14pt" style:font-size-asian="14pt" style:font-size-complex="14pt" fo:font-weight="bold" style:font-weight-asian="bold" fo:font-style="italic" style:font-style-asian="italic" fo:font-variant="normal" style:font-weight-complex="normal" style:font-style-complex="normal" style:text-underline-style="none"/></style:style>"#;
+    let close = r#"<style:style style:name="T8" style:family="text" style:parent-style-name="T1"><style:text-properties fo:font-size="14pt" style:font-size-asian="14pt" style:font-size-complex="14pt" fo:font-weight="bold" style:font-weight-asian="bold" fo:font-style="italic" style:font-style-asian="italic" fo:font-variant="normal" style:font-weight-complex="normal" style:font-style-complex="normal" style:text-underline-style="none"/></style:style>"#;
     let mut d = Drawing::a4().auto(STYLES).auto(close).auto(exact).page(&shape("x", "1cm", "<text:p>plain</text:p>"));
     d.fonts = String::new();
     let mut o = open(&d);
@@ -485,7 +486,6 @@ fn a_list_item_whose_row_changes_is_refused_and_a_paragraph_with_a_list_row_is_a
     }
 }
 
-
 #[test]
 fn an_edit_across_the_boundary_of_a_run_is_written() {
     across_a_run_case(&real);
@@ -535,4 +535,74 @@ fn a_list_takes_a_new_item_and_loses_one() {
 fn echo_control_fails_every_run_case() {
     echo_control(&CASES);
     echo_control(&[("a_list_takes_a_new_item_and_loses_one", list_case)]);
+}
+
+/// Each character of the shape's text but the paragraph breaks, with the `Style` and the `Color` of the row in force.
+fn looks(shape: &Shape) -> Vec<(char, Option<f64>, Option<String>)> {
+    let mut out = Vec::new();
+    let mut row = 0u32;
+    for p in shape.text.iter().flat_map(|t| t.parts.iter()) {
+        match p {
+            TextPart::Cp(ix) => row = *ix,
+            TextPart::Chars(c) => {
+                let section = shape.sheet.sections.iter().find(|s| s.name.as_str() == "Character");
+                let cells = section.and_then(|s| s.rows.iter().find(|r| r.ix == Some(row)));
+                let color = cells.and_then(|r| r.cells.get("Color")?.value.as_ref().map(|v| v.text().to_ascii_lowercase()));
+                out.extend(c.chars().filter(|c| *c != '\n').map(|c| (c, row_cell(shape, "Character", row, "Style"), color.clone())));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// **The rows of a text whose colour is a formula come back to the runs that name them.** Such a text's rows ride whole in DiaCraft's data, and its markers are the reader's own, made from the spans:
+/// the two agree also when a run of the model has no span of its own. It has none when it holds a paragraph break alone, when it looks as the run before it does, and when no character uses its row.
+#[test]
+fn a_run_the_file_has_no_span_for_moves_no_row_of_the_runs_after_it() {
+    let row = |ix: u32, color: Cell, style: f64| {
+        let mut row = Row { ix: Some(ix), ..Row::default() };
+        row.cells.insert(CellName::new("Color"), color);
+        row.cells.insert(CellName::new("Style"), Cell::constant(Value::from_number(style).unwrap()));
+        Arc::new(row)
+    };
+    let blue = || Cell::with_formula("RGB(0,0,255)", Some(Value::from_text("#0000ff")));
+    let plain = |color: &str| Cell::constant(Value::from_text(color));
+    let cases = [
+        (
+            "a paragraph break alone",
+            vec![row(0, blue(), 0.0), row(1, plain("#102030"), 0.0), row(2, plain("#ff0000"), 1.0)],
+            vec![TextPart::Cp(0), chars("abcd"), TextPart::Cp(1), chars("\n"), TextPart::Cp(2), chars("ef")],
+        ),
+        (
+            "two runs of one look",
+            vec![row(0, blue(), 0.0), row(1, plain("#0000ff"), 0.0), row(2, plain("#ff0000"), 1.0)],
+            vec![TextPart::Cp(0), chars("ab"), TextPart::Cp(1), chars("cd\n"), TextPart::Cp(2), chars("ef")],
+        ),
+        (
+            "a row no character uses",
+            vec![row(0, blue(), 0.0), row(1, plain("#00ff00"), 0.0), row(2, plain("#ff0000"), 1.0)],
+            vec![TextPart::Cp(0), chars("abcd\n"), TextPart::Cp(2), chars("ef")],
+        ),
+    ];
+    let mut moved = Vec::new();
+    for (what, rows, parts) in cases {
+        let mut o = open(&drawing_of(V15));
+        let id = id_of(&o.doc);
+        let sheet = Arc::make_mut(&mut shape_mut(&mut o.doc, 0, id).sheet);
+        sheet.sections.retain(|s| s.name.as_str() != "Character");
+        let mut section = Section::new("Character", None);
+        for row in rows {
+            section.rows.push(row);
+        }
+        sheet.sections.push(Arc::new(section));
+        set_parts(&mut o, parts);
+        let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let back = open_bytes(saved.bytes.clone());
+        let (now, was) = (looks(the_shape(&back.doc)), looks(the_shape(&o.doc)));
+        if now != was {
+            moved.push(format!("{what}:\n  saved {now:?}\n  model {was:?}"));
+        }
+    }
+    assert!(moved.is_empty(), "looks that came to other characters: {}", moved.join("\n"));
 }

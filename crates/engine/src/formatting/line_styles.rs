@@ -1,12 +1,13 @@
 //! DiaCraft's own connector line ends and dash styles (the approved recipes of the 0.2.6 connector boards).
 //!
 //! **The list** ([`list`], the command `shape.line_styles`) holds the 30 line ends of [`designs`] and the 20 dash styles of [`diacraft_render::DASH_STYLES`], each with its stable id, name, board
-//! position and recipe values. **Selecting** one is `shape.format`: `begin_marker` and `end_marker` copy the design's master into the drawing ([`build`]) and name it in the cell
+//! position and recipe values. **Selecting** one is `shape.format`: `begin_marker` and `end_marker` copy the design's master into the drawing (`build`) and name it in the cell
 //! `BeginArrow` or `EndArrow` (254 with `USE`); `dash_style` writes the stand-in `LinePattern`, the style's `LineCap` and the `User` row `DiaCraftDash`
-//! (`diacraft-render`'s `dash_styles.rs`). **Which design a shape has** is read back from the drawing itself ([`marker_of`], [`dash_of`]), so that it holds after a save and a reopen.
+//! (`diacraft-render`'s `dash_styles.rs`). **Which design a shape has** is read back from the drawing itself (`marker_of`, `dash_of`), so that it holds after a save and a reopen.
+
+pub mod designs;
 
 pub(crate) mod build;
-pub mod designs;
 
 pub use designs::{Cap, END_DESIGNS, EndDesign, Paint, Part, Shape, Step, end_design};
 pub use diacraft_render::{BUTT, DASH_STYLES, DashStyle, ROUND, dash_style};
@@ -149,23 +150,26 @@ pub fn list() -> Value {
     json!({"line_ends": ends, "dash_styles": dashes})
 }
 
-/// The design of the end the cell `cell` (`BeginArrow` or `EndArrow`) of the shape at `sheet` names: 254 whose formula is `USE` of a master that holds DiaCraft's design row. The cell is read
-/// as the shape reads it, along its master and styles.
-pub(crate) fn marker_of(doc: &Document, res: &Resolver<'_>, sheet: &SheetRef, cell: &str) -> Option<&'static EndDesign> {
+/// The master of the drawing that the cell `cell` of the shape at `sheet` names by `USE` while it reads 254, found as the renderer finds it (by `NameU` or `UniqueID`); `None`
+/// for any other cell, and for a master the drawing does not hold. The cell is read as the shape reads it, along its master and styles.
+pub(crate) fn used_master<'a>(doc: &'a Document, res: &Resolver<'_>, sheet: &SheetRef, cell: &str) -> Option<&'a diacraft_doc::Master> {
     let found = res.resolve(sheet, &CellAddr::direct(cell))?;
     if found.value.cell.and_then(|c| c.value.as_ref()).and_then(diacraft_doc::Value::number) != Some(254.0) {
         return None;
     }
     let FormulaSlot::Local(formula) = &found.formula.cell?.formula else { return None };
-    let name = match formula.ast.as_ref().ok()? {
-        Expr::Call(call) if call.is("USE") => match call.args.first() {
-            Some(Some(Expr::Str(name) | Expr::Guid(name))) => name.clone(),
-            _ => return None,
-        },
-        _ => return None,
-    };
-    let master = doc.masters.iter().find(|m| m.name_u.as_deref() == Some(&*name) || m.unique_id.as_deref() == Some(&*name))?;
-    master_design(master)
+    let Expr::Call(call) = formula.ast.as_ref().ok()? else { return None };
+    if !call.is("USE") {
+        return None;
+    }
+    let Some(Some(Expr::Str(name) | Expr::Guid(name))) = call.args.first() else { return None };
+    let master = doc.masters.iter().find(|m| m.name_u.as_deref() == Some(&**name) || m.unique_id.as_deref() == Some(&**name))?;
+    Some(master)
+}
+
+/// The design of the end the cell `cell` (`BeginArrow` or `EndArrow`) of the shape at `sheet` names: a master that holds DiaCraft's design row ([`used_master`]).
+pub(crate) fn marker_of(doc: &Document, res: &Resolver<'_>, sheet: &SheetRef, cell: &str) -> Option<&'static EndDesign> {
+    master_design(used_master(doc, res, sheet, cell)?)
 }
 
 /// The design a master is one of: the id its top shape's `User` row holds.

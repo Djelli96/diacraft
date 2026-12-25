@@ -12,6 +12,7 @@ use crate::stencil::family_business_visual::kit as shapes;
 use crate::stencil::family_general::figure::{Facts, Member, Path, Pen};
 use crate::stencil::{MASTER_SHAPE_ID, MasterSpec, number_text};
 
+pub(super) use crate::stencil::build::put_shape_cell as put;
 pub(super) use shapes::{GROUP, accent, filled, framed, part, poly, rect, tidy, unpainted};
 
 /// The group's sheet, as a member's formulas name it (the shapes kit's own).
@@ -74,6 +75,8 @@ impl Look {
     pub(super) fn per_cent_shown(&self, row: &str) -> String {
         format!("{}%", number_text((default_share(self.id, row) * 100.0).round()))
     }
+}
+
 /// The highlight colour: the page theme's first accent (M18: "DiaCraft's accent colour").
 pub(super) fn highlight() -> String {
     accent(1)
@@ -104,8 +107,6 @@ pub(super) fn per_cent_text(share: &str) -> String {
     format!("ROUND(({share})*100,0)&\"%\"")
 }
 
-}
-
 /// A member over the whole box of the group that paints nothing and holds the group's words: its path is the box, with no fill and no line, so
 /// that a file that draws a member with no figure as a box draws nothing, and a group whose members leave margins keeps its box in `.odg`.
 fn words_member() -> Member {
@@ -113,7 +114,7 @@ fn words_member() -> Member {
 }
 
 /// Puts the group's words member last; a shape with no members takes its words itself.
-pub(super) fn words_last(pen: &mut Pen, look: &mut Look) {
+pub(super) fn words_last(pen: &mut Pen, look: &Look) {
     if pen.members.is_empty() || look.no_words_member {
         return;
     }
@@ -130,12 +131,6 @@ pub(super) fn number(n: f64) -> Cell {
 /// A length in inches shown in points (a line weight, a text size).
 pub(super) fn points(pt: f64) -> Cell {
     Cell::constant(Value::from_text(&number_text(pt / 72.0))).with_unit("PT")
-}
-
-/// Writes a cell of a shape being built: the names are the builder's own, so the model refuses none.
-pub(super) fn put(shape: &mut Shape, addr: &CellAddr, cell: Cell) {
-    let written = Arc::make_mut(&mut shape.sheet).set_cell(addr, cell);
-    debug_assert!(written.is_ok(), "{written:?}");
 }
 
 /// The text format M6 records, on the shape that holds the words.

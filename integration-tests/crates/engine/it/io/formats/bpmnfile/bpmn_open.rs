@@ -1,10 +1,10 @@
-use diacraft_doc::{CellAddr, Lookup, RowKey, SectionKey};
+use diacraft_doc::{CellAddr, Lookup, RowKey, SectionKey, TextPart};
 use diacraft_engine::stencil::files;
 use diacraft_engine::stencil::store::{self, Provider, Why, with_provider};
 use diacraft_engine::{EngineError, Session, draw};
 use serde_json::json;
 
-use crate::{native_common::Dir, run};
+use crate::{run, support::native_common::Dir};
 
 const HEADER: &str = r#"<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:c="http://www.omg.org/spec/DD/20100524/DC" xmlns:p="http://www.omg.org/spec/DD/20100524/DI">"#;
 
@@ -115,4 +115,43 @@ fn in_the_browser_a_model_waits_for_the_stencil_of_its_shapes() {
         let said = open(&mut s).unwrap_err().to_string();
         assert!(said.contains("BPMN Shapes") && !said.contains("memory"), "{said}");
     });
+}
+
+/// The characters of the text of each shape of the page, a group's members after the group, with nothing for a shape with no text.
+fn words(s: &Session) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack: Vec<_> = s.document().unwrap().pages.get(0).unwrap().shapes.iter().rev().collect();
+    while let Some(shape) = stack.pop() {
+        let parts = shape.text.iter().flat_map(|text| text.parts.iter());
+        out.push(parts.filter_map(|part| if let TextPart::Chars(chars) = part { Some(&**chars) } else { None }).collect());
+        stack.extend(shape.children.iter().rev());
+    }
+    out
+}
+
+/// A name that holds a carriage return, alone, at an end or in the middle, is the name of an element and of a flow in the `.odg` file too.
+#[test]
+fn a_name_with_a_carriage_return_is_saved_as_an_odg() {
+    for name in ["&#13;&#10;", "&#13;", "&#13;&#10;Wait", "Wait&#13;", "Wait&#13;&#10;here", "Wait&#13;here"] {
+        let dir = Dir::new();
+        let path = dir.path("names.bpmn");
+        let xml = format!(
+            r#"{HEADER}<process id="p"><parallelGateway id="g" name="{name}"/><task id="t" name="{name}"/><sequenceFlow id="f" sourceRef="g" targetRef="t" name="{name}"/></process>
+            <d:BPMNDiagram><d:BPMNPlane bpmnElement="p">
+              <d:BPMNShape bpmnElement="g"><c:Bounds x="100" y="100" width="50" height="50"/></d:BPMNShape>
+              <d:BPMNShape bpmnElement="t"><c:Bounds x="250" y="100" width="100" height="50"/></d:BPMNShape>
+              <d:BPMNEdge bpmnElement="f"><p:waypoint x="150" y="125"/><p:waypoint x="250" y="125"/></d:BPMNEdge>
+            </d:BPMNPlane></d:BPMNDiagram></definitions>"#,
+        );
+        std::fs::write(&path, xml).unwrap();
+        let mut s = Session::isolated();
+        run(&mut s, "file.open", json!({ "path": path }));
+        let held = words(&s);
+        assert!(held.iter().any(|words| words.contains('\r')), "{name}: {held:?}");
+        let saved = run(&mut s, "file.save_as", json!({ "path": dir.path("names.odg") }));
+        assert_eq!(saved["checked"]["classes"], json!([]), "{name}: {saved}");
+        let mut back = Session::isolated();
+        run(&mut back, "file.open", json!({ "path": dir.path("names.odg") }));
+        assert_eq!(words(&back), held, "{name}");
+    }
 }

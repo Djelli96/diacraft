@@ -1,15 +1,10 @@
-//! The languages of a run and of a drawing in an `.odg`: what the
-//! reader and the writers share.
+//! The languages of a run and of a drawing in an `.odg`, as the reader and the writers share them.
 //!
-//! **ODF holds three languages for a run** (ODF 1.4 Part 3 §20.358: one for the letters of the Latin type, one for the Asian type and one for the complex type), each as a **triplet** of a
-//! language (`fo:language`, ISO 639), an optional script (`fo:script`, ISO 15924) and a country (`fo:country`, ISO 3166), with a full tag (`style:rfc-language-tag`) for what the three cannot
-//! say; the model holds one `LangID` for a run. So:
-//!
-//! * **Read** ([`crate::read`]): the triplet of the script type **most of the run's letters belong to** ([`Letters`], with a tie going to the Latin type, then the Asian one), or the
-//!   Latin one for a run with no letters, is the run's `LangID`; `zxx` and `none` are no language (`x-none`).
-//! * **Written**: a `LangID` that is not what it was read as is written into the triplet of the same script type ([`said`], [`attributes`]) and the other two stay as the file has them.
-//! * **The drawing's language** ([`declared`]) is `DocLangID`, else the core properties' language, and a new drawing writes it as `dc:language`. The default graphic style holds the root style's
-//!   language, which a run with no style of its own reads, and the drawing's where the root states none.
+//! ODF holds a triplet (`fo:language`, `fo:script`, `fo:country`) for each of three script types, with `style:rfc-language-tag` for what a triplet
+//! cannot say, and the model holds one `LangID` for a run.
+//! * A read takes the triplet of the script type most of the run's letters belong to ([`Letters`]): a tie goes to the Latin type, then the Asian one.
+//! * A `LangID` that changed is written into the triplet of its script type ([`said`], [`attributes`]); the other two stay as the file has them.
+//! * The drawing's language is [`declared`]: `DocLangID`, else the core properties' language.
 //!
 //! Nothing here recurses, indexes or allocates more than a tag's bytes ([`diacraft_doc::lang::MAX_TAG_BYTES`]).
 
@@ -17,7 +12,7 @@ use diacraft_doc::lang::{self, Tag};
 use diacraft_doc::{Document, Value};
 use diacraft_fonts::script::{FontSlot, script_of, slot_of_script};
 
-use crate::read::names::Ns;
+use crate::read::values::names::Ns;
 
 /// The letters of a text, counted by the script type each belongs to. A letter is a character of a script of its own: digits, punctuation and spaces are of none, and are no vote.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,6 +49,23 @@ impl Letters {
         }
     }
 
+    /// Whether no letter is of another type than the Latin one.
+    pub(crate) fn all_latin(self) -> bool {
+        let [_, asian, complex] = self.0;
+        asian == 0 && complex == 0
+    }
+
+    /// Whether a letter is of a complex script.
+    pub(crate) fn has_complex(self) -> bool {
+        let [_, _, complex] = self.0;
+        complex != 0
+    }
+
+    /// Whether the letters belong to more than one script type.
+    pub(crate) fn are_of_several_types(self) -> bool {
+        self.0.iter().filter(|n| **n > 0).count() > 1
+    }
+
     /// The script type most of the letters belong to: the Latin type when the letters do not say (none, or a tie that holds it), then the Asian type.
     pub(crate) fn slot(self) -> FontSlot {
         let [latin, asian, complex] = self.0;
@@ -65,6 +77,14 @@ impl Letters {
             FontSlot::Complex
         }
     }
+}
+
+/// Whether the reader may give the letters of `text`, written with the look of one run, more than one row: it reads a run's language from the triplet of the script type of its letters, so two
+/// paragraphs in two scripts are two looks to it where a language is stated.
+pub(crate) fn may_be_read_as_several_rows(text: &str) -> bool {
+    let mut letters = Letters::default();
+    letters.add(text);
+    letters.are_of_several_types()
 }
 
 /// The attributes of the triplet of a script type, in the order language, script, country and full tag.
@@ -154,17 +174,33 @@ fn root_number(doc: &Document, section: &str, name: &str) -> Option<f64> {
     }
 }
 
+/// Whether the root style holds the cell `name`, in row 0 of `section` or beside its sections.
+fn root_holds(doc: &Document, section: Option<&str>, name: &str) -> bool {
+    use diacraft_doc::{CellAddr, Lookup, RowKey};
+    let Some(root) = doc.style(0) else { return false };
+    match section {
+        Some(section) => matches!(root.sheet.lookup(&CellAddr::in_row(section, None, RowKey::Ix(0), name)), Lookup::Found(_)),
+        None => root.sheet.cell(name).is_some(),
+    }
+}
+
 /// The `fo:text-align` word of the root's `HorzAlign` (0 left, 1 centre, 2 right, 3 justified).
 fn text_align(align: f64) -> Option<&'static str> {
     [(0.0, "left"), (1.0, "center"), (2.0, "right"), (3.0, "justify")].into_iter().find(|(n, _)| (n - align).abs() < 1e-9).map(|(_, word)| word)
 }
 
-/// The attributes of the root style's paragraph defaults ([`default_style`]): the alignment and the line spacing of the first paragraph; each is left out when the root states none. **The size of
-/// the first run is not said**: LibreOffice takes no size from the default graphic style (measured, 26.8.3.1: it draws such text at 18 points), and a default style that sets a text property
-/// makes the reader build the root's `Character` row from that property alone, so DiaCraft's document file would have to carry the rest of the row.
+/// The attributes of the root style's paragraph defaults ([`default_style`]): the alignment and the line spacing of the first paragraph. The spacing is left out when the root states none; **a root
+/// that states no alignment centres its words**, which is where the renderer draws them. **The size of the first run is not said**: LibreOffice takes no size from the default graphic style
+/// (measured, 26.8.3.1: it draws such text at 18 points), and a default style that sets a text property makes the reader build the root's `Character` row from that property alone, so DiaCraft's
+/// document file would have to carry the rest of the row.
 fn root_properties(doc: &Document) -> String {
     let mut paragraph = String::new();
-    if let Some(word) = root_number(doc, "Paragraph", "HorzAlign").and_then(text_align) {
+    let align = if root_holds(doc, Some("Paragraph"), "HorzAlign") {
+        root_number(doc, "Paragraph", "HorzAlign").and_then(text_align)
+    } else {
+        Some("center")
+    };
+    if let Some(word) = align {
         paragraph.push_str(&format!(" fo:text-align=\"{word}\""));
     }
     // A negative `SpLine` is a share of a line: -1.2 is 120 %.
@@ -178,11 +214,12 @@ fn root_properties(doc: &Document) -> String {
 /// The default graphic style a drawing with no default style of its own is written with: **the root style's text defaults** and the drawing's language.
 ///
 /// DiaCraft's root style centres a paragraph that says nothing and spaces its lines 1.2 to the line (`diacraft_doc::root_text`). A shape's text with no row of its own says neither in the markup, and
-/// LibreOffice draws such text left and at a single line (a plain rectangle's words, and a Class's keyword line, which DiaCraft centres). The reader makes the root from the default graphic style
-/// So saying the two there changes nothing that DiaCraft reads, and puts them on the page of a program that draws the markup: LibreOffice applies the paragraph properties of the default graphic
-/// style to the text of every shape (measured, 26.8.3.1). The language is the triplet of the Latin type, which is where a run with no
-/// letters, and every run that no style of its own says, reads its language from. `None` for a drawing that holds a default graphic style (it says its own), and for a drawing whose root states
-/// neither and that declares no language.
+/// LibreOffice draws such text left and at a single line (a plain rectangle's words, and a Class's keyword line, which DiaCraft centres). The reader makes the root from the default graphic style,
+/// so saying the two there changes nothing that DiaCraft reads, and puts them on the page of a program that draws the markup: LibreOffice applies the paragraph properties of the default graphic
+/// style to the text of every shape (measured, 26.8.3.1), and the height of the words (`draw:textarea-vertical-align`), which is said only for a root that states none: the words of a shape stand
+/// in the middle of their block then, and each shape says the height that a root states. The language is the triplet of the Latin type, which is where a run with no
+/// letters, and every run that no style of its own says, reads its language from. `None` for a drawing that holds a default graphic style (it says its own), and for one read from an
+/// `.odg` that declares no language.
 pub(crate) fn default_style(doc: &Document) -> Option<String> {
     if doc.ext.get().is_some_and(|d| d.odf.styles.iter().any(|s| &*s.family == "common:graphic" && s.name.is_empty())) {
         return None;
@@ -192,6 +229,7 @@ pub(crate) fn default_style(doc: &Document) -> Option<String> {
     // another format.
     let from_odg = doc.ext.get().is_some_and(|d| d.odf != diacraft_doc::OdfDoc::default());
     let paragraph = if from_odg { String::new() } else { root_properties(doc) };
+    let in_the_middle = !from_odg && !root_holds(doc, None, "VerticalAlign");
     let mut text = String::new();
     // **A run no style of its own says reads the root style's language**, which is the drawing's when the drawing was made and stays where it was when the drawing's language is changed
     // (changing it rewrites no run): the default style says that one, and the drawing's where the root states none.
@@ -206,6 +244,9 @@ pub(crate) fn default_style(doc: &Document) -> Option<String> {
         return None;
     }
     let mut style = String::from("<style:default-style style:family=\"graphic\">");
+    if in_the_middle {
+        style.push_str("<style:graphic-properties draw:textarea-vertical-align=\"middle\"/>");
+    }
     if !paragraph.is_empty() {
         style.push_str(&format!("<style:paragraph-properties{paragraph}/>"));
     }
@@ -217,5 +258,5 @@ pub(crate) fn default_style(doc: &Document) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-}
+#[path = "../../../unit-tests/crates/odg/src/lang/tests.rs"]
+mod tests;

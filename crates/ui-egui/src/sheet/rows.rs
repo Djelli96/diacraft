@@ -1,20 +1,19 @@
-//! Rows and sections from the window (design 5.12 and 5.13): the Sections, Rows and Editing groups of the ShapeSheet
-//! Design tab and the items of the sheet's right-click menu.
+//! Rows and sections from the window: the Sections, Rows and Editing
+//! groups of the ShapeSheet Design tab and the items of the sheet's right-click menu.
 //!
-//! **The window adds and deletes rows and sections only through the engine's `sheet.add_row`, `sheet.delete_row`, `sheet.add_section` and `sheet.delete_section`**, one undo step each, and
-//! shows a refusal in words (the footer and `sheet.last`), as it shows a refused formula. What the window can know before it asks it uses to grey a control, with the engine's own words
-//! for the reason (`diacraft_engine::draw::sheet_rows::rows_refusal` and `section_refusal`): the rows the text makes, a section that cannot go, and (a Geometry section that
-//! holds an Ellipse or an Infinite Line row holds that row alone). What it cannot know (an insert in the middle of a master's own rows) the engine refuses and the footer says.
-//!
-//! * **Insert Row** on the ribbon adds the row **after** the selected one, and on the right-click menu **Insert Row** adds it **before** it and, in Geometry, **Insert Row After** after it
-//!   With a header, or a cell of a section's own, selected the row goes at the end. The new row is selected.
-//! * **Delete Row** deletes the selected row (a cell of a row is in its row); the selection stays where the row was.
-//! * **Insert Section** opens the card of `cards.rs`; **Delete Section** deletes the section of the selected cell, greyed where the section may not go (Shape Transform).
-//! * **The Editing group**: **Shape Data** adds a Shape Data row to the sheet, **Link** a Hyperlink row, and **Shape Action** an Actions row to the selected Actions section
-//!   (`window.sheetAddRow`): the section is made first, with its one row, when the sheet has none.
-//!
-//! What a control may do is a [`Facts`] of the selection: worked out once for each drawing generation, revision, arrangement and selection in `sheet_prepare`, so that a frame asks no
-//! engine and reads no cell.
+//! Each control sends one of the engine's row and section commands, one undo step each, and a refusal is said in words in the footer
+//! and `sheet.last`. What the window knows before it asks greys a control with the engine's own words
+//! (`diacraft_engine::draw::sheet_rows::rows_refusal` and `section_refusal`, among them); what it cannot know the engine
+//! refuses. What each control does (Insert Row before or after; Delete Row; Insert and Delete Section; Shape Data, Link
+//! and Shape Action) is "Rows and sections in the window" and `window.sheetInsertRow` to `window.sheetAddRow` in `docs/commands/sheet.md`.
+//! What a control may do is a [`Facts`] of the selection, worked out once for each drawing generation, revision, arrangement and
+//! selection in `sheet_prepare`, so that a frame asks no engine and reads no cell.
+
+mod add;
+mod facts;
+
+pub(crate) use add::Add;
+pub(crate) use facts::Facts;
 
 use diacraft_engine::Result;
 use diacraft_engine::doc::{Document, RowKey, SheetKind, ix_to_row_number, row_number_to_ix};
@@ -24,7 +23,7 @@ use serde_json::{Map, Value, json};
 
 use super::edit::{Then, refusal_words};
 use super::view::{Sel, View};
-use super::{Last, bad, place_params, word};
+use super::{Last, bad, optional_text, place_params};
 use crate::app::DiacraftApp;
 
 /// What a control of the Sections, Rows and Editing groups does.
@@ -38,8 +37,6 @@ pub(crate) enum Op {
     Add(Add),
 }
 
-/// The three controls of the Editing group that add a row.
-    fn from_args(args: &str) -> Option<Add> {
 /// The section the selection is in, with what the controls need of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SectionFact {
@@ -59,7 +56,6 @@ pub(crate) struct SectionFact {
     pub alone: Option<String>,
 }
 
-/// What the selection is, for the controls: the section it is in, the row it is or is a cell of, and whether it is a cell.
 impl DiacraftApp {
     /// Whether `op` can be done now on the sheet on top, or why not: no sheet, a sheet that is gone, or what the selection says.
     pub(crate) fn sheet_op_verdict(&self, op: Op) -> std::result::Result<(), String> {
@@ -179,7 +175,7 @@ impl DiacraftApp {
 
     /// `window.sheetInsertRow`: a row after the selected one (`at: after`, the ribbon's), or before it (`at: before`, the menu's Insert Row).
     pub(crate) fn sheet_insert_row_command(&mut self, id: &str, p: &Map<String, Value>) -> Result<()> {
-        let at = match word(id, p, "at")? {
+        let at = match optional_text(id, p, "at")? {
             None | Some("after") => "after",
             Some("before") => "before",
             Some(_) => return Err(bad(id, "`at` must be after or before")),
@@ -244,7 +240,7 @@ impl DiacraftApp {
 
     /// `window.sheetAddRow`: the Editing group's Shape Data, Link and Shape Action: a row at the end of the section, which is made first, with its one row, when the sheet has none.
     pub(crate) fn sheet_add_row_command(&mut self, id: &str, p: &Map<String, Value>) -> Result<()> {
-        let text = word(id, p, "section")?.ok_or_else(|| bad(id, "missing `section`"))?;
+        let text = optional_text(id, p, "section")?.ok_or_else(|| bad(id, "missing `section`"))?;
         let add = Add::from_word(text).ok_or_else(|| bad(id, "`section` must be Prop, Hyperlink or Actions"))?;
         let (place, _) = self.sheet_ready(id, Op::Add(add))?;
         let has =
@@ -373,10 +369,5 @@ pub(crate) fn verdict_json(verdict: &std::result::Result<(), String>) -> Value {
 }
 
 #[cfg(test)]
-mod tests {
-    use diacraft_engine::doc::RowKey;
-
-    use super::*;
-
-    fn section(name: &str, rows: bool) -> SectionFact {
-}
+#[path = "../../../../unit-tests/crates/ui-egui/src/sheet/rows/tests.rs"]
+mod tests;

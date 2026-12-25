@@ -5,7 +5,7 @@
 use diacraft_doc::{Cell, CellAddr, Document, SheetRef, Value, WindowFlags};
 use diacraft_vsdx::{Kind, Limits, Variant, WriteOptions, read, write_with};
 
-use super::catalogue::{Measure, ORG_CHART_SEED, PageSpec, Seed, Start, TemplateSpec};
+use super::catalogue::{Measure, ORG_CHART_SEED, PageSpec, Seed, Start, TemplateSpec, scale_cell};
 use super::names::store_ids;
 use crate::draw::container::Dir;
 use crate::draw::container::swimlane::{self, Create};
@@ -105,8 +105,8 @@ fn configure_page(doc: &mut Document, id: u32, page: &PageSpec, units: crate::st
     for (name, value) in [
         ("PageWidth", page.extent.0),
         ("PageHeight", page.extent.1),
-        ("PageScale", page.scale_cell(page.scale.0, units)),
-        ("DrawingScale", page.scale_cell(page.scale.1, units)),
+        ("PageScale", scale_cell(page.scale.0, units)),
+        ("DrawingScale", scale_cell(page.scale.1, units)),
         ("PageLeftMargin", page.margin),
         ("PageRightMargin", page.margin),
         ("PageTopMargin", page.margin),
@@ -175,6 +175,7 @@ fn configure_page(doc: &mut Document, id: u32, page: &PageSpec, units: crate::st
 ///
 /// **A seed master whose stencil's file could not be had** (the browser) leaves that shape out, and `notes` says so, as a template stencil that cannot be opened is said: the
 /// drawing opens all the same. One whose file has not come yet is `not_loaded` (the window waits for the template's files first, [`needs`]).
+#[expect(clippy::cast_precision_loss, reason = "a swimlane lane count is far below 2^53, exact in f64")]
 fn seed_page(doc: &mut Document, page: u32, seed: Seed, notes: &mut Vec<String>) -> std::result::Result<(), draw::Problem> {
     match seed {
         Seed::Swimlanes { lanes, phases } => {

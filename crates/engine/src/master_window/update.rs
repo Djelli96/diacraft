@@ -15,7 +15,7 @@ use super::taken::Taken;
 use crate::calc_index::SharedSteps;
 use crate::draw::conn_points::{follow_rows, shapes_with_glued_points};
 use crate::draw::conn_refs::ScanWork;
-use crate::draw::{Problem, below, drop_scale, settle, unlink_master};
+use crate::draw::{Problem, below, drop_markers, drop_scale, settle, unlink_master};
 use crate::stencil::bring_shapes;
 use crate::stencil::document_stencil::MAX_SCANNED_SHAPES;
 
@@ -71,16 +71,21 @@ pub(crate) struct Done {
 }
 
 /// The window's document with every shape that came from a master made a plain shape: a master dropped in the window is the window's own and is not carried into the drawing, so a shape
-/// that stands for it is given what it gave, deepest first.
+/// that stands for it is given what it gave, deepest first. A deleted-member marker goes with the link it speaks of: a group that stands for no master's shape
+/// is given no part of one, so there is nothing for the marker to keep out.
 pub(crate) fn plain_window(window: &Document) -> Result<Document, Problem> {
     let mut doc = window.clone();
     let owner = Owner::Page(WINDOW_PAGE);
     let tops = doc.page(WINDOW_PAGE).map_or(0, |page| page.shapes.len());
     let mut linked: Vec<ShapeRef> = Vec::new();
+    let mut markers: Vec<Vec<u32>> = Vec::new();
     for k in 0..tops {
         let top = ShapeRef::top(owner, u32::try_from(k).map_err(|_| Problem::failed(NO_SHAPE))?);
         for at in std::iter::once(top.clone()).chain(below(&doc, &top)) {
-            if doc.shape(&at).is_some_and(|shape| shape.master.is_some() || shape.master_shape.is_some()) {
+            let Some(shape) = doc.shape(&at).filter(|shape| shape.master.is_some() || shape.master_shape.is_some()) else { continue };
+            if shape.del {
+                markers.push(at.path);
+            } else {
                 linked.push(at);
             }
         }
@@ -90,6 +95,8 @@ pub(crate) fn plain_window(window: &Document) -> Result<Document, Problem> {
         written.extend(unlink_master(&mut doc, WINDOW_PAGE, at)?);
     }
     drop_scale::recalculate(&mut doc, WINDOW_PAGE, written)?;
+    // Last: the places of the shapes above hold until a marker leaves its list.
+    drop_markers(&mut doc, WINDOW_PAGE, markers);
     Ok(doc)
 }
 
@@ -154,12 +161,6 @@ pub(crate) fn plan(doc: &Document, window: &Document, master: u32, caps: &Update
     Ok(Update { master, window: plain, sheet, shapes, connects, brings, instances, points, literals, unreadable })
 }
 
-/// **Where an Update draws the master's icon again** when `IconUpdate` is not 0. The command that draws it (`master.update_icon`) is a task of its own, and until it is built an Update leaves
-/// `Icon` and `IconUpdate` exactly as they were.
-fn redraw_icon(_doc: &mut Document, _master: u32) -> Result<(), Problem> {
-    Ok(())
-}
-
 /// Makes the connectors glued to the points of the shapes that stand for a shape of the master follow what became of the points. → the ends put on the whole shape.
 fn follow_points(doc: &mut Document, update: &Update) -> Result<usize, Problem> {
     if update.points.is_empty() {
@@ -214,6 +215,7 @@ fn refresh_held(doc: &mut Document, update: &Update) -> Result<(), Problem> {
 }
 
 /// Writes an Update into `doc`, which the caller edits as a copy and drops on an error: the master, the instances' members, the connectors, and every page that uses the master worked out again.
+/// The master's `Icon` and `IconUpdate` stay as they were: an Update draws no icon.
 pub(crate) fn apply(doc: &mut Document, mut update: Update) -> Result<Done, Problem> {
     let _shared = SharedSteps::enter(Budget::DEFAULT_STEPS);
     let before = doc.clone();
@@ -239,7 +241,6 @@ pub(crate) fn apply(doc: &mut Document, mut update: Update) -> Result<Done, Prob
     let taken = Taken::forget(doc, changes.list())?;
     refresh::write(doc, changes)?;
     let reglued = follow_points(doc, &update)?;
-    redraw_icon(doc, update.master)?;
     refresh_held(doc, &update)?;
     taken.take_out_extras(doc)?;
     for (page, ids) in &update.instances.touched {
@@ -261,4 +262,5 @@ pub(crate) fn apply(doc: &mut Document, mut update: Update) -> Result<Done, Prob
 }
 
 #[cfg(test)]
+#[path = "../../../../unit-tests/crates/engine/src/master_window/update/tests.rs"]
 mod tests;

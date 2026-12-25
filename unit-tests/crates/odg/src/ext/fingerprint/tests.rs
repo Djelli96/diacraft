@@ -40,6 +40,7 @@ fn a_shadows_fingerprint_is_of_the_shadow_and_not_of_its_spelling() {
         assert_ne!(shadow_fp(name, &on), shadow_fp(name, &moved), "{name}");
     }
 }
+
 /// The whole outline is made of its parts: a part rewritten alone gives the whole again from the new part and the others as they were (what a save that writes only
 /// the path of a custom shape needs: it holds the fingerprints of the parts it left and the text it wrote), and each part is told from the others.
 #[test]
@@ -81,6 +82,7 @@ fn the_whole_outline_is_made_again_from_a_part_rewritten_and_the_parts_left() {
     // The parts joined in another order are another whole.
     assert_ne!(join_outline(OutlineKind::Custom, before.modifiers, before.path, before.rest), before.whole);
 }
+
 #[test]
 fn a_name_is_its_draw_name_or_none() {
     assert_ne!(name_fp(Some("")), name_fp(None));
@@ -88,6 +90,7 @@ fn a_name_is_its_draw_name_or_none() {
     assert_eq!(name_fp(Some("Box A")), name_fp(Some("Box A")));
 }
 
+pub(super) fn custom<'a>(path: &'a str) -> Outline<'a> {
     let mut o = Outline::new(OutlineKind::Custom);
     o.path = Some(path);
     o.view_box = Some("0 0 21600 21600");
@@ -135,6 +138,8 @@ fn an_outline_changes_with_its_path_and_not_with_white_space() {
     o.handles.clear();
     assert_ne!(h, outline_fp(&o), "a handle gone");
 }
+
+pub(super) fn cell(value: Value) -> Cell {
     Cell::constant(value)
 }
 
@@ -172,7 +177,7 @@ fn run_fp(cells: &[(&str, f64)]) -> Fp {
         parts: vec![diacraft_doc::TextPart::Cp(0), diacraft_doc::TextPart::Chars(std::sync::Arc::from("bold one"))],
         ..Default::default()
     };
-    format_fp(&text, &sheet, &mut 0)
+    format_fp(&text, &sheet, &mut 0, &mut RowDigests::default())
 }
 
 /// **A mark that is off says what no cell says**: the case, a double underline, a line through, an overline and the position at 0 are the run as it is with none of them, so that a
@@ -191,11 +196,32 @@ fn a_mark_that_is_off_is_the_run_with_no_cell_for_it() {
 }
 
 #[test]
-fn the_cells_that_are_fingerprinted_are_the_discrete_style_cells() {
+fn the_cells_that_are_fingerprinted_are_the_discrete_style_cells_and_the_ones_on_a_grid() {
     for name in ["EndArrow", "BeginArrowSize", "FillForegnd", "LinePattern"] {
         assert!(is_fingerprinted_cell(name), "{name}");
     }
-    for name in ["LineWeight", "PinX", "Width", "TopMargin", "FillForegndTrans", "Comment"] {
+    for name in ["LineWeight", "TopMargin", "LeftMargin", "FillForegndTrans", "LineColorTrans", "VerticalAlign"] {
+        assert!(is_fingerprinted_cell(name), "{name}");
+    }
+    for name in ["PinX", "Width", "Height", "ShdwForegndTrans", "Comment"] {
         assert!(!is_fingerprinted_cell(name), "{name}");
     }
+}
+
+/// A width and a margin are judged on a grid of 0.01 mm, a transparency in whole percents, so that the rounding of another program is no edit and a step on
+/// the grid is one.
+#[test]
+fn a_fingerprint_on_a_grid_is_the_same_within_a_step_and_another_past_it() {
+    let of = |name: &str, n: f64| cell_fp(name, Some(&Cell::constant(Value::number9(n))));
+    // 0.04012 in is 101.9 steps of 0.01 mm, and 0.102 cm is 102.
+    assert_eq!(of("LineWeight", 0.040_12), of("LineWeight", 0.102 / 2.54));
+    assert_ne!(of("LineWeight", 0.040_12), of("LineWeight", 0.103 / 2.54));
+    assert_eq!(of("TopMargin", 0.012_34), of("TopMargin", 0.031 / 2.54));
+    assert_eq!(of("FillForegndTrans", 0.304), of("FillForegndTrans", 0.3));
+    assert_ne!(of("LineColorTrans", 0.3), of("LineColorTrans", 0.31));
+    // The middle of a step goes one way, however the number was made.
+    assert_eq!(of("FillForegndTrans", 0.145), of("FillForegndTrans", 1.0 - 85.5 / 100.0));
+    assert_ne!(of("VerticalAlign", 0.0), of("VerticalAlign", 2.0));
+    // A cell that is not on a grid is judged to six places.
+    assert_ne!(of("LinePattern", 1.0), of("LinePattern", 1.000_01));
 }

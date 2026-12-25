@@ -2,16 +2,20 @@
 //!
 //! **The masters are the tests' own** ([`install_fixture`]): a catalogue of no shipped stencil whose stencils have the ids of the Maps stencils the table holds and whose masters have the
 //! sizes the per-stencil specs give as input (the blank-page size on paper, M5; the US sample's or Part 3's size in drawing units). The batches that ship the real masters register them; this
-//! file registers none. **The expectations are other numbers**: the sizes the tester measured on the template pages and the arithmetic of the drop rule
+//! file registers none. **The expectations are other numbers**: the sizes the tester measured on the template pages and the arithmetic of the drop rule.
 //! The pages are the registered templates' own, built in code.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod installed;
+mod measured;
 
 use std::cell::Cell;
 
 use diacraft_doc::{CellAddr, Document, Resolver, RowKey, SheetRef};
 use serde_json::{Value, json};
 
-use super::{Basis, Extent, Grade, Note, Page, Ratio, StencilScale, TABLE, Tables, UnitScale, install, of, same_key, shipped, split_id};
+use super::stencil_scale::same_key;
+use super::tables::split_id;
+use super::{Basis, Extent, Grade, Ratio, StencilScale, TABLE, Tables, UnitScale, of, shipped};
 use crate::Session;
 use crate::draw::drop_scale::{Class, class_of};
 use crate::stencil::catalogue::Catalogue;
@@ -19,11 +23,12 @@ use crate::stencil::dress::More;
 use crate::stencil::family::Family;
 use crate::stencil::group_master::{MemberFrame, MemberSpec};
 use crate::stencil::kit::SIDES;
-use crate::stencil::look::ConnectorLook;
 use crate::stencil::meta::{Catalog, Size, Sizes, UserRow, UserValue, mm};
 use crate::stencil::{MasterSpec, Outline, StencilSpec, TextBox, Units, find_master, synthetic, tree};
+use crate::test_support::scale::install;
+use measured::{MEASURED, Note, Page, measured_of};
 
-const MM: f64 = 25.4;
+pub(super) const MM: f64 = 25.4;
 
 // ---- the fixture: masters with the specs' input sizes, in stencils of the Maps ids ----------------------------------------------------------------------
 
@@ -64,20 +69,23 @@ static WALLS: [MasterSpec; 3] = [
     master((900, 2), "walls-shell-structure.grid_origin", "Grid origin", (1.0, 1.0), RECT),
     master((900, 3), "walls-shell-structure.double", "Double", (18.0 / MM, 2.0 / MM), Outline::Group { members: &LEAVES, text: TextBox::FULL }),
 ];
+
 /// Building Core's Elevator: sized from its data, 2,709 by 2,489 mm in drawing units.
 static CORE: [MasterSpec; 1] = [master((901, 1), "building-core.elevator", "Elevator", (2709.0 / MM, 2489.0 / MM), RECT)];
 /// Irrigation's Valve: 7.5 mm square on the blank page (M5).
 static IRRIGATION: [MasterSpec; 1] = [master((902, 1), "irrigation.valve", "Valve", (7.5 / MM, 7.5 / MM), RECT)];
 /// Plumbing's Boiler: metric 20 by 30 mm on the blank page (M5), US 36 by 48 in on the US plan.
 static PLUMBING: [MasterSpec; 1] = [master((903, 1), "plumbing.boiler", "Boiler", (36.0, 48.0), RECT)];
+
 /// Electrical and Telecom: the Wire connecter, a line 30 mm long on the blank page (M5) and 96 in on the US pages; the US file's Track light, 96 by 6 in.
 static ELECTRICAL: [MasterSpec; 2] = [
     MasterSpec {
         points: &[],
-        ..master((904, 1), "electrical-telecom.wire_connecter", "Wire connecter", (96.0, 0.0), Outline::Connector(ConnectorLook::DATA_FLOW))
+        ..master((904, 1), "electrical-telecom.wire_connecter", "Wire connecter", (96.0, 0.0), Outline::Connector(synthetic::DATA_FLOW))
     },
     master((904, 2), "electrical-telecom.track_light", "Track light", (96.0, 6.0), RECT),
 ];
+
 /// The two Room measures: the architectural one 50 mm on paper, the engineering one 50 mm metric and 2 in US (its spec).
 static ARCHITECTURAL: [MasterSpec; 1] = [master((905, 1), "dimensioning-architectural.room-measure", "Room measure", (50.0 / MM, 50.0 / MM), RECT)];
 static ENGINEERING: [MasterSpec; 1] = [master((906, 1), "dimensioning-engineering.room-measure", "Room measure", (2.0, 2.0), RECT)];
@@ -94,11 +102,13 @@ static STENCILS: [StencilSpec; 7] = [
 
 static DOOR: Catalog = Catalog { sizes: Sizes::Variants { us: inches(30.0, 6.0), metric: mm(9.0, 1.5) }, ..Catalog::NONE };
 static GRID_ORIGIN: Catalog = Catalog { sizes: Sizes::Variants { us: inches(1.0, 1.0), metric: mm(20.0, 20.0) }, ..Catalog::NONE };
+
 /// The Elevator's size rows: its cab width and depth, the lengths it is built at.
 static ELEVATOR: Catalog = Catalog {
     user: &[UserRow { name: "CabDepth", value: UserValue::Width }, UserRow { name: "CabWidth", value: UserValue::Height }],
     ..Catalog::NONE
 };
+
 static BOILER: Catalog = Catalog { sizes: Sizes::Variants { us: inches(36.0, 48.0), metric: mm(20.0, 30.0) }, ..Catalog::NONE };
 static WIRE: Catalog = Catalog { sizes: Sizes::Variants { us: inches(96.0, 0.0), metric: mm(30.0, 0.0) }, ..Catalog::NONE };
 static ROOM_MEASURE: Catalog = Catalog { sizes: Sizes::Variants { us: inches(2.0, 2.0), metric: mm(50.0, 50.0) }, ..Catalog::NONE };
@@ -107,10 +117,14 @@ static FAMILY: Family = Family {
     catalog: &[((900, 1), &DOOR), ((900, 2), &GRID_ORIGIN), ((901, 1), &ELEVATOR), ((903, 1), &BOILER), ((904, 1), &WIRE), ((906, 1), &ROOM_MEASURE)],
     ..Family::EMPTY
 };
+
 static FAMILIES: [&Family; 1] = [&FAMILY];
 
 /// The shipped row of Walls, Shell and Structure, for a correction.
 const TABLE_WALLS: StencilScale = super::table::WALLS_SHELL_STRUCTURE;
+
+// ---- saved drawings and corrections --------------------------------------------------------------------------------------------------------------------
+
 /// A scratch folder under `TMPDIR`, removed on drop.
 struct Dir(std::path::PathBuf);
 
@@ -125,6 +139,37 @@ impl Dir {
 
     fn path(&self, name: &str) -> String {
         self.0.join(name).to_str().unwrap().to_owned()
+    }
+}
+
+impl Ratio {
+    /// `paper` inches to `drawing` inches, both shown in inches.
+    const fn inches(paper: f64, drawing: f64) -> Ratio {
+        Ratio { paper, drawing, paper_unit: "IN", drawing_unit: "IN" }
+    }
+
+    /// The drawing scale *s*, `PageScale` over `DrawingScale` (1 for a ratio that is not usable).
+    pub(crate) fn scale(self) -> f64 {
+        if self.is_usable() { self.paper / self.drawing } else { 1.0 }
+    }
+
+    /// The scale as people write it, `1:100`, with up to three decimals of a denominator that is no whole number (`1:127.914`), and `n:1` for a page drawn larger than life.
+    fn words(self) -> String {
+        let d = self.denominator();
+        let tidy = |n: f64| {
+            let text = format!("{n:.3}");
+            text.trim_end_matches('0').trim_end_matches('.').to_owned()
+        };
+        if d >= 1.0 { format!("1:{}", tidy(d)) } else { format!("{}:1", tidy(1.0 / d)) }
+    }
+}
+
+impl MasterSpec {
+    /// The size this master has on its own paper, in inches, for a page of `units`: its size in drawing units times its scale. What the catalogue's limits of a master's size read.
+    pub(crate) fn size_on_paper(&self, units: Units) -> (f64, f64) {
+        let (width, height) = self.size_in(units);
+        let s = self.master_scale(units).scale();
+        (width * s, height * s)
     }
 }
 
@@ -147,7 +192,7 @@ fn build_fixture() -> &'static Catalogue {
 }
 
 /// Makes the calling thread read the fixture catalogue. **Make the session after it.**
-fn install_fixture() -> synthetic::Installed {
+pub(super) fn install_fixture() -> synthetic::Installed {
     thread_local! {
         static BUILT: Cell<Option<&'static Catalogue>> = const { Cell::new(None) };
     }
@@ -156,42 +201,42 @@ fn install_fixture() -> synthetic::Installed {
 
 // ---- pages, drops and cells --------------------------------------------------------------------------------------------------------------------------
 
-/// A session on the first page of the registered template `id` in `units` (the pages, which `file.new` lists once their stencils ship).
-fn on_template(id: &str, units: Units) -> Session {
+/// A session on the first page of the registered template `id` in `units` (`file.new` lists a template once its stencils ship).
+pub(super) fn on_template(id: &str, units: Units) -> Session {
     let spec = crate::template::registered().iter().find(|t| t.id == id).unwrap_or_else(|| panic!("no template {id}"));
     let doc = crate::template::document("test", spec, spec.start(units)).unwrap();
     Session::with_test_document(doc).unwrap()
 }
 
 /// A session on a blank drawing whose page is metric at 1:`denominator` (the tester's blank page is 1:1).
-fn metric_page(denominator: f64) -> Session {
+pub(super) fn metric_page(denominator: f64) -> Session {
     let mut s = Session::with_test_document(crate::snap::blank_drawing()).unwrap();
     run(&mut s, "page.scale", json!({"paper": 1.0, "paper_unit": "mm", "drawing": denominator, "drawing_unit": "mm"}));
     s
 }
 
-fn run(s: &mut Session, id: &str, params: Value) -> Value {
+pub(super) fn run(s: &mut Session, id: &str, params: Value) -> Value {
     s.execute(id, &params).unwrap_or_else(|e| panic!("{id} {params}: {e}"))
 }
 
-fn page_of(s: &Session) -> u32 {
+pub(super) fn page_of(s: &Session) -> u32 {
     s.document().unwrap().pages.iter().find(|p| !p.background).unwrap().id
 }
 
 /// Drops `master` with `shape.drop` in the middle of the page → the new shape's id.
-fn drop_master(s: &mut Session, master: &str) -> u32 {
+pub(super) fn drop_master(s: &mut Session, master: &str) -> u32 {
     let page = page_of(s);
     let r = run(s, "shape.drop", json!({"master": master, "page": page, "x": 4.0, "y": 4.0}));
     u32::try_from(r["id"].as_u64().unwrap_or_else(|| panic!("{r}"))).unwrap()
 }
 
 /// A cell of shape `id` on the session's page, as a number (inches for a length).
-fn cell(s: &Session, id: u32, name: &str) -> f64 {
+pub(super) fn cell(s: &Session, id: u32, name: &str) -> f64 {
     let doc = s.document().unwrap();
     number(doc, page_of(s), id, name).unwrap_or_else(|| panic!("shape {id} has no number in {name}"))
 }
 
-fn number(doc: &Document, page: u32, id: u32, name: &str) -> Option<f64> {
+pub(super) fn number(doc: &Document, page: u32, id: u32, name: &str) -> Option<f64> {
     let at = crate::draw::page_index::find_shape(doc, page, id)?;
     let res = Resolver::new(doc);
     let found = res.resolve(&SheetRef::Shape(at), &address(name))?;
@@ -208,19 +253,19 @@ fn address(name: &str) -> CellAddr {
 }
 
 /// The size of shape `id` in millimetres of drawing units: `(Width, Height)`.
-fn size_mm(s: &Session, id: u32) -> (f64, f64) {
+pub(super) fn size_mm(s: &Session, id: u32) -> (f64, f64) {
     (cell(s, id, "Width") * MM, cell(s, id, "Height") * MM)
 }
 
 /// The size of shape `id` on paper, in millimetres.
-fn paper_mm(s: &Session, id: u32) -> (f64, f64) {
+pub(super) fn paper_mm(s: &Session, id: u32) -> (f64, f64) {
     let k = crate::draw::units_per_inch(s.document().unwrap(), page_of(s));
     let (w, h) = size_mm(s, id);
     (w / k, h / k)
 }
 
 /// The scale cells of the master the shape `id` is an instance of: (`PageScale`, `DrawingScale`) in inches, and their units.
-fn master_scale(s: &Session, id: u32) -> ((f64, f64), (String, String)) {
+pub(super) fn master_scale(s: &Session, id: u32) -> ((f64, f64), (String, String)) {
     let doc = s.document().unwrap();
     let at = crate::draw::page_index::find_shape(doc, page_of(s), id).unwrap();
     let shape = Resolver::new(doc).shape(&at).unwrap();
@@ -233,12 +278,12 @@ fn master_scale(s: &Session, id: u32) -> ((f64, f64), (String, String)) {
     ((paper, drawing), (pu, du))
 }
 
-fn near(a: f64, b: f64, tolerance: f64) -> bool {
+pub(super) fn near(a: f64, b: f64, tolerance: f64) -> bool {
     (a - b).abs() <= tolerance
 }
 
 #[track_caller]
-fn assert_mm(got: (f64, f64), want: (f64, f64), what: &str) {
+pub(super) fn assert_mm(got: (f64, f64), want: (f64, f64), what: &str) {
     assert!(
         near(got.0, want.0, 1e-6 * want.0.abs().max(1.0)) && near(got.1, want.1, 1e-6 * want.1.abs().max(1.0)),
         "{what}: {got:?}, expected {want:?}"
@@ -269,8 +314,8 @@ fn every_row_is_indexed_once_with_usable_scales() {
     }
     // The 46 stencils of Maps and Floor Plans, the five drawing aids, Rack-mounted Equipment and the five assembly stencils.
     assert_eq!(TABLE.len(), 46 + 5 + 1 + 5);
-    // The measurements: blank-page sizes (M5) and drops on the pages of 13 registered templates, as `docs/editing-commands.md` counts them.
-    let measured = || TABLE.iter().flat_map(|r| r.measured.iter());
+    // The measurements: blank-page sizes (M5) and drops on the pages of 13 registered templates, as `docs/commands/stencils.md`, "The scale of a built-in master", counts them.
+    let measured = || TABLE.iter().flat_map(|r| measured_of(r).iter());
     let blank = measured().filter(|m| m.page == Page::Blank).count();
     let mut templates: Vec<&str> = measured().filter_map(|m| if let Page::Template(id) = m.page { Some(id) } else { None }).collect();
     let drops = templates.len();
@@ -281,6 +326,15 @@ fn every_row_is_indexed_once_with_usable_scales() {
     let (row, own) = tables.of_master("walls-shell-structure/Grid-Origin").unwrap();
     assert_eq!((row.stencil, own.map(|m| m.master)), ("walls-shell-structure", Some("grid_origin")));
     assert!(tables.of_master("rectangle").is_none() && tables.of_master("flowchart.process").is_none());
+}
+
+/// Each measurement holds a scale of one row of the table, under its stencil's own id.
+#[test]
+fn every_measured_size_names_a_stencil_of_the_table() {
+    for (stencil, sizes) in MEASURED {
+        assert!(TABLE.iter().any(|row| row.stencil == *stencil), "{stencil}: {} sizes and no row", sizes.len());
+    }
+    assert!(MEASURED.iter().enumerate().all(|(at, (stencil, _))| MEASURED.iter().skip(at + 1).all(|(other, _)| other != stencil)), "a stencil twice");
 }
 
 /// The ratios are written as the pages write them and read back as the drop reads them.
@@ -306,7 +360,7 @@ fn a_ratio_is_its_page_scale_over_its_drawing_scale() {
 #[test]
 fn every_measured_page_is_a_registered_template_page_at_its_scale() {
     for row in TABLE {
-        for m in row.measured {
+        for m in measured_of(row) {
             let Page::Template(id) = m.page else {
                 assert_eq!(m.denominator, 1.0, "{}: a blank page is at 1:1", m.master);
                 continue;
@@ -336,7 +390,7 @@ fn built_size(row: &StencilScale, master: &str, units: Units) -> Option<(UnitSca
     // A metric master with no size of its own is built from its blank-page size (M5), which the measurements hold: a size on paper, or the size in drawing units of a 1:1 master.
     let input = given.or_else(|| {
         (units == Units::Metric && (scale.basis == Basis::Paper || scale.ratio.is_one()))
-            .then(|| row.measured.iter().find(|m| same_key(m.master, master) && m.page == Page::Blank).map(|m| m.extent))
+            .then(|| measured_of(row).iter().find(|m| same_key(m.master, master) && m.page == Page::Blank).map(|m| m.extent))
             .flatten()
     })?;
     let drawing = if scale.basis == Basis::Paper { input.times(scale.ratio.denominator()) } else { input };
@@ -350,7 +404,7 @@ fn built_size(row: &StencilScale, master: &str, units: Units) -> Option<(UnitSca
 fn every_measured_size_follows_from_the_tables_scales_by_the_range_of_eight() {
     let (mut checked, mut open, mut waiting) = (0, Vec::new(), Vec::new());
     for row in TABLE {
-        for m in row.measured {
+        for m in measured_of(row) {
             if m.note != Note::Plain {
                 open.push(format!("{}.{} {:?}", row.stencil, m.master, m.note));
                 continue;
@@ -437,7 +491,6 @@ fn masters_of_their_own_scale_reproduce_the_measured_template_drops() {
     assert_mm(paper_mm(&s, engineering), (50.8, 50.8), "Engineering on paper");
 }
 
-// ---- saved drawings and corrections --------------------------------------------------------------------------------------------------------------------
 /// What a test compares of a drawing after a reopen: the page's units and scale, each shape's size and factor, and each master's scale cells.
 fn summary(s: &Session) -> (String, Vec<String>, Vec<String>) {
     let doc = s.document().unwrap();
@@ -502,7 +555,6 @@ fn a_saved_drawing_keeps_its_scales_and_sizes_and_a_corrected_table_reaches_new_
     let id = drop_master(&mut back, "walls-shell-structure.door");
     assert_mm(size_mm(&back, id), (900.0, 150.0), "the shipped table again");
 }
-
 
 // ---- hostile input ------------------------------------------------------------------------------------------------------------------------------------
 

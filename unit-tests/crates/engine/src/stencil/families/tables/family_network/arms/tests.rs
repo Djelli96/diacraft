@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use super::{drawing, drop_at, page, run};
+use super::super::tests::{drawing, drop_at, page, run};
 use crate::Session;
 
 /// The page place of the handle `row` of shape `id`, in paper inches.
@@ -67,6 +67,21 @@ fn an_arm_dropped_on_no_shape_stays_where_it_is_put_and_a_folded_arm_draws_nothi
     assert_eq!(drawn, [2], "the arms drawn");
 }
 
+/// An arm is found by the name of its row, wherever the row stands in the shape's list. Catches an arm read by the number in its name once a row before it is deleted, which takes the place
+/// of the next arm for the one that is dragged.
+#[test]
+fn an_arm_glues_to_the_shape_it_is_dropped_on_after_an_arm_before_it_is_deleted() {
+    let mut s = drawing("us");
+    let page = page(&s);
+    let bar = drop_at(&mut s, "network", "network.ethernet", 3.0, 3.0);
+    let router = drop_at(&mut s, "network", "network.router", 5.0, 6.0);
+    run(&mut s, "shape.move_control", json!({"id": bar, "row": "Row_4", "x": 1.0, "y": 8.0, "page": page}));
+    run(&mut s, "sheet.delete_row", json!({"id": bar, "page": page, "section": "Control", "row": "Row_1"}));
+    let at = centre(&s, router);
+    let moved = run(&mut s, "shape.move_control", json!({"id": bar, "row": "Row_3", "x": at.0, "y": at.1, "page": page}));
+    assert_eq!(moved["law"], "network.ethernet", "the arm glues to the router: {moved}");
+}
+
 /// An arm dragged to a place of many shapes reads each of them where it stands in the page's list: the page is not searched again for each.
 #[test]
 fn an_arm_dragged_over_a_page_of_shapes_searches_the_page_for_none_of_them() {
@@ -78,9 +93,9 @@ fn an_arm_dragged_over_a_page_of_shapes_searches_the_page_for_none_of_them() {
     }
     let spec = crate::stencil::find_master("network.ethernet").unwrap();
     let doc = s.document().unwrap();
-    crate::draw::FINDS.with(|c| c.set(0));
+    crate::tally::draw::reset();
     let writes = spec.control_drag_writes(doc, page, bar, "Row_1", (0.0, 1.0));
-    let finds = crate::draw::FINDS.with(std::cell::Cell::get);
+    let finds = crate::tally::draw::finds();
     assert!(writes.is_none(), "the drag ends on no shape: {writes:?}");
     assert!(finds <= 1, "{finds} searches of the page: only the backbone's own corners need one");
 }

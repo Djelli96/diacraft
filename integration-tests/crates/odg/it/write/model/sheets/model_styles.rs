@@ -1,6 +1,7 @@
-//! The concern 1: the style sheets of a drawing that came from a VSDX file are written by the model writer, or carried, and never refused for what the package it makes
-//! holds. A VSDX file's root style holds cells of its own where the package's root (made by the reader of its defaults) holds the file's, and its style sheets may name three different
-//! style sheets where an OpenDocument style names one parent: the splice path's rule ("a change of a style sheet the file holds") was applied to a package that holds none.
+//! The style sheets of a drawing that came from a VSDX file are written by the model writer, or carried, and never refused for what the package it
+//! makes holds. A VSDX file's root style holds cells of its own where the package's root (made by the reader of its defaults) holds the file's, and
+//! its style sheets may name three different style sheets where an OpenDocument style names one parent: the splice path's rule ("a change of a style
+//! sheet the file holds") was applied to a package that holds none.
 
 use std::sync::Arc;
 
@@ -8,7 +9,7 @@ use diacraft_doc::{Cell, CellName, Document, Links, RawAttrs, Sheet, Style, Valu
 use diacraft_odg::package::Package;
 use diacraft_odg::{Limits, WriteError, WriteOptions, read, write_with};
 
-use crate::model_write::blank;
+use crate::write::model::document::model_write::blank;
 
 /// The identity and the cells of each style sheet: what a read of the file must give back.
 /// What a style sheet shows: its `ID`, names, links and the values of its cells.
@@ -123,10 +124,12 @@ fn the_text_cells_a_new_drawings_root_states_change_no_part_of_the_odg_written_o
     }
     // `styles.xml` differs by the default graphic style the root's paragraph defaults make, and by nothing else.
     const ROOT_DEFAULTS: &str = r#"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/></style:default-style>"#;
+    const NO_ALIGNMENT: &str =
+        r#"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center"/></style:default-style>"#;
     let styles = |p: &Package| String::from_utf8_lossy(p.part("styles.xml").unwrap()).into_owned();
     assert!(styles(&pw).contains(ROOT_DEFAULTS), "the root's alignment and line spacing are said on the default graphic style: {}", styles(&pw));
-    assert!(!styles(&po).contains("<style:default-style"), "a root that states none says none: {}", styles(&po));
-    assert_eq!(styles(&pw).replace(ROOT_DEFAULTS, ""), styles(&po), "nothing else of styles.xml differs");
+    assert!(styles(&po).contains(NO_ALIGNMENT), "the words of a root that states no alignment are drawn in the middle: {}", styles(&po));
+    assert_eq!(styles(&pw).replace(ROOT_DEFAULTS, ""), styles(&po).replace(NO_ALIGNMENT, ""), "nothing else of styles.xml differs");
     let carrier = |p: &Package| String::from_utf8_lossy(p.part("DiaCraft/document.xml").unwrap()).into_owned();
     assert!(!carrier(&pw).contains("<diacraft:style"), "a new drawing's root is the reader's own: DiaCraft's part holds none: {}", carrier(&pw));
     assert!(carrier(&po).contains("<diacraft:style"), "a root that lacks the cells is told apart from the reader's");

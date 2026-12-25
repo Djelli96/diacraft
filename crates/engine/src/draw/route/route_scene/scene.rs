@@ -1,7 +1,20 @@
-/// The root's US value of a spacing, in drawing units, for one that is not a number or is below 0.
-const DEFAULT_SPACING: f64 = 0.125;
-/// The root's US value of the space between shapes (`AvenueSize`), in drawing units, which a scene that has read no page holds.
-const DEFAULT_BETWEEN_SHAPES: f64 = 0.375;
+//! The page's routing scene.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
+
+use diacraft_doc::{Connect, Document, Shape};
+use diacraft_route::{Obstacles, Overlap, Point, Rect, Separate, Settings, Wires, Work};
+
+use super::price;
+use super::{Caps, Cut, Inputs, MAX_SCENE_SHAPES, Mark};
+use crate::draw::obstacle::ObstacleFacts;
+use crate::draw::reroute::Reroute;
+use crate::draw::routing::{DEFAULT_BETWEEN_SHAPES, DEFAULT_LINE_TO_LINE, DEFAULT_LINE_TO_NODE};
+use crate::draw::style::PathStyle;
+
+/// The costs of a route (item 6), in paper inches: a bend, a crossing of a wire's leg. The near cost is per unit of length. The cost of a lean
+/// is not built.
 const BEND_INCHES: f64 = 0.5;
 const CROSS_INCHES: f64 = 0.25;
 const NEAR_PER_UNIT: f64 = 1.0;
@@ -81,24 +94,46 @@ pub(crate) struct ConnectorFacts {
 
 /// The page's routing cells as the router is given them.
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct PageCells {
+    /// What a route keeps from a shape it goes round: half of `AvenueSize`.
+    pub(super) clearance: (f64, f64),
+    /// The stub of an end: `LineToNode`.
+    pub(super) stub: (f64, f64),
+    pub(super) spacing: (f64, f64),
+    pub(super) separate: Separate,
+    pub(super) overlap: Overlap,
+    pub(super) per_inch: f64,
 }
 
 /// Where each connector's ends are glued, from the page's `Connect` rows.
 #[derive(Clone, Debug, Default)]
+pub(super) struct Glue {
+    /// By connector: the shape its begin and its end are glued to, the first row on either cell of an end.
+    pub(super) from: HashMap<u32, [Option<u32>; 2]>,
+    /// The shapes a connector has an end glued to (a shape glued to itself left out).
+    pub(super) to: HashSet<u32>,
 }
 
 /// A shape the scene read: an obstacle when its facts and the glue say so.
 #[derive(Clone, Debug)]
+pub(super) struct Cand {
+    pub(super) facts: ObstacleFacts,
+    /// Whether it is in the router's obstacles now.
+    pub(super) obstacle: bool,
+    /// The box the scene last settled on (`None` for a shape that was no obstacle then): the old box of the next report.
+    pub(super) base: Option<Rect>,
 }
 
 /// What kind of shape a top-level shape is, for the budget it is counted in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Class {
     TwoD,
     OneD,
 }
 
 /// What a top-level shape gave.
 #[derive(Clone, Debug)]
+pub(super) enum Body {
     /// No obstacle and no connector: a guide, a shape deleted from its master, one with no box.
     Nothing,
     /// A candidate with the shape's own `ID`.
@@ -113,30 +148,77 @@ pub(crate) struct ConnectorFacts {
 
 /// A top-level one-dimensional shape.
 #[derive(Clone, Debug)]
+pub(super) struct Line {
+    pub(super) ours: bool,
+    pub(super) wired: bool,
+    pub(super) held: usize,
+    pub(super) state: LegsState,
+    pub(super) setting: Reroute,
+    pub(super) style: PathStyle,
+    pub(super) glue: [Option<u32>; 2],
+    pub(super) legs: Vec<(Point, Point)>,
 }
 
 /// A top-level shape as the scene read it.
 #[derive(Clone, Debug)]
+pub(super) struct Top {
+    pub(super) mark: Mark<Shape>,
+    /// The put right that last saw it in the page.
+    pub(super) epoch: u64,
+    pub(super) body: Body,
+    /// The shapes looked at to read it (the shape, and its members).
+    pub(super) cost: u32,
+    /// The shapes of budget a read of its members was cut with (`Some`), so that it is valid only when as many are left.
+    pub(super) limit: Option<u32>,
 }
 
 /// The page's routing scene.
 #[derive(Debug)]
 pub(crate) struct Scene {
+    pub(super) page: u32,
+    pub(super) caps: Caps,
+    pub(super) inputs: Option<Inputs>,
+    pub(super) shapes: Mark<Vec<Arc<Vec<Arc<Shape>>>>>,
+    pub(super) connects: Mark<Vec<Connect>>,
+    /// `Connect` rows past [`Caps::connect_rows`] were left unread at the last read of the glue.
+    pub(super) connects_cut: bool,
+    pub(super) cells: PageCells,
+    pub(super) glue: Glue,
+    pub(super) tops: HashMap<u32, Top>,
+    pub(super) cands: HashMap<u32, Cand>,
+    pub(super) obstacles: Obstacles,
+    pub(super) wires: Wires,
+    pub(super) epoch: u64,
+    pub(super) cut: Cut,
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the scene's tests"))]
     notified: Cut,
     /// A repeated `ID` was met: the first shape holds it, and every put right reads the page whole, which is always right.
+    pub(super) collided: bool,
+    /// The work ran out in a put right: the scene is not the drawing's.
+    pub(super) broken: bool,
+    pub(super) reads: Reads,
     /// What the put rights reported since [`Scene::take_pending`] was last called: the obstacles an edit moved, for the end of the edit.
     pending: Vec<ChangedObstacle>,
     /// More than [`MAX_PENDING`] were reported, or a put right read the page for the first time: what moved is not all known.
+    pub(super) pending_cut: bool,
+    /// The box the router held for each shape that moved or went since [`Scene::take_pending`] was last called, from before its first such change: see [`Pending::held`].
+    pub(super) held_before: BTreeMap<u32, Rect>,
+}
+
 /// The changes of obstacles an edit made, from the box each was settled on before the edit to the box it has after it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Pending {
     pub obstacles: Vec<ChangedObstacle>,
+    /// By shape `ID`, the box the router held for a shape before it moved or went: the box routes went round. It is another than the one the scene had settled on for a shape that
+    /// glue made an obstacle and that was not moved since (item 3), which has no entry in `obstacles` when it goes.
+    pub held: BTreeMap<u32, Rect>,
     /// Too many changes were reported to be kept: they are not all here.
     pub cut: bool,
 }
 
 impl Scene {
     /// A scene with nothing in it, for `page`.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the scene's tests"))]
     pub(crate) fn new(page: u32) -> Scene {
         Scene::with_caps(page, Caps::default())
     }
@@ -152,8 +234,8 @@ impl Scene {
             connects_cut: false,
             cells: PageCells {
                 clearance: (DEFAULT_BETWEEN_SHAPES / 2.0, DEFAULT_BETWEEN_SHAPES / 2.0),
-                stub: (DEFAULT_SPACING, DEFAULT_SPACING),
-                spacing: (DEFAULT_SPACING, DEFAULT_SPACING),
+                stub: (DEFAULT_LINE_TO_NODE, DEFAULT_LINE_TO_NODE),
+                spacing: (DEFAULT_LINE_TO_LINE, DEFAULT_LINE_TO_LINE),
                 separate: Separate::Unrelated,
                 overlap: Overlap::Related,
                 per_inch: 1.0,
@@ -171,10 +253,12 @@ impl Scene {
             reads: Reads::default(),
             pending: Vec::new(),
             pending_cut: false,
+            held_before: BTreeMap::new(),
         }
     }
 
     /// A scene of page `page` of `doc`, read whole: what a scene put right must equal.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the scene's tests"))]
     pub(crate) fn read(doc: &Document, page: u32, work: &mut Work) -> Scene {
         let mut scene = Scene::new(page);
         scene.put_right(doc, page, work);
@@ -220,9 +304,12 @@ impl Scene {
         }
         merged.retain(|change| change.old != change.new);
         merged.sort_by_key(|change| change.id);
-        Pending { obstacles: merged, cut: std::mem::take(&mut self.pending_cut) }
+        Pending { obstacles: merged, held: std::mem::take(&mut self.held_before), cut: std::mem::take(&mut self.pending_cut) }
     }
 
+    /// The settings the router is given for this page (item 6): the clearances and spacings clamped, the costs in
+    /// drawing units (paper inches times the page's scale), the two cells that say which wires a route keeps apart from, and the first area's margin
+    /// of one paper inch. No lean: is not built.
     pub(crate) fn settings(&self) -> Settings {
         let k = self.cells.per_inch;
         Settings {
@@ -256,6 +343,7 @@ impl Scene {
     }
 
     /// What could not be read in full, the first time it is asked after it arose (and again after it was put right and arose again, or grew): `None` for nothing, and for what was said.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the scene's tests"))]
     pub(crate) fn take_notice(&mut self) -> Option<Cut> {
         if !self.cut.any() {
             self.notified = Cut::default();
@@ -274,11 +362,13 @@ impl Scene {
     }
 
     /// What the scene read of shape `id`, an obstacle or not (a candidate).
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the scene's tests"))]
     pub(crate) fn candidate(&self, id: u32) -> Option<&ObstacleFacts> {
         self.cands.get(&id).map(|c| &c.facts)
     }
 
     /// What could not be read in full now.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the scene's tests"))]
     pub(crate) fn cut(&self) -> Cut {
         self.cut
     }
@@ -289,15 +379,25 @@ impl Scene {
     }
 
     /// What the scene has read since it was made.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the scene's tests"))]
     pub(crate) fn reads(&self) -> Reads {
         self.reads
     }
 
     /// The page the scene is of.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the scene's tests"))]
+    pub(crate) fn page(&self) -> u32 {
+        self.page
+    }
+}
+
 /// A spacing as the router is given it: a number that is not one or is below 0 is the root's 0.125, and one over one paper inch is one paper inch. `per_inch` is how many
 /// drawing units one paper inch is (`DrawingScale` over `PageScale`), more than 0 and finite, or 1 for one that is not.
 pub(crate) fn clamp_spacing(value: f64, per_inch: f64) -> f64 {
     let cap = if per_inch.is_finite() && per_inch > 0.0 { per_inch } else { 1.0 };
-    if value.is_nan() || value < 0.0 { DEFAULT_SPACING.min(cap) } else { value.min(cap) }
+    if value.is_nan() || value < 0.0 { DEFAULT_LINE_TO_NODE.min(cap) } else { value.min(cap) }
 }
 
+#[cfg(test)]
+#[path = "../../../../../../unit-tests/crates/engine/src/draw/route/route_scene/scene/tests.rs"]
+mod tests;

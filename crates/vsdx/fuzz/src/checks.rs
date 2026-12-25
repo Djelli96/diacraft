@@ -3,8 +3,10 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use diacraft_doc::package::{Rel, is_lead};
 use diacraft_doc::{Document, Format, Part, PartRole, Passthrough, RawNode};
 use diacraft_opc::Package;
+use diacraft_opc::name::{fold, resolve};
 use diacraft_vsdx::{Limits, OriginalBytes, ReadReport, VsdxError, WriteOptions, read_partial, write_with};
 
 /// Whether a message is words: not empty, and no control character (a name or a value from a file never makes one).
@@ -60,10 +62,13 @@ pub fn bytes_of_diacraft_parts(package: &Package) -> HashSet<Vec<u8>> {
         .collect()
 }
 
-/// Whether the name of a part of the other format is a macro project's, by the rule of `.odg` packages, any case.
+/// Whether the name of a part of the other format is a macro project's: a VBA part's in any folder, or by the rule of `.odg` packages, any case and with or without a leading slash.
 pub fn macro_name(name: &str) -> bool {
-    let folded = name.to_ascii_lowercase();
-    folded.starts_with("basic/") || folded.starts_with("scripts/") || folded == "meta-inf/macrosignatures.xml"
+    let folded = name.trim_start_matches('/').to_ascii_lowercase();
+    ["vbaproject.bin", "vbadata.xml", "vbaprojectsignature.bin"].iter().any(|end| folded.ends_with(end))
+        || folded.starts_with("basic/")
+        || folded.starts_with("scripts/")
+        || folded == "meta-inf/macrosignatures.xml"
 }
 
 /// What a read that kept parts of the other format holds of them, whatever the file said (the carrier's promises, `carry.rs`):
@@ -125,7 +130,7 @@ pub fn carried_parts_are_sound(input: &[u8], doc: &Document, report: &ReadReport
     }
 }
 
-/// What a document that read holds of its package (the plan's, as `tests/it/fuzz.rs` holds it): **the bytes of each held part are the package's, exactly**, no two
+/// What a document that read holds of its package (the plan's D5, as `integration-tests/crates/vsdx/it/read/reader/fuzz.rs` holds it): **the bytes of each held part are the package's, exactly**, no two
 /// held parts are one part (ASCII case folded), the report says how many and how many bytes, a held part is never the document part or a part the model names as a page's or a master's,
 /// the rows held come from parts of the package that are not held, and nothing is skipped.
 pub fn held_is_the_packages(bytes: &[u8], doc: &Document, report: &ReadReport) {
@@ -382,5 +387,26 @@ pub fn objects_lose_nothing(doc: &Document, back: &Document, macros: bool) {
             doc.parts.iter().any(|p| p.format != Format::Vsdx && p.bytes[..] == bytes[..]),
             "an embedding that is the bytes of no part the model held"
         );
+    }
+}
+
+/// What a save lets go of `doc` (`diacraft_vsdx::let_go`): every relationship that is left leads outside, to a part that is left, or to one that `doc` had not either,
+/// and no relationship goes but one that a shape named when the drawing was read, or one of a page or master that is gone.
+pub fn what_is_let_go_was_named(doc: &Document) {
+    let Some(given) = diacraft_vsdx::let_go(doc) else { return };
+    let names =
+        |doc: &Document| -> HashSet<String> { doc.parts.iter().filter(|part| part.format == Format::Vsdx).map(|part| fold(&part.name)).collect() };
+    let (before, after) = (names(doc), names(&given));
+    assert!(after.is_subset(&before), "a part came from nowhere: {:?}", after.difference(&before));
+    let held = |doc: &Document| -> Vec<Rel> { doc.vsdx.iter().flat_map(|held| held.rels.iter().cloned()).collect() };
+    let left = held(&given);
+    for row in left.iter().chain(given.parts.iter().flat_map(|part| part.rels.iter())).filter(|row| !row.external) {
+        if let Some(target) = resolve(&row.source, &row.target).map(|name| fold(&name)) {
+            assert!(!before.contains(&target) || after.contains(&target), "{row:?} leads to a part that was let go");
+        }
+    }
+    for row in held(doc).iter().filter(|row| !left.contains(row)) {
+        let noted = doc.named_leads.holds(&row.source, &row.id) || doc.named_leads.had_part(&row.source);
+        assert!(is_lead(&row.kind) && noted, "{row:?} was let go, and no shape had named it");
     }
 }

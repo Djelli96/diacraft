@@ -2,17 +2,20 @@
 //! style of their own keeping it; with the box cleared nothing of it is written.
 
 use diacraft_engine::Session;
-use diacraft_engine::draw::{PathStyle, connector_style};
+use diacraft_engine::draw::{EndGlue, PathStyle, connector_info, connector_style};
 use serde_json::{Value, json};
 
-use crate::edit::{doc, drop_shape};
-use crate::relayout::{join, page_cell, us_page};
-use crate::route_around::number_or_zero;
-use crate::route_settings::put_page;
-use crate::{run, snapshot};
+use crate::draw::relayout::relayout::{join, page_cell, us_page};
+use crate::draw::route::route_around::number_or_zero;
+use crate::draw::route::route_settings::put_page;
+use crate::draw::shapes::edit::{doc, drop_shape, id_of};
+use crate::{blank_session, run, snapshot};
 
 /// The two cells a connector holds of its own when the style is its own.
 const OWN: [&str; 2] = ["ShapeRouteStyle", "ConLineRouteExt"];
+
+/// Where the two ends of a connector are glued.
+type Glued = [Option<EndGlue>; 2];
 
 /// The three Process shapes A, B and C in a column, joined A to B, B to C and A to C, on a page whose `RouteStyle` is 6 and `LineRouteExt` 0. → the session, the shapes and the three
 /// connectors in that order.
@@ -184,4 +187,30 @@ fn straight_writes_line_route_ext_1_only_where_the_page_reads_another() {
     lay_out(&mut s, json!({"connector_style": "straight", "appearance": "straight", "apply_routing": true}));
     assert_eq!(page_route(&s), (Some(2.0), Some(1.0)), "the page read Curved, so Straight is written");
     assert_eq!(own(&s, &wires), vec![[0.0, 0.0]; 3], "and no connector holds a cell of its own");
+}
+
+/// Shape A and shape B beside it, joined from the far side of each, the connector protected as `locks` says, then laid out left to right. → where its ends were glued, and are.
+fn laid_out(locks: Value) -> (Glued, Glued) {
+    let mut s = blank_session();
+    let (a, b) = (drop_shape(&mut s, "rectangle", 2.0, 4.0), drop_shape(&mut s, "rectangle", 8.0, 4.0));
+    let wire = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
+    if locks != json!({}) {
+        run(&mut s, "shape.protect", json!({"ids": [wire], "locks": locks}));
+    }
+    let glued = |s: &Session| {
+        let info = connector_info(doc(s), 1, wire);
+        [info.begin, info.end]
+    };
+    let before = glued(&s);
+    run(&mut s, "page.relayout", json!({"style": "flowchart", "direction": "left_to_right"}));
+    (before, glued(&s))
+}
+
+#[test]
+fn a_layout_keeps_the_glue_of_an_end_that_is_protected_and_glues_the_other_again() {
+    let (drawn, free) = laid_out(json!({}));
+    assert!(drawn[0] != free[0] && drawn[1] != free[1], "the layout glues both ends again: {drawn:?} {free:?}");
+    assert_eq!(laid_out(json!({"begin": true})).1, [drawn[0], free[1]], "a protected begin");
+    assert_eq!(laid_out(json!({"end": true})).1, [free[0], drawn[1]], "a protected end");
+    assert_eq!(laid_out(json!({"begin": true, "end": true})).1, drawn, "both");
 }

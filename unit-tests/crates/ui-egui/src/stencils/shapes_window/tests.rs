@@ -1,5 +1,7 @@
 use super::*;
 use crate::stencils::metrics;
+use crate::stencils::render_agreement::every_builtin_master;
+use crate::window::widgets::closed_outline::tests::{overshoot, reach};
 
 /// Sample the tessellated stroke at a shoulder gap in a compact 34-point preview.
 /// The scene's contour stays exact; only its acute preview joins change.
@@ -48,6 +50,104 @@ fn four_way_preview_keeps_air_between_its_arrowhead_shoulders_in_both_themes() {
         assert!(joined > 64.0, "joined miters reproduce the cramped gap: {joined}");
         assert!(separate < 8.0, "separate contour edges leave the gap open: {separate}");
     }
+}
+
+/// How far the strokes of the tile of `master`, painted as a tile paints its picture, go beyond the boxes of their points widened by the width of their lines. `None` for a
+/// master with no figure.
+fn tile_overshoot(ctx: &egui::Context, master: &MasterInfo) -> Option<f32> {
+    let art = Art::Outline(Arc::new(stencils::figure_of(master)?));
+    let picture = Rect::from_min_size(pos2(0.0, 0.0), vec2(TILE_SIDE * FIGURE_SHARE, TILE_SIDE * FIGURE_SHARE));
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let painter = ui.ctx().layer_painter(egui::LayerId::background());
+        paint_art(&painter, picture, &art, &Tokens::get(ui.ctx()), true);
+    });
+    output.textures_delta.clear();
+    Some(output.shapes.iter().map(|clipped| overshoot(&clipped.shape)).fold(0.0, f32::max))
+}
+
+#[test]
+fn the_tile_of_the_moon_viewing_ceremony_has_no_spike_at_the_points_of_its_star() {
+    let masters = every_builtin_master();
+    let moon = masters.iter().find(|m| m.id == "icons-holidays.moon-viewing-ceremony").expect("the Holidays stencil has the moon");
+    let out = tile_overshoot(&egui::Context::default(), moon).expect("its tile has a figure");
+    assert!(out <= reach(icons::STENCIL_STROKE_WIDTH), "the moon's tile goes {out} points beyond the box of its lines");
+}
+
+#[test]
+fn no_tile_of_a_built_in_master_goes_past_the_box_of_its_lines_at_a_sharp_point() {
+    let masters = every_builtin_master();
+    let limit = reach(icons::STENCIL_STROKE_WIDTH);
+    let over = |part: &[MasterInfo]| {
+        let ctx = egui::Context::default();
+        let drawn: Vec<(String, f32)> = part.iter().filter_map(|m| Some((m.id.clone(), tile_overshoot(&ctx, m)?))).collect();
+        (drawn.len(), drawn.into_iter().filter(|(_, out)| *out > limit).collect::<Vec<_>>())
+    };
+    // Each tile is read from a drop in a session of its own, so four threads share them.
+    let results: Vec<(usize, Vec<(String, f32)>)> = std::thread::scope(|scope| {
+        let parts: Vec<_> = masters.chunks(masters.len().div_ceil(4)).map(|part| scope.spawn(move || over(part))).collect();
+        parts.into_iter().map(|part| part.join().expect("a thread drew its tiles")).collect()
+    });
+    let checked: usize = results.iter().map(|(n, _)| n).sum();
+    let failed: Vec<String> = results.iter().flat_map(|(_, f)| f).map(|(id, out)| format!("{id}: {out:.2}")).collect();
+    assert!(checked > 6_000, "{checked} tiles were drawn");
+    assert!(failed.is_empty(), "{} of {checked} tiles go past the box of their lines:\n{}", failed.len(), failed.join("\n"));
+}
+
+/// How far, in points, the lines of the tile of `master`, painted as a tile paints its picture, reach beyond the box of the points they are drawn through, and how many points of
+/// their mesh are more than two widths of the pen out. The mesh is made with no smooth edge, so it is the ink of the line itself.
+fn ink_beyond_the_figure(master: &MasterInfo) -> (f32, usize) {
+    let art = Art::Outline(Arc::new(stencils::figure_of(master).expect("the master has a figure")));
+    let picture = Rect::from_min_size(pos2(0.0, 0.0), vec2(TILE_SIDE * FIGURE_SHARE, TILE_SIDE * FIGURE_SHARE));
+    let ctx = egui::Context::default();
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let painter = ui.ctx().layer_painter(egui::LayerId::background());
+        paint_art(&painter, picture, &art, &Tokens::get(ui.ctx()), true);
+    });
+    output.textures_delta.clear();
+    let mut paths = Vec::new();
+    output.shapes.iter().for_each(|clipped| paths_in(&clipped.shape, &mut paths));
+    let figure = Rect::from_points(&paths.iter().flat_map(|path| path.points.iter().copied()).collect::<Vec<_>>());
+    let mut mesh = egui::Mesh::default();
+    let options = egui::epaint::TessellationOptions { feathering: false, ..Default::default() };
+    let mut tessellator = egui::epaint::Tessellator::new(1.0, options, [1, 1], Vec::new());
+    paths.iter().for_each(|path| tessellator.tessellate_path(path, &mut mesh));
+    let beyond = |at: egui::Pos2| {
+        if !(at.x.is_finite() && at.y.is_finite()) {
+            return f32::INFINITY;
+        }
+        (figure.min.x - at.x).max(at.x - figure.max.x).max(figure.min.y - at.y).max(at.y - figure.max.y).max(0.0)
+    };
+    let farthest = mesh.vertices.iter().map(|v| beyond(v.pos)).fold(0.0, f32::max);
+    (farthest, mesh.vertices.iter().filter(|v| beyond(v.pos) > 2.0 * icons::STENCIL_STROKE_WIDTH + 0.01).count())
+}
+
+/// The paths that `shape` draws.
+fn paths_in<'a>(shape: &'a egui::Shape, into: &mut Vec<&'a egui::epaint::PathShape>) {
+    match shape {
+        egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| paths_in(shape, into)),
+        egui::Shape::Path(path) => into.push(path),
+        _ => {}
+    }
+}
+
+/// The Kubernetes icons that shot out the longest spikes, the Role first: their many short sides turn back on each other. Each stays within two widths of the pen of its figure.
+#[test]
+fn the_tiles_of_the_kubernetes_icons_keep_their_ink_by_their_figure() {
+    let masters = every_builtin_master();
+    let mut spiked = Vec::new();
+    for key in ["role", "rb", "sc", "ns", "sts", "kubelet"] {
+        let id = format!("kubernetes.{key}");
+        let master = masters.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("no master {id}"));
+        let (farthest, outside) = ink_beyond_the_figure(master);
+        println!(
+            "{id}: {farthest:.2} points beyond its figure ({:.1} widths of the pen), {outside} mesh points past two widths",
+            farthest / icons::STENCIL_STROKE_WIDTH
+        );
+        if outside > 0 {
+            spiked.push(id);
+        }
+    }
+    assert!(spiked.is_empty(), "lines go past two widths of the pen beyond their figure: {spiked:?}");
 }
 
 #[test]

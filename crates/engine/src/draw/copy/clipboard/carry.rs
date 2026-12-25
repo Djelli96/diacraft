@@ -1,4 +1,4 @@
-//! The copy in the shapes format of the clipboard (`diacraft_native::fragment`): what `draw/clipboard.rs` took, as a fragment that holds the shapes
+//! The copy in the shapes format of the clipboard (`diacraft_native::fragment`): what `draw/copy/clipboard.rs` took, as a fragment that holds the shapes
 //! and what they use, and nothing else of their drawing; and the copy a fragment read from another drawing is.
 //!
 //! Our rule. *What goes*: the shapes copied with everything inside them, the `Connect` rows between two of them (an end glued to a shape left behind
@@ -14,6 +14,7 @@ use diacraft_doc::{CellAddr, ColorEntry, Connect, Document, FaceName, Master, Pa
 use diacraft_native::fragment::{self, Fragment, Lifted, MasterIdentity};
 use diacraft_vsdx::{MasterNames, sheet_use_names};
 
+use super::held_objects::HeldObjects;
 use super::{Contents, Entry, Foreign, MAX_COPY_SHAPES, clean, each_shape, end_of, unglued};
 use crate::draw::arrange::Rect;
 use crate::draw::lift::Affine;
@@ -51,8 +52,8 @@ impl Identities {
     }
 }
 
-/// The masters a fragment carries: the ones the shapes are instances of, the masters their formulas (and those masters') name by `USE()`, by name or by `UniqueID` and in any letter case
-/// And the data graphic definitions the shapes name, in the order the drawing lists them.
+/// The masters a fragment carries: the ones the shapes are instances of, the masters their formulas (and those masters') name by `USE()`, by name or by `UniqueID` and in any letter case,
+/// and the data graphic definitions the shapes name, in the order the drawing lists them.
 fn masters_of(from: &Document, shapes: &[Arc<Shape>]) -> Result<Vec<Arc<Master>>, Problem> {
     let mut wanted: HashSet<u32> = HashSet::new();
     let mut names: BTreeSet<String> = BTreeSet::new();
@@ -189,8 +190,9 @@ pub(super) fn write(c: &Contents, source: Option<&str>) -> Result<Vec<u8>, Probl
             MasterIdentity { id: m.id, unique_is_unique: known.unique_is_unique, base_is_unique: known.base_is_unique }
         })
         .collect();
-    let shapes = c.entries.iter().map(|e| clean::page_shape(&without_glue(&e.shape, &unglue, 0), 0)).collect::<Result<Vec<_>, _>>()?;
-    let masters = masters.iter().map(|m| clean::master(m).map(Arc::new)).collect::<Result<Vec<_>, _>>()?;
+    let root = clean::content_root(&c.from);
+    let shapes = c.entries.iter().map(|e| clean::page_shape(&without_glue(&e.shape, &unglue, 0), 0, root)).collect::<Result<Vec<_>, _>>()?;
+    let masters = masters.iter().map(|m| clean::master(m, root).map(Arc::new)).collect::<Result<Vec<_>, _>>()?;
     let list = ShapeList::from_vec(shapes);
     let used = used_by(&c.from, &list, &masters).map_err(|why| Problem::failed(format!("the shapes cannot be copied to another drawing: {why}")))?;
     let layers = layers_used(&originals)?;
@@ -236,7 +238,7 @@ pub(super) fn read(bytes: &[u8], limits: &diacraft_native::Limits) -> Result<(Co
     let (mut count, mut has_pictures) = (0_usize, false);
     let mut entries = Vec::with_capacity(page.shapes.len());
     for (shape, said) in page.shapes.iter().zip(&made.entries) {
-        let shape = clean::page_shape(shape, 0)?;
+        let shape = clean::page_shape(shape, 0, None)?;
         each_shape(&shape, |s| {
             count = count.saturating_add(1);
             copied.insert(s.id);
@@ -257,7 +259,7 @@ pub(super) fn read(bytes: &[u8], limits: &diacraft_native::Limits) -> Result<(Co
                 None => Ok(()),
             })?;
         }
-        masters.push(Arc::new(clean::master(master)?));
+        masters.push(Arc::new(clean::master(master, None)?));
     }
     let connects = page.connects.iter().filter(|c| copied.contains(&c.from_sheet) && copied.contains(&c.to_sheet)).cloned().collect();
     let [x0, y0, x1, y1] = made.bounds;
@@ -277,6 +279,7 @@ pub(super) fn read(bytes: &[u8], limits: &diacraft_native::Limits) -> Result<(Co
         foreign: Some(Arc::new(foreign)),
         taken: None,
         links: Vec::new(),
+        objects: HeldObjects::default(),
     };
     Ok((contents, source))
 }

@@ -1,4 +1,4 @@
-//! **Our own geometry of the 14 Memory Objects masters**, written from the words about each look in (M18) and the
+//! **Our own geometry of the 14 Memory Objects masters**, written from the words about each look (M18) and the
 //! handles and points it records (`facts.rs`).
 //!
 //! * Our rule: a segment, block or chunk drawn in depth is DiaCraft's one depth figure: the front face, and a top and a right face that reach back to its
@@ -52,7 +52,7 @@ fn depth(p: &mut Pen, top: bool) {
         let face = Path::from(a.0.clone(), a.1.clone())
             .line(b.0, b.1)
             .line(f(format!("{gw}+{dx}")), f(format!("{gh}+{dy}")))
-            .line(f(dx.clone()), f(format!("{gh}+{dy}")))
+            .line(f(dx), f(format!("{gh}+{dy}")))
             .line(a.0, a.1);
         p.member(Member::new("Top", vec![face]).tinted(25));
     }
@@ -91,7 +91,7 @@ fn pointer_cell(p: &mut Pen, dividers: &[f64], arrows: &[(f64, usize)]) {
             let s = crate::stencil::number_text(side * 0.5);
             (f(format!("{hx}-{tip}*({ux}/{len})+{tip}*{s}*(-{uy}/{len})")), f(format!("{hy}-{tip}*({uy}/{len})+{tip}*{s}*({ux}/{len})")))
         };
-        let shaft = line_e(vec![(f(from.0.clone()), f(from.1.clone())), (f(hx.clone()), f(hy.clone()))]);
+        let shaft = line_e(vec![(f(from.0), f(from.1)), (f(hx.clone()), f(hy.clone()))]);
         let head = line_e(vec![back(1.0), (f(hx.clone()), f(hy.clone())), back(-1.0)]);
         p.member(Member::new("Arrow", vec![shaft, head]));
     }

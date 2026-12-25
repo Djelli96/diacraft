@@ -1,3 +1,5 @@
+//! A property the model has a cell for.
+
 /// A property the model has a cell for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum P {
@@ -41,9 +43,13 @@ pub(crate) enum P {
     TabStopDistance,
     // `style:text-properties`.
     FontSize,
+    FontSizeAsian,
+    FontSizeComplex,
     FontWeight,
+    FontWeightAsian,
     FontWeightComplex,
     FontStyle,
+    FontStyleAsian,
     FontStyleComplex,
     UnderlineStyle,
     UnderlineType,
@@ -108,6 +114,7 @@ impl P {
         )
     }
 }
+
 impl PartialOrd for P {
     fn partial_cmp(&self, other: &P) -> Option<std::cmp::Ordering> {
         Some(self.cmp(other))
@@ -119,4 +126,3 @@ impl Ord for P {
         (*self as usize).cmp(&(*other as usize))
     }
 }
-

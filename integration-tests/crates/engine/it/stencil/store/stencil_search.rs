@@ -7,7 +7,7 @@
 use diacraft_testkit::package::{MasterSpec, VsdxBuilder, shape};
 use serde_json::{Value, json};
 
-use crate::stencil_open::{CT_STENCIL, Dir, box_cells, ids, open};
+use crate::stencil::store::stencil_open::{CT_STENCIL, Dir, box_cells, ids, open};
 use crate::{blank_session, check_session, run, snapshot};
 
 // ------------------------------------------------------------------------------------------------------------------------- the bundled stencils while they are closed
@@ -56,7 +56,9 @@ fn is_opened_file(group: &Value) -> bool {
     group["id"].as_str().is_some_and(|id| id.starts_with("file-"))
 }
 
-/// The masters found in the stencil files a test opened, in order: the built-in stencils hold masters of the same words (Air conditioner, House plant, Storage unit;  Calendar Shapes' Travel-air; House event and House of Quality; the LDAP and EPC Organizational units, and B05;  the engineering masters Air compressor, Chilling evaporator and Centrifugal pump).
+/// The masters found in the stencil files a test opened, in order: the built-in stencils hold masters of the same words (Air conditioner, House plant, Storage unit;
+/// Calendar Shapes' Travel-air; House event and House of Quality; the LDAP and EPC Organizational units;
+/// the engineering masters Air compressor, Chilling evaporator and Centrifugal pump).
 fn file_names(answer: &Value) -> Vec<String> {
     answer["results"]
         .as_array()
@@ -188,9 +190,9 @@ fn a_stencil_that_is_closed_is_not_searched() {
     let dir = Dir::new();
     let mut s = blank_session();
     let id = stencil_with(&mut s, &dir, "c.vssx", vec![master(1, "Quartz Crystal", None, false)]);
-    assert_eq!(names(&run(&mut s, "stencil.search", json!({"text": "quartz"}))), ["Quartz Crystal"]);
+    assert_eq!(file_names(&run(&mut s, "stencil.search", json!({"text": "quartz"}))), ["Quartz Crystal"]);
     run(&mut s, "stencil.close", json!({ "id": id }));
-    assert_eq!(run(&mut s, "stencil.search", json!({"text": "quartz"}))["matches"], 0);
+    assert_eq!(file_names(&run(&mut s, "stencil.search", json!({"text": "quartz"}))), Vec::<String>::new());
 }
 
 #[test]
@@ -493,7 +495,7 @@ fn a_subject_word_counts_with_the_shapes_own_name_and_words() {
     assert_eq!(under(&any, "plumbing"), shapes_of("plumbing"));
 }
 
-/// Census: Arrow Shapes gives its shapes no subject words. `arrow` finds the shapes whose own name or words hold it, and not the line shapes
+/// Arrow Shapes gives its shapes no subject words. `arrow` finds the shapes whose own name or words hold it, and not the line shapes
 /// whose names do not: Straight Line, Dotted Line, Multi-Line and 2D Multi-Line stay unlisted, while Bent Arrow and Block Single Arrow are listed.
 #[test]
 fn arrow_shapes_gives_its_shapes_no_subject_words() {
@@ -698,7 +700,7 @@ fn an_open_file_comes_before_a_closed_bundled_stencil_and_the_bundled_one_before
     assert_eq!(order(&open), ["crops-flowers", file.as_str()], "{open}");
 }
 
-/// An id that no stencil has is refused as before, whatever the command, and nothing is read.
+/// An id that no stencil has is refused, whatever the command, and nothing is read.
 #[test]
 fn a_stencil_id_that_is_none_is_still_refused_and_nothing_is_read() {
     let mut s = blank_session();
@@ -810,7 +812,7 @@ fn a_drawing_is_not_written_with_the_subject_words() {
     }
 }
 
-/// The owner's ruling on the 500 places (2026-12-10): `cloud` is a subject word of the cloud stencils, whose shapes alone are more than a list holds. The shapes that have the word
+/// `cloud` is a subject word of the cloud stencils, whose shapes alone are more than a list holds. The shapes that have the word
 /// of their own are listed all the same, Network and Peripherals' Cloud among them, and the list still stops at 500.
 #[test]
 fn cloud_lists_the_network_cloud_and_stops_at_five_hundred() {
@@ -843,4 +845,27 @@ fn a_shapes_own_word_takes_a_place_before_a_stencils_word() {
     for (stencil, shapes) in &groups(&v) {
         assert!(shapes.is_sorted_by_key(|name| name.to_lowercase()), "{stencil}: {shapes:?}");
     }
+}
+
+/// The search words a master's spec gives it (M1) find it.
+#[test]
+fn a_master_is_found_by_each_search_word_its_spec_gives_it() {
+    let mut s = blank_session();
+    let cases = [
+        ("quartz", "ee-fundamental-items", "Crystal"),
+        ("valve", "ee-semiconductors-classic", "Tube triode"),
+        ("arrow", "uml-class", "Dependency"),
+        ("boundary", "cloud-groups", "Subnet"),
+        ("backbone", "connectors", "Bus"),
+        ("lan", "connectors", "Ethernet"),
+        ("wireless", "connectors", "Comm-link 1"),
+        ("ring", "callouts", "Oval callout"),
+        ("price", "callouts", "Tag"),
+        ("milestone", "cross-functional", "Separator"),
+    ];
+    let missed: Vec<_> = cases
+        .into_iter()
+        .filter(|(word, id, name)| !under(&run(&mut s, "stencil.search", json!({ "text": word })), id).contains(&(*name).to_owned()))
+        .collect();
+    assert!(missed.is_empty(), "not found by a word of its spec: {missed:?}");
 }

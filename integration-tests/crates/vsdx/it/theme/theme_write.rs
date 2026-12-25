@@ -3,6 +3,8 @@
 //!
 //! The themes here are composed for these tests, with a value at each position that no neighbour holds.
 
+mod parts;
+
 use std::sync::Arc;
 
 use diacraft_color::{ColorTransform, Rgba, SchemeSlot};
@@ -19,6 +21,7 @@ use diacraft_vsdx::{
 };
 
 use crate::read_ok;
+use crate::theme::theme_custom::scheme_name;
 
 const CT_THEME: &str = "application/vnd.openxmlformats-officedocument.theme+xml";
 
@@ -79,27 +82,14 @@ fn font(style: u32, slot: SchemeSlot) -> Option<FontProps> {
 /// A whole theme: twelve colours, four colour variants (the second `monotone`), four style variants of four styles, six entries in each list of
 /// the effect scheme and three in the connector scheme's, one more `vt:lineEx` than lines.
 pub fn composed(name: &str, scheme: u32) -> ThemeDef {
-    let gradient = FillEntry::Gradient(GradientEntry {
-    });
-    let fills = vec![
-    ];
-    let lines = vec![
-    ];
-    let effects = vec![
-    ];
-    let style = |fill: u32, line: u32, effect: u32, font: u32| VarStyle {
-        fill_idx: Some(fill),
-        line_idx: Some(line),
-        effect_idx: Some(effect),
-        font_idx: Some(font),
-    };
-    let entries = ThemeEntries {
-        background: Some(rgb("f4f4f0")),
-        colour_variants: vec![variant(0, false), variant(1, true), variant(2, false), variant(3, false)],
-        style_variants: vec![style_variant(0, 0), style_variant(1, 1), style_variant(2, 2), style_variant(3, 3)],
-        effect: StyleLists {
-            fills: fills.clone().into_iter().map(Some).collect(),
-    };
+    let gradient = parts::gradient();
+    let fills = parts::fills(&gradient);
+    let lines = parts::lines();
+    let effects = parts::effects();
+    let colour_variants = parts::colour_variants();
+    let style_variants = parts::style_variants();
+    let entries = parts::entries(fills.clone(), lines, effects, colour_variants, style_variants);
+    parts::theme_def(name, scheme, entries, &fills)
 }
 
 fn theme(def: &ThemeDef, part: &str) -> Arc<Theme> {
@@ -258,8 +248,7 @@ fn write_then_read_gives_the_definition() {
     let t = read_theme_part("/visio/theme/theme1.xml", &bytes);
     assert_eq!(t.entries, def.entries, "every list, variant and extension");
     assert_eq!(t.slots.map(|c| c.unwrap()), def.colours);
-    assert!(t.colors.is_some(), "all twelve colours are read");
-    assert_eq!(t.colors.as_ref().unwrap().name, "Composed");
+    assert_eq!(scheme_name(&bytes).as_deref(), Some("Composed"));
     assert_eq!((t.major_font.as_deref(), t.minor_font.as_deref()), (Some("Heading Face"), Some("Body Face")));
     // All five components carry the number, and the GUID is kept as it was given.
     for id in [&t.color_scheme_id, &t.font_scheme_id, &t.effect_scheme_id, &t.connector_scheme_id, &t.theme_scheme_id] {

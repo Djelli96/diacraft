@@ -1,21 +1,23 @@
-//! A `.diacraft` made from a drawing opened from an `.odg` carries the package data of the file the drawing stands on **as it is now**, after a save too: the
-//! generator, the thumbnail and the rows of the package that the save wrote.
+//! A `.diacraft` made from a drawing opened from an `.odg` carries the package data of the file the drawing stands on after a save too: the
+//! generator and the rows of the package that the save wrote. The thumbnail it carries only while the drawing is what it was read as.
 //!
-//! These tests call [`save_native`](super::save_native) itself, the function the save routes to for a drawing opened from an `.odg` lifted the refusal, on a session
+//! These tests call [`save_native`](crate::cmd::file::fixtures::save_native) itself, the function the save routes to for a drawing opened from an `.odg`, on a session
 //! whose file is an `.odg`; the engine's tests of the table are in `native_file.rs`.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use diacraft_container::zip::{ArchiveWriter, Method};
+use diacraft_doc::{Document, PartRole, SharedVec};
+use diacraft_native::Kind as NativeKind;
 use diacraft_odg::{Limits, PackageData};
 use serde_json::json;
 
-use super::{NativeKind, save_native};
+use super::super::fixtures::save_native;
 use crate::Session;
 
 const DRAWING: &str = "application/vnd.oasis.opendocument.graphics";
+
 const NS: &str = concat!(
     r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" "#,
     r#"xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" "#,
@@ -34,6 +36,7 @@ type Named = (
     Vec<diacraft_doc::FaceName>,
     diacraft_doc::Kept,
 );
+
 /// A drawing of one rectangle with a producer's generator, a title, a date and editing cycles, an old thumbnail and a font, and a manifest that names them.
 fn drawing() -> Vec<u8> {
     let content = format!(
@@ -79,6 +82,16 @@ fn data_of_diacraft(path: &std::path::Path) -> PackageData {
     PackageData::of(s.document().unwrap())
 }
 
+/// `data` as a drawing holds it, and the number of its thumbnails, which a `.diacraft` leaves out once the drawing was edited since it was read: the picture may show what was deleted.
+/// Each side is put on one blank drawing, so that two are compared field by field.
+fn but_the_thumbnail(data: &PackageData) -> (PackageData, usize) {
+    let mut doc = Document::new_blank();
+    data.put(&mut doc, None);
+    let thumbnails = doc.parts.iter().filter(|part| part.role == PartRole::Thumbnail).count();
+    doc.parts = SharedVec::from_vec(doc.parts.iter().filter(|part| part.role != PartRole::Thumbnail).cloned().collect());
+    (PackageData::of(&doc), thumbnails)
+}
+
 /// **The plan's check, as far as it can be run before the lift:** a drawing is opened from an `.odg`, edited and saved (the save writes DiaCraft's generator and renews the
 /// thumbnail), and then saved as `.diacraft`: the package rows of the `.diacraft` are those of the file on disk, and not those the drawing was read with. And a second Save As
 /// after a further edit and an undo of it is the same.
@@ -103,7 +116,12 @@ fn a_diacraft_made_after_an_odg_save_carries_the_package_data_of_the_file_writte
     // Save As `.diacraft`, through the function the lift routes to.
     let first = dir.join("one.diacraft");
     save_native(&mut s, "file.save_as", &first, first.clone(), NativeKind::Drawing).unwrap();
-    assert_eq!(data_of_diacraft(&first), on_disk, "the `.diacraft` carries the package rows of the file on disk");
+    let (written, thumbnails) = but_the_thumbnail(&data_of_diacraft(&first));
+    assert_eq!(
+        (written, thumbnails),
+        (but_the_thumbnail(&on_disk).0, 0),
+        "the `.diacraft` carries the package rows of the file on disk, and no thumbnail"
+    );
 }
 
 /// The same after an edit that was undone: the version of the drawing is an earlier one, whose package data is the one it was read with, and the file is what it is.
@@ -122,7 +140,12 @@ fn an_undo_does_not_bring_the_old_package_data_back() {
     s.execute("edit.undo", &json!({})).unwrap();
     let second = dir.join("two.diacraft");
     save_native(&mut s, "file.save_as", &second, second.clone(), NativeKind::Drawing).unwrap();
-    assert_eq!(data_of_diacraft(&second), on_disk, "the package rows are the file's, whatever version of the drawing is written");
+    let (written, thumbnails) = but_the_thumbnail(&data_of_diacraft(&second));
+    assert_eq!(
+        (written, thumbnails),
+        (but_the_thumbnail(&on_disk).0, 0),
+        "the package rows are the file's, whatever version of the drawing is written"
+    );
 }
 
 /// A drawing nobody saved is written with the package data it was read with: nothing is read again to make it, and it is the same file the model gives.
@@ -142,7 +165,6 @@ fn a_drawing_not_saved_since_it_was_opened_carries_the_package_data_it_was_read_
     std::sync::Arc::make_mut(&mut read.props).modified = time;
     assert_eq!(data_of_diacraft(&out), PackageData::of(&read));
 }
-
 
 fn named(doc: &diacraft_doc::Document) -> Named {
     let odf = doc.ext.get().map(|d| d.odf.clone()).unwrap_or_default();

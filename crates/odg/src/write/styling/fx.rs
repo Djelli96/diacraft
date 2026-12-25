@@ -1,13 +1,34 @@
+//! Shadows, gradients and hatches made in DiaCraft, written natively: a style says what it can for a program that draws it, and DiaCraft's data
+//! carries the exact cells.
+//!
+//! A shadow's attributes are the cells' own (`stylemap`, [`display_of`]), the blur and the size are carried, and an inner shadow is written hidden
+//! ([`inner_shadow`]). A hatch ([`HatchKey`]) and a gradient ([`GradientKey`], in
+//! [`odf_angle_tenths`]) are definitions of DiaCraft's own in `office:styles`, each made from its name ([`Fx::of_name`]): a save that names one adds
+//! it when the file lacks it and takes it out when no style names it after the save, by the machinery line ends use (`markers.rs`). A stipple stays
+//! as it was, carried with the marks' colour as its fill.
+mod fill;
+mod gradient_key;
+mod hatch_key;
+mod tile_def;
 
-use diacraft_doc::{Cell, SectionKey, Sheet, Value};
+use diacraft_doc::{Cell, FormulaSlot, SectionKey, Sheet, Value};
 use diacraft_sort::SharedSort as _;
 
 use super::stylemap::{CellVal, Op, Val};
 use crate::ext::native::Display;
+use crate::read::values::names::Ns;
+use crate::shown_looks::ShownGradient;
+use crate::write::{elements, splice};
+pub(crate) use fill::Fill;
+pub(crate) use gradient_key::{GradientKey, lo_scale_of};
+pub(crate) use hatch_key::HatchKey;
+pub(crate) use tile_def::TileDef;
 
 /// The most stops a gradient has.
 pub(crate) const MOST_STOPS: usize = 10;
 
+/// The namespace of LibreOffice's extension, in which its gradient stops and its shadow's blur are written.
+pub(crate) const LOEXT_URI: &str = crate::read::values::names::LOEXT_URI;
 
 /// The separator a name uses: a space, as ODF writes it.
 const SEP: &str = "_20_";
@@ -105,6 +126,7 @@ pub(crate) fn stipple_share(pattern: u8) -> Option<f64> {
 }
 
 /// The colour of a stipple of `marks` over `ground` and `share` of marks: each channel blended straight and rounded, as `Rgba::lerp` does.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a blended channel is rounded and clamped to 0 to 255")]
 pub(crate) fn mixture(ground: u32, marks: u32, share: f64) -> u32 {
     let channel = |shift: u32| {
         let (a, b) = (f64::from((ground >> shift) & 255), f64::from((marks >> shift) & 255));
@@ -113,13 +135,15 @@ pub(crate) fn mixture(ground: u32, marks: u32, share: f64) -> u32 {
     (channel(16) << 16) | (channel(8) << 8) | channel(0)
 }
 
-/// The number a cell holds as a constant (no formula, no error, nothing else of its own), finite.
+/// The number a cell holds as a constant (no formula of its own, no error, nothing else of its own), finite. **An inherited cell (`F="Inh"`) is the value it shows**: DiaCraft's data says beside the
+/// display form that the shape holds no formula.
 fn constant(sheet: &Sheet, name: &str) -> Option<f64> {
     plain(sheet.cell(name)?).and_then(Value::number).filter(|n| n.is_finite())
 }
 
 fn plain(cell: &Cell) -> Option<&Value> {
-    (matches!(cell.formula, diacraft_doc::FormulaSlot::Absent) && cell.extra.is_none() && cell.error.is_none()).then_some(())?;
+    let no_formula = matches!(cell.formula, diacraft_doc::FormulaSlot::Absent | diacraft_doc::FormulaSlot::Inherit);
+    (no_formula && cell.extra.is_none() && cell.error.is_none()).then_some(())?;
     cell.value.as_ref()
 }
 
@@ -127,8 +151,8 @@ fn plain(cell: &Cell) -> Option<&Value> {
 /// in DiaCraft's data beside the display form, and is never lost).
 fn constant_colour(cell: Option<&Cell>) -> Option<u32> {
     let cell = cell?;
-    let own = matches!(cell.formula, diacraft_doc::FormulaSlot::Absent | diacraft_doc::FormulaSlot::Local(_));
-    (own && cell.extra.is_none() && cell.error.is_none()).then_some(())?;
+    let shown = !matches!(cell.formula, diacraft_doc::FormulaSlot::NoFormula);
+    (shown && cell.extra.is_none() && cell.error.is_none()).then_some(())?;
     rgb_of(cell.value.as_ref()?.text())
 }
 
@@ -142,15 +166,14 @@ pub(crate) fn box_layout(a: f64, w: f64, h: f64) -> (f64, f64) {
     (turned, cos.abs() + sin.abs())
 }
 
-/// The stops of the shape's own `FillGradient` rows: `GradientStopColor` and `GradientStopPosition` of each, constants, a colour of `#rrggbb` and a place from 0 to 1, in place order (a
-/// stable sort), each place moved toward the middle by `squeeze` (1 leaves it). `None` when the shape has no such rows, more than [`MOST_STOPS`] or fewer than two, or a row
-/// with a cell that is not a constant of that form.
-fn stops_of(sheet: &Sheet, squeeze: f64) -> Option<([Stop; MOST_STOPS], usize)> {
+/// The stops of the shape's own `FillGradient` rows: `GradientStopColor` and `GradientStopPosition` of each, constants, a colour of `#rrggbb` and a place from 0 to 1, in row order. `None` when the
+/// shape has no such rows, more than [`MOST_STOPS`] or fewer than two, or a row with a cell that is not a constant of that form.
+fn stops_of(sheet: &Sheet) -> Option<Vec<(u32, f64)>> {
     let section = sheet.section(&SectionKey::new("FillGradient", None))?;
     if section.del {
         return None;
     }
-    let mut list: Vec<Stop> = Vec::new();
+    let mut list: Vec<(u32, f64)> = Vec::new();
     for row in section.rows.iter() {
         if row.del {
             continue;
@@ -160,21 +183,47 @@ fn stops_of(sheet: &Sheet, squeeze: f64) -> Option<([Stop; MOST_STOPS], usize)> 
         }
         let rgb = constant_colour(row.cells.get("GradientStopColor"))?;
         let at = plain(row.cells.get("GradientStopPosition")?)?.number().filter(|n| n.is_finite() && (0.0..=1.0).contains(n))?;
-        let at = 0.5 + (at - 0.5) / squeeze;
-        list.push(Stop { rgb, pos: (at * 1000.0).round().clamp(0.0, 1000.0) as u16 });
+        list.push((rgb, at));
     }
-    if list.len() < 2 {
-        return None;
-    }
-    list.shared_sort_by_key(|s| s.pos);
+    (list.len() >= 2).then_some(list)
+}
+
+/// The display form of a gradient of the layout `dir`, the angle `angle` in radians and the stops `list`, each a colour and a place from 0 to 1, put in the order of their places (a stable sort).
+/// **A linear one is laid out for the frame `size`** when it is given, each place moved toward the middle; `None` for a layout ODF has no form for and for a number of stops the
+/// name does not hold.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a stop's place is rounded and clamped to 0 to 1000, inside u16")]
+fn gradient_fill(dir: u8, angle: f64, size: Option<(f64, f64)>, list: &[(u32, f64)]) -> Option<Fill> {
+    let (angle, squeeze) = match size {
+        Some((w, h)) if dir == 0 => box_layout(angle, w, h),
+        _ => (angle, 1.0),
+    };
     let mut stops = [Stop::default(); MOST_STOPS];
-    for (slot, stop) in stops.iter_mut().zip(&list) {
-        *slot = *stop;
+    for (slot, (rgb, at)) in stops.iter_mut().zip(list) {
+        *slot = Stop { rgb: *rgb, pos: ((0.5 + (at - 0.5) / squeeze) * 1000.0).round().clamp(0.0, 1000.0) as u16 };
     }
-    Some((stops, list.len()))
+    stops.get_mut(..list.len())?.shared_sort_by_key(|s| s.pos);
+    let key = GradientKey { dir, angle: if dir == 0 { odf_angle_tenths(angle) } else { 0 }, n: u8::try_from(list.len()).ok()?, stops };
+    key.valid().then_some(Fill::Gradient(key))
+}
+
+/// The display form of the gradient a shape is shown with (`shown`: [`crate::ShownGradient`]), laid out for the frame of `sheet`. A gradient of one stop is that colour from end to end.
+pub(crate) fn fill_shown(sheet: &Sheet, shown: &ShownGradient) -> Option<Fill> {
+    let mut stops = shown.stops.clone();
+    if let [only] = stops[..] {
+        stops = vec![(only.0, 0.0), (only.0, 1.0)];
+    }
+    gradient_fill(shown.dir, shown.angle, Some(frame_of(sheet)), &stops)
+}
+
+/// The width and the height of the shape's frame, no number for one the sheet does not say.
+fn frame_of(sheet: &Sheet) -> (f64, f64) {
+    let size = |name: &str| elements::own::cell_number(sheet, name).unwrap_or(f64::NAN);
+    (size("Width"), size("Height"))
 }
 
 /// The angle a `FillGradientAngle` of `radians` is as `draw:angle` says it, in tenths of a degree (0 to 3599): 90 degrees less the angle, since DiaCraft's turns clockwise from the right and
+/// ODF's counterclockwise from a start at the top (measured).
+#[expect(clippy::cast_possible_truncation, reason = "a finite angle in tenths saturates at i64's range, and rem_euclid keeps it 0 to 3599")]
 pub(crate) fn odf_angle_tenths(radians: f64) -> u16 {
     let degrees = 90.0 - radians.to_degrees();
     let tenths = (degrees.rem_euclid(360.0) * 10.0).round();
@@ -195,6 +244,11 @@ pub(crate) fn fill_of_cells(sheet: &Sheet) -> Option<Fill> {
     fill_as(sheet, false)
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "FillGradientDir is checked whole from 0 to 13 and FillPattern whole up to 255, saturating below 0"
+)]
 fn fill_as(sheet: &Sheet, for_box: bool) -> Option<Fill> {
     // A master as the pattern, whose tile the save was given: `FillPattern` 254 by a formula of its own that is `USE("<name>")`.
     if let Some(tile) = tile_of(sheet) {
@@ -219,14 +273,7 @@ fn fill_as(sheet: &Sheet, for_box: bool) -> Option<Fill> {
             None => std::f64::consts::FRAC_PI_2,
             Some(_) => constant(sheet, "FillGradientAngle")?,
         };
-        let (angle, squeeze) = if dir == 0 && for_box {
-            box_layout(angle, size("Width"), size("Height"))
-        } else {
-            (angle, 1.0)
-        };
-        let (stops, n) = stops_of(sheet, squeeze)?;
-        let key = GradientKey { dir, angle: if dir == 0 { odf_angle_tenths(angle) } else { 0 }, n: u8::try_from(n).ok()?, stops };
-        return key.valid().then_some(Fill::Gradient(key));
+        return gradient_fill(dir, angle, for_box.then(|| frame_of(sheet)), &stops_of(sheet)?);
     }
     let pattern = pattern? as u8;
     let marks = constant_colour(sheet.cell("FillForegnd"))?;
@@ -245,9 +292,12 @@ fn tile_of(sheet: &Sheet) -> Option<Fill> {
     let cell = sheet.cell("FillPattern")?;
     let diacraft_doc::FormulaSlot::Local(formula) = &cell.formula else { return None };
     (cell.value.as_ref()?.number() == Some(254.0)).then_some(())?;
+    let tile = splice::styles::tiles::find(splice::styles::tiles::used_name(&formula.source)?)?;
     Some(Fill::Tile { def: TileDef { hash: tile.hash }, repeat: tile.repeat, width: tile.width, height: tile.height })
 }
 
+/// **Whether the shape's shadow is an inner one**: the value of its own `ShapeShdwType` is 3, whatever formula gives it. ODF has no inner shadow, so a visible `draw:shadow`
+/// would draw an outer one at the same offsets: the shadow is written hidden and its cells ride in DiaCraft's data.
 pub(crate) fn inner_shadow(sheet: &Sheet) -> bool {
     sheet.cell("ShapeShdwType").and_then(|c| c.value.as_ref()?.number()) == Some(3.0)
 }
@@ -274,8 +324,8 @@ pub(crate) fn shadow_blur_op(sheet: &Sheet, ops: &[Op]) -> Option<Op> {
 }
 
 /// What the display forms a style's attributes say do beside the cells written natively (see [`Display`]): read off the attributes written, so that a value a held attribute replaced is
-/// not counted.
-pub(crate) fn display_of(sheet: &Sheet, ops: &[Op]) -> Display {
+/// not counted. `read`: the shape is one an `.odg` reader made ([`recast_colours`]).
+pub(crate) fn display_of(sheet: &Sheet, ops: &[Op], read: bool) -> Display {
     let mut display = Display::default();
     // The last value written to an attribute is the one the file has.
     let last = |local: &str| ops.iter().rev().find(|o| o.ns == Ns::Draw && o.local == local && o.prop == super::stylemap::GRAPHIC).map(|o| &o.val);
@@ -317,7 +367,27 @@ pub(crate) fn display_of(sheet: &Sheet, ops: &[Op]) -> Display {
         }
         _ => {}
     }
+    if read {
+        recast_colours(sheet, ops, &mut display);
+    }
     display
 }
 
+/// The constant colours of a shape an `.odg` reader made that the model holds in another form than the file gives back (`#RRGGBB` in capitals): the attribute is written
+/// (`native_style`), and the cell is carried against the reader's form, which its fingerprint stands for.
+fn recast_colours(sheet: &Sheet, ops: &[Op], display: &mut Display) {
+    for (name, ns, local) in
+        [("FillForegnd", Ns::Draw, "fill-color"), ("LineColor", Ns::Svg, "stroke-color"), ("ShdwForegnd", Ns::Draw, "shadow-color")]
+    {
+        let written = ops.iter().rev().find(|o| o.ns == ns && o.local == local && o.prop == super::stylemap::GRAPHIC);
+        let (Some(Val::Text(written)), Some(cell)) = (written.map(|o| &o.val), sheet.cells.get(name)) else { continue };
+        let held_whole = !matches!(cell.formula, FormulaSlot::Absent) || cell.extra.is_some() || !cell.raw.is_empty();
+        if !held_whole && !crate::ext::native::style_reproduced_read(name, cell) && display.native.iter().all(|(n, _)| *n != name) {
+            display.native.push((name, Some(Cell::constant(Value::from_text(&written.to_ascii_uppercase())))));
+        }
+    }
+}
+
 #[cfg(test)]
+#[path = "../../../../../unit-tests/crates/odg/src/write/styling/fx/tests.rs"]
+mod tests;

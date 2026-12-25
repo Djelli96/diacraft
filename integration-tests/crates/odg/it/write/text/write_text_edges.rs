@@ -10,14 +10,14 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, Row, Section, TextPart, Value};
 use diacraft_odg::WriteError;
 
-use crate::drawing::Drawing;
-use crate::write_core::{open, open_bytes, part, real, shape_mut};
-use crate::write_runs::{chars, id_of, row_cell, set_parts, set_row, shape, the_shape};
+use crate::support::drawing::Drawing;
+use crate::write::plan::write_core::{open, open_bytes, part, real, shape_mut};
+use crate::write::text::write_runs::{chars, id_of, row_cell, set_parts, set_row, shape, the_shape};
 
 const STYLES: &str = r#"<style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><text:list-style style:name="L1"><text:list-level-style-bullet text:level="1" text:bullet-char="&#8226;"/></text:list-style>"#;
 
 /// The attributes a `Character` row of `Style` 1 writes (the bold bit, with the others off).
-const BOLD: &str = r#"fo:font-weight="bold" fo:font-style="normal" fo:font-variant="normal" style:font-weight-complex="normal" style:font-style-complex="normal" style:text-underline-style="none""#;
+const BOLD: &str = r#"fo:font-weight="bold" style:font-weight-asian="bold" fo:font-style="normal" style:font-style-asian="normal" fo:font-variant="normal" style:font-weight-complex="normal" style:font-style-complex="normal" style:text-underline-style="none""#;
 
 const MARKED: &str = r#"ab<text:span text:style-name="T1">cd</text:span><text:bookmark text:name="m"/>ef"#;
 
@@ -267,7 +267,7 @@ fn a_font_the_model_names_with_quotes_is_the_declared_face() {
 /// A text style of the look of the italic row (`Style` 2), called `name`.
 fn italic_style(name: &str) -> String {
     format!(
-        r#"<style:style style:name="{name}" style:family="text"><style:text-properties fo:font-weight="normal" fo:font-style="italic" fo:font-variant="normal" style:font-weight-complex="normal" style:font-style-complex="normal" style:text-underline-style="none"/></style:style>"#
+        r#"<style:style style:name="{name}" style:family="text"><style:text-properties fo:font-weight="normal" style:font-weight-asian="normal" fo:font-style="italic" style:font-style-asian="italic" fo:font-variant="normal" style:font-weight-complex="normal" style:font-style-complex="normal" style:text-underline-style="none"/></style:style>"#
     )
 }
 
@@ -287,7 +287,7 @@ fn italic_run_beside(styles: &str, neighbour: &str) -> String {
 }
 
 /// A span that holds white space the reader collapses is not one whose characters the tokens count as the runs do: the paragraph's runs are not matched with its
-/// spans, and an italic run is not given the style of the bold span that the offsets of the spans would put it in (the review).
+/// spans, and an italic run is not given the style of the bold span that the offsets of the spans would put it in.
 #[test]
 fn a_paragraph_whose_white_space_collapses_names_no_style_for_a_run_of_another_look() {
     let styles = format!("{}{}", bold_style("T1"), italic_style("T2"));
@@ -303,7 +303,7 @@ fn a_paragraph_whose_white_space_collapses_names_no_style_for_a_run_of_another_l
 }
 
 /// A style the neighbour's span names that is a common style, and not an automatic one the part can count references to, is not the style a run is given: the run
-/// is given an automatic style of its row's attributes (the review).
+/// is given an automatic style of its row's attributes.
 #[test]
 fn a_run_is_not_given_a_common_style_a_span_beside_it_names() {
     let common = italic_style("Emphasis");
@@ -321,17 +321,28 @@ fn a_run_is_not_given_a_common_style_a_span_beside_it_names() {
     assert!(after.contains("<style:style style:name=\"T1\" style:family=\"text\">"), "{after}");
 }
 
-/// A format set where no character is (an empty shape: the row has no run to be written on) is refused in words, and the rows of a text that are only numbered anew
-/// are no change (the review).
+/// A format set where no character is (an empty shape: the row has no run to be written on) comes back from DiaCraft's data, and is in the markup of the words that are typed there later: no program shows it before.
+/// The rows of a text that are only numbered anew are no change.
 #[test]
-fn a_format_on_a_shape_with_no_character_is_refused_and_rows_numbered_anew_are_no_edit() {
-    let mut o = open(&drawing(STYLES, "<text:p/>"));
-    set_row(&mut o, "Character", 0, &[("Style", 1.0), ("Size", 0.25)]);
-    let words = refusal(real(&o.doc, &o.bytes, &o.index));
-    assert!(words.contains("no character"), "{words}");
-    let mut o = open(&drawing(STYLES, "<text:p/>"));
-    set_row(&mut o, "Paragraph", 0, &[("HorzAlign", 2.0)]);
-    assert!(refusal(real(&o.doc, &o.bytes, &o.index)).contains("no character"));
+fn a_format_on_a_shape_with_no_character_comes_back_and_rows_numbered_anew_are_no_edit() {
+    for (section, cells, says) in [
+        ("Character", &[("Style", 1.0), ("Size", 0.25)][..], ["fo:font-weight=\"bold\"", "fo:font-size=\"18pt\""]),
+        ("Paragraph", &[("HorzAlign", 2.0)][..], ["fo:text-align=\"right\"", ">typed<"]),
+    ] {
+        let mut o = open(&drawing(STYLES, "<text:p/>"));
+        set_row(&mut o, section, 0, cells);
+        let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{section}: {e}"));
+        let mut back = open_bytes(saved.bytes);
+        for (cell, value) in cells {
+            assert_eq!(row_cell(the_shape(&back.doc), section, 0, cell), Some(*value), "{section} {cell} comes back");
+        }
+        assert!(!real(&back.doc, &back.bytes, &back.index).unwrap().edited, "{section}: a second save");
+        let marker = if section == "Character" { TextPart::Cp(0) } else { TextPart::Pp(0) };
+        set_parts(&mut back, vec![marker, chars("typed")]);
+        let typed = real(&back.doc, &back.bytes, &back.index).unwrap_or_else(|e| panic!("{section}: {e}"));
+        let content = part(&typed.bytes, "content.xml");
+        assert!(content.contains(">typed<") && says.iter().all(|says| content.contains(says)), "{section}: {content}");
+    }
     // A text with a bold span: its row is renumbered (1 to 5) with the marker that names it, and nothing differs but the number.
     let mut o = open(&drawing(STYLES, r#"<text:p>ab<text:span text:style-name="T1">cd</text:span>ef</text:p>"#));
     let id = id_of(&o.doc);
@@ -352,7 +363,7 @@ fn a_format_on_a_shape_with_no_character_is_refused_and_rows_numbered_anew_are_n
 }
 
 /// A paragraph written again keeps the `text:span` of each run that is unchanged, with the `xml:id` and the other attributes the span holds (ownership R8: an
-/// unchanged run keeps its span; the review, LOW): in the head the two paragraphs have in common, in the tail, and not a run whose text changed.
+/// unchanged run keeps its span): in the head the two paragraphs have in common, in the tail, and not a run whose text changed.
 #[test]
 fn a_paragraph_written_again_keeps_the_span_of_each_run_that_is_unchanged() {
     let kept = r#"<text:span text:style-name="T1" xml:id="s1" text:class-names="c">cd</text:span>"#;
@@ -407,13 +418,13 @@ fn a_span_is_kept_for_a_run_with_its_text_in_the_tail_and_its_row_and_for_no_oth
     assert!(!after.contains("xml:id"), "{after}");
 }
 
-/// A format on a paragraph with no character is lost whatever else the edit is (the re-review, parked 7, probe EMPTY_PARA_BOLD): a bold
+/// A format on a paragraph with no character is lost whatever else the edit is (probe EMPTY_PARA_BOLD): a bold
 /// row held by an empty paragraph the edit adds, or left at an empty last paragraph when the characters that used it are deleted. It is refused in words, as the
 /// same row is when nothing else changes. A row that no marker holds in force, or that holds only a stretch of no character amid characters (the engine leaves
 /// one when a formatted run is deleted), is no format a person sees and is saved; a row that a character of the text uses is saved.
 #[test]
 fn a_format_on_an_empty_paragraph_is_refused_beside_another_edit_of_the_text() {
-    let bold = |o: &mut crate::write_core::Open| set_row(o, "Character", 5, &[("Style", 1.0), ("Size", 0.25)]);
+    let bold = |o: &mut crate::write::plan::write_core::Open| set_row(o, "Character", 5, &[("Style", 1.0), ("Size", 0.25)]);
     // The row held by an empty paragraph that the edit adds (a marker and no character).
     let mut o = open(&drawing(STYLES, "<text:p>abc</text:p>"));
     bold(&mut o);
@@ -457,4 +468,73 @@ fn a_format_on_an_empty_paragraph_is_refused_beside_another_edit_of_the_text() {
     set_parts(&mut o, vec![chars("abef")]);
     let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
     assert!(saved.edited);
+}
+
+/// A line spacing of 0 (`SpLine`, the lines as close as their characters are high) is a value a paragraph of the file can be given, and it comes back.
+#[test]
+fn a_line_spacing_of_zero_comes_back() {
+    let mut o = open(&Drawing::a4().page(&shape("x", "1cm", "<text:p>one</text:p><text:p>two</text:p>")));
+    set_row(&mut o, "Paragraph", 0, &[("HorzAlign", 1.0), ("SpLine", 0.0)]);
+    set_parts(&mut o, vec![TextPart::Pp(0), chars("one\ntwo")]);
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
+    let back = open_bytes(saved.bytes.clone());
+    assert_eq!(row_cell(the_shape(&back.doc), "Paragraph", 0, "SpLine"), Some(0.0), "{}", part(&saved.bytes, "content.xml"));
+}
+
+/// The size of a bullet set on a paragraph that shows none (`Bullet` 0) says nothing a paragraph's attributes hold: the save keeps the cell or refuses it in words, and does not leave it out.
+#[test]
+fn a_bullet_size_beside_no_bullet_is_not_left_out_in_silence() {
+    let mut o = open(&Drawing::a4().page(&shape("x", "1cm", "<text:p>one</text:p>")));
+    set_row(&mut o, "Paragraph", 0, &[("HorzAlign", 1.0), ("Bullet", 0.0), ("BulletFontSize", -0.5)]);
+    set_parts(&mut o, vec![TextPart::Pp(0), chars("one")]);
+    match real(&o.doc, &o.bytes, &o.index) {
+        Ok(saved) => {
+            let back = open_bytes(saved.bytes.clone());
+            assert_eq!(row_cell(the_shape(&back.doc), "Paragraph", 0, "BulletFontSize"), Some(-0.5), "{}", part(&saved.bytes, "content.xml"));
+        }
+        Err(e) => assert!(matches!(e, WriteError::Unsupported(_)), "{e}"),
+    }
+}
+
+/// Text typed where the file's style says a look the model's row does not hold: an empty paragraph whose paragraph style is italic, and a run in the place of one whose text style has an italic parent.
+/// The text is upright in the model, and the file read again shows it upright.
+#[test]
+fn a_run_whose_row_says_nothing_of_the_slant_does_not_take_the_one_of_the_style_under_it() {
+    let italic = r#"<style:text-properties fo:font-style="italic"/>"#;
+    let auto = format!(
+        r#"<style:style style:name="P1" style:family="paragraph">{italic}</style:style><style:style style:name="T1" style:family="text" style:parent-style-name="Em"><style:text-properties style:text-underline-style="solid"/></style:style>"#
+    );
+    let common = format!(r#"<style:style style:name="Em" style:family="text">{italic}</style:style>"#);
+    let mut slanted = Vec::new();
+    for (what, inner, parts) in [
+        ("an empty paragraph", r#"<text:p text:style-name="P1"/>"#, vec![chars("hi")]),
+        (
+            "a run of a style with a parent",
+            r#"<text:p><text:span text:style-name="T1">ab</text:span>cd</text:p>"#,
+            vec![TextPart::Cp(1), chars("hicd")],
+        ),
+    ] {
+        let mut o = open(&Drawing::a4().auto(&auto).common(&common).page(&shape("x", "1cm", inner)));
+        set_parts(&mut o, parts);
+        let slants = |doc: &diacraft_doc::Document| -> Vec<(String, bool)> {
+            let shape = the_shape(doc);
+            let mut row = 0;
+            let mut out = Vec::new();
+            for part in shape.text.iter().flat_map(|t| t.parts.iter()) {
+                match part {
+                    TextPart::Cp(ix) => row = *ix,
+                    TextPart::Chars(c) => out.push((c.to_string(), row_cell(shape, "Character", row, "Style").is_some_and(|s| (s as u32) & 2 != 0))),
+                    _ => {}
+                }
+            }
+            out
+        };
+        assert!(slants(&o.doc).iter().all(|(_, italic)| !italic), "{what}: the model's text is upright: {:?}", slants(&o.doc));
+        let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let back = open_bytes(saved.bytes.clone());
+        if slants(&back.doc).iter().any(|(_, italic)| *italic) {
+            slanted.push(format!("{what}: {:?}", slants(&back.doc)));
+        }
+    }
+    assert!(slanted.is_empty(), "upright text the file shows italic:\n{}", slanted.join("\n"));
 }

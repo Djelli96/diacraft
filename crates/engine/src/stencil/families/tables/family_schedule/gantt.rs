@@ -54,7 +54,7 @@ pub(super) fn draw(facts: &'static Facts, _: &'static Extra, fig: &mut Figure) {
             for (name, formula) in [
                 ("TxtPinX", format!("{cell}*0.5")),
                 ("TxtPinY", "Height*0.5".to_owned()),
-                ("TxtWidth", cell.clone()),
+                ("TxtWidth", cell),
                 ("TxtHeight", "Height*1".to_owned()),
                 ("TxtLocPinX", "TxtWidth*0.5".to_owned()),
                 ("TxtLocPinY", "TxtHeight*0.5".to_owned()),

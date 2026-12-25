@@ -15,6 +15,7 @@ use diacraft_doc::{Cell, CellAddr, RowKey, SectionKey, Shape, ShapeType, Text, T
 
 use super::Draw;
 use super::spec::{Extra, Words};
+use crate::stencil::build::put_shape_cell as put;
 use crate::stencil::family_general::figure::{self, Facts, Member, Path, Pen};
 use crate::stencil::{MASTER_SHAPE_ID, MasterSpec, Outline, Units, number_text};
 
@@ -45,12 +46,6 @@ fn number(n: f64) -> Cell {
 /// A length in inches shown in points (a line weight, a text size).
 pub(super) fn points(pt: f64) -> Cell {
     Cell::constant(Value::from_text(&number_text(pt / 72.0))).with_unit("PT")
-}
-
-/// Writes a cell of a master being built: the names are the builder's own, so the model refuses none.
-fn put(shape: &mut Shape, addr: &CellAddr, cell: Cell) {
-    let written = Arc::make_mut(&mut shape.sheet).set_cell(addr, cell);
-    debug_assert!(written.is_ok(), "{written:?}");
 }
 
 /// The words a master shows, as the spec says them: a placeholder sentence is left out, and a field is the drawing's.
@@ -126,7 +121,7 @@ pub(super) fn finish(spec: &MasterSpec, facts: &'static Facts, extra: &'static E
     if routed && let Some(words) = words_of(extra.words) {
         shape.text = Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(words))], ..Text::default() }));
     }
-    if matches!(extra.obj, 1 | 2) && !routed {
+    if matches!(extra.obj, 1 | 2 | 4) && !routed {
         put(shape, &CellAddr::direct("ObjType"), number(f64::from(extra.obj)));
     }
     hide_data(extra, shape);
@@ -174,6 +169,12 @@ fn text_format(extra: &Extra, colour: Option<&str>, shape: &mut Shape) {
     }
     put(shape, &CellAddr::in_row("Paragraph", None, RowKey::Ix(0), "HorzAlign"), number(f64::from(extra.align.0)));
     put(shape, &CellAddr::direct("VerticalAlign"), number(f64::from(extra.align.1)));
+    // A figure that set its own margins keeps them.
+    if let Some(margins) = extra.margins.filter(|_| shape.sheet.cell("LeftMargin").is_none()) {
+        for (cell, pt) in ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"].into_iter().zip(margins) {
+            put(shape, &CellAddr::direct(cell), points(pt));
+        }
+    }
 }
 
 /// `Invisible` 1 on the Shape Data rows the spec marks hidden.

@@ -7,8 +7,17 @@ use std::sync::Arc;
 
 use diacraft_doc::{CellAddr, Document, FormulaSlot, Lookup, OdfShape, RowKey, SectionKey, Shape};
 
-use super::hold::rewrite_list;
+use super::hold::{put_on_page, rewrite_list};
 use super::{MAX_STEPS, TOO_BIG};
+
+/// The largest angle of a chord, in radians, that is level: the arithmetic of the ends leaves such a remainder, as a half turn of the shape an end is glued to
+/// does (6.1e-16), and an `.odg` file, which keeps a hundredth of a millimetre, reads such a chord back at 0.
+const LEVEL: f64 = 1.0e-9;
+
+/// Whether a chord whose angle is `shape_angle` is level, or level but for the rounding of its ends.
+fn is_level(shape_angle: f64) -> bool {
+    shape_angle.abs() <= LEVEL
+}
 
 /// Only a numeric local angle of zero on a tilted chord belongs to this representation. Other turns are authored local rotations.
 fn chord_heading(shape_angle: f64, text_angle: f64) -> Option<f64> {
@@ -65,7 +74,9 @@ fn fit_bend(shape: &Shape, marker: &CellAddr) -> Option<Shape> {
     if number("TxtPinX")? == number("LocPinX")? && number("TxtPinY")? == number("LocPinY")? {
         return None;
     }
-    let heading = chord_heading(number("Angle")?, number("TxtAngle")?)?;
+    // A chord level within the rounding of its ends is level: its label needs nothing turned back, as on a chord at 0 exactly.
+    let angle = number("Angle").filter(|angle| !is_level(*angle))?;
+    let heading = chord_heading(angle, number("TxtAngle")?)?;
     let mut copy = shape.clone();
     let cells = &mut Arc::make_mut(&mut copy.sheet).cells;
     cells.get_mut("TxtAngle")?.formula = FormulaSlot::Local(Arc::new(diacraft_formula::parse(&format!("({heading} rad)-Angle"))));
@@ -105,15 +116,13 @@ pub(crate) fn for_vsdx(doc: &Document, rewrite_pages: bool) -> Result<Option<Doc
             }
             fit_bend(shape, &marker)
         };
-        if let Some(shapes) = rewrite_list(&page.shapes, &mut fit, &mut steps, 0)? {
-            let mut page = (**page).clone();
-            page.shapes = shapes;
-            // `at` is an existing index in the shared page list of the copy.
-            let _ = out.get_or_insert_with(|| doc.clone()).pages.set(at, Arc::new(page));
+        if let Some(shapes) = rewrite_list(&page.shapes, &mut fit, &mut steps)? {
+            put_on_page(doc, &mut out, at, shapes);
         }
     }
     Ok(out)
 }
 
 #[cfg(kani)]
-#[cfg(kani)]
+#[path = "../../../../../kani-tests/crates/engine/src/io/across/connector_text/kani_proofs.rs"]
+mod kani_proofs;

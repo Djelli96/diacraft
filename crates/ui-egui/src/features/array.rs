@@ -7,6 +7,10 @@
 //! time**: Between shape centers, 2 rows 0.5 in apart and 3 columns 1 in apart (10 mm and 25 mm on a metric page), the box clear. Nothing is kept for the next time. **Apply** makes the
 //! array with the dialog still open. **OK** after an Apply with nothing changed only closes; after a change it makes another. **Cancel** closes and takes nothing back (Undo does).
 
+mod draft;
+
+use draft::Draft;
+
 use diacraft_engine::draw::ruler_grid::ruler_grid;
 use diacraft_engine::draw::units_per_inch;
 use diacraft_engine::stencil::Units;
@@ -15,10 +19,12 @@ use diacraft_units::Unit;
 use egui::{Context, Id, Key, Modifiers, Rect, RichText, Ui, vec2};
 use serde_json::{Value, json};
 
+use crate::answer::ids_of;
 use crate::app::DiacraftApp;
-use crate::measure::{length_text, parse_length};
-use crate::theme::{self, Tokens, size};
-use crate::widgets;
+use crate::features::format::SELECTION_ELSEWHERE;
+use crate::panes::measure::parse_length;
+use crate::window::theme::{self, Tokens, size};
+use crate::window::widgets;
 
 /// The most characters a field takes: a length with its unit, or a short sum.
 const FIELD_CHARS: usize = 32;
@@ -26,17 +32,8 @@ const FIELD_CHARS: usize = 32;
 /// How wide a field is, in points.
 const FIELD_W: f32 = 90.0;
 
-struct Draft {
-    rows: String,
-    columns: String,
-    row_spacing: String,
-    column_spacing: String,
-    /// Between shape edges, else between shape centers.
-    edges: bool,
-    match_rotation: bool,
-    fn starting(unit: Unit, metric: bool) -> Self {
 /// The dialog while it is open.
-pub struct ArrayDialog {
+pub(crate) struct ArrayDialog {
     /// The page the shapes were selected on when it opened.
     page: u32,
     /// The unit the page's lengths are typed and shown in.
@@ -83,7 +80,7 @@ impl ArrayDialog {
 
 impl DiacraftApp {
     /// What the Array Shapes dialog holds (`None`: it is closed). For the window state, tests and agents.
-    pub fn array_dialog_state(&self) -> Option<Value> {
+    pub(crate) fn array_dialog_state(&self) -> Option<Value> {
         self.ui.array.as_ref().map(|d| {
             json!({
                 "page": d.page,
@@ -119,16 +116,17 @@ impl DiacraftApp {
 
     /// Sends one `shape.array` of the selection with what the fields hold, and selects the copies → whether it was made. A refusal stays in the dialog, which stays.
     fn send_array(&mut self) -> bool {
-        let ids = self.selection_target("arrange.array_shapes").map(|(_, ids)| ids).map_err(|e| crate::shape_data::words(&e));
+        let target = self.selection_target("arrange.array_shapes").map_err(|e| crate::dialogs::shape_data::words(&e));
         let Some(d) = self.ui.array.as_ref() else { return false };
-        let (page, sent) = (d.page, ids.and_then(|ids| d.params(&ids)));
+        let page = d.page;
+        let sent = target.and_then(|(selection_page, ids)| if selection_page == page { d.params(&ids) } else { Err(SELECTION_ELSEWHERE.to_owned()) });
         let answer = sent.and_then(|params| {
             self.commit_pending_text();
-            self.execute("shape.array", &params).map_err(|e| crate::shape_data::words(&e))
+            self.execute("shape.array", &params).map_err(|e| crate::dialogs::shape_data::words(&e))
         });
         match answer {
             Ok(answer) => {
-                let selected = crate::clipboard::ids_of(&answer, "selected");
+                let selected = ids_of(&answer, "selected");
                 self.select(&selected);
                 self.keep_preview(page, &selected);
                 if let Some(d) = self.ui.array.as_mut() {
@@ -195,7 +193,7 @@ impl DiacraftApp {
             }
             buttons(ui, &mut pressed, &mut seen);
         });
-        crate::ask::keep_centred(ctx, modal.response.rect);
+        crate::dialogs::ask::keep_centred(ctx, modal.response.rect);
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
@@ -203,7 +201,7 @@ impl DiacraftApp {
             if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
                 pressed.cancel = true;
             }
-            if !typing && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+            if !typing && crate::window::widgets::take_default_enter(ctx) {
                 pressed.ok = true;
             }
         }
@@ -256,4 +254,5 @@ fn axis(ui: &mut Ui, t: &Tokens, title: &str, axis: &str, spacing: &mut String, 
 }
 
 #[cfg(test)]
+#[path = "../../../../unit-tests/crates/ui-egui/src/features/array/tests.rs"]
 mod tests;

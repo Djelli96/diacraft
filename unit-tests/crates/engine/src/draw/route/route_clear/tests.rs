@@ -1,3 +1,21 @@
+use super::*;
+
+/// The lengths of a page with no scale and no wider Connector to shape.
+fn lengths() -> Lengths {
+    Lengths::new(1.0, (0.125, 0.125))
+}
+
+/// The route of rules 1 to 6 on such a page.
+fn plain_route(b: P, bdir: Option<Dir>, e: P, edir: Option<Dir>, turn: Option<Turn>) -> Vec<P> {
+    route::route(b, bdir, e, edir, turn, &lengths())
+}
+
+/// [`super::route_clear`] on such a page.
+fn route_clear(b: P, bdir: Option<Dir>, e: P, edir: Option<Dir>, begin_box: Option<&Quad>, end_box: Option<&Quad>, turn: Option<Turn>) -> Vec<P> {
+    super::route_clear(b, bdir, e, edir, [begin_box, end_box], turn, &lengths())
+}
+
+/// Whether the segment `a` to `b` goes into the box (Cyrus and Beck's clipping against its four sides, each moved in by [`INSET`]).
 fn enters(a: P, b: P, quad: &Quad) -> bool {
     enters_beyond(a, b, quad, 0.0)
 }
@@ -44,12 +62,12 @@ fn a_turned_box_is_the_diamond_it_is_and_not_the_box_that_holds_it() {
 #[test]
 fn a_route_that_enters_no_box_is_the_plain_route() {
     let (a, b) = (rect(-0.75, -0.5, 1.5, 1.0), rect(3.25, -0.5, 1.5, 1.0));
-    let plain = route::route((0.75, 0.0), Some(Dir::Right), (3.25, 0.0), Some(Dir::Left), None);
+    let plain = plain_route((0.75, 0.0), Some(Dir::Right), (3.25, 0.0), Some(Dir::Left), None);
     assert_eq!(route_clear((0.75, 0.0), Some(Dir::Right), (3.25, 0.0), Some(Dir::Left), Some(&a), Some(&b), None), plain);
     // No boxes at all: the plain route for every pair of ends.
     for bd in [None, Some(Dir::Up), Some(Dir::Left)] {
         for ed in [None, Some(Dir::Right), Some(Dir::Down)] {
-            assert_eq!(route_clear((0.0, 0.0), bd, (3.0, 2.0), ed, None, None, None), route::route((0.0, 0.0), bd, (3.0, 2.0), ed, None));
+            assert_eq!(route_clear((0.0, 0.0), bd, (3.0, 2.0), ed, None, None, None), plain_route((0.0, 0.0), bd, (3.0, 2.0), ed, None));
         }
     }
 }
@@ -84,10 +102,10 @@ fn the_shorter_side_is_the_one_taken() {
 fn an_end_inside_its_own_box_or_leaving_it_inwards_has_no_box_to_leave() {
     let (a, b) = (rect(-0.75, -0.5, 1.5, 1.0), rect(3.25, -0.5, 1.5, 1.0));
     // A point at the middle of the begin shape: the begin box is no obstacle, the route is the plain one.
-    let plain = route::route((0.0, 0.0), Some(Dir::Right), (3.25, 0.0), Some(Dir::Left), None);
+    let plain = plain_route((0.0, 0.0), Some(Dir::Right), (3.25, 0.0), Some(Dir::Left), None);
     assert_eq!(route_clear((0.0, 0.0), Some(Dir::Right), (3.25, 0.0), Some(Dir::Left), Some(&a), Some(&b), None), plain);
     // A point on the right edge that faces left, into the shape.
-    let into = route::route((0.75, 0.0), Some(Dir::Left), (3.25, 0.0), Some(Dir::Left), None);
+    let into = plain_route((0.75, 0.0), Some(Dir::Left), (3.25, 0.0), Some(Dir::Left), None);
     assert_eq!(route_clear((0.75, 0.0), Some(Dir::Left), (3.25, 0.0), Some(Dir::Left), Some(&a), Some(&b), None), into);
 }
 
@@ -95,7 +113,7 @@ fn an_end_inside_its_own_box_or_leaving_it_inwards_has_no_box_to_leave() {
 fn when_nothing_is_clear_the_plain_route_stands() {
     // The end shape holds the begin point's standoff and the shapes overlap: every candidate enters a box.
     let (a, b) = (rect(0.0, -0.5, 4.0, 1.0), rect(1.0, -0.5, 4.0, 1.0));
-    let plain = route::route((4.0, 0.0), Some(Dir::Right), (5.0, 0.0), Some(Dir::Right), None);
+    let plain = plain_route((4.0, 0.0), Some(Dir::Right), (5.0, 0.0), Some(Dir::Right), None);
     let r = route_clear((4.0, 0.0), Some(Dir::Right), (5.0, 0.0), Some(Dir::Right), Some(&a), Some(&b), None);
     assert!(r.len() >= 2 && r.len() <= route::MAX_POINTS);
     assert!(r == plain || (!leg_enters(&r, &a) || !leg_enters(&r, &b)), "{r:?}");
@@ -132,7 +150,7 @@ fn every_candidate_for_every_layout_is_flat_of_flaws_or_the_plain_route() {
         for (j, &ep) in ends.iter().enumerate() {
             let r = route_clear(bp, Some(dirs[i]), ep, Some(dirs[j]), Some(&a), Some(&b), None);
             assert!((2..=route::MAX_POINTS).contains(&r.len()), "{r:?}");
-            let plain = route::route(bp, Some(dirs[i]), ep, Some(dirs[j]), None);
+            let plain = plain_route(bp, Some(dirs[i]), ep, Some(dirs[j]), None);
             if r != plain {
                 detoured += 1;
                 assert_eq!(flaws(&r), 0, "{r:?}");

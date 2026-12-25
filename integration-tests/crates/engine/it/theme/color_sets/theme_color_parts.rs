@@ -11,8 +11,8 @@ use diacraft_engine::theme::{self, ColorSet};
 use diacraft_opc::{Limits, Package};
 use serde_json::{Value, json};
 
-use crate::edit::{doc, drop_shape};
-use crate::odg_build::Dir;
+use crate::draw::shapes::edit::{doc, drop_shape};
+use crate::support::odg_build::Dir;
 use crate::{blank_session, check_session, run};
 
 /// The light background and the first accent of Fennel Bank (1102) and of Copper Flake (1103), as the approved rows give them.
@@ -22,6 +22,11 @@ const COPPER: (&str, &str) = ("#f5eadf", "#A1543B");
 // ---- helpers ----------------------------------------------------------------------------------------------------------------------------
 
 /// `tint` of 40 percent on a colour, each channel in linear light: what the first style of Tidepool's first variant fills with.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a channel is rounded and clamped to 0 to 255 and the test's colour is six hex digits"
+)]
 fn pale(hex: &str) -> String {
     let v = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap();
     let channel = |c: u8| {
@@ -60,7 +65,8 @@ fn themed(variant: u8) -> (Session, u32) {
 fn add_page(s: &mut Session, name: &str) -> (u32, u32) {
     run(s, "page.add", json!({"name": name}));
     let page = doc(s).pages.iter().next_back().unwrap().id;
-    let shape = run(s, "shape.drop", json!({"master": "rectangle", "page": page, "x": 3.0, "y": 4.0}))["id"].as_u64().unwrap() as u32;
+    let shape =
+        u32::try_from(run(s, "shape.drop", json!({"master": "rectangle", "page": page, "x": 3.0, "y": 4.0}))["id"].as_u64().unwrap()).unwrap();
     (page, shape)
 }
 
@@ -114,7 +120,7 @@ fn package_parts(path: &str) -> Vec<Vec<u8>> {
 /// What a colour scheme of a part holds, as text so that two parts compare: its number and `schemeGUID`, the twelve slots, the background and the
 /// colour variants.
 fn colours_of(t: &Theme) -> String {
-    format!("{:?}", (&t.color_scheme_id, &t.slots, &t.colors, t.entries.background, &t.entries.colour_variants))
+    format!("{:?}", (&t.color_scheme_id, &t.slots, t.entries.background, &t.entries.colour_variants))
 }
 
 /// Everything of a part but its colour scheme: the theme's number, the typefaces, the lists of both schemes and the style variants.
@@ -166,7 +172,8 @@ fn a_set_on_a_themed_page_is_kept_in_one_copy_of_the_theme_part() {
     assert_eq!(parts(&s), [[1001; 5], [1001, 1102, 1001, 1001, 1001]]);
     let copy = part(doc(&s), [1001, 1102, 1001, 1001, 1001]);
     assert_eq!(colours_of(&copy), colours_of(&own_part("fennel_bank")), "the colour scheme is the set's, whole");
-    assert_eq!(copy.colors.as_ref().unwrap().name, "Fennel Bank");
+    let tree = diacraft_opc::xml::parse(&copy.bytes).unwrap();
+    assert_eq!(tree.child("themeElements").and_then(|e| e.child("clrScheme")).and_then(|c| c.attr("name")), Some("Fennel Bank"));
     assert_eq!(all_but_colours(&copy), all_but_colours(&theme_part("tidepool")), "everything else is the theme's");
     // A list entry that names `lt1` is the set's light colour, as the copy's colour scheme says.
     assert_eq!(look(&mut s, 1, id)["fill"], FENNEL.0);

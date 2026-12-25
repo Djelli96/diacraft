@@ -1,12 +1,11 @@
 //! Crow's Foot Database Notation: the eight masters, the line end each cardinality word gives at either end, the defaults of a new relationship, the identifying
 //! pattern, the entity that grows with its attribute lines and is resized by its width, the header band that follows the theme, the Quick Shapes, the search words and the template.
-//! The catalogue's invariants (`stencil/catalogue_tests.rs`) and the five per-stencil checks (`tests/it/stencils2_crows_foot.rs`) run on every master beside these.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! The catalogue's invariants and the five per-stencil checks (`integration-tests/crates/engine/it/stencil/families/stencils2_crows_foot.rs`) run on every master beside these.
 
 use diacraft_doc::{CellAddr, Document, FormulaSlot, Owner, Resolver, SheetRef};
 use serde_json::{Value, json};
 
-use super::{MASTERS, end_number};
+use super::{CARDINALITIES, Cardinality, MASTERS};
 use crate::Session;
 use crate::stencil::MasterSpec;
 
@@ -20,6 +19,11 @@ const WORDS: [(&str, f64); 4] = [("Exactly one", 25.0), ("Zero or one", 30.0), (
 // ---- what the ends look like -------------------------------------------------------------------------------------------------------------
 
 const PPI: f64 = 200.0;
+
+impl Cardinality {
+    /// The four, in the order of the fixed list.
+    const ALL: [Cardinality; 4] = [Cardinality::ExactlyOne, Cardinality::ZeroOrOne, Cardinality::OneOrMany, Cardinality::ZeroOrMany];
+}
 
 fn master(id: &str) -> &'static MasterSpec {
     MASTERS.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("no master {id}"))
@@ -62,16 +66,11 @@ fn set(s: &mut Session, id: u32, row: &str, value: &str) {
 // ---- the line ends ---------------------------------------------------------------------------------------------------------------------
 
 #[test]
-fn end_number_gives_the_four_words_their_numbers_and_every_other_text_none() {
-    for (word, number) in WORDS {
-        assert_eq!(f64::from(end_number(word)), number, "{word}");
-    }
-    // The enum, the list the Shape Data holds and the table of this test are the same four words, in the same order.
-    assert_eq!(super::Cardinality::ALL.map(super::Cardinality::word), WORDS.map(|(word, _)| word));
-    assert_eq!(super::Cardinality::ALL.map(super::Cardinality::word).join(";"), super::CARDINALITIES);
-    for other in ["", "None", "exactly one", "Exactly  one", "Many", "Zero or more", "Exactly one ", "0", &"x".repeat(40_000)] {
-        assert_eq!(end_number(other), 0, "`{}` draws no mark", other.chars().take(20).collect::<String>());
-    }
+fn the_fixed_list_holds_the_four_words_in_order_and_each_has_its_number() {
+    // The enum, the list the Shape Data holds and the table of this test are the same four words, in the same order, with the same numbers.
+    assert_eq!(Cardinality::ALL.map(Cardinality::word), WORDS.map(|(word, _)| word));
+    assert_eq!(Cardinality::ALL.map(Cardinality::word).join(";"), CARDINALITIES);
+    assert_eq!(Cardinality::ALL.map(|c| f64::from(c.number())), WORDS.map(|(_, number)| number));
 }
 
 #[test]
@@ -102,8 +101,8 @@ fn each_cardinality_word_gives_its_line_end_at_either_end() {
 
 #[test]
 fn a_cardinality_that_matches_no_word_draws_no_end_and_a_huge_one_is_bounded() {
-    // The Shape Data window refuses a text that is no item of the list, in words. A file or a formula can still hold one: the fixed list set to text no item matches shows no variant (the
-    // design's section 9), here no mark, and a value of 32,768 characters is a bounded text.
+    // The Shape Data window refuses a text that is no item of the list, in words. A file or a formula can still hold one: the fixed list set to text no item matches shows no variant,
+    // here no mark, and a value of 32,768 characters is a bounded text.
     let mut s = session();
     let line = put(&mut s, "crows-foot.relationship", (5.0, 5.0));
     let refused = s.execute("shapedata.set", &json!({ "id": line, "row": "BeginCardinality", "value": "Many" })).unwrap_err().to_string();
@@ -111,6 +110,11 @@ fn a_cardinality_that_matches_no_word_draws_no_end_and_a_huge_one_is_bounded() {
     assert_eq!(ends_of(&s, line), (29.0, 25.0, 1.0), "the refusal changed nothing");
     run(&mut s, "sheet.set_cell", json!({ "id": line, "cell": "Prop.BeginCardinality", "formula": "\"Many\"" }));
     assert_eq!(ends_of(&s, line), (0.0, 25.0, 1.0), "no word, no mark, and the other end is as it was");
+    // A word is spelled as the list spells it: no other case, no other spacing and no part of it.
+    for other in ["", "None", "exactly one", "Exactly  one", "Zero or more", "Exactly one ", "0"] {
+        run(&mut s, "sheet.set_cell", json!({ "id": line, "cell": "Prop.BeginCardinality", "formula": format!("\"{other}\"") }));
+        assert_eq!(ends_of(&s, line), (0.0, 25.0, 1.0), "`{other}` draws no mark");
+    }
     let huge = format!("\"{}\"", "Zero or many".repeat(2_731));
     let wrote = s.execute("sheet.set_cell", &json!({ "id": line, "cell": "Prop.EndCardinality", "formula": huge }));
     if wrote.is_ok() {
@@ -125,6 +129,7 @@ fn a_cardinality_that_matches_no_word_draws_no_end_and_a_huge_one_is_bounded() {
 }
 
 #[test]
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the line-end numbers are whole numbers from 0 to 30")]
 fn a_new_relationship_has_zero_or_many_at_the_begin_and_exactly_one_at_the_end() {
     // The defaults 29 and 25, solid; the three shortcuts differ only in the words they start with; the note link has no ends and is dashed.
     let expected = [
@@ -233,7 +238,7 @@ fn the_note_is_the_kits_dog_eared_note_and_the_note_link_is_a_straight_dash_with
     let sections = mastered.sheet.sections.iter().filter(|sec| sec.name.as_str() == "Geometry").count();
     assert_eq!(sections, 2, "the note's body and its fold");
     let link = master("crows-foot.note-link");
-    assert_eq!(link.look().map(|l| (l.numbers(), l.route)), Some(((0, 0, 2), super::super::Route::Straight)));
+    assert_eq!(link.look().map(|l| (l.numbers(), l.route)), Some(((0, 0, 2), crate::stencil::Route::Straight)));
     let mut s = session();
     let id = put(&mut s, link.id, (5.0, 5.0));
     assert_eq!(number(s.document().unwrap(), id, "ShapeRouteStyle"), 2.0, "straight");
@@ -248,6 +253,11 @@ fn render(s: &Session) -> diacraft_render::Rendered {
 }
 
 /// The pixels of the frame within `x0..x1` inches from the page's left edge, all rows: the part of the picture a mark at one end of the line is in.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a page coordinate at 200 pixels to the inch is not negative and fits usize"
+)]
 fn columns(r: &diacraft_render::Rendered, x0: f64, x1: f64) -> Vec<u8> {
     let (c0, c1) = ((x0 * PPI) as usize, (x1 * PPI) as usize);
     let width = r.width as usize;
@@ -261,6 +271,11 @@ fn columns(r: &diacraft_render::Rendered, x0: f64, x1: f64) -> Vec<u8> {
 }
 
 #[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a place on the page at 200 pixels to the inch is not negative and fits usize"
+)]
 fn the_ends_are_drawn_and_a_changed_word_changes_the_drawing_at_its_end_only() {
     let mut s = session();
     let line = put(&mut s, "crows-foot.relationship", (4.0, 5.0));

@@ -1,3 +1,4 @@
+//! The carry-over of an offset of the old text of a block to the new text of it (R10 item 3): the longest common prefix, of length `p`, then the longest common suffix of what is left, of length `s`.
 
 /// The carry-over of an offset of the old text of a block to the new text of it (R10 item 3): the longest common prefix, of length `p`, then the longest common
 /// suffix of what is left, of length `s`.
@@ -18,6 +19,14 @@ impl Mapping {
         let room = old_len.min(new_len).saturating_sub(p);
         let s = joined_back(old).zip(joined_back(new)).take(room).take_while(|(a, b)| a == b).count();
         Mapping { p, s, old_len, new_len }
+    }
+
+    /// How many characters the ends of the two texts share, whatever their starts share: at least the `s` of [`Mapping::of`], and more where the change could have been made at more than one place.
+    pub(crate) fn shared_end(old: &[&str], new: &[&str]) -> usize {
+        // (The walk from the back gives one line feed more than each text holds, before its first character.)
+        let shared = joined_back(old).zip(joined_back(new)).take_while(|(a, b)| a == b).count();
+        let length = |parts: &[&str]| parts.iter().map(|s| s.chars().count()).fold(parts.len().saturating_sub(1), usize::saturating_add);
+        if shared > 0 { shared.min(length(old)).min(length(new)) } else { 0 }
     }
 
     /// Where the offset `x` of the old text is in the new: an offset up to `p` stays, one from `old_len - s` on moves by the change of length, any other is `p`.
@@ -58,3 +67,7 @@ fn joined_back<'a>(parts: &'a [&'a str]) -> impl Iterator<Item = char> + 'a {
     // of [`Mapping::of`] is bounded by the length of the shorter text, so it never reaches it.
     parts.iter().rev().flat_map(|s| s.chars().rev().chain(std::iter::once('\n')))
 }
+
+#[cfg(test)]
+#[path = "../../../../../../unit-tests/crates/odg/src/write/paragraphs/zero/mapping/tests.rs"]
+mod tests;

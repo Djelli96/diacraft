@@ -15,9 +15,9 @@ use egui::epaint::{ClippedPrimitive, Primitive};
 use egui::{Pos2, Rect, pos2, vec2};
 use serde_json::{Value, json};
 
-use crate::editing::{edit_window, edit_window_with};
-use crate::stencil_files::{open_from_the_flyout, window as stencil_window};
-use crate::support::{Rest, TempDir, Window, elements_named, run_command};
+use crate::edit::text::editing::{at, edit_window, edit_window_with};
+use crate::stencils::stencil_files::{open_from_the_flyout, window as stencil_window};
+use crate::support::{Rest, TempDir, Window, drag, elements_named, run_command};
 
 /// The content type of a stencil.
 const CT_STENCIL: &str = "application/vnd.ms-visio.stencil.main+xml"; // brand-ok: a content type the format defines
@@ -491,7 +491,7 @@ fn a_connector_with_no_ends_is_its_line_and_a_number_that_is_no_mark_draws_none(
     }
 }
 
-/// The line of a dashed connector is made of dashes with gaps, and a dotted one of dots: the pattern table of is
+/// The line of a dashed connector is made of dashes with gaps, and a dotted one of dots: the table of line patterns is
 /// what the tile follows, in marks and gaps. A solid line is one run.
 #[test]
 fn a_dashed_connector_tile_is_dashed_and_a_dotted_one_dotted() {
@@ -533,7 +533,7 @@ fn the_marks_of_a_dashed_connector_are_whole() {
 #[test]
 fn the_data_flow_tile_is_as_before() {
     let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
-    // The first batch's level Data Flow, a test-only legacy master slants the shipped one: the tile it had.
+    // The first batch's level Data Flow, a test-only legacy master, since the shipped one is slanted: the tile it had.
     let flow = json!({"id": "legacy.gane-sarson.data-flow", "name": "Data Flow", "width": 1.5, "height": 0.0, "one_d": true, "ends": {"begin": 0, "end": 4, "pattern": 1}});
     let legacy = diacraft_engine::stencil::synthetic::legacy::master("legacy.gane-sarson.data-flow").unwrap();
     assert_eq!((legacy.width, legacy.height), (1.5, 0.0), "what the engine says of the Data Flow");
@@ -738,7 +738,7 @@ fn a_look_at_every_mark_and_every_pattern() {
     }
 }
 
-/// A stencil file of the masters this task draws tiles for, written to `Tiles.vssx` in the folder `STENCIL_TILES_DUMP` names: for the app to open, and a person to look at its
+/// A stencil file of six masters, written to `Tiles.vssx` in the folder `STENCIL_TILES_DUMP` names: for the app to open, and a person to look at its
 /// tiles. A zigzag and a hook (one-dimensional), a group of two boxes, a group in a group, a group set to select the group only, and a box for company.
 #[test]
 #[ignore = "writes Tiles.vssx to STENCIL_TILES_DUMP, for a person to look at"]
@@ -761,4 +761,17 @@ fn a_stencil_file_of_the_tiles_for_a_look_in_the_app() {
         .master(MasterSpec::new(6, "Box").shapes(&shape(5, &member_cells(0.0, 0.0, 2.0, 1.0))))
         .build();
     std::fs::write(dir.join("Tiles.vssx"), file).unwrap();
+}
+
+/// The tile of Basic Flowchart's Decision in search results: noted under its id when the results hold another shape of its name.
+pub(crate) fn flowchart_decision(w: &Window) -> Option<Rect> {
+    w.state().element("shapes.tileId.decision").or_else(|| w.state().element("shapes.tile.Decision")).map(|e| e.rect)
+}
+
+/// Drags Basic Flowchart's Decision from the search results onto the page point (x, y).
+pub(crate) fn drag_flowchart_decision_to(w: &mut Window, x: f64, y: f64) {
+    let from = flowchart_decision(w).expect("the Decision of Basic Flowchart is drawn").center();
+    let to = at(w, x, y);
+    drag(w, from, to - from);
+    w.rest();
 }

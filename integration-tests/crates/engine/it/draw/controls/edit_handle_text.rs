@@ -12,11 +12,9 @@ use diacraft_engine::Session;
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape, shape_with};
 use serde_json::{Value, json};
 
-use crate::edit::{doc, route};
-use crate::edit_foreign::{Dir, box_master, label_on_page, middle_leg_centre, point_of};
+use crate::draw::shapes::edit::{doc, route};
+use crate::draw::shapes::edit_foreign::{Dir, box_master, label_on_page, middle_leg_centre, point_of};
 use crate::{blank_session, check_session, run};
-
-type P = (f64, f64);
 
 const LINE: &str = r##"<Cell N="LinePattern" V="1"/><Cell N="LineColor" V="#000000"/><Cell N="LineWeight" V="0.01"/>"##;
 
@@ -32,6 +30,8 @@ const CONTROL: &str = r#"<Section N="Control"><Row N="TextPosition"><Cell N="X" 
 const BLOCK: &str = r#"<Cell N="TxtLocPinX" V="0.5" F="TxtWidth*0.5"/><Cell N="TxtLocPinY" V="0.125" F="TxtHeight*0.5"/><Cell N="TxtWidth" V="1"/>
 <Cell N="TxtHeight" V="0.25"/><Cell N="TxtAngle" V="0"/>"#;
 
+type P = (f64, f64);
+
 /// The ends and the frame of connector 20, from box 10's right point (3, 2) to box 11's left point (7, 2), and its two route rows.
 fn frame() -> String {
     let glue = |target: u32, n: u32| format!("PAR(PNT(Sheet.{target}!Connections.X{n},Sheet.{target}!Connections.Y{n}))");
@@ -40,7 +40,7 @@ fn frame() -> String {
         r#"<Cell N="BeginX" V="3" F="{b}"/><Cell N="BeginY" V="2" F="{b}"/><Cell N="EndX" V="7" F="{e}"/><Cell N="EndY" V="2" F="{e}"/>
 <Cell N="PinX" V="5" F="(BeginX+EndX)/2"/><Cell N="PinY" V="2" F="(BeginY+EndY)/2"/><Cell N="Width" V="4" F="SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)"/>
 <Cell N="Height" V="0"/><Cell N="LocPinX" V="2" F="Width*0.5"/><Cell N="LocPinY" V="0" F="Height*0.5"/><Cell N="Angle" V="0" F="ATAN2(EndY-BeginY,EndX-BeginX)"/>
-<Cell N="EndArrow" V="4"/>{LINE}
+<Cell N="EndArrow" V="4"/><Cell N="ObjType" V="2"/>{LINE}
 <Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/><Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row>
 <Row T="LineTo" IX="2"><Cell N="X" V="4"/><Cell N="Y" V="0"/></Row></Section>"#
     )

@@ -15,7 +15,6 @@ fn every_tile_name_is_a_word_its_preset_reads() {
     words_are_well_formed(REFLECTION_TILES, "reflection");
     words_are_well_formed(GLOW_TILES, "glow");
     words_are_well_formed(SOFT_EDGES_TILES, "soft edges");
-    words_are_well_formed(BEVEL_TILES, "bevel");
     words_are_well_formed(ROTATION_3D_TILES, "3-D rotation");
     for (word, format) in REFLECTION_TILES {
         assert_eq!(reflection_preset(word), Some(*format), "{word}");
@@ -26,10 +25,6 @@ fn every_tile_name_is_a_word_its_preset_reads() {
     for (word, format) in SOFT_EDGES_TILES {
         assert_eq!(soft_edges_preset(word), Some(*format), "{word}");
     }
-    for (word, size) in BEVEL_TILES {
-        assert!(bevel_type(word).is_some_and(|n| n != 0), "{word} is no bevel name");
-        assert_eq!(bevel_tile(word), Some(*size), "{word}");
-    }
     for (word, format) in ROTATION_3D_TILES {
         assert_eq!(rotation_3d_preset(word), Some(*format), "{word}");
     }
@@ -38,8 +33,7 @@ fn every_tile_name_is_a_word_its_preset_reads() {
 /// Until the reference's values are measured, every gallery holds only its "No ..." item.
 #[test]
 fn no_tile_ships_with_values_that_were_not_measured() {
-    assert!(
-    );
+    assert!(REFLECTION_TILES.is_empty() && GLOW_TILES.is_empty() && SOFT_EDGES_TILES.is_empty() && ROTATION_3D_TILES.is_empty());
     for none in [
         reflection_preset("none").is_some(),
         glow_preset("NONE").is_some(),

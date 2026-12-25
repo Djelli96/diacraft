@@ -1,25 +1,15 @@
-//! **Ducts that join** (item 6). DiaCraft's own way of doing what the support page describes, written in the cells of the
-//! shapes, so that a file holds what the window shows and the drop or the move is one undo step.
+//! Ducts that join (item 6): DiaCraft's own way of doing what the support page
+//! describes, written in the cells of the shapes, so that a file holds what the window shows and the drop or the move is one undo step.
 //!
-//! **When.** A duct of HVAC Ductwork that has connection points (not a line, a register or a piece of equipment), dropped or moved so that one of its points lies
-//! within [`NEAR_PAPER`] of a point of another such duct on the page, on paper, joins it; of several, the nearest pair. A duct that holds the other already, or is held by it, is passed
-//! over (a duct that follows another is moved with it, and is not joined again to it).
-//!
-//! **What is written.** With `A` the duct joined and `B` the duct that arrives, `i` and `j` their points:
-//! * **it turns into place**: `B`'s `Angle` is `Sheet.A!Angle` plus the constant that makes its point face the other way from `A`'s (each point's `DirX`, `DirY`, as the page shows them);
-//! * **it takes the size**: `B`'s duct width is `A`'s (`Prop.DuctWidth`): its `Height` where its width row follows its height, else the row itself; and its depth row the same
-//!   where it does not follow the height;
-//! * **it glues**: `B`'s `PinX` and `PinY` are formulas of `A`'s point `i` (`Sheet.A!PinX`, `Sheet.A!Connections.X<i>`, `Sheet.A!Angle`) less `B`'s own point `j` turned by its angle,
-//!   so that `B` follows `A` when `A` moves, turns or is resized. A move of `B` itself writes its pin and lets go.
-//!
-//! Registers, grilles, diffusers and the equipment are never joined: their masters are not ducts.
+//! [`arrive`] says when a duct joins and [`join`] what it writes. Registers, grilles, diffusers and the equipment are never joined: their masters are
+//! not ducts.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use diacraft_calc::{Budget, CellAddress, EvalCtx, Value as Calc};
 use diacraft_doc::{Cell, CellAddr, CellEdit, Document, FormulaSlot, RowKey, ShapeRef, SheetRef, Value};
 
-use crate::draw::{ConnectionPoint, Problem, Reader, settle, sheet_refs, write_cells};
+use super::frame::{from_pin, turned};
+use crate::draw::{ConnectionPoint, Problem, Reader, evaluate_cell, settle, sheet_refs, write_cells};
 use crate::stencil::{builtin_stencil, number_text, stencil_of_guid};
 
 /// How near two connection points must be, in paper inches, for a duct to join another: a drop or a drag that lets go with its point on the other's (a snap puts it there).
@@ -58,9 +48,6 @@ pub(super) fn ties(id: &str) -> Option<&'static [&'static str]> {
     DUCTS.iter().find(|(duct, _)| *duct == local).map(|(_, rows)| *rows)
 }
 
-/// The bytes the ducts' hook data takes in the program.
-#[cfg(test)]
-pub(super) fn table_bytes() -> usize {
 /// The master spec of a drawing master if it is a duct of HVAC Ductwork that joins: told by its identity (`BaseID`, else `UniqueID`) through the catalogue's table, no lookup by name.
 fn duct_master(master: &diacraft_doc::Master) -> Option<&'static crate::stencil::MasterSpec> {
     let guid = master.raw.get("BaseID").or(master.unique_id.as_deref())?;
@@ -77,28 +64,44 @@ fn is_duct(doc: &Document, page: u32, id: u32) -> bool {
     at.path.len() == 1 && doc.shape(&at).and_then(|shape| shape.master).and_then(|m| doc.master(m)).is_some_and(|m| duct_master(m.as_ref()).is_some())
 }
 
-/// A number a cell of a sheet works out to, if it is one.
-fn evaluate(doc: &Document, sheet: &SheetRef, addr: CellAddr) -> Option<f64> {
-    let mut ctx = EvalCtx::new(crate::measure::eval_options(), Budget::default());
-    match diacraft_calc::evaluate(doc, &CellAddress::new(sheet.clone(), addr), &mut ctx) {
-        Calc::Number(q) if q.stored.is_finite() => Some(q.stored),
-        _ => None,
-    }
-}
-
 fn row_value(row: &str) -> CellAddr {
     CellAddr::in_row("Property", None, RowKey::name(row), "Value")
 }
 
-/// Whether the shape `a` holds a formula that names the shape `b` (`Sheet.<b>!`) in its pin or its angle.
-fn holds(doc: &Document, a: &ShapeRef, b: u32) -> bool {
-    let Some(shape) = doc.shape(a) else { return false };
-    ["PinX", "PinY", "Angle"].iter().any(|name| {
-        shape.sheet.cell(name).is_some_and(|cell| match &cell.formula {
-            FormulaSlot::Local(formula) => sheet_refs(&formula.source).iter().any(|(_, _, id)| *id == b),
-            _ => false,
+/// The shapes (`Sheet.<id>!`) that the formulas of the pin and the angle of the shape at `a` name.
+fn pin_names(doc: &Document, a: &ShapeRef) -> Vec<u32> {
+    let Some(shape) = doc.shape(a) else { return Vec::new() };
+    ["PinX", "PinY", "Angle"]
+        .iter()
+        .filter_map(|name| match &shape.sheet.cell(name)?.formula {
+            FormulaSlot::Local(formula) => Some(sheet_refs(&formula.source)),
+            _ => None,
         })
-    })
+        .flatten()
+        .map(|(_, _, id)| id)
+        .collect()
+}
+
+/// The ducts that follow the duct `id`: those whose pin or angle names it, and those that follow one of them, through any length of chain. A join of `id` to one of them would make pins that read
+/// each other round and round.
+fn followers(doc: &Document, ducts: &[(u32, ShapeRef, &'static crate::stencil::MasterSpec)], id: u32) -> HashSet<u32> {
+    let mut named_by: HashMap<u32, Vec<u32>> = HashMap::new();
+    for (duct, at, _) in ducts {
+        for named in pin_names(doc, at) {
+            named_by.entry(named).or_default().push(*duct);
+        }
+    }
+    // Each duct is put on the list once, so the walk ends however the pins read each other.
+    let mut found = HashSet::new();
+    let mut next = vec![id];
+    while let Some(one) = next.pop() {
+        for &follower in named_by.get(&one).into_iter().flatten() {
+            if follower != id && found.insert(follower) {
+                next.push(follower);
+            }
+        }
+    }
+    found
 }
 
 /// A number written with every digit.
@@ -108,6 +111,11 @@ fn digits(n: f64) -> String {
 }
 
 /// The ducts `ids` of `page` that were dropped or moved join a duct their point arrived on: the caller's edit, which is then one undo step.
+///
+/// A duct of HVAC Ductwork that has connection points (not a line, a register or a piece of equipment), dropped or moved so
+/// that one of its points lies within [`NEAR_PAPER`] of a point of another such duct on the page, on paper, joins it; of several, the nearest pair.
+/// A duct that holds the other already, or that the other follows through any chain of ducts, is passed over (a duct that follows another is moved
+/// with it and is not joined again; a ring of joins would make pins that read each other).
 pub(super) fn arrive(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), Problem> {
     if ids.is_empty() || ids.len() > MAX_ARRIVING {
         return Ok(());
@@ -141,6 +149,8 @@ pub(super) fn arrive(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), P
             let reader = Reader::new(doc);
             let own = points.entry(*id).or_insert_with(|| reader.connection_points(b_at)).clone();
             let mut best: Option<(f64, u32, usize, usize)> = None;
+            let held = pin_names(doc, b_at);
+            let mut following: Option<HashSet<u32>> = None;
             for (other, a_at, _) in ducts.iter().filter(|(d, ..)| d != id) {
                 let theirs = points.entry(*other).or_insert_with(|| reader.connection_points(a_at));
                 // This duct's nearest pair, if nearer than the best so far.
@@ -153,8 +163,8 @@ pub(super) fn arrive(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), P
                         }
                     }
                 }
-                // Asked of a duct that would be chosen only: a duct that holds the other already, or is held by it, is passed over.
-                if here != best && !holds(doc, b_at, *other) && !holds(doc, a_at, *id) {
+                // Asked of a duct that would be chosen only: a duct the arriving one holds already, or one that follows it, is passed over.
+                if here != best && !held.contains(other) && !following.get_or_insert_with(|| followers(doc, &ducts, *id)).contains(other) {
                     best = here;
                 }
             }
@@ -169,7 +179,14 @@ pub(super) fn arrive(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), P
     Ok(())
 }
 
-/// Joins the duct `b` by its point `j` to the duct `a` at its point `i`.
+/// Joins the duct `b` by its point `j` to the duct `a` at its point `i`:
+///
+/// * **it turns into place**: `b`'s `Angle` is `Sheet.a!Angle` plus the constant that makes its point face the other way from `a`'s (each point's
+///   `DirX`, `DirY`, as the page shows them);
+/// * **it takes the size**: `b`'s duct width is `a`'s (`Prop.DuctWidth`): its `Height` where its width row follows its height, else
+///   the row itself; and its depth row the same where it does not follow the height;
+/// * **it glues**: `b`'s `PinX` and `PinY` are formulas of `a`'s point `i` (`Sheet.a!PinX`, `Sheet.a!Connections.X<i>`, `Sheet.a!Angle`) less `b`'s
+///   own point `j` turned by its angle, so that `b` follows `a` when `a` moves, turns or is resized. A move of `b` itself writes its pin and lets go.
 fn join(
     doc: &mut Document,
     page: u32,
@@ -204,12 +221,11 @@ fn join(
     let sign = |flip: bool| if flip { "-1" } else { "1" };
     let w = format!("Sheet.{a}!");
     let (ni, nj) = (i + 1, j + 1);
-    let ax = format!("({}*({w}Connections.X{ni}-{w}LocPinX))", sign(pose_a.flip_x));
-    let ay = format!("({}*({w}Connections.Y{ni}-{w}LocPinY))", sign(pose_a.flip_y));
-    let bx = format!("({}*(Connections.X{nj}-LocPinX))", sign(pose_b.flip_x));
-    let by = format!("({}*(Connections.Y{nj}-LocPinY))", sign(pose_b.flip_y));
-    let pin_x = format!("{w}PinX+{ax}*COS({w}Angle)-{ay}*SIN({w}Angle)-({bx}*COS(Angle)-{by}*SIN(Angle))");
-    let pin_y = format!("{w}PinY+{ax}*SIN({w}Angle)+{ay}*COS({w}Angle)-({bx}*SIN(Angle)+{by}*COS(Angle))");
+    let of_a = from_pin(&w, (&format!("Connections.X{ni}"), &format!("Connections.Y{ni}")), (sign(pose_a.flip_x), sign(pose_a.flip_y)));
+    let of_b = from_pin("", (&format!("Connections.X{nj}"), &format!("Connections.Y{nj}")), (sign(pose_b.flip_x), sign(pose_b.flip_y)));
+    let ((ax, ay), (bx, by)) = (turned(&of_a, &format!("{w}Angle")), turned(&of_b, "Angle"));
+    let pin_x = format!("{w}PinX+{ax}-({bx})");
+    let pin_y = format!("{w}PinY+{ay}-({by})");
     let angle = format!("{w}Angle+{}", digits(offset));
     let formula = |text: &str, unit: &str| CellEdit::Cell(Cell::with_formula(text, None).with_unit(unit));
     let mut writes = vec![
@@ -219,7 +235,7 @@ fn join(
     ];
     // The size of the duct it joins (its width, and its depth where that does not follow the height).
     let tied = |row: &str| ties(b_spec.id).is_some_and(|rows| rows.contains(&row));
-    if let Some(width) = evaluate(doc, &a_sheet, row_value("DuctWidth")) {
+    if let Some(width) = evaluate_cell(doc, &a_sheet, row_value("DuctWidth")) {
         if tied("DuctWidth") {
             writes.push((b_sheet.clone(), CellAddr::direct("Height"), CellEdit::Value(Value::from_text(&number_text(width)))));
         } else {
@@ -231,11 +247,15 @@ fn join(
         }
     }
     if !tied("DuctDepth")
-        && let Some(depth) = evaluate(doc, &a_sheet, row_value("DuctDepth"))
-        && evaluate(doc, &b_sheet, row_value("DuctDepth")).is_some()
+        && let Some(depth) = evaluate_cell(doc, &a_sheet, row_value("DuctDepth"))
+        && evaluate_cell(doc, &b_sheet, row_value("DuctDepth")).is_some()
     {
         writes.push((b_sheet.clone(), row_value("DuctDepth"), CellEdit::Cell(Cell::constant(Value::from_text(&number_text(depth))).with_unit("MM"))));
     }
     write_cells(doc, writes)?;
     settle(doc, &before, page, &[b], &[])
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/stencil/hooks/duct_join/tests.rs"]
+pub(super) mod tests;

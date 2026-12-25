@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, CellEdit, Document, FaceName, Owner, RawAttrs, RowKey, ShapeRef, SheetRef, Value, WriteOrigin};
+use diacraft_doc::{CellAddr, CellEdit, Document, FaceName, Owner, RawAttrs, RowKey, ShapeRef, SheetRef, TextPart, Value, WriteOrigin};
 use diacraft_opc::xml::{self, El};
 use diacraft_opc::{Limits, Package};
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder, StyleBuilder};
@@ -182,7 +182,7 @@ fn a_new_drawing_saved_again_keeps_the_window_it_was_first_saved_with() {
 // -------------------------------------------------------------------------------------------------------------------- the font table
 
 /// The `FaceNames` of a `document.xml`, after the check a schema would make of it: the part's children come in the order of
-/// `FaceNames` is there once with at least one `FaceName` (MS-VSDX asks for one), and every `FaceName` has a `NameU`
+/// the schema, `FaceNames` is there once with at least one `FaceName` (MS-VSDX asks for one), and every `FaceName` has a `NameU`
 /// that is not empty. Returns the names.
 fn font_table(document_xml: &[u8]) -> Vec<String> {
     const ORDER: [&str; 9] = [
@@ -325,8 +325,8 @@ fn a_file_that_was_read_keeps_its_font_table_even_when_it_is_empty() {
 
 #[test]
 fn the_names_a_drawing_adds_to_the_table_are_capped() {
-    // 1,500 faces named by the rows of one shape: the table holds the model's rows, none, and at most 1,024 of these.
-    let mut shape = ShapeBuilder::new(1);
+    // 1,500 faces named by the rows of one shape, each a letter's: the table holds the model's rows, none, and at most 1,024 of these.
+    let mut shape = ShapeBuilder::new(1).text_parts((0..1_500).flat_map(|ix| [TextPart::Cp(ix), TextPart::Chars(Arc::from("a"))]).collect());
     for i in 0..1_500u32 {
         shape = shape.row_cell("Character", None, RowKey::Ix(i), "Font", &format!("Face {i:04}"));
     }

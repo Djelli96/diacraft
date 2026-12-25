@@ -29,11 +29,6 @@ const WIDTH_HANDLES: [(&str, u8, u8); 13] = [
     ("road-shapes.diamond-interchange", 1, 8),
 ];
 
-/// The width handle table of the hooks, for the tests that compare it with the family's facts.
-#[cfg(test)]
-pub(super) fn table() -> &'static [(&'static str, u8, u8)] {
-#[cfg(test)]
-pub(super) fn table_bytes() -> usize {
 /// The writes of a drag of a road's width handle, as one `sheet.set_cells` request; `None` for any other handle.
 pub(super) fn control_drag_writes(master: &str, doc: &Document, page: u32, id: u32, row: &str, delta: (f64, f64)) -> Option<serde_json::Value> {
     let &(_, xcon, ycon) = WIDTH_HANDLES.iter().find(|(road, ..)| *road == master)?;
@@ -47,8 +42,8 @@ pub(super) fn control_drag_writes(master: &str, doc: &Document, page: u32, id: u
     let hx = number(CellAddr::in_row("Control", None, RowKey::name(HANDLE), "X"))?;
     let hy = number(CellAddr::in_row("Control", None, RowKey::name(HANDLE), "Y"))?;
     let height = number(CellAddr::direct("Height"))?;
-    let (dx, dy) = crate::draw::Reader::new(doc).pose(&me).down_vector(delta);
-    let (x, y) = (hx + dx, hy + dy);
+    // The drag is given in the road's own frame.
+    let (x, y) = (hx + delta.0, hy + delta.1);
     let one_d = doc.shape(&at).is_some_and(|s| s.sheet.cell("BeginX").is_some());
     let offset = if one_d {
         (y - height * 0.5).abs()
@@ -72,3 +67,7 @@ pub(super) fn control_drag_writes(master: &str, doc: &Document, page: u32, id: u
         {"page": page, "id": id, "cell": "User.CustomWidth", "formula": format!("{} in", crate::stencil::number_text(width))}
     ]}))
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/stencil/hooks/road_width/tests.rs"]
+pub(super) mod tests;

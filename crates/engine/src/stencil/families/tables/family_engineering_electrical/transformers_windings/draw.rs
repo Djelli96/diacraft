@@ -1,7 +1,7 @@
 //! Our own figures of the Transformers and Windings masters, written from the words of each look
 //! (M18) and the points it records (`facts.rs`): windings are rows of half-loops between their points, cores straight lines beside them.
 
-use super::super::kit::{Cv, P, polar};
+use super::super::kit::{Cv, P, line_frame, polar};
 use super::super::parts;
 use crate::stencil::maths::SameMaths;
 
@@ -30,7 +30,7 @@ pub(in crate::stencil) fn transformer(c: &mut Cv) {
 
 /// Two overlapping circles between points `a` and `b`; gives their middles and radius.
 fn two_circles(c: &mut Cv, a: P, b: P) -> (P, P, f64) {
-    let f = c.line_frame(a, b);
+    let f = line_frame(a, b);
     let r = (f.half * 0.42).min(c.across(&f) * 0.8);
     let (c1, c2) = (f.at(-r * 0.6, 0.0), f.at(r * 0.6, 0.0));
     c.circle(c1.0, c1.1, r);
@@ -213,6 +213,7 @@ pub(in crate::stencil) fn transductor(c: &mut Cv) {
 }
 
 /// A regulator: a circle, two windings inside and an arrow; `turning` draws the arrow round.
+#[expect(clippy::cast_precision_loss, reason = "a regulator has two or three windings, exact in f64")]
 fn regulator(c: &mut Cv, windings: usize, turning: bool) {
     let o = c.mid();
     let r = c.w.min(c.h) * 0.42;

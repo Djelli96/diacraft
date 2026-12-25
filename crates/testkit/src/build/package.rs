@@ -1,21 +1,17 @@
-//! Packages built in code: the package half of the document builder.
+//! Packages built in code: a ZIP archive that follows the Open Packaging Conventions, as a test asks for it.
 //!
-//! [`build`](crate::build) makes the *model* a test needs. This makes the *file*: a ZIP archive that follows the Open Packaging
-//! Conventions, with the parts, content types and relationships, written by hand from the specs, so a
-//! reader can be tested from the bytes in and a hostile package can be made as easily as an honest one. Nothing here comes from a VSDX
-//! file: the XML is the text a test writes (the spec vectors are XML fragments), and the builder only supplies what each vector leaves
-//! out (the content types, the relationships, the document part, a root style).
+//! [`build`](crate::build) makes the model a test needs, and this makes the file, so that a reader can be tested from the bytes in and a hostile
+//! package can be made as easily as an honest one. [`zip`] makes an archive of [`ZipItem`]s, [`Pkg`] a package of parts, and [`VsdxBuilder`] a VSDX
+//! package.
 //!
-//! * [`ZipItem`] and [`zip`]: the archive. Honest stored and deflated entries, and an entry of `n` zero bytes that costs nothing to write
-//!   (`zeros_under_the_ratio_cap`), for the bomb tests. The format is PKWARE's APPNOTE, which is public. The writer is the one the `opc` crate's own
-//!   tests use, cut to what a reader above `opc` needs.
-//! * [`Pkg`]: parts, content types and relationships, assembled into an archive with `[Content_Types].xml` first.
-//! * [`VsdxBuilder`]: a VSDX package: a document part, pages, masters, themes and properties, each as XML text the test supplies or a
-//!   small default, and every relationship the specs name between them.
+//! Nothing here comes from a VSDX file. The parts, content types and relationships are those, the XML is the text
+//! a test writes, and the builder only supplies what that leaves out (the content types, the relationships, the document part, a root style).
 
 // A fixture that cannot be built must fail its test, like an assertion; the shipped-code ban on panicking (AGENTS.md, Never crash) is for
 // code that runs for users.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, reason = "test support: a broken fixture must fail the test that builds it")]
+#[path = "package/pkg.rs"]
+mod pkg;
 
 use std::io::Write;
 
@@ -114,12 +110,6 @@ pub struct Pkg {
     stored: bool,
 }
 
-impl Default for Pkg {
-    fn default() -> Self {
-        Pkg::new()
-    }
-}
-
 // --------------------------------------------------------------------------------------------------------------- a VSDX package
 
 /// Which namespace the VSDX parts are written in.
@@ -214,7 +204,6 @@ impl ZipItem {
     }
 }
 
-/// An archive of `items` in order, closed by plain end records. Sizes up to 4 GiB: no ZIP64.
 impl Bits {
     fn put(&mut self, value: u32, nbits: u32) {
         self.acc |= u64::from(value) << self.n;
@@ -635,10 +624,6 @@ impl VsdxBuilder {
         self
     }
 
-        let mut pkg = Pkg::new();
-        pkg = pkg
-            .rel("/", "rId3", &format!("{OD}extended-properties"), "docProps/app.xml");
-
     /// The archive.
     pub fn build(&self) -> Vec<u8> {
         self.pkg().build()
@@ -725,6 +710,14 @@ impl VsdxBuilder {
         self.pkg_hook.push(extra);
         self
     }
+}
+
+impl Default for Pkg {
+    fn default() -> Self {
+        Pkg::new()
+    }
+}
+
 impl Default for VsdxBuilder {
     fn default() -> Self {
         VsdxBuilder::new()
@@ -739,6 +732,8 @@ fn u32le(out: &mut Vec<u8>, v: u32) {
     out.extend_from_slice(&v.to_le_bytes());
 }
 
+/// An archive of `items` in order, closed by plain end records. Sizes up to 4 GiB: no ZIP64. The format is PKWARE's APPNOTE, which is public. The
+/// writer is the one the `opc` crate's own tests use, cut to what a reader above `opc` needs.
 pub fn zip(items: &[ZipItem]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut offsets = Vec::with_capacity(items.len());
@@ -851,9 +846,7 @@ fn deflate_zeros(n: u64) -> Vec<u8> {
 
 /// An escaped attribute value for text a test writes into XML.
 pub fn esc(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
-}
-
+    diacraft_container::xml::escape::minimal_attribute(text)
 }
 
 /// `into` with everything `extra` holds added after it.
@@ -991,10 +984,9 @@ pub fn web_page_drawing() -> Vec<u8> {
         .build()
 }
 
-/// The shape a diagram is made of, as much as a drawing of boxes holds: fourteen cells (six of them formulas), a path of five rows of two cells and a text: 136 items, and 18 KB of
-/// model in the reader's budget. For the tests of what a read holds (`memory_price.rs` and the engine's `vsdx_memory.rs`). **Each shape's sheet and path are its own** (a place and a
-/// value in the path that depend on `id`): a reader that shares what is equal shares nothing of a drawing of these, which is the worst a file can make, and the
-/// figures the tests were measured on.
+/// The shape a diagram is made of, as much as a drawing of boxes holds: fifteen cells (four of them formulas, and seven a whole text block), a path of five rows of two cells and a text: 136 items,
+/// and 18 KB of model in the reader's budget. The figures of `memory_price.rs` and of the engine's `vsdx_memory.rs` were measured on it: with four of its values as formulas, a drawing of 80,000
+/// is refused. **Each shape's sheet and path are its own** (values that depend on `id`): a reader that shares what is equal shares nothing of these, which is the worst a file can make.
 pub fn typical_shape(id: u32) -> String {
     let direct = [
         cell_u("PinX", &format!("{id}.5"), "IN"),
@@ -1003,14 +995,15 @@ pub fn typical_shape(id: u32) -> String {
         cell_u("Height", "0.75", "IN"),
         cell_f("LocPinX", "0.5", "Width*0.5"),
         cell_f("LocPinY", "0.375", "Height*0.5"),
-        cell("Angle", "0"),
-        cell("FlipX", "0"),
-        cell("FlipY", "0"),
         cell_u("LineWeight", "0.01", "IN"),
-        cell("LineColor", "0"),
         cell("FillForegnd", "#ffffff"),
         cell_f("TxtPinX", "0.5", "Width*0.5"),
         cell_f("TxtPinY", "0.375", "Height*0.5"),
+        cell("TxtWidth", "1"),
+        cell("TxtHeight", "0.75"),
+        cell("TxtLocPinX", "0.5"),
+        cell("TxtLocPinY", "0.375"),
+        cell("TxtAngle", "0"),
     ]
     .concat();
     let rows: String = (1..=5)
@@ -1020,7 +1013,7 @@ pub fn typical_shape(id: u32) -> String {
             )
         })
         .collect();
-    let geometry = format!("<Section N=\"Geometry\" IX=\"0\"><Cell N=\"NoFill\" V=\"0\"/><Cell N=\"NoLine\" V=\"0\"/>{rows}</Section>");
+    let geometry = format!("<Section N=\"Geometry\" IX=\"0\"><Cell N=\"NoFill\" V=\"0\"/>{rows}</Section>");
     shape_with(
         id,
         " Type=\"Shape\" Name=\"Box\" NameU=\"Box\" LineStyle=\"0\" FillStyle=\"0\" TextStyle=\"0\"",

@@ -1,7 +1,7 @@
-//! Our own figures of the Switches and Relays masters, written from the words of each look in (M18) and the
+//! Our own figures of the Switches and Relays masters, written from the words of each look (M18) and the
 //! points it records (`facts.rs`): contacts are a blade hinged at one fixed contact, and an operator is a dashed line from the blade to its mark.
 
-use super::super::kit::{Cv, F, P};
+use super::super::kit::{Cv, F, P, line_frame};
 use super::super::parts::{self, brk, contact_sizes, dashed, make, operator};
 use crate::stencil::maths::SameMaths;
 
@@ -99,7 +99,7 @@ pub(in crate::stencil) fn spdt(c: &mut Cv) {
 
 /// A make contact between two places, its blade's middle.
 fn make_between(c: &mut Cv, a: P, b: P) -> P {
-    let f = c.line_frame(a, b);
+    let f = line_frame(a, b);
     make(c, &f)
 }
 
@@ -281,9 +281,9 @@ pub(in crate::stencil) fn pushbutton_break(c: &mut Cv) {
 
 pub(in crate::stencil) fn pushbutton_2_circuit(c: &mut Cv) {
     let (top_l, low_l, low_r, top_r) = (c.pt(0), c.pt(1), c.pt(2), c.pt(3));
-    let f1 = c.line_frame(top_l, top_r);
+    let f1 = line_frame(top_l, top_r);
     let m1 = brk(c, &f1);
-    let f2 = c.line_frame(low_l, low_r);
+    let f2 = line_frame(low_l, low_r);
     let m2 = make(c, &f2);
     let (g, _) = contact_sizes(c, &f1);
     dashed(c, m2, m1, 3);

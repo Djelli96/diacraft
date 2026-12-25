@@ -1,6 +1,6 @@
 //! What the writer puts into a file that must stay a file: a character XML 1.0 does not allow, written as it was,
-//! made a file our own reader refuses; a carriage return was refused by the check of the bytes made and not in words, and in a new shape's text it
-//! became a space; a number past what a coordinate holds was written as `inf`. Every case here goes through `read` of the bytes saved, not through
+//! made a file our own reader refuses; a carriage return in a text is the line break it shows, and no space; a number past what a coordinate holds
+//! was written as `inf`. Every case here goes through `read` of the bytes saved, not through
 //! the writer's own tokenizer, which passed the files the reader refuses.
 
 use std::sync::Arc;
@@ -8,9 +8,9 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, Document, Shape, Text, TextPart};
 use diacraft_odg::{Limits, WriteError, read};
 
-use crate::drawing::Drawing;
-use crate::write_core::{custom, open, open_bytes, part, real, shape_mut};
-use crate::write_new::{push_shape, rectangle};
+use crate::support::drawing::Drawing;
+use crate::write::plan::write_core::{custom, open, open_bytes, part, real, shape_mut};
+use crate::write::shapes::write_new::{push_shape, rectangle};
 
 /// The characters that go through the tests: the controls, the edges of the ranges XML 1.0 allows, the noncharacters and the ends of the planes.
 fn characters() -> Vec<char> {
@@ -19,13 +19,8 @@ fn characters() -> Vec<char> {
     all
 }
 
-/// Whether the writer must refuse `c` in a text: what XML 1.0 forbids, and the carriage return.
-fn refused_in_text(c: char) -> bool {
-    (c < ' ' && !matches!(c, '\t' | '\n')) || c == '\u{FFFE}' || c == '\u{FFFF}'
-}
-
-/// Whether the writer must refuse `c` in a name: what XML 1.0 forbids (a carriage return in an attribute is written as a reference).
-fn refused_in_name(c: char) -> bool {
+/// Whether the writer must refuse `c` in a text or in a name: what XML 1.0 forbids (a carriage return in an attribute is written as a reference, and one in a text as a line break).
+fn is_refused(c: char) -> bool {
     (c < ' ' && !matches!(c, '\t' | '\n' | '\r')) || c == '\u{FFFE}' || c == '\u{FFFF}'
 }
 
@@ -66,11 +61,15 @@ fn every_character_in_a_retext_is_refused_in_words_when_xml_forbids_it_and_reads
         let id = o.doc.pages.get(0).unwrap().shapes.get(0).unwrap().id;
         let text = format!("a{c}b");
         set_text(&mut o.doc, id, &text);
-        let Some(bytes) = judge("retext", c, refused_in_text(c), real(&o.doc, &o.bytes, &o.index)) else { continue };
+        let Some(bytes) = judge("retext", c, is_refused(c), real(&o.doc, &o.bytes, &o.index)) else { continue };
         let (doc, _) = read(&bytes, &Limits::default()).unwrap();
         let back = text_of(doc.pages.get(0).unwrap().shapes.get(0).unwrap());
         // White space the format collapses is read as the one space it is; every other character is read as it was.
-        let expected = if c.is_ascii_whitespace() && c != '\t' { "a b".to_owned() } else { text };
+        let expected = match c {
+            '\r' => "a\nb".to_owned(),
+            _ if c.is_ascii_whitespace() && c != '\t' => "a b".to_owned(),
+            _ => text,
+        };
         assert_eq!(back, expected, "retext: U+{:04X}", u32::from(c));
     }
 }
@@ -85,10 +84,10 @@ fn every_character_in_a_new_shape_s_text_and_name_is_refused_in_words_when_xml_f
         let text = format!("a{c}b");
         r.text = Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(text.as_str()))], ..Default::default() }));
         push_shape(&mut o.doc, r);
-        if let Some(bytes) = judge("new text", c, refused_in_text(c), real(&o.doc, &o.bytes, &o.index)) {
+        if let Some(bytes) = judge("new text", c, is_refused(c), real(&o.doc, &o.bytes, &o.index)) {
             let (doc, _) = read(&bytes, &Limits::default()).unwrap();
             let back = text_of(doc.pages.get(0).unwrap().shapes.get(1).unwrap());
-            let expected = if c.is_ascii_whitespace() && c != '\t' { "a b".to_owned() } else { text };
+            let expected = if c.is_ascii_whitespace() && !matches!(c, '\t' | '\r') { "a b".to_owned() } else { text };
             assert_eq!(back, expected, "new text: U+{:04X}", u32::from(c));
         }
         // The name goes in an attribute: a carriage return, a line feed and a tab are written as references and read back.
@@ -98,7 +97,7 @@ fn every_character_in_a_new_shape_s_text_and_name_is_refused_in_words_when_xml_f
         let name = format!("N{c}");
         r.name_u = Some(Arc::from(name.as_str()));
         push_shape(&mut o.doc, r);
-        if let Some(bytes) = judge("new name", c, refused_in_name(c), real(&o.doc, &o.bytes, &o.index)) {
+        if let Some(bytes) = judge("new name", c, is_refused(c), real(&o.doc, &o.bytes, &o.index)) {
             let (doc, _) = read(&bytes, &Limits::default()).unwrap();
             assert_eq!(doc.pages.get(0).unwrap().shapes.get(1).unwrap().name_u.as_deref(), Some(name.as_str()), "new name: U+{:04X}", u32::from(c));
         }
@@ -109,32 +108,51 @@ fn every_character_in_a_new_shape_s_text_and_name_is_refused_in_words_when_xml_f
         let mut r = rectangle(id, "R", (2.0, 3.0, 4.0, 2.0));
         r.name = Some(Arc::from(name.as_str()));
         push_shape(&mut o.doc, r);
-        if let Some(bytes) = judge("new Name", c, refused_in_name(c), real(&o.doc, &o.bytes, &o.index)) {
+        if let Some(bytes) = judge("new Name", c, is_refused(c), real(&o.doc, &o.bytes, &o.index)) {
             let (doc, _) = read(&bytes, &Limits::default()).unwrap();
             assert_eq!(doc.pages.get(0).unwrap().shapes.get(1).unwrap().name.as_deref(), Some(name.as_str()), "new Name: U+{:04X}", u32::from(c));
         }
     }
 }
 
-/// The text of a new shape is read back by the check of the bytes made as the text of an edited one is: a carriage return in it is refused in words,
-/// and does not become a space.
+/// **A carriage return in a text is the line break it shows**, alone, at either end or in the middle, and one break with the line feed after it: a new shape is read back with the text it had, and an edited
+/// text with a line feed for each line break. A second save is no edit.
 #[test]
-fn a_carriage_return_in_a_text_is_refused_in_words_in_a_retext_and_in_a_new_shape() {
-    let words = |saved: Result<diacraft_odg::Written, WriteError>| match saved {
-        Err(WriteError::Unsupported(words)) => words,
-        other => panic!("expected a refusal in words: {other:?}"),
-    };
-    let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
-    let id = o.index.next_id(0).unwrap();
-    let mut r = rectangle(id, "R", (2.0, 3.0, 4.0, 2.0));
-    r.text = Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::from("one\r\ntwo"))], ..Default::default() }));
-    push_shape(&mut o.doc, r);
-    assert!(words(real(&o.doc, &o.bytes, &o.index)).contains("carriage return"));
-    let d = Drawing::a4().page(r#"<draw:custom-shape draw:name="t" svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="2cm"><text:p>old</text:p><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="rectangle"/></draw:custom-shape>"#);
-    let mut o = open(&d);
-    let id = o.doc.pages.get(0).unwrap().shapes.get(0).unwrap().id;
-    set_text(&mut o.doc, id, "one\r\ntwo");
-    assert!(words(real(&o.doc, &o.bytes, &o.index)).contains("carriage return"));
+fn a_carriage_return_in_a_text_is_the_line_break_it_shows_in_a_retext_and_in_a_new_shape() {
+    let held = r#"<draw:custom-shape draw:name="t" svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="2cm"><text:p>old</text:p><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="rectangle" draw:enhanced-path="M 0 0 L 21600 0 21600 21600 0 21600 Z N"/></draw:custom-shape>"#;
+    let shown = |bytes: &[u8]| part(bytes, "content.xml").replace("<text:p></text:p>", "<text:p/>");
+    for (text, markup) in [
+        ("\r\n", None),
+        ("\r", None),
+        ("one\r\n", Some("<text:p>one</text:p>")),
+        ("one\r", Some("<text:p>one</text:p>")),
+        ("\r\none", Some("<text:p/><text:p>one</text:p>")),
+        ("\rone", Some("<text:p/><text:p>one</text:p>")),
+        ("one\r\ntwo", Some("<text:p>one</text:p><text:p>two</text:p>")),
+        ("one\rtwo", Some("<text:p>one</text:p><text:p>two</text:p>")),
+        ("\r\n\r\n", None),
+        ("one\n\rtwo\r\n", Some("<text:p>one</text:p><text:p/><text:p>two</text:p>")),
+    ] {
+        let mut o = open(&Drawing::a4().page(held));
+        let mut new = rectangle(o.index.next_id(0).unwrap(), "R", (2.0, 13.0, 4.0, 2.0));
+        new.text = Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(text))], ..Default::default() }));
+        push_shape(&mut o.doc, new);
+        let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("a new shape, {text:?}: {e}"));
+        assert!(markup.is_none_or(|markup| shown(&saved.bytes).contains(markup)), "a new shape, {text:?}: {}", shown(&saved.bytes));
+        assert!(!real(&o.doc, &saved.bytes, &saved.index).unwrap().edited, "a new shape, {text:?}: a second save");
+        let back = open_bytes(saved.bytes);
+        assert_eq!(text_of(back.doc.pages.get(0).unwrap().shapes.get(1).unwrap()), text, "a new shape");
+
+        let mut o = open(&Drawing::a4().page(held));
+        let id = o.doc.pages.get(0).unwrap().shapes.get(0).unwrap().id;
+        set_text(&mut o.doc, id, text);
+        let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("a retext, {text:?}: {e}"));
+        assert!(markup.is_none_or(|markup| shown(&saved.bytes).contains(markup)), "a retext, {text:?}: {}", shown(&saved.bytes));
+        assert!(!real(&o.doc, &saved.bytes, &saved.index).unwrap().edited, "a retext, {text:?}: a second save");
+        let back = open_bytes(saved.bytes);
+        let line_feeds = text.replace("\r\n", "\n").replace('\r', "\n");
+        assert_eq!(text_of(back.doc.pages.get(0).unwrap().shapes.get(0).unwrap()), line_feeds, "a retext, {text:?}");
+    }
 }
 
 /// A row of `Width*1e300` was written as `draw:enhanced-path="M 0 21600 L inf ..."`. A coordinate or a modifier past 1e15, or not a

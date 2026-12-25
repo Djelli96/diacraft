@@ -1,4 +1,4 @@
-//! Item 3: a new shape that is turned or flipped is written, where it was
+//! A new shape that is turned or flipped is written, where it was
 //! refused ("a new shape that is turned or flipped (written with a later task)").
 //!
 //! A turned shape is `svg:width`, `svg:height` and `draw:transform="rotate (<radians>) translate (<x> <y>)"` with no `svg:x` or `svg:y`, as LibreOffice writes it; a
@@ -10,15 +10,17 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, Shape, Value};
 use diacraft_odg::WriteError;
 
-use crate::drawing::{Drawing, cm};
-use crate::write_core::{Open, custom, open, part, real};
-use crate::write_new::{push_shape, rectangle};
+use crate::support::drawing::{Drawing, cm};
+use crate::write::plan::write_core::{Open, custom, open, part, real};
+use crate::write::shapes::write_new::{push_shape, rectangle};
+use crate::write::shapes::write_units::in_centimetres;
 
 /// The shape a case writes, saved, and what the file holds of it.
 struct Case {
     saved: diacraft_odg::Written,
     open: Open,
     shape: Shape,
+}
 
 fn page() -> Open {
     open(&Drawing::a4().page(&custom("s1", "1cm")))
@@ -69,7 +71,6 @@ fn element(content: &str) -> String {
     let end = content[start..].find("</draw:custom-shape>").unwrap();
     content[start..start + end].to_owned()
 }
-}
 
 fn save(mut shape: Shape, set: impl Fn(&mut Shape)) -> Case {
     let mut o = page();
@@ -85,7 +86,7 @@ fn read_shape(case: &Case) -> (Shape, diacraft_odg::ReadReport) {
 }
 
 fn rectangle_4_by_2() -> Shape {
-    rectangle(2, "Turned", (2.0, 3.0, 4.0, 2.0))
+    in_centimetres(rectangle(2, "Turned", (2.0, 3.0, 4.0, 2.0)))
 }
 
 /// A shape 4 cm by 2 cm turned 30 degrees whose pin (the frame's centre) is at (7.232050807568877 cm, 19.833974596215562 cm from the bottom, so 9.866 cm from the
@@ -94,8 +95,8 @@ fn rectangle_4_by_2() -> Shape {
 #[test]
 fn a_new_shape_turned_30_degrees_is_written_as_rotate_then_translate_and_reads_back_with_no_tier_2() {
     let case = save(rectangle_4_by_2(), |s| {
-        put(s, "PinX", cm(7.232050807568877), Some("IN"));
-        put(s, "PinY", cm(19.833974596215562), Some("IN"));
+        put(s, "PinX", cm(7.232050807568877), Some("CM"));
+        put(s, "PinY", cm(19.833974596215562), Some("CM"));
         put(s, "Angle", 0.5235987755982988, Some("RAD"));
     });
     let content = part(&case.saved.bytes, "content.xml");
@@ -184,12 +185,21 @@ fn a_flipped_and_turned_shape_with_a_pin_of_its_own_draws_where_the_model_has_it
     assert!(!real(&case.open.doc, &case.saved.bytes, &case.saved.index).unwrap().edited);
 }
 
-/// A shape that holds a turn and a flip is no refusal of any kind now, and a frame that is not numbers still is, in words.
+/// A frame cell that is no number is drawn as 0, and the cell is read back as it was; one with no value at all gives no place, and is refused in words.
 #[test]
-fn a_frame_that_is_not_numbers_is_still_refused_in_words() {
+fn a_frame_cell_of_no_number_is_carried_and_one_of_no_value_is_refused_in_words() {
+    let case = save(rectangle_4_by_2(), |s| {
+        Arc::make_mut(&mut s.sheet).cells.insert(CellName::new("Angle"), Cell::constant(Value::from_text("not a number")));
+    });
+    let (read, _) = read_shape(&case);
+    assert_same_box(&case.shape, &read, "a shape whose angle is no number");
+    let angle = read.sheet.cell("Angle").and_then(|cell| cell.value.as_ref()).map(Value::text);
+    assert_eq!(angle, Some("not a number"));
+    assert!(!real(&case.open.doc, &case.saved.bytes, &case.saved.index).unwrap().edited);
+
     let mut o = page();
     let mut shape = rectangle_4_by_2();
-    Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new("Angle"), Cell::constant(Value::from_text("not a number")));
+    Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new("Angle"), Cell::new());
     push_shape(&mut o.doc, shape);
     match real(&o.doc, &o.bytes, &o.index) {
         Err(WriteError::Unsupported(words)) => assert!(words.contains("frame is not numbers"), "{words}"),

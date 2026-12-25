@@ -12,7 +12,7 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, DocError, Document, Links, Master, Row, Section, Shape, ShapeList, ShapeType, Sheet, Value};
 
 use super::designs::{EndDesign, Part, Shape as Figure, Step};
-use crate::stencil::{Identity, find_same_master, prefix_key, renewed, unique_id_for};
+use crate::stencil::{Identity, find_same_master, length, length_formula, number_text, plain, prefix_key, renewed, unique_id_for};
 
 /// The side of the alignment box, in inches: its `Width` and its `Height`, the `h`.
 pub(crate) const BOX: f64 = 0.05;
@@ -37,28 +37,6 @@ fn unique_id(design: &EndDesign) -> String {
     unique_id_for(SERIES, design.ordinal, &master(design, 1, design.name, ""))
 }
 
-/// The text of a number, rounded to nine places.
-fn number_text(n: f64) -> String {
-    let rounded = (n * 1.0e9).round() / 1.0e9;
-    let rounded = if rounded.is_finite() && rounded != 0.0 { rounded } else { 0.0 };
-    Value::from_number(rounded).map_or_else(|| "0".to_owned(), |v| v.text().to_owned())
-}
-
-/// A length constant, in inches.
-fn length(n: f64) -> Cell {
-    Cell::constant(Value::from_text(&number_text(n))).with_unit("IN")
-}
-
-/// A plain number constant.
-fn plain(n: f64) -> Cell {
-    Cell::constant(Value::from_text(&number_text(n)))
-}
-
-/// A length formula with the value it gives.
-fn formula(text: &str, value: f64) -> Cell {
-    Cell::with_formula(text, Some(Value::from_text(&number_text(value)))).with_unit("IN")
-}
-
 /// A text a cell holds.
 fn text(value: &str) -> Cell {
     Cell::constant(Value::from_text(value)).with_unit("STR")
@@ -78,10 +56,10 @@ fn x_cell(px: f64) -> Cell {
     let value = BOX + px * PIXEL;
     let shares = px / 2.0;
     if shares == 0.0 {
-        formula("Width", value)
+        length_formula("Width", value)
     } else {
         let sign = if shares < 0.0 { '-' } else { '+' };
-        formula(&format!("Width{sign}Height*{}", number_text(shares.abs())), value)
+        length_formula(&format!("Width{sign}Height*{}", number_text(shares.abs())), value)
     }
 }
 
@@ -92,10 +70,10 @@ fn y_cell(px: f64) -> Cell {
     if share == 0.0 {
         length(0.0)
     } else if share == 1.0 {
-        formula("Height", value)
+        length_formula("Height", value)
     } else {
         let sign = if share < 0.0 { "-" } else { "" };
-        formula(&format!("{sign}Height*{}", number_text(share.abs())), value)
+        length_formula(&format!("{sign}Height*{}", number_text(share.abs())), value)
     }
 }
 
@@ -180,12 +158,12 @@ fn member(design: &EndDesign, place: usize, part: &Part) -> Shape {
     let mut sheet = sheet();
     let cells = &mut sheet.cells;
     let group = format!("Sheet.{TOP_ID}");
-    put(cells, "PinX", formula(&format!("{group}!Width*0.5"), BOX * 0.5));
-    put(cells, "PinY", formula(&format!("{group}!Height*0.5"), BOX * 0.5));
-    put(cells, "Width", formula(&format!("{group}!Width"), BOX));
-    put(cells, "Height", formula(&format!("{group}!Height"), BOX));
-    put(cells, "LocPinX", formula("Width*0.5", BOX * 0.5));
-    put(cells, "LocPinY", formula("Height*0.5", BOX * 0.5));
+    put(cells, "PinX", length_formula(&format!("{group}!Width*0.5"), BOX * 0.5));
+    put(cells, "PinY", length_formula(&format!("{group}!Height*0.5"), BOX * 0.5));
+    put(cells, "Width", length_formula(&format!("{group}!Width"), BOX));
+    put(cells, "Height", length_formula(&format!("{group}!Height"), BOX));
+    put(cells, "LocPinX", length_formula("Width*0.5", BOX * 0.5));
+    put(cells, "LocPinY", length_formula("Height*0.5", BOX * 0.5));
     pose(cells);
     // A theme with rounded corners must not round the figure.
     put(cells, "Rounding", length(0.0));
@@ -231,12 +209,12 @@ fn master(design: &EndDesign, id: u32, name_u: &str, unique: &str) -> Master {
     let mut top = sheet();
     let cells = &mut top.cells;
     // The pin on the tip, the middle of the box's right edge.
-    put(cells, "PinX", formula("Width", BOX));
-    put(cells, "PinY", formula("Height*0.5", BOX * 0.5));
+    put(cells, "PinX", length_formula("Width", BOX));
+    put(cells, "PinY", length_formula("Height*0.5", BOX * 0.5));
     put(cells, "Width", length(BOX));
     put(cells, "Height", length(BOX));
-    put(cells, "LocPinX", formula("Width", BOX));
-    put(cells, "LocPinY", formula("Height*0.5", BOX * 0.5));
+    put(cells, "LocPinX", length_formula("Width", BOX));
+    put(cells, "LocPinY", length_formula("Height*0.5", BOX * 0.5));
     pose(cells);
     top.insert_section(usize::MAX, Arc::new(user_section(diacraft_render::END_ROW, design.id)));
     let members: Vec<Arc<Shape>> = design.parts.iter().enumerate().map(|(i, part)| Arc::new(member(design, i, part))).collect();
@@ -316,3 +294,7 @@ pub(crate) fn use_formula(doc: &Document, id: u32) -> Option<String> {
     }
     found.unique_id.as_deref().map(|guid| format!("USE({guid})"))
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/formatting/line_styles/build/tests.rs"]
+mod tests;

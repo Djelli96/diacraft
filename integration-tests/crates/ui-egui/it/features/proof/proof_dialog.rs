@@ -1,4 +1,4 @@
-//! F7 and the Spelling window (design 9.4), with Options, Proofing and the
+//! F7 and the Spelling window, with Options, Proofing and the
 //! Custom Dictionaries window.
 //!
 //! The dictionaries are made here and given to the spelling engine as bytes, for the whole process (nextest runs each test in its own): no test reads the system's.
@@ -15,9 +15,10 @@ use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
-use crate::editing::{edit_window, edit_window_with, key, type_text};
-use crate::mini_toolbar::right_click;
+use crate::edit::text::editing::{edit_window, edit_window_with, key, type_text};
+use crate::features::data::file_reads::until;
 use crate::support::{Rest, TempDir, Window, click, run_command};
+use crate::window::mini_toolbar::mini_toolbar::right_click;
 
 const ENGLISH: &[&str] = &["the", "cat", "dog", "a", "this", "is", "and", "one", "two", "of", "sat", "on", "mat", "there"];
 
@@ -535,7 +536,7 @@ fn add_attaches_the_word_list_chosen() {
     let mut w = open_with(&[], move |app| app.with_dictionary_picker(Arc::new(move || Some(chosen.clone()))));
     run_command(&mut w, "window.customDictionaries", json!({}));
     pick(&mut w, "dictionaries.add");
-    w.rest();
+    until(&mut w, "the word list is attached", |w| w.query_by_label_contains("Herbs").is_some());
     let list = dictionaries(&mut w);
     assert_eq!(list[0]["name"], "Herbs", "{list}");
     assert_eq!(list[0]["words"], json!(2));
@@ -580,7 +581,7 @@ fn the_windows_fit_narrow_and_wide() {
 #[test]
 #[ignore = "writes pictures of the spelling windows to LANG_DUMP, for a person to look at"]
 fn a_look_at_the_spelling_windows() {
-    use crate::stencils::{Textures, paint, save_png};
+    use crate::stencils::stencils::{Textures, paint, save_png};
     let dir = std::path::PathBuf::from(std::env::var_os("LANG_DUMP").expect("LANG_DUMP names the folder to write to"));
     dictionary("en-US", ENGLISH);
     for theme in ["light", "dark"] {

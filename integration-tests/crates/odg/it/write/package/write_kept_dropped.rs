@@ -6,20 +6,21 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Document, Shape, Value};
 
-use crate::drawing::Drawing;
-use crate::drawing::cm;
-use crate::write_core::{Saver, echo, echo_says_edited, move_by, num_of, open, open_bytes, part, real, set_num, shape_mut};
-use crate::write_more::{CONNECTOR_BODY, set_route_end};
+use crate::support::drawing::Drawing;
+use crate::support::drawing::cm;
+use crate::write::plan::write_core::{Saver, echo, echo_says_edited, move_by, num_of, open, open_bytes, part, real, set_num, shape_mut};
+use crate::write::plan::write_more::{CONNECTOR_BODY, set_route_end};
+
 // ---------------------------------------------------------------------------------------------------------------------------------------
-// Gap 2 and item 5: the text rows. A paragraph's and a run's style keep each value "while its cell is unchanged": an edit of one cell writes that
+// the text rows. A paragraph's and a run's style keep each value "while its cell is unchanged": an edit of one cell writes that
 // cell's attributes into a copy of the style the file has, and every other attribute stays as the file has it.
 
 use diacraft_doc::{Row, TextPart};
 
-use crate::write_runs::{chars, id_of as shape_id, set_parts, the_shape};
+use crate::write::text::write_runs::{chars, id_of as shape_id, set_parts, the_shape};
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
-// Gap 1: the `draw:fill` row removes `draw:fill-image-*` with the picture.
+// the `draw:fill` row removes `draw:fill-image-*` with the picture.
 
 /// The attributes of a bitmap fill that the `draw:fill` row takes out with it.
 const BITMAP: [&str; 7] = [
@@ -35,13 +36,14 @@ const BITMAP: [&str; 7] = [
 const BITMAP_STYLE: &str = r#"<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:fill="bitmap" draw:fill-image-name="img1" draw:fill-image-width="2cm" draw:fill-image-height="1cm" draw:fill-image-ref-point="center" draw:fill-image-ref-point-x="10%" draw:fill-image-ref-point-y="20%" style:repeat="repeat" svg:stroke-width="0.1cm"/></style:style>"#;
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
-// Item 4: the `svg:d`, `svg:viewBox` row of a `draw:path`: regenerate on an edit of the path, keep while it is not edited.
+// the `svg:d`, `svg:viewBox` row of a `draw:path`: regenerate on an edit of the path, keep while it is not edited.
 
 pub(crate) const FRAME: &str = r#"svg:x="1cm" svg:y="2cm" svg:width="4cm" svg:height="4cm""#;
 
 /// A run whose style holds values no cell maps and values whose cells are kept: a wave underline with its colour and width, `lowercase`, a percentage position,
 /// and a language.
 pub(crate) const T1: &str = r##"<style:style style:name="T1" style:family="text"><style:text-properties fo:font-size="12pt" fo:font-weight="bold" style:text-underline-style="wave" style:text-underline-type="single" style:text-underline-color="#ff0000" style:text-underline-width="bold" fo:text-transform="lowercase" style:text-position="33% 58%" fo:language="de" fo:country="DE"/></style:style>"##;
+
 /// A paragraph style with the spelling `start`, a line spacing beside the line height, and a tab stop with a dotted leader.
 pub(crate) const P1: &str = r##"<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:text-align="start" fo:line-height="150%" style:line-spacing="0.1cm"><style:tab-stops><style:tab-stop style:position="2cm" style:leader-style="dotted" style:leader-text="."/></style:tab-stops></style:paragraph-properties></style:style>"##;
 
@@ -69,6 +71,7 @@ const CASES: [Case; 12] = [
     ("a_writing_mode_edit_writes_the_alignment_again_as_start_and_end", a_writing_mode_edit_writes_the_alignment_again_as_start_and_end),
 ];
 
+type Case = (&'static str, fn(&Saver));
 
 /// A rectangle named `name` on the automatic style `style`.
 fn rect(name: &str, style: &str, x: &str) -> String {
@@ -77,8 +80,11 @@ fn rect(name: &str, style: &str, x: &str) -> String {
     )
 }
 
+/// Sets the text a cell of the shape holds (a constant: no formula), keeping the unit the cell shows in, as an edit of a value does.
 pub(crate) fn set_text(shape: &mut Shape, cell: &str, text: &str) {
-    Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new(cell), Cell::constant(Value::from_text(text)));
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    let unit = sheet.cells.get(cell).and_then(|c| c.unit.clone());
+    sheet.cells.insert(CellName::new(cell), Cell { unit, ..Cell::constant(Value::from_text(text)) });
 }
 
 pub(crate) fn id_of(doc: &Document, name: &str) -> u32 {
@@ -144,7 +150,7 @@ fn an_edit_that_leaves_the_fill_keeps_the_picture_attributes(save: &Saver) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
-// Gap 3: the Connectors table keeps `draw:line-skew` until DiaCraft routes the connector anew.
+// the Connectors table keeps `draw:line-skew` until DiaCraft routes the connector anew.
 
 /// A shape and a curved connector glued to its right side middle, with a skew and its path.
 pub(crate) fn skewed_drawing() -> Drawing {
@@ -242,10 +248,10 @@ fn a_path_edit_regenerates_its_view_box_and_an_unedited_path_keeps_it(save: &Sav
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
-// Item 6: R9 "add a basic shape": `draw:layer` is the layer the shape is on, `layout` only when it is on none (`draw:layer`).
+// R9 "add a basic shape": `draw:layer` is the layer the shape is on, `layout` only when it is on none (`draw:layer`).
 
 pub(crate) fn layered_drawing() -> Drawing {
-    let mut d = Drawing::a4().page(&crate::write_core::custom("s1", "1cm"));
+    let mut d = Drawing::a4().page(&crate::write::plan::write_core::custom("s1", "1cm"));
     d.masters = d.masters.replace(
         r#"<draw:layer draw:name="measurelines"/>"#,
         r#"<draw:layer draw:name="measurelines"/><draw:layer draw:name="Notes"/><draw:layer draw:name="Other" draw:display="printer"/>"#,
@@ -260,12 +266,12 @@ pub(crate) fn layer_attr(content: &str, name: &str) -> Option<String> {
 }
 
 fn a_new_shape_is_written_on_the_layer_it_is_on(save: &Saver) {
-    use crate::write_new::{connector, push_shape, rectangle};
+    use crate::write::shapes::write_new::{connector, push_shape, rectangle};
     let o = open(&layered_drawing());
     assert_eq!(o.doc.pages.get(0).unwrap().shapes.len(), 1);
     let layers = |member: Option<&str>| -> (String, Document) {
         let mut doc = o.doc.clone();
-        let mut shape = rectangle(o.index.next_id(0).unwrap(), "R", (2.0, 3.0, 4.0, 2.0));
+        let mut shape = crate::write::shapes::write_units::in_centimetres(rectangle(o.index.next_id(0).unwrap(), "R", (2.0, 3.0, 4.0, 2.0)));
         if let Some(text) = member {
             Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new("LayerMember"), Cell::constant(Value::from_text(text)));
         }
@@ -307,7 +313,7 @@ fn a_new_shape_is_written_on_the_layer_it_is_on(save: &Saver) {
 }
 
 /// The row `ix` of the section `section` of the shape, edited: the cell `cell` set to the number `v` (put in when the row has none).
-pub(crate) fn edit_cell(o: &mut crate::write_core::Open, section: &str, ix: u32, cell: &str, v: f64) {
+pub(crate) fn edit_cell(o: &mut crate::write::plan::write_core::Open, section: &str, ix: u32, cell: &str, v: f64) {
     let id = shape_id(&o.doc);
     let sheet = Arc::make_mut(&mut shape_mut(&mut o.doc, 0, id).sheet);
     let sec = sheet.sections.iter_mut().find(|s| s.name.as_str() == section).unwrap_or_else(|| panic!("no section {section}"));
@@ -317,7 +323,7 @@ pub(crate) fn edit_cell(o: &mut crate::write_core::Open, section: &str, ix: u32,
 }
 
 /// Sets a cell of a row to some text.
-pub(crate) fn edit_text(o: &mut crate::write_core::Open, section: &str, ix: u32, cell: &str, text: &str) {
+pub(crate) fn edit_text(o: &mut crate::write::plan::write_core::Open, section: &str, ix: u32, cell: &str, text: &str) {
     let id = shape_id(&o.doc);
     let sheet = Arc::make_mut(&mut shape_mut(&mut o.doc, 0, id).sheet);
     let sec = Arc::make_mut(sheet.sections.iter_mut().find(|s| s.name.as_str() == section).unwrap());
@@ -326,7 +332,7 @@ pub(crate) fn edit_text(o: &mut crate::write_core::Open, section: &str, ix: u32,
 }
 
 /// Takes the cell out of the row.
-pub(crate) fn drop_cell(o: &mut crate::write_core::Open, section: &str, ix: u32, cell: &str) {
+pub(crate) fn drop_cell(o: &mut crate::write::plan::write_core::Open, section: &str, ix: u32, cell: &str) {
     let id = shape_id(&o.doc);
     let sheet = Arc::make_mut(&mut shape_mut(&mut o.doc, 0, id).sheet);
     let sec = Arc::make_mut(sheet.sections.iter_mut().find(|s| s.name.as_str() == section).unwrap());
@@ -336,7 +342,7 @@ pub(crate) fn drop_cell(o: &mut crate::write_core::Open, section: &str, ix: u32,
 
 /// The number a cell of a row of the shape holds.
 pub(crate) fn cell_number(doc: &Document, section: &str, ix: u32, cell: &str) -> Option<f64> {
-    crate::write_runs::row_cell(the_shape(doc), section, ix, cell)
+    crate::write::text::write_runs::row_cell(the_shape(doc), section, ix, cell)
 }
 
 /// A row of a section by `IX`, for a failure message.
@@ -349,9 +355,8 @@ pub(crate) fn row_of(doc: &Document, section: &str, ix: u32) -> String {
 }
 
 pub(crate) fn shape_in(inner: &str) -> String {
-    crate::write_runs::shape("x", "1cm", inner)
+    crate::write::text::write_runs::shape("x", "1cm", inner)
 }
-
 
 pub(crate) fn run_drawing() -> Drawing {
     Drawing::a4().auto(T1).page(&shape_in(r#"<text:p>ab<text:span text:style-name="T1">cd</text:span></text:p>"#))
@@ -376,9 +381,14 @@ fn a_size_edit_keeps_every_other_value_of_the_runs_style(save: &Saver) {
     let after = part(&saved.bytes, "content.xml");
     let (name, style) = span_style(&after);
     // Nothing else names the style: it is edited where it stands (cloned only when another paragraph or run names it, and no style is renamed), the file's
-    // style in its attributes' places with the size written: nothing else.
+    // style in its attributes' places with the size written, and the size of the other script types after them: nothing else.
     assert_eq!(name, "T1", "{after}");
-    assert_eq!(style, style_of(&part(&o.bytes, "content.xml"), "T1").unwrap().replace("12pt", "14pt"), "{after}");
+    let sized = style_of(&part(&o.bytes, "content.xml"), "T1").unwrap().replace("12pt", "14pt");
+    assert_eq!(
+        style,
+        sized.replace("/></style:style>", r#" style:font-size-asian="14pt" style:font-size-complex="14pt"/></style:style>"#),
+        "{after}"
+    );
     assert!(style_of(&after, "T2").is_none(), "no copy is made: {after}");
     // Read back the cells are the model's, and the saved model is no edit.
     let back = open_bytes(saved.bytes.clone());
@@ -559,7 +569,7 @@ fn a_row_shared_by_two_paragraphs_is_one_copy_and_an_edit_the_style_says_already
     assert_eq!(name, "T1", "{after}");
     assert_eq!(
         style,
-        r#"<style:style style:name="T1" style:family="text" style:parent-style-name="Strong"><style:text-properties fo:font-size="14pt"/></style:style>"#
+        r#"<style:style style:name="T1" style:family="text" style:parent-style-name="Strong"><style:text-properties fo:font-size="14pt" style:font-size-asian="14pt" style:font-size-complex="14pt"/></style:style>"#
     );
     let back = open_bytes(saved.bytes.clone());
     assert_eq!(cell_number(&back.doc, "Character", 1, "Style"), Some(1.0));
@@ -567,7 +577,7 @@ fn a_row_shared_by_two_paragraphs_is_one_copy_and_an_edit_the_style_says_already
     assert!(!again.edited && again.bytes == saved.bytes);
 }
 
-/// The alignment row is fed by `HorzAlign` and by `Flags` (`start` and `end` follow the writing direction, R21 as amended it): the writing mode
+/// The alignment row is fed by `HorzAlign` and by `Flags` (`start` and `end` follow the writing direction, R21 as later amended): the writing mode
 /// edited with the alignment as it was writes the alignment again, in a right-to-left paragraph as `start` for 0 and `end` for 2, so that it reads back as the model has it, and the
 /// second save is no edit.
 fn a_writing_mode_edit_writes_the_alignment_again_as_start_and_end(save: &Saver) {
@@ -585,8 +595,6 @@ fn a_writing_mode_edit_writes_the_alignment_again_as_start_and_end(save: &Saver)
     let again = save(&o.doc, &saved.bytes, &saved.index).unwrap_or_else(|e| panic!("{e}"));
     assert!(!again.edited && again.bytes == saved.bytes);
 }
-
-type Case = (&'static str, fn(&Saver));
 
 #[test]
 fn a_dropped_fill_picture_takes_all_its_attributes_with_it_test() {
@@ -708,7 +716,7 @@ fn lo_kept_dropped_write() {
     put("path_edited.odg", &real(&o.doc, &o.bytes, &o.index).unwrap().bytes);
     // New shapes on the layers.
     {
-        use crate::write_new::{connector, push_shape, rectangle};
+        use crate::write::shapes::write_new::{connector, push_shape, rectangle};
         let o = open(&layered_drawing());
         let mut doc = o.doc.clone();
         for (k, member) in ["0", "1"].into_iter().enumerate() {
@@ -729,7 +737,7 @@ fn lo_kept_dropped_write() {
     set_text(shape_mut(&mut o.doc, 0, a), "FillPattern", "1");
     put("fill_dropped.odg", &real(&o.doc, &o.bytes, &o.index).unwrap().bytes);
     // A constant pin place with the pin compensating.
-    let mut o = open(&Drawing::a4().page(&crate::write_core::custom("s1", "1cm")));
+    let mut o = open(&Drawing::a4().page(&crate::write::plan::write_core::custom("s1", "1cm")));
     let id = o.doc.pages.get(0).unwrap().shapes.get(0).unwrap().id;
     {
         let sheet = Arc::make_mut(&mut shape_mut(&mut o.doc, 0, id).sheet);

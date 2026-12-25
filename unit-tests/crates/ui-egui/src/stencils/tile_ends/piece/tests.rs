@@ -1,3 +1,7 @@
+use super::super::tests::{line, near};
+use super::super::*;
+use super::*;
+use crate::window::widgets::closed_outline::tests::{overshoot, reach};
 
 #[test]
 fn a_number_that_is_no_mark_has_none_and_a_custom_end_is_drawn_as_number_4() {
@@ -53,3 +57,25 @@ fn the_end_mark_of_a_zigzag_turns_along_its_last_segment() {
     assert!(near(*lines[0].last().unwrap(), (0.2, -0.2)), "{:?}", lines[0]);
 }
 
+#[test]
+fn an_open_line_that_begins_with_one_point_three_times_is_drawn_in_numbers() {
+    let line = vec![(0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (1.0, 1.0)];
+    let figure = Figure {
+        aspect: (1.0, 1.0),
+        areas: Vec::new(),
+        lines: vec![line],
+        separate_strokes: false,
+        pattern: 1,
+        fills: Vec::new(),
+        marks: Vec::new(),
+    };
+    let pen = egui::Stroke::new(1.35, egui::Color32::WHITE);
+    let ctx = egui::Context::default();
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let painter = ui.ctx().layer_painter(egui::LayerId::background());
+        paint(&painter, &figure, &|p| egui::pos2(p.0 as f32 * 40.0, p.1 as f32 * 40.0), pen, egui::Color32::TRANSPARENT);
+    });
+    output.textures_delta.clear();
+    let drawn = output.shapes.iter().map(|clipped| overshoot(&clipped.shape)).fold(0.0, f32::max);
+    assert!(drawn <= reach(pen.width), "{drawn}");
+}

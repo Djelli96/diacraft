@@ -34,6 +34,12 @@ fn base() -> ThemeXml {
     x
 }
 
+/// The name of the colour scheme the part `bytes` states.
+pub(crate) fn scheme_name(bytes: &[u8]) -> Option<String> {
+    let tree = diacraft_container::xml::parse(bytes).unwrap();
+    tree.child("themeElements").and_then(|e| e.child("clrScheme")).and_then(|c| c.attr("name")).map(str::to_owned)
+}
+
 fn read(bytes: &[u8]) -> Theme {
     read_theme_part("theme.xml", bytes)
 }
@@ -63,7 +69,7 @@ fn the_colour_scheme_is_the_sets_and_everything_else_of_the_part_stays() {
     for s in [SchemeSlot::Dk2, SchemeSlot::Lt2, SchemeSlot::Hlink, SchemeSlot::FolHlink] {
         assert_eq!(slot(&t, s), slot(&was, s), "{s:?}");
     }
-    assert_eq!(t.colors.as_ref().map(|c| c.name.clone()), Some("Harbour & \"Quay\"".to_owned()));
+    assert_eq!(scheme_name(&made), Some("Harbour & \"Quay\"".to_owned()));
     assert_eq!((&t.entries.effect, &t.entries.connector), (&was.entries.effect, &was.entries.connector));
     assert_eq!((&t.entries.line_ex, &t.entries.connector_line_ex), (&was.entries.line_ex, &was.entries.connector_line_ex));
     assert_eq!(

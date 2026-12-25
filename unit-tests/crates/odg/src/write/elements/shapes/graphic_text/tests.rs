@@ -3,16 +3,12 @@ use super::*;
 #[test]
 fn a_mapped_attribute_is_fed_by_the_cells_of_its_group_and_an_unmapped_one_by_none() {
     assert_eq!(cells_of(false, Ns::Fo, "font-size"), Some(&["Size"][..]));
+    assert_eq!(cells_of(false, Ns::Style, "font-size-asian"), Some(&["Size"][..]));
     assert_eq!(cells_of(false, Ns::Style, "text-underline-style"), Some(&["Style", "DblUnderline"][..]));
     assert_eq!(cells_of(false, Ns::Style, "language-asian"), Some(&["LangID"][..]));
     assert_eq!(cells_of(true, Ns::Fo, "text-align"), Some(&["HorzAlign", "Flags"][..]));
-    // Attributes the reader reads into no cell of a row: an underline's colour, the sizes of the other script types, the distance of the tab stops, a graphic property.
-    for (paragraph, ns, local) in [
-        (false, Ns::Style, "text-underline-color"),
-        (false, Ns::Style, "font-size-asian"),
-        (true, Ns::Style, "tab-stop-distance"),
-        (false, Ns::Draw, "fill"),
-    ] {
+    // Attributes the reader reads into no cell of a row: an underline's colour, the distance of the tab stops, a graphic property.
+    for (paragraph, ns, local) in [(false, Ns::Style, "text-underline-color"), (true, Ns::Style, "tab-stop-distance"), (false, Ns::Draw, "fill")] {
         assert_eq!(cells_of(paragraph, ns, local), None, "{local}");
     }
 }

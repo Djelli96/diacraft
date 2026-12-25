@@ -8,7 +8,10 @@ use std::sync::Arc;
 use diacraft_doc::{CellAddr, Owner, Resolver, Row, RowKey, Shape, Sheet, SheetRef, TextPart, Value};
 use diacraft_mxfile::Read;
 
-use crate::mapping_vectors::shapes_model::{S, close, only, read_cells, read_with, read_xml, top, vtx, warning};
+use crate::model::mapping_vectors::shapes_model::{S, close, only, read_cells, read_with, read_xml, top, vtx, warning};
+
+const LINE_BREAK: char = '\u{2028}';
+
 // ------------------------------------------------------------------------------------------------------------------------------------------------ what a shape holds
 
 /// One piece of a shape's text, as the tests see it.
@@ -29,7 +32,6 @@ pub(crate) struct C {
     pub(crate) formula: Option<String>,
 }
 
-
 // ------------------------------------------------------------------------------------------------------------------------------------------------ builders
 
 /// A vertex `id` on the first layer with `style`, the label `value` (already escaped for an attribute) and the box.
@@ -40,7 +42,7 @@ pub(crate) fn labelled(id: &str, style: &str, value: &str, x: f64, y: f64, w: f6
 }
 
 /// A wrapper `id` with `attrs` (its label, its properties, its link), the inner cell in `parent` with `style` and the box.
-#[allow(clippy::too_many_arguments)] // a builder of test input: the box is four numbers, and each call names them
+#[expect(clippy::too_many_arguments, reason = "a builder of test input: the box is four numbers, and each call names them")]
 pub(crate) fn object(id: &str, attrs: &str, style: &str, parent: &str, x: f64, y: f64, w: f64, h: f64) -> String {
     format!(
         "<object id=\"{id}\" {attrs}><mxCell style=\"{style}\" vertex=\"1\" parent=\"{parent}\"><mxGeometry x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" as=\"geometry\"/></mxCell></object>"
@@ -166,7 +168,7 @@ fn data_of(sheet: &Sheet) -> Vec<(String, String, String)> {
 }
 
 /// A full evaluation of the drawing against the values it holds: the formula cells whose value is not what the evaluator gives, and the functions it does not have. `TxtWidth`
-/// and `TxtLocPinX` follow `TEXTWIDTH(TheText)`, which the reader does not measure and the engine's finish works out (design §1.9), and are left out of the comparison.
+/// and `TxtLocPinX` follow `TEXTWIDTH(TheText)`, which the reader does not measure and the engine's finish works out, and are left out of the comparison.
 pub(crate) fn oracle(doc: &diacraft_doc::Document) -> (Vec<String>, Vec<String>) {
     oracle_with_budget(doc, &diacraft_calc::Budget::default())
 }
@@ -205,8 +207,6 @@ fn the_text_oracle_rejects_an_exhausted_memory_budget() {
     oracle_with_budget(&read.doc, &diacraft_calc::Budget { bytes: 1, ..Default::default() });
 }
 
-const LINE_BREAK: char = '\u{2028}';
-
 #[test]
 fn v14_the_look_of_a_label_is_row_0_of_character_and_of_paragraph_and_the_margins_and_alignment_of_the_block() {
     let style = "html=1;fontSize=12;fontFamily=Helvetica;fontStyle=3;align=left;verticalAlign=top;spacing=2;spacingLeft=4";
@@ -218,7 +218,7 @@ fn v14_the_look_of_a_label_is_row_0_of_character_and_of_paragraph_and_the_margin
     close(num(r0, "Size"), 0.12, "Size is 0.01 inch to the px (8.64 pt)");
     assert_eq!(r0["Size"].unit.as_deref(), Some("PT"), "shown in points");
     assert_eq!(txt(r0, "Font"), "Helvetica");
-    close(num(r0, "Style"), 3.0, "bold and italic");
+    close(num(r0, "Style"), 51.0, "bold and italic");
     assert_eq!(txt(r0, "Color"), "#000000", "the default text colour");
     let paragraph = rows(&shape, "Paragraph");
     close(num(&paragraph[&0], "HorzAlign"), 0.0, "left");
@@ -249,7 +249,7 @@ fn m_text_r2_the_four_font_styles_the_colour_and_the_opacity_of_the_text() {
     let style = "fontStyle=15;fontColor=#336699;textOpacity=50;opacity=50";
     let read = read_cells(&labelled("2", style, "x", 0.0, 0.0, 10.0, 10.0));
     let r0 = &rows(&only(&read), "Character")[&0];
-    close(num(r0, "Style"), 7.0, "bold 1, italic 2 and underline 4");
+    close(num(r0, "Style"), 55.0, "bold 1, italic 2 and underline 4");
     close(num(r0, "Strikethru"), 1.0, "bit 8 is the strike, a cell of its own");
     assert_eq!(txt(r0, "Color"), "#336699");
     close(num(r0, "ColorTrans"), 0.75, "textOpacity 50 and opacity 50 leave a quarter");
@@ -295,8 +295,8 @@ fn m_text_r1_html_runs_are_character_rows_by_their_format_and_a_run_that_is_the_
     let character = rows(&shape, "Character");
     assert_eq!(character.len(), 3);
     close(num(&character[&0], "Style"), 0.0, "row 0: the cell's own");
-    close(num(&character[&1], "Style"), 1.0, "bold");
-    close(num(&character[&2], "Style"), 2.0, "italic");
+    close(num(&character[&1], "Style"), 17.0, "bold");
+    close(num(&character[&2], "Style"), 34.0, "italic");
     for ix in 0..3 {
         close(num(&character[&ix], "Size"), 0.12, "every row holds the size: a row of IX 1 or more inherits nothing");
         assert_eq!(txt(&character[&ix], "Font"), "Helvetica", "the cell's own family: the default style's");
@@ -316,7 +316,7 @@ fn m_text_r1_runs_with_equal_formats_share_one_row_and_a_format_is_the_runs_over
     assert_ne!(by[&'a'], by[&'b'], "and the cell's own is another");
     assert_eq!(by[&'b'], 0);
     // The cell is italic and red, 12 px; a bold run is the cell's own and bold; a run that says `font-weight` over an italic cell stays italic.
-    close(num(&rows[&by[&'a']], "Style"), 3.0, "bold over the cell's italic");
+    close(num(&rows[&by[&'a']], "Style"), 51.0, "bold over the cell's italic");
     assert_eq!(txt(&rows[&by[&'a']], "Color"), "#FF0000");
     let e = &rows[&by[&'e']];
     close(num(e, "Size"), 0.2, "20 px");
@@ -326,7 +326,7 @@ fn m_text_r1_runs_with_equal_formats_share_one_row_and_a_format_is_the_runs_over
     close(num(f, "Size"), 0.24, "font size 5 is 24 px");
     close(num(&rows[&by[&'g']], "Pos"), 2.0, "subscript is Pos 2");
     close(num(&rows[&by[&'h']], "Pos"), 1.0, "superscript is Pos 1");
-    close(num(&rows[&by[&'i']], "Style"), 6.0, "underline over italic");
+    close(num(&rows[&by[&'i']], "Style"), 38.0, "underline over italic");
     close(num(&rows[&by[&'j']], "Strikethru"), 1.0, "strike");
     assert!(!rows[&0].contains_key("Pos"), "a row that is not raised has no Pos");
 }
@@ -369,7 +369,7 @@ fn a_text_row_past_the_first_holds_every_cell_the_root_states_for_its_section() 
     let paragraph = rows(&shape, "Paragraph");
     close(num(&paragraph[&1], "HorzAlign"), 0.0, "row 1: left");
     close(num(&paragraph[&2], "HorzAlign"), 2.0, "row 2: right");
-    close(num(&rows(&shape, "Character")[&1], "Style"), 1.0, "bold");
+    close(num(&rows(&shape, "Character")[&1], "Style"), 17.0, "bold");
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------ S-R40: the direction of a label
@@ -512,8 +512,8 @@ fn an_html_label_of_line_breaks_alone_is_those_breaks_and_one_empty_line_is_no_t
     // Empty paragraphs, with the line feeds between them (as DiaCraft writes them, S-W4), and breaks inside one (S-R25).
     let empty = "&lt;div&gt;&lt;br&gt;&lt;/div&gt;";
     let soft = |breaks: usize| LINE_BREAK.to_string().repeat(breaks);
-    assert_eq!(read_text("html=1;", &empty.repeat(3)), "\n\n");
-    assert_eq!(read_text("html=1;", &empty.repeat(2)), "\n");
+    assert_eq!(read_text("html=1;", &empty.repeat(3)), "\n\n\n");
+    assert_eq!(read_text("html=1;", &empty.repeat(2)), "\n\n");
     assert_eq!(read_text("html=1;", "&lt;div&gt;&lt;br&gt;&lt;br&gt;&lt;/div&gt;"), soft(1));
     assert_eq!(read_text("html=1;", "&lt;br&gt;&lt;br&gt;&lt;br&gt;"), soft(2));
     // One empty line shows nothing, as an empty value does.
@@ -680,7 +680,7 @@ fn a_connectors_own_label_goes_through_the_same_writer_and_keeps_the_block_the_c
     assert_eq!(parts(&c), [chars("Own")]);
     let r0 = &rows(&c, "Character")[&0];
     close(num(r0, "Size"), 0.14, "the connector's own style: 14 px");
-    close(num(r0, "Style"), 1.0, "bold");
+    close(num(r0, "Style"), 17.0, "bold");
     let s = S(&c);
     close(s.n("TxtPinX"), 1.0, "the label's place is the connector's: the middle of the way");
     close(s.n("TxtPinY"), 0.08, "8 px to the left of the way");
@@ -792,6 +792,20 @@ fn m_data_r6_tags_are_one_prop_row_holding_the_tags_as_written() {
         rows.iter().any(|(n, l, v)| n != "drawio_tags" && l == "drawio_tags" && v == "mine"),
         "the property is kept under a name that is free: {rows:?}"
     );
+}
+
+#[test]
+fn m_data_r2_a_page_root_wrappers_tags_are_the_page_sheets_drawio_tags_row() {
+    let root = r#"<UserObject label="" tags="draft review" Owner="Ann" id="0"><mxCell/></UserObject>"#;
+    let xml = format!(
+        "<mxfile><diagram id=\"p\" name=\"P\"><mxGraphModel pageWidth=\"850\" pageHeight=\"1100\"><root>{root}<mxCell id=\"1\" parent=\"0\"/></root></mxGraphModel></diagram></mxfile>"
+    );
+    let read = read_xml(&xml);
+    let page = read.doc.pages.get(0).unwrap();
+    let rows = data_of(&page.sheet);
+    assert!(rows.iter().any(|(name, label, value)| name == "drawio_tags" && label == "tags" && value == "draft review"), "{rows:?}");
+    assert!(rows.iter().any(|(name, label, value)| name == "Owner" && label == "Owner" && value == "Ann"), "{rows:?}");
+    assert!(rows.iter().all(|(name, ..)| name != "tags"), "{rows:?}");
 }
 
 #[test]

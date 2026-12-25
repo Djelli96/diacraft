@@ -32,7 +32,7 @@ fn the_cap_is_the_stores() {
     assert_eq!(usize::try_from(MOST_RECENT_COUNT).unwrap(), MAX_RECENT);
 }
 
-/// The rows in the owner's order, with the dividers, and Remove from Favorites in the place of Add on a favourite.
+/// The rows in order, with the dividers, and Remove from Favorites in the place of Add on a favourite.
 #[test]
 fn the_menu_has_the_rulings_rows_in_order() {
     let labels = |favorite| {

@@ -1,10 +1,10 @@
 //! An edit of a shape's text keeps the ODF data the text holds for its paragraphs (`Text.ext`).
 //!
 //! The data is **the file's paragraphs, in the file's order**: what each `text:p` named, held beside the characters it had (`OdfParagraph`). An edit of one
-//! paragraph, or a newline typed before another, leaves that list as the file made it, since the splice writer keeps an untouched paragraph's style and bytes
-//! (the native design §3.3), and matches the file's paragraphs to the text's by content when it saves
-//! (`crates/odg/src/write/runs.rs`, `plan`: a test of the `odg` crate holds that). Each of the three edits of a text carries the slot forward: before this fix each
-//! built `Text { parts, ..Default::default() }` and every held style was gone at the first keystroke.
+//! paragraph, or a newline typed before another, leaves that list as the file made it, since the splice writer keeps an untouched paragraph's style and bytes,
+//! and matches the file's paragraphs to the text's by content when it saves
+//! (`crates/odg/src/write/paragraphs/runs.rs`, `plan`: a test of the `odg` crate holds that). Each of the three edits of a text carries the slot
+//! forward: no edit builds `Text { parts, ..Default::default() }`, which would lose every held style at the first keystroke.
 
 use std::sync::Arc;
 
@@ -91,7 +91,7 @@ fn bold_on_the_second_paragraph_leaves_the_first_paragraphs_held_style() {
     assert_eq!(format_text(&mut doc, 1, &[1], Some((4, 7)), &bold).unwrap(), 1);
     // The run was split by the format (`two` is a run of its own, row 1, and bold), so the text changed; the file's paragraphs are as the file made them.
     assert_eq!(words(&doc), ["cp0", "\"one\\n\"", "cp1", "\"two\""]);
-    assert_eq!(style_of_run(&doc, 1).as_deref(), Some("1"), "the format took effect");
+    assert_eq!(style_of_run(&doc, 1).as_deref(), Some("17"), "the format took effect");
     assert_eq!(chars_of(&doc), "one\ntwo");
     assert_eq!(ext_of(&doc), before, "the slot goes with the text");
     assert_eq!(names(&ext_of(&doc)), named(&["P1", "P2"]));
@@ -103,7 +103,7 @@ fn a_format_of_the_whole_text_keeps_the_slot_too() {
     let before = ext_of(&doc);
     let bold = TextFormat { bold: Some(true), ..TextFormat::default() };
     assert_eq!(format_text(&mut doc, 1, &[1], None, &bold).unwrap(), 1);
-    assert_eq!(style_of_run(&doc, 0).as_deref(), Some("1"), "the format took effect");
+    assert_eq!(style_of_run(&doc, 0).as_deref(), Some("17"), "the format took effect");
     assert_eq!(ext_of(&doc), before);
 }
 

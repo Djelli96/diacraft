@@ -11,10 +11,10 @@ use std::sync::Arc;
 use diacraft_doc::{CellAddr, Document, Lookup, Row, RowKey, Section, Shape, Text, TextPart};
 use diacraft_odg::{OriginalPackage, WriteOptions, write_with};
 
-use crate::drawing::Drawing;
-use crate::write_core::{custom, open, open_bytes, part};
-use crate::write_groups::cell;
-use crate::write_new::{push_shape, rectangle};
+use crate::support::drawing::Drawing;
+use crate::write::plan::write_core::{custom, open, open_bytes, part};
+use crate::write::shapes::write_groups::cell;
+use crate::write::shapes::write_new::{push_shape, rectangle};
 
 fn words(text: &str) -> Arc<Text> {
     Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(text))], ..Text::default() })
@@ -215,4 +215,17 @@ fn a_new_package_reads_back_the_roots_alignment() {
     let back = open_bytes(saved(&Document::new_blank()));
     assert_eq!(root_alignment(&Document::new_blank()), Some(1.0), "DiaCraft's own root centres");
     assert_eq!(root_alignment(&back.doc), Some(1.0), "and reads back centred from the file it wrote");
+}
+
+/// **Every paragraph that says no alignment is left-aligned, the second of a text as the first**: a paragraph whose own style says something else (a margin) has a row of
+/// its own, which states what it resolves to, the alignment the root is given among it. Without it the row reads the model's default, which centres the paragraph.
+#[test]
+fn a_second_paragraph_row_states_the_alignment_the_root_is_given() {
+    let margin = r#"<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:margin-left="1cm"/></style:style>"#;
+    let shape = r#"<draw:rect svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="2cm"><text:p>one</text:p><text:p text:style-name="P1">two</text:p></draw:rect>"#;
+    let (doc, _) = Drawing::a4().auto(margin).page(shape).read();
+    assert_eq!(root_alignment(&doc), Some(0.0));
+    let read = crate::support::drawing::shape(&doc, 0, 0);
+    let said = crate::support::drawing::row_cell(read, "Paragraph", None, 1, "HorzAlign").and_then(|c| c.value.as_ref()?.number());
+    assert_eq!(said, Some(0.0), "the alignment the second paragraph's row states");
 }

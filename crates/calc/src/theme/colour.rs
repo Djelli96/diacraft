@@ -7,36 +7,24 @@
 
 use diacraft_color::ColorTransform;
 
-use crate::value::Rgb;
+use crate::eval::values::value::Rgb;
+use crate::maths;
 
 /// A colour on channels from 0 to 1.
 type Chan = [f64; 3];
 
 fn to_linear(c: f64) -> f64 {
-    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    if c <= 0.04045 { c / 12.92 } else { maths::pow((c + 0.055) / 1.055, 2.4) }
 }
 
 fn from_linear(c: f64) -> f64 {
     let c = c.clamp(0.0, 1.0);
-    if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }
+    if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * maths::pow(c, 1.0 / 2.4) - 0.055 }
 }
 
 /// Hue (0 to 1), saturation and lightness of a colour, in real numbers.
-fn to_hsl([r, g, b]: Chan) -> (f64, f64, f64) {
-    let (top, low) = (r.max(g).max(b), r.min(g).min(b));
-    let l = (top + low) / 2.0;
-    let span = top - low;
-    if span <= 0.0 {
-        return (0.0, 0.0, l);
-    }
-    let s = if l <= 0.5 { span / (top + low) } else { span / (2.0 - top - low) };
-    let sector = if top == r {
-        (g - b) / span
-    } else if top == g {
-        2.0 + (b - r) / span
-    } else {
-        4.0 + (r - g) / span
-    };
+fn to_hsl(c: Chan) -> (f64, f64, f64) {
+    let (sector, s, l) = diacraft_color::hsl_sectors(c);
     let h = sector / 6.0;
     (if h < 0.0 { h + 1.0 } else { h }, s, l)
 }
@@ -109,6 +97,8 @@ fn step(c: Chan, alpha: &mut f64, m: ColorTransform) -> Chan {
     }
 }
 
+// Rounds the channel to 0..255.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the channel is rounded to 0..255")]
 fn byte(x: f64) -> u8 {
     if x.is_finite() { (x.clamp(0.0, 1.0) * 255.0).round() as u8 } else { 0 }
 }

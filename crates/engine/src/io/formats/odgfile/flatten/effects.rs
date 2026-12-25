@@ -1,17 +1,20 @@
 //! What the shapes of a drawing show of the cells an `.odg` extrusion is made from that they do not hold themselves: a bevel or a 3-D turn
-//! from a theme, a master or a style sheet. The writer reads the model's cells as they are, so the engine works them out as the renderer does ([`LookReader`]) and hands the answers over beside the
-//! drawing (`diacraft_odg::WriteOptions::shown_effects`). **Nothing goes into a shape**: it keeps following its theme, its master and its style sheet.
+//! from a theme, a master or a style sheet; and **the gradient each fill is** ([`gradient_shown`]). The writer reads the model's cells as they are, so the engine works them out as the renderer does
+//! ([`LookReader`]) and hands the answers over beside the drawing (`diacraft_odg::WriteOptions::shown_effects`). **Nothing goes into a shape**: it keeps following its theme, its master and its style.
 //!
-//! A shape that shows no bevel and no turn costs the three cells that say whether there is one. A deleted-member marker is skipped, as the writer skips it. Every shape visited and every cell read is a step of an allowance of its own.
+//! A shape that shows no bevel, no turn and no gradient costs the five cells that say whether there is one. A deleted-member marker is skipped, as the writer skips it. Every shape visited and every cell read is a step of an allowance of its own.
 //!
 //! **Each sheet is charged by what it holds** against the memory the save has left, as every other copy a save makes is: a cell that holds a text is copied whole for each shape,
 //! so a small file could ask for any amount.
 
-use std::collections::HashMap;
+mod gradient_shown;
+
 use std::mem::size_of;
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellAddr, Document, Owner, Reading, Shape, ShapeRef, ShapeType, Sheet, SheetRef, Value};
+use diacraft_odg::ShownLooks;
+use gradient_shown::gradient_shown;
 
 use super::{MAX_SHAPE_DEPTH, MAX_STEPS, Work};
 use crate::formatting::{LookReader, LookVal, lighting_angle, look_eval_ctx};
@@ -22,7 +25,8 @@ const MOST_STEPS: u64 = MAX_STEPS * 8;
 /// What a shape's place in the map costs besides its sheet: the entry, in a table that may be half empty.
 const ENTRY: u64 = 2 * size_of::<((u32, u32), Arc<Sheet>)>() as u64;
 
-/// What the shapes of `doc` show of the effect cells that they do not hold, by the `ID` of the page and of the shape. Every page, at every depth; a group, a line and a guide have no extrusion.
+/// What the shapes of `doc` show of the effect cells that they do not hold, and the gradients their fills are, by the `ID` of the page and of the shape. Every page, at every depth; a group, a line
+/// and a guide have no extrusion, and a group and a guide no fill of their own.
 /// `room` is the memory the sheets may take; the bytes they hold are given with them, for the caller to take from what is left.
 pub(crate) fn shown_effects(doc: &Document, room: u64) -> Result<(diacraft_odg::ShownEffects, u64), String> {
     let mut eval = look_eval_ctx();
@@ -31,12 +35,12 @@ pub(crate) fn shown_effects(doc: &Document, room: u64) -> Result<(diacraft_odg::
 
 /// [`shown_effects`] by a reader of the caller's, which holds no answer for the shapes when it ends.
 pub(crate) fn shown_by(look: &LookReader<'_, '_>, doc: &Document, room: u64) -> Result<(diacraft_odg::ShownEffects, u64), String> {
-    let starved = || "there is not enough memory to save the bevels the shapes take from their theme, master or style".to_owned();
-    let too_much = || "the bevels and 3-D turns the shapes take from their theme, master or style would hold more memory than a save may".to_owned();
+    let starved = || "there is not enough memory to save the bevels and the gradients the shapes show".to_owned();
+    let too_much = || "the bevels, 3-D turns and gradients the shapes show would hold more memory than a save may".to_owned();
     let mut work = Work::new(MOST_STEPS, room);
     // A deleted-member marker is no shape of the drawing: the writer takes it out before it writes and gives it no element, so it is skipped below and
     // the reader resolves no member for it.
-    let mut out = HashMap::new();
+    let mut out = ShownLooks::default();
     for page in &doc.pages {
         let mut stack: Vec<(ShapeRef, &Arc<Shape>)> = Vec::new();
         stack.try_reserve(page.shapes.len()).map_err(|_| starved())?;
@@ -58,15 +62,22 @@ pub(crate) fn shown_by(look: &LookReader<'_, '_>, doc: &Document, room: u64) -> 
                         stack.push((at.child(place), member));
                     }
                 }
-            } else if shape.kind != ShapeType::Guide && shape.sheet.cell("BeginX").is_none() {
-                let shown = shown_of(look, &SheetRef::Shape(at), shape, &mut work)?;
+            } else if shape.kind != ShapeType::Guide {
+                let at = SheetRef::Shape(at);
+                let shown = if shape.sheet.cell("BeginX").is_none() { shown_of(look, &at, shape, &mut work)? } else { None };
+                let gradient = gradient_shown(look, &at, &mut work)?;
                 // The reader keeps an answer for each cell that follows the theme, and none is asked again past its shape.
                 look.forget();
                 if let Some(shown) = shown {
                     let bytes = work.sizer.sheet(&shown).saturating_add(ENTRY);
                     work.charge(0, bytes).map_err(|_| too_much())?;
-                    out.try_reserve(1).map_err(|_| starved())?;
-                    out.insert((page.id, shape.id), Arc::new(shown));
+                    out.effects.try_reserve(1).map_err(|_| starved())?;
+                    out.effects.insert((page.id, shape.id), Arc::new(shown));
+                }
+                if let Some(gradient) = gradient {
+                    work.charge(0, gradient_shown::bytes(&gradient)).map_err(|_| too_much())?;
+                    out.gradients.try_reserve(1).map_err(|_| starved())?;
+                    out.gradients.insert((page.id, shape.id), gradient);
                 }
             }
         }

@@ -7,12 +7,13 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Row, Section, SectionKey, Text, TextPart, Value};
 
-use crate::drawing::Drawing;
-use crate::write_core::{custom, move_by, open, open_bytes, part, real, shape_mut};
-use crate::write_new::{push_shape, rectangle};
+use crate::support::drawing::Drawing;
+use crate::write::plan::write_core::{Open, custom, drawing_of, move_by, open, open_bytes, part, real, shape_mut};
+use crate::write::shapes::write_new::{push_shape, rectangle};
+use crate::write::text::write_runs::{id_of, row_cell, set_parts, set_row, shape, the_shape};
+
 const DARK: &str = "RGB(25,25,25)";
 const RED: &str = "RGB(200,30,30)";
-
 
 fn cell(formula: Option<&str>, value: &str) -> Cell {
     Cell::read(formula, Some(value), None, None, &mut 1_000)
@@ -81,7 +82,8 @@ fn a_section_added_to_a_shape_that_carries_no_tier_2_makes_its_own_style_carry_i
     }
     let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"));
     let after = part(&saved.bytes, "content.xml");
-    let style = style_of(&after, "s1");
+    // (The new name is what `draw:name` says.)
+    let style = style_of(&after, "Renamed");
     assert!(
         style.contains("diacraft:version=\"1\"") && style.contains(&format!("diacraft:id=\"{id}\"")) && style.contains("diacraft:s-Property="),
         "{style}"
@@ -214,9 +216,11 @@ fn rows_whose_words_another_program_changed_after_a_retext_are_stale() {
     for (words, another) in [("one and a half", "typed elsewhere, and longer than it was"), ("four", "5")] {
         let saved = retyped(&first, id, vec![chars(words)]);
         assert_eq!(words_and_colours(&saved).1, vec![Some(DARK.to_owned())], "{words}: the rows are the shape's after DiaCraft's retext");
-        let changed = crate::carry::repack(&saved, "content.xml", |xml| {
-            assert!(xml.contains(&format!(">{words}<")), "{xml}");
-            xml.replace(&format!(">{words}<"), &format!(">{another}<"))
+        // (What was typed after the word in its span begins with the element of a space.)
+        let written = format!(">{}<", words.replacen("one ", "one<text:s/>", 1));
+        let changed = crate::ext::carry::repack(&saved, "content.xml", |xml| {
+            assert!(xml.contains(&written), "{xml}");
+            xml.replace(&written, &format!(">{another}<"))
         });
         let (read, colours) = words_and_colours(&changed);
         assert_eq!(read, another, "the markup's words");
@@ -224,7 +228,7 @@ fn rows_whose_words_another_program_changed_after_a_retext_are_stale() {
     }
 }
 
-/// A group's own data is the document file's, keyed by the page and the group's name and number (writes it): a cell added to a group
+/// A group's own data is the document file's, keyed by the page and the group's name and number: a cell added to a group
 /// is carried in a `group` entry and read back with the group, a move of the group is written, the same file saved again is no edit, and a cell taken away takes the
 /// entry (and the file) away. A change to a group's **name** is not written: the entry is found by the name, so a rename is refused in words and never dropped.
 #[test]
@@ -242,7 +246,7 @@ fn a_change_to_the_cells_of_a_group_is_carried_by_the_document_file_and_a_rename
     let saved = real(&doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("a cell on a group was refused: {e}"));
     assert!(saved.edited);
     let file = part(&saved.bytes, "DiaCraft/document.xml");
-    assert!(file.contains(r#"<diacraft:group page="page1" name="Grp">"#) && file.contains("Comment"), "{file}");
+    assert!(file.contains(&format!(r#"<diacraft:group page="page1" name="Grp" id="{id}">"#)) && file.contains("Comment"), "{file}");
     let back = open_bytes(saved.bytes.clone());
     let read = back.doc.pages.get(0).unwrap().shapes.iter().find(|s| s.kind == diacraft_doc::ShapeType::Group).unwrap().clone();
     assert_eq!(read.sheet.cell("Comment").and_then(|c| c.value.as_ref().map(|v| v.text().to_owned())).as_deref(), Some("on a group"));
@@ -318,4 +322,279 @@ fn a_style_is_decoded_for_an_edit_only_when_it_holds_an_attribute_the_writer_own
     };
     assert_eq!(decodes(&on_style(r#"diacraft:version="1" diacraft:filled="1""#)), 0);
     assert_eq!(decodes(&on_style(&note_attrs(true, ""))), 1);
+}
+
+/// A style cell whose formula rides beside its attribute gives way to the value another program wrote in the attribute: the width of the line, the transparencies and where the text stands.
+#[test]
+fn a_width_a_transparency_and_a_text_position_set_in_libreoffice_win_over_the_carried_formulas() {
+    let carried = [
+        ("LineWeight", "Width*0.02", 0.04, "svg:stroke-width", "0.2in", 0.2),
+        ("FillForegndTrans", "30%", 0.3, "draw:opacity", "15%", 0.85),
+        ("LineColorTrans", "30%", 0.3, "svg:stroke-opacity", "15%", 0.85),
+        ("VerticalAlign", "IF(Width>1,0,2)", 0.0, "draw:textarea-vertical-align", "bottom", 2.0),
+    ];
+    let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
+    let id = o.index.next_id(0).unwrap();
+    let mut shape = rectangle(id, "R", (2.0, 3.0, 4.0, 2.0));
+    for (name, formula, value, ..) in carried {
+        Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new(name), Cell::with_formula(formula, Value::from_number(value)));
+    }
+    push_shape(&mut o.doc, shape);
+    let bytes = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}")).bytes;
+    let cell_of = |bytes: &[u8], name: &str| {
+        let o = open_bytes(bytes.to_vec());
+        o.doc.pages.get(0).unwrap().shapes.iter().find(|s| s.id == id).and_then(|s| s.sheet.cell(name).cloned())
+    };
+    let mut ignored = Vec::new();
+    for (name, formula, _, attribute, set, wanted) in carried {
+        let before = cell_of(&bytes, name).unwrap_or_else(|| panic!("{name} is read"));
+        assert_eq!(before.formula.text(), Some(formula), "{name}: the formula rides while the attribute is as it was saved");
+        let edit = |content: &[u8]| {
+            let content = std::str::from_utf8(content).unwrap();
+            let (start, rest) = content.split_once(&format!("{attribute}=\"")).unwrap_or_else(|| panic!("{attribute} is written"));
+            let (_, end) = rest.split_once('"').unwrap();
+            format!("{start}{attribute}=\"{set}\"{end}").into_bytes()
+        };
+        let entry = |name: &str, b: &[u8]| Some(if name == "content.xml" { edit(b) } else { b.to_vec() });
+        let changed = crate::ext::docfile::rebuild(&bytes, entry, str::to_owned);
+        let read = cell_of(&changed, name).and_then(|c| c.value.as_ref()?.number());
+        if !read.is_some_and(|n| (n - wanted).abs() < 1e-6) {
+            ignored.push(format!("{name}: {attribute}=\"{set}\" reads as {read:?}"));
+        }
+    }
+    assert!(ignored.is_empty(), "the edits of the other program are not read: {ignored:#?}");
+}
+
+/// The package with each attribute `name` of its content part set to `value`, or taken out for `None`.
+fn with_attribute(bytes: &[u8], name: &str, value: Option<&str>) -> Vec<u8> {
+    let edit = |content: &[u8]| {
+        let content = std::str::from_utf8(content).unwrap();
+        let marker = format!("{name}=\"");
+        let mut parts = content.split(&marker);
+        let mut out = parts.next().unwrap_or_default().to_owned();
+        let mut found = false;
+        for part in parts {
+            let (_, end) = part.split_once('"').unwrap_or_else(|| panic!("{name} is not closed"));
+            if let Some(value) = value {
+                out.push_str(&format!("{name}=\"{value}\""));
+            }
+            out.push_str(end);
+            found = true;
+        }
+        assert!(found, "{name} is written: {content}");
+        out.into_bytes()
+    };
+    let entry = |part: &str, b: &[u8]| Some(if part == "content.xml" { edit(b) } else { b.to_vec() });
+    crate::ext::docfile::rebuild(bytes, entry, str::to_owned)
+}
+
+/// A new rectangle with `cells` as formulas and their values, saved, and its id.
+fn saved_with_formulas(cells: &[(&str, &str, f64)]) -> (Vec<u8>, u32) {
+    let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
+    let id = o.index.next_id(0).unwrap();
+    let mut shape = rectangle(id, "R", (2.0, 3.0, 4.0, 2.0));
+    for (name, formula, value) in cells {
+        Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new(name), Cell::with_formula(formula, Value::from_number(*value)));
+    }
+    push_shape(&mut o.doc, shape);
+    (real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}")).bytes, id)
+}
+
+/// The cell `name` of shape `id` as the file reads: its formula and its number.
+fn read_as(bytes: &[u8], id: u32, name: &str) -> (Option<String>, Option<f64>) {
+    let o = open_bytes(bytes.to_vec());
+    let shape = o.doc.pages.get(0).unwrap().shapes.iter().find(|s| s.id == id).unwrap_or_else(|| panic!("no shape {id}"));
+    let cell = shape.sheet.cell(name);
+    (cell.and_then(|c| c.formula.text().map(str::to_owned)), cell.and_then(|c| c.value.as_ref()?.number()))
+}
+
+/// A margin's formula rides while the padding is as it was saved, and the padding another program set wins over it, each margin for itself.
+#[test]
+fn a_margin_set_in_libreoffice_wins_over_the_carried_formula() {
+    let carried = [("TopMargin", "Height*0.1", 0.2), ("LeftMargin", "Width*0.05", 0.2)];
+    let (bytes, id) = saved_with_formulas(&carried);
+    for (name, formula, value) in carried {
+        assert_eq!(read_as(&bytes, id, name), (Some(formula.to_owned()), Some(value)), "{name} as saved");
+    }
+    let changed = with_attribute(&bytes, "fo:padding-top", Some("0.5in"));
+    assert_eq!(read_as(&changed, id, "TopMargin"), (None, Some(0.5)));
+    assert_eq!(read_as(&changed, id, "LeftMargin"), (Some("Width*0.05".to_owned()), Some(0.2)), "the margin left alone");
+}
+
+/// LibreOffice writes a length to a thousandth of a centimetre and an opacity in whole percents: that rounding is no edit, and the formulas stay.
+#[test]
+fn a_width_a_transparency_and_a_margin_rounded_by_libreoffice_keep_the_carried_formulas() {
+    let carried = [
+        ("LineWeight", "Width*0.01003", 0.040_12),
+        ("FillForegndTrans", "30.4%", 0.304),
+        ("LineColorTrans", "29.6%", 0.296),
+        ("TopMargin", "Height*0.00617", 0.012_34),
+    ];
+    let (bytes, id) = saved_with_formulas(&carried);
+    let mut rounded = bytes;
+    for (attribute, value) in [("svg:stroke-width", "0.102cm"), ("draw:opacity", "70%"), ("svg:stroke-opacity", "70%"), ("fo:padding-top", "0.031cm")]
+    {
+        rounded = with_attribute(&rounded, attribute, Some(value));
+    }
+    for (name, formula, _) in carried {
+        assert_eq!(read_as(&rounded, id, name).0.as_deref(), Some(formula), "{name}");
+    }
+}
+
+/// A file with no fingerprint for these cells (as 0.2.8 wrote it) opens as the one that has them, and its carried formulas are applied whatever its
+/// attributes say, as before.
+#[test]
+fn a_file_with_no_fingerprint_for_a_width_a_transparency_or_a_margin_reads_as_before() {
+    let carried = [
+        ("LineWeight", "Width*0.02", 0.04),
+        ("FillForegndTrans", "30%", 0.3),
+        ("LineColorTrans", "30%", 0.3),
+        ("VerticalAlign", "IF(Width>1,0,2)", 0.0),
+        ("TopMargin", "Height*0.1", 0.2),
+    ];
+    let (bytes, id) = saved_with_formulas(&carried);
+    let mut old = bytes.clone();
+    for (name, ..) in carried {
+        old = with_attribute(&old, &format!("diacraft:fp-c-{name}"), None);
+    }
+    for (name, formula, value) in carried {
+        assert_eq!(read_as(&old, id, name), read_as(&bytes, id, name), "{name}: opens with no difference");
+        assert_eq!(read_as(&old, id, name), (Some(formula.to_owned()), Some(value)), "{name}");
+    }
+    let edited = with_attribute(&old, "svg:stroke-width", Some("0.2in"));
+    assert_eq!(read_as(&edited, id, "LineWeight"), (Some("Width*0.02".to_owned()), Some(0.04)), "no fingerprint judges it");
+}
+
+/// The line's transparency is read on steps of a half percent, and its fingerprint is of what the attribute says: a share between two steps keeps its formula.
+#[test]
+fn a_line_transparency_between_two_half_percents_keeps_its_formula() {
+    let (bytes, id) = saved_with_formulas(&[("LineColorTrans", "29.49%", 0.294_9)]);
+    assert_eq!(read_as(&bytes, id, "LineColorTrans"), (Some("29.49%".to_owned()), Some(0.294_9)));
+}
+
+/// A shape of the file given a name by a person: `Name` and `NameU` both, and the marks that say a person gave them, as `shape.rename` writes them. The element's
+/// `draw:name` is the new name, the file read again gives it, and nothing else of the shape changes.
+#[test]
+fn a_shape_of_the_file_renamed_by_a_person_is_saved_under_its_new_name() {
+    let o = open(&Drawing::a4().page(&custom("Box A", "1cm")));
+    let id = o.doc.pages.get(0).unwrap().shapes.get(0).unwrap().id;
+    let mut doc = o.doc.clone();
+    let shape = shape_mut(&mut doc, 0, id);
+    shape.name = Some(Arc::from("Box B"));
+    shape.name_u = Some(Arc::from("Box B"));
+    shape.raw.push("IsCustomName", "1");
+    shape.raw.push("IsCustomNameU", "1");
+    let saved = real(&doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("the save is refused: {e}"));
+    let content = part(&saved.bytes, "content.xml");
+    assert!(content.contains(r#"draw:name="Box B""#) && !content.contains("Box A"), "{content}");
+    let back = open_bytes(saved.bytes.clone());
+    assert_eq!(back.doc.pages.get(0).unwrap().shapes.get(0).unwrap().name.as_deref(), Some("Box B"));
+}
+
+/// The text `abcd` of the one shape, its rows set by `rows` and its parts made `parts`, saved into the file.
+fn formatted(parts: Vec<TextPart>, rows: fn(&mut Open)) -> diacraft_odg::Written {
+    let mut o = open(&Drawing::a4().page(&shape("x", "1cm", "<text:p>abcd</text:p>")));
+    rows(&mut o);
+    set_parts(&mut o, parts);
+    real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"))
+}
+
+/// The `Character` row 1 holds a colour by a formula, which no run's style says.
+fn blue_by_formula(o: &mut Open) {
+    set_row(o, "Character", 1, &[]);
+    let id = id_of(&o.doc);
+    let sheet = Arc::make_mut(&mut shape_mut(&mut o.doc, 0, id).sheet);
+    let section = sheet.sections.iter_mut().find(|s| s.name.as_str() == "Character").unwrap();
+    let row = Arc::make_mut(section).rows.iter_mut().find(|r| r.ix == Some(1)).unwrap();
+    Arc::make_mut(row).cells.insert(CellName::new("Color"), cell(Some("RGB(0,0,255)"), "#0000ff"));
+}
+
+/// The file with the words `cd` in a span of bold, as another program makes them: a style of its own and the span round them.
+fn made_bold_elsewhere(bytes: &[u8]) -> Vec<u8> {
+    crate::ext::carry::repack(bytes, "content.xml", |xml| {
+        assert!(xml.contains(">cd</") && xml.contains("</office:automatic-styles>"), "{xml}");
+        let style = r#"<style:style style:name="Elsewhere" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles>"#;
+        xml.replace("</office:automatic-styles>", style).replace(">cd</", r#"><text:span text:style-name="Elsewhere">cd</text:span></"#)
+    })
+}
+
+/// The number of the `Character` row the characters `words` of the shape's text are in.
+fn row_of(o: &Open, words: &str) -> u32 {
+    let mut row = 0;
+    for part in the_shape(&o.doc).text.iter().flat_map(|t| t.parts.iter()) {
+        match part {
+            TextPart::Cp(ix) => row = *ix,
+            TextPart::Chars(c) if c.contains(words) => break,
+            _ => {}
+        }
+    }
+    row
+}
+
+/// **Rows a save makes ride for the first time are fingerprinted**: a word another program makes bold afterwards is read bold, and the colour that a
+/// formula gave is the value the file says.
+#[test]
+fn a_word_made_bold_elsewhere_after_a_formula_coloured_it_is_read_bold() {
+    let saved = formatted(vec![TextPart::Cp(0), chars("ab"), TextPart::Cp(1), chars("cd")], blue_by_formula);
+    assert!(part(&saved.bytes, "content.xml").contains("diacraft:s-Character="), "the rows ride");
+    let back = open_bytes(made_bold_elsewhere(&saved.bytes));
+    let row = row_of(&back, "cd");
+    assert_eq!(row_cell(the_shape(&back.doc), "Character", row, "Style"), Some(1.0), "the word is bold");
+    let section = the_shape(&back.doc).sheet.sections.iter().find(|s| s.name.as_str() == "Character").unwrap();
+    let colour = section.rows.iter().find(|r| r.ix == Some(row)).and_then(|r| r.cells.get("Color")).unwrap();
+    assert_eq!(colour.formula.text(), None, "the formula is left out");
+    assert_eq!(colour.value.as_ref().map(|v| v.text().to_ascii_lowercase()).as_deref(), Some("#0000ff"));
+}
+
+/// The same for each of the other reasons a text's rows ride: a cell that no attribute gives back.
+#[test]
+fn a_word_made_bold_elsewhere_is_read_bold_whatever_made_the_rows_ride() {
+    type Case = (&'static str, Vec<TextPart>, fn(&mut Open));
+    let character = || vec![TextPart::Cp(0), chars("ab"), TextPart::Cp(1), chars("cd")];
+    let paragraph = || vec![TextPart::Pp(0), chars("ab\n"), TextPart::Pp(1), chars("cd")];
+    let cases: [Case; 5] = [
+        ("two strike-throughs", character(), |o| set_row(o, "Character", 1, &[("Strikethru", 1.0), ("DoubleStrikethrough", 1.0)])),
+        ("a size of 0", character(), |o| set_row(o, "Character", 1, &[("Size", 0.0)])),
+        ("a line spacing of 0", paragraph(), |o| set_row(o, "Paragraph", 1, &[("HorzAlign", 0.0), ("SpLine", 0.0)])),
+        ("a later paragraph with no alignment", paragraph(), |o| set_row(o, "Paragraph", 1, &[("IndLeft", 0.5)])),
+        ("a bullet's size beside no bullet", paragraph(), |o| {
+            set_row(o, "Paragraph", 1, &[("HorzAlign", 0.0), ("Bullet", 0.0), ("BulletFontSize", 0.5)]);
+        }),
+    ];
+    let mut not_bold = Vec::new();
+    for (why, parts, rows) in cases {
+        let saved = formatted(parts, rows);
+        let xml = part(&saved.bytes, "content.xml");
+        assert!(xml.contains("diacraft:s-Character=") || xml.contains("diacraft:s-Paragraph="), "{why}: the rows ride: {xml}");
+        let back = open_bytes(made_bold_elsewhere(&saved.bytes));
+        if row_cell(the_shape(&back.doc), "Character", row_of(&back, "cd"), "Style") != Some(1.0) {
+            not_bold.push(why);
+        }
+    }
+    assert_eq!(not_bold, Vec::<&str>::new());
+}
+
+/// **One second pass serves every shape of a save**, and a save that writes no words makes none.
+#[test]
+fn rows_that_first_ride_in_three_shapes_are_fingerprinted_by_one_second_pass() {
+    let mut o = open(&drawing_of(3));
+    let ids: Vec<u32> = o.doc.pages.get(0).unwrap().shapes.iter().map(|s| s.id).collect();
+    for &id in &ids {
+        let shape = shape_mut(&mut o.doc, 0, id);
+        let mut row = Row { ix: Some(0), ..Row::default() };
+        row.cells.insert(CellName::new("Color"), cell(Some(DARK), "#191919"));
+        let mut character = Section::new("Character", None);
+        character.rows.push(Arc::new(row));
+        let sheet = Arc::make_mut(&mut shape.sheet);
+        sheet.sections.retain(|s| s.name.as_str() != "Character");
+        sheet.sections.push(Arc::new(character));
+        shape.text = Some(Arc::new(Text { parts: vec![chars("abcd")], ..Default::default() }));
+    }
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"));
+    let stamps = |bytes: &[u8]| part(bytes, "content.xml").matches("diacraft:fp-format=").count();
+    assert_eq!((saved.work.format_reads, stamps(&saved.bytes)), (1, 3), "one read of the file made, for the three shapes");
+    let mut back = open_bytes(saved.bytes.clone());
+    move_by(&mut back.doc, 0, ids[0], 1.0, 0.5);
+    let moved = real(&back.doc, &saved.bytes, &back.index).unwrap_or_else(|e| panic!("not saved: {e}"));
+    assert_eq!((moved.work.format_reads, stamps(&moved.bytes)), (0, 3), "a save that writes no words makes no second pass");
 }

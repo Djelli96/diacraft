@@ -1,26 +1,20 @@
 //! The faces the engine's commits measure text in.
 //!
-//! A cell that calls `TEXTWIDTH` or `TEXTHEIGHT` (`TxtWidth`, `TxtHeight` of a master's text block) is worked out again when an edit changes
-//! what it reads, and the number it gets depends on the faces the text is laid out in. The renderer lays the same text out in the machine's
-//! faces, so a block sized in other faces would be drawn in letters of another width: a window shares the renderer's font database with the
-//! commits it makes ([`set_measure_fonts`]), and every commit of the engine takes its options from [`eval_options`].
-//!
-//! **Reading the machine's faces never holds up a first frame.** Scanning the font folders can take seconds on a cold disk (the scan stops at
-//! eight seconds), so an application starts it on a thread of its own at the top of `main` ([`start_system_fonts`]) and works on while it runs.
-//! What is shared is a [`SharedFonts`], the database or the scan that is finding it. A commit that measures text waits for the scan the first
-//! time it needs the faces, and so does an export; a commit that measures no text does not wait, and a window's workers take the database when
-//! they are first asked to draw. So nothing ever measures in the bundled faces once the window can show the machine's. A scan that panics falls
-//! back to the bundled faces, with a warning.
-//!
-//! With no database set (a library, a test) the commits measure in the bundled faces, which are the same on every machine, and an export or a
-//! print builds the machine's faces for itself as it always did. The setting is a process-wide value because the commits are made deep in the
-//! editing commands, which hold a document and not a window.
+//! A cell that calls `TEXTWIDTH` or `TEXTHEIGHT` (`TxtWidth`, `TxtHeight` of a master's text block) is worked out again when an edit changes what it
+//! reads, and its number depends on the faces the text is laid out in. The renderer lays the same text out in the machine's faces, so a window shares
+//! the renderer's font database with the commits it makes ([`set_measure_fonts`]), and every commit takes its options from `eval_options`. **Reading
+//! the machine's faces never holds up a first frame**: the scan of the font folders (it stops at eight seconds) runs on a thread of its own
+//! ([`scan_fonts_with`], a [`SharedFonts`]), and only a commit that measures text, or an export, waits for it, so nothing measures in the bundled
+//! faces once the window can show the machine's. With no database set (a library, a test) the commits measure in the bundled faces, the same on every
+//! machine, and an export or a print builds the machine's faces for itself ([`renderer_fonts`]).
 
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::thread::JoinHandle;
 
 use diacraft_calc::{EvalOptions, Fonts};
 use diacraft_fonts::FontDb;
+
+static MEASURE_FONTS: RwLock<Option<SharedFonts>> = RwLock::new(None);
 
 /// The faces text is set in: a database, or the scan on its thread that is finding it. A clone is another holder of the same faces, and every
 /// holder that asks gets the same `Arc<FontDb>`.
@@ -64,7 +58,6 @@ impl SharedFonts {
         Some(self.take(&mut scan))
     }
 
-
     /// How many holders there are (this one included).
     pub fn holders(&self) -> usize {
         Arc::strong_count(&self.0)
@@ -83,7 +76,6 @@ impl SharedFonts {
     }
 }
 
-static MEASURE_FONTS: RwLock<Option<SharedFonts>> = RwLock::new(None);
 impl std::fmt::Debug for SharedFonts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.0.ready.get() {
@@ -109,7 +101,6 @@ fn found(scan: impl FnOnce() -> FontDb) -> Arc<FontDb> {
     }
 }
 
-
 /// What is shared now, if anything.
 fn current() -> Option<SharedFonts> {
     // A lock a panic poisoned still holds a value that is a whole `Option`, so it is taken all the same.
@@ -123,7 +114,7 @@ fn share(fonts: Option<SharedFonts>) {
 /// Shares `fonts` with every commit of the engine from now on (`None` takes it back): the database the renderer draws text in.
 ///
 /// **An application sets it once, at its start, before it runs a command**, with the one database its renderers, its previews and its prints
-/// are given as well ([`start_system_fonts`] and [`use_system_fonts`] do this): a commit made before it is set measures in the bundled faces,
+/// are given as well ([`scan_fonts_with`] and [`use_system_fonts`] do this): a commit made before it is set measures in the bundled faces,
 /// and two databases would measure text in faces the other does not draw it in. **It is a setting of the process**, because the commits are
 /// made deep in the editing commands, which hold a document and not a window: tests that set it do not see each other's value under
 /// `cargo nextest`, which runs each in a process of its own, and may under a plain `cargo test`, which runs them on threads of one.
@@ -131,15 +122,10 @@ pub fn set_measure_fonts(fonts: Option<Arc<FontDb>>) {
     share(fonts.map(SharedFonts::ready));
 }
 
-/// Starts reading the machine's faces and the bundled ones on a thread of its own, **at once and without waiting**, and shares what it finds
-/// with every commit and every export of the engine; the application gives the same [`SharedFonts`] to what it draws with. For a window's
-/// start, the first thing in `main`: the first frame never waits for the scan. If the thread cannot be had, or the scan panics, the bundled
-/// faces are used and a warning is logged.
-pub fn start_system_fonts() -> SharedFonts {
-    scan_fonts_with(FontDb::system_and_bundled)
-}
-
-/// As [`start_system_fonts`], with `scan` for the work on the thread: for a test that holds the scan back, or has it fail.
+/// Starts `scan` (a window's start gives [`FontDb::system_and_bundled`]) on a thread of its own, **at once and without waiting**, and shares
+/// what it finds with every commit and every export of the engine; the application gives the same [`SharedFonts`] to what it draws with. The
+/// first thing in `main`: the first frame never waits for the scan. If the thread cannot be had, or the scan panics, the bundled faces are used
+/// and a warning is logged. A test gives a scan that it holds back, or that fails.
 pub fn scan_fonts_with(scan: impl FnOnce() -> FontDb + Send + 'static) -> SharedFonts {
     let spawned = std::thread::Builder::new().name("diacraft-fonts".into()).spawn(move || found(scan));
     let fonts = match spawned {
@@ -153,7 +139,7 @@ pub fn scan_fonts_with(scan: impl FnOnce() -> FontDb + Send + 'static) -> Shared
     fonts
 }
 
-/// Reads the machine's faces and the bundled ones, **on this thread**, and shares the database as [`start_system_fonts`] does. For a command
+/// Reads the machine's faces and the bundled ones, **on this thread**, and shares the database as [`scan_fonts_with`] does. For a command
 /// line that has nothing to show before it has them, before its first command.
 pub fn use_system_fonts() -> Arc<FontDb> {
     let fonts = found(FontDb::system_and_bundled);
@@ -169,7 +155,7 @@ pub fn use_bundled_fonts() -> Arc<FontDb> {
     fonts
 }
 
-/// The database set by [`set_measure_fonts`] or the scan [`start_system_fonts`] began, if any. **Waits** for a scan that is still going.
+/// The database set by [`set_measure_fonts`] or the scan [`scan_fonts_with`] began, if any. **Waits** for a scan that is still going.
 pub fn measure_fonts() -> Option<Arc<FontDb>> {
     current().map(|fonts| fonts.get())
 }
@@ -197,8 +183,10 @@ pub fn renderer_fonts() -> Arc<FontDb> {
     measure_fonts().unwrap_or_else(|| Arc::new(FontDb::system_and_bundled()))
 }
 
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[cfg(any(test, feature = "test-support"))]
+#[path = "../../../unit-tests/crates/engine/src/measure/probes.rs"]
+mod probes;
 
-}
+#[cfg(test)]
+#[path = "../../../unit-tests/crates/engine/src/measure/tests.rs"]
+mod tests;

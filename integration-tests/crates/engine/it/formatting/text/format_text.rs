@@ -12,7 +12,7 @@ use diacraft_doc::{Document, Owner, RowKey, SectionKey, TextPart};
 use diacraft_engine::formatting::{Align, Rgb, TextFormat, VAlign, format_text};
 use diacraft_testkit::build::{PageBuilder, ShapeBuilder};
 
-use crate::format::{fv, local};
+use crate::formatting::shape_cells::format::{fv, local};
 
 /// 12 points and 8 points in inches, as a file writes them.
 const TWELVE: &str = "0.1666666666666667";
@@ -89,7 +89,7 @@ fn a_range_at_the_end_of_a_run_splits_it_in_two_and_the_field_stays_with_the_las
     assert_eq!(format(&mut doc, Some((6, 11)), &bold()), 1);
     // `world` is run 1: a copy of run 0 (its 12 points), bold. The field has no characters after it and is the last run's.
     assert_eq!(words(&doc), ["cp0", "\"hello \"", "cp1", "\"world\"", "fld0=3"]);
-    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("1"));
+    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("17"));
     assert_eq!(value(&doc, "Character", 1, "Size").as_deref(), Some(TWELVE), "the new run has the size of the one it came from");
     assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("0"), "the first run is as it was");
 }
@@ -99,7 +99,7 @@ fn a_range_in_the_middle_of_a_run_makes_three_runs_and_the_last_is_a_copy_of_the
     let mut doc = doc_with(vec![TextPart::Cp(0), chars("hello world")]);
     format(&mut doc, Some((2, 8)), &TextFormat { italic: Some(true), size: Some(8.0), ..TextFormat::default() });
     assert_eq!(words(&doc), ["cp0", "\"he\"", "cp1", "\"llo wo\"", "cp2", "\"rld\""]);
-    assert_eq!(row(&doc, "Character", 1).get("Style").map(|c| c.1.as_str()), Some("2"));
+    assert_eq!(row(&doc, "Character", 1).get("Style").map(|c| c.1.as_str()), Some("34"));
     assert_eq!(value(&doc, "Character", 1, "Size").as_deref(), Some(EIGHT), "8 points in inches");
     // The run after the range is what the first was.
     assert_eq!(value(&doc, "Character", 2, "Size").as_deref(), Some(TWELVE));
@@ -112,13 +112,13 @@ fn a_range_that_is_a_whole_run_changes_its_row_and_adds_no_marker() {
     let mut doc = doc_with(vec![TextPart::Cp(0), chars("ab"), TextPart::Cp(1), chars("cd"), fld(0, "3")]);
     assert_eq!(format(&mut doc, Some((2, 4)), &bold()), 1);
     assert_eq!(words(&doc), ["cp0", "\"ab\"", "cp1", "\"cd\"", "fld0=3"]);
-    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("1"));
+    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("17"));
     assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("0"));
     // The whole text: row 0 only (there is one run, and it is in the range).
     let mut whole = doc_with(vec![TextPart::Cp(0), chars("ab")]);
     format(&mut whole, Some((0, 2)), &bold());
     assert_eq!(words(&whole), ["cp0", "\"ab\""]);
-    assert_eq!(value(&whole, "Character", 0, "Style").as_deref(), Some("1"));
+    assert_eq!(value(&whole, "Character", 0, "Style").as_deref(), Some("17"));
 }
 
 #[test]
@@ -129,8 +129,8 @@ fn a_range_across_two_runs_splits_both_and_the_tail_is_a_copy_of_the_second() {
     format(&mut doc, Some((1, 3)), &bold());
     // The rows are numbered in text order: the rows after the split moved down, with their cells.
     assert_eq!(words(&doc), ["cp0", "\"a\"", "cp1", "\"b\"", "cp2", "\"c\"", "cp3", "\"d\""]);
-    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("1"), "b: a copy of run 0, bold");
-    assert_eq!(value(&doc, "Character", 2, "Style").as_deref(), Some("3"), "c: run 1 was italic, now bold and italic");
+    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("17"), "b: a copy of run 0, bold");
+    assert_eq!(value(&doc, "Character", 2, "Style").as_deref(), Some("19"), "c: run 1 was italic, now bold and italic");
     assert_eq!(value(&doc, "Character", 3, "Style").as_deref(), Some("2"), "d: a copy of run 1, italic");
     assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("0"));
 }
@@ -139,7 +139,7 @@ fn a_range_across_two_runs_splits_both_and_the_tail_is_a_copy_of_the_second() {
 fn a_range_format_that_changes_nothing_cuts_nothing() {
     // Bold on a run that is bold: no row would change, so no marker is written, no row is made and no row is moved.
     let mut doc = doc_with(vec![TextPart::Cp(0), chars("hello world")]);
-    s_set(&mut doc, 0, "Style", "1");
+    s_set(&mut doc, 0, "Style", "17");
     let before = doc.clone();
     assert_eq!(format(&mut doc, Some((2, 5)), &bold()), 0);
     assert_eq!(doc, before);
@@ -153,7 +153,7 @@ fn rows_that_a_text_numbers_out_of_order_are_numbered_again_and_the_row_left_ove
     s_set(&mut doc, 3, "Size", EIGHT);
     format(&mut doc, Some((1, 2)), &bold());
     assert_eq!(words(&doc), ["cp0", "\"a\"", "cp1", "\"b\"", "cp2", "\"cd\""]);
-    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("1"));
+    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("17"));
     assert_eq!(value(&doc, "Character", 2, "Size").as_deref(), Some(EIGHT), "the cells of the run that was row 3");
     assert!(row(&doc, "Character", 3).is_empty(), "row 3 is gone");
 }
@@ -167,7 +167,7 @@ fn a_text_whose_first_marker_is_not_row_zero_keeps_its_numbers() {
     format(&mut doc, Some((1, 2)), &bold());
     // The new row takes the next free number, 4 (the range ends where `ab` does, so nothing is cut after it).
     assert_eq!(words(&doc), ["cp2", "\"a\"", "cp4", "\"b\"", "cp3", "\"cd\""]);
-    assert_eq!(value(&doc, "Character", 4, "Style").as_deref(), Some("1"));
+    assert_eq!(value(&doc, "Character", 4, "Style").as_deref(), Some("17"));
 }
 
 #[test]
@@ -213,7 +213,7 @@ fn rows_a_style_supplies_above_zero_are_not_moved_and_new_rows_take_the_next_fre
     format(&mut doc, Some((0, 1)), &bold());
     // `a` is run 0 in place, `b` is a new run, then the style's row 1 for `cd`.
     assert_eq!(words(&doc), ["cp0", "\"a\"", "cp2", "\"b\"", "cp1", "\"cd\""]);
-    assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("1"));
+    assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("17"));
     assert_eq!(value(&doc, "Character", 2, "Style").as_deref(), Some("0"), "a copy of the first run's row, which the style gives no Style");
     assert_eq!(value(&doc, "Character", 2, "Size").as_deref(), Some(TWELVE));
     assert_eq!(value(&doc, "Character", 1, "Size").as_deref(), Some(EIGHT), "row 1, which the style gave, is the shape's own too now");
@@ -231,7 +231,7 @@ fn rows_the_root_style_holds_above_zero_count_for_a_shape_with_no_style_link() {
         .build();
     format(&mut doc, Some((1, 2)), &bold());
     assert_eq!(words(&doc), ["cp0", "\"a\"", "cp2", "\"b\""]);
-    assert_eq!(value(&doc, "Character", 2, "Style").as_deref(), Some("1"));
+    assert_eq!(value(&doc, "Character", 2, "Style").as_deref(), Some("17"));
     assert_eq!(value(&doc, "Character", 2, "Size").as_deref(), Some(TWELVE), "a copy of the run's row, which is the root's row 0");
 }
 
@@ -244,7 +244,7 @@ fn markers_that_name_one_row_go_on_naming_one_row_when_the_rows_are_numbered_aga
     s_set(&mut doc, 1, "Size", EIGHT);
     format(&mut doc, Some((1, 2)), &bold());
     assert_eq!(words(&doc), ["cp0", "\"a\"", "cp1", "\"b\"", "cp2", "\"cd\"", "cp0", "\"ef\"", "cp2", "\"gh\""]);
-    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("1"), "b: the new run, a copy of row 0 and bold");
+    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("17"), "b: the new run, a copy of row 0 and bold");
     assert_eq!(value(&doc, "Character", 2, "Size").as_deref(), Some(EIGHT), "cd and gh: the cells of what was row 1");
     assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("0"), "a and ef: row 0, as it was");
     assert!(row(&doc, "Character", 3).is_empty(), "no row more than the three there are");
@@ -270,7 +270,7 @@ fn a_run_that_two_markers_name_is_not_changed_for_the_one_outside_the_range() {
     s_set(&mut doc, 1, "Size", EIGHT);
     format(&mut doc, Some((4, 6)), &bold());
     assert_eq!(words(&doc), ["cp0", "\"ab\"", "cp1", "\"cd\"", "cp2", "\"ef\""], "the last run has a row of its own");
-    assert_eq!(value(&doc, "Character", 2, "Style").as_deref(), Some("1"));
+    assert_eq!(value(&doc, "Character", 2, "Style").as_deref(), Some("17"));
     assert_eq!(value(&doc, "Character", 2, "Size").as_deref(), Some(TWELVE));
     assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("0"), "the first run did not turn bold");
 }
@@ -294,7 +294,7 @@ fn text_with_no_markers_gets_the_first_one_written_out() {
     format(&mut doc, Some((1, 3)), &bold());
     // Row 0 is the shape's own (here from the root style); `el` is the new run 1 and `lo` run 2.
     assert_eq!(words(&doc), ["cp0", "\"h\"", "cp1", "\"el\"", "cp2", "\"lo\""]);
-    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("1"));
+    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("17"));
     assert_eq!(value(&doc, "Character", 1, "Color").as_deref(), Some("0"), "the new run keeps what its row inherited from the style: the colour");
     assert_eq!(value(&doc, "Character", 2, "Color").as_deref(), Some("0"));
     assert_eq!(value(&doc, "Character", 2, "Style").as_deref(), Some("0"), "the last run holds the cell that was changed, as 0");
@@ -309,7 +309,7 @@ fn a_field_inside_the_range_is_formatted_with_it_and_kept_in_place() {
     let mut doc = doc_with(vec![TextPart::Cp(0), chars("ab"), fld(0, "7"), chars("cd")]);
     format(&mut doc, Some((1, 3)), &bold());
     assert_eq!(words(&doc), ["cp0", "\"a\"", "cp1", "\"b\"", "fld0=7", "\"c\"", "cp2", "\"d\""]);
-    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("1"));
+    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("17"));
 }
 
 #[test]
@@ -317,7 +317,7 @@ fn a_field_at_the_edge_of_the_range_stays_with_the_run_it_is_in() {
     let mut doc = doc_with(vec![TextPart::Cp(0), chars("ab"), fld(0, "7"), TextPart::Cp(1), chars("cd")]);
     format(&mut doc, Some((2, 4)), &bold());
     assert_eq!(words(&doc), ["cp0", "\"ab\"", "fld0=7", "cp1", "\"cd\""]);
-    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("1"));
+    assert_eq!(value(&doc, "Character", 1, "Style").as_deref(), Some("17"));
     assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("0"));
 }
 
@@ -419,7 +419,7 @@ fn the_character_cells_are_written_as_a_file_holds_them() {
     let r = row(&doc, "Character", 0);
     assert_eq!(r.get("Font"), Some(&(None, "Liberation Sans".to_owned())));
     assert!((r["Size"].1.parse::<f64>().unwrap() - 11.0 / 72.0).abs() < 1e-12, "{:?}", r["Size"]);
-    assert_eq!(r["Style"], (None, "7".to_owned()), "bold, italic and underline are bits 1, 2 and 4 of Style");
+    assert_eq!(r["Style"], (None, "55".to_owned()), "bold, italic and underline are bits 1, 2 and 4 of Style");
     assert_eq!(r["Strikethru"], (None, "1".to_owned()));
     assert_eq!(r["Color"], (Some("RGB(192,0,0)".to_owned()), "#c00000".to_owned()));
     // The font is in the table, once.
@@ -434,11 +434,11 @@ fn style_bits_are_set_and_cleared_one_at_a_time_and_the_others_are_kept() {
     s_set(&mut doc, 0, "Style", "17");
     // 17 is bold and the complex-script bold: setting italic keeps both.
     format(&mut doc, None, &TextFormat { italic: Some(true), ..TextFormat::default() });
-    assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("19"));
+    assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("51"));
     format(&mut doc, None, &TextFormat { bold: Some(false), ..TextFormat::default() });
-    assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("18"), "bold off clears bit 1 only");
+    assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("34"), "bold off clears both bold bits");
     format(&mut doc, None, &TextFormat { underline: Some(true), strike: Some(false), ..TextFormat::default() });
-    assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("22"));
+    assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("38"));
     assert_eq!(value(&doc, "Character", 0, "Strikethru"), None, "off where it is off already writes nothing");
 }
 
@@ -467,7 +467,7 @@ fn a_block_alignment_is_one_cell_of_the_shape() {
 fn text_formatting_reaches_a_shape_with_no_text_for_the_text_typed_next() {
     let mut doc = doc_of(ShapeBuilder::new(1));
     assert_eq!(format(&mut doc, None, &bold()), 1);
-    assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("1"));
+    assert_eq!(value(&doc, "Character", 0, "Style").as_deref(), Some("17"));
     assert_eq!(words(&doc), ["(no text)"]);
 }
 
@@ -490,6 +490,6 @@ fn the_members_of_a_group_are_formatted_and_not_the_group() {
     assert!(g.sheet.section(&SectionKey::new("Character", None)).is_none(), "the group holds nothing");
     for member in g.children.iter() {
         let sec = member.sheet.section(&SectionKey::new("Character", None)).unwrap();
-        assert_eq!(sec.row(&RowKey::Ix(0)).unwrap().cells.get("Style").map(|c| fv(c).1).as_deref(), Some("1"));
+        assert_eq!(sec.row(&RowKey::Ix(0)).unwrap().cells.get("Style").map(|c| fv(c).1).as_deref(), Some("17"));
     }
 }

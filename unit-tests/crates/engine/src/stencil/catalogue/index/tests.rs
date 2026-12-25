@@ -1,13 +1,12 @@
 //! The stencil index: the committed files are what the tables give, every lookup answers from the index as it answers from the tables, the index holds each fact a listing says,
 //! and text that is not the format is refused.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 
 use super::format::{self, Master, Stencil};
-use super::{records, write};
+use super::{packing, records, write};
 use crate::stencil::catalogue::{self, Catalogue, simple};
 use crate::stencil::family::FAMILIES;
 use crate::stencil::{
@@ -82,11 +81,11 @@ fn the_committed_index_is_what_the_tables_give() {
 fn a_record_reads_back_as_it_was_written() {
     for id in write::ids() {
         let record = write::record(id).unwrap();
-        let text = format::write(&record).unwrap();
+        let text = format::line::write(&record).unwrap();
         assert_eq!(format::parse(&text).unwrap(), record, "{id}");
     }
     let order = write::order_text().unwrap();
-    assert_eq!(format::parse_order(&order).unwrap(), write::ids());
+    assert_eq!(packing::parse_order(&order).unwrap(), write::ids());
 }
 
 #[test]
@@ -434,11 +433,11 @@ fn text_that_is_not_the_format_is_refused_in_words() {
         let refused = format::parse(&text);
         assert!(refused.as_ref().is_err_and(|why| !why.is_empty()), "{:?} is read: {refused:?}", text.chars().take(200).collect::<String>());
     }
-    assert!(format::parse_order("a\tb\n").is_err());
-    assert!(format::parse_order("<<<<<<< HEAD\n").is_err());
+    assert!(packing::parse_order("a\tb\n").is_err());
+    assert!(packing::parse_order("<<<<<<< HEAD\n").is_err());
     assert!(format::unpack("stencil\ta\n").is_err(), "a pack names each file");
-    assert!(format::unpack(&format::pack(&[("b".to_owned(), GOOD.to_owned())])).is_err(), "a file holds the stencil it is named for");
-    assert_eq!(format::unpack(&format::pack(&[("a".to_owned(), GOOD.to_owned())])).unwrap().len(), 1);
+    assert!(format::unpack(&packing::pack(&[("b".to_owned(), GOOD.to_owned())])).is_err(), "a file holds the stencil it is named for");
+    assert_eq!(format::unpack(&packing::pack(&[("a".to_owned(), GOOD.to_owned())])).unwrap().len(), 1);
     for bytes in [&b""[..], b"not deflate", &[0xff; 64]] {
         assert!(super::decode(bytes).is_none(), "{bytes:?}");
     }
@@ -467,7 +466,7 @@ fn the_masters_of_a_bundled_stencils_file_are_read_back_as_they_were_written() {
         words: vec!["two\nlines".to_owned(), "a\ttab and a = sign \\".to_owned()],
         ..bee
     });
-    let text = format::write(&stencil).unwrap();
+    let text = format::line::write(&stencil).unwrap();
     assert_eq!(format::parse(&text).unwrap(), stencil, "{text}");
     for line in [
         "entry",
@@ -519,7 +518,7 @@ fn what_the_hooks_read_of_a_master_is_read_back_as_it_was_written() {
         format::Says::Fields(vec![shown(0, "a:b", true), shown(7, "", false)]),
     ] {
         stencil.masters[0].says = Some(says);
-        let text = format::write(&stencil).unwrap();
+        let text = format::line::write(&stencil).unwrap();
         assert_eq!(format::parse(&text).unwrap(), stencil, "{text}");
     }
 }
@@ -529,11 +528,11 @@ fn a_writer_refuses_a_value_that_would_break_a_line() {
     let mut stencil = format::parse(GOOD).unwrap();
     for text in ["a\tb", "a\nb", "a\rb"] {
         stencil.title = text.to_owned();
-        assert!(format::write(&stencil).is_err(), "{text:?}");
+        assert!(format::line::write(&stencil).is_err(), "{text:?}");
     }
     stencil.title = "A".to_owned();
     stencil.masters[0].size = (f64::NAN, 1.0);
-    assert!(format::write(&stencil).is_err());
+    assert!(format::line::write(&stencil).is_err());
 }
 
 #[test]
@@ -541,11 +540,26 @@ fn an_alias_of_joined_words_is_written_with_the_words_apart_and_read_as_it_was()
     let mut stencil = format::parse(GOOD).unwrap();
     let alias = |key: &str| format::Alias { key: key.to_owned(), scope: None, searched: true };
     stencil.masters[0].aliases = vec![alias("NewWheelchair"), alias("two words"), alias("HTTPServer"), alias("aB")];
-    let text = format::write(&stencil).unwrap();
+    let text = format::line::write(&stencil).unwrap();
     for written in ["alias=New|Wheelchair", "alias=two words", "alias=HTTPServer", "alias=a|B"] {
         assert!(text.split(['\t', '\n']).any(|field| field == written), "{written}: {text}");
     }
     assert_eq!(format::parse(&text).unwrap().masters[0].aliases, stencil.masters[0].aliases);
     stencil.masters[0].aliases = vec![alias("a|b")];
-    assert!(format::write(&stencil).is_err(), "a `|` of the alias itself would be lost");
+    assert!(format::line::write(&stencil).is_err(), "a `|` of the alias itself would be lost");
+}
+
+/// The text of a stencil with one master, with `fields` after its required fields.
+fn master_with(fields: &str) -> String {
+    format!("stencil\ta\ttitle=A\tfolder=general\tshown=1\nmaster\ta.one\tOne\tid=9:1\tsize=1:1\t{fields}\n")
+}
+
+#[test]
+fn a_master_line_gives_each_field_and_word_once_and_refuses_a_second_with_its_line() {
+    for (fields, what) in [("words=one\twords=two", "words"), ("hidden\thidden", "hidden"), ("points=0,0\tpoints=0,0", "points")] {
+        let refused = format::parse(&master_with(fields));
+        assert!(refused.is_err(), "{fields} is read: {refused:?}");
+        let why = refused.err().unwrap_or_default();
+        assert_eq!(why, format!("line 2: `{what}` is given twice"), "{fields}");
+    }
 }

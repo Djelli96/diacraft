@@ -100,7 +100,7 @@ fn rounded_box() -> Path {
         .arc((wr, h(1.0)), (f(format!("Width-{cut}")), f(format!("Height-{cut}"))), E::N(1.0))
         .line(rx.clone(), h(1.0))
         .arc((Z, hr), (f(cut.clone()), f(format!("Height-{cut}"))), E::N(1.0))
-        .line(Z, ry.clone())
+        .line(Z, ry)
         .arc((rx.clone(), Z), (f(cut.clone()), f(cut)), E::N(1.0))
         .line(rx, Z)
 }

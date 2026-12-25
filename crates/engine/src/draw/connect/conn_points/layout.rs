@@ -1,3 +1,12 @@
+//! The arithmetic of a doubling and a halving: portions, places, generations, the rows after a halving, the formulas of a new point and the successor
+//! of a removed one (`docs/commands/draw.md`, "Connection points:
+//! double and halve"). Nothing here reads a document: the functions take numbers and give numbers or text, so each can be checked on its own.
+//!
+//! * Portions and places: [`new_places`] puts a point in the middle, by arc length, of every portion of an edge; [`doubling_adds`] counts them and
+//!   [`fits`] holds the sum to the cap.
+//! * Generations: [`next_generation`] for a doubling, and [`halving_picks`] for a halving, which never takes an original (generation 0).
+//! * Rows and formulas: [`close_gaps`] after a halving; [`blend`] gives a new point's formula over the ends of its edge, and [`share_text`] writes a
+//!   share as the masters do.
 
 use super::MAX_POINTS_PER_SHAPE;
 use crate::stencil::number_text;
@@ -51,6 +60,7 @@ impl EndAxis {
     }
 
     /// An end that is a number the row's constructor holds: a share of the box when `is_share`, else a plain length.
+    pub(crate) fn of_number(number: f64, is_share: bool, size: f64) -> EndAxis {
         if is_share {
             EndAxis { share: Some(number), plain: None, cell: None, value: number * size }
         } else {
@@ -136,7 +146,8 @@ pub fn close_gaps(removed: &[u32], ix: u32) -> Option<u32> {
     ix.checked_sub(u32::try_from(before).ok()?)
 }
 
-/// `k` rounded to the nine places a written share has.
+/// `k` rounded to the nine places a written share has. Not `diacraft_doc::round9`: a share read from a file's formula can be past 1e299, where that one keeps the
+/// number and this one gives 0, so that no formula is written with a number of 300 digits.
 pub fn rounded(k: f64) -> f64 {
     let r = (k * 1.0e9).round() / 1.0e9;
     if r.is_finite() { r } else { 0.0 }
@@ -196,6 +207,7 @@ pub fn blend(a: &EndAxis, b: &EndAxis, t: f64, of: &str, size: f64) -> Blended {
 
 /// The way out and the type of the points a doubling makes: the way out the edge's points all share (an edge with none, or whose ways differ, has none to take),
 /// and the type they share, else 0.
+pub(super) fn common_way_out(ways: &[(f64, f64)]) -> Option<(f64, f64)> {
     let first = *ways.first()?;
     ways.iter().all(|w| (w.0 - first.0).abs() <= TIE && (w.1 - first.1).abs() <= TIE).then_some(first)
 }
@@ -235,3 +247,5 @@ pub fn millimetres(inches: f64) -> String {
 }
 
 #[cfg(test)]
+#[path = "../../../../../../unit-tests/crates/engine/src/draw/connect/conn_points/layout/tests.rs"]
+mod tests;

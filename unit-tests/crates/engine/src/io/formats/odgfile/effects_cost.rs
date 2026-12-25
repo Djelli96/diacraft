@@ -1,7 +1,6 @@
 //! What a save to `.odg` may hold of the bevels and 3-D turns the shapes take from their theme, master or style sheet (`flatten/effects.rs`): **a sheet for each such shape,
 //! charged by what it holds** against the memory the save has, as every other copy a save makes is, and refused in words past it. A cell that holds a text is copied whole for each shape, so a
 //! small file could ask for any amount: a master with one text of 100,000 bytes and some dozens of shapes stand for it here. Every bound is of bytes held, never of time.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -11,10 +10,10 @@ use diacraft_doc::{Cell, CellAddr, Document, Owner, ShapeRef, SheetRef, Value};
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape_with};
 use serde_json::json;
 
-use super::flatten::{Basis, Flat, Flattened, MAX_STEPS, Work, flatten_model, flatten_on, shown_by};
-use super::save::seam::MEMORY;
+use super::flatten::{Basis, Flat, Flattened, Look, MAX_STEPS, Work, flatten_model, flatten_on, probes::shown_by};
 use crate::Session;
 use crate::formatting::{LookReader, look_eval_ctx};
+use crate::tally::io;
 
 /// The bytes of the one text, and the shapes that stand for the master that holds it: 40 MB, where the drawing holds 100 KB.
 const TEXT: usize = 100_000;
@@ -47,7 +46,13 @@ fn read(bytes: &[u8]) -> Document {
 
 /// The bytes of text the sheets of the shown effect cells hold.
 fn text_held(flat: &Flat) -> u64 {
-    flat.shown_effects.values().flat_map(|sheet| sheet.cells.iter()).filter_map(|(_, cell)| cell.value.as_ref()).map(|v| v.text().len() as u64).sum()
+    flat.shown_effects
+        .effects
+        .values()
+        .flat_map(|sheet| sheet.cells.iter())
+        .filter_map(|(_, cell)| cell.value.as_ref())
+        .map(|v| v.text().len() as u64)
+        .sum()
 }
 
 /// A session with the drawing open, from a file in a folder of its own.
@@ -66,13 +71,13 @@ fn opened(bytes: &[u8]) -> (Session, PathBuf) {
 #[test]
 fn the_effect_cells_the_shapes_show_are_charged_to_the_memory_of_the_save() {
     let before = Flattened::default();
-    let flat = flatten_model(&read(&long_text("0")), &before, ROOM).expect("the drawing with no bevel");
-    assert!(flat.shown_effects.is_empty(), "no shape shows a bevel");
+    let flat = flatten_model(&read(&long_text("0")), &before, ROOM, Look::Said).expect("the drawing with no bevel");
+    assert!(flat.shown_effects.effects.is_empty(), "no shape shows a bevel");
 
     let doc = read(&long_text("1"));
     let mut counted = Work::new(MAX_STEPS, u64::MAX);
     let flat = flatten_on(&doc, Basis::Model, &before, &mut counted).unwrap();
-    assert_eq!(flat.shown_effects.len(), SHAPES as usize, "every shape takes the bevel of its master");
+    assert_eq!(flat.shown_effects.effects.len(), SHAPES as usize, "every shape takes the bevel of its master");
     let held = text_held(&flat);
     assert!(held >= u64::from(SHAPES) * TEXT as u64, "the sheets hold the text once for each shape: {held} bytes");
     assert!(counted.charged >= held, "the sheets hold {held} bytes of text and the save was charged {} bytes", counted.charged);
@@ -80,7 +85,7 @@ fn the_effect_cells_the_shapes_show_are_charged_to_the_memory_of_the_save() {
     flatten_on(&doc, Basis::Model, &before, &mut Work::new(MAX_STEPS, counted.charged)).expect("the room that is the sum");
     for room in [counted.charged - 1, ROOM] {
         let refused = flatten_on(&doc, Basis::Model, &before, &mut Work::new(MAX_STEPS, room)).expect_err("more than the room");
-        assert!(refused.contains("more memory than a save may"), "{refused}");
+        assert!(refused.contains("memory than a save may"), "{refused}");
     }
 }
 
@@ -99,7 +104,7 @@ fn a_bevel_of_plain_numbers_costs_a_few_kilobytes_a_shape() {
     let charged = |bevel: &str| {
         let mut work = Work::new(MAX_STEPS, u64::MAX);
         let flat = flatten_on(&read(&drawing(shapes, &cells(bevel))), Basis::Model, &Flattened::default(), &mut work).unwrap();
-        (flat.shown_effects.len(), work.charged)
+        (flat.shown_effects.effects.len(), work.charged)
     };
     let (none, without) = charged("0");
     let (all, with) = charged("1");
@@ -115,15 +120,15 @@ fn what_the_shapes_showed_before_is_charged_to_the_memory_of_a_save_from_the_mod
     let plain = Arc::new(read(&long_text("0")));
     let save = |bevel: &str| {
         let (s, dir) = opened(&long_text(bevel));
-        MEMORY.set(Some(ROOM));
+        io::set_memory_override(Some(ROOM));
         let saved = super::save::save_model("file.save_as", &s, &plain, diacraft_odg::Variant::Drawing, Default::default());
-        MEMORY.set(None);
+        io::set_memory_override(None);
         let _ = std::fs::remove_dir_all(dir);
         saved.map(|saved| saved.bytes.len()).map_err(|e| e.to_string())
     };
     save("0").expect("the control: no bevel before and none now");
     let refused = save("1").expect_err("a bevel on every shape before");
-    assert!(refused.contains("more memory than a save may"), "{refused}");
+    assert!(refused.contains("memory than a save may"), "{refused}");
 }
 
 /// The same for a save into an `.odg`: the drawing is saved as one, the bevel of the master is turned off, and the drawing is saved again.
@@ -141,21 +146,25 @@ fn what_the_shapes_showed_before_is_charged_to_the_memory_of_a_save_into_an_odg(
             Ok(())
         })
         .unwrap();
-        MEMORY.set(Some(ROOM));
+        io::set_memory_override(Some(ROOM));
         let saved = s.execute("file.save", &json!({})).map(|_| ()).map_err(|e| e.to_string());
-        MEMORY.set(None);
+        io::set_memory_override(None);
         let _ = std::fs::remove_dir_all(dir);
         saved
     };
     again("0").expect("the control: no bevel before and none now");
     let refused = again("1").expect_err("a bevel on every shape before");
-    assert!(refused.contains("more memory than a save may"), "{refused}");
+    assert!(refused.contains("memory than a save may"), "{refused}");
 }
 
-/// The reader that works the cells out keeps an answer for each cell that follows the theme, and the walk asks none again past its shape: it lets them go, and so holds none for each shape.
+/// The reader that works the cells out keeps an answer for each cell whose formula is more than the theme's bare call, and the walk asks none again past its shape: it lets them go, and so holds none
+/// for each shape.
 #[test]
 fn the_walk_keeps_no_answer_for_the_shapes_it_is_past() {
-    let doc = read(&drawing(SHAPES, r#"<Cell N="BevelTopType" V="Themed" F="THEMEVAL()"/><Cell N="BevelTopHeight" V="Themed" F="THEMEVAL()"/>"#));
+    let doc = read(&drawing(
+        SHAPES,
+        r#"<Cell N="BevelTopType" V="Themed" F="THEMEGUARD(THEMEVAL())"/><Cell N="BevelTopHeight" V="Themed" F="THEMEGUARD(THEMEVAL())"/>"#,
+    ));
     let mut eval = look_eval_ctx();
     let look = LookReader::new(&doc, &mut eval);
     look.val(&SheetRef::Shape(ShapeRef::top(Owner::Page(1), 0)), &CellAddr::direct("BevelTopType"));

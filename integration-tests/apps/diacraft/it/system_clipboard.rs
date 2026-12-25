@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use diacraft_clipboard::{Backend, Capabilities, ClipboardError, Format, Item, Persistence, Service, Written};
+use diacraft_clipboard::{Backend, Capabilities, ClipboardError, Format, Item, Service, Written};
 use diacraft_desktop::system_clipboard::Desktop;
 use diacraft_engine::Session;
 use diacraft_engine::doc::{Owner, Resolver, TextPart};
@@ -33,16 +33,17 @@ struct Platform {
     hold_read: Option<mpsc::Receiver<()>>,
 }
 
+struct Client(u32, Shared);
+
 type Shared = Arc<Mutex<Platform>>;
 
-struct Client(u32, Shared);
 // ---- two windows through the adapter and the service ------------------------------------------------------------------------------------------
 
 type Window = Harness<'static, DiacraftApp>;
 
 impl Backend for Client {
     fn capabilities(&self) -> Capabilities {
-        Capabilities { name: "test", late_render: false, persistence: Persistence::WhileRunning }
+        Capabilities { name: "test" }
     }
 
     fn write(&mut self, mut item: Item, deadline: Instant) -> Result<Written, ClipboardError> {
@@ -166,7 +167,6 @@ fn a_read_answers_what_the_system_holds() {
     assert_eq!(answer(one.read_shapes(true, wake()).unwrap()), ShapesOffer::Own);
     assert_eq!(answer(two.read_shapes(true, wake()).unwrap()), ShapesOffer::Shapes(b"s".to_vec()));
 }
-
 
 fn window(session: Session, id: u32, platform: &Shared) -> Window {
     let app = DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()).with_system_clipboard(Box::new(desktop(id, platform)));

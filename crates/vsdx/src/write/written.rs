@@ -1,3 +1,12 @@
+//! The result of a save.
+
+use std::fmt;
+
+use diacraft_doc::Document;
+
+use super::Carried;
+use crate::report::ReadReport;
+
 /// The result of a save.
 pub struct Written {
     /// The package.
@@ -14,6 +23,7 @@ pub struct Written {
     pub removed: Vec<String>,
     /// How many parts are the original's, byte for byte.
     pub kept: usize,
+    /// The parts of the macro project that were left out at the caller's choice ([`WriteOptions::drop_macros`](crate::write::WriteOptions::drop_macros)): names, with the slash. Empty
     /// when nothing was dropped.
     pub macros_dropped: Vec<String>,
     /// What the file carries of the other format's data (the save note says it).
@@ -25,9 +35,9 @@ pub struct Written {
     pub natively: Vec<std::sync::Arc<str>>,
     /// The file that was read holds a data list DiaCraft could not read, and this save left it out of the file it made. A caller that saves over that file refuses the save.
     pub unread_data_left_out: bool,
-    /// **The drawing a save into a file wrote, where the writer gave it forms of its own**: the caller's with the page names the program that opens the file keeps, the language cells as
-    /// the files hold them and the unit of a text cell. It is what a check of the file compares the file with. `None` when the writer wrote the drawing as it was given,
-    /// and for a file written from the model alone, whose caller asks for these forms before it writes.
+    /// **The drawing a save wrote, where the writer gave it forms of its own**: the caller's with the masters' shapes numbered from 5 where they were numbered under 4 and, for a save into
+    /// a file, the page names the program that opens the file keeps, the language cells as the files hold them and the unit of a text cell. It is what a check of the file compares the
+    /// file with. `None` when the writer wrote the drawing as it was given (a file written from the model alone has a caller that asks for the other forms before it writes).
     pub as_written: Option<Document>,
 }
 
@@ -46,4 +56,3 @@ impl fmt::Debug for Written {
             .finish()
     }
 }
-

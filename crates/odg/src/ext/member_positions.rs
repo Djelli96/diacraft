@@ -1,6 +1,6 @@
 //! Optional evidence for a position controlled by a formula on a group member. Values are the positions the emitted
 //! native markup gave, in inches from the lower-left corner of the box the reader reconstructed for the immediate group.
-use diacraft_doc::{Cells, FormulaSlot};
+use diacraft_doc::{Cell, Cells, FormulaSlot, Value};
 
 pub(crate) const ATTR: &str = "member-positions";
 pub(crate) const AXES: [&str; 6] = ["PinX", "PinY", "BeginX", "BeginY", "EndX", "EndY"];
@@ -70,6 +70,13 @@ pub(crate) fn controlled(cells: &Cells, axis: &str) -> bool {
 
 pub(crate) fn any_formula(cells: &Cells) -> bool {
     AXES.into_iter().any(|axis| controlled(cells, axis))
+}
+
+/// Whether `read`, a place that a read measured from the corner of a group, stands for the place `written`: a number under the same formula, **whatever the number is**. The corner is that of the
+/// boxes in the markup, whose lengths are on a grid, and the box of a path with two ends is larger than its frame. The caller's check of the file made names each place that is another.
+pub(crate) fn measured_alike(written: &Cell, read: &Cell) -> bool {
+    let place = |cell: &Cell| cell.value.as_ref().and_then(Value::number).is_some_and(f64::is_finite);
+    place(written) && place(read) && written.formula.text() == read.formula.text() && written.error == read.error
 }
 
 /// Whether a measured coordinate moved farther than ODF's normal length rounding.

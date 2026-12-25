@@ -9,9 +9,10 @@ use diacraft_doc::{Cell, CellName, Row, Section, SectionKey, Shape, Value};
 use diacraft_odg::{Limits, read};
 use proptest::prelude::*;
 
-use crate::drawing::{Drawing, cm};
-use crate::write_core::{custom, open, open_bytes, part, real};
-use crate::write_new::{push_shape, rectangle};
+use crate::support::drawing::{Drawing, cm};
+use crate::write::plan::write_core::{custom, open, open_bytes, part, real};
+use crate::write::shapes::write_new::{push_shape, rectangle};
+use crate::write::shapes::write_units::in_centimetres;
 
 /// The points a whole ellipse is sampled at: the chord of a step is within 2E-3 inches (`EPS`) of an ellipse of up to 1.6 inches across. An arc is sampled by the angle it turns.
 const SAMPLES: u32 = 192;
@@ -57,7 +58,6 @@ struct Random {
 struct Ink {
     strokes: Vec<Vec<(f64, f64)>>,
     rings: Vec<Vec<(f64, f64)>>,
-}
 }
 
 impl Frame {
@@ -125,7 +125,7 @@ impl Frame {
 
     /// A rectangle of the model's size whose `Geometry` is `sections`.
     fn shape(&self, id: u32, sections: Vec<Arc<Section>>) -> Shape {
-        let mut shape = rectangle(id, "S", (2.0, 3.0, self.w * 2.54, self.h * 2.54));
+        let mut shape = in_centimetres(rectangle(id, "S", (2.0, 3.0, self.w * 2.54, self.h * 2.54)));
         let sheet = Arc::make_mut(&mut shape.sheet);
         sheet.sections.retain(|s| s.name.as_str() != "Geometry");
         for s in sections {
@@ -136,11 +136,13 @@ impl Frame {
 }
 
 fn cell(formula: Option<&str>, value: f64) -> Cell {
-    Cell::read(formula, Some(&value.to_string()), Some("IN"), None, &mut 1_000)
+    Cell::read(formula, Some(&value.to_string()), Some("CM"), None, &mut 1_000)
 }
 
 fn flag(on: bool) -> Cell {
     Cell::constant(Value::from_number(if on { 1.0 } else { 0.0 }).unwrap())
+}
+
 /// A frame of 4 by 2 centimetres, the size of the rectangle.
 fn frame() -> Frame {
     Frame { w: cm(4.0), h: cm(2.0) }
@@ -492,10 +494,10 @@ fn an_ellipse_row_with_axes_along_x_and_y_is_written_as_u() {
     assert_eq!(geometry(&turned.read)[0].rows.first().and_then(|r| r.row_type.as_deref()), Some("Ellipse"), "the row is carried");
 }
 
-/// A coordinate whose formula names another cell or a function is written as its value at the written size, and the rows are carried; one whose formula is the shape's own
-/// size and a length (`Width*0.5+0.25`) stays refused, as before (the equation of R33 is a later version's).
+/// A coordinate whose formula is no share of the size is written as its value at the written size, and the rows are carried: one that names another cell or a function, and one of the shape's own size
+/// and a length (`Width*0.5+0.25`; the equation of R33 is a later version's).
 #[test]
-fn a_coordinate_that_names_another_cell_is_written_as_its_value_and_one_that_is_an_equation_form_stays_refused() {
+fn a_coordinate_that_is_no_share_of_the_size_is_written_as_its_value() {
     let f = frame();
     let corner = |formula: &str, value: f64| {
         save(&|id| {
@@ -511,7 +513,7 @@ fn a_coordinate_that_names_another_cell_is_written_as_its_value_and_one_that_is_
     let both = corner("Width*0.5+Height*0.25", f.w * 0.5 + h * 0.25);
     assert!(both.path.starts_with("M 0 21600 L "), "{}", both.path);
     let affine = corner("Width*0.5+0.25", f.w * 0.5 + 0.25);
-    assert_eq!(affine.path, "M 0 0 L 21600 0 21600 21600 0 21600 Z N", "refused as before: {}", affine.content);
+    assert_eq!(affine.path, format!("M 0 21600 L {} 21600 N", ((0.5 + 0.25 / f.w) * 21600.0 * 1e6).round() / 1e6), "{}", affine.content);
 }
 
 // ---- hostile and random input ----------------------------------------------------------------------------------------------------------------------------
@@ -589,7 +591,6 @@ fn random_section(f: &Frame, ix: u32, r: &Random) -> Arc<Section> {
     }
     section(ix, &flags, rows)
 }
-
 
 fn arc_points(pen: (f64, f64), row: &Row) -> Vec<(f64, f64)> {
     let at = |a: &str, b: &str| (value(row.cells.get(a)), value(row.cells.get(b)));

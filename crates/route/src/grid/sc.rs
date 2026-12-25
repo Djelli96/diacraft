@@ -1,3 +1,13 @@
+//! One search's view of the scene at one clearance.
+
+use crate::buckets::{Leg, Obstacle, Obstacles, Wires};
+use crate::geom::{DIRS, Dir, EPS, Point, Rect};
+use crate::work::Work;
+use crate::{End, Overlap, Request, Separate};
+
+use super::Clean;
+use super::area_legs::AreaLegs;
+
 /// How an end leaves: by which way, how long its stub is, where the stub ends, and whether the first move out must go straight on (a stub of no length).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Leave {
@@ -41,6 +51,8 @@ pub(crate) struct Sc<'a> {
     pub trims: Vec<Trim>,
     /// A query was cut: a box or a leg may have been missed, so an edge asked about counted as blocked.
     pub cut: bool,
+    /// The wire legs round the attempt's area, which [`Sc::wire_cost`] asks.
+    pub near: AreaLegs,
     scratch: Vec<Obstacle>,
     legs: Vec<Leg>,
 }
@@ -62,6 +74,7 @@ impl<'a> Sc<'a> {
             exempt,
             trims: Vec::new(),
             cut: false,
+            near: AreaLegs::default(),
             scratch: Vec::new(),
             legs: Vec::new(),
         }
@@ -216,13 +229,14 @@ impl<'a> Sc<'a> {
 
     /// The cost of the wires along the straight run `a` to `b`: a crossing costs `cross` (a leg across ours, our line strictly inside its span, its line strictly inside our
     /// run; half of it where its line is at an end of our run, so that a route that goes straight through a wire at a vertex pays it once, in two halves, and one that turns
-    /// on a wire pays half, the same in every image of the scene) and each unit run closer than the spacing to a leg that is kept apart from costs `near`.
+    /// on a wire pays half, the same in every image of the scene) and each unit run closer than the spacing to a leg that is kept apart from costs `near`. The run lies
+    /// in the area [`Sc::near`] took the legs of.
     pub(crate) fn wire_cost(&mut self, a: Point, b: Point, work: &mut Work) -> Result<f64, Spent> {
         if self.wires.is_empty() {
             return Ok(0.0);
         }
         let window = Rect::of(a, b).grown(self.s.spacing.0, self.s.spacing.1);
-        if self.wires.legs_meeting(&window, work, &mut self.legs) {
+        if self.near.meeting(&window, work, &mut self.legs) {
             self.cut = true;
         }
         if work.is_spent() {
@@ -259,6 +273,7 @@ impl<'a> Sc<'a> {
         if way == flow.opposite() && along > EPS { c } else { 0.0 }
     }
 }
+
 /// Whether the straight run `a` to `b` goes into the inside of the box `g`.
 fn enters_open(a: Point, b: Point, g: &Rect) -> bool {
     let (x0, x1, y0, y1) = (a.x.min(b.x), a.x.max(b.x), a.y.min(b.y), a.y.max(b.y));
@@ -285,3 +300,6 @@ fn entry(at: Point, way: Dir, g: &Rect) -> f64 {
     }
 }
 
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/route/src/grid/sc/tests.rs"]
+mod tests;

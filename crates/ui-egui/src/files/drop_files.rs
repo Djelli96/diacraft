@@ -1,10 +1,10 @@
-//! A file dropped on the window or the browser page (the owner's ruling of 2026-12-05), and the control channel's
+//! A file dropped on the window or the browser page, and the control channel's
 //! `window.dropFiles`, which does what a drop does.
 //!
 //! **The bytes decide** (`diacraft_engine::drop_kind`): a file `file.open` opens as a drawing opens, with its unsaved-changes question; a picture `insert.picture` takes is placed on the page in view,
 //! selected, one undo step, and asks nothing; any other file is refused in `file.open`'s words. A drop on the browser page puts the picture's middle at the point it was let go, held to the page; a drop
 //! on the desktop gives the program no point, and the picture goes to the middle of the part of the page the window shows. Every picture of a drop of several files is placed, and a drawing among them
-//! opens in its turn. A drop with no drawing open is an open, as before.
+//! opens in its turn. A drop with no drawing open is an open.
 
 use std::path::{Path, PathBuf};
 
@@ -12,9 +12,10 @@ use diacraft_engine::{DropKind, EngineError, Result, drop_kind};
 use egui::{Context, Pos2, Rect};
 use serde_json::{Map, Value, json};
 
+use crate::answer::id_of;
 use crate::app::DiacraftApp;
 use crate::canvas::view::View;
-use crate::save::Then;
+use crate::files::save::Then;
 
 /// The most files one `window.dropFiles` takes, and one drop on the browser page.
 pub const MAX_DROP_FILES: usize = 8;
@@ -45,7 +46,7 @@ impl DiacraftApp {
         // The page is in view: the File view over it is put away.
         self.ui.backstage = None;
         let answer = self.insert_picture_at(path, centre)?;
-        let id = answer.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or_default();
+        let id = id_of(&answer, "id").unwrap_or_default();
         Ok((page, id))
     }
 
@@ -132,7 +133,7 @@ impl DiacraftApp {
 
 /// Where a drop puts a picture on a page of `size` paper inches that the drawing area `area` shows as `view`: the point under `at` (the window's logical pixels), held to the page, or, with no point,
 /// the middle of the part of the page shown. A number that is none gives the middle of the page.
-pub fn drop_place(view: &View, area: Rect, size: (f64, f64), at: Option<Pos2>) -> (f64, f64) {
+pub(crate) fn drop_place(view: &View, area: Rect, size: (f64, f64), at: Option<Pos2>) -> (f64, f64) {
     let held = |v: f64, most: f64| if v.is_finite() { v.clamp(0.0, most.max(0.0)) } else { most / 2.0 };
     match at {
         Some(at) => {
@@ -152,8 +153,9 @@ pub fn drop_place(view: &View, area: Rect, size: (f64, f64), at: Option<Pos2>) -
 }
 
 #[cfg(test)]
-mod tests {
-}
+#[path = "../../../../unit-tests/crates/ui-egui/src/files/drop_files/tests.rs"]
+mod tests;
 
 #[cfg(kani)]
+#[path = "../../../../kani-tests/crates/ui-egui/src/files/drop_files/kani_k23.rs"]
 mod kani_k23;

@@ -1,8 +1,8 @@
-//! Our own figures of the Transmission Paths masters, written from the words of each look in (M18) and the
+//! Our own figures of the Transmission Paths masters, written from the words of each look (M18) and the
 //! points it records (`facts.rs`). The same builders draw the classic file's masters, several of which are lines (one-dimensional): a figure is drawn about the middle of its
 //! box, which on a line is the line itself.
 
-use super::super::kit::{Cv, P};
+use super::super::kit::{Cv, P, line_frame};
 use super::super::parts;
 use crate::stencil::maths::SameMaths;
 
@@ -89,7 +89,7 @@ pub(in crate::stencil) fn line_concentrator(c: &mut Cv) {
 
 /// The broad band of a bus along the line from `a` to `b`, `half` to each side, and its open arrow end at `b`.
 fn band(c: &mut Cv, a: P, b: P, half: f64) {
-    let f = c.line_frame(a, b);
+    let f = line_frame(a, b);
     let head = half * 1.6;
     let s = f.half - head;
     c.fo(&f, &[(-f.half, -half), (s, -half), (s, -half * 1.8), (f.half, 0.0), (s, half * 1.8), (s, half), (-f.half, half)]);
@@ -106,8 +106,8 @@ pub(in crate::stencil) fn straight_bus(c: &mut Cv) {
 
 /// A bus band turning one right angle, from `a` to the corner to `b`, with the arrow end at `b`.
 fn elbow(c: &mut Cv, a: P, corner: P, b: P, half: f64) {
-    let f1 = c.line_frame(a, corner);
-    let f2 = c.line_frame(corner, b);
+    let f1 = line_frame(a, corner);
+    let f2 = line_frame(corner, b);
     let head = half * 1.6;
     let turn = if (f1.u.0 * f2.u.1 - f1.u.1 * f2.u.0) > 0.0 { 1.0 } else { -1.0 };
     let inner = turn;

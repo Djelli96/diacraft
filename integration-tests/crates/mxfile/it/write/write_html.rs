@@ -5,8 +5,8 @@ use diacraft_mxfile::write_file::{File, FileCell, FileLimits, Page, Wrapper, wri
 use diacraft_mxfile::write_html::{Align, Paragraph, Run, Script, html_label, placeholder_text};
 use diacraft_mxfile::{Limits, Read, read};
 
-use crate::mapping_vectors::shapes_model::only;
-use crate::text_vectors::text;
+use crate::model::mapping_vectors::shapes_model::only;
+use crate::model::text_vectors::text;
 
 fn run(text: &str) -> Run {
     Run { text: text.to_owned(), ..Run::default() }
@@ -78,7 +78,7 @@ fn v25_paragraphs_runs_two_spaces_a_line_break_and_an_empty_line() {
     assert!(shown.contains("a \u{a0}b"), "{shown:?}");
     assert!(shown.trim_end().ends_with('c') && shown.ends_with(['\n', '\u{2029}']), "an empty third paragraph: {shown:?}");
     let rows = character_rows(&shape);
-    assert!(rows.iter().any(|(style, _)| style == "1"), "a bold run: {rows:?}");
+    assert!(rows.iter().any(|(style, _)| style == "17"), "a bold run: {rows:?}");
     assert!(rows.iter().any(|(_, colour)| colour.eq_ignore_ascii_case("#FF0000")), "a red run: {rows:?}");
 }
 
@@ -128,6 +128,9 @@ fn s_w4_a_run_is_a_span_with_only_what_differs_then_b_i_u_s_and_sub_or_sup_insid
     let sup = Run { script: Script::Super, ..run("2") };
     let size = Run { size_px: Some(10.556), ..run("s") };
     assert_eq!(html_label(&[para(vec![run("x"), sup, size, run("")])]), r#"<div>x<sup>2</sup><span style="font-size:10.56px">s</span></div>"#);
+    // Letters below 1 px are those of a page that enlarges its drawing, where a hundredth of a px is much of them (W-R10).
+    let fine = Run { size_px: Some(0.222_222_2), ..run("s") };
+    assert_eq!(html_label(&[para(vec![fine])]), r#"<div><span style="font-size:0.22222px">s</span></div>"#);
 }
 
 #[test]
@@ -167,7 +170,7 @@ fn s_w4_a_text_that_ends_in_a_line_break_keeps_the_line() {
 
 #[test]
 fn s_w4_a_space_beside_a_line_break_is_kept_so_that_the_label_reopens_with_it() {
-    // The lead's ruling of 2026-12-04 on a gap of S-W4: HTML folds a space beside a `br` away.
+    // S-W4: HTML folds a space beside a `br` away.
     for runs in [vec![run("a \n b")], vec![run("a "), run("\n"), run(" b")]] {
         let value = html_label(&[para(runs)]);
         assert_eq!(value, "<div>a&nbsp;<br>&nbsp;b</div>");

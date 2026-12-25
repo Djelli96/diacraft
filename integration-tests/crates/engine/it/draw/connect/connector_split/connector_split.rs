@@ -1,6 +1,6 @@
 //! **A shape dropped or moved onto a connector splits it** (and its V4).
 //!
-//! The drawings are new blank drawings (their page writes `PageShapeSplit` 1, the owner's ruling of 2026-11-29) with two rectangles, A on the left and B on the right, joined by a
+//! The drawings are new blank drawings (their page writes `PageShapeSplit` 1) with two rectangles, A on the left and B on the right, joined by a
 //! connector from A to B that runs level between them; C is the shape dropped or moved onto it.
 
 use std::sync::Arc;
@@ -10,9 +10,10 @@ use diacraft_engine::Session;
 use diacraft_engine::draw::{EndGlue, connector_info};
 use serde_json::{Value, json};
 
-use crate::edit::{doc, id_of};
-use crate::edit_foreign::Dir;
-use crate::hyperlinks::edit_shape;
+use crate::draw::data::hyperlinks::edit_shape;
+use crate::draw::route::route_around::number_or_zero;
+use crate::draw::shapes::edit::{doc, id_of};
+use crate::draw::shapes::edit_foreign::Dir;
 use crate::{check_session, run};
 
 /// Where A and B go (inches): level with each other, six inches apart, so that the connector between them is one level leg at `Y`.
@@ -25,6 +26,7 @@ const MIDDLE: f64 = 5.0;
 /// Where C is let go and where the split leaves it, on the drawing.
 const V12: [((f64, f64), (f64, f64)); 4] =
     [((6.2398, 6.49), (6.2398, 6.5)), ((5.25, 6.49), (4.375, 6.5)), ((4.107, 6.49), (4.375, 6.5)), ((6.2398, 6.653), (6.2398, 6.5))];
+
 /// A new blank US drawing with A, B and the connector from A to B → (session, A, B, the connector).
 fn drawing() -> (Session, u32, u32, u32) {
     let mut s = Session::isolated();
@@ -205,7 +207,7 @@ fn own(sheet: &diacraft_doc::Sheet, name: &str) -> Option<f64> {
     sheet.cell(name).and_then(|c| c.value.as_ref()?.number())
 }
 
-/// The owner's ruling of 2026-11-30 (c): a built-in 2-D master holds `ShapeSplit` 1, a connector master and a connector DiaCraft makes hold `ShapeSplittable` 1, as the
+/// A built-in 2-D master holds `ShapeSplit` 1, a connector master and a connector DiaCraft makes hold `ShapeSplittable` 1, as the
 /// reference's masters do, so that a file DiaCraft saves splits elsewhere too; a VSDX save and reopen keeps them.
 #[test]
 fn built_in_masters_and_the_connectors_diacraft_makes_hold_the_split_cells_and_a_vsdx_save_keeps_them() {
@@ -290,7 +292,7 @@ fn arrive(s: &mut Session, (x, y): (f64, f64), moved_from: Option<f64>) -> Value
 }
 
 /// And the near case: C on the line, or a tenth or 0.24 of its shorter side off it, splits the connector: the first part ends at C's left side and the second
-/// begins at its right side, with the whole glue of census part 90 on A and B and with glue to their connection points (where C leaves gaps of 0.375 and 0.125 in).
+/// begins at its right side, with the whole glue on A and B and with glue to their connection points (where C leaves gaps of 0.375 and 0.125 in).
 #[test]
 fn v4_and_v5_a_shape_on_the_line_or_under_a_quarter_off_it_splits_it() {
     // Every case is tried before any is reported, so a failure names them all.
@@ -474,7 +476,7 @@ fn polyline_route(s: &mut Session, id: u32, from: (f64, f64), via: &[(f64, f64)]
     });
 }
 
-/// CodeRabbit s6-18 #19: a connector's path is every vertex of its rows, not the line from the begin to the end of a `PolylineTo` row. A shape dropped on that chord,
+/// A connector's path is every vertex of its rows, not the line from the begin to the end of a `PolylineTo` row. A shape dropped on that chord,
 /// away from the path, splits nothing; a shape dropped on the path splits it.
 #[test]
 fn a_polyline_route_is_split_on_its_path_and_not_on_the_chord_between_its_ends() {
@@ -488,7 +490,7 @@ fn a_polyline_route_is_split_on_its_path_and_not_on_the_chord_between_its_ends()
     assert_eq!(on_the_path["split"]["cut"], x, "the top of the path: {on_the_path}");
 }
 
-/// CodeRabbit s6-18 #14: a shape that names the connector in a formula of a `Geometry` row (not only in a cell of its own) is held by it and never splits it.
+/// A shape that names the connector in a formula of a `Geometry` row (not only in a cell of its own) is held by it and never splits it.
 #[test]
 fn a_shape_whose_geometry_row_names_the_connector_does_not_split_it() {
     let (mut s, a, b, x) = drawing();
@@ -537,7 +539,7 @@ fn stands_at(s: &Session, id: u32, want: (f64, f64)) -> bool {
     (at.0 - want.0).abs() < 1.0e-6 && (at.1 - want.1).abs() < 1.0e-6
 }
 
-/// The gesture of and the tests after it: C dropped with its middle at `at`, or dropped at the same x and `from` and moved to `at` → (C, the answer, the document and the undo
+/// The gesture the tests below make: C dropped with its middle at `at`, or dropped at the same x and `from` and moved to `at` → (C, the answer, the document and the undo
 /// steps before the gesture that split).
 fn gesture(s: &mut Session, at: (f64, f64), from: Option<f64>) -> (u32, Value, diacraft_doc::Document, usize) {
     let Some(from) = from else {
@@ -550,7 +552,6 @@ fn gesture(s: &mut Session, at: (f64, f64), from: Option<f64>) -> (u32, Value, d
     let answer = run(s, "shape.move", json!({ "ids": [c], "dx": 0.0, "dy": at.1 - from }));
     (c, answer, before, steps)
 }
-
 
 /// A split puts C's middle on the line, and keeps C where it was let go along it unless it is let go nearer A than its own length, then 0.375 in from A. Dropped or dragged
 /// onto the line, in the one undo step the gesture is.
@@ -718,4 +719,31 @@ fn a_path_with_bends_leaves_the_shape_where_it_was_let_go() {
     let (c, answer, ..) = gesture(&mut s, (4.0, 6.1), None);
     assert_eq!(answer["split"]["cut"], x, "the top of the path: {answer}");
     assert!(stands_at(&s, c, (4.0, 6.1)), "C stays: {:?}", pin(&s, c));
+}
+
+#[test]
+fn a_shape_dropped_on_a_leg_far_from_the_line_between_the_ends_splits_the_connector() {
+    let (mut s, a, b, x) = drawing();
+    run(&mut s, "connector.edit_path", json!({ "id": x, "leg": 0, "to": Y + 3.0 }));
+    let answer = run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 1, "x": MIDDLE, "y": Y + 3.0 }));
+    let c = id_of(&answer);
+    assert_eq!((ends(&s, x), ends(&s, added(&answer))), ((Some(a), Some(c)), (Some(c), Some(b))), "{answer}");
+}
+
+/// `LockBegin` and `LockEnd` hold an end against a move of the end itself, and not against a split.
+#[test]
+fn a_connector_with_a_protected_end_is_split_by_a_dropped_shape_and_both_halves_keep_the_protection() {
+    for locks in [json!({}), json!({ "begin": true, "end": true }), json!({ "end": true }), json!({ "begin": true })] {
+        let (mut s, a, b, x) = drawing();
+        if locks != json!({}) {
+            run(&mut s, "shape.protect", json!({ "ids": [x], "locks": locks }));
+        }
+        let held = |s: &Session, id: u32| ["LockBegin", "LockEnd"].map(|cell| number_or_zero(doc(s), id, cell));
+        let before = held(&s, x);
+        let answer = run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 1, "x": MIDDLE, "y": Y }));
+        let (c, y) = (id_of(&answer), added(&answer));
+        assert_eq!((ends(&s, x), ends(&s, y)), ((Some(a), Some(c)), (Some(c), Some(b))), "{locks} {answer}");
+        assert_eq!(connector_info(doc(&s), 1, x).end, Some(EndGlue::Whole { shape: c }), "{locks}");
+        assert_eq!((held(&s, x), held(&s, y)), (before, before), "{locks}");
+    }
 }

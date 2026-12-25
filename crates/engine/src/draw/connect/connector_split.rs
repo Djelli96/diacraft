@@ -1,45 +1,33 @@
-//! **A shape dropped or moved onto a connector splits it** (and its V4).
+//! A shape dropped or moved onto a connector splits it.
 //!
-//! * A 2-D shape C that lands on connector X, from A to B, splits it when the page, C and X each allow it: X keeps its begin and its glue there and ends at C,
-//!   and a second connector Y begins at C and ends where X ended, glued there just as X was (to the same connection point, or to the whole of the same shape). No connector from A
-//!   to B is left. Y is a copy of X (its master, its cells, its layers and its Shape Data) without X's own text, which stays on X. Both ends at C are glued to the whole of C,
-//!   whatever connection points C has, and X keeps its other cells. Before the cut, C is put on the line it landed on, and clear of A where it stands too near (`place.rs`);
-//!   the split moves and turns no other shape. It is in the caller's edit, so the drop or the move and the split are one undo step. The document is
-//!   changed only when the whole split works.
-//! * The three switches: the page's `PageShapeSplit`, C's `ShapeSplit` and X's
-//!   `ShapeSplittable` each read 1. **What an unheld cell reads** (DiaCraft's provisional rule, the lead's call of 2026-11-30, pending the owner's choice): `PageShapeSplit` by D4
-//!   (a page that holds none reads the root's, else 0); a `ShapeSplit` that no sheet on the way holds (the shape, its master, the root style) reads 1 for a 2-D shape; a
-//!   `ShapeSplittable` held nowhere reads 1 for a connector (a 1-D shape whose `ObjType` holds the routable flag and not "neither", or that carries DiaCraft's route marker) and 0
-//!   for any other 1-D shape. A cell held anywhere, 0 or 1, decides. A drawing from a file whose root holds 0 (every file of the census) splits only where its masters say 1.
-//!   DiaCraft has no setting of the application's for splitting, so these three are all it reads. **What DiaCraft writes** (the owner's ruling of 2026-11-30, as the reference's
-//!   masters hold them): every built-in 2-D master holds `ShapeSplit` 1 and every built-in connector master `ShapeSplittable` 1 (`stencil.rs`
-//!   `master_shape`; a figure drawn along a line, `Fixed1D`, holds neither), and a connector DiaCraft makes with no master holds its own `ShapeSplittable` 1 (`connectors.rs`
-//!   `connector_shape`), so a drawing DiaCraft saves splits wherever it is opened; an instance of a 1-D master holds none and reads its master's (`shapes.rs`). The rule for an unheld
-//!   cell stays for the shapes of drawings another program wrote.
-//! * Where it lands, ours: X's path on the page (every point its route draws, the vertices of a `PolylineTo` included, or the line from its begin to its end when the
-//!   route is no path of lines) passes within a quarter of the shorter side of C's box of the middle of that box, both of X's ends are outside C's box and off its sides (an end on a side would leave a part with no length), and C is not held by X (X is not glued to C, C's ends are not glued to X, and no
-//!   formula of C's sheet, of its sections and rows included, names X: a door that sits in a wall never splits it). C and X are shapes of the page, not members of a group; a one-dimensional C splits nothing. Of several
-//!   such connectors the one whose path is nearest the middle is split, the topmost on a tie; one on a locked layer is passed over. **The search is bounded** (
-//!   rule for a drop, the route budgets): it reads only the chunks of the page's list that the session's page index says may hold a 1-D shape, so a drop on a page
-//!   of boxes reads none of them, and of the lines there it reads the routes of the nearest by their ends first, [`MAX_ROUTE_ROWS`] rows in all; a line past that is passed over.
-//! * When, ours: a drop of one shape (`shape.drop`, from a built-in stencil or one opened from a file) and a move of one shape (`shape.move` with one id). A move
-//!   of several shapes together splits nothing. The other hooks of a drop run first (`cmd/shape.rs` says the order): a valve that split a pipeline and a position
-//!   that became another's report split nothing more.
-
-use std::collections::HashSet;
-
-use diacraft_doc::{CellAddr, Document, FormulaSlot, Owner, ShapeRef, SheetRef};
-use diacraft_sort::SharedSort as _;
-
-use super::connectors::{Which, connector_info, glue_end_as, glue_whole_unsettled};
-use super::obstacle::{flags_of, obj_kind};
-use super::read::Reader;
-use super::route::P;
-use super::{Problem, require_shape};
+//! The rules are in `docs/commands/connectors.md`, "A shape dropped on a connector": the split and the place of the shape (`place.rs`),
+//! the three switches and what an unheld one reads, where the shape lands and when a
+//! split is tried, after the other hooks of a drop. The split is in the caller's edit, one undo step with
+//! the drop or the move, and changes the document only when the whole of it works. The search reads only the chunks of the page's list that the
+//! session's page index says may hold a one-dimensional shape, and of the lines there the routes of the nearest by their ends first,
+//! [`MAX_ROUTE_ROWS`] rows in all.
 
 mod place;
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use diacraft_doc::{CellAddr, Document, FormulaSlot, Owner, Section, Shape, ShapeRef, SheetRef, Value};
+use diacraft_sort::SharedSort as _;
+
+use crate::draw::connectors::{Which, connector_info, glue_end_as, glue_whole_unsettled};
+use crate::draw::obstacle::{flags_of, obj_kind};
+use crate::draw::pen::oned::keeps_its_path;
+use crate::draw::read::{Pose, Reader};
+use crate::draw::reroute::con_fixed;
+use crate::draw::route::P;
+use crate::draw::route_clear::twice_the_area;
+use crate::draw::scan;
+use crate::draw::{Problem, require_shape};
+
 /// The most shapes of a page the search for a connector looks at: a page is a person's, and the search never goes past it.
 const MAX_LOOKED: usize = 20_000;
+
 /// How near a side of the shape's box an end of the connector may be and still count as on it: a millionth of a drawing unit, so that an end glued to the side of the next
 /// shape, which a box filling the gap touches, is not taken for one outside.
 const ON_SIDE: f64 = 1.0e-6;
@@ -47,7 +35,6 @@ const ON_SIDE: f64 = 1.0e-6;
 /// The rows of routes the search for a connector under a shape reads at most, all connectors together: the nearest first, so a page of thousands of connectors, or of
 /// routes of thousands of rows, costs no more than this; a connector whose route would pass it is passed over.
 const MAX_ROUTE_ROWS: usize = 16_384;
-
 
 /// What a split made: the connector cut at the shape and the one added past it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +58,9 @@ struct Landing {
     leg: Option<(P, P)>,
 }
 
+/// The box of the points the rows of a route hold, in the frame of its connector, by its low and high corners (`low` is past `high` where there is no point), and the most a bow
+/// stands off its chord. `None` where the values do not say: a curve's row, or a cell that holds no number.
+type HeldBox = Option<(P, P, f64)>;
 
 /// The page's switch: `PageShapeSplit` reads 1 (a page that holds none reads the root's, else 0).
 fn page_allows(reader: &Reader<'_>, page: u32) -> bool {
@@ -85,6 +75,17 @@ fn reads_on(reader: &Reader<'_>, sheet: &SheetRef, name: &str, unheld: bool) -> 
 /// Whether a 1-D shape is a connector: its `ObjType` holds the routable flag and not "neither", or it carries DiaCraft's route marker.
 pub(crate) fn is_connector(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
     obj_kind(flags_of(reader.number(sheet, "ObjType"))).routable || reader.is_routed(sheet)
+}
+
+/// What lines the shapes `ids` of `page` hold, as the connector commands take them: `(connectors, other lines)`, whether one of them is a connector and whether one is a
+/// one-dimensional shape that is not. A page or a shape that is not there holds neither.
+pub fn line_kinds(doc: &Document, page: u32, ids: &[u32]) -> (bool, bool) {
+    let Ok((_, found)) = scan::named(doc, page, ids) else { return (false, false) };
+    let reader = Reader::new(doc);
+    found.iter().map(|(_, at)| SheetRef::Shape(at.clone())).filter(|sheet| reader.is_one_d(sheet)).fold((false, false), |(wires, others), sheet| {
+        let wire = is_connector(&reader, &sheet);
+        (wires || wire, others || !wire)
+    })
 }
 
 /// Whether the shape at `sheet` may cut a connector it lands on: 2-D, and `ShapeSplit` reads 1 (1 where nothing holds it).
@@ -106,20 +107,20 @@ pub(crate) fn distance(p: P, a: P, b: P) -> f64 {
 }
 
 /// Whether the 1-D shape `id` of page `page`, from `begin` to `end`, draws that straight line (a straight pipeline): every point its rows pass through lies on it,
-/// and no arc bows off it, to within the height of a line jump ([`super::jumps::height`]). A shape with no `Geometry` of its own or its master's draws the line from its begin to its
+/// and no arc bows off it, to within the height of a line jump ([`crate::draw::jumps::height`]). A shape with no `Geometry` of its own or its master's draws the line from its begin to its
 /// end. A route that is no path of lines (a curve) is not straight, nor is one that is too long to read.
 pub(crate) fn runs_straight(doc: &Document, page: u32, id: u32, begin: P, end: P) -> bool {
     let reader = Reader::new(doc);
-    let Some(at) = super::page_index::find_shape(doc, page, id) else { return false };
+    let Some(at) = crate::draw::page_index::find_shape(doc, page, id) else { return false };
     let sheet = SheetRef::Shape(at);
     let section = diacraft_doc::SectionKey::new("Geometry", Some(0));
-    let rows = match reader.resolver().effective_rows_within(&sheet, &section, super::hand::MAX_ROWS) {
+    let rows = match reader.resolver().effective_rows_within(&sheet, &section, crate::draw::hand::MAX_ROWS) {
         None => return true,
         Some(Err(_)) => return false,
         Some(Ok(rows)) => rows,
     };
-    let Ok(Some((points, bow))) = super::hand::drawn_path(&reader, &sheet, &rows, &reader.pose(&sheet)) else { return false };
-    let reach = super::jumps::height(&reader, page) + ON_SIDE;
+    let Ok(Some((points, bow))) = crate::draw::hand::drawn_path(&reader, &sheet, &rows, &reader.pose(&sheet)) else { return false };
+    let reach = crate::draw::jumps::height(&reader, page) + ON_SIDE;
     bow <= reach && points.iter().all(|p| distance(*p, begin, end) <= reach)
 }
 
@@ -127,11 +128,7 @@ pub(crate) fn runs_straight(doc: &Document, page: u32, id: u32, begin: P, end: P
 /// area holds nothing.
 fn within(corners: &[P; 4], p: P) -> bool {
     // The box's turn, from its area: the sign every side's cross product has for a point inside.
-    let mut area = 0.0_f64;
-    for k in 0..4 {
-        let (Some(a), Some(b)) = (corners.get(k), corners.get((k + 1) % 4)) else { return false };
-        area += a.0 * b.1 - b.0 * a.1;
-    }
+    let area = twice_the_area(corners);
     if area == 0.0 || !area.is_finite() {
         return false;
     }
@@ -163,11 +160,11 @@ fn ends_of(reader: &Reader<'_>, sheet: &SheetRef) -> Option<(P, P)> {
 /// it is passed over. The count given is what the route costs of `rows_left`: its rows, or its points where they are more.
 fn path_within(reader: &Reader<'_>, sheet: &SheetRef, ends: (P, P), rows_left: usize) -> Result<(Vec<P>, usize), usize> {
     let section = diacraft_doc::SectionKey::new("Geometry", Some(0));
-    let (route, read) = match reader.resolver().effective_rows_within(sheet, &section, rows_left.min(super::hand::MAX_ROWS)) {
+    let (route, read) = match reader.resolver().effective_rows_within(sheet, &section, rows_left.min(crate::draw::hand::MAX_ROWS)) {
         Some(Err(rows)) => return Err(rows),
         Some(Ok(rows)) => {
             let read = rows.len();
-            match super::hand::drawn_path(reader, sheet, &rows, &reader.pose(sheet)) {
+            match crate::draw::hand::drawn_path(reader, sheet, &rows, &reader.pose(sheet)) {
                 Ok(path) => (
                     path.map(|(points, _)| {
                         let cost = read.max(points.len());
@@ -199,7 +196,7 @@ fn held_by(doc: &Document, page: u32, id: u32, at: &ShapeRef) -> HashSet<u32> {
                 .values()
                 .chain(of_sections)
                 .filter_map(|cell| match &cell.formula {
-                    FormulaSlot::Local(formula) => Some(super::sheet_refs(&formula.source)),
+                    FormulaSlot::Local(formula) => Some(crate::draw::sheet_refs(&formula.source)),
                     _ => None,
                 })
                 .flatten()
@@ -223,13 +220,57 @@ fn straight_leg(path: &[P]) -> Option<(P, P)> {
     path.iter().all(|p| distance(*p, first, last) <= ON_SIDE).then_some((first, last))
 }
 
-/// The connector shape `id` of page `page` landed on and may split, or `None`. **What it reads** (the rule for a drop): only
+/// What the rows of `route` hold.
+fn held_box(route: &Section) -> HeldBox {
+    let (mut low, mut high, mut bow) = ((f64::INFINITY, f64::INFINITY), (f64::NEG_INFINITY, f64::NEG_INFINITY), 0.0_f64);
+    for row in route.rows.iter().filter(|row| !row.del) {
+        crate::tally::draw::split_route_row_read();
+        let cell = |name: &str| row.cells.get(name).and_then(|c| c.value.as_ref()).and_then(Value::number);
+        if !matches!(row.row_type.as_deref(), Some("MoveTo" | "LineTo" | "ArcTo")) {
+            return None;
+        }
+        let (x, y) = (cell("X")?, cell("Y")?);
+        (low, high) = ((low.0.min(x), low.1.min(y)), (high.0.max(x), high.1.max(y)));
+        bow = bow.max(cell("A").map_or(0.0, f64::abs));
+    }
+    Some((low, high, bow))
+}
+
+/// Whether the route of the line `shape` may pass within `reach` of `middle`, read off the values its own cells hold, so that no cell is worked out for a line far off. It may
+/// where the values do not say: the shape of a master, a curve's row, a cell that holds no number. The rows of a section that connectors share are read once (`looked`, by where
+/// the section is).
+fn may_pass(shape: &Shape, middle: P, reach: f64, looked: &mut HashMap<*const Section, HeldBox>) -> bool {
+    let held = |name: &str| shape.sheet.cell(name).and_then(|c| c.value.as_ref()).and_then(Value::number);
+    let route = shape.sheet.sections.iter().find(|s| s.name.as_str() == "Geometry" && s.ix == Some(0));
+    let (None, Some(route)) = (shape.master, route) else { return true };
+    let at = |x: &str, y: &str| Some((held(x)?, held(y)?));
+    let (Some(pin), Some(loc), Some(begin), Some(end)) = (at("PinX", "PinY"), at("LocPinX", "LocPinY"), at("BeginX", "BeginY"), at("EndX", "EndY"))
+    else {
+        return true;
+    };
+    let flip = |name: &str| held(name).is_some_and(|v| v != 0.0);
+    let pose = Pose { pin, loc, angle: held("Angle").unwrap_or(0.0), flip_x: flip("FlipX"), flip_y: flip("FlipY") };
+    let Some((near, past, bow)) = *looked.entry(Arc::as_ptr(route)).or_insert_with(|| held_box(route)) else { return true };
+    // A path with no leg of its own is the line from the begin to the end, so both are in the box.
+    let (mut low, mut high) = ((begin.0.min(end.0), begin.1.min(end.1)), (begin.0.max(end.0), begin.1.max(end.1)));
+    if near.0 <= past.0 {
+        // The corners of the box of the rows, each carried onto the page: the box of the carried corners holds every carried point.
+        for corner in [near, (past.0, near.1), past, (near.0, past.1)] {
+            let p = pose.up(corner);
+            (low, high) = ((low.0.min(p.0), low.1.min(p.1)), (high.0.max(p.0), high.1.max(p.1)));
+        }
+    }
+    let far = reach + bow + ON_SIDE;
+    !(middle.0 < low.0 - far || middle.0 > high.0 + far || middle.1 < low.1 - far || middle.1 > high.1 + far)
+}
+
+/// The connector shape `id` of page `page` landed on and may split, or `None`. **What it reads**: only
 /// the chunks of the page's list that may hold a 1-D shape (the session's page index keeps which), so a drop on a page of boxes reads none of them; of the lines there, the
 /// ends of each, and the routes of the nearest by their ends within [`MAX_ROUTE_ROWS`] rows in all.
 fn landed_on(doc: &Document, page: u32, id: u32) -> Result<Option<Landing>, Problem> {
     let reader = Reader::new(doc);
     // Found through the session's page index: the shape just dropped is the last of the list, and a walk to it would read the whole page.
-    let Some(at) = super::page_index::find_shape(doc, page, id) else { return Ok(None) };
+    let Some(at) = crate::draw::page_index::find_shape(doc, page, id) else { return Ok(None) };
     let sheet = SheetRef::Shape(at.clone());
     if at.path.len() != 1 || !page_allows(&reader, page) || !splits(&reader, &sheet) {
         return Ok(None);
@@ -245,13 +286,14 @@ fn landed_on(doc: &Document, page: u32, id: u32) -> Result<Option<Landing>, Prob
         return Ok(None);
     }
     let Some(list) = reader.resolver().shapes(Owner::Page(page)) else { return Ok(None) };
-    let Some(chunks) = super::page_index::ask(|index| index.chunks_with_ends(doc, page)) else { return Ok(None) };
+    let Some(chunks) = crate::draw::page_index::ask(|index| index.chunks_with_ends(doc, page)) else { return Ok(None) };
     if chunks.is_empty() {
         return Ok(None);
     }
     let held = held_by(doc, page, id, &at);
     // The lines that may be split, with their ends and how near the line between their ends passes the middle.
     let mut lines: Vec<Line> = Vec::new();
+    let mut looked = HashMap::new();
     'chunks: for chunk in chunks {
         let first = chunk.saturating_mul(diacraft_doc::CHUNK);
         for place in first..first.saturating_add(diacraft_doc::CHUNK) {
@@ -259,7 +301,7 @@ fn landed_on(doc: &Document, page: u32, id: u32) -> Result<Option<Landing>, Prob
                 break 'chunks;
             }
             let Some(shape) = list.get(place) else { break };
-            if shape.id == id || held.contains(&shape.id) || shape.sheet.cell("BeginX").is_none() {
+            if shape.id == id || held.contains(&shape.id) || shape.sheet.cell("BeginX").is_none() || !may_pass(shape, middle, reach, &mut looked) {
                 continue;
             }
             let Ok(place) = u32::try_from(place) else { break 'chunks };
@@ -292,7 +334,7 @@ fn landed_on(doc: &Document, page: u32, id: u32) -> Result<Option<Landing>, Prob
     // The nearest first, and of two as near the topmost (the later in the page's order).
     found.shared_sort_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)));
     for (_, _, landing) in found {
-        if super::layers::first_locked(doc, page, &[landing.connector])?.is_none() {
+        if crate::draw::layers::first_locked(doc, page, &[landing.connector])?.is_none() {
             return Ok(Some(landing));
         }
     }
@@ -310,6 +352,15 @@ pub(crate) fn on_arrive(doc: &mut Document, page: u32, id: u32, above: u32) -> R
     Ok(Some(split))
 }
 
+/// Whether connector `cut`, cut at a shape, is one of DiaCraft's whose route is kept by its setting and not by being a drawn line.
+fn reroutes_after_a_cut(doc: &Document, page: u32, cut: u32) -> bool {
+    let reader = Reader::new(doc);
+    reader.find(page, cut).is_some_and(|at| {
+        let sheet = SheetRef::Shape(at.clone());
+        reader.is_routed(&sheet) && con_fixed(&reader, &sheet) && !keeps_its_path(&reader, &at)
+    })
+}
+
 /// Splits connector `cut` at shape `at`.
 fn split(doc: &mut Document, page: u32, at: u32, cut: u32, above: u32) -> Result<Split, Problem> {
     let before = doc.clone();
@@ -322,21 +373,21 @@ fn split(doc: &mut Document, page: u32, at: u32, cut: u32, above: u32) -> Result
         ((reader.number(&sheet, "EndX"), reader.number(&sheet, "EndY")), held)
     };
     // The second part: a copy of the connector where it is, its own text left on the first.
-    let pasted = super::clipboard::duplicate_shapes(doc, page, &[cut], (0.0, 0.0), above)?;
+    let pasted = crate::draw::clipboard::duplicate_shapes(doc, page, &[cut], (0.0, 0.0), above)?;
     let added = *pasted.ids.first().ok_or_else(|| Problem::failed("the copy of the connector was not made"))?;
     if own_text {
-        super::text_edit::set_text(doc, page, added, "")?;
+        crate::draw::text_edit::set_text(doc, page, added, "")?;
     }
     // The second part ends where the first ended, glued there as it was; then each begins or ends at the shape.
     glue_end_as(doc, page, added, Which::End, old_end, end_at)?;
     glue_whole_unsettled(doc, page, cut, Which::End, at)?;
     glue_whole_unsettled(doc, page, added, Which::Begin, at)?;
-    super::settle::settle(doc, &before, page, &[cut, added], &[])?;
+    // The cut connector's end is elsewhere by a change of its glue and not by a move: one of ours that keeps its route is given a new one, as the new part is.
+    let again: &[u32] = if reroutes_after_a_cut(doc, page, cut) { &[cut] } else { &[] };
+    crate::draw::settle::settle_forced(doc, &before, page, &[cut, added], &[], again)?;
     Ok(Split { cut, added })
 }
 
 #[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
-}
+#[path = "../../../../../unit-tests/crates/engine/src/draw/connect/connector_split/tests.rs"]
+mod tests;

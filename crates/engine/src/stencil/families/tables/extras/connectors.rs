@@ -1,4 +1,4 @@
-//! The Connectors stencil (`connectors`, GUID series 352): the sixty-nine masters of in DiaCraft's own order, drawn by DiaCraft.
+//! The Connectors stencil (`connectors`, GUID series 352): its sixty-nine masters in DiaCraft's own order, drawn by DiaCraft.
 //!
 //! **What the table says.** A master is named and placed as the spec's table (S-R6) says, its sizes, drop vector, handle places, connection points, locks, text block, style, glue type and
 //! menu are the observed ones (M5 to M14), and its figure is our own drawing of the spec's words about the look (M18). A link's ends are its begin and its end: its frame follows them
@@ -7,12 +7,12 @@
 //! **Choices of ours**, where the spec says nothing: which end a figure starts at, what a handle moves in detail (M8 says "drag effect not seen"), the text positions a connector's menu steps
 //! through, and the shape of the heads, dots, zigzags and bands.
 
-use super::super::dress::{FieldDef, FieldKind};
 use super::plan::{
     Align, Block, Effect, Frame, HAIR, Handle, High, Item, Look, PLAIN, Path, Plan, Seg, Setting, Straight, area, handle, hidden_row, item, label,
     line, separator, solid,
 };
 use crate::formatting::Rgb;
+use crate::stencil::dress::{FieldDef, FieldKind};
 
 /// A branch from the trunk's end to `Controls.<row>`: upright first, then level.
 macro_rules! square_branch {
@@ -44,7 +44,6 @@ macro_rules! arm {
         line(&[Seg::M("0", "0"), Seg::L(concat!("Controls.", $row), concat!("Controls.", $row, ".Y"))])
     };
 }
-
 
 const WHITE: Rgb = Rgb(255, 255, 255);
 
@@ -87,11 +86,13 @@ const HEADS: &[Item] = &[
     item("Left", "Points Left", Effect::Choose { cell: "Dir", value: 1.0 }),
     item("Right", "Points Right", Effect::Choose { cell: "Dir", value: 2.0 }),
 ];
+
 const DOT_ENDS: &[Item] = &[
     item("Both", "Both Endpoints", Effect::Choose { cell: "Dots", value: 0.0 }).marked(),
     item("Left", "Left Endpoint", Effect::Choose { cell: "Dots", value: 1.0 }),
     item("Right", "Right Endpoint", Effect::Choose { cell: "Dots", value: 2.0 }),
 ];
+
 /// The five choices of the dotted mid arrow: which way the arrow points and which ends carry a dot, in one `User` cell.
 const MID_DOTTED: &[Item] = &[
     item("RightBoth", "Points Right, Both Endpoints", Effect::Choose { cell: "Mode", value: 0.0 }).marked(),
@@ -100,6 +101,7 @@ const MID_DOTTED: &[Item] = &[
     item("LeftRight", "Points Left, Right Endpoint", Effect::Choose { cell: "Mode", value: 3.0 }),
     item("LeftLeft", "Points Left, Left Endpoint", Effect::Choose { cell: "Mode", value: 4.0 }),
 ];
+
 const POINT_RIGHT: &[Item] = &[item("Right", "Points Right", Effect::Toggle { cell: "Right" }).marked()];
 
 // ---- locks ----------------------------------------------------------------------------------------------------------------------------------
@@ -312,6 +314,7 @@ const WAVY_2: Plan = Plan {
 
 /// Three legs out level, across upright and in level, the handle on the middle leg.
 const OUT_ACROSS_IN: &[Path] = &[line(&[Seg::M("0", "0"), Seg::L("Controls.Mid", "0"), Seg::L("Controls.Mid", "Height"), Seg::L("Width", "Height")])];
+
 const SIDE_USER: &[(&str, &str)] = &[
     ("T0X", "Controls.Mid*0.5"),
     ("T0Y", "0"),
@@ -408,6 +411,7 @@ const SIDE_SIDE: Plan = Plan { look: ARROWED, locks: HVCR, ..SIDE_1 };
 /// Three legs down, across and down, the handle on the middle leg.
 const DOWN_ACROSS_DOWN: &[Path] =
     &[line(&[Seg::M("0", "0"), Seg::L("0", "Controls.Mid.Y"), Seg::L("Width", "Controls.Mid.Y"), Seg::L("Width", "Height")])];
+
 const BOTTOM_USER: &[(&str, &str)] = &[
     ("T0X", "0"),
     ("T0Y", "Controls.Mid.Y*0.5"),
@@ -446,6 +450,7 @@ const BOTTOM_2: Plan = Plan {
 
 /// The three legs of a bottom-to-top connector whose end legs are fixed: the middle leg at `User.MidY`.
 const FIXED_BOTTOM_PATH: &[Path] = &[line(&[Seg::M("0", "0"), Seg::L("0", "User.MidY"), Seg::L("Width", "User.MidY"), Seg::L("Width", "Height")])];
+
 const BOTTOM_FIXED_1: Plan = fixed_bottom(&[
     ("Offset", "{5}"),
     ("MidY", "Height-User.Offset"),
@@ -456,6 +461,7 @@ const BOTTOM_FIXED_1: Plan = fixed_bottom(&[
     ("T2X", "Width"),
     ("T2Y", "(User.MidY+Height)*0.5"),
 ]);
+
 const BOTTOM_FIXED_2: Plan = fixed_bottom(&[
     ("Offset", "{5}"),
     ("MidY", "User.Offset"),
@@ -497,6 +503,7 @@ const TOP_BOTTOM_TO_SIDE: Plan = Plan {
     block: label(("IF(User.TextPos,Width*0.5,0)", "IF(User.TextPos,Height,Height*0.5)")),
     ..PLAIN
 };
+
 const TOP_BOTTOM_SIDE: Plan = Plan { look: ARROWED, ..TOP_BOTTOM_TO_SIDE };
 
 /// Two legs with one bend and no handle: first level, then upright.
@@ -510,6 +517,7 @@ const SIDE_TO_TOP_BOTTOM: Plan = Plan {
     block: label(("IF(User.TextPos,Width*0.5,Width)", "IF(User.TextPos,0,Height*0.5)")),
     ..PLAIN
 };
+
 const SIDE_TOP_BOTTOM: Plan = Plan { look: ARROWED, ..SIDE_TO_TOP_BOTTOM };
 
 const SIDE_TO_TOP: Plan = Plan {
@@ -542,6 +550,7 @@ const DOWN_THEN_ACROSS: &[Path] = &[line(&[
     Seg::L("Controls.Bend", "Height"),
     Seg::L("Width", "Height"),
 ])];
+
 const BEND_GLUED: &[Handle] = &[handle("Bend", "Width-{5}", "{-5}", (4, 2), "Move the bend").glues()];
 const BEND_FREE: &[Handle] = &[handle("Bend", "Width-{5}", "{-5}", (4, 2), "Move the bend")];
 
@@ -673,7 +682,7 @@ const CONTROL_TRANSFER: Plan = Plan {
     handles: &[handle("Triangle", "Width*0.5", "Height*0.5", (0, 1), "Slide the triangle").glues()],
     points: &[("0", "Height*0.5"), ("Width", "Height*0.5")],
     locks: VT,
-    block: Block { size: ("{15}", "{30}"), words: "Control transfer", ..label(("{21.25}", "Height*0.5")) },
+    block: Block { margin_pt: 0.0, size: ("{15}", "{30}"), words: "Control transfer", ..label(("{21.25}", "Height*0.5")) },
     look: Look { weight_pt: 0.75, fill: Some(WHITE), ..HAIR },
     glue: 3,
     ..along((50.0, 0.0), "{30}")
@@ -701,7 +710,7 @@ const FLEXI: Plan = Plan {
     ],
     locks: HV,
     look: BAND,
-    block: Block { pt: 12.0, size: ("{30}", "0"), ..label(("Width*0.5", "0")) },
+    block: Block { margin_pt: 0.0, pt: 12.0, size: ("{30}", "0"), ..label(("Width*0.5", "0")) },
     glue: 3,
     ..flat((-30.0, 0.0))
 };
@@ -980,7 +989,7 @@ const ELBOW_1: Plan = Plan {
     items: OPEN_END,
     locks: HR,
     look: BAND,
-    block: Block { size: ("{17}", "{6}"), ..label(("{8.5}", "0")) },
+    block: Block { margin_pt: 0.0, size: ("{17}", "{6}"), ..label(("{8.5}", "0")) },
     ..PLAIN_ELBOW
 };
 
@@ -1025,7 +1034,7 @@ const ELBOW_2: Plan = Plan {
     items: OPEN_END,
     locks: HR,
     look: BAND,
-    block: Block { size: ("{12}", "{5}"), ..label(("{9}", "{-20}")) },
+    block: Block { margin_pt: 0.0, size: ("{12}", "{5}"), ..label(("{9}", "{-20}")) },
     ..PLAIN_ELBOW
 };
 
@@ -1033,9 +1042,10 @@ const HOLLOW_1: Plan = Plan {
     paths: &[TRUNK_LOW, TRUNK_HIGH],
     locks: HV,
     look: HOLLOW,
-    block: Block { pt: 12.0, size: ("{30}", "{10}"), ..label(("Width*0.5", "Height*0.5")) },
+    block: Block { margin_pt: 0.0, pt: 12.0, size: ("{30}", "{10}"), ..label(("Width*0.5", "Height*0.5")) },
     ..along((0.0, -30.0), "{10}")
 };
+
 const TRUNK_LOW: Path = line(&[Seg::M("0", "0"), Seg::L("Width", "0")]);
 const TRUNK_HIGH: Path = line(&[Seg::M("0", "Height"), Seg::L("Width", "Height")]);
 
@@ -1043,6 +1053,7 @@ const HOLLOW_2: Plan = hollow_elbow(&[
     line(&[Seg::M("0", "{-5}"), Seg::L("Width+{5}", "{-5}"), Seg::L("Width+{5}", "Height")]),
     line(&[Seg::M("0", "{5}"), Seg::L("Width-{5}", "{5}"), Seg::L("Width-{5}", "Height")]),
 ]);
+
 const HOLLOW_3: Plan = hollow_elbow(&[
     line(&[Seg::M("{-5}", "0"), Seg::L("{-5}", "Height+{5}"), Seg::L("Width", "Height+{5}")]),
     line(&[Seg::M("{5}", "0"), Seg::L("{5}", "Height-{5}"), Seg::L("Width", "Height-{5}")]),
@@ -1230,124 +1241,81 @@ family_stencil!(
     69,
     "connectors",
     super::observed::CONNECTORS,
+    super::words::CONNECTORS,
     [
-        (1, "dynamic-connector", "Dynamic connector", "Dynamic connector", 1, "connector line route link", (42.43, 0.0), ROUTED),
-        (2, "universal-connector", "Universal connector", "Universal connector", 24, "connector manual bends", (36.06, 0.0), UNIVERSAL),
-        (3, "layout-connector", "Layout connector", "Layout connector", 25, "connector legs layout", (28.28, 0.0), LAYOUT),
-        (4, "line-connector", "Line connector", "Line connector", 27, "straight connector line", (20.0, 0.0), LINE),
-        (5, "angled-connector", "Angled connector", "Angled connector", 36, "angled bend connector", (28.28, 0.0), ANGLED),
-        (6, "line-arc-connector", "Line-arc connector", "Line-arc connector", 2, "arc curve connector", (28.28, 0.0), LINE_ARC),
-        (7, "line-curve-connector", "Line-curve connector", "Line-curve connector", 26, "curve smooth connector", (28.28, 0.0), LINE_CURVE),
-        (8, "curve-connect-1", "Curve connect 1", "Curve connect 1", 3, "s curve connector", (42.43, 0.0), CURVE_1),
-        (9, "curve-connect-2", "Curve connect 2", "Curve connect 2", 4, "bow curve connector", (42.43, 0.0), bowed((30.0, -30.0))),
-        (10, "curve-connect-3", "Curve connect 3", "Curve connect 3", 32, "bow curve connector", (42.43, 0.0), bowed((-30.0, 30.0))),
-        (11, "wavy-connector-1", "Wavy connector 1", "Wavy connector 1", 28, "wave connector", (20.0, 0.0), WAVY_1),
-        (12, "wavy-connector-2", "Wavy connector 2", "Wavy connector 2", 29, "wave connector", (20.0, 0.0), WAVY_2),
-        (13, "side-to-side-1", "Side to side 1", "Side to side 1", 7, "side connector legs", (28.28, 0.0), SIDE_1),
-        (14, "side-to-side-2", "Side to side 2", "Side to side 2", 8, "side connector offset", (22.36, 0.0), SIDE_2),
-        (15, "side-to-side-fixed-1", "Side to side fixed 1", "Side to side fixed 1", 13, "side connector fixed", (28.28, 0.0), FIXED_1),
-        (16, "side-to-side-fixed-2", "Side to side fixed 2", "Side to side fixed 2", 14, "side connector fixed", (28.28, 0.0), FIXED_2),
-        (17, "sides", "Sides", "Sides", 9, "side bracket connector", (20.0, 0.0), SIDES),
-        (18, "side-side", "Side - side", "Side - side", 57, "side connector arrow", (28.28, 0.0), SIDE_SIDE),
-        (19, "bottom-to-top-1", "Bottom to top 1", "Bottom to top 1", 10, "bottom top connector", (28.28, 0.0), BOTTOM_1),
-        (20, "bottom-to-top-2", "Bottom to top 2", "Bottom to top 2", 11, "bottom top connector", (22.36, 0.0), BOTTOM_2),
-        (
-            21,
-            "bottom-to-top-fixed-1",
-            "Bottom to top fixed 1",
-            "Bottom to top fixed 1",
-            16,
-            "bottom top connector fixed",
-            (28.28, 0.0),
-            BOTTOM_FIXED_1
-        ),
-        (
-            22,
-            "bottom-to-top-fixed-2",
-            "Bottom to top fixed 2",
-            "Bottom to top fixed 2",
-            17,
-            "bottom top connector fixed",
-            (28.28, 0.0),
-            BOTTOM_FIXED_2
-        ),
-        (23, "bottom-top", "Bottom - top", "Bottom - top", 59, "bottom top connector arrow", (28.28, 0.0), BOTTOM_TOP),
-        (24, "tops-or-bottoms", "Tops or bottoms", "Tops or bottoms", 12, "top bottom connector", (20.0, 0.0), TOPS_OR_BOTTOMS),
-        (25, "top-bottom-to-side", "Top/bottom to side", "Top/bottom to side", 15, "top side connector bend", (28.28, 0.0), TOP_BOTTOM_TO_SIDE),
-        (26, "top-bottom-side", "Top/bottom - side", "Top/bottom - side", 60, "top side connector arrow", (28.28, 0.0), TOP_BOTTOM_SIDE),
-        (27, "side-to-top-bottom", "Side to top/bottom", "Side to top/bottom", 18, "side top connector bend", (28.28, 0.0), SIDE_TO_TOP_BOTTOM),
-        (28, "side-top-bottom", "Side - top/bottom", "Side - top/bottom", 58, "side top connector arrow", (28.28, 0.0), SIDE_TOP_BOTTOM),
-        (29, "side-to-top", "Side to top", "Side to top", 22, "side top connector", (25.0, 0.0), SIDE_TO_TOP),
-        (
-            30,
-            "bottom-to-side-1",
-            "Bottom to side 1",
-            "Bottom to side 1",
-            19,
-            "bottom side connector",
-            (25.0, 0.0),
-            bottom_to_side((-15.0, -20.0), false)
-        ),
-        (
-            31,
-            "bottom-to-side-2",
-            "Bottom to side 2",
-            "Bottom to side 2",
-            20,
-            "bottom side connector",
-            (21.21, 0.0),
-            bottom_to_side((-15.0, 15.0), true)
-        ),
-        (
-            32,
-            "bottom-to-side-3",
-            "Bottom to side 3",
-            "Bottom to side 3",
-            21,
-            "bottom side connector",
-            (25.0, 0.0),
-            bottom_to_side((20.0, 15.0), false)
-        ),
-        (33, "square-loop", "Square loop", "Square loop", 23, "loop connector self", (21.21, 0.0), SQUARE_LOOP),
-        (34, "double-tree-square", "Double tree square", "Double tree square", 5, "tree fork split org", (20.0, 0.0), DOUBLE_TREE_SQUARE),
-        (35, "double-tree-sloped", "Double tree sloped", "Double tree sloped", 30, "tree fork split", (20.0, 0.0), DOUBLE_TREE_SLOPED),
-        (36, "multi-tree-square", "Multi-tree square", "Multi-tree square", 6, "tree bus", (20.0, 0.0), MULTI_TREE_SQUARE),
-        (37, "multi-tree-sloped", "Multi-tree sloped", "Multi-tree sloped", 31, "tree fan", (20.0, 0.0), MULTI_TREE_SLOPED),
-        (38, "one-to-many", "One to many", "One to many", 35, "split many", (30.0, 0.0), ONE_TO_MANY),
-        (39, "directed-line-1", "Directed line 1", "Directed line 1", 33, "arrow line direction", (30.0, 0.0), DIRECTED_1),
-        (40, "directed-line-2", "Directed line 2", "Directed line 2", 34, "arrow line slide", (30.0, 0.0), DIRECTED_2),
-        (41, "flow-director-1", "Flow director 1", "Flow director 1", 37, "flow arrow tail", (42.43, 0.0), flow_director(10)),
-        (42, "flow-director-2", "Flow director 2", "Flow director 2", 38, "flow arrow tail", (42.43, 0.0), flow_director(20)),
-        (43, "control-transfer", "Control transfer", "Control transfer", 39, "control transfer triangle", (50.0, 0.0), CONTROL_TRANSFER),
-        (44, "flexi-arrow", "Flexi-arrow", "Flexi-arrow", 41, "arrow band flexible", (30.0, 0.0), FLEXI),
-        (45, "jumper", "Jumper", "Jumper", 40, "jump hop line", (20.0, 0.0), JUMPER),
-        (46, "single-arrowhead", "Single arrowhead", "Single arrowhead", 55, "arrow head line", (30.0, 0.0), SINGLE_ARROWHEAD),
-        (47, "double-arrowhead", "Double arrowhead", "Double arrowhead", 56, "arrow heads line", (30.0, 0.0), DOUBLE_ARROWHEAD),
-        (48, "mid-arrow", "Mid-arrow", "Mid-arrow", 51, "arrow middle line", (30.0, 0.0), MID_ARROW),
-        (49, "mid-arrow-dotted", "Mid-arrow dotted", "Mid-arrow dotted", 54, "arrow middle dots", (30.0, 0.0), MID_ARROW_DOTTED),
-        (50, "arced-arrow", "Arced arrow", "Arced arrow", 52, "arc arrow curve", (30.0, 0.0), ARCED_ARROW),
-        (51, "dot-and-arrow", "Dot & arrow", "Dot & arrow", 53, "dot arrow line", (30.0, 0.0), DOT_AND_ARROW),
-        (52, "dotted-line", "Dotted line", "Dotted line", 50, "dot line end", (30.0, 0.0), DOTTED_LINE),
-        (53, "1-d-single", "1-D single", "1-D single", 42, "block arrow thick", (30.0, 0.0), SINGLE_1D),
-        (54, "1-d-double", "1-D double", "1-D double", 43, "block arrow double", (30.0, 0.0), DOUBLE_1D),
-        (55, "1-d-open-end", "1-D open end", "1-D open end", 44, "block arrow open", (30.0, 0.0), OPEN_END_1D),
-        (56, "elbow-1", "Elbow 1", "Elbow 1", 45, "block arrow elbow", (28.28, 0.0), ELBOW_1),
-        (57, "elbow-2", "Elbow 2", "Elbow 2", 46, "block arrow elbow", (28.28, 0.0), ELBOW_2),
-        (58, "hollow-connect-1", "Hollow connect 1", "Hollow connect 1", 47, "hollow pipe lines", (30.0, 0.0), HOLLOW_1),
-        (59, "hollow-connect-2", "Hollow connect 2", "Hollow connect 2", 48, "hollow pipe elbow", (42.43, 0.0), HOLLOW_2),
-        (60, "hollow-connect-3", "Hollow connect 3", "Hollow connect 3", 49, "hollow pipe elbow", (42.43, 0.0), HOLLOW_3),
-        (61, "2-lines", "2 lines", "2 lines", 61, "double line parallel", (40.0, 0.0), TWO_LINES),
-        (62, "2-line-elbow", "2-line elbow", "2-line elbow", 62, "double line elbow", (56.57, 0.0), TWO_LINE_ELBOW),
-        (63, "4-lines", "4 lines", "4 lines", 63, "quadruple line parallel", (40.0, 0.0), FOUR_LINES),
-        (64, "4-line-elbow", "4-line elbow", "4-line elbow", 64, "quadruple line elbow", (56.57, 0.0), FOUR_LINE_ELBOW),
-        (65, "comm-link-1", "Comm-link 1", "Comm-link 1", 65, "communication link network zigzag", (30.0, 0.0), COMM_1),
-        (66, "comm-link-2", "Comm-link 2", "Comm-link 2", 66, "communication link network zigzag", (30.0, 0.0), COMM_2),
-        (67, "bus", "Bus", "Bus", 67, "network bus drop", (60.0, 0.0), BUS),
-        (68, "ethernet", "Ethernet", "Ethernet", 68, "network ethernet drop", (80.0, 0.0), ETHERNET),
+        (1, "dynamic-connector", "Dynamic connector", "Dynamic connector", 1, (42.43, 0.0), ROUTED),
+        (2, "universal-connector", "Universal connector", "Universal connector", 24, (36.06, 0.0), UNIVERSAL),
+        (3, "layout-connector", "Layout connector", "Layout connector", 25, (28.28, 0.0), LAYOUT),
+        (4, "line-connector", "Line connector", "Line connector", 27, (20.0, 0.0), LINE),
+        (5, "angled-connector", "Angled connector", "Angled connector", 36, (28.28, 0.0), ANGLED),
+        (6, "line-arc-connector", "Line-arc connector", "Line-arc connector", 2, (28.28, 0.0), LINE_ARC),
+        (7, "line-curve-connector", "Line-curve connector", "Line-curve connector", 26, (28.28, 0.0), LINE_CURVE),
+        (8, "curve-connect-1", "Curve connect 1", "Curve connect 1", 3, (42.43, 0.0), CURVE_1),
+        (9, "curve-connect-2", "Curve connect 2", "Curve connect 2", 4, (42.43, 0.0), bowed((30.0, -30.0))),
+        (10, "curve-connect-3", "Curve connect 3", "Curve connect 3", 32, (42.43, 0.0), bowed((-30.0, 30.0))),
+        (11, "wavy-connector-1", "Wavy connector 1", "Wavy connector 1", 28, (20.0, 0.0), WAVY_1),
+        (12, "wavy-connector-2", "Wavy connector 2", "Wavy connector 2", 29, (20.0, 0.0), WAVY_2),
+        (13, "side-to-side-1", "Side to side 1", "Side to side 1", 7, (28.28, 0.0), SIDE_1),
+        (14, "side-to-side-2", "Side to side 2", "Side to side 2", 8, (22.36, 0.0), SIDE_2),
+        (15, "side-to-side-fixed-1", "Side to side fixed 1", "Side to side fixed 1", 13, (28.28, 0.0), FIXED_1),
+        (16, "side-to-side-fixed-2", "Side to side fixed 2", "Side to side fixed 2", 14, (28.28, 0.0), FIXED_2),
+        (17, "sides", "Sides", "Sides", 9, (20.0, 0.0), SIDES),
+        (18, "side-side", "Side - side", "Side - side", 57, (28.28, 0.0), SIDE_SIDE),
+        (19, "bottom-to-top-1", "Bottom to top 1", "Bottom to top 1", 10, (28.28, 0.0), BOTTOM_1),
+        (20, "bottom-to-top-2", "Bottom to top 2", "Bottom to top 2", 11, (22.36, 0.0), BOTTOM_2),
+        (21, "bottom-to-top-fixed-1", "Bottom to top fixed 1", "Bottom to top fixed 1", 16, (28.28, 0.0), BOTTOM_FIXED_1),
+        (22, "bottom-to-top-fixed-2", "Bottom to top fixed 2", "Bottom to top fixed 2", 17, (28.28, 0.0), BOTTOM_FIXED_2),
+        (23, "bottom-top", "Bottom - top", "Bottom - top", 59, (28.28, 0.0), BOTTOM_TOP),
+        (24, "tops-or-bottoms", "Tops or bottoms", "Tops or bottoms", 12, (20.0, 0.0), TOPS_OR_BOTTOMS),
+        (25, "top-bottom-to-side", "Top/bottom to side", "Top/bottom to side", 15, (28.28, 0.0), TOP_BOTTOM_TO_SIDE),
+        (26, "top-bottom-side", "Top/bottom - side", "Top/bottom - side", 60, (28.28, 0.0), TOP_BOTTOM_SIDE),
+        (27, "side-to-top-bottom", "Side to top/bottom", "Side to top/bottom", 18, (28.28, 0.0), SIDE_TO_TOP_BOTTOM),
+        (28, "side-top-bottom", "Side - top/bottom", "Side - top/bottom", 58, (28.28, 0.0), SIDE_TOP_BOTTOM),
+        (29, "side-to-top", "Side to top", "Side to top", 22, (25.0, 0.0), SIDE_TO_TOP),
+        (30, "bottom-to-side-1", "Bottom to side 1", "Bottom to side 1", 19, (25.0, 0.0), bottom_to_side((-15.0, -20.0), false)),
+        (31, "bottom-to-side-2", "Bottom to side 2", "Bottom to side 2", 20, (21.21, 0.0), bottom_to_side((-15.0, 15.0), true)),
+        (32, "bottom-to-side-3", "Bottom to side 3", "Bottom to side 3", 21, (25.0, 0.0), bottom_to_side((20.0, 15.0), false)),
+        (33, "square-loop", "Square loop", "Square loop", 23, (21.21, 0.0), SQUARE_LOOP),
+        (34, "double-tree-square", "Double tree square", "Double tree square", 5, (20.0, 0.0), DOUBLE_TREE_SQUARE),
+        (35, "double-tree-sloped", "Double tree sloped", "Double tree sloped", 30, (20.0, 0.0), DOUBLE_TREE_SLOPED),
+        (36, "multi-tree-square", "Multi-tree square", "Multi-tree square", 6, (20.0, 0.0), MULTI_TREE_SQUARE),
+        (37, "multi-tree-sloped", "Multi-tree sloped", "Multi-tree sloped", 31, (20.0, 0.0), MULTI_TREE_SLOPED),
+        (38, "one-to-many", "One to many", "One to many", 35, (30.0, 0.0), ONE_TO_MANY),
+        (39, "directed-line-1", "Directed line 1", "Directed line 1", 33, (30.0, 0.0), DIRECTED_1),
+        (40, "directed-line-2", "Directed line 2", "Directed line 2", 34, (30.0, 0.0), DIRECTED_2),
+        (41, "flow-director-1", "Flow director 1", "Flow director 1", 37, (42.43, 0.0), flow_director(10)),
+        (42, "flow-director-2", "Flow director 2", "Flow director 2", 38, (42.43, 0.0), flow_director(20)),
+        (43, "control-transfer", "Control transfer", "Control transfer", 39, (50.0, 0.0), CONTROL_TRANSFER),
+        (44, "flexi-arrow", "Flexi-arrow", "Flexi-arrow", 41, (30.0, 0.0), FLEXI),
+        (45, "jumper", "Jumper", "Jumper", 40, (20.0, 0.0), JUMPER),
+        (46, "single-arrowhead", "Single arrowhead", "Single arrowhead", 55, (30.0, 0.0), SINGLE_ARROWHEAD),
+        (47, "double-arrowhead", "Double arrowhead", "Double arrowhead", 56, (30.0, 0.0), DOUBLE_ARROWHEAD),
+        (48, "mid-arrow", "Mid-arrow", "Mid-arrow", 51, (30.0, 0.0), MID_ARROW),
+        (49, "mid-arrow-dotted", "Mid-arrow dotted", "Mid-arrow dotted", 54, (30.0, 0.0), MID_ARROW_DOTTED),
+        (50, "arced-arrow", "Arced arrow", "Arced arrow", 52, (30.0, 0.0), ARCED_ARROW),
+        (51, "dot-and-arrow", "Dot & arrow", "Dot & arrow", 53, (30.0, 0.0), DOT_AND_ARROW),
+        (52, "dotted-line", "Dotted line", "Dotted line", 50, (30.0, 0.0), DOTTED_LINE),
+        (53, "1-d-single", "1-D single", "1-D single", 42, (30.0, 0.0), SINGLE_1D),
+        (54, "1-d-double", "1-D double", "1-D double", 43, (30.0, 0.0), DOUBLE_1D),
+        (55, "1-d-open-end", "1-D open end", "1-D open end", 44, (30.0, 0.0), OPEN_END_1D),
+        (56, "elbow-1", "Elbow 1", "Elbow 1", 45, (28.28, 0.0), ELBOW_1),
+        (57, "elbow-2", "Elbow 2", "Elbow 2", 46, (28.28, 0.0), ELBOW_2),
+        (58, "hollow-connect-1", "Hollow connect 1", "Hollow connect 1", 47, (30.0, 0.0), HOLLOW_1),
+        (59, "hollow-connect-2", "Hollow connect 2", "Hollow connect 2", 48, (42.43, 0.0), HOLLOW_2),
+        (60, "hollow-connect-3", "Hollow connect 3", "Hollow connect 3", 49, (42.43, 0.0), HOLLOW_3),
+        (61, "2-lines", "2 lines", "2 lines", 61, (40.0, 0.0), TWO_LINES),
+        (62, "2-line-elbow", "2-line elbow", "2-line elbow", 62, (56.57, 0.0), TWO_LINE_ELBOW),
+        (63, "4-lines", "4 lines", "4 lines", 63, (40.0, 0.0), FOUR_LINES),
+        (64, "4-line-elbow", "4-line elbow", "4-line elbow", 64, (56.57, 0.0), FOUR_LINE_ELBOW),
+        (65, "comm-link-1", "Comm-link 1", "Comm-link 1", 65, (30.0, 0.0), COMM_1),
+        (66, "comm-link-2", "Comm-link 2", "Comm-link 2", 66, (30.0, 0.0), COMM_2),
+        (67, "bus", "Bus", "Bus", 67, (60.0, 0.0), BUS),
+        (68, "ethernet", "Ethernet", "Ethernet", 68, (80.0, 0.0), ETHERNET),
         // The Star's box is 0 by 0: its own size is the span of its eight handles (`family_extras::catalog`).
-        (69, "star", "Star", "Star", 69, "network star hub", (19.04, 19.04), STAR),
+        (69, "star", "Star", "Star", 69, (19.04, 19.04), STAR),
     ]
 );
+
 /// A link along its own line: the frame turns with the ends and has the height `height`, the begin standing half way up.
 const fn along(vector: (f64, f64), height: super::plan::F) -> Plan {
     Plan { frame: Frame::Rotating { height, base: "Height*0.5" }, vector, ..PLAIN }
@@ -1401,6 +1369,7 @@ const fn fixed_side(user: &'static [(&'static str, &'static str)]) -> Plan {
 const fn fixed_bottom(user: &'static [(&'static str, &'static str)]) -> Plan {
     Plan { paths: FIXED_BOTTOM_PATH, user, settings: POS_1, items: THREE_LEGS, locks: HVR, ..legs(Frame::Flipped, (20.0, -20.0)) }
 }
+
 /// Legs that leave downward and arrive level, the handle on the bend (bottom to side 1, 2 and 3 differ in where their ends stand on drop).
 const fn bottom_to_side(vector: (f64, f64), glued: bool) -> Plan {
     Plan {
@@ -1426,6 +1395,7 @@ const fn bottom_to_side(vector: (f64, f64), glued: bool) -> Plan {
 const fn tree(paths: &'static [Path], handles: &'static [super::plan::Handle]) -> Plan {
     Plan { paths, handles, locks: HV, block: Block { size: ("{20}", "0"), ..label(("Width*0.5", "0")) }, ..flat((20.0, 0.0)) }
 }
+
 const fn flow_director(begin: u8) -> Plan {
     Plan {
         paths: STRAIGHT,
@@ -1442,6 +1412,7 @@ const fn flow_director(begin: u8) -> Plan {
 const fn head_at_begin() -> Path {
     solid(&[Seg::M("0", "0"), Seg::L("User.Size*1.8", "User.Size*0.8"), Seg::L("User.Size*1.8", "-User.Size*0.8"), Seg::L("0", "0")])
 }
+
 const fn head_at_end() -> Path {
     solid(&[
         Seg::M("Width", "0"),
@@ -1459,7 +1430,7 @@ const fn thick(paths: &'static [Path], locks: &'static [&'static str], block_pt:
         paths,
         locks,
         look: BAND,
-        block: Block { pt: block_pt, size: ("{30}", "{10}"), ..label(("Width*0.5", "Height*0.5")) },
+        block: Block { margin_pt: 0.0, pt: block_pt, size: ("{30}", "{10}"), ..label(("Width*0.5", "Height*0.5")) },
         ..along((30.0, 0.0), "{10}")
     }
 }
@@ -1471,7 +1442,7 @@ const fn hollow_elbow(paths: &'static [Path]) -> Plan {
         paths,
         locks: HVR,
         look: HOLLOW,
-        block: Block { pt: 12.0, size: ("{20}", "{20}"), ..label(("Width*0.5", "Height*0.5")) },
+        block: Block { margin_pt: 0.0, pt: 12.0, size: ("{20}", "{20}"), ..label(("Width*0.5", "Height*0.5")) },
         ..PLAIN
     }
 }
@@ -1481,4 +1452,3 @@ const fn hollow_elbow(paths: &'static [Path]) -> Plan {
 const fn comm(paths: &'static [Path]) -> Plan {
     Plan { paths, locks: VT, block: Block { size: ("{30}", "{6.2}"), ..label(("Width*0.5", "Height")) }, glue: 3, ..along((30.0, 0.0), "{3.17}") }
 }
-

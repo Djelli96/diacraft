@@ -1,19 +1,17 @@
-//! The tile of a master and the page's picture of the shape it drops, held to each other for every master the engine has.
-//!
-//! A tile is the shape's outline as the pointer reads it (`edit/scene.rs`), and the page's picture is the renderer's. They read the same cells, so they must agree on **which geometry is
-//! there**: a section that is hidden (`NoShow`), a shape that has no line and no fill (`LinePattern` 0 and `FillPattern` 0: the text boxes of a group's members), a path with no stroke
-//! and no fill (`NoLine` with `NoFill`) draw nothing on the page, and a tile that draws them is a blot where the page has an open figure (the BPMN gateway and events, the task and the
-//! data object). The test drops every master on a drawing, has the renderer draw the page onto a target that only records what it is told (in paper inches, the unit of the scene), and
-//! holds the tile's paths to what it recorded in two ways:
-//!
-//! * **Nothing the page does not draw.** Every point of every path of the tile lies on a path the renderer stroked or filled.
-//! * **Everything the page draws, except a line's ends.** Every point a path the renderer stroked or filled passes through (where its curves join, not the points between) lies on a path of
-//!   the tile. A one-dimensional master is left out of this half: the arrowheads of its ends are marks the tile draws apart (`tile_ends.rs`).
-//!
-//! The letters of a shape are left out of both: a tile has none, and the renderer is held to no text. **So is a fill of the paper's own white with no colour under it**: white on white shows
-//! nothing, and a tile that outlines it draws a box where the page has none (the box behind a valve of Pipes and Valves).
-#![allow(clippy::unwrap_used)]
+//! The tile of a master and the page's picture of the shape it drops, held to each other for every master the engine has. A tile is the shape's
+//! outline as the pointer reads it (`edit/scene.rs`), the page's picture the renderer's; they read the same cells, so they must agree on **which
+//! geometry is there**: a hidden section (`NoShow`), a shape with no line and no fill (`LinePattern` 0 and `FillPattern` 0: the text boxes of a
+//! group's members) and a path with no stroke and no fill (`NoLine` with `NoFill`) draw nothing on the page, and a tile that draws them is a blot
+//! where the page has an open figure (the BPMN gateway, events, task and data object). Every master is dropped, the renderer draws the page onto a
+//! target that records what it is told (in paper inches), and the tile holds to it both ways: **nothing the page does not draw** (every point of the
+//! tile lies on a path the renderer stroked or filled), and **everything the page draws, except a line's ends** (every point where a recorded path's
+//! curves join lies on the tile; a one-dimensional master is left out of this half, as the arrowheads of its ends are marks the tile draws apart,
+//! `tile_ends.rs`). The letters of a shape are left out of both, and **so is a fill of the paper's own white with no colour under it**: a tile that
+//! outlines it draws a box where the page has none (the box behind a valve of Pipes and Valves).
 
+use std::sync::Arc;
+
+use diacraft_engine::doc::{CellAddr, Owner, Resolver, SheetRef};
 use diacraft_render::{Limits, Paint, Renderer, SkipKind, Target};
 use kurbo::{Affine, BezPath, PathEl, Point, Shape as _, Stroke};
 
@@ -41,6 +39,7 @@ const PIPES_AND_VALVES: [&str; 12] = [
     "pe-valves-fittings",
     "pe-annotations",
 ];
+
 /// A target that keeps the geometry it is told to stroke and to fill: paper inches, as the renderer hands it over. Nothing is kept that is painted with a colour that is clear, **and a white
 /// fill with no colour under it is kept apart** (`blank`).
 struct Recorder {
@@ -174,6 +173,21 @@ fn recorded(doc: &diacraft_engine::doc::Document, page: u32) -> (Recorder, Vec<d
     (recorder, skipped)
 }
 
+/// Draws shape `id` with a plain line where the drop drew it with a master as its pattern (`LinePattern` 254: a signal line of the instruments). The page draws copies of that master, its
+/// marks and gaps, and the tile is a short line with the pattern the list gives, which has no master's art. → how many undo steps this made.
+fn drawn_plain(session: &mut Session, page: u32, id: u32) -> usize {
+    let doc = session.document().unwrap();
+    let at = doc.find_shape(Owner::Page(page), id).unwrap();
+    let pattern = Resolver::new(doc)
+        .resolve(&SheetRef::Shape(at), &CellAddr::direct("LinePattern"))
+        .and_then(|found| found.value.cell.and_then(|cell| cell.value.as_ref()).and_then(|value| value.number()));
+    if pattern != Some(254.0) {
+        return 0;
+    }
+    session.execute("shape.format", &json!({"ids": [id], "page": page, "pattern": 1})).unwrap();
+    1
+}
+
 /// What the renderer strokes and fills of `master` dropped on a drawing, and what its tile is drawn from, held to each other; the words of the first disagreement.
 fn disagreement(master: &MasterInfo) -> Option<String> {
     let mut session = Session::new();
@@ -190,6 +204,7 @@ fn disagreement(master: &MasterInfo) -> Option<String> {
     }
     let dropped = session.execute("shape.drop", &json!({"master": master.id, "page": page, "x": w/2.0, "y": h/2.0})).unwrap();
     let id = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
+    drawn_plain(&mut session, page, id);
     let doc = session.document().unwrap();
     let scene = Scene::build_all(doc, page, session.revision()).unwrap();
     let (_, tile) = drawn(&scene, scene.get(id).unwrap());
@@ -214,6 +229,9 @@ fn disagreement(master: &MasterInfo) -> Option<String> {
     // The marks at the ends of a one-dimensional master are centred on the vertices of its line, and the picture's line stops under them: a mark is the tile's own (`tile_ends.rs`), and
     // the end of the line it is drawn on is not asked to be on the picture's.
     let ends_apart = master.directed_preview();
+    if let Some(p) = a_piece_off(&tile, &lines, ends_apart) {
+        return Some(format!("the tile draws a line through ({:.3}, {:.3}) where the page draws none", p.0, p.1));
+    }
     for path in &tile {
         let last = path.len().saturating_sub(1);
         if let Some((_, p)) = path.iter().enumerate().find(|(at, p)| !(ends_apart && (*at == 0 || *at == last)) && !on_a_line(**p, &lines)) {
@@ -232,19 +250,36 @@ fn the_tile_of_every_master_the_engine_has_draws_what_the_page_draws_of_the_shap
     assert!(masters.len() > 150, "the engine's stencils hold {} masters", masters.len());
     // A Separator on a bare page is refused: its tile is its master's own figure, which no drop on a page draws. A Swimlane
     // dropped there makes the structure, whose frame and phase the page draws beside the lane its tile is.
-    let failed: Vec<String> = masters
-        .iter()
+    let asked = |m: &&MasterInfo| {
         // A report master places no shape of its own but a report's table: its tile is its own figure.
-        .filter(|m| {
-            !m.id.starts_with("xfunc.separator")
-                && !m.id.starts_with("xfunc.swimlane")
-                && !crate::stencils::runs_report(m)
-                && !diacraft_engine::schedule::follows_another(&m.id)
-                && !diacraft_engine::schedule::builds_on_drop(&m.id)
-        })
-        .filter_map(|m| disagreement(m).map(|why| format!("{}: {why}", m.id)))
-        .collect();
+        !m.id.starts_with("xfunc.separator")
+            && !m.id.starts_with("xfunc.swimlane")
+            && !crate::stencils::runs_report(m)
+            && !diacraft_engine::schedule::seams::follows_another(&m.id)
+            && !diacraft_engine::test_support::builds_on_drop(&m.id)
+    };
+    let words = |m: &MasterInfo| disagreement(m).map(|why| format!("{}: {why}", m.id));
+    // Each master is dropped in a session of its own, so four threads share them.
+    let failed: Vec<String> = std::thread::scope(|scope| {
+        let parts: Vec<_> = masters
+            .chunks(masters.len().div_ceil(4))
+            .map(|part| scope.spawn(move || part.iter().filter(asked).filter_map(words).collect::<Vec<String>>()))
+            .collect();
+        parts.into_iter().flat_map(|part| part.join().unwrap()).collect()
+    });
     assert!(failed.is_empty(), "{} of {} masters disagree:\n{}", failed.len(), masters.len(), failed.join("\n"));
+}
+
+/// **A tile follows the curves of its master as the page draws them**: the round corners of a cloud tile, the wavy foot of a document, and the glyphs and ornaments made of curves. Their
+/// vertices alone would give cut corners and a flat foot.
+#[test]
+fn the_tile_of_a_master_with_curves_follows_them_as_the_page_draws_them() {
+    let masters = every_builtin_master();
+    for id in ["cloud.general", "audit.lined-document", "embellishments.quill-comma", "icons-process.arrow-circle", "kubernetes.api", "pictogram.man"]
+    {
+        let master = masters.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("no master {id}"));
+        assert_eq!(disagreement(master), None, "{id}");
+    }
 }
 
 #[test]
@@ -272,7 +307,6 @@ fn the_tiles_of_the_bpmn_and_the_other_notation_shapes_are_their_default_figures
     assert!(figure_of(masters.iter().find(|m| m.id == "c4.title").unwrap()).is_none());
 }
 
-
 /// A session with a drawing and the bundled stencil `id` open, and the stencil's masters as the window lists them.
 fn opened(id: &str) -> (Session, Vec<MasterInfo>) {
     let mut session = Session::new();
@@ -283,24 +317,10 @@ fn opened(id: &str) -> (Session, Vec<MasterInfo>) {
     (session, masters)
 }
 
-/// The first piece of `master`'s tile that the page draws nothing under: the master of the stencil `stencil` is dropped on the drawing of `session`, read as its tile reads it and drawn by
-/// the renderer, and the drop is taken back. A point a quarter, a half and three quarters along each piece must be on something the page shows.
-fn a_line_the_page_lacks(session: &mut Session, stencil: &str, master: &MasterInfo) -> Option<String> {
-    let page = session.document().unwrap().pages.iter().next().unwrap().id;
-    let params = json!({"stencil": stencil, "master": master.id, "page": page, "x": 4.0, "y": 5.0});
-    let id = u32::try_from(session.execute("shape.drop", &params).unwrap()["id"].as_u64().unwrap()).unwrap();
-    let doc = session.document().unwrap();
-    let scene = Scene::build_all(doc, page, session.revision()).unwrap();
-    let (_, tile) = drawn(&scene, scene.get(id).unwrap());
-    let (recorder, _) = recorded(doc, page);
-    session.execute("edit.undo", &json!({})).unwrap();
-    let lines: Vec<Vec<P>> = recorder.shown().iter().flat_map(|path| flattened(path).0).collect();
-    if tile.is_empty() {
-        return (!lines.is_empty()).then(|| "the page draws it and its tile has no figure".to_owned());
-    }
-    // The ends of a line with marks stop short under them (`tile_ends.rs`), so its first and last pieces are not asked.
-    let ends_apart = master.directed_preview();
-    for path in &tile {
+/// The first point a quarter, a half or three quarters along a piece of `tile` that is on none of the `lines` of the page. The ends of a line with marks stop short under them
+/// (`tile_ends.rs`), so with `ends_apart` its first and last pieces are not asked.
+fn a_piece_off(tile: &[Vec<P>], lines: &[Vec<P>], ends_apart: bool) -> Option<P> {
+    for path in tile {
         let pieces = path.len().saturating_sub(1);
         for (at, pair) in path.windows(2).enumerate() {
             let [a, b] = pair else { continue };
@@ -308,12 +328,34 @@ fn a_line_the_page_lacks(session: &mut Session, stencil: &str, master: &MasterIn
                 continue;
             }
             let along = |t: f64| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
-            if let Some(p) = [0.25, 0.5, 0.75].into_iter().map(along).find(|p| !on_a_line(*p, &lines)) {
-                return Some(format!("the tile draws a line through ({:.3}, {:.3}) where the page draws none", p.0, p.1));
+            if let Some(p) = [0.25, 0.5, 0.75].into_iter().map(along).find(|p| !on_a_line(*p, lines)) {
+                return Some(p);
             }
         }
     }
     None
+}
+
+/// The first piece of `master`'s tile that the page draws nothing under: the master of the stencil `stencil` is dropped on the drawing of `session`, read as its tile reads it and drawn by
+/// the renderer, and the drop is taken back. A point a quarter, a half and three quarters along each piece must be on something the page shows.
+fn a_line_the_page_lacks(session: &mut Session, stencil: &str, master: &MasterInfo) -> Option<String> {
+    let page = session.document().unwrap().pages.iter().next().unwrap().id;
+    let params = json!({"stencil": stencil, "master": master.id, "page": page, "x": 4.0, "y": 5.0});
+    let id = u32::try_from(session.execute("shape.drop", &params).unwrap()["id"].as_u64().unwrap()).unwrap();
+    let steps = 1 + drawn_plain(session, page, id);
+    let doc = session.document().unwrap();
+    let scene = Scene::build_all(doc, page, session.revision()).unwrap();
+    let (_, tile) = drawn(&scene, scene.get(id).unwrap());
+    let (recorder, _) = recorded(doc, page);
+    for _ in 0..steps {
+        session.execute("edit.undo", &json!({})).unwrap();
+    }
+    let lines: Vec<Vec<P>> = recorder.shown().iter().flat_map(|path| flattened(path).0).collect();
+    if tile.is_empty() {
+        return (!lines.is_empty()).then(|| "the page draws it and its tile has no figure".to_owned());
+    }
+    a_piece_off(&tile, &lines, master.directed_preview())
+        .map(|p| format!("the tile draws a line through ({:.3}, {:.3}) where the page draws none", p.0, p.1))
 }
 
 #[test]

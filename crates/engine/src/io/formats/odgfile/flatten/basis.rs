@@ -1,3 +1,8 @@
+//! What says which shapes of a drawing are the file's, and so are not flattened.
+
+use super::PageBasis;
+use diacraft_doc::Shape;
+use diacraft_odg::ShapeIndex;
 
 /// What says which shapes of a drawing are the file's, and so are not flattened.
 #[derive(Clone, Copy)]
@@ -14,6 +19,7 @@ pub(crate) enum Basis<'a> {
 
 impl<'a> Basis<'a> {
     /// What the basis says of the page at `at`: `None` for a page the file's index does not hold (the page is left as it is).
+    pub(super) fn of_page(self, at: usize) -> Option<PageBasis<'a>> {
         match self {
             Basis::File(index, _) => index.page(at).map(PageBasis::Index),
             Basis::Model => Some(PageBasis::Model),
@@ -21,3 +27,18 @@ impl<'a> Basis<'a> {
     }
 }
 
+impl PageBasis<'_> {
+    /// Whether a delete left `shape`, which the file holds as a group that draws a figure of its own, with its deleted-member markers alone. The writer then writes one element
+    /// in the group's place, which is to draw that figure, and the model holds the figure on the master: the shape is flattened as a new one.
+    pub(super) fn left_bare(&self, shape: &Shape) -> bool {
+        let PageBasis::Index(page) = self else { return false };
+        !shape.children.is_empty()
+            && !shape.has_members()
+            && page.ordinal(shape.id).is_some_and(|group| page.faces().iter().any(|&(_, of)| of == group))
+    }
+
+    /// Whether `shape` is the file's and is left as the file has it: it is held, and not [`left_bare`](Self::left_bare).
+    pub(super) fn as_it_is(&self, shape: &Shape) -> bool {
+        self.holds(shape) && !self.left_bare(shape)
+    }
+}

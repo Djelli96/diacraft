@@ -1,24 +1,10 @@
+//! The `Connect` elements of a page or master part.
 
-/// A `Connect` element: one connection between two shapes. MS-VSDX calls them unused; the sample files
-/// routing oracle reads them, and DiaCraft keeps them in step with what a connector's cells say.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Connect {
-    pub from_sheet: u32,
-    pub from_cell: Option<Arc<str>>,
-    pub from_part: Option<u32>,
-    pub to_sheet: u32,
-    pub to_cell: Option<Arc<str>>,
-    pub to_part: Option<u32>,
-    pub raw: RawAttrs,
-    /// What the element holds that no field reads, tagged by format; see [`crate::package`].
-    pub ext: Ext<Kept>,
-    /// A record DiaCraft worked out on open from a glue formula that no element of the file records ( [`crate::formula_glue`]).
-    /// Everything that reads connections reads it as it reads the file's, and **no writer stores it**: see
-    /// [`Connects::written`]. An edit that glues the end again makes a record of its own in its place.
-    pub derived: bool,
-}
+use super::Connect;
+use std::sync::Arc;
 
 /// The `Connect` elements of a page or master part. A shared list: a page's `Connects` are copied by an edit only if the edit is to them,
+/// so a snapshot of a page with a million of them (100 KB deflated) costs one pointer, not 62 MB.
 /// Cheap to clone, and a null pointer when there are none.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Connects(Option<Arc<Vec<Connect>>>);
@@ -100,4 +86,3 @@ impl<'a> IntoIterator for &'a Connects {
         self.iter()
     }
 }
-

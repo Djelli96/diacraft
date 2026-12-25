@@ -1,3 +1,7 @@
+//! The size of a bullet (`BulletFontSize`): a share of the paragraph's first character, or a size in points.
+
+use super::{check_size, size_cell, size_from_cell};
+use crate::draw::Problem;
 
 /// The size of a bullet (`BulletFontSize`): a share of the paragraph's first character, or a size in points.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -7,34 +11,25 @@ pub enum BulletSize {
 }
 
 impl BulletSize {
+    /// Its number, and whether that is a share in percent (else a size in points).
+    fn amount(self) -> (f64, bool) {
+        match self {
+            BulletSize::Percent(p) => (p, true),
+            BulletSize::Points(q) => (q, false),
+        }
+    }
+
     /// The value `BulletFontSize` holds: a share below 0, a size in inches above it.
     pub fn cell(self) -> f64 {
-        match self {
-            BulletSize::Percent(p) => -p / 100.0,
-            BulletSize::Points(q) => q / 72.0,
-        }
+        size_cell(self.amount())
     }
 
     /// What a `BulletFontSize` holds: above 0 a size, below 0 a share, 0 the size of the text.
     pub fn from_cell(v: f64) -> BulletSize {
-        if v > 0.0 {
-            BulletSize::Points(v * 72.0)
-        } else if v < 0.0 {
-            BulletSize::Percent(-v * 100.0)
-        } else {
-            BulletSize::Percent(100.0)
-        }
+        size_from_cell(v, BulletSize::Percent, BulletSize::Points)
     }
 
-        match self {
-            BulletSize::Percent(p) if !(p.is_finite() && p > 0.0 && p <= MAX_SHARE_PERCENT) => {
-                Err(Problem::bad(format!("`bullet_size` must be more than 0 and at most {MAX_SHARE_PERCENT} percent")))
-            }
-            BulletSize::Points(q) if !(q.is_finite() && q > 0.0 && q <= MAX_TEXT_INCHES * 72.0) => {
-                Err(Problem::bad(format!("`bullet_points` must be more than 0 and at most {} points", MAX_TEXT_INCHES * 72.0)))
-            }
-            _ => Ok(()),
-        }
+    pub(super) fn check(self) -> Result<(), Problem> {
+        check_size(self.amount(), ("bullet_size", "bullet_points"))
     }
 }
-

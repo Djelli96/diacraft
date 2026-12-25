@@ -13,7 +13,7 @@ use diacraft_testkit::package::{PageSpec, VsdxBuilder, cell, cell_f, cell_u, sha
 use diacraft_testkit::theme::ThemeXml;
 use serde_json::json;
 
-use crate::format::{close, count, fv, local, number, px, render};
+use crate::formatting::shape_cells::format::{close, count, fv, local, number, px, render};
 use crate::{check_session, run};
 
 /// The root style as a file holds it, as far as formatting goes: solid white fill, a thin black line, 12 point text in a face, centred.
@@ -203,7 +203,7 @@ fn text_formatting_beats_a_themed_run_and_a_theme_marker_in_style_reads_as_no_bi
     assert_eq!(r["Font"], (None, "Liberation Sans".to_owned()), "the marker's formula is replaced by the face");
     assert!((r["Size"].1.parse::<f64>().unwrap() - 11.0 / 72.0).abs() < 1e-12);
     assert_eq!(r["Size"].0, None);
-    assert_eq!(r["Style"], (None, "1".to_owned()), "bold on a Style the theme gives: bit 1 set, and no formula");
+    assert_eq!(r["Style"], (None, "17".to_owned()), "bold on a Style the theme gives: bit 1 set, and no formula");
     assert_eq!(r["Color"], (Some("RGB(32,32,32)".to_owned()), "#202020".to_owned()));
     assert_eq!(row_cells(d, "Paragraph", 0)["HorzAlign"], (None, "2".to_owned()));
     assert_eq!(local(d, 1, "VerticalAlign").map(|c| fv(&c).1).as_deref(), Some("0"));
@@ -264,9 +264,9 @@ fn a_range_of_a_label_splits_its_runs_and_keeps_the_field_through_a_save_and_a_r
     // Run 0 is as it was (12 points, not bold); run 1 is its copy with the change; run 2 was italic and is bold and italic now; run 3 is a copy of
     // it before the change, italic, 8 points.
     assert_eq!(row_cells(d, "Character", 0)["Style"].1, "0");
-    assert_eq!(row_cells(d, "Character", 1)["Style"].1, "1");
+    assert_eq!(row_cells(d, "Character", 1)["Style"].1, "17");
     assert_eq!(row_cells(d, "Character", 1)["Size"], (None, "0.1666666666666667".to_owned()), "the copy has the size and the unit of its run");
-    assert_eq!(row_cells(d, "Character", 2)["Style"].1, "3");
+    assert_eq!(row_cells(d, "Character", 2)["Style"].1, "19");
     assert_eq!(row_cells(d, "Character", 2)["Size"].1, "0.1111111111111111");
     assert_eq!(row_cells(d, "Character", 3)["Style"].1, "2");
     assert_eq!(row_cells(d, "Character", 3)["Size"].1, "0.1111111111111111");
@@ -347,14 +347,14 @@ fn the_formatting_of_a_themed_shape_is_what_the_picture_draws_and_follows_a_form
 #[test]
 fn the_formatting_of_a_blank_page_shape_and_of_a_missing_one() {
     let mut s = crate::blank_session();
-    let id = crate::edit::drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
+    let id = crate::draw::shapes::edit::drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     let r = run(&mut s, "shape.formatting", json!({"ids": [id]}));
     let shape = &r["shapes"][0];
     assert_eq!((shape["fill"].as_str(), shape["line"].as_str()), (Some("#ffffff"), Some("#000000")));
     assert_eq!(shape["weight"].as_f64(), Some(0.72), "the blank page's line is 0.01 inch, 0.72 point");
     assert!((shape["size"].as_f64().unwrap() - 12.0).abs() < 1e-4, "the blank root holds 0.1666667 inch: {shape}");
-    // The blank page's root names no face, so the shape is shown in the face the renderer draws it in, and not a blank (it was null).
-    assert_eq!(shape["font"], json!(crate::face_query::shown_default()));
+    // The blank page's root names no face, so the shape is shown in the face the renderer draws it in, and not a blank.
+    assert_eq!(shape["font"], json!(crate::formatting::look::face_query::shown_default()));
     assert!(shape["font"].is_string(), "{shape}");
     assert!(s.execute("shape.formatting", &json!({"ids": [99]})).is_err());
 }
@@ -378,9 +378,9 @@ fn write_formatted_drawings() {
     run(&mut label, "file.save_as", json!({"path": dir.join("label-formatted.vsdx").to_str().unwrap()}));
     // A new drawing: shapes of both stencils and a connector, formatted every way.
     let mut s = crate::blank_session();
-    let a = crate::edit::drop_shape(&mut s, "rectangle", 2.0, 5.0);
-    let b = crate::edit::drop_shape(&mut s, "decision", 6.0, 5.0);
-    let c = crate::edit::id_of(&run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})));
+    let a = crate::draw::shapes::edit::drop_shape(&mut s, "rectangle", 2.0, 5.0);
+    let b = crate::draw::shapes::edit::drop_shape(&mut s, "decision", 6.0, 5.0);
+    let c = crate::draw::shapes::edit::id_of(&run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})));
     run(&mut s, "shape.set_text", json!({"id": a, "text": "Hello world\nsecond"}));
     run(&mut s, "shape.set_text", json!({"id": b, "text": "Yes?"}));
     run(&mut s, "shape.format", json!({"ids": [a], "fill": "#3C78D8", "line": "#1C4587", "weight": 3, "pattern": 2, "rounding": 0.2}));
@@ -390,12 +390,12 @@ fn write_formatted_drawings() {
     run(&mut s, "text.format", json!({"ids": [a], "start": 12, "end": 18, "italic": true, "align": "left"}));
     run(&mut s, "text.format", json!({"ids": [b], "size": 14, "underline": true, "strike": true, "valign": "top"}));
     run(&mut s, "file.save_as", json!({"path": dir.join("new-formatted.vsdx").to_str().unwrap()}));
-    // The three drawings of the review of round 0: a rectangle of the stencil with `Hello world` in its row 0, which the root style gives, with `lo`
+    // Three drawings: a rectangle of the stencil with `Hello world` in its row 0, which the root style gives, with `lo`
     // made bold and red (`lo-a`); the same after the text was given a row 0 of its own by a format of the whole text (`lo-b`); and `lo-a` with `H` then made
     // blue and italic, a split in a run that has later runs (`lo-c`).
     for (name, local_row_0, then_h) in [("lo-a", false, false), ("lo-b", true, false), ("lo-c", false, true)] {
         let mut s = crate::blank_session();
-        let big = crate::edit::drop_shape(&mut s, "rectangle", 3.0, 4.0);
+        let big = crate::draw::shapes::edit::drop_shape(&mut s, "rectangle", 3.0, 4.0);
         run(&mut s, "shape.set_text", json!({"id": big, "text": "Hello world"}));
         if local_row_0 {
             run(&mut s, "text.format", json!({"ids": [big], "size": 12}));
@@ -417,9 +417,9 @@ fn write_formatted_drawings() {
 fn the_size_of_an_arrowhead_is_kept_by_a_save_and_a_read_in_each_format() {
     let dir = Dir::new();
     let mut s = crate::blank_session();
-    let a = crate::edit::drop_shape(&mut s, "rectangle", 2.0, 5.0);
-    let b = crate::edit::drop_shape(&mut s, "rectangle", 6.0, 5.0);
-    let c = crate::edit::id_of(&run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})));
+    let a = crate::draw::shapes::edit::drop_shape(&mut s, "rectangle", 2.0, 5.0);
+    let b = crate::draw::shapes::edit::drop_shape(&mut s, "rectangle", 6.0, 5.0);
+    let c = crate::draw::shapes::edit::id_of(&run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})));
     run(&mut s, "shape.format", json!({"ids": [c], "begin_arrow": 4, "end_arrow": 13, "begin_arrow_size": 4, "end_arrow_size": 3}));
     for name in ["sizes.diacraft", "sizes.vsdx", "sizes.odg"] {
         let path = dir.path(name);
@@ -437,4 +437,31 @@ fn the_size_of_an_arrowhead_is_kept_by_a_save_and_a_read_in_each_format() {
         );
         assert_eq!(check_session(&again), Ok(()), "{name}");
     }
+}
+
+/// A label of a Latin paragraph and a Chinese one, bold and of one size, in a new drawing (which states a language), saved in each format and opened again: each character has the size and
+/// the weight it was given.
+#[test]
+fn the_formatting_of_a_label_in_two_scripts_is_kept_by_a_save_and_a_read_in_each_format() {
+    let dir = Dir::new();
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({"units": "us"}));
+    let id = crate::draw::shapes::edit::drop_shape(&mut s, "rectangle", 3.0, 5.0);
+    run(&mut s, "shape.set_text", json!({"id": id, "text": "a\n漢"}));
+    run(&mut s, "text.format", json!({"ids": [id], "size": 14.0, "bold": true}));
+    let looks = |s: &mut Session| {
+        [(0, 1), (2, 3)].map(|(start, end)| {
+            let look = run(s, "shape.formatting", json!({"ids": [id], "start": start, "end": end}))["shapes"][0].clone();
+            (look["size"].clone(), look["bold"].clone())
+        })
+    };
+    let given = looks(&mut s);
+    let read = ["scripts.diacraft", "scripts.vsdx", "scripts.odg"].map(|name| {
+        let path = dir.path(name);
+        run(&mut s, "file.save_as", json!({"path": path}));
+        let mut again = Session::isolated();
+        run(&mut again, "file.open", json!({"path": path}));
+        (name, looks(&mut again))
+    });
+    assert_eq!(read.clone(), read.map(|(name, _)| (name, given.clone())), "the size and the weight of each paragraph");
 }

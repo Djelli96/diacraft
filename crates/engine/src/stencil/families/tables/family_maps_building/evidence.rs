@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellAddr, RowKey, Shape};
 
+use crate::stencil::build::put_cell;
 use crate::stencil::hooks::evidence::HANDLE;
 use crate::stencil::{flagged_section, put, row};
 
@@ -39,13 +40,12 @@ pub(super) fn finish(shape: &mut Shape) {
     for (name, formula, unit) in [
         ("Distance", format!("SQRT({dx}^2+{dy}^2)"), "MM"),
         ("Angle", format!("ATAN2({dy},{dx})"), "DEG"),
-        ("horizontal", dx.clone(), "MM"),
-        ("Vertical", dy.clone(), "MM"),
+        ("horizontal", dx, "MM"),
+        ("Vertical", dy, "MM"),
     ] {
         let held = sheet.sections.iter().any(|s| s.name.as_str() == "Property" && s.rows.iter().any(|r| r.name.as_deref() == Some(name)));
         if held {
-            let written = sheet.set_cell(&CellAddr::in_row("Property", None, RowKey::name(name), "Value"), length(&formula, unit));
-            debug_assert!(written.is_ok(), "{written:?}");
+            put_cell(sheet, &CellAddr::in_row("Property", None, RowKey::name(name), "Value"), length(&formula, unit));
         }
     }
 }

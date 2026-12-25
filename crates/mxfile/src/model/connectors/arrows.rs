@@ -6,8 +6,10 @@
 //! marks that are given the nearest) is counted: one `drawio_arrow_approximated` for each end that shows one.
 //!
 //! The size: draw.io's triangle heads are `size + width` px long, and the model's triangle mark is twice a base long, the base being its size class's plus the line's weight, so the
-//! base that is wanted is `0.005 * (size + width) - 0.01 * width` inches, and the class is the one whose base is nearest, a tie going to the smaller class. The functions are total on every
+//! base that is wanted is half of `size + width` less `width`, on paper, and the class is the one whose base is nearest, a tie going to the smaller class. The functions are total on every
 //! float: a size or a width that is no number reads as its default (6 px and 1 px), so that the class of any input is one of the six.
+
+use crate::PaperScale;
 
 /// The bases of the six size classes, in inches (0.02, 0.025, 0.035, 0.045, 0.055 and 0.125).
 const BASES: [f64; 6] = [0.02, 0.025, 0.035, 0.045, 0.055, 0.125];
@@ -17,7 +19,7 @@ const TIE: f64 = 1.0e-9;
 
 /// A mark, by the table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Mark {
+pub(in crate::model) enum Mark {
     /// `none`, a name draw.io does not register, and no value: no mark.
     None,
     /// `classic`, `classicThin`.
@@ -54,7 +56,7 @@ pub(super) enum Mark {
 
 impl Mark {
     /// The mark a name is (S-R29's names; case counts). `None` for no name.
-    pub(super) fn of(name: Option<&str>) -> Mark {
+    pub(in crate::model) fn of(name: Option<&str>) -> Mark {
         match name {
             Some("classic" | "classicThin") => Mark::Classic,
             Some("block" | "blockThin") => Mark::Block,
@@ -76,7 +78,7 @@ impl Mark {
     }
 
     /// The model's line end for the mark, filled or hollow (`BeginArrow` and `EndArrow`): the table, 0 for none.
-    pub(super) fn code(self, filled: bool) -> u8 {
+    pub(in crate::model) fn code(self, filled: bool) -> u8 {
         match self {
             Mark::None => 0,
             Mark::Classic => {
@@ -126,7 +128,7 @@ impl Mark {
     }
 
     /// Whether the model draws something near the mark and not the mark: a filled diamond (the model's is hollow only), and the marks that are given the nearest (a dash, a cross and the rest).
-    pub(super) fn approximate(self, filled: bool) -> bool {
+    pub(in crate::model) fn approximate(self, filled: bool) -> bool {
         match self {
             Mark::Diamond => filled,
             Mark::Dash | Mark::Other => true,
@@ -135,12 +137,13 @@ impl Mark {
     }
 }
 
-/// The size class, 0 to 5, of a mark of `size` px on a line of `width` px: the class whose base is nearest `0.005 * (size + width) - 0.01 * width` inches, ties to the smaller
-/// class. A number that is not finite reads as its default (6 px, and a line of 1 px).
-pub(super) fn arrow_size(size: f64, width: f64) -> u8 {
+/// The size class, 0 to 5, of a mark of `size` px on a line of `width` px on a page of the scale `paper`: the class whose base is nearest half the two less the width, in
+/// inches on paper, ties to the smaller class. A number that is not finite reads as its default (6 px, and a line of 1 px).
+pub(in crate::model) fn arrow_size(size: f64, width: f64, paper: PaperScale) -> u8 {
     let size = if size.is_finite() { size } else { 6.0 };
     let width = if width.is_finite() { width } else { 1.0 };
-    nearest_end_size(0.005 * (size + width) - 0.01 * width)
+    let (size, width) = (paper.inches(size), paper.inches(width));
+    nearest_end_size(0.5 * (size + width) - width)
 }
 
 /// The size class, 0 to 5, whose base is nearest `wanted` inches, ties to the smaller class. A number that is not finite is the class 0.
@@ -157,12 +160,10 @@ pub fn nearest_end_size(wanted: f64) -> u8 {
     u8::try_from(best).unwrap_or(0)
 }
 
-#[cfg(kani)]
-mod kani_proofs;
-
 #[cfg(test)]
-mod tests {
-        assert!(
-            Mark::Diamond.approximate(true) && !Mark::Diamond.approximate(false) && Mark::Dash.approximate(false) && !Mark::Block.approximate(true)
-        );
-}
+#[path = "../../../../../unit-tests/crates/mxfile/src/model/connectors/arrows/tests.rs"]
+mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../kani-tests/crates/mxfile/src/model/connectors/arrows/kani_proofs.rs"]
+mod kani_proofs;

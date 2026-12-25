@@ -9,16 +9,17 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, Document, Row, RowKey, Section, SectionKey, Shape, Sheet, Value};
 use diacraft_odg::{Limits, read};
 
-use crate::drawing::Drawing;
-use crate::write_core::{open, open_bytes, part, real};
-use crate::write_new::{a_line, connector, glue, push_shape, rectangle, with_side_middles};
+use crate::support::drawing::Drawing;
+use crate::write::plan::write_core::{open, open_bytes, part, real};
+use crate::write::shapes::write_new::{a_line, connector, glue, push_shape, rectangle, with_side_middles};
+use crate::write::shapes::write_units::in_centimetres;
 
 fn cell_of(formula: Option<&str>, value: f64) -> Cell {
     Cell::read(formula, Some(&value.to_string()), None, None, &mut 1_000)
 }
 
-fn base() -> crate::write_core::Open {
-    open(&Drawing::a4().page(&crate::write_core::custom("s1", "1cm")))
+fn base() -> crate::write::plan::write_core::Open {
+    open(&Drawing::a4().page(&crate::write::plan::write_core::custom("s1", "1cm")))
 }
 
 /// The one style `content.xml` holds for the shape just added: the text of its graphic properties.
@@ -96,7 +97,7 @@ fn tier2_written_only_where_cells_differ_from_reader_defaults() {
     let o = base();
     let id = o.index.next_id(0).unwrap();
     // DiaCraft's rectangle as the engine makes it is tier 1: not one attribute of the extension is written.
-    let (model, read_back, bytes) = round_trip(rectangle(id, "R", (2.0, 3.0, 4.0, 2.0)));
+    let (model, read_back, bytes) = round_trip(in_centimetres(rectangle(id, "R", (2.0, 3.0, 4.0, 2.0))));
     let content = part(&bytes, "content.xml");
     assert!(!content.contains(" diacraft:"), "a basic shape carries no tier 2: {content}");
     same_cells(&model.sheet, &read_back.sheet).expect("the cells of a tier-1 shape read back");

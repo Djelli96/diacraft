@@ -1,11 +1,13 @@
 //! Taking out of a copy that crosses to another drawing what names a place in the package of the drawing it came from: an attribute of the
 //! relationships namespace, a `ForeignData`'s relationship, and the data of a format's own that names styles and parts of that package. The copy keeps its
-//! cells, text, data, pictures and the rest of what it holds.
+//! cells, text, data, pictures and the rest of what it holds, and the hyperlinks and marks of a text of an `.odg`.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Cell, CellExtra, Ext, ForeignData, MAX_SHAPE_DEPTH, Master, Passthrough, RawAttrs, RawNode, Shape, ShapeList, Sheet, Text, TextPart,
+    Cell, CellExtra, Document, Ext, ForeignData, Held, HeldGroup, MAX_SHAPE_DEPTH, Master, OdfShape, OdfText, Passthrough, RawAttrs, RawElement,
+    RawNode, Shape, ShapeList, Sheet, Text, TextPart, copied_text, without_names,
 };
 
 use crate::draw::pictures::foreign_type_of;
@@ -15,6 +17,52 @@ use crate::stencil::refs;
 /// The attributes a shape of a page keeps as text that win over its model's fields on a write: the copy has `ID`s and masters of its own, and `UniqueID`,
 /// `xml:id` and `draw:id` name one element of a file.
 const PAGE_ATTRS: [&str; 6] = ["ID", "Master", "MasterShape", "UniqueID", "xml:id", "draw:id"];
+
+/// The part of an `.odg` that holds its pages.
+const CONTENT: &str = "content.xml";
+
+/// The namespace of the elements of an OpenDocument text.
+const TEXT_NAMESPACE: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+
+/// The marks of an OpenDocument text that a copy keeps, by their local names: they have no width, and name no part of the package.
+const MARKS: [&str; 7] =
+    ["bookmark", "bookmark-start", "bookmark-end", "reference-mark", "reference-mark-start", "reference-mark-end", "soft-page-break"];
+
+/// The attributes of the root of the content of the `.odg` that `doc` was read from, which declare the prefixes of its markup.
+pub(super) fn content_root(doc: &Document) -> Option<&RawAttrs> {
+    doc.ext.get()?.odf.roots.iter().find(|(part, _)| &**part == CONTENT).map(|(_, attrs)| attrs)
+}
+
+/// `context`, what a copy holds of the drawing `doc` beside its shapes, with the declarations that the markup of their texts needs ([`content_root`]).
+pub(super) fn with_content_root(mut context: Document, doc: &Document) -> Document {
+    if let Some(root) = content_root(doc) {
+        context.ext.make_mut().odf.roots = vec![(Arc::from(CONTENT), root.clone())];
+    }
+    context
+}
+
+/// The element `el` of a text, one of `kinds`, as another drawing can hold it: without its own name and the names of styles, and with a declaration of each prefix that it uses, which the root of
+/// its content (`root`) declares. `None` for an element of another kind, one that holds elements, and one whose prefix nothing declares.
+fn of_a_text(el: &RawElement, kinds: &[&str], root: Option<&RawAttrs>) -> Option<RawElement> {
+    let (own, kind) = el.name.split_once(':')?;
+    if !kinds.contains(&kind) || el.children.iter().any(|child| matches!(child, RawNode::Element(_))) {
+        return None;
+    }
+    let mut attrs = without_names(&el.attrs, |_| false);
+    let used = attrs.iter().filter_map(|(name, _)| Some(name.split_once(':')?.0)).filter(|prefix| !matches!(*prefix, "xml" | "xmlns"));
+    let used: BTreeSet<String> = used.chain([own]).map(str::to_owned).collect();
+    for prefix in used {
+        let name = format!("xmlns:{prefix}");
+        if attrs.get(&name).is_none() {
+            attrs.push(&name, root?.get(&name)?);
+        }
+    }
+    (attrs.get(&format!("xmlns:{own}")) == Some(TEXT_NAMESPACE)).then(|| RawElement {
+        name: Arc::clone(&el.name),
+        attrs,
+        children: el.children.clone(),
+    })
+}
 
 fn without(raw: &RawAttrs, names: &[&str]) -> RawAttrs {
     if raw.iter().all(|(name, _)| !names.contains(&name)) {
@@ -36,6 +84,18 @@ fn ext<T: Default + Clone + PartialEq>(slot: &mut Ext<T>) {
     }
     strip(&mut data.native.raw, &mut data.native.kept);
     slot.tidy();
+}
+
+/// The hyperlinks a shape of an `.odg` stands in, as another drawing can hold them: an address names nothing of the package. Their ids go, each the name of one element of the file, and so does
+/// the markup that stood in them beside the shape, which may name the file's styles.
+fn hyperlinks(slot: &Ext<OdfShape>) -> Vec<Held> {
+    let held = slot.get().into_iter().flat_map(|data| data.odf.held.iter());
+    let mut links: Vec<Held> = held.filter(|held| held.group == HeldGroup::Link).cloned().collect();
+    for link in &mut links {
+        link.attrs = diacraft_doc::without_element_ids(&link.attrs);
+        link.kept = Passthrough::new();
+    }
+    links
 }
 
 /// Takes the relationship attributes out of the attributes and the kept nodes of one element.
@@ -105,14 +165,25 @@ pub(super) fn sheet(held: &Arc<Sheet>) -> Result<Arc<Sheet>, Problem> {
     Ok(Arc::new(out))
 }
 
-/// The text of a shape with nothing in it that names the package: the kept nodes among its parts, an `.odg`'s own among them, and its format's data.
-fn text(held: &Arc<Text>) -> Arc<Text> {
+/// The hyperlinks round the characters of a text of an `.odg`, as another drawing can hold them ([`of_a_text`]); `None` for a text with none.
+fn links_of_text(held: &OdfText, root: Option<&RawAttrs>) -> Option<OdfText> {
+    let links = copied_text(held, |el| of_a_text(el, &["a"], root));
+    links.paragraphs.iter().flat_map(|paragraph| &paragraph.runs).any(|run| run.element.is_some()).then_some(links)
+}
+
+/// The text of a shape with nothing in it that names the package: the kept nodes among its parts, but for the marks of an `.odg`'s, and its format's data, but for the hyperlinks of an `.odg`'s.
+/// `root` declares the prefixes of the markup ([`content_root`]).
+fn text(held: &Arc<Text>, root: Option<&RawAttrs>) -> Arc<Text> {
     let kept = held.parts.iter().any(|part| matches!(part, TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_)));
     if !kept && held.ext.get().is_none() {
         return Arc::clone(held);
     }
     let mut out = Text::clone(held);
+    let links = held.ext.get().and_then(|data| links_of_text(&data.odf, root));
     ext(&mut out.ext);
+    if let Some(links) = links {
+        out.ext.make_mut().odf = links;
+    }
     if kept {
         out.parts = out
             .parts
@@ -120,7 +191,10 @@ fn text(held: &Arc<Text>) -> Arc<Text> {
             .filter_map(|part| match part {
                 TextPart::Raw(node) => clean_node(node).map(TextPart::Raw),
                 TextPart::NativeRaw(node) => clean_node(*node).map(|node| TextPart::NativeRaw(Box::new(node))),
-                TextPart::OdfRaw(_) => None,
+                TextPart::OdfRaw(node) => match *node {
+                    RawNode::Element(el) => of_a_text(&el, &MARKS, root).map(|el| TextPart::OdfRaw(Box::new(RawNode::Element(el)))),
+                    _ => None,
+                },
                 other => Some(other),
             })
             .collect();
@@ -158,12 +232,12 @@ fn foreign(held: &Arc<ForeignData>, shape: u32) -> Result<Arc<ForeignData>, Prob
     Ok(Arc::new(out))
 }
 
-/// A shape of the page, with everything inside it, as another drawing can hold it.
-pub(super) fn page_shape(held: &Shape, depth: usize) -> Result<Arc<Shape>, Problem> {
-    shape(held, depth, &PAGE_ATTRS)
+/// A shape of the page, with everything inside it, as another drawing can hold it. `root` declares the prefixes of the markup of an `.odg`'s texts ([`content_root`]).
+pub(super) fn page_shape(held: &Shape, depth: usize, root: Option<&RawAttrs>) -> Result<Arc<Shape>, Problem> {
+    shape(held, depth, &PAGE_ATTRS, root)
 }
 
-fn shape(held: &Shape, depth: usize, attrs: &[&str]) -> Result<Arc<Shape>, Problem> {
+fn shape(held: &Shape, depth: usize, attrs: &[&str], root: Option<&RawAttrs>) -> Result<Arc<Shape>, Problem> {
     if depth >= MAX_SHAPE_DEPTH {
         return Err(Problem::failed("shapes are nested too deeply"));
     }
@@ -171,23 +245,28 @@ fn shape(held: &Shape, depth: usize, attrs: &[&str]) -> Result<Arc<Shape>, Probl
     out.sheet = sheet(&held.sheet)?;
     out.raw = without(&held.raw, attrs);
     strip(&mut out.raw, &mut out.passthrough);
+    out.set_rel_source(None);
+    let links = hyperlinks(&held.ext);
     ext(&mut out.ext);
-    out.text = held.text.as_ref().map(text);
+    if !links.is_empty() {
+        out.ext.make_mut().odf.held = links;
+    }
+    out.text = held.text.as_ref().map(|held| text(held, root));
     out.foreign = held.foreign.as_ref().map(|f| foreign(f, held.id)).transpose()?;
     if !held.children.is_empty() {
-        let members = held.children.iter().map(|m| shape(m, depth + 1, attrs)).collect::<Result<Vec<_>, _>>()?;
+        let members = held.children.iter().map(|m| shape(m, depth + 1, attrs, root)).collect::<Result<Vec<_>, _>>()?;
         out.children = ShapeList::from_vec(members);
     }
     Ok(Arc::new(out))
 }
 
 /// A master as another drawing can hold it: it names no part of its package (`refs::leave_package_for_another`), and neither do its shapes.
-pub(super) fn master(held: &Master) -> Result<Master, Problem> {
+pub(super) fn master(held: &Master, root: Option<&RawAttrs>) -> Result<Master, Problem> {
     let mut out = held.clone();
     refs::leave_package_for_another(&mut out);
     out.sheet = sheet(&held.sheet)?;
     strip(&mut out.raw, &mut out.passthrough);
-    let shapes = held.shapes.iter().map(|s| shape(s, 1, &[])).collect::<Result<Vec<_>, _>>()?;
+    let shapes = held.shapes.iter().map(|s| shape(s, 1, &[], root)).collect::<Result<Vec<_>, _>>()?;
     out.shapes = ShapeList::from_vec(shapes);
     Ok(out)
 }

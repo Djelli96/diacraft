@@ -3,11 +3,14 @@
 
 use std::sync::Arc;
 
+use diacraft_native::test_support::blobs_ahead;
 use diacraft_native::{Limits, NativeError, Opened, read};
 
 use crate::util::*;
 
 const THREADS: [usize; 4] = [1, 2, 7, 31];
+
+type Outcome = Result<(diacraft_doc::Document, Opened), NativeError>;
 
 /// Bytes of a picture that is deflated in the package (it starts with no signature a blob is stored for) and takes the compressor's time: four bits in each byte.
 fn deflated_picture(len: usize, mut seed: u64) -> Arc<[u8]> {
@@ -30,8 +33,6 @@ fn drawing() -> diacraft_doc::Document {
     let pages = (0..4).map(|p| page_showing(p as u32 + 1, &[&pictures[p * 3], &pictures[p * 3 + 1], &pictures[p * 3 + 2]])).collect();
     drawing_of(pages)
 }
-
-type Outcome = Result<(diacraft_doc::Document, Opened), NativeError>;
 
 fn read_on(bytes: &[u8], limits: &Limits, threads: usize) -> Outcome {
     read(bytes, &Limits { threads, ..limits.clone() })
@@ -64,9 +65,10 @@ fn a_drawing_with_many_pictures_is_the_same_document_and_cost_at_any_number_of_t
     assert_eq!(opened.decoded.blobs(), 12);
     // At one thread each blob is inflated when the decode asks for it; at more, the blobs worth a thread (the deflated ones of 64 KiB and over: six of the twelve; a stored one is copied at the
     // speed of memory) are inflated ahead of it.
-    assert_eq!(opened.blobs_ahead, 0);
-    let (_, ahead) = read_on(&bytes, &limits(), 7).unwrap();
-    assert_eq!(ahead.blobs_ahead, 6, "the blobs that threads inflated before the decode asked for them");
+    read_on(&bytes, &limits(), 1).unwrap();
+    assert_eq!(blobs_ahead(), 0);
+    read_on(&bytes, &limits(), 7).unwrap();
+    assert_eq!(blobs_ahead(), 6, "the blobs that threads inflated before the decode asked for them");
     assert_eq!(opened.notes, []);
     assert_eq!(doc.pages.len(), 4);
 }

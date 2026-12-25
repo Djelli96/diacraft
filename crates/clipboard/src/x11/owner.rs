@@ -4,15 +4,21 @@
 //! answered with at most a few transfers and pairs, data read is capped before it is held where the server tells its size and as it comes where it is sent in
 //! pieces, and a window that is gone fails its own request and no other.
 
+mod atoms;
+mod timing;
+
+pub use timing::Timing;
+
+use atoms::Atoms;
+
 use std::sync::Arc;
 use std::time::Duration;
-
 use web_time::Instant;
 
 use super::port::{Atom, Event, Request, Time, Window, XPort};
 use crate::backend::nameless_here;
 use crate::text::{from_latin1, from_system, to_latin1};
-use crate::{Backend, Capabilities, ClipboardError, Format, Item, MAX_LISTED_FORMATS, Persistence, WRITE_BUDGET, Waker, Written};
+use crate::{Backend, Capabilities, ClipboardError, Format, Item, MAX_LISTED_FORMATS, WRITE_BUDGET, Waker, Written};
 
 /// The most transfers in pieces under way at once.
 const MAX_TRANSFERS: usize = 16;
@@ -27,32 +33,6 @@ const MAX_TARGET_BYTES: usize = MAX_LISTED_FORMATS * 4;
 /// The server's "now".
 const CURRENT_TIME: Time = 0;
 
-/// The atoms the protocol names.
-struct Atoms {
-    clipboard: Atom,
-    manager: Atom,
-    targets: Atom,
-    timestamp: Atom,
-    multiple: Atom,
-    save_targets: Atom,
-    incr: Atom,
-    atom: Atom,
-    atom_pair: Atom,
-    integer: Atom,
-    null: Atom,
-    utf8: Atom,
-    string: Atom,
-    text: Atom,
-    /// The property of ours whose change tells the server's time.
-    clock: Atom,
-    /// The properties of ours that answers arrive in, in turn: a late answer to an old request cannot be taken for the new one.
-    answers: [Atom; 2],
-    /// The property of ours that lists what a clipboard manager is to save.
-    save: Atom,
-}
-
-impl Atoms {
-    fn new(port: &mut impl XPort) -> Result<Atoms, ClipboardError> {
 /// What we own: the item, since when, and the target atoms of its formats, in order.
 struct Held {
     item: Item,
@@ -433,7 +413,7 @@ impl<P: XPort> X11Clipboard<P> {
 
 impl<P: XPort> Backend for X11Clipboard<P> {
     fn capabilities(&self) -> Capabilities {
-        Capabilities { name: "X11", late_render: true, persistence: Persistence::IfAManagerTakesIt }
+        Capabilities { name: "X11" }
     }
 
     fn write(&mut self, item: Item, deadline: Instant) -> Result<Written, ClipboardError> {
@@ -590,6 +570,8 @@ impl<P: XPort> Backend for X11Clipboard<P> {
         }
         Ok(())
     }
+}
+
 /// Whether `a` is before `b` in the server's time, which wraps.
 fn earlier(a: Time, b: Time) -> bool {
     a.wrapping_sub(b) > u32::MAX / 2
@@ -624,7 +606,7 @@ fn within(deadline: Instant, step: Duration) -> Instant {
 
 /// By when what one request of a paster asks for is made: one budget for the request, however many pairs it holds.
 fn render_deadline() -> Instant {
-    within(Instant::now() + RENDER_BUDGET, RENDER_BUDGET)
+    Instant::now() + RENDER_BUDGET
 }
 
 /// By when the server has to answer what one serving asks of it, which has no deadline of a caller's: the longest budget a request has. Making a paster's
@@ -636,6 +618,4 @@ fn serving_limit() -> Instant {
 /// The time is up: a wait that goes on while events keep coming looks at this between them.
 fn in_time(deadline: Instant) -> Result<(), ClipboardError> {
     if Instant::now() >= deadline { Err(ClipboardError::Timeout) } else { Ok(()) }
-}
-
 }

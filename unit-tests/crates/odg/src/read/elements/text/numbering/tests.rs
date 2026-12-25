@@ -1,3 +1,10 @@
+use diacraft_doc::Cell;
+use diacraft_doc::Value;
+
+use super::{Numbering, key_of};
+use crate::limits::Limits;
+use crate::read::Reader;
+use crate::read::values::cells::SHORT_TEXT;
 
 /// A cell holding `text` as a value of its own allocation.
 fn valued(text: &str) -> Cell {
@@ -47,4 +54,21 @@ fn a_short_text_needs_no_shared_value() {
     let limits = Limits::default();
     let r = Reader::new(&limits);
     assert!(key_of(&r, &[("Font", valued(&"a".repeat(SHORT_TEXT)))]).contains("Font="));
+}
+
+/// A paragraph's row from 1 says the alignment of the root where its chain says none, and one it says is as it is; row 0 is left to what the shape gives.
+#[test]
+fn a_later_paragraph_row_says_an_alignment_and_the_first_one_only_its_own() {
+    let limits = Limits::default();
+    let mut r = Reader::new(&limits);
+    let mut rows = Numbering::default();
+    let says = |rows: &Numbering, ix: usize| {
+        let cells = rows.rows[ix].iter().filter(|(name, _)| *name == "HorzAlign");
+        cells.map(|(_, cell)| cell.value.as_ref().and_then(Value::number)).collect::<Vec<_>>()
+    };
+    let indented = |by: &str| vec![("IndLeft", valued(by))];
+    let at = [indented("1"), indented("2"), vec![("HorzAlign", valued("2"))], indented("2"), indented("1")]
+        .map(|full| rows.paragraph_row(&mut r, &[], full).unwrap());
+    assert_eq!(at, [0, 1, 2, 1, 0]);
+    assert_eq!((says(&rows, 0), says(&rows, 1), says(&rows, 2)), (vec![], vec![Some(0.0)], vec![Some(2.0)]));
 }

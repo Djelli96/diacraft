@@ -14,6 +14,7 @@ use crate::Session;
 const MM_PER_INCH: f64 = 25.4;
 /// Where a test drops a shape: its centre, in page inches.
 const AT: (f64, f64) = (4.0, 5.0);
+
 /// The stencils in the order the family lists them, with how many masters each lists.
 const STENCILS: [(&str, &str, usize); 9] = [
     ("brainstorming", "Brainstorming Shapes", 5),
@@ -109,25 +110,35 @@ fn menu(s: &mut Session, id: u32) -> Vec<String> {
     items["items"].as_array().unwrap().iter().map(|i| i["label"].as_str().unwrap().to_owned()).collect()
 }
 
+/// Checks the size of the dropped shape `id` against the millimetres `v` records.
+fn check_size(s: &Session, id: u32, v: &Vector, say: &mut impl FnMut(&str, Value, Value)) {
     if let Some((mw, mh)) = v.size_mm {
-        let (gw, gh) = (cell(&s, id, "Width") * MM_PER_INCH, cell(&s, id, "Height") * MM_PER_INCH);
+        let (gw, gh) = (cell(s, id, "Width") * MM_PER_INCH, cell(s, id, "Height") * MM_PER_INCH);
         if !gw.is_finite() || !gh.is_finite() || (gw - mw).abs() > 0.001 || (gh - mh).abs() > 0.001 {
             say("size mm", json!([gw, gh]), json!([mw, mh]));
         }
     }
+}
+
+/// Checks the length of the dropped line `id` against the millimetres `v` records.
+fn check_length(s: &Session, id: u32, v: &Vector, say: &mut impl FnMut(&str, Value, Value)) {
     if let Some(mm) = v.line_mm {
-        let long = (cell(&s, id, "EndX") - cell(&s, id, "BeginX")).hypot(cell(&s, id, "EndY") - cell(&s, id, "BeginY")) * MM_PER_INCH;
+        let long = (cell(s, id, "EndX") - cell(s, id, "BeginX")).hypot(cell(s, id, "EndY") - cell(s, id, "BeginY")) * MM_PER_INCH;
         if !long.is_finite() || (long - mm).abs() > 0.01 {
             say("length mm", json!(long), json!(mm));
         }
     }
+}
+
+/// Checks the connection points of the dropped shape `id`, their count and first place, against `v`.
+fn check_points(s: &Session, id: u32, v: &Vector, say: &mut impl FnMut(&str, Value, Value)) {
     if let Some(count) = v.points {
         let points = crate::draw::connection_points(s.document().unwrap(), 1, id);
         if points.len() != count {
             say("connection points", json!(points.len()), json!(count));
         }
         if let (Some((fx, fy)), Some(first)) = (v.first_point, points.first()) {
-            let (w, h) = (cell(&s, id, "Width"), cell(&s, id, "Height"));
+            let (w, h) = (cell(s, id, "Width"), cell(s, id, "Height"));
             let (x0, y0) = (AT.0 - w / 2.0, AT.1 - h / 2.0);
             let got = ((first.x - x0) / w, (first.y - y0) / h);
             if (got.0 - fx).abs() > 0.0015 || (got.1 - fy).abs() > 0.0015 {
@@ -135,8 +146,12 @@ fn menu(s: &mut Session, id: u32) -> Vec<String> {
             }
         }
     }
+}
+
+/// Checks the Shape Data rows of the dropped shape `id` against the labels and hidden flags of `v`.
+fn check_data(s: &mut Session, id: u32, v: &Vector, say: &mut impl FnMut(&str, Value, Value)) {
     if !v.data.is_empty() {
-        let fields = run(&mut s, "shapedata.list", json!({"id": id, "page": 1, "hidden": true}));
+        let fields = run(s, "shapedata.list", json!({"id": id, "page": 1, "hidden": true}));
         let got: Vec<(String, bool)> = fields["fields"]
             .as_array()
             .unwrap()
@@ -152,38 +167,56 @@ fn menu(s: &mut Session, id: u32) -> Vec<String> {
             say("shape data", json!(got), json!(want));
         }
     }
+}
+
+/// Checks the shortcut-menu items of the dropped shape `id` against the labels of `v`.
+fn check_menu(s: &mut Session, id: u32, v: &Vector, say: &mut impl FnMut(&str, Value, Value)) {
     if !v.menu.is_empty() {
-        let got = menu(&mut s, id);
+        let got = menu(s, id);
         if got != v.menu {
             say("menu", json!(got), json!(v.menu));
         }
     }
+}
+
+/// Checks the text size and alignment of the dropped shape `id` against `v`.
+fn check_text(s: &Session, id: u32, v: &Vector, say: &mut impl FnMut(&str, Value, Value)) {
     if let Some((pt, across, down)) = v.text {
-        let words = holder(&s, id);
-        let size = held(&s, words, &CellAddr::in_row("Character", None, RowKey::Ix(0), "Size")).map(|inches| inches * 72.0);
+        let words = holder(s, id);
+        let size = held(s, words, &CellAddr::in_row("Character", None, RowKey::Ix(0), "Size")).map(|inches| inches * 72.0);
         if size.is_none_or(|got| (got - pt).abs() > 0.01) {
             say("text size pt", json!(size), json!(pt));
         }
-        let horizontal = held(&s, words, &CellAddr::in_row("Paragraph", None, RowKey::Ix(0), "HorzAlign")).unwrap_or(1.0);
-        let vertical = held(&s, words, &CellAddr::direct("VerticalAlign")).unwrap_or(1.0);
+        let horizontal = held(s, words, &CellAddr::in_row("Paragraph", None, RowKey::Ix(0), "HorzAlign")).unwrap_or(1.0);
+        let vertical = held(s, words, &CellAddr::direct("VerticalAlign")).unwrap_or(1.0);
         if (horizontal - f64::from(across)).abs() > 0.5 || (vertical - f64::from(down)).abs() > 0.5 {
             say("alignment", json!([horizontal, vertical]), json!([across, down]));
         }
     }
+}
+
+/// Checks the control handles of the dropped shape `id` against the count `v` records.
+fn check_handles(s: &mut Session, id: u32, v: &Vector, say: &mut impl FnMut(&str, Value, Value)) {
     if let Some(count) = v.handles {
-        let controls = run(&mut s, "shape.controls", json!({"id": id, "page": 1}));
+        let controls = run(s, "shape.controls", json!({"id": id, "page": 1}));
         let got = controls["handles"].as_array().map_or(0, Vec::len);
         if got != count {
             say("control handles", json!(got), json!(count));
         }
     }
+}
+
+/// Checks the layer the dropped shape `id` lies on against the layer `v` records.
+fn check_layer(s: &mut Session, v: &Vector, say: &mut impl FnMut(&str, Value, Value)) {
     if let Some(layer) = v.layer {
-        let layers = run(&mut s, "layer.list", json!({"page": 1}));
+        let layers = run(s, "layer.list", json!({"page": 1}));
         let on = layers.to_string();
         if !on.contains(layer) {
             say("layer", json!(on), json!(layer));
         }
     }
+}
+
 /// What differs between a drop of the master and its vectors, in words.
 fn differences(v: &Vector) -> Vec<String> {
     let mut s = drawing("metric");
@@ -195,6 +228,14 @@ fn differences(v: &Vector) -> Vec<String> {
             wrong.push(format!("{}: {what}: got {got}, expected {want}", v.id));
         }
     };
+    check_size(&s, id, v, &mut say);
+    check_length(&s, id, v, &mut say);
+    check_points(&s, id, v, &mut say);
+    check_data(&mut s, id, v, &mut say);
+    check_menu(&mut s, id, v, &mut say);
+    check_text(&s, id, v, &mut say);
+    check_handles(&mut s, id, v, &mut say);
+    check_layer(&mut s, v, &mut say);
     wrong
 }
 
@@ -474,6 +515,63 @@ fn lgd_r7_a_marks_handle_let_go_on_a_connection_point_makes_the_mark_ride_on_tha
     assert!((rode.0 - 4.0).abs() < 1e-6 && (rode.1 - 5.5).abs() < 1e-6, "the mark rides with the topic: {rode:?}");
 }
 
+/// A mark let go on a connection point of a shape inside a group rides on that shape too: the point moves with the group. Catches a look at the page's top shapes only.
+#[test]
+fn a_mark_let_go_on_a_point_of_a_shape_inside_a_group_moves_with_the_group() {
+    let mut s = drawing("us");
+    let topic = drop_at(&mut s, "brainstorming.main-topic", (4.0, 5.0));
+    let other = drop_at(&mut s, "rectangle", (8.0, 8.0));
+    let group = run(&mut s, "shape.group", json!({"ids": [topic, other], "page": 1}))["id"].as_u64().unwrap();
+    let mark = drop_at(&mut s, "legend.star", (1.0, 1.0));
+    let corner = |s: &Session| (cell(s, mark, "PinX") - cell(s, mark, "LocPinX"), cell(s, mark, "PinY") - cell(s, mark, "LocPinY"));
+    // The main topic's first point is at the middle of its left side: (3, 5) on the page.
+    let at = corner(&s);
+    run(&mut s, "shape.move_control", json!({"id": mark, "page": 1, "row": 0, "dx": 3.0 - at.0, "dy": 5.0 - at.1}));
+    run(&mut s, "shape.move", json!({"ids": [group], "page": 1, "dx": 1.0, "dy": 0.5}));
+    let rode = corner(&s);
+    assert!((rode.0 - 4.0).abs() < 1e-6 && (rode.1 - 5.5).abs() < 1e-6, "the mark rides with the group: {rode:?}");
+}
+
+/// The point a mark rides on is where the page shows it, on a shape that is turned or flipped too. Catches a pin written from the point's place in the other shape's frame with that shape's turn
+/// and flips left out.
+#[test]
+fn a_mark_let_go_on_a_connection_point_of_a_turned_or_flipped_shape_lands_on_that_point() {
+    let mut wrong = Vec::new();
+    // The main topic is 2 in by 1 in about (4, 5). Its first point, the middle of its left side, stands below it after a quarter turn and at its right after a flip.
+    let cases = [("shape.rotate", "angle", json!(90.0), (4.0, 4.0)), ("shape.flip", "axis", json!("horizontal"), (5.0, 5.0))];
+    for (command, name, value, point) in cases {
+        let mut s = drawing("us");
+        let topic = drop_at(&mut s, "brainstorming.main-topic", (4.0, 5.0));
+        let mark = drop_at(&mut s, "legend.star", (1.0, 1.0));
+        run(&mut s, command, json!({"ids": [topic], "page": 1, name: value}));
+        let there = s.document().map(|doc| crate::draw::connection_points(doc, 1, topic)).unwrap();
+        assert!(there.iter().any(|p| (p.x - point.0).hypot(p.y - point.1) < 1e-6), "{command}: a point at {point:?} of {there:?}");
+        run(&mut s, "shape.move_control", json!({"id": mark, "page": 1, "row": 0, "x": point.0, "y": point.1}));
+        let placed = (cell(&s, mark, "PinX") - cell(&s, mark, "LocPinX"), cell(&s, mark, "PinY") - cell(&s, mark, "LocPinY"));
+        if (placed.0 - point.0).hypot(placed.1 - point.1) > 1e-6 {
+            wrong.push(format!("{command}: the mark is at {placed:?}, not on the point {point:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A mark dragged on a page of many shapes reads the points of each where it stands in the page's list: the page is not searched again for each.
+#[test]
+fn a_mark_dragged_over_a_page_of_shapes_searches_the_page_for_none_of_them() {
+    let mut s = drawing("us");
+    let mark = drop_at(&mut s, "legend.star", (1.0, 1.0));
+    for k in 0..12 {
+        drop_at(&mut s, "brainstorming.main-topic", (4.0, 1.0 + 0.5 * f64::from(k)));
+    }
+    let spec = crate::stencil::find_master("legend.star").unwrap();
+    let doc = s.document().unwrap();
+    crate::tally::draw::reset();
+    let writes = spec.control_drag_writes(doc, 1, mark, "Row_1", (0.0, 1.0));
+    let finds = crate::tally::draw::finds();
+    assert!(writes.is_none(), "the drag ends near no point: {writes:?}");
+    assert!(finds <= 1, "{finds} searches of the page of 13 shapes");
+}
+
 /// The formula a shape on page 1 holds of its own in a cell, if any.
 fn own_formula(s: &Session, id: u32, name: &str) -> Option<String> {
     let doc = s.document()?;
@@ -560,5 +658,44 @@ fn circular_arrows_are_spaced_round_the_circle_at_every_count() {
             let next = starts.get(k + 1).copied().unwrap_or_else(|| starts[0] + 360.0);
             assert!((next - start - step).abs() < 0.5, "{count} arrows start {step} degrees apart: {starts:?}");
         }
+    }
+}
+
+/// Add Subtopic leaves the same room under the topic on paper at every drawing scale of the page. Catches the gap and the topic's size taken in paper inches on a page whose shapes are
+/// measured in drawing units, which puts the subtopic on top of its parent.
+#[test]
+fn a_subtopic_added_on_a_scaled_page_stands_below_its_topic_as_far_as_on_an_unscaled_one() {
+    let gap = |scale: f64| {
+        let mut s = drawing("us");
+        run(&mut s, "page.scale", json!({"page": 1, "paper": 1.0, "paper_unit": "in", "drawing": scale, "drawing_unit": "in"}));
+        let topic = drop_at(&mut s, "brainstorming.main-topic", AT);
+        run(&mut s, "shape.run_action", json!({"id": topic, "page": 1, "row": "Row_1"}));
+        let doc = s.document().unwrap();
+        let line = |id: u32| crate::draw::connector_info(doc, 1, id).begin.is_some();
+        let made = doc.page(1).unwrap().shapes.iter().map(|shape| shape.id).find(|id| *id != topic && !line(*id)).unwrap();
+        let (above, below) = (crate::draw::shape_frame(doc, 1, topic).unwrap(), crate::draw::shape_frame(doc, 1, made).unwrap());
+        (above.y - (below.y + below.height)) / scale
+    };
+    let (plain, scaled) = (gap(1.0), gap(50.0));
+    assert!((plain - 0.5).abs() < 1e-6, "0.5 in of room at 1:1: {plain}");
+    assert!((scaled - plain).abs() < 1e-6, "{scaled} in of room on paper at 1:50, and {plain} in at 1:1");
+}
+
+/// A mark rides on a point within a tenth of an inch on paper of where its handle is let go, at every drawing scale of the page. Catches the reach taken in the drawing's own unit, which on a scaled
+/// page is a small part of the same length on paper.
+#[test]
+fn a_mark_let_go_within_a_tenth_of_an_inch_on_paper_of_a_point_rides_on_it_on_a_scaled_page() {
+    let scale = 50.0;
+    for (off, rides) in [(0.05, true), (0.2, false)] {
+        let mut s = drawing("us");
+        run(&mut s, "page.scale", json!({"page": 1, "paper": 1.0, "paper_unit": "in", "drawing": scale, "drawing_unit": "in"}));
+        let topic = drop_at(&mut s, "brainstorming.main-topic", AT);
+        let mark = drop_at(&mut s, "legend.star", (1.0, 1.0));
+        let there = s.document().map(|doc| crate::draw::connection_points(doc, 1, topic)).unwrap();
+        let point = (there[0].x, there[0].y);
+        run(&mut s, "shape.move_control", json!({"id": mark, "page": 1, "row": 0, "x": point.0 / scale + off, "y": point.1 / scale}));
+        let placed = (cell(&s, mark, "PinX") - cell(&s, mark, "LocPinX"), cell(&s, mark, "PinY") - cell(&s, mark, "LocPinY"));
+        let on = (placed.0 - point.0).hypot(placed.1 - point.1) < 1e-6;
+        assert_eq!(on, rides, "{off} in off the point on paper: the mark is at {placed:?}, and the point is at {point:?}");
     }
 }

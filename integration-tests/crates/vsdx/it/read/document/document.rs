@@ -15,6 +15,7 @@ const THEME: &str = r#"<a:theme xmlns:a="http://schemas.openxmlformats.org/drawi
 
 const DIACRAFT: &str =
     r#"<SolutionXML Name="DiaCraft"><dc:Data xmlns:dc="urn:app.diacraft:extension" dc:version="1"><dc:Item/><dc:Item/></dc:Data></SolutionXML>"#;
+
 fn doc(b: VsdxBuilder) -> (diacraft_doc::Document, diacraft_vsdx::ReadReport) {
     read_ok(&b.build())
 }
@@ -39,13 +40,13 @@ fn a_document_with_no_colors_element_has_no_table() {
 fn a_color_entry_that_cannot_be_modelled_is_skipped_and_the_rest_are_read_and_a_foreign_attribute_keeps_the_row() {
     let (d, report) = doc(VsdxBuilder::new().colors(r##"<ColorEntry IX="x" RGB="#000000"/><ColorEntry RGB="#111111"/><ColorEntry IX="26"/><ColorEntry IX="27" RGB="#222222" Foo="1"/><ColorEntry IX="28" RGB="#333333"/><Other/>"##));
     // An entry with no number or no colour, and an element that is no entry, are not in the table; an entry that carries an attribute the
-    // model has no slot for stays in it (and the first review: it took the colour out of the table), and the attribute is counted.
+    // model has no slot for stays in it, and the attribute is counted.
     assert_eq!(d.colors.iter().map(|e| e.ix).collect::<Vec<_>>(), [27, 28]);
     assert_eq!(d.color(27), Some(Rgba { r: 0x22, g: 0x22, b: 0x22, a: 255 }));
     // Nothing is skipped: the four children that are no entries are held in place (each after the entries before it), and the attribute is held under its entry.
     assert_eq!(report.skipped_counts.len(), 0);
     let ext = &d.ext.get().expect("the document's slot").vsdx;
-    let colors = crate::held::dump(crate::held::rest(ext, "Colors")[0]);
+    let colors = crate::read::held::held::dump(crate::read::held::held::rest(ext, "Colors")[0]);
     for held in [
         "[after 0] <n><ColorEntry IX=\"x\" RGB=\"#000000\"/></n>",
         "[after 0] <n><ColorEntry RGB=\"#111111\"/></n>",
@@ -54,7 +55,7 @@ fn a_color_entry_that_cannot_be_modelled_is_skipped_and_the_rest_are_read_and_a_
     ] {
         assert!(colors.contains(held), "{held} in {colors}");
     }
-    assert_eq!(crate::held::dump(crate::held::rest(ext, "ColorEntry/27")[0]), " Foo=\"1\"");
+    assert_eq!(crate::read::held::held::dump(crate::read::held::held::rest(ext, "ColorEntry/27")[0]), " Foo=\"1\"");
 }
 
 #[test]
@@ -69,7 +70,7 @@ fn the_panose_of_a_face_name_is_two_and_its_attributes_keep_their_order() {
     assert_eq!(raw, [("Panos", "1"), ("Panose", "2")]);
     // The face with no `NameU` is held in place, after the face before it.
     assert_eq!(report.skipped_counts.len(), 0);
-    let faces = crate::held::dump(crate::held::rest(&d.ext.get().expect("the document's slot").vsdx, "FaceNames")[0]);
+    let faces = crate::read::held::held::dump(crate::read::held::held::rest(&d.ext.get().expect("the document's slot").vsdx, "FaceNames")[0]);
     assert!(faces.contains("[after 1] <n><FaceName UnicodeRanges=\"1\"/></n>"), "{faces}");
 }
 
@@ -99,7 +100,7 @@ fn a_style_with_no_id_is_skipped_and_a_style_id_used_twice_keeps_both() {
     assert_eq!(d.style(3).unwrap().name_u.as_deref(), Some("A"));
     // The style with no `ID` is held in place, after the root style, which came before it.
     assert_eq!(report.skipped_counts.len(), 0);
-    let styles = crate::held::dump(crate::held::rest(&d.ext.get().expect("the document's slot").vsdx, "StyleSheets")[0]);
+    let styles = crate::read::held::held::dump(crate::read::held::held::rest(&d.ext.get().expect("the document's slot").vsdx, "StyleSheets")[0]);
     assert!(styles.contains("[after 1] <n><StyleSheet NameU=\"Nameless\"/></n>"), "{styles}");
     assert_eq!(report.warning_count("duplicate_style_id"), 1);
 }
@@ -181,12 +182,10 @@ fn a_theme_part_is_kept_byte_for_byte_and_its_colours_and_fonts_are_read() {
     let t = d.themes.get(0).unwrap();
     assert_eq!(&*t.bytes, THEME.as_bytes());
     assert_eq!(&*t.part, "/visio/theme/theme1.xml");
-    let scheme = t.colors.as_ref().unwrap();
-    assert_eq!(scheme.name, "Office");
-    assert_eq!(scheme.colors[0], Rgba { r: 0, g: 0, b: 0, a: 255 });
-    assert_eq!(scheme.colors[1], Rgba { r: 255, g: 255, b: 255, a: 255 });
-    assert_eq!(scheme.colors[4], Rgba { r: 0xAA, g: 0, b: 0, a: 255 });
-    assert_eq!(scheme.colors[11], Rgba { r: 0x95, g: 0x4F, b: 0x72, a: 255 });
+    assert_eq!(t.slots[0], Some(Rgba { r: 0, g: 0, b: 0, a: 255 }));
+    assert_eq!(t.slots[1], Some(Rgba { r: 255, g: 255, b: 255, a: 255 }));
+    assert_eq!(t.slots[4], Some(Rgba { r: 0xAA, g: 0, b: 0, a: 255 }));
+    assert_eq!(t.slots[11], Some(Rgba { r: 0x95, g: 0x4F, b: 0x72, a: 255 }));
     assert_eq!((t.major_font.as_deref(), t.minor_font.as_deref()), (Some("Major Sans"), Some("Minor Sans")));
     assert_eq!(report.stats.themes, 1);
 }
@@ -196,16 +195,17 @@ fn a_theme_with_no_colour_scheme_has_none_and_its_bytes_are_kept() {
     let bytes = br#"<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="T"><a:themeElements/></a:theme>"#;
     let (d, report) = doc(VsdxBuilder::new().theme(bytes));
     let t = d.themes.get(0).unwrap();
-    assert!(t.colors.is_none() && t.major_font.is_none());
+    assert!(t.slots.iter().all(Option::is_none) && t.major_font.is_none());
     assert_eq!(&*t.bytes, bytes.as_slice());
     assert!(report.warnings.is_empty());
 }
 
 #[test]
-fn a_colour_scheme_with_a_colour_missing_has_no_colours_since_none_is_invented() {
+fn a_colour_scheme_with_a_colour_missing_leaves_that_slot_empty_since_none_is_invented() {
     let bytes = THEME.replace(r#"<a:hlink><a:srgbClr val="0563C1"/></a:hlink>"#, "");
     let (d, _) = doc(VsdxBuilder::new().theme(bytes.as_bytes()));
-    assert!(d.themes.get(0).unwrap().colors.is_none());
+    let slots = d.themes.get(0).unwrap().slots;
+    assert!(slots[10].is_none() && slots.iter().filter(|s| s.is_none()).count() == 1, "{slots:?}");
     assert_eq!(d.themes.get(0).unwrap().minor_font.as_deref(), Some("Minor Sans"));
 }
 
@@ -243,7 +243,6 @@ fn themes_past_the_count_or_the_byte_budget_are_left_out_and_warned_of() {
     assert_eq!(d.themes.len(), 0);
     assert_eq!(report.warning_count("themes_over_budget"), 2);
 }
-
 
 #[test]
 fn the_diacraft_solution_is_read_when_present() {

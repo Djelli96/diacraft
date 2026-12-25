@@ -1,3 +1,10 @@
+//! What the catalogue holds of a master.
+
+use crate::draw::actions::Dialog;
+use crate::stencil::dress::FieldDef;
+
+use super::{ActionRow, Pattern, Sizes, UserRow};
+
 /// What the catalogue holds of a master.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Catalog {
@@ -9,6 +16,7 @@ pub(crate) struct Catalog {
     /// The layers a drop puts the shape on, as the source names them. Data only: the drop applies them where a task builds it.
     pub layers: &'static [&'static str],
     /// The connection points the source gives, where they are not as DiaCraft's own masters have them.
+    #[cfg_attr(all(feature = "stencil-tables", not(test)), expect(dead_code, reason = "read by the catalogue's tests alone"))]
     pub points: Points,
     /// What no source says yet, in words.
     pub unknown: &'static [&'static str],
@@ -29,6 +37,7 @@ pub(crate) enum Points {
     /// What the master's source gives: this many, wherever it puts them (the master's own tests hold their places).
     Observed(u16),
 }
+
 impl Catalog {
     /// An entry that holds nothing: the base of a family's table.
     pub(crate) const NONE: Catalog = Catalog {
@@ -44,4 +53,3 @@ impl Catalog {
         pattern: None,
     };
 }
-

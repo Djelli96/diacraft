@@ -1,6 +1,5 @@
-//! Vectors of the format specs that are the reader's to run and had no test of their own (the first review: 84 `-V` lines, 38 named). Each test
-//! names its vector, `V<n>` of the spec it is in. The vectors that are another crate's (the writer's, the calculator's, the renderer's) are not
-//! here: `docs/file-format-parity.md` lists them by owner.
+//! Vectors of the format specs that are the reader's to run and that no other test names. Each test names its vector, `V<n>` of the spec it is in.
+//! The vectors that are another crate's (the writer's, the calculator's, the renderer's) are not here.
 
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape};
 use diacraft_vsdx::{DiacraftPart, Limits, Variant};
@@ -66,7 +65,7 @@ fn themes_a_theme_with_an_empty_theme_elements_is_read_with_no_extensions_and_no
     let (doc, report) = read_ok(&VsdxBuilder::new().theme(xml.as_bytes()).build());
     let t = doc.themes.get(0).unwrap();
     assert_eq!(&*t.bytes, xml.as_bytes(), "the bytes are the part's");
-    assert!(t.colors.is_none() && t.theme_scheme_id.is_none() && t.color_scheme_id.is_none() && t.slots.iter().all(Option::is_none));
+    assert!(t.theme_scheme_id.is_none() && t.color_scheme_id.is_none() && t.slots.iter().all(Option::is_none));
     assert_eq!(report.warning_count("theme_unreadable"), 0);
 }
 

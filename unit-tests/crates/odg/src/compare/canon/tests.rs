@@ -1,4 +1,5 @@
 use super::*;
+use crate::ns::FO;
 
 #[test]
 fn each_package_may_inflate_to_half_of_what_a_comparison_holds_and_no_more_than_its_own_limit() {
@@ -77,12 +78,13 @@ fn what_a_media_type_says_is_xml() {
         assert!(!media_is_xml(other), "{other}");
     }
 }
+
 #[test]
 fn the_length_list_names_each_attribute_under_both_uris_and_no_count_or_name() {
     assert_eq!(
         LENGTH_ATTRIBUTES.len(),
-        70,
-        "29 attributes: 14 of `svg` and 14 of `fo` under two URIs each, and two of `draw` for the markers; 12 more of the percentages and the dash's lengths"
+        72,
+        "32 attributes: 14 of `svg` and 14 of `fo` under two URIs each, two of `draw` for the markers and two of `style` for the sizes of the other scripts; 12 more of the percentages and the dash's lengths"
     );
     let mut seen = HashSet::new();
     for n in LENGTH_ATTRIBUTES {

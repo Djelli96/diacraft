@@ -1,4 +1,4 @@
-//! Shape ids are never reused in a session (of the M3 review): a shape deleted and one dropped after it do not share an `ID`, so a
+//! Shape ids are never reused in a session: a shape deleted and one dropped after it do not share an `ID`, so a
 //! file whose deleted shape held a picture still saves, and a formula that named the old shape does not point at the new one.
 
 use std::path::PathBuf;
@@ -6,10 +6,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use diacraft_doc::Owner;
 use diacraft_engine::Session;
+use diacraft_testkit::mxfile::{mxfile, plain_page};
 use diacraft_testkit::package::{OD, PageSpec, Pkg, VsdxBuilder, shape};
 use serde_json::json;
 
-use crate::edit::{doc, drop_shape};
+use crate::draw::shapes::edit::{doc, drop_shape};
+use crate::support::native_common::Dir;
 use crate::{blank_session, check_session, run};
 
 /// A scratch file under `TMPDIR`, removed on drop.
@@ -101,8 +103,68 @@ fn an_id_given_in_a_session_is_not_given_again_after_a_delete_or_an_undo() {
 }
 
 #[test]
+fn a_new_drawing_gives_its_first_shape_the_number_one() {
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({}));
+    assert_eq!(drop_shape(&mut s, "rectangle", 2.0, 2.0), 1);
+}
+
+#[test]
+fn a_copy_of_a_vsdx_does_not_give_again_the_id_of_a_deleted_shape() {
+    let dir = Dir::new();
+    let mut made = blank_session();
+    assert_eq!(drop_shape(&mut made, "rectangle", 2.0, 2.0), 1);
+    assert_eq!(drop_shape(&mut made, "rectangle", 5.0, 2.0), 2);
+    let file = dir.path("two.vsdx");
+    run(&mut made, "file.save_as", json!({"path": file}));
+
+    let mut s = Session::isolated();
+    let opened = run(&mut s, "file.open", json!({"path": file, "as_copy": true}));
+    assert_eq!(opened["file"]["as_copy"], true);
+    assert_eq!(ids_of_page_1(&s), [1, 2]);
+    run(&mut s, "shape.delete", json!({"ids": [2]}));
+    assert_eq!(drop_shape(&mut s, "rectangle", 5.0, 4.0), 3, "not 2 again");
+}
+
+#[test]
+fn a_drawing_made_from_a_template_does_not_give_again_the_id_of_a_deleted_shape() {
+    let dir = Dir::new();
+    let mut made = blank_session();
+    assert_eq!(drop_shape(&mut made, "rectangle", 2.0, 2.0), 1);
+    assert_eq!(drop_shape(&mut made, "rectangle", 5.0, 2.0), 2);
+    let template = dir.path("two.vstx");
+    let saved = run(&mut made, "file.save_as", json!({"path": template}));
+    assert_eq!(saved["variant"], "vstx");
+
+    let mut s = Session::isolated();
+    let started = run(&mut s, "file.new", json!({"template": template}));
+    assert_eq!(started["file"]["variant"], "vstx");
+    assert_eq!(ids_of_page_1(&s), [1, 2]);
+    run(&mut s, "shape.delete", json!({"ids": [2]}));
+    assert_eq!(drop_shape(&mut s, "rectangle", 5.0, 4.0), 3, "not 2 again");
+}
+
+#[test]
+fn an_imported_drawing_does_not_give_again_the_id_of_a_deleted_shape() {
+    let dir = Dir::new();
+    let cells = [
+        r#"<mxCell id="a" value="" style="" vertex="1" parent="1"><mxGeometry x="100" y="300" width="100" height="50" as="geometry"/></mxCell>"#,
+        r#"<mxCell id="b" value="" style="" vertex="1" parent="1"><mxGeometry x="500" y="300" width="100" height="50" as="geometry"/></mxCell>"#,
+    ]
+    .concat();
+    let file = dir.write("two.drawio", mxfile(&[plain_page("Page-1", &cells)]).as_bytes());
+
+    let mut s = Session::isolated();
+    let opened = run(&mut s, "file.open", json!({"path": file}));
+    assert_eq!(opened["file"]["variant"], "drawio");
+    assert_eq!(ids_of_page_1(&s), [1, 2]);
+    run(&mut s, "shape.delete", json!({"ids": [2]}));
+    assert_eq!(drop_shape(&mut s, "rectangle", 5.0, 4.0), 3, "not 2 again");
+}
+
+#[test]
 fn the_id_of_a_shape_of_the_file_deleted_before_a_save_is_not_given_again_after_it() {
-    // Of the M3 second slice: a save replaces the session's baseline with the file it wrote, which no longer holds the deleted shape, so the
+    // A save replaces the session's baseline with the file it wrote, which no longer holds the deleted shape, so the
     // highest `ID` of the baseline it replaced goes into the session's high-water mark first. Open, copy the page's highest shape (7, the picture),
     // delete it, save, paste: the copy is not 7, which a `Sheet.7!` left dangling by the delete would name.
     let file = Scratch::new(&drawing_with_a_picture());

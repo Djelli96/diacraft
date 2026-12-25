@@ -1,8 +1,8 @@
-//! Our own figures of the Semiconductors and Electron Tubes masters, written from the words of each look in
+//! Our own figures of the Semiconductors and Electron Tubes masters, written from the words of each look
 //! (M18) and the points it records (`facts.rs`). A case circle shows while the master's Envelope row reads
 //! Visible, and a transistor's arrow follows its Type or Channel row where it has one.
 
-use super::super::kit::{Cv, F, P};
+use super::super::kit::{Cv, F, P, line_frame};
 use super::super::parts;
 use crate::stencil::maths::SameMaths;
 
@@ -12,6 +12,8 @@ pub(in crate::stencil) enum Arrow {
     In,
     Out,
     Row(&'static str, &'static str, &'static str),
+}
+
 /// The diode's sizes on its line: its half length along and its half height across.
 fn sizes(c: &Cv, f: &F) -> (f64, f64) {
     let a = (f.half * 0.3).min(c.across(f) * 0.6);
@@ -125,7 +127,7 @@ fn bipolar_at(c: &mut Cv, base: usize, col: usize, emi: usize, x: f64) -> (P, P)
 fn emitter_arrow(c: &mut Cv, from: P, to: P, row: &str, npn: &str, pnp: &str) {
     let l = (to.0 - from.0).same_hypot(to.1 - from.1);
     let len = l * 0.35;
-    let f = c.line_frame(from, to);
+    let f = line_frame(from, to);
     let half = len * 0.45;
     let out = c.not_is(row, npn);
     c.fs_when(&out, &f, &[(f.half, 0.0), (f.half - len, half), (f.half - len, -half)]);
@@ -205,7 +207,7 @@ pub(in crate::stencil) fn unijunction(c: &mut Cv) {
     c.line(&[(x + bar, lo * 1.15), (b2.0, lo * 1.15), b2]);
     let meet = (x - bar, c.h * 0.48);
     c.line(&[e, (c.w * 0.25, e.1), meet]);
-    let f = c.line_frame((c.w * 0.25, e.1), meet);
+    let f = line_frame((c.w * 0.25, e.1), meet);
     let len = f.half * 0.55;
     c.fs(&f, &[(f.half, 0.0), (f.half - len, len * 0.45), (f.half - len, -len * 0.45)]);
     parts::envelope(c, (c.w * 0.55, c.h * 0.5), c.w.min(c.h) * 0.4);
@@ -219,7 +221,7 @@ pub(in crate::stencil) fn junction(c: &mut Cv) {
     c.solid(&[(x - bar, lo), (x + bar, lo), (x + bar, hi), (x - bar, hi)]);
     c.line(&[(x + bar, hi * 0.92), (d.0, hi * 0.92), d]);
     c.line(&[(x + bar, lo * 1.15), (s.0, lo * 1.15), s]);
-    let f = c.line_frame(g, (x - bar, g.1));
+    let f = line_frame(g, (x - bar, g.1));
     c.line(&[g, (x - bar, g.1)]);
     let len = f.half * 0.4;
     let half = len * 0.45;
@@ -228,8 +230,6 @@ pub(in crate::stencil) fn junction(c: &mut Cv) {
     let out = c.not_is("Channel", "P-Type");
     c.fs_when(&out, &f, &[(f.half - len, 0.0), (f.half, half), (f.half, -half)]);
     parts::envelope(c, (c.w * 0.52, c.h * 0.5), c.w.min(c.h) * 0.4);
-}
-
 }
 
 /// A field-effect transistor with an insulated gate: the gate lead from `gate` to the gate line, the channel (broken for enhancement, solid for depletion, as the Type row
@@ -251,7 +251,7 @@ pub(in crate::stencil) fn fet(c: &mut Cv, gate: P, drain: P, source: P, sub: P, 
     let at = (xc, c.h * 0.5);
     let end = (sub.0.max(xc + c.w * 0.25), at.1);
     c.line(&[at, end, sub]);
-    let f = c.line_frame(at, end);
+    let f = line_frame(at, end);
     let len = (f.half * 0.45).min(c.h * 0.15);
     let half = len * 0.5;
     let inward = [(-f.half, 0.0), (-f.half + len, half), (-f.half + len, -half)];
@@ -294,7 +294,7 @@ pub(in crate::stencil) fn igbt(c: &mut Cv) {
     c.line(&[(xb + bar, c.h * 0.62), kc, collector]);
     let ec = (c.w * 0.75, c.h * 0.2);
     c.line(&[(xb + bar, c.h * 0.38), ec, (emitter.0, ec.1.min(c.h * 0.12)), emitter]);
-    let f = c.line_frame((xb + bar, c.h * 0.38), ec);
+    let f = line_frame((xb + bar, c.h * 0.38), ec);
     let len = f.half * 0.5;
     c.fs(&f, &[(f.half, 0.0), (f.half - len, len * 0.45), (f.half - len, -len * 0.45)]);
     parts::envelope(c, (c.w * 0.5, c.h * 0.5), c.w.min(c.h) * 0.42);

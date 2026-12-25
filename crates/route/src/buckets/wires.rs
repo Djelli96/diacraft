@@ -1,6 +1,21 @@
+//! The wires of a page, in buckets.
+
 use std::collections::BTreeMap;
 
 use crate::geom::{EPS, Point, Rect};
+use crate::work::{Step, Work};
+
+use super::index::Index;
+use super::{Leg, MAX_QUERY_VISITS, cell_for};
+
+/// The most legs one wire may have, and the most legs all the wires may have: a wire past either is left out and counted.
+pub(crate) const MAX_WIRE_LEGS: usize = 4_096;
+pub(crate) const MAX_WIRES_LEGS: usize = 400_000;
+/// The most buckets one leg may lie in before it is one of the big entries every query looks at.
+const MAX_BUCKETS_PER_LEG: i64 = 48;
+/// The most buckets the extent of the legs is cut into along a side.
+const MOST_BUCKETS_A_SIDE: u32 = 32;
+
 /// The legs of the other connectors of a page: a route keeps its spacing from them and pays for crossing them.
 #[derive(Clone, Debug)]
 pub struct Wire {
@@ -19,6 +34,13 @@ pub struct Wires {
     by_wire: BTreeMap<u32, Vec<u32>>,
     index: Index,
     rejected: usize,
+    pub(crate) skipped: usize,
+    live: usize,
+    built_for: usize,
+}
+
+impl Wires {
+    /// The wires of `list`, bucketed. A wire of more than `MAX_WIRE_LEGS` legs, or past `MAX_WIRES_LEGS` legs in all, is left out and counted, and so is a repeated `id`.
     pub fn new(list: Vec<Wire>) -> Wires {
         let mut me = Wires {
             legs: Vec::new(),
@@ -68,8 +90,7 @@ pub struct Wires {
     }
 
     fn rebuild(&mut self) {
-        let sides: Vec<f64> = self.legs.iter().flatten().map(|l| (l.b.x - l.a.x).max(l.b.y - l.a.y)).collect();
-        self.index = Index::new(cell_for(sides));
+        self.index = Index::reaching(bucket_size(&self.legs), MAX_BUCKETS_PER_LEG);
         for (slot, leg) in self.legs.iter().enumerate() {
             if let (Some(leg), Ok(slot)) = (leg, u32::try_from(slot)) {
                 self.index.insert(slot, &leg.rect());
@@ -154,11 +175,18 @@ pub struct Wires {
         self.legs_capped(window, work, out, MAX_QUERY_VISITS)
     }
 
-    /// [`Wires::legs_meeting`] with a visit cap of the caller's.
+    /// [`Wires::legs_meeting`] with a visit cap of the caller's. A long leg is an entry in each bucket it lies in, so a wide window can hold more entries than there
+    /// are legs: then every leg is looked at, once, when the cap allows that many.
     pub(crate) fn legs_capped(&self, window: &Rect, work: &mut Work, out: &mut Vec<Leg>, cap: usize) -> bool {
+        let every = self.legs.len();
         let mut slots = Vec::new();
-        let cut = self.index.gather(window, work, &mut slots, cap);
+        let cut = self.index.gather(window, work, &mut slots, cap.min(every));
         out.clear();
+        if cut && every <= cap && work.charge_for(Step::Visit, every as u64) {
+            work.walk(Step::Visit, every as u64);
+            out.extend(self.legs.iter().flatten().filter(|leg| leg.rect().meets(window)).copied());
+            return false;
+        }
         for slot in slots {
             if let Some(Some(leg)) = self.legs.get(slot as usize)
                 && leg.rect().meets(window)
@@ -189,3 +217,13 @@ fn kept_legs(w: &Wire) -> (Vec<Leg>, usize) {
     (out, skipped)
 }
 
+/// The size of a bucket for these legs: as for boxes ([`cell_for`]), and no more than their extent over the root of their number, over [`MOST_BUCKETS_A_SIDE`] at
+/// most, so that on a page of long connectors no bucket holds most of the page.
+fn bucket_size(legs: &[Option<Leg>]) -> f64 {
+    let sides: Vec<f64> = legs.iter().flatten().map(|l| (l.b.x - l.a.x).max(l.b.y - l.a.y)).collect();
+    let count = sides.len();
+    let by_median = cell_for(sides);
+    let Some(extent) = legs.iter().flatten().map(Leg::rect).reduce(|all, leg| all.union(&leg)) else { return by_median };
+    let across = u32::try_from(count.isqrt()).map_or(MOST_BUCKETS_A_SIDE, |root| root.clamp(1, MOST_BUCKETS_A_SIDE));
+    by_median.min(extent.width().max(extent.height()) / f64::from(across)).max(1.0e-6)
+}

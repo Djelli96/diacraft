@@ -25,6 +25,11 @@ pub(crate) struct Markers {
 }
 
 impl Markers {
+    /// Whether there is none at all.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.held.is_empty()
+    }
+
     /// The markers the shape `parent` of the page `page` holds (the page's top level for `None`).
     pub(crate) fn of(&self, page: u32, parent: Option<u32>) -> &[Marker] {
         self.held.get(&(page, parent)).map_or(&[], Vec::as_slice)
@@ -154,5 +159,5 @@ pub(crate) fn fits(marker: &Shape, above: usize) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-}
+#[path = "../../../unit-tests/crates/odg/src/delmarkers/tests.rs"]
+mod tests;

@@ -6,7 +6,14 @@ fn parts() -> (Vec<u8>, Vec<u8>) {
 }
 
 fn job<'r>(root: &'static str, shapes: &'r ShapeList, connects: &'r Connects) -> Rewrite<'r> {
-    Rewrite { part: "/visio/pages/page1.xml".to_owned(), root, shapes: (shapes, shapes), connects: (connects, connects), rels_made: false }
+    Rewrite {
+        part: "/visio/pages/page1.xml".to_owned(),
+        root,
+        shapes: (shapes, shapes),
+        connects: (connects, connects),
+        rels_made: false,
+        anew: false,
+    }
 }
 
 #[test]

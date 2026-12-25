@@ -1,4 +1,4 @@
-//! **The flips a save into the file still refused** (the bullet on flips, item 6; owner's rulings Q32B (a) and Q37 (b) of 2026-12-05): a caption, a dimension line, a text
+//! **The flips a save into the file writes** (the bullet on flips, item 6): a caption, a dimension line, a text
 //! box that holds more than its text, an element with no content flipped beside a change of its text, outlines of NURBS, splines and infinite lines, a turn of a plain element whose transform flips it, and a
 //! 3-D scene. Embedded objects, tables and form controls stay refused, in new words. The vectors are.
 //!
@@ -9,11 +9,13 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, Document, Row, Section, ShapeType, Text, TextPart, Value};
 use diacraft_odg::WriteError;
 
-use crate::drawing::Drawing;
-use crate::write_core::{Open, num_of, open, part, real, set_num, shape_mut};
-use crate::write_splice_flip::{
+use crate::package::flat_write::{picture_shape, small_png};
+use crate::support::drawing::Drawing;
+use crate::write::plan::write_core::{Open, num_of, open, part, real, set_num, shape_mut};
+use crate::write::plan::write_splice_flip::{
     GR, attr, connected, drawing, element, flips, geometry, id_of, keep_for_a_look, put, same_turn, saved, shape_named, start_tag, style,
 };
+use crate::write::shapes::write_new::{connector as new_connector, glue, push_shape};
 
 const REFUSED: &str =
     "a flip of an embedded object, a table or a form control (LibreOffice cannot draw its mirror image: undo the flip, or save as .diacraft)";
@@ -39,6 +41,7 @@ pub(crate) const PLAIN_TRIANGLE: &str = r#"<draw:custom-shape draw:style-name="g
 
 const FLIPPED_RECT: &str = r#"<draw:rect draw:style-name="gr1" draw:layer="layout" draw:name="R" svg:width="2in" svg:height="1in" draw:transform="scale (1 -1) translate (1in 3in)"/>"#;
 const FLIPPED_ACROSS: &str = r#"<draw:ellipse draw:style-name="gr1" draw:layer="layout" draw:name="R" svg:width="2in" svg:height="1in" draw:transform="scale (-1 1) translate (3in 2in)"/>"#;
+
 pub(crate) fn content(bytes: &[u8]) -> String {
     part(bytes, "content.xml")
 }
@@ -135,7 +138,7 @@ fn v129_a_turn_of_a_flipped_caption_is_written_upright_with_its_angle_in_data_an
     let o3 = again(&o2, &doc);
     let text = content(&o3.bytes);
     let turned = element(&text, "Q");
-    // The owner's Q39 (a): a callout's frame is written upright about its middle, its turn riding in DiaCraft's data, so no `draw:transform` says it.
+    // A callout's frame is written upright about its middle, its turn riding in DiaCraft's data, so no `draw:transform` says it.
     assert_eq!(attr(start_tag(&turned), "draw:transform"), None, "{turned}");
     assert_eq!(point_of(&text), ("2.5in".to_owned(), "2in".to_owned()));
     let q = shape_named(&o3.doc, "Q");
@@ -359,7 +362,7 @@ fn v133_a_flip_of_a_custom_shape_whose_outline_is_a_nurbs_writes_it_as_bezier_pi
     let path = path_of(&text, "N");
     assert!(path.contains("C 5400 0 16200 0 21600 21600"), "the cubic of the spline, exactly: {path}");
     assert_eq!(attr(geometry(&element(&text, "N")), "draw:mirror-vertical").as_deref(), Some("true"));
-    crate::write_splice_flip::same_outline(shape_named(&doc, "N"), shape_named(&back.doc, "N"), "the rows come back");
+    crate::write::plan::write_splice_flip::same_outline(shape_named(&doc, "N"), shape_named(&back.doc, "N"), "the rows come back");
 
     // A weight of 2 is no polynomial: Béziers fitted within 1E-4 of the diagonal.
     let mut doc = with(&o, id, &[("FlipY", 1.0)]);
@@ -381,7 +384,7 @@ fn v133_a_flip_of_a_custom_shape_whose_outline_is_a_nurbs_writes_it_as_bezier_pi
         let off = drawn.iter().map(|p| (p.0 - x / w).hypot(p.1 - y / w)).fold(f64::MAX, f64::min);
         assert!(off < 1e-4 * 5f64.sqrt() + 1e-3, "at {t}: {off} in from the curve");
     }
-    crate::write_splice_flip::same_outline(shape_named(&doc, "N"), shape_named(&back.doc, "N"), "the rows come back");
+    crate::write::plan::write_splice_flip::same_outline(shape_named(&doc, "N"), shape_named(&back.doc, "N"), "the rows come back");
 }
 
 #[test]
@@ -406,10 +409,9 @@ fn v133_a_spline_a_turned_elliptical_arc_and_an_infinite_line_are_written_by_the
         keep_for_a_look(&format!("v133_{}.odg", what.replace(' ', "_")), &written.bytes);
         let path = path_of(&content(&written.bytes), "N");
         assert!(path.contains(wanted), "{what}: {path}");
-        crate::write_splice_flip::same_outline(shape_named(&doc, "N"), shape_named(&back.doc, "N"), what);
+        crate::write::plan::write_splice_flip::same_outline(shape_named(&doc, "N"), shape_named(&back.doc, "N"), what);
     }
 }
-
 
 #[test]
 fn v134_a_turn_or_a_resize_of_a_plain_element_whose_transform_flips_it_writes_the_frame_flipped() {
@@ -530,13 +532,47 @@ fn v136_a_scene_with_no_transform_or_another_camera_takes_the_term_or_a_matrix()
     assert_eq!(scene_transform(&content(&o3.bytes)), None);
 }
 
-// ---- a hyperlink wrapper (`draw:a`): its flip is its shape's -------------------------------------------------------------------------------------------------
+// ---- a shape in a hyperlink (`draw:a`): the flip is the shape's, and the hyperlink stays round it ------------------------------------------------------------
 
 #[test]
-fn a_shape_in_a_hyperlink_wrapper_is_kept_as_the_file_has_it() {
+fn a_shape_in_a_hyperlink_is_flipped_as_any_other_and_stays_in_it() {
     let o = open(&drawing(
         r#"<draw:a xlink:href="https://example.org/" xlink:type="simple"><draw:rect draw:style-name="gr1" draw:layer="layout" draw:name="L" svg:x="5cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"/></draw:a>"#,
     ));
-    let modelled: Vec<_> = o.doc.pages.get(0).unwrap().shapes.iter().map(|s| (s.name_u.clone(), s.kind.clone())).collect();
-    assert!(modelled.iter().all(|(_, kind)| *kind != ShapeType::Group) && modelled.is_empty(), "{modelled:?}");
+    let modelled: Vec<_> = o.doc.pages.get(0).unwrap().shapes.iter().map(|s| (s.name_u.as_deref(), s.kind.clone())).collect();
+    assert_eq!(modelled, [(Some("L"), ShapeType::Shape)], "the hyperlink is no shape, and no group");
+    let o2 = again(&o, &with(&o, id_of(&o, "L"), &[("FlipX", 1.0)]));
+    let flipped = content(&o2.bytes);
+    assert!(flipped.contains(r#"<draw:a xlink:href="https://example.org/" xlink:type="simple"><draw:custom-shape "#), "{flipped}");
+    assert!(flipped.contains("</draw:custom-shape></draw:a></draw:page>"), "{flipped}");
+    let shape = o2.doc.pages.get(0).and_then(|p| p.shapes.get(0)).expect("the shape is there again");
+    assert_eq!(num_of(shape, "FlipX"), 1.0);
+}
+
+/// **A connector to a new picture ends on the side it was glued to**: another program numbers the sides of a picture's frame as it draws the frame, which beside one flip is the other way round
+/// than the picture's own. The picture reads back with its flips, each end with its row, and a second save is no edit.
+#[test]
+fn a_new_connector_to_a_new_flipped_picture_names_the_side_it_is_glued_to() {
+    for (x, y) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+        let mut o = open(&drawing(""));
+        let first = o.index.next_id(0).unwrap();
+        push_shape(&mut o.doc, picture_shape(first, "Pic", (6.0, 8.0, 4.0, 3.0), &small_png()));
+        put(&mut o.doc, first, "FlipX", x);
+        put(&mut o.doc, first, "FlipY", y);
+        for row in 0..4 {
+            let id = first + 1 + row;
+            push_shape(&mut o.doc, new_connector(id, (1.0, 1.0, 8.0, 9.5)));
+            glue(&mut o.doc, id, false, first, row);
+        }
+        let (written, back) = saved(&o, &o.doc);
+        let text = content(&written.bytes);
+        let ids: Vec<&str> = text.split("draw:end-glue-point=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
+        assert_eq!(ids, if x == y { ["0", "3", "2", "1"] } else { ["0", "1", "2", "3"] }, "flips {x} and {y}: {text}");
+        assert_eq!(flips(shape_named(&back.doc, "Pic")), (x, y));
+        let rows: Vec<Option<u32>> =
+            back.doc.pages.get(0).unwrap().connects.iter().map(|c| c.to_part.and_then(|part| part.checked_sub(100))).collect();
+        assert_eq!(rows, [Some(0), Some(1), Some(2), Some(3)], "flips {x} and {y}");
+        let again = real(&o.doc, &written.bytes, &written.index).unwrap();
+        assert!(!again.edited, "flips {x} and {y}: a second save is no edit");
+    }
 }

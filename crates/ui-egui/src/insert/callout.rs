@@ -2,11 +2,12 @@
 //!
 //! *"With a shape selected, the callout is added associated with it ... With nothing selected it appears at the middle of the view, not associated."* So the window sends the shapes selected on the
 //! page on view as `ids`, or, when none is selected, the middle of the drawing area as `x` and `y`; the new callouts become the selection, so the yellow handle at the end of the leader shows
-//! (`edit/callout.rs`) and the text can be typed at once. The gallery is `ribbon/callouts.rs`.
+//! (`edit/handles/callout.rs`) and the text can be typed at once. The gallery is `ribbon/callouts.rs`.
 
 use diacraft_engine::{EngineError, Result};
 use serde_json::{Value, json};
 
+use crate::answer::ids_of;
 use crate::app::DiacraftApp;
 
 impl DiacraftApp {
@@ -17,17 +18,12 @@ impl DiacraftApp {
 
     /// `callout.insert` of the style `style` (the first tile when `None`) on the page on view, for the shapes selected on it, or at the middle of the view when none is. The callouts made are the
     /// selection. → the engine's answer; a refusal is the engine's, in words.
-    pub fn insert_callout(&mut self, style: Option<&str>) -> Result<Value> {
+    pub(crate) fn insert_callout(&mut self, style: Option<&str>) -> Result<Value> {
         // A text box that is open ends first: what was typed is kept.
         self.commit_pending_text();
         let params = self.callout_call(style)?;
         let answer = self.execute("callout.insert", &params)?;
-        let made: Vec<u32> = answer
-            .get("ids")
-            .and_then(Value::as_array)
-            .map(|l| l.iter().filter_map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok())).collect())
-            .unwrap_or_default();
-        self.select(&made);
+        self.select(&ids_of(&answer, "ids"));
         Ok(answer)
     }
 

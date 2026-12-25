@@ -2,13 +2,13 @@
 //! refused in words, a link and a glue point go where the cell is written, and a cost is held to a count of the model's work (`diacraft_doc::work`), never to a time.
 
 use diacraft_doc::{CellAddr, Connect, Connects, Document, Owner, Resolver, RowKey, SectionKey, SheetRef, TextPart, work};
-use diacraft_engine::draw::{DrawingBudgets, copy_diagram, save_drawio, save_drawio_within_budgets, save_drawio_within_rows};
+use diacraft_engine::draw::{DrawingBudgets, copy_diagram, save_drawio_within, save_drawio_within_budgets};
 use diacraft_engine::drawiofile::written::words;
 use diacraft_mxfile::write_file::FileLimits;
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, ShapeBuilder};
 use std::sync::Arc;
 
-use crate::drawio_save_shapes::{
+use crate::io::formats::drawiofile::drawio_save_shapes::{
     attr, boxed, cell, flag, geometry_at, key_of, letter, lines, one_page, options, rect, reopen, save, stencil_of, style_of, v25_doc,
 };
 
@@ -49,7 +49,7 @@ fn a_shape_with_more_shape_data_than_is_read_is_refused_in_words() {
     let master = MasterBuilder::new().shape(rows(ShapeBuilder::new(5).cell("Width", "1").cell("Height", "1"), "M", half));
     let instance = rows(rect(1, 2.0, 2.0, 1.0, 1.0).master(1), "I", half + 1);
     let doc = DocBuilder::new().master(1, master).page(1, letter().shape(instance)).build();
-    let said = save_drawio(&doc, &options()).expect_err("a save that cannot hold the data is refused");
+    let said = save_drawio_within(&doc, &options(), &FileLimits::default()).expect_err("a save that cannot hold the data is refused");
     assert!(said.message.contains("shape data") && said.message.contains("Sheet.1"), "{}", said.message);
     let said = copy_diagram(&doc, 1, &[1]).expect_err("a copy that cannot hold the data is refused");
     assert!(said.message.contains("shape data"), "{}", said.message);
@@ -77,13 +77,13 @@ fn a_labels_tab_stops_are_read_once_however_many_paragraphs_it_has() {
     assert_eq!(count(&doc, "drawio_write_text_format_dropped"), 1);
 }
 
-/// Three empty lines are three empty paragraphs in the value, which an editor that shows HTML keeps. DiaCraft's own reader reads a label with no character as no text.
+/// Two empty lines, a text of two line feeds, are two empty paragraphs in the value, which an editor that shows HTML keeps: the last line feed adds no line.
 #[test]
 fn a_label_of_line_breaks_alone_is_written() {
     let doc = one_page(letter().shape(rect(1, 2.0, 2.0, 1.0, 1.0).text("\n\n")));
     let copy = copy_diagram(&doc, 1, &[1]).expect("a copy");
     let value = attr(cell(&copy.xml, "2"), "value").unwrap_or_default();
-    assert_eq!(value, "<div><br></div><div><br></div><div><br></div>", "{}", copy.xml);
+    assert_eq!(value, "<div><br></div><div><br></div>", "{}", copy.xml);
     assert!(style_of(&copy.xml, "2").starts_with("html=1;"), "{}", style_of(&copy.xml, "2"));
     assert!(copy.notes.is_empty(), "{:?}", copy.notes);
     // A shape with no text still has no value.
@@ -277,6 +277,7 @@ fn a_see_through_colour_page_is_written_as_a_page() {
 
 /// Instances of one master each read its rows: the rows of the whole drawing are held to one budget, and a shape past it is a box that is counted.
 #[test]
+#[expect(clippy::cast_precision_loss, reason = "ROWS is 100, so the point index and count are exact in f64")]
 fn the_geometry_rows_of_a_drawing_are_read_within_one_budget() {
     const ROWS: usize = 100;
     const INSTANCES: u32 = 30;
@@ -296,7 +297,9 @@ fn the_geometry_rows_of_a_drawing_are_read_within_one_budget() {
         whole.written.notes
     );
     work::reset();
-    let saved = save_drawio_within_rows(&doc, &options(), &FileLimits::default(), BUDGET).expect("saved");
+    let saved =
+        save_drawio_within_budgets(&doc, &options(), &FileLimits::default(), DrawingBudgets { geometry: BUDGET, ..DrawingBudgets::default() })
+            .expect("saved");
     let merged = work::rows_merged();
     assert!(merged <= BUDGET as u64 + 100, "{merged} rows merged for a budget of {BUDGET}");
     let boxes = saved.written.notes.iter().find(|n| n.class == "drawio_write_outline_as_box").map_or(0, |n| n.count);
@@ -515,4 +518,76 @@ fn glue_to_a_point_of_a_line_of_no_height_is_written() {
             page.connects.iter().collect::<Vec<_>>()
         );
     }
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------------------ outlines of very many parts
+
+/// The box a ten-cornered star of 1 in fills, its inner corners at four tenths of the outer ones.
+fn star(id: u32, x: f64) -> ShapeBuilder {
+    let corners: Vec<(f64, f64)> = (0..=10)
+        .map(|k| {
+            let (angle, out) = (f64::from(k) * std::f64::consts::PI / 5.0, if k % 2 == 0 { 0.5 } else { 0.2 });
+            (0.5 + out * angle.cos(), 0.5 + out * angle.sin())
+        })
+        .collect();
+    lines(boxed(id, x, 10.0, 1.0, 1.0), 0, &corners)
+}
+
+/// The number of `path` elements in the stencil of the shape `s<id>`.
+fn paths_of(xml: &str, id: u32) -> usize {
+    stencil_of(xml, &format!("s{id}")).matches("<path>").count()
+}
+
+/// Instances of one master of 1,000 small triangles, one section each, standing apart: the 8.5 million pairs of 17 of them are more than one write may look at, but none of them
+/// meet, so each outline is written whole and so are the two stars after them.
+#[test]
+fn outlines_of_very_many_parts_are_not_boxes_and_neither_are_the_shapes_after_them() {
+    const PARTS: u32 = 1_000;
+    const INSTANCES: u32 = 17;
+    let mut shape = ShapeBuilder::new(5).cell("Width", "8").cell("Height", "8");
+    for k in 0..PARTS {
+        let (x, y) = (f64::from(k % 32) * 0.25, f64::from(k / 32) * 0.25);
+        shape = lines(shape, k, &[(x, y), (x + 0.15, y), (x + 0.1, y + 0.2), (x, y)]);
+    }
+    let mut page = letter();
+    for id in 1..=INSTANCES {
+        page = page.shape(boxed(id, 4.0, 4.0, 8.0, 8.0).master(1));
+    }
+    page = page.shape(star(101, 1.0)).shape(star(102, 3.0));
+    let doc = DocBuilder::new().master(1, MasterBuilder::new().shape(shape)).page(1, page).build();
+    let (xml, saved) = save(&doc);
+    assert_eq!(notes_of(&saved.written, "drawio_write_outline_as_box"), 0, "{:?}", saved.written.notes);
+    assert_eq!(notes_of(&saved.written, "drawio_write_holes_unsettled"), 0, "{:?}", saved.written.notes);
+    assert_eq!(paths_of(&xml, 1), PARTS as usize);
+    assert_eq!(paths_of(&xml, INSTANCES), PARTS as usize);
+    assert_eq!([paths_of(&xml, 101), paths_of(&xml, 102)], [1, 1]);
+}
+
+/// One shape of 4,100 squares one inside the other, more pairs that meet than one shape may look at: it is written section by section as it is and the save says so, and the star
+/// after it is whole.
+#[test]
+fn an_outline_whose_holes_cannot_be_worked_out_is_written_as_it_is_and_said() {
+    let squares: Vec<(&str, Vec<(&str, f64)>)> = (1..=4_100_u32)
+        .flat_map(|k| {
+            let (low, high) = (5.0 - f64::from(k) / 1_000.0, 5.0 + f64::from(k) / 1_000.0);
+            let corners = [("MoveTo", low, low), ("LineTo", high, low), ("LineTo", high, high), ("LineTo", low, high), ("LineTo", low, low)];
+            corners.map(|(kind, x, y)| (kind, vec![("X", x), ("Y", y)]))
+        })
+        .collect();
+    let rows: Vec<(&str, &[(&str, f64)])> = squares.iter().map(|(kind, cells)| (*kind, cells.as_slice())).collect();
+    let nested = geometry_at(boxed(1, 4.0, 5.0, 10.0, 10.0), 0, &rows);
+    let doc = one_page(letter().shape(nested).shape(star(2, 1.0)));
+    let (xml, saved) = save(&doc);
+    assert_eq!(notes_of(&saved.written, "drawio_write_outline_as_box"), 0, "{:?}", saved.written.notes);
+    assert_eq!(notes_of(&saved.written, "drawio_write_holes_unsettled"), 1, "{:?}", saved.written.notes);
+    assert_eq!(stencil_of(&xml, "s1").matches("<move ").count(), 4_100);
+    assert_eq!(paths_of(&xml, 2), 1);
+    assert!(
+        words(&saved.written)
+            .contains(&"1 shape was saved part by part, because its holes could not be worked out, so a hole in it may show filled.".to_owned()),
+        "{:?}",
+        words(&saved.written)
+    );
+    let copy = copy_diagram(&doc, 1, &[1]).expect("a copy");
+    assert_eq!(copy.notes, ["1 shape was written part by part, because its holes could not be worked out, so a hole in it may show filled"]);
 }

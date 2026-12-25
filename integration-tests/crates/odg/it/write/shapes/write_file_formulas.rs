@@ -1,4 +1,4 @@
-//! Follow-up for the masters: **a save into a file writes what a shape of the file was given by a formula, and keeps the formula.** An org chart family hides a
+//! **A save into a file writes what a shape of the file was given by a formula, and keeps the formula.** An org chart family hides a
 //! member's outline (`NoFill`, `NoShow`, by a constant or by a formula of the group's picture flag) and colours a run of its name by `RGB(r,g,b)`; a save into the `.odg` refused both ("a section
 //! that is not filled, not stroked or not shown", "a run's or a paragraph's cell that holds a formula"). The outline is written with its sets and a run's cell as the value
 //! it shows; a formula the markup cannot say rides in DiaCraft's data on the shape's style, and the file read again gives it back.
@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Document, Row, Section, Shape, Text, TextPart, Value};
 
-use crate::drawing::Drawing;
-use crate::write_core::{open, open_bytes, part, real};
+use crate::support::drawing::Drawing;
+use crate::write::plan::write_core::{open, open_bytes, part, real};
 
 /// A custom shape `C` of the file, 4 by 2 centimetres, whose outline is the rectangle of its frame: alone on the page, or the member of a group `G` beside a rectangle.
 fn files() -> Vec<(&'static str, Drawing)> {
@@ -151,7 +151,7 @@ fn field_text(s: &mut Shape, style: f64, words: &str) {
 }
 
 /// **A format of a text that is a field alone, changed while its words stay, is saved into the file** (the names are a field of the group's data, and a family sets their run's format):
-/// the file read again holds the new format. (The save that refused the names of B04's real masters, "a text format set on a shape that has no character to carry it", is held by
+/// the file read again holds the new format. (The save that refused the names of the real masters, "a text format set on a shape that has no character to carry it", is held by
 /// `orgchart_files` on the masters: the text's rows ride whole in DiaCraft's data now, `own::shape_change`.)
 #[test]
 fn a_format_of_a_text_that_is_a_field_alone_is_saved_into_the_file() {
@@ -181,4 +181,52 @@ fn a_format_of_a_text_that_is_a_field_alone_is_saved_into_the_file() {
             .and_then(|r| r.cells.get("Style").and_then(|c| c.value.as_ref()?.number()));
         assert_eq!(style, Some(1.0), "{what}: the field's run is bold");
     }
+}
+
+/// A margin of a new shape that holds a formula is written with the padding it comes to, as every other style cell with a formula is, so that another program draws it.
+#[test]
+fn a_new_shape_whose_margins_hold_formulas_has_the_paddings_they_come_to() {
+    let mut o = open(&Drawing::a4().page(&crate::write::plan::write_core::custom("s1", "1cm")));
+    let id = o.index.next_id(0).unwrap();
+    let mut shape = crate::write::shapes::write_new::rectangle(id, "rect.1", (2.0, 3.0, 4.0, 2.0));
+    let margins = [
+        ("TopMargin", "fo:padding-top"),
+        ("BottomMargin", "fo:padding-bottom"),
+        ("LeftMargin", "fo:padding-left"),
+        ("RightMargin", "fo:padding-right"),
+    ];
+    for (name, _) in margins {
+        let margin = Cell::read(Some("Width*0.1"), Some("0.15748031496063"), Some("IN"), None, &mut 1_000);
+        Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new(name), margin);
+    }
+    crate::write::shapes::write_new::push_shape(&mut o.doc, shape);
+    let bytes = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}")).bytes;
+    let content = part(&bytes, "content.xml");
+    let absent: Vec<&str> = margins.into_iter().map(|(_, attribute)| attribute).filter(|a| !content.contains(&format!("{a}=\""))).collect();
+    assert!(absent.is_empty(), "no attribute says {absent:?}: {content}");
+}
+
+/// **A formula given to a turn or a flip the file's shape does not state is kept.** The reader gives a shape that is not turned or flipped no `Angle`, `FlipX` or `FlipY` cell, so the first formula
+/// a person writes there is a cell only the model holds: the save keeps it as it keeps a formula written over a cell the file states, also when the value it gives is the one the shape had.
+#[test]
+fn a_formula_on_a_turn_or_a_flip_the_file_does_not_state_is_saved() {
+    let formulas = [("Angle", "GUARD(0 deg)", 0.0), ("Angle", "ATAN2(1,1)", std::f64::consts::FRAC_PI_4), ("FlipX", "IF(Width>1,1,0)", 1.0)];
+    let mut lost = Vec::new();
+    for (what, d) in files() {
+        for (name, formula, value) in formulas {
+            let o = open(&d);
+            assert!(custom_of(&o.doc).sheet.cell(name).is_none(), "{what}: the file states no {name}");
+            let changed = edited(&o.doc, &|s| {
+                let cell = Cell::with_formula(formula, Some(Value::from_number(value).unwrap()));
+                Arc::make_mut(&mut s.sheet).cells.insert(CellName::new(name), cell);
+            });
+            let saved = real(&changed, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{what}, {name}: {e}"));
+            let back = open_bytes(saved.bytes.clone());
+            let read = custom_of(&back.doc).sheet.cell(name).and_then(|c| c.formula.text().map(str::to_owned));
+            if read.as_deref() != Some(formula) {
+                lost.push(format!("{what}: {name} is {read:?} and not {formula}"));
+            }
+        }
+    }
+    assert!(lost.is_empty(), "formulas the save lost:\n{}", lost.join("\n"));
 }

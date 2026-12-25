@@ -9,8 +9,8 @@ use diacraft_doc::{Owner, RowKey, SectionKey, Shape, ShapeType};
 use diacraft_engine::Session;
 use serde_json::{Value as Json, json};
 
-use crate::odg_build::Dir;
-use crate::pictures::real_png;
+use crate::draw::pictures::pictures::real_png;
+use crate::support::odg_build::{Dir, part_of};
 use crate::{blank_session, run};
 
 /// Opens the file `path` in a session of its own.
@@ -135,13 +135,16 @@ fn a_drawing_read_from_a_file_and_given_a_link_a_field_and_a_picture_keeps_them_
         std::fs::write(&file, &png).unwrap();
         run(&mut s, "insert.picture", json!({"path": file, "page": page, "x": 8.0, "y": 3.0}));
         let want_links = run(&mut s, "hyperlink.list", json!({"id": ids[0], "page": page}))["links"].clone();
-        // (the save into a VSDX file writes a picture new to a page the file has, as a new page's picture is written: a row of the page part to a part that holds it.
-        // refused it, in words.)
+        let want = state(&mut s);
+        assert_eq!(want["rows"][0]["value"]["f"], "PAGENUMBER()", "{ext}: {want}");
+        // The save into a VSDX file writes a picture new to a page the file has, as a new page's picture is written: a row of the page part to a part that holds it.
         let saved = run(&mut s, "file.save", json!({}));
         if ext == "odg" {
-            // An `.odg` edited in place holds a field only where the file had one: the new field is written as the text it shows, and the save says so.
+            // An `.odg` edited in place has an element only for a field the file had: another program shows the text of the new one, DiaCraft's data keeps the field, and the save says both.
             let said: Vec<&str> = saved["warnings"].as_array().unwrap().iter().filter_map(Json::as_str).collect();
-            assert!(said.iter().any(|w| w.contains("1 new field written as the text it shows")), "{saved}");
+            let note = said.iter().find(|w| w.contains("1 new field written as the text it shows")).unwrap_or_else(|| panic!("{saved}"));
+            assert!(note.contains("DiaCraft keeps the field in its own data"), "{note}");
+            assert!(part_of(&std::fs::read(&source).unwrap(), "content.xml").contains(">Page 1</text:"), "another program shows the text");
         }
         let back = reopened(&source);
         let shapes = shapes_of(&back);
@@ -150,15 +153,12 @@ fn a_drawing_read_from_a_file_and_given_a_link_a_field_and_a_picture_keeps_them_
         let page = page_id(&back);
         assert_eq!(run(&mut back, "hyperlink.list", json!({"id": shapes[0].id, "page": page}))["links"], want_links, "{ext}: the link");
         let text = diacraft_engine::draw::text_view(back.document().unwrap(), page, shapes[1].id).unwrap();
-        if ext == "odg" {
-            assert_eq!((text.chars.as_str(), text.fields.len()), ("Page 1", 0), "odg: the field is its text");
-        } else {
-            assert_eq!(
-                (text.chars.as_str(), text.fields.len(), text.fields.first().map(|f| f.text.as_str())),
-                ("Page ", 1, Some("1")),
-                "{ext}: the text and its field"
-            );
-        }
+        assert_eq!(
+            (text.chars.as_str(), text.fields.len(), text.fields.first().map(|f| f.text.as_str())),
+            ("Page ", 1, Some("1")),
+            "{ext}: the text and its field"
+        );
+        assert_eq!(state(&mut back)["rows"], want["rows"], "{ext}: the row of the field");
         assert_eq!(picture_bytes(&back), Some(png), "{ext}: the picture");
         assert_eq!(shapes[2].kind, ShapeType::Foreign, "{ext}");
     }

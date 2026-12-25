@@ -1,4 +1,4 @@
-//! **Our own geometry of the 12 Language Level Shapes**, written from the words about each look in (M18) and the
+//! **Our own geometry of the 12 Language Level Shapes**, written from the words about each look (M18) and the
 //! handles and points it records (`facts.rs`). A one-dimensional figure is drawn in the line's own frame: x along it from the begin, y across it.
 //!
 //! * Our rule: Flowchart shapes holds `User.Kind` (0 Process, 1 Decision, 2 Document, 3 Input/Output), which its four menu rows choose as one undoable write; the
@@ -72,13 +72,7 @@ fn conditional(p: &mut Pen) {
 fn jump(p: &mut Pen) {
     let r = format!("MAX({},0.001)", p.hy(0));
     let x = p.hx(1);
-    p.path(
-        Path::from(Z, Z)
-            .line(f(format!("{x}-{r}")), Z)
-            .arc((f(format!("{x}+{r}")), Z), (f(x.clone()), f(r.clone())), E::N(1.0))
-            .line(w(1.0), Z)
-            .open(),
-    );
+    p.path(Path::from(Z, Z).line(f(format!("{x}-{r}")), Z).arc((f(format!("{x}+{r}")), Z), (f(x), f(r)), E::N(1.0)).line(w(1.0), Z).open());
 }
 
 /// A data or flag couple: a short arrow beside the invocation, as far from it as its "Resize Offset" handle and centred on its "Reposition Arrow" handle, with a circle at its tail
@@ -112,7 +106,7 @@ fn bracket(p: &mut Pen) {
     let d = f(p.hy(0));
     p.path(line_e(vec![(Z, Z), (Z, d.clone()), (w(1.0), d.clone()), (w(1.0), Z)]));
     let x = f(p.hx(1));
-    p.path(line_e(vec![(x.clone(), d.clone()), (x, f(format!("{}+{}", p.hy(0), mm(1.5))))]));
+    p.path(line_e(vec![(x.clone(), d), (x, f(format!("{}+{}", p.hy(0), mm(1.5))))]));
 }
 
 /// Flowchart shapes.

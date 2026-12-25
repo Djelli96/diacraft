@@ -1,4 +1,4 @@
-//! The window's half of the worked pattern for one catalogued master (plan 0.2.6): the Basic Flowchart's Decision as a person walks it. A new drawing whose template leaves
+//! The window's half of the worked pattern for one catalogued master: the Basic Flowchart's Decision as a person walks it. A new drawing whose template leaves
 //! the family closed, More Shapes, a search by a keyword, a drag onto a US page and onto a metric one, a handle's drag, the shape's own Properties item and the Shape Data window, a choice and a
 //! new choice of a variable list, undo and redo, Ctrl+S, and the file read again. The engine's half, in all three formats, is `stencil_pattern` of the engine's tests; each part has tests of its
 //! own and is not repeated here (`stencils` and `stencil_lazy`: More Shapes and the search; `stencil_meta`: the menu; `shape_data`: the pane; `saving`: the dialogs).
@@ -11,9 +11,10 @@ use std::sync::{Arc, Mutex};
 use egui::{Key, Modifiers};
 use serde_json::{Value, json};
 
-use crate::editing::{at, drag_tile_to, drag_with, edit_window, key, type_text};
-use crate::saving::{ctrl, window_with_save};
-use crate::stencil_files::rows;
+use crate::edit::text::editing::{at, drag_with, edit_window, key, type_text};
+use crate::files::saving::{ctrl, window_with_save};
+use crate::stencils::stencil_files::rows;
+use crate::stencils::stencil_tiles::drag_flowchart_decision_to;
 use crate::support::{Rest, TempDir, Window, click, move_to, run_command};
 
 const FAMILY: &str = "Basic Flowchart";
@@ -137,7 +138,7 @@ pub(crate) fn walk_and_save() -> (TempDir, PathBuf, [u32; 2]) {
 
     // On the US page: found by the keyword and dragged on.
     find_the_decision(&mut w);
-    drag_tile_to(&mut w, "Decision", 4.0, 5.0);
+    drag_flowchart_decision_to(&mut w, 4.0, 5.0);
     let us = shapes(&w, 0)[0];
     assert_identity(&w, 0, us, IDENTITIES[0]);
     assert_size(&w, 0, us, (1.0, 0.75));
@@ -149,7 +150,7 @@ pub(crate) fn walk_and_save() -> (TempDir, PathBuf, [u32; 2]) {
     run_command(&mut w, "page.scale", json!({"page": metric_page, "paper": 1, "paper_unit": "mm", "drawing": 1, "drawing_unit": "mm"}));
     run_command(&mut w, "page.select", json!({"id": metric_page}));
     find_the_decision(&mut w);
-    drag_tile_to(&mut w, "Decision", 4.0, 5.0);
+    drag_flowchart_decision_to(&mut w, 4.0, 5.0);
     let metric = shapes(&w, 1)[0];
     assert_identity(&w, 1, metric, IDENTITIES[1]);
     assert_size(&w, 1, metric, (MM25, MM15));

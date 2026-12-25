@@ -1,8 +1,8 @@
-//! Our own figures of the Maps and Charts masters, written from the words of each look in (M18) and the points
+//! Our own figures of the Maps and Charts masters, written from the words of each look (M18) and the points
 //! it records (`facts.rs`): radio masts, the stations of a network map (a square with its mark inside) and the telegraph and telephone marks. Every one of them is DiaCraft's
 //! own composition.
 
-use super::super::kit::{Cv, P, polar};
+use super::super::kit::{Cv, P, line_frame, polar};
 use super::super::parts;
 
 /// A mast from the foot of the box up to its top, the points at its top led to its tip; gives the foot and the tip.
@@ -313,7 +313,7 @@ pub(in crate::stencil) fn switching_station(c: &mut Cv) {
 
 pub(in crate::stencil) fn rectifier_substation(c: &mut Cv) {
     let (o, s) = station(c);
-    let f = c.line_frame((o.0 - s, o.1), (o.0 + s, o.1));
+    let f = line_frame((o.0 - s, o.1), (o.0 + s, o.1));
     c.fl(&f, &[(-s, 0.0), (-s * 0.35, 0.0)]);
     c.fl(&f, &[(s * 0.35, 0.0), (s, 0.0)]);
     parts::diode(c, &f, -s * 0.35, s * 0.35, s * 0.35);

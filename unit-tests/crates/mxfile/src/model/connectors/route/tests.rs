@@ -1,5 +1,8 @@
 use super::*;
 
+/// A route, its control points and its listed knots.
+type Golden = (&'static [Local], &'static [Local], &'static [f64]);
+
 fn pt(x: f64, y: f64) -> Pt {
     Pt { x, y }
 }
@@ -72,4 +75,33 @@ fn a_curved_route_takes_the_control_points_and_knots_of_its_legs() {
     assert_eq!(control_points(&messy), control_points(&[(0.0, 0.0), (3.0, 0.0), (3.0, 4.0)]));
     assert_eq!(control_points(&[(1.0, 1.0), (1.0, 1.0)]), [(1.0, 1.0), (1.0, 1.0)]);
     assert_eq!(control_points(&[]), []);
+}
+
+/// The control points to the last bit, the knots to a trillionth: a knot is made of `hypot` and a root, whose last bit is another with another version of the C library.
+#[test]
+fn the_control_points_and_knots_of_these_routes_are_these() {
+    let golden: [Golden; 3] = [
+        (
+            &[(0.0, 0.0), (0.3, 0.0), (0.3, 1.9), (0.6, 1.9)],
+            &[(0.0, 0.0), (0.3, 0.0), (0.3, 0.95), (0.3, 1.9), (0.6, 1.9)],
+            &[0.0, 0.0, 0.0, 0.0, 0.6411794687223781, 1.2823589374447562],
+        ),
+        (
+            &[(0.0, 0.0), (2.1, 0.0), (2.1, 0.1), (2.2, 0.1), (2.2, 5.7), (7.9, 5.7)],
+            &[(0.0, 0.0), (1.05, 0.0), (2.1, 0.0), (2.1, 0.1), (2.2, 0.1), (2.2, 2.9000000000000004), (2.2, 5.7), (7.9, 5.7)],
+            &[0.0, 0.0, 0.0, 0.0, 0.7007932013876212, 1.0855730807414612, 2.052814289311255, 3.919778551303315, 6.583318384766379],
+        ),
+        (
+            &[(1.0, 1.0), (1.0000001, 1.0), (2.9, 1.0), (4.0, 1.0), (4.0, 2.7)],
+            &[(1.0, 1.0), (1.75, 1.0), (4.0, 1.0), (4.0, 2.2750000000000004), (4.0, 2.7)],
+            &[0.0, 0.0, 0.0, 0.0, 1.0865656906050367, 2.0265716007519416],
+        ),
+    ];
+    for (route, control, listed) in golden {
+        let made = control_points(route);
+        assert_eq!(made, control, "{route:?}");
+        let given = knots(&made);
+        assert_eq!(given.len(), listed.len(), "{route:?}");
+        assert!(given.iter().zip(listed).all(|(a, b)| (a - b).abs() <= 1.0e-12), "{route:?}: {given:?} against {listed:?}");
+    }
 }

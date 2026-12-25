@@ -1,4 +1,4 @@
-//! The package the splice is given (the second step of the model writer; see the [module documentation](super)): the parts of [`crate::base`], `meta.xml`, `settings.xml` and the manifest written
+//! The package the splice is given (the second step of the model writer): the parts of [`crate::package::base`], `meta.xml`, `settings.xml` and the manifest written
 //! from the model, and the model's own package entries put in as they are.
 //!
 //! **The order of the entries** is: `mimetype` (first, stored, with no extra field), `content.xml`, `styles.xml`, `meta.xml`, `settings.xml`, the model's entries in the order it holds them,
@@ -59,7 +59,7 @@ pub(super) fn build(doc: &Document, plan: &Plan<'_>, options: &WriteOptions, wor
     let limits = &options.limits;
     // Each entry of the model is a step of the save: its row, its entry and its name.
     work.charge_steps(plan.parts.len())?;
-    let mut base = crate::base::parts(&plan.layout)?;
+    let mut base = crate::package::base::parts(&plan.layout)?;
     // A drawing with a language and no default style of its own says its language on the default graphic style: the package it is written onto starts with it.
     if let Some(style) = crate::lang::default_style(doc) {
         base.styles = base.styles.replacen("<office:styles></office:styles>", &format!("<office:styles>{style}</office:styles>"), 1);
@@ -73,6 +73,10 @@ pub(super) fn build(doc: &Document, plan: &Plan<'_>, options: &WriteOptions, wor
     };
     let meta_bytes: &[u8] = plan.meta_part.map_or_else(|| meta_own.as_deref().unwrap_or_default(), |part| &part.bytes);
     let settings_bytes: &[u8] = plan.settings_part.map_or_else(|| settings_own.as_deref().unwrap_or_default(), |part| &part.bytes);
+    // Pages of more than one scale: the settings, which the drawing may hold from a file of one, say none. Settings that cannot be looked through say none that is read.
+    let unsaid =
+        if work.scales_differ { crate::paper::settings_saying(settings_bytes, None, limits, &mut work.package).ok().flatten() } else { None };
+    let settings_bytes = unsaid.as_deref().unwrap_or(settings_bytes);
     // The parts first: the pictures of the fill images that `styles.xml` names are entries of the package, each with its row.
     let mut fills = super::document::FillNames::of(doc);
     let content = containers::dress("content.xml", &base.content, doc, limits, work, &mut fills)?;

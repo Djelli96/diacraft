@@ -1,5 +1,5 @@
-//! Packs the stencil index (of the stencils-on-demand design): the files `stencil-index/*.tsv` that `cargo xtask stencils` writes, each checked with the reader the engine uses
-//! (`src/stencil/index/format.rs`, compiled here by its path), joined in the order `_catalogue.tsv` gives and deflated into `$OUT_DIR/stencil-index.bin`.
+//! Packs the stencil index: the files `stencil-index/*.tsv` that `cargo xtask stencils` writes, each checked with the reader the engine uses
+//! (`src/stencil/catalogue/index/format.rs`, compiled here by its path), joined in the order `_catalogue.tsv` gives (`packing.rs`) and deflated into `$OUT_DIR/stencil-index.bin`.
 //!
 //! A file that is missing, one the order does not name and one that cannot be read (a merge conflict) stop the build, with the command that writes the index again. A build with the
 //! `stencil-tables` feature, which the generator is built with, warns instead and packs nothing, so that the generator can be built to write the index.
@@ -7,8 +7,11 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
-#[path = "src/stencil/index/format.rs"]
-mod format;
+#[path = "src/stencil/catalogue/index/format.rs"]
+#[expect(dead_code, reason = "the build only checks the files: the writer and the records' facts are for the program and its generator")]
+pub mod format;
+#[path = "src/stencil/catalogue/index/packing.rs"]
+mod packing;
 
 use std::collections::HashSet;
 use std::io::Write as _;
@@ -23,7 +26,7 @@ fn read(folder: &Path, name: &str) -> Result<String, String> {
 
 /// The files of the folder, checked and in order.
 fn files(folder: &Path) -> Result<Vec<(String, String)>, String> {
-    let order = format::parse_order(&read(folder, format::ORDER_FILE)?).map_err(|why| format!("{FOLDER}/{}: {why}", format::ORDER_FILE))?;
+    let order = packing::parse_order(&read(folder, format::ORDER_FILE)?).map_err(|why| format!("{FOLDER}/{}: {why}", format::ORDER_FILE))?;
     let mut names: HashSet<String> = HashSet::from([format::ORDER_FILE.to_owned()]);
     let mut found = Vec::with_capacity(order.len());
     for id in order {
@@ -47,14 +50,15 @@ fn files(folder: &Path) -> Result<Vec<(String, String)>, String> {
 }
 
 fn packed(folder: &Path) -> Result<Vec<u8>, String> {
-    let pack = format::pack(&files(folder)?);
+    let pack = packing::pack(&files(folder)?);
     let mut out = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::best());
     out.write_all(pack.as_bytes()).and_then(|()| out.finish()).map_err(|e| format!("the pack could not be written: {e}"))
 }
 
 fn main() {
     println!("cargo::rerun-if-changed={FOLDER}");
-    println!("cargo::rerun-if-changed=src/stencil/index/format.rs");
+    println!("cargo::rerun-if-changed=src/stencil/catalogue/index/format.rs");
+    println!("cargo::rerun-if-changed=src/stencil/catalogue/index/packing.rs");
     println!("cargo::rerun-if-changed=build.rs");
     // OUT_DIR is always set by cargo for a build script; without it nothing can be written, which is an error to show.
     let Some(out) = std::env::var_os("OUT_DIR") else {

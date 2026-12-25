@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Connect, Document, Page, RawElement, RawNode, Row, Section, Shape, ShapeList, Sheet, Text, TextPart, Value};
-use diacraft_sheetxml::model::{Added, FORMULA_NODE_BYTES, Released, allocations_walked, grown, held_bytes_of, whole_walks};
+use diacraft_sheetxml::model::{Added, FORMULA_NODE_BYTES, Released, allocations_walked, grown, held_bytes_of};
+use diacraft_sheetxml::test_support::whole_walks;
 use proptest::prelude::*;
 
 /// What an edit of a generated sequence does to a document: a cell written, a value shared from another cell, a shape taken out, a shape put in twice, a row's cell written, a
@@ -515,10 +516,10 @@ proptest! {
     /// attributes and nodes, and has connects), what the decode of its file is charged in bytes is at least the count of the model it makes.
     #[test]
     fn what_a_model_holds_counted_is_never_more_than_what_the_open_of_its_file_is_charged(m in diacraft_testkit::model::any_document(diacraft_testkit::model::ModelSize::Small)) {
-        let packed = super::model_util::pack(&m);
+        let packed = crate::model::model_util::pack(&m);
         let budget = diacraft_sheetxml::model::Budget::new(1 << 40, 1 << 40, 1 << 40);
         let mut left = budget.clone();
-        let (back, _) = super::model_util::unpack_with(&packed, &packed.blobs, &mut left).unwrap();
+        let (back, _) = crate::model::model_util::unpack_with(&packed, &packed.blobs, &mut left).unwrap();
         let charged = (1u64 << 40) - left.bytes;
         let counted = diacraft_sheetxml::model::held_bytes(&back);
         prop_assert!(counted <= charged, "counted {counted} of a model the open charged {charged} for");

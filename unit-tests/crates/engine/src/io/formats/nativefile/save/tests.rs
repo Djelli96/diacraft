@@ -65,3 +65,45 @@ fn a_refusal_for_memory_says_what_is_held_and_any_other_is_not_told_as_one() {
     let words = refusal("file.save", &other, &held).to_string();
     assert!(words.contains("larger than a DiaCraft file may be") && !words.contains("beside what is open"), "{words}");
 }
+
+#[test]
+fn a_drawing_saved_again_unedited_at_a_later_time_keeps_its_picture() {
+    use serde_json::json;
+
+    let pictured = |s: &Session| {
+        let (_, opened) = diacraft_native::read(s.source().unwrap().bytes(), &diacraft_native::Limits::default()).unwrap();
+        opened.decoded.has_preview()
+    };
+    crate::memfs::use_on_this_thread(true);
+    let mut s = Session::new();
+    s.pin_clock(Some(1_720_000_000));
+    s.replace_document("file.new", Document::new_blank()).unwrap();
+    s.execute("file.save_as", &json!({ "path": "/web/pictured.diacraft" })).unwrap();
+    assert!(pictured(&s), "the first save makes the picture");
+    let mut s = Session::new();
+    s.pin_clock(Some(1_720_000_060));
+    s.execute("file.open", &json!({ "path": "/web/pictured.diacraft" })).unwrap();
+    s.execute("file.save_as", &json!({ "path": "/web/again.diacraft" })).unwrap();
+    let kept = pictured(&s);
+    crate::memfs::use_on_this_thread(false);
+    assert!(kept, "the picture of the file that was opened is not in the file saved a minute later");
+}
+
+#[test]
+fn a_refusal_for_the_size_of_a_drawing_says_the_way_out() {
+    let held = HeldMemory { drawing: 700, stencils: 30, process: 900 };
+    let nothing = HeldMemory::default();
+    let sizes = [
+        NativeError::TooLarge("the file needs more memory to save than is free"),
+        NativeError::TooLarge("the package would be larger than a DiaCraft file may be"),
+    ];
+    for error in &sizes {
+        for held in [&held, &nothing] {
+            let words = refusal("file.save", error, held).to_string();
+            assert!(words.ends_with("remove shapes or pages, or save the drawing in parts"), "{words}");
+        }
+    }
+    let other = NativeError::Unwritable("a change the format cannot hold");
+    let words = refusal("file.save", &other, &held).to_string();
+    assert!(words.ends_with("the drawing could not be saved: a change the format cannot hold"), "{words}");
+}
