@@ -125,7 +125,7 @@ fn the_accept_list_of_an_input_has_dots_and_commas() {
     assert!(input_accept(Want::Drawing).starts_with(".diacraft,.diacraft-template,"));
     assert!(
         input_accept(Want::Drawing)
-            .ends_with(",.odg,.otg,.fodg,.drawio,.dio,.svg,.svgz,.excalidraw,.json,.dot,.gv,.graphml,.bpmn,.mmd,.mermaid,.vdx,.vsx,.vtx")
+            .ends_with(",.odg,.otg,.fodg,.drawio,.dio,.svg,.svgz,.excalidraw,.json,.png,.dot,.gv,.graphml,.bpmn,.mmd,.mermaid,.vdx,.vsx,.vtx")
     );
     assert_eq!(input_accept(Want::Stencil), ".diacraft-stencil,.vssx,.vssm");
 }

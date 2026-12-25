@@ -47,9 +47,50 @@ fn refused(e: &ImportError, held: &HeldMemory, reads: u64) -> String {
         _ => crate::shown(&format!("this file is damaged ({}): {}", e.class, e.words), 400),
     }
 }
+
+/// The source picture remains in memory until the scene has been checked and turned into cells.
+/// A broken scene leaves the picture itself available, as with a plain SVG.
 fn read(bytes: &[u8], name: &str, reserved: u64) -> std::result::Result<Option<(Document, Imported, &'static str)>, ImportError> {
-    read_within(bytes, name, &limits(reserved, bytes.len()), reserved)
+    let within = limits(reserved, bytes.len());
+    let Some(picture) = diacraft_scenejson::picture::find(bytes) else {
+        return read_within(bytes, name, &within, reserved);
+    };
+    let beside = reserved.saturating_sub(bytes.len() as u64);
+    let decoded = picture.decode(&within).and_then(|scene| {
+        let available = beside.saturating_sub(scene.capacity().saturating_sub(scene.len()) as u64);
+        read_within(&scene, name, &limits(available, scene.len()), available)
+    });
+    match decoded {
+        Ok(Some((doc, imported, _))) => return Ok(Some((doc, imported, picture.form()))),
+        Err(error) if error.kind == ErrorKind::OutOfMemory => return Err(error),
+        _ => {}
+    }
+    let damaged = || ImportError {
+        kind: ErrorKind::Malformed,
+        class: "scenejson_picture_damaged",
+        words: "neither the embedded scene nor the picture could be read".to_owned(),
+    };
+    let short = || ImportError {
+        kind: ErrorKind::OutOfMemory,
+        class: "scenejson_out_of_memory",
+        words: "there is not enough memory to open the picture".to_owned(),
+    };
+    // The input, the picture reader's copy and the media part can be live together.
+    if (bytes.len() as u64).saturating_mul(2) > beside {
+        return Err(short());
+    }
+    let mut copy = Vec::new();
+    copy.try_reserve_exact(bytes.len()).map_err(|_| short())?;
+    copy.extend_from_slice(bytes);
+    let opened = crate::svgfile::drawing(copy, name).map_err(|_| damaged())?.map_err(|_| damaged())?;
+    let file = Path::new(name).file_name().and_then(|p| p.to_str()).unwrap_or_default();
+    let note =
+        crate::import::Note { class: "scenejson_picture_only".to_owned(), count: 1, cases: opened.note.into_iter().collect(), libraries: Vec::new() };
+    let mut imported = Imported { name: crate::shown(file, 64), notes: vec![note], ..Default::default() };
+    crate::import::note_no_visible_pixels(&mut imported, &opened.doc);
+    Ok(Some((opened.doc, imported, picture.form())))
 }
+
 fn read_within(
     bytes: &[u8],
     name: &str,

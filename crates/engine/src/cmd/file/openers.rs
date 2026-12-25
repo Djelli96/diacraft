@@ -82,7 +82,9 @@ fn sniff_mxfile(_: &str, bytes: &[u8]) -> bool {
 }
 
 fn sniff_scenejson(_: &str, bytes: &[u8]) -> bool {
-    diacraft_scenejson::sniff(bytes).is_some()
+    // Let the scene reader inspect image metadata only once, after draw.io has declined the image.
+    matches!(diacraft_mxfile::sniff(bytes), Some(diacraft_mxfile::Kind::Png | diacraft_mxfile::Kind::Svg))
+        || diacraft_scenejson::sniff(bytes).is_some()
 }
 
 fn sniff_legacyxml(path: &str, bytes: &[u8]) -> bool {

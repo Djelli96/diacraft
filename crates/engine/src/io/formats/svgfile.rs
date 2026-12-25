@@ -17,7 +17,7 @@ use crate::picture_standin;
 const CMD: &str = "file.open";
 
 /// The extensions taken off a file's name to make the drawing's, in any case.
-const NAME_ENDS: [&str; 2] = [".svgz", ".svg"];
+const NAME_ENDS: [&str; 3] = [".svgz", ".svg", ".png"];
 
 /// The longest the drawing's name is, in characters.
 const NAME_CHARS: usize = 128;
@@ -48,7 +48,7 @@ fn stem_of(name: &str) -> &str {
     NAME_ENDS.iter().find(|end| lower.ends_with(*end)).and_then(|end| name.get(..name.len().saturating_sub(end.len()))).unwrap_or(name)
 }
 
-/// The new drawing holding the SVG in `bytes`, the file at `path`, as one picture, with its stand-in drawn.
+/// The new drawing holding the SVG or fallback picture of an unreadable scene in `bytes`, the file at `path`, as one picture, with its stand-in drawn.
 ///
 /// # Errors
 /// What refuses, in its words; a drawing that could not be made.
