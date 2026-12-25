@@ -416,85 +416,85 @@ fn the_price_holds(name: &str, least_growth: u64) {
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+#[cfg_attr(any(target_os = "macos", target_os = "freebsd"), ignore = "the growth of the process needs the Linux VmRSS and VmHWM counters")]
 fn the_price_of_a_million_unknown_elements_is_not_under_what_they_add() {
     the_price_holds("unknown_million", 100_000_000);
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+#[cfg_attr(any(target_os = "macos", target_os = "freebsd"), ignore = "the growth of the process needs the Linux VmRSS and VmHWM counters")]
 fn the_price_of_a_million_empty_cells_is_not_under_what_they_add() {
     the_price_holds("empty_cells_million", 100_000_000);
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+#[cfg_attr(any(target_os = "macos", target_os = "freebsd"), ignore = "the growth of the process needs the Linux VmRSS and VmHWM counters")]
 fn the_price_of_a_million_empty_rows_is_not_under_what_they_add() {
     the_price_holds("empty_rows_million", 100_000_000);
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+#[cfg_attr(any(target_os = "macos", target_os = "freebsd"), ignore = "the growth of the process needs the Linux VmRSS and VmHWM counters")]
 fn the_price_of_a_million_empty_shapes_is_not_under_what_they_add() {
     the_price_holds("empty_shapes_million", 100_000_000);
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+#[cfg_attr(any(target_os = "macos", target_os = "freebsd"), ignore = "the growth of the process needs the Linux VmRSS and VmHWM counters")]
 fn the_price_of_cells_with_a_value_a_unit_and_a_formula_is_not_under_what_they_add() {
     the_price_holds("valued_cells", 100_000_000);
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+#[cfg_attr(any(target_os = "macos", target_os = "freebsd"), ignore = "the growth of the process needs the Linux VmRSS and VmHWM counters")]
 fn the_price_of_cells_that_keep_attributes_is_not_under_what_they_add() {
     the_price_holds("kept_attributes", 100_000_000);
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+#[cfg_attr(any(target_os = "macos", target_os = "freebsd"), ignore = "the growth of the process needs the Linux VmRSS and VmHWM counters")]
 fn the_price_of_sections_of_distinct_names_is_not_under_what_they_add() {
     the_price_holds("sections", 100_000_000);
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+#[cfg_attr(any(target_os = "macos", target_os = "freebsd"), ignore = "the growth of the process needs the Linux VmRSS and VmHWM counters")]
 fn the_price_of_text_in_many_parts_is_not_under_what_it_adds() {
     the_price_holds("text", 100_000_000);
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+#[cfg_attr(any(target_os = "macos", target_os = "freebsd"), ignore = "the growth of the process needs the Linux VmRSS and VmHWM counters")]
 fn the_price_of_cells_that_hold_text_and_markup_is_not_under_what_they_add() {
     the_price_holds("cell_extra", 100_000_000);
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+#[cfg_attr(any(target_os = "macos", target_os = "freebsd"), ignore = "the growth of the process needs the Linux VmRSS and VmHWM counters")]
 fn the_price_of_formulas_that_are_one_long_string_each_is_not_under_what_they_add() {
     the_price_holds("formula_strings_3", 100_000_000);
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+#[cfg_attr(any(target_os = "macos", target_os = "freebsd"), ignore = "the growth of the process needs the Linux VmRSS and VmHWM counters")]
 fn the_price_of_connects_is_not_under_what_they_add() {
     the_price_holds("connects", 100_000_000);
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+#[cfg_attr(any(target_os = "macos", target_os = "freebsd"), ignore = "the growth of the process needs the Linux VmRSS and VmHWM counters")]
 fn the_price_of_twenty_thousand_shapes_of_a_diagram_is_not_under_what_they_add() {
     the_price_holds("typical_20k", 100_000_000);
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+#[cfg_attr(any(target_os = "macos", target_os = "freebsd"), ignore = "the growth of the process needs the Linux VmRSS and VmHWM counters")]
 fn the_price_of_a_document_part_that_keeps_three_million_unknown_elements_is_not_under_what_it_adds() {
     the_price_holds("document_passthrough", 100_000_000);
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+#[cfg_attr(any(target_os = "macos", target_os = "freebsd"), ignore = "the growth of the process needs the Linux VmRSS and VmHWM counters")]
 fn the_price_of_two_hundred_thousand_pictures_shown_and_not_there_is_not_under_what_they_add() {
     the_price_holds("foreign_many", 100_000_000);
 }
