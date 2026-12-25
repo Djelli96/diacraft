@@ -574,7 +574,7 @@ fn a_master_with_an_element_of_the_file_that_names_a_part_is_refused_too() {
     open(&mut s, &dir.write("refs.vssx", &bytes));
     for name in ["OnShape", "OnRow"] {
         let msg = refusal(&mut s, "shape.drop", json!({"master": name, "stencil": "file-1", "page": 1, "x": 3, "y": 3}));
-        assert!(msg.contains(name) && msg.contains("of the stencil's file"), "{msg}");
+        assert!(msg.contains(name) && msg.ends_with("the drawing cannot copy from the stencil"), "{msg}");
     }
     run(&mut s, "shape.drop", json!({"master": "Decision", "stencil": "file-1", "page": 1, "x": 3, "y": 3}));
 }
