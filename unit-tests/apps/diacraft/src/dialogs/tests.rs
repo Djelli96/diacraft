@@ -65,7 +65,7 @@ fn the_open_filter_lists_diacraft_drawings_first() {
     listed.sort_unstable();
     listed.dedup();
     assert_eq!(listed.len(), count, "no type is in two filters");
-    assert_eq!(count, 27, "every extension the chooser names is unique");
+    assert_eq!(count, 28, "every extension the chooser names is unique");
 }
 
 /// The Open Stencil dialog takes DiaCraft's stencil beside the VSDX ones, and these are exactly the types `stencil.open` takes.

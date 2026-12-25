@@ -255,7 +255,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              it. It may be a legacy XML drawing, stencil or template (.vdx, .vsx or .vtx, told by its root). That opens as a drawing of its own that has no file, and a .vsx as a stencil of its \
              own, clean and with nothing to undo, with what the open left out in the result's imported field. No save writes these three types. It may be an SVG drawing (.svg or .svgz, told by \
              its bytes) that holds no diagram. That opens as a drawing of its own holding it as one picture in the middle of its page, with no file, clean and with nothing to undo, the result's \
-             warnings saying why a picture shows as a placeholder. It may be a scene (.excalidraw, .json or a scene inside a PNG or SVG) or saved clipboard JSON, which opens as a drawing of its own with \
+             warnings saying why a picture shows as a placeholder. It may be a scene (.excalidraw, .json or a scene inside a .png or .svg file) or saved clipboard JSON, which opens as a drawing of its own with \
              counted import notes and no source file to save over. It may be a DOT graph (.dot or .gv), a GraphML graph (.graphml) or a Mermaid flowchart (.mmd or .mermaid), each opening as a \
              drawing of its own with editable shapes and glued connectors. It may also be a BPMN process model (.bpmn), opening as a drawing of its own with editable BPMN notation; \
              edit_template: true to open a template file itself, to change the template. It is false when left out. A template then opens as a drawing made from it, which has no file until it is \

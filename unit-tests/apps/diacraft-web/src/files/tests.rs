@@ -57,7 +57,7 @@ fn the_choosers_list_what_the_engines_commands_take() {
     for extension in extensions(Want::Stencil) {
         assert!(names(stencil, extension), ".{extension} is not in the engine's doc of stencil.open: {stencil}");
     }
-    assert_eq!(extensions(Want::Drawing).len(), 27);
+    assert_eq!(extensions(Want::Drawing).len(), 28);
     assert!(extensions(Want::Drawing).contains(&"excalidraw") && extensions(Want::Drawing).contains(&"json"), "scene JSON");
     assert!(extensions(Want::Drawing).contains(&"dot") && extensions(Want::Drawing).contains(&"gv"), "DOT graphs");
     assert!(extensions(Want::Drawing).contains(&"graphml"), "GraphML graphs");
