@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use diacraft_engine::Session;
 use diacraft_opc::{Limits, Package};
-use diacraft_testkit::package::{MasterSpec, VsdxBuilder, shape_with};
+use diacraft_testkit::package::{CT_DRAWING, MasterSpec, PageSpec, VsdxBuilder, shape_with};
 use serde_json::json;
 
 use super::stencil_open::{CT_STENCIL, Dir, box_cells, master_named, open, refusal};
@@ -16,15 +16,24 @@ const OBJECT: &str = "http://schemas.openxmlformats.org/officeDocument/2006/rela
 const PART: &str = "/visio/media/image1.png"; // brand-ok: a part name the format defines
 
 fn stencil(name: &str, kind: &str, rel: &str, target: &str) -> VsdxBuilder {
+    stencil_with_compression(name, kind, rel, target, Some("PNG"))
+}
+
+fn stencil_with_compression(name: &str, kind: &str, rel: &str, target: &str, compression: Option<&str>) -> VsdxBuilder {
     let frame = r#"<Cell N="ImgWidth" V="5" F="Width"/><Cell N="ImgHeight" V="0.5" F="Height"/>"#;
-    let data = format!(r#"{frame}<ForeignData ForeignType="{kind}" CompressionType="PNG"><Rel r:id="rId7"/></ForeignData>"#);
+    let attr = compression.map(|c| format!(r#" CompressionType="{c}""#)).unwrap_or_default();
+    let data = format!(r#"{frame}<ForeignData ForeignType="{kind}"{attr}><Rel r:id="rId7"/></ForeignData>"#);
     let shape = shape_with(5, r#" Type="Foreign""#, &format!("{}{data}", box_cells(5.0, 0.5)));
     VsdxBuilder::new().document_type(CT_STENCIL).master(MasterSpec::new(1, name).shapes(&shape).rel("rId7", rel, target))
 }
 
 fn drop_logo(s: &mut Session, dir: &Dir, name: &str, shade: u8) {
     let bytes = stencil(name, "Bitmap", IMAGE, "../media/image1.png").pkg().part(PART, "image/png", png(shade)).build();
-    let opened = open(s, &dir.write(&format!("{name}.vssx"), &bytes));
+    drop_picture(s, dir, name, &bytes);
+}
+
+fn drop_picture(s: &mut Session, dir: &Dir, name: &str, bytes: &[u8]) {
+    let opened = open(s, &dir.write(&format!("{name}.vssx"), bytes));
     run(s, "shape.drop", json!({"master":name, "stencil":opened["id"], "page":1, "x":4, "y":5}));
     run(s, "stencil.close", json!({"id":opened["id"]}));
 }
@@ -80,6 +89,61 @@ fn the_picture_stays_with_the_master_after_close_and_save() {
         check_logo(&again, "Logo", 128, vsdx);
         check_logo(&again, "Second", 200, vsdx);
     }
+}
+
+#[test]
+fn only_the_compression_added_by_a_vsdx_save_can_differ_on_the_next_drop() {
+    let dir = Dir::new();
+    let logo = |compression| {
+        stencil_with_compression("Logo", "Bitmap", IMAGE, "../media/image1.png", compression).pkg().part(PART, "image/png", png(128)).build()
+    };
+    let attr = |s: &Session| {
+        let master = master_named(s.document().unwrap(), "Logo").unwrap();
+        master.shapes.get(0).unwrap().foreign.as_ref().unwrap().attr("CompressionType").map(str::to_owned)
+    };
+    for (declared, written, expected) in [(None, "PNG", 1), (Some("JPEG"), "JPEG", 2)] {
+        let mut s = blank_session();
+        drop_picture(&mut s, &dir, "Logo", &logo(declared));
+        assert_eq!(attr(&s).as_deref(), declared);
+        let path = dir.path("saved.vsdx");
+        run(&mut s, "file.save_as", json!({"path":path}));
+        let mut t = Session::isolated();
+        run(&mut t, "file.open", json!({"path":path}));
+        assert_eq!(attr(&t).as_deref(), Some(written));
+        drop_picture(&mut t, &dir, "Logo", &logo(None));
+        assert_eq!(t.document().unwrap().masters.len(), expected, "only the file's PNG compression is implicit");
+        if declared.is_none() {
+            drop_picture(&mut t, &dir, "Logo", &logo(Some("JPEG")));
+            assert_eq!(t.document().unwrap().masters.len(), 2, "an explicit change is part of the master");
+        }
+        assert_eq!(check_session(&t), Ok(()));
+    }
+}
+
+#[test]
+fn the_drawing_cannot_reuse_an_object_with_the_same_preview_as_an_incoming_bitmap() {
+    let dir = Dir::new();
+    let object = "/visio/embeddings/object1.bin"; // brand-ok: a part name the format defines
+    let bytes = stencil("Logo", "Bitmap", OBJECT, "../embeddings/object1.bin")
+        .document_type(CT_DRAWING)
+        .page(PageSpec::new(1, "Page-1"))
+        .pkg()
+        .part(object, "application/octet-stream", [1, 2, 3])
+        .rel(object, "rId1", IMAGE, "../media/image1.png")
+        .part(PART, "image/png", png(128))
+        .build();
+    let mut s = Session::isolated();
+    run(&mut s, "file.open", json!({"path":dir.write("preview.vsdx", &bytes)}));
+    let incoming = stencil_with_compression("Logo", "Bitmap", IMAGE, "../media/image1.png", None).pkg().part(PART, "image/png", png(128)).build();
+    drop_picture(&mut s, &dir, "Logo", &incoming);
+    let doc = s.document().unwrap();
+    assert_eq!(doc.masters.len(), 2);
+    let first = doc.masters.get(0).unwrap();
+    let second = doc.masters.get(1).unwrap();
+    let picture = |master: &diacraft_doc::Master| master.shapes.get(0).unwrap().foreign.as_ref().unwrap().picture.clone().unwrap();
+    assert!(Arc::ptr_eq(&picture(first), &picture(second)));
+    assert_eq!(doc.page(1).unwrap().shapes.get(0).unwrap().master, Some(second.id));
+    assert_eq!(check_session(&s), Ok(()));
 }
 
 #[test]

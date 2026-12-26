@@ -159,7 +159,8 @@ the stencil is **the same** as a master `D` of the drawing when:
 * A built-in master the drawing holds under another `UniqueID` is found by rule 2, and its `UniqueID` is kept.
 * An id that two masters of the stencil hold says nothing about either. A master whose two ids are both shared, or that has
   none, is matched by what it holds. The drawing's master must share an id with it, or have none and the same name. It must
-  also be exactly what would be added. A picture is compared by what it holds. The relationship id a save gave it can differ. Else a copy is added.
+  also be exactly what would be added. A picture's relationship id may differ after a save. For a bitmap, the save can also
+  add a missing `CompressionType` for PNG, JPEG or GIF. An explicit value must match. Otherwise a copy is added.
 * The drawing's master is used as it is, for `BaseID` is the identity: a master edited in the drawing stays what the drawing
   made it.
 

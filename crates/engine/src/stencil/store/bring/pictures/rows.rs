@@ -31,7 +31,18 @@ impl PictureRows {
                 && let (Some(id), Some(media)) = (data.rel_id.as_deref(), &data.picture)
                 && self.direct(Some(part), id, media)
             {
-                Arc::make_mut(data).rel_id = None;
+                let saved = Arc::make_mut(data);
+                saved.rel_id = None;
+                // A new bitmap relationship can supply a missing CompressionType. Only undo that addition if
+                // the writer reproduces every saved attribute from the incoming picture.
+                if saved.attr("CompressionType").is_some()
+                    && let Some(incoming) = &after.foreign
+                    && incoming.attr("CompressionType").is_none()
+                    && let Some(media) = &incoming.picture
+                    && saved.attrs == diacraft_vsdx::with_picture_compression(&incoming.attrs, media)
+                {
+                    saved.attrs = incoming.attrs.clone();
+                }
             }
             copy.children = after.children.clone();
             if copy != **after
