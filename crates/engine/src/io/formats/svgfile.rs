@@ -17,7 +17,7 @@ use crate::picture_standin;
 const CMD: &str = "file.open";
 
 /// The extensions taken off a file's name to make the drawing's, in any case.
-const NAME_ENDS: [&str; 3] = [".svgz", ".svg", ".png"];
+const NAME_ENDS: [&str; 2] = [".svgz", ".svg"];
 
 /// The longest the drawing's name is, in characters.
 const NAME_CHARS: usize = 128;
@@ -66,7 +66,8 @@ pub(crate) fn drawing(bytes: Vec<u8>, path: &str) -> Result<std::result::Result<
     let drawn = media.and_then(|media| picture_standin::fill_one(&mut doc, page, &media, picture_standin::OPEN));
     let note = pictures::note_of(&taken, drawn);
     let name = Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    let stem = stem_of(name);
+    let stem =
+        if taken.info.format == pictures::Format::Png { Path::new(name).file_stem().and_then(|s| s.to_str()).unwrap_or(name) } else { stem_of(name) };
     if !stem.is_empty() {
         doc.title = Arc::from(crate::text::shown(stem, NAME_CHARS));
     }

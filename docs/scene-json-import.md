@@ -14,13 +14,15 @@ A scene copied in the source editor also pastes into the open drawing as shapes.
 Open reads the scene from a PNG text chunk or SVG metadata. The media type is `application/vnd.excalidraw+json`.
 The picture may be up to 256 MiB. The reader examines at most 65,536 PNG chunks, including those after the pixels.
 It checks the text chunk's checksum. The SVG reader looks only at metadata directly inside the root.
+To bound its memory use it looks for the end of each tag name or closing tag within 1,024 bytes of the opening bracket.
 
 The payload may hold the scene itself or a binary string in a JSON envelope. SVG uses Base64 over UTF-8 in version 1
 and over single bytes in version 2. The reader caps the stored payload and the inflated scene at 64 MiB each.
 It allows eight levels in the envelope. Past 1 MiB the scene may be at most 512 times the packed size.
 The scene reader then applies its usual limits beside the picture and the decoded scene.
 
-A damaged scene leaves one picture with a note if DiaCraft can still read the picture.
+A damaged scene leaves one picture with a note if DiaCraft can still read the picture. The picture itself must then fit
+the usual limits of 64 MiB for PNG and 16 MiB for SVG. If there is not enough memory for the scene, Open stops and says so.
 A picture with no scene follows the usual picture rules. Insert Pictures always inserts the picture.
 
 ## Mapping

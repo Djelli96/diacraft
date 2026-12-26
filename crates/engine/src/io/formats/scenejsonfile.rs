@@ -4,6 +4,7 @@ mod room;
 pub(crate) mod words;
 
 // What the open of a scene was: the same as the open of a draw.io file, whose types these are.
+use crate::draw::pictures;
 pub(crate) use crate::drawiofile::{Done, Outcome};
 use crate::import::Imported;
 use crate::{
@@ -12,7 +13,7 @@ use crate::{
     memory::Reservation,
 };
 use diacraft_doc::Document;
-use diacraft_scenejson::{ErrorKind, ImportError, Limits, Read};
+use diacraft_scenejson::{ErrorKind, ImportError, Limits, Read, picture::Picture};
 use std::{path::Path, sync::Arc};
 fn limits(reserved: u64, input: usize) -> Limits {
     Limits {
@@ -65,6 +66,18 @@ fn read(bytes: &[u8], name: &str, reserved: u64) -> std::result::Result<Option<(
         Err(error) if error.kind == ErrorKind::OutOfMemory => return Err(error),
         _ => {}
     }
+    // Only a fallback is a picture in the drawing. A larger file can still carry a good scene.
+    let max = match picture {
+        Picture::Png(_) => pictures::MAX_PICTURE_BYTES,
+        Picture::Svg(_) | Picture::LegacySvg(_) => pictures::MAX_SVG_PICTURE_BYTES,
+    };
+    if bytes.len() as u64 > max {
+        return Err(ImportError {
+            kind: ErrorKind::TooLarge,
+            class: "scenejson_picture_too_large",
+            words: format!("the embedded scene is unreadable and the picture exceeds the {} MiB limit", max >> 20),
+        });
+    }
     let damaged = || ImportError {
         kind: ErrorKind::Malformed,
         class: "scenejson_picture_damaged",
@@ -78,6 +91,23 @@ fn read(bytes: &[u8], name: &str, reserved: u64) -> std::result::Result<Option<(
     // The input, the picture reader's copy and the media part can be live together.
     if (bytes.len() as u64).saturating_mul(2) > beside {
         return Err(short());
+    }
+    if matches!(picture, Picture::Png(_)) {
+        // A complete text chunk can survive a truncated picture. Check the pixels before replacing the drawing.
+        let w = pictures::be32(bytes, 16).ok_or_else(damaged)?;
+        let h = pictures::be32(bytes, 20).ok_or_else(damaged)?;
+        let pixels = u64::from(w) * u64::from(h);
+        if pixels > pictures::MAX_PICTURE_PIXELS {
+            return Err(damaged());
+        }
+        // The renderer can hold a repaired copy, the decoder's scratch, the decoded frame and RGBA together.
+        let scratch = bytes.len() as u64 + png::Limits::default().bytes as u64 + pixels * 12;
+        if scratch > beside {
+            return Err(short());
+        }
+        if !diacraft_render::pixels_decode(bytes, (w, h)) {
+            return Err(damaged());
+        }
     }
     let mut copy = Vec::new();
     copy.try_reserve_exact(bytes.len()).map_err(|_| short())?;

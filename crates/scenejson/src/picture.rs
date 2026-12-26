@@ -43,8 +43,11 @@ impl Picture<'_> {
         // At peak the decoded wrapper, its UTF-8 spelling, JSON scratch and the binary string
         // coexist. Leave room for the inflater's scratch, even on a short input.
         let peak = (size as u64).saturating_mul(8).saturating_add(256 << 10);
-        if size > (64 << 20) || peak > limits.live_bytes() || size as u64 > limits.max_work {
+        if size > (64 << 20) || size as u64 > limits.max_work {
             return Err(ImportError::limit());
+        }
+        if peak > limits.live_bytes() {
+            return Err(ImportError::live_memory());
         }
         let decoded;
         let bytes = match self {
@@ -83,6 +86,9 @@ pub fn find(bytes: &[u8]) -> Option<Picture<'_>> {
     if !json::clean(bytes).trim_ascii_start().starts_with(b"<") || !bytes.windows(SCENE_TYPE.len()).any(|w| w == SCENE_TYPE.as_bytes()) {
         return None;
     }
+    if !bytes.split(|&b| b == b'<').skip(1).all(short_tag) {
+        return None;
+    }
     let options = ParseOptions { allow_external_doctype: true, ..Default::default() };
     let mut metadata = None;
     let mut found = None;
@@ -104,6 +110,25 @@ pub fn find(bytes: &[u8]) -> Option<Picture<'_>> {
     })
     .ok()?;
     found
+}
+
+/// The XML scanner holds open element names and can copy a mismatched closing tag for an error.
+/// Bound both before recognition, without limiting image data in attributes. A literal `<` inside
+/// a comment or CDATA is conservatively checked too.
+fn short_tag(after_open: &[u8]) -> bool {
+    if matches!(after_open.first(), Some(b'!' | b'?')) {
+        return true;
+    }
+    let closing = after_open.starts_with(b"/");
+    for &byte in after_open.iter().take(1025) {
+        match byte {
+            b'>' => return true,
+            b'\'' | b'"' => return false,
+            b' ' | b'\t' | b'\r' | b'\n' if !closing => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// The metadata uses a sequence of XML comments followed by the Base64 payload.
@@ -149,10 +174,12 @@ fn unpack(bytes: &[u8], utf8: bool, limits: &Limits, peak: u64) -> Result<Vec<u8
     if !envelope.compressed {
         return if packed.len() as u64 <= cap { Ok(packed) } else { Err(ImportError::limit()) };
     }
-    let max_out = cap.min(limits.live_bytes().saturating_sub(peak)).min(limits.max_work);
+    let allowed = cap.min(limits.max_work);
+    let max_out = allowed.min(limits.live_bytes().saturating_sub(peak));
     let within = inflate::Limits { max_out, ratio: Some((1 << 20, 512)) };
     inflate::zlib(&packed, &within, &mut Work::default()).map_err(|e| match e {
         inflate::InflateError::OutOfMemory => ImportError::live_memory(),
+        inflate::InflateError::TooLarge { .. } if max_out < allowed => ImportError::live_memory(),
         inflate::InflateError::Damaged => ImportError::malformed(),
         _ => ImportError::limit(),
     })

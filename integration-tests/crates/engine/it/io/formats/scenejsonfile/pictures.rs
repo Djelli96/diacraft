@@ -59,3 +59,36 @@ fn damaged_scene_opens_only_the_picture_and_says_so() {
         assert!(scenejsonfile::read_unattended(&plain, "picture").unwrap().is_none());
     }
 }
+
+#[test]
+fn a_large_png_can_supply_a_scene_but_is_too_large_as_a_fallback_picture() {
+    let budget = Budget::private();
+    let _entered = budget.enter();
+    let scene = encoded(&[rect("a", 0., 0., 96., 48.)]);
+    let mut bytes = carrier::png(&png(), &scene).unwrap();
+    bytes.resize(diacraft_render::limits::MAX_PICTURE_BYTES + 1, 0);
+    let (doc, _) = scenejsonfile::read_unattended(&bytes, "scene.png").unwrap().unwrap();
+    assert!(doc.first_foreground_page().unwrap().shapes.iter().all(|s| s.foreign.is_none()));
+    // Damage the text chunk's checksum. Opening the picture instead would exceed the renderer's limit.
+    let size = u32::from_be_bytes(bytes[33..37].try_into().unwrap()) as usize;
+    bytes[41 + size] ^= 1;
+    let reason = scenejsonfile::read_unattended(&bytes, "scene.png").err().unwrap();
+    assert!(reason.contains("64 MiB") && reason.contains("too big"), "{reason}");
+}
+
+#[test]
+fn a_png_without_pixels_cannot_replace_a_drawing_when_its_scene_is_damaged() {
+    let budget = Budget::private();
+    let _entered = budget.enter();
+    let dir = Dir::new();
+    let mut bytes = carrier::png(&png(), b"{}").unwrap();
+    let at = bytes.windows(4).position(|chunk| chunk == b"IDAT").unwrap();
+    bytes.truncate(at - 4);
+    let mut s = Session::with_budget(budget.clone());
+    run(&mut s, "file.new", json!({}));
+    let before = crate::snapshot(&s);
+    let result = s.execute("file.open", &json!({"path":dir.write("cut.png", &bytes)}));
+    let reason = result.unwrap_err().to_string();
+    assert!(reason.contains("neither the embedded scene nor the picture"), "{reason}");
+    assert_eq!(crate::snapshot(&s), before);
+}

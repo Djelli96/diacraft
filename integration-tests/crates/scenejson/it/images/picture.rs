@@ -110,3 +110,28 @@ fn every_truncation_and_single_byte_mutation_stays_bounded() {
         }
     }
 }
+
+#[test]
+fn insufficient_room_for_the_wrapper_or_the_inflated_scene_is_a_memory_refusal() {
+    let file = carrier::png(&png(), SCENE.as_bytes()).unwrap();
+    let found = picture::find(&file).unwrap();
+    let picture::Picture::Png(payload) = found else { panic!("expected PNG") };
+    let wrapper = (payload.len() as u64) * 8 + (256 << 10);
+    for max_live_bytes in [wrapper - 1, wrapper + SCENE.len() as u64 - 1] {
+        let err = found.decode(&Limits { max_live_bytes, ..Default::default() }).unwrap_err();
+        assert_eq!(err.kind, diacraft_scenejson::ErrorKind::OutOfMemory, "{err}");
+        assert!(err.words.contains("memory"), "{err}");
+    }
+}
+
+#[test]
+fn svg_limits_names_and_end_tags_but_accepts_long_image_attributes() {
+    let long = "x".repeat(2_048);
+    for part in [format!("<{long}/>"), format!("<{long}></{long}>"), format!("<g></g{}>", " ".repeat(2_048))] {
+        let file = carrier::svg(format!("<svg>{part}</svg>").as_bytes(), SCENE.as_bytes()).unwrap();
+        assert!(picture::find(&file).is_none(), "long name or closing tag");
+    }
+    let input = format!(r#"<svg><image href="data:image/png;base64,{long}"/></svg>"#);
+    let file = carrier::svg(input.as_bytes(), SCENE.as_bytes()).unwrap();
+    assert_eq!(picture::find(&file).unwrap().decode(&Limits::default()).unwrap(), SCENE.as_bytes());
+}
