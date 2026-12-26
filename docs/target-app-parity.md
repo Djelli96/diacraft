@@ -42,7 +42,7 @@ the feature list and links the pages that hold the detail.
 | Process | 41% | Diagram checks: rule sets, the Issues window, issues and rules ignored and restored, and issues kept with the drawing. | Subprocesses, workflow diagrams for server products, and process documents for a word processor. | [Process rows](parity-checklist.md#process-checking-a-diagram) |
 | Automation | 12% | A command runs by its id. The command line, the MCP server and the control channel share the commands. A file's VBA project is kept on save. | Macros, add-ins, an object model and the developer tools. Running VBA is out of scope by policy. | [Automation rows](parity-checklist.md#automation-macros) |
 | Review | 46% | Comments with replies and the Comments pane, the accessibility check, alt text, the spelling check with its settings, and Presentation Mode in part. | Track Markup, ink, the Diagram Navigation pane, shapes read in order by a screen reader, and some language tools. | [Review rows](parity-checklist.md#review-comments) |
-| Backstage | 35% | Open, Save, Save As and Exit, the recent drawings, part of the file properties, picture and PDF export in part, the ribbon, the status bar, command search, KeyTips and help. | Close a drawing, AutoRecover, earlier versions, export options and JPEG, CAD drawings, contextual tabs and most settings. | [Backstage rows](parity-checklist.md#backstage-open-save-and-close) |
+| Backstage | 35% | Open (including [scenes in PNG and SVG pictures](file-format-parity.md#excalidraw-scenes)), Save, Save As and Exit, the recent drawings, part of the file properties, picture and PDF export in part, the ribbon, the status bar, command search, KeyTips and help. | Close a drawing, AutoRecover, earlier versions, export options and JPEG, CAD drawings, contextual tabs and most settings. | [Backstage rows](parity-checklist.md#backstage-open-save-and-close) |
 | Cloud | 0% | Nothing. | Files in the cloud, sharing and working together, cloud protection and the online services. | [Cloud rows](parity-checklist.md#cloud-files-in-the-cloud) |
 
 ## Beyond the feature list
@@ -50,7 +50,7 @@ the feature list and links the pages that hold the detail.
 | Area | State | Details |
 |---|---|---|
 | Window | The whole window is drawn: ribbon, Shapes window, drawing area, panes, File view and dialogs. Many controls work. The others are greyed. | [UI parity](ui-parity.md) |
-| File formats | VSDX, OpenDocument, draw.io, Excalidraw and `.diacraft` files open and save. PNG and SVG pictures can carry editable scenes. DOT, GraphML, BPMN, Mermaid and the older XML types open. The older binary types do not open. | [File format parity](file-format-parity.md) |
+| File formats | VSDX, OpenDocument, draw.io, Excalidraw and `.diacraft` files open and save. DOT, GraphML, BPMN, Mermaid and the older XML types open. The older binary types do not open. | [File format parity](file-format-parity.md) |
 | Platforms | Desktop builds for Linux, macOS and Windows, and a browser version. | [Hardware parity](hardware-parity.md) |
 | Languages | The window speaks English and seven other languages. The ribbon, the mini toolbar, the drawing's right-click menu and some dialogs are translated. The rest is English. | [Localization parity](localization-parity.md) |
 | Agents | The command line and the MCP server run the window's commands through one registry. A real MCP client has run them. | [Command line](cli.md), [MCP server](mcp.md) |
