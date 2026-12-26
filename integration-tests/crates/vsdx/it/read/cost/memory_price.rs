@@ -127,10 +127,12 @@ fn child() {
         }
     }
     let _ = std::fs::write("/proc/self/clear_refs", "5");
-    let before = cost::status_kib("VmRSS:").unwrap_or(0);
+    let before = cost::status_kib("VmRSS:");
     let (result, report) = read_partial(&bytes, &limits);
-    let after_hwm = cost::status_kib("VmHWM:").unwrap_or(0);
-    let peak = cost::status_kib("VmPeak:").unwrap_or(0);
+    let after_hwm = cost::status_kib("VmHWM:");
+    let peak = cost::status_kib("VmPeak:");
+    let added = after_hwm.zip(before).map(|(after, before)| after.saturating_sub(before));
+    let measured = |kib: Option<u64>| kib.map_or_else(|| "unavailable".to_owned(), |n| n.to_string());
     let outcome = match &result {
         Ok(_) => "read".to_owned(),
         Err(e) => format!("refused:{}", e.class()),
@@ -138,8 +140,8 @@ fn child() {
     let s = &report.stats;
     println!();
     println!("OUTCOME {outcome}");
-    println!("ADDED {}", after_hwm.saturating_sub(before));
-    println!("VMPEAK {peak}");
+    println!("ADDED {}", measured(added));
+    println!("VMPEAK {}", measured(peak));
     println!("FILE {}", bytes.len());
     println!("PACKAGE {}", s.uncompressed_bytes);
     println!("CHARGED_PEAK {}", s.memory_peak);
@@ -500,14 +502,18 @@ fn the_price_of_two_hundred_thousand_pictures_shown_and_not_there_is_not_under_w
 }
 
 /// A kind of file read in a child under `ulimit -v 3000000`: **it ends**, as a read or as a refusal in words with one of `classes`, and never as an abort, and
-/// the address space it reached is under the limit. Whatever the child printed is the report's figures.
+/// where the system reports `VmPeak`, the address space it reached leaves room under the limit.
 fn under_the_limit(name: &str, classes: &[&str]) -> Outcome {
     let out = run_child(name, &scenario(name), Some(LIMIT_KIB), "default");
     assert!(out.ended_well, "{name}: the child ended in an abort or a crash under `ulimit -v {LIMIT_KIB}`");
     let outcome = out.word("OUTCOME ");
+    let peak = match out.word("VMPEAK ").as_str() {
+        "unavailable" => None,
+        value => Some(value.parse::<u64>().expect("the peak address space in KiB")),
+    };
+    let space = peak.map_or_else(|| "unavailable (no VmPeak)".to_owned(), |kib| format!("{kib} KiB"));
     eprintln!(
-        "[memory] {name}: {outcome}, address space {} KiB, {} items, {} cells, {} shapes, {} bytes charged at the most beside a file of {} and a package of {}",
-        out.number("VMPEAK "),
+        "[memory] {name}: {outcome}, address space {space}, {} items, {} cells, {} shapes, {} bytes charged at the most beside a file of {} and a package of {}",
         out.number("ITEMS "),
         out.number("CELLS "),
         out.number("SHAPES "),
@@ -519,12 +525,21 @@ fn under_the_limit(name: &str, classes: &[&str]) -> Outcome {
     // The limit is what the process cannot pass, so a peak under it says nothing; the budget leaves a share of it for what no price counts (the allocator's slack, the process's
     // own 143 MB, a list that grows beside its old self), and **a read that has spent more than 90 percent of the limit has spent that share and more**: the budget is
     // too high, or a charge is too low. The widest of these cases is 79 percent.
-    assert!(
-        out.number("VMPEAK ") < LIMIT_KIB / 100 * 90,
-        "{name}: the address space reached {} KiB of the {LIMIT_KIB} the limit allows",
-        out.number("VMPEAK ")
-    );
+    if let Some(peak) = peak {
+        assert!(peak > 0 && peak < LIMIT_KIB / 100 * 90, "{name}: the address space reached {peak} KiB of the {LIMIT_KIB} the limit allows");
+    }
     out
+}
+
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "macOS cannot set the address-space limit with ulimit -v")]
+fn a_small_read_under_the_limit_reports_a_measured_peak_or_marks_it_unavailable() {
+    let out = under_the_limit("typical_p1_1", &["read"]);
+    if cost::status_kib("VmPeak:").is_some() {
+        assert!(out.number("VMPEAK ") > 0);
+    } else {
+        assert_eq!(out.word("VMPEAK "), "unavailable");
+    }
 }
 
 #[test]

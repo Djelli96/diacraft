@@ -55,7 +55,7 @@ target/debug/diacraft
 
 Open a drawing, add a shape and save a copy. Reopen it, check the shape and export the page as a PNG. Try copy and paste on the same display. On Wayland the compositor sets the window size. X11 keeps the monitor limit.
 
-**Limits.** A native build, the tests and the desktop checks above still need a FreeBSD machine. The 14 VSDX checks of memory growth need Linux's `VmRSS` and `VmHWM` and are ignored, as on macOS. Tests that only set an address-space limit still run. The browser opens links without the click's activation token because the window library requests it on Linux only.
+**Limits.** A native build, the tests and the desktop checks above still need a FreeBSD machine. The 14 VSDX checks of memory growth need Linux's `VmRSS` and `VmHWM` and are ignored, as on macOS. The VSDX tests under `ulimit -v` still check the result of each read. Without `VmPeak` they report the peak as unavailable and skip only the comparison with 90 percent of the limit. The browser opens links without the click's activation token because the window library requests it on Linux only.
 
 ## Editors
 
