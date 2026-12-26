@@ -40,6 +40,14 @@ fn opens_the_editable_scene_with_or_without_a_window() {
 }
 
 #[test]
+fn conversion_respects_the_same_svg_prolog_limit_as_open() {
+    let scene = encoded(&[rect("a", 0., 0., 96., 48.)]);
+    let mut bytes = format!("<!--{}-->", "x".repeat(70 << 10)).into_bytes();
+    bytes.extend_from_slice(&carrier::svg(SVG, &scene).unwrap());
+    assert!(scenejsonfile::read_unattended(&bytes, "long.svg").unwrap().is_none());
+}
+
+#[test]
 fn damaged_scene_opens_only_the_picture_and_says_so() {
     let dir = Dir::new();
     let budget = Budget::private();

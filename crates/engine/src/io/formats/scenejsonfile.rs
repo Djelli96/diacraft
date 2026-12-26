@@ -49,6 +49,12 @@ fn refused(e: &ImportError, held: &HeldMemory, reads: u64) -> String {
     }
 }
 
+/// Use the same bounded XML prolog for Open and conversion. Only the reader inspects image metadata.
+pub(crate) fn recognises(bytes: &[u8]) -> bool {
+    matches!(diacraft_mxfile::sniff(bytes), Some(diacraft_mxfile::Kind::Png | diacraft_mxfile::Kind::Svg))
+        || diacraft_scenejson::sniff(bytes).is_some()
+}
+
 /// The source picture remains in memory until the scene has been checked and turned into cells.
 /// A broken scene leaves the picture itself available, as with a plain SVG.
 fn read(bytes: &[u8], name: &str, reserved: u64) -> std::result::Result<Option<(Document, Imported, &'static str)>, ImportError> {
@@ -170,6 +176,9 @@ pub(crate) fn read_pasted(bytes: &[u8], reserved: u64) -> std::result::Result<Op
 /// Read a scene for unattended conversion, within the existing process reservation.
 /// Returns `None` for another format, and sanitized refusal words for a recognized scene.
 pub fn read_unattended(bytes: &[u8], name: &str) -> std::result::Result<Option<(Document, Imported)>, String> {
+    if !recognises(bytes) {
+        return Ok(None);
+    }
     let reservation = crate::memory::reserve_read();
     read(bytes, name, reservation.bytes()).map(|v| v.map(|(d, i, _)| (d, i))).map_err(|e| refused(&e, &HeldMemory::default(), 0))
 }
