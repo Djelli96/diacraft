@@ -10,7 +10,7 @@ An Excalidraw scene opens as a new drawing on the desktop or in the browser. Its
 A `.json` file that holds shapes copied in Excalidraw opens the same way. To add shapes to the drawing that is open, copy them in Excalidraw and [paste them](topic:copy-and-paste#excalidraw).
 
 A PNG or SVG picture can hold the scene that made it. Open the picture to edit the shapes.
-If the scene is damaged, DiaCraft tells you and shows the picture if it can.
+If the scene is damaged, DiaCraft tells you and shows the picture if it can. Save As then offers a `.diacraft` file to keep that picture.
 To keep the picture as one shape, use **Insert** > **Pictures**.
 
 ## Open the file
